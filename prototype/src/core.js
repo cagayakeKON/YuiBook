@@ -9,11 +9,14 @@ const narrow=()=>innerWidth<=700,calm=()=>matchMedia('(prefers-reduced-motion:re
 const SCN={yume:['#ffb896','#17112e'],rasho:['#f2cf9b','#0e171e'],ginga:['#a8cbff','#0a1129'],neko:['#ffc765','#1c100a'],oz:['#a9efbd','#06211f'],alice:['#ffb9a8','#120f2e']},SK=Object.keys(SCN);
 const CO=store('covers')||{},pic=b=>CO[b.id]?.u,plain=b=>!pic(b)&&(CO[b.id]?.none||!SCN[b.id]);
 const hash=t=>{let n=7;for(const c of String(t))n=n*31+c.codePointAt(0)>>>0;return n},fld=t=>SK[hash(t)%SK.length],own=b=>!pic(b)&&!plain(b);
-const skin=b=>own(b)?b.id:fld(b.title),at2=t=>{const n=hash(t+'·');return`--px:${n%89+5}%;--py:${(n>>>7)%80+10}%`};
+const skin=b=>own(b)?b.id:fld(b.hk||b.title),at2=t=>{const n=hash(t+'·');return`--px:${n%89+5}%;--py:${(n>>>7)%80+10}%`};
+
+/* 自带的六本。移除以后还能放回来，没有书时也用它们的正文做背景 */
+const SMP={};for(const b of books)if(!b.own)SMP[b.id]=b;
 
 /* ---------- 读到哪里 ---------- */
 const PO=store('pos')||{};let pt=0;
-const pct=b=>PO[b.id]==null?0:Math.round((PO[b.id]+1)/b.s.length*100),RE=store('recent')||[];
+const pct=b=>PO[b.id]==null?0:Math.min(100,Math.round((PO[b.id]+1)/b.s.length*100)),RE=store('recent')||[];
 const recentB=()=>[...RE.map(book).filter(Boolean),...books.filter(b=>PO[b.id]!=null&&!RE.includes(b.id))];
 const H={b:store('last')||'yume',step:null};
 function mark(){if(S.at<=0&&PO[cur.id]==null)return;PO[cur.id]=Math.max(0,S.at);clearTimeout(pt);pt=setTimeout(()=>store('pos',PO),300)}
@@ -32,14 +35,14 @@ const prog2=b=>{const i=spot(b),n=b.s.length,t=tk(b);return PO[b.id]==null&&!(cu
 /* ---------- 一条收藏是什么：w 单词，s 句子，g 语法，q 从查询里存的 ---------- */
 const QX=new Map(),NM={w:'单词',s:'句子',g:'语法'};
 function where(k){const d=k.slice(1),f=fav.get(k);if(f&&!f.x&&good(f))return[book(f.b),f.i];if(k[0]=='s'){const n=d.lastIndexOf('-');return[book(d.slice(0,n)),+d.slice(n+1)]}const o=(k[0]=='w'?OCC:GOC).get(d)?.[0];return o?[o[0],o[1]]:null}
-function info(k,e=fav.get(k)){if(k[0]=='q'){const x=e?.x||QX.get(k);return{...x,ln:x.ln?E(x.ln):'',plain:x.ln,skin:fld(x.t),from:'查询'}}
-const[b,i]=e?[book(e.b),e.i]:where(k),d=k.slice(1),s=b.s[i],o={b,i,lang:b.lang,skin:skin(b),from:b.title,lt:s.t,plain:s.x};
-return k[0]=='w'?{...o,ty:'w',t:d,r:head(d).rd,m:head(d).m,ln:bold(b,i,d)}:k[0]=='g'?{...o,ty:'g',t:G[d].t,r:'',m:G[d].m,ln:s.x}:{...o,ty:'s',t:s.x,r:'',m:s.t,ln:s.x}}
+function info(k,e=fav.get(k),pure){if(k[0]=='q'){const x=e?.x||QX.get(k);return{...x,ln:x.ln?x.ty=='s'?E(x.ln):E(x.ln).replace(E(x.t),m=>`<em>${m}</em>`):'',plain:x.ln,skin:fld(x.t),from:x.bk||(x.mine?'自己加的':'查询')}}
+const[b,i]=e?[book(e.b),e.i]:where(k),d=k.slice(1),s=b.s[i],o={b,i,lang:b.lang,skin:skin(b),from:b.title,lt:s.t,plain:s.x},u=pure?{}:e?.o||{};
+return k[0]=='w'?{...o,ty:'w',t:d,r:head(d).rd,m:head(d).m,ps:head(d).k,nd:head(d).n,ln:bold(b,i,d),...u}:k[0]=='g'?{...o,ty:'g',t:G[d].t,r:'',m:G[d].m,nd:G[d].d,ln:s.x,...u}:{...o,ty:'s',t:s.x,r:'',m:s.t,nd:s.a,ln:s.x}}
 const favB=(k,at)=>{const o=fav.has(k);return ht`<button class="b${o?' on':''}" data-a="fav" data-k="${k}"${at?raw(` data-b="${at[0].id}" data-i="${at[1]}"`):''} aria-pressed="${o}" aria-label="收藏">${ico('save','sv')}</button>`};
 
 /* ---------- 收藏 ---------- */
 const N={k:'',b:'',q:''};
-const listN=()=>{const q=N.q.toLowerCase(),hit=t=>t&&t.toLowerCase().includes(q);return all().map(([k,e])=>[k,e,info(k,e)]).filter(([,e,x])=>(!N.k||x.ty==N.k)&&(!N.b||e.b==N.b)&&(!q||[x.t,x.r,x.m,x.plain,e.nt].some(hit))).sort(([,x],[,y])=>y.t-x.t)};
+const listN=()=>{const q=N.q.toLowerCase(),hit=t=>t&&t.toLowerCase().includes(q);return all().map(([k,e])=>[k,e,info(k,e)]).filter(([,e,x])=>(!N.k||x.ty==N.k)&&(!N.b||e.b==N.b)&&(!N.tg||e.tg?.includes(N.tg))&&(!q||[x.t,x.r,x.m,x.plain,e.nt,...e.tg||[]].some(hit))).sort(([,x],[,y])=>N.o=='pos'?(x.i??1e6)-(y.i??1e6):y.t-x.t)};
 
 /* ---------- 查询 ----------
    一个入口：单词、短语、句子、图片。书里有的词直接给出原句，其他的问 Claude。结果都能收藏 */
@@ -67,11 +70,11 @@ const KN={word:'单词',phrase:'短语',sentence:'句子',image:'图片',grammar
 const Q={st:'home',r:null,q:'',err:'',qa:[],pile:[],w:null,img:null,from:'',his:store('his2')||[]};
 
 /* 书里的词、句子、语法，变成同一种结果 */
-function ofK(k){const e=fav.get(k);if(k[0]=='q'){const x=e?.x||QX.get(k);if(!x)return null;return x.res||{kind:x.ty=='s'?'sentence':x.ty=='g'?'grammar':'word',k,lang:x.lang,q:x.t,read:x.r||'',mean:x.m||'',pos:x.ps||NM[x.ty],note:'',parts:[],senses:x.ln&&x.ln!=x.t?[{m:'',t:x.ln,z:x.lt||''}]:[],near:[],gram:[],lines:[],more:[]}}
-const at=where(k);if(!at?.[0]?.s[at[1]])return null;const[b,i]=at,d=k.slice(1),s=b.s[i],L=b.lang,r={k,b,i,lang:L,read:'',parts:[],senses:[],near:[],gram:[],lines:[],more:[]};
+function ofK(k){const e=fav.get(k);if(k[0]=='q'){const x=e?.x||QX.get(k);if(!x)return null;QX.set(k,x);if(x.res)return{...x.res,k,q:x.t,read:x.r||'',mean:x.m||''};return{kind:x.ty=='s'?'sentence':x.ty=='g'?'grammar':'word',k,lang:x.lang,q:x.t,read:x.r||'',mean:x.m||'',pos:x.ps||NM[x.ty],note:x.nd||'',parts:[],senses:x.ln&&x.ln!=x.t?[{m:'',t:x.ln,z:x.lt||''}]:[],near:[],gram:[],lines:[],more:[]}}
+const at=where(k);if(!at?.[0]?.s[at[1]])return null;const[b,i]=at,d=k.slice(1),s=b.s[i],L=b.lang,u=e?.o||{},r={k,b,i,lang:L,read:'',parts:[],senses:[],near:[],gram:[],lines:[],more:[]};
 const occ=(l,f)=>{const o=[...l].sort((x,y)=>(y[0]==b&&y[1]==i)-(x[0]==b&&x[1]==i)),u=new Set();return o.filter(x=>{const z=x[0].id+x[1];return!u.has(z)&&u.add(z)}).slice(0,6).map(([b,i])=>({h:raw(f(b,i)),z:b.s[i].t,b,i}))};
-if(k[0]=='w'){const w=head(d),c=OCC.get(d)||[[b,i]];return{...r,kind:'word',q:d,read:w.rd,mean:w.m||'示例词典里没有这个词',pos:w.k.replace(/·.*/,'')||'单词',note:w.n||'',senses:occ(c,(b,i)=>bold(b,i,d)),n:c.length,more:[{q:`「${d}」平时说话会用吗？`},{q:`有哪些意思相近的词？`}]}}
-if(k[0]=='g'){const g=G[d],c=GOC.get(d)||[];return{...r,kind:'grammar',q:g.t,mean:g.m,pos:'语法',note:g.d,ex:g.ex,senses:occ(c,(b,i)=>b.s[i].x),n:c.length,more:[{q:`「${g.t}」和相近的说法有什么区别？`}]}}
+if(k[0]=='w'){const w=head(d),c=OCC.get(d)||[[b,i]];return{...r,kind:'word',q:d,read:u.r??w.rd,mean:u.m||w.m||'示例词典里没有这个词',pos:w.k.replace(/·.*/,'')||'单词',note:w.n||'',senses:occ(c,(b,i)=>bold(b,i,d)),n:c.length,more:[{q:`「${d}」平时说话会用吗？`},{q:`有哪些意思相近的词？`}]}}
+if(k[0]=='g'){const g=G[d],c=GOC.get(d)||[];return{...r,kind:'grammar',q:g.t,mean:u.m||g.m,pos:'语法',note:g.d,ex:g.ex,senses:occ(c,(b,i)=>b.s[i].x),n:c.length,more:[{q:`「${g.t}」和相近的说法有什么区别？`}]}}
 return{...r,kind:'sentence',q:s.x,mean:s.t||'这是你导入的书，还没有译文。',own:!s.t,pos:'句子',note:s.a||'',parts:glyphs(s).map(({w,a,b})=>({t:w.s,r:w.r!=w.s?w.r:'',m:w.m||'',p:w.k||'',b:w.d,pre:a,post:b})),gram:s.g.map(g=>({t:G[g].t,m:G[g].m,d:G[g].d,k:'g'+g})),more:[{q:'这句话的语气是怎样的？'},{q:'换一种更口语的说法？'}]}}
 const keyT=t=>{const e=look(t);return e?'w'+e.w.d:'q'+t};
 const reg=x=>{const k=x.ty=='w'?keyT(x.t):'q'+x.t;if(k[0]=='q')QX.set(k,x);return k};
@@ -81,7 +84,7 @@ const keyR=r=>r.k||reg({ty:r.kind=='grammar'?'g':isS(r)?'s':'w',t:r.q,r:r.read,m
 
 const sheet=()=>$('#find').classList.contains('sheet');
 /* 打开一个结果。from 是从哪个画面来的，返回时回到那里 */
-const keepH=r=>{const x={kind:r.kind,q:r.q,mean:String(r.mean).slice(0,40),lang:r.lang,k:r.b?r.k:undefined,sk:r.b?skin(r.b):undefined,res:r.b?undefined:{...r,src:undefined}};if(r.src)return;Q.his=[x,...Q.his.filter(y=>y.q!=x.q)].slice(0,20);store('his2',Q.his)};
+const keepH=r=>{const x={kind:r.kind,q:r.q,mean:String(r.mean).slice(0,40),lang:r.lang,k:r.b?r.k:undefined,sk:r.b?skin(r.b):undefined,res:r.b?undefined:{...r,src:undefined}};if(r.src)return;Q.his=[x,...Q.his.filter(y=>y.q!=x.q)].slice(0,60);store('his2',Q.his)};
 function openR(r,add=1){if(!r)return toast('示例词典里没有这个词');if(add&&Q.st=='res'&&Q.r)Q.pile.push({r:Q.r,qa:Q.qa,y:$('#find').scrollTop});Object.assign(Q,{st:'res',r,q:'',err:'',img:null,qa:[],w:null});keepH(r);
 if(S.v=='read'){find(true,1);return}if(S.v!='lookup'){Q.from=S.v;Q.y=$('#'+S.v).scrollTop;Q.keep=1;Q.pile=[];location.hash='lookup'}else lookup()}
 function find(on=true,res){if(S.v!='read'){if(on){Q.st='home';go2('lookup')}return}const f=$('#find');if(!on){f.hidden=$('#scrim').hidden=true;$('#stage').inert=false;quiet();return}
@@ -109,7 +112,7 @@ function clean(j){const kind=['word','phrase','sentence','image'].includes(j.kin
 let aiP;const ai=()=>aiP??=Promise.resolve(window.claude?.use?.('sample')??null).catch(()=>null);
 const OFF='这里连不上 AI，只能查示例书里的词和下面的例子。在 claude.ai 里打开这个页面，就可以查任意内容。',why=e=>e?.code=='not_granted'?'没有允许这个页面使用 Claude，所以查不了。可以再查一次并选择允许。':e?.code=='rate_limited'?'查得太快了，过一会儿再试。':'这次没有查到，请再试一次。';
 let job=0;
-async function ask(q,blob){q=q.trim();if(!q&&!blob)return $('#fq')?.focus();const id=++job,loc=!blob&&(look(q)?ofK('w'+look(q).w.d):EX.find(r=>r.q==q)||(()=>{for(const b of books){const i=b.s.findIndex(s=>s.x==q);if(i>=0&&b.s[i].t)return ofK('s'+b.id+'-'+i)}})());if(loc)return openR(loc);
+async function ask(q,blob){q=q.trim();if(!q&&!blob)return $('#fq')?.focus();const id=++job,loc=!blob&&(fav.has('q'+q)?ofK('q'+q):look(q)?ofK('w'+look(q).w.d):EX.find(r=>r.q==q)||(()=>{for(const b of books){const i=b.s.findIndex(s=>s.x==q);if(i>=0&&b.s[i].t)return ofK('s'+b.id+'-'+i)}})());if(loc)return openR(loc);
 if(Q.st=='res'&&Q.r)Q.pile.push({r:Q.r,qa:Q.qa,y:$('#find').scrollTop});Object.assign(Q,{st:'wait',r:null,q,img:blob||null,err:'',qa:[],w:null});lookup();let r=null,err='';
 try{const m=await ai();if(!m)err=OFF;else if(blob&&!(await m.limits()).images)err='当前的 Claude 不能看图片，请先用文字查。';else{const j=await m.json(ASK+'\n\n'+(blob?'请看附上的图片。':'要查的内容：\n'+q),blob?{images:[blob],modelTier:'default'}:{modelTier:'default'});if(j?.error)err=str(j.error);else{r=clean(j||{});if(blob){r.kind='image';r.src=await small(blob,900,1)}if(!r.q||!r.mean){r=null;err='这次没有查到，请再试一次。'}}}}catch(e){err=why(e)}
 if(id!=job)return;if(r)openR(r,0);else{Q.err=err;lookup()}}
@@ -138,9 +141,7 @@ else{if(v=='lookup'&&!Q.keep)Object.assign(Q,{st:'home',q:'',pile:[],from:''});Q
 function open2(id,i,n){const b=book(id);if(!b)return;H.b=b.id;if(i!=null&&P.on)stop();use(b);if(i!=null){shut();clear();S.full=S.an=null;$('#full').hidden=true;S.at=i}if(S.v=='read')find(false);go2('read');if(i!=null)setTimeout(()=>{if(S.v=='read'){layout();full(i,n)}},60)}
 
 /* ---------- 换封面 ---------- */
-function setCo(v){const id=H.m;if(v)CO[id]=v;else delete CO[id];store('covers',CO);$('#cvd').close();draw()}
 async function gotCo(f){if(!f)return;try{const m=await createImageBitmap(f),c=document.createElement('canvas'),k=Math.max(400/m.width,600/m.height);c.width=400;c.height=600;c.getContext('2d').drawImage(m,(400-m.width*k)/2,(600-m.height*k)/2,m.width*k,m.height*k);setCo({u:c.toDataURL('image/jpeg',.82),s:typeof seedPic=='function'?seedPic(c):undefined})}catch{toast('无法读取这张图片，请换成 JPG 或 PNG')}}
-function menu(b,el){const m=$('#menu'),n=all().filter(([,e])=>e.b==b.id).length;H.m=b.id;m.innerHTML=`<button data-a="open" data-b="${b.id}">${I('read')}打开</button><button data-a="mau" data-b="${b.id}">${I('wave')}${b.au?'有声书设置':'上传有声书'}</button>${n?`<button data-a="mnote" data-b="${b.id}">${I('mark')}看收藏 ${n} 条</button>`:''}<button data-a="cv">${I('img')}换封面</button>${b.own?`<button data-a="drop" data-b="${b.id}">${I('x')}${H.del==b.id?'确定移除？收藏也会删掉':'移除'}</button>`:''}`;m.hidden=false;if(el){const r=el.getBoundingClientRect();m.style.left=Math.max(10,Math.min(innerWidth-m.offsetWidth-10,r.right-m.offsetWidth))+'px';m.style.top=(r.bottom+m.offsetHeight+8<innerHeight?r.bottom+2:Math.max(8,r.top-m.offsetHeight-2))+'px';m.firstElementChild.focus({preventScroll:true})}}
 
 /* ---------- 操作 ---------- */
 Object.assign(A,{x(){},go(d){go2(d.v)},back(){go2('shelf')},find(){find()},unfind(){find(false)},open(d){open2(d.b)},
@@ -165,11 +166,10 @@ clip(d){if(d.ln!=null)$$('.pi u').forEach(u=>u.classList.toggle('on',u.dataset.n
 mpp(){if(CL.on)return quiet();if(P.on)return stop();play(Math.max(0,S.at))},msk(d){if(CL.on){CL.n=Math.max(0,Math.min(CL.L.length-1,CL.n+ +d.v));return clip1()}A.sk(d)},mx(){quiet();if(P.on)stop();MB=false;mini()},
 src(){const h=$('#src').hidden;pops();$('#src').hidden=!h;bar()},pickau(){$('#afile').click()},demoau(){if(H.step==null)align(cur,'示例录音（用系统语音代替）')},use(d){const i=P.on&&!P.one?P.i:null;if(P.on)stop();cur.sys=d.v=='sys';rail();if(i!=null)play(i)},noau(){if(P.on)stop();if(cur.au?.url?.startsWith('blob:')&&!cur.au.keep)URL.revokeObjectURL(cur.au.url);cur.au=null;rail();toast('已移除录音')},lyr(){if(P.on)stop();pops();lyr()},unlyr(){if(P.on)stop();$('#lyr').hidden=true;rail()},
 nud(d){const a=cur.au,i=+d.i,v=Math.max(a.seg[i-1]+.1,Math.min((a.seg[i+1]??a.dur)-.1,a.seg[i]+ +d.v));a.seg[i]=v;$(`.ly[data-l="${i}"] i`).textContent=T(v)},
-copy(){(navigator.clipboard?.writeText(lrc(cur))??Promise.reject()).then(()=>toast('已复制，可以粘贴成 .lrc 文件'),()=>toast('浏览器没有允许复制'))},
-drop(d){if(H.del!=d.b){H.del=d.b;menu(book(d.b));return}const i=mine.findIndex(o=>o.id==d.b);if(i>=0)mine.splice(i,1);store('mine',mine);if(cur.id==d.b)use(books[0]);books.splice(books.findIndex(b=>b.id==d.b),1);[...fav].forEach(([k,e])=>e.b==d.b&&fav.delete(k));keepFav();delete PO[d.b];delete CO[d.b];store('covers',CO);store('pos',PO);if(RE.includes(d.b))RE.splice(RE.indexOf(d.b),1);store('recent',RE);H.b='yume';H.del=null;$('#menu').hidden=true;index();draw();toast('已移除')}});
+copy(){(navigator.clipboard?.writeText(lrc(cur))??Promise.reject()).then(()=>toast('已复制，可以粘贴成 .lrc 文件'),()=>toast('浏览器没有允许复制'))}});
 
 let nq=0;document.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('nq')){N.q=t.value.trim();$$('.nq').forEach(x=>x!=t&&(x.value=t.value));lsN()}if(t.id=='nt'){const f=fav.get(t.dataset.k);if(f){f.nt=t.value;clearTimeout(nq);nq=setTimeout(keepFav,300)}}if(t.id=='fq'){t.style.height='auto';t.style.height=Math.min(160,t.scrollHeight)+'px';t.style.overflow=t.scrollHeight>160?'auto':''}});
-document.addEventListener('change',e=>{const t=e.target;if(t.id=='nb'){N.b=t.value;lsN()}if(t.id=='so'){F.o=t.value;const y=$('#shelf').scrollTop;shelf();$('#shelf').scrollTop=y}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='so'){F.o=t.value;const y=$('#shelf').scrollTop;shelf();$('#shelf').scrollTop=y}});
 document.addEventListener('submit',e=>{if(e.target.id=='ask'){e.preventDefault();ask($('#fq').value)}if(e.target.id=='ask2'){e.preventDefault();ask2(e.target.q.value)}});
 document.addEventListener('keydown',e=>{if(e.target.id=='fq'&&e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(e.target.value)}if(e.key=='Escape'&&S.v=='read'&&!$('#find').hidden){e.preventDefault();e.stopImmediatePropagation();find(false)}},true);
 document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].find(f=>/^image/.test(f.type));if(f&&!e.target.closest('dialog')){e.preventDefault();gotImg(f)}});
@@ -180,11 +180,11 @@ const novel=f=>f?.text().then(x=>{$('#ix').value=x;if(!$('#it').value)$('#it').v
 $('#ifile').addEventListener('change',e=>{novel(e.target.files[0]);e.target.value=''});
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f)return;if(/^image/.test(f.type))return void gotImg(f);if(S.v=='read'){if(/^audio/.test(f.type)){$('#src').hidden=false;gotAu(f)}return}if(/^audio/.test(f.type))toast('先打开一本书，再把录音拖进去');else{if(!$('#imp').open)$('#imp').showModal();novel(f)}});
-$('#iform').addEventListener('submit',e=>{e.preventDefault();const x=$('#ix').value.trim();if(!x){$('#ix').focus();return}const o={id:'u'+Date.now(),title:$('#it').value.trim()||x.slice(0,8),text:x.slice(0,6e4)},b=make(o);if(!b.s.length)return;mine.push(o);store('mine',mine);books.push(b);index();e.target.reset();store('draft',null);$('#imp').close();F.k='all';H.b=b.id;open2(b.id);toast(b.s.length>=LIM?`已导入，原型只读入前 ${LIM} 句`:`已导入，共 ${b.s.length} 句`)});
+$('#iform').addEventListener('submit',e=>{e.preventDefault();const x=$('#ix').value.trim();if(!x){$('#ix').focus();return}const o={id:'u'+Date.now(),title:$('#it').value.trim()||x.slice(0,8),author:$('#iu')?.value.trim(),text:x.slice(0,6e4)},b=make(o);if(!b.s.length)return;mine.push(o);store('mine',mine);books.push(b);index();e.target.reset();store('draft',null);$('#imp').close();F.k='all';H.b=b.id;open2(b.id);toast(b.s.length>=LIM?`已导入，原型只读入前 ${LIM} 句`:`已导入，共 ${b.s.length} 句`)});
 /* 《夢十夜》带一段真的录音：合成朗读，每句的时间点是准确的 */
 function boot(){
-{const s=atob(VOICE.b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);const b=book('yume');b.au={name:'夢十夜 第一夜（示例，合成朗读）.mp3',url:URL.createObjectURL(new Blob([u],{type:'audio/mpeg'})),dur:VOICE.dur,seg:VOICE.seg,keep:1};b.au0=b.au}
-cur=book(H.b)||books[0];{const b=cur;cur=null;use(b)}show(location.hash.slice(1));
+{const s=atob(VOICE.b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);const b=SMP.yume;b.au={name:'夢十夜 第一夜（示例，合成朗读）.mp3',url:URL.createObjectURL(new Blob([u],{type:'audio/mpeg'})),dur:VOICE.dur,seg:typeof segOf=='function'?segOf(b,VOICE.seg):VOICE.seg,keep:1}}
+cur=book(H.b)||books[0]||SMP.yume;{const b=cur;cur=null;use(b)}show(location.hash.slice(1));
 /* 外观可以提供 wrapV，给切换画面加过渡 */
 addEventListener('hashchange',()=>{const v=location.hash.slice(1);typeof wrapV=='function'?wrapV(()=>show(v),v):show(v)});
 }

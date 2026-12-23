@@ -1,0 +1,104 @@
+/* ================= 增、删、改、查的部件 =================
+   都从已有的部件里长出来：输入框、分段按钮、列表行、菜单，不另起样子。 */
+
+/* 菜单：分组线，删除放在最后一组 */
+#menu{max-height:calc(100dvh - 20px);overflow:hidden auto;scrollbar-width:none}
+#menu hr{border:0;border-top:1px solid var(--outline-variant);margin:6px 10px}#menu button>i{width:20px;flex:none}#menu .dz,#menu .dz svg,.textb.dz{color:var(--error)}
+
+/* 书架上找书 */
+.search.sm{min-height:44px;padding:0 6px 0 14px;gap:8px;width:264px;margin-left:auto;border-radius:22px}.search.sm input{height:44px;padding:0;font-size:15px}.search.sm>svg{width:20px;height:20px}.hd3 .search.sm+.bqb+.pick{margin-left:0}.bqb{display:none}
+.search input::-webkit-search-cancel-button{appearance:none;width:20px;height:20px;margin:0 8px;cursor:pointer;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6.500 6.500l11 11M17.500 6.500l-11 11'/%3E%3C/svg%3E") center/20px no-repeat;opacity:.8}
+/* 一行放不下时收成一个按钮，点开后占满下一行 */
+@container page (max-width:899px){.hd3 .bqb{display:inline-flex;margin:0 -4px 0 auto}.hd3 .bqb,.hd3 .search.sm+.bqb+.pick{order:1}.search.sm{display:none;order:2;width:100%}.search.sm.on{display:flex}}
+/* 正文里找到的句子 */
+.fnd{margin-top:8px}.lib+.fnd{margin-top:44px}.fnd h3{font:500 17px/24px var(--ui);margin-bottom:8px}.fnd h3 small{font-size:14px;font-weight:400;color:var(--on-surface-variant);margin-left:12px}
+.idx.fd button{grid-template-columns:32px minmax(0,1fr) auto;gap:0 16px;min-height:72px;padding-block:10px}.fd .seal{width:32px;grid-row:1/3;grid-column:1!important}.fd b{max-width:none!important;font-size:18px;grid-column:2;grid-row:1}.fd span{grid-column:2;grid-row:2;font-size:14px;color:var(--on-surface-variant)}.fd small{grid-column:3;grid-row:1/3;font-variant-numeric:tabular-nums}
+:is(.fd,#inb) em{font-style:normal;color:var(--primary);background:var(--primary-container);border-radius:4px;box-shadow:0 0 0 2px var(--primary-container)}
+.fnd>.textb{margin:12px 0 0 -12px}.gn.foot{margin-top:36px}.lib+.gn{margin-top:36px}
+/* 书架空了 */
+.dz2{position:relative;isolation:isolate;overflow:hidden;align-items:center;justify-content:center;text-align:center}.dz2 .tate{inset:32px 36px;-webkit-mask-image:linear-gradient(#000,transparent 80%);mask-image:linear-gradient(#000,transparent 80%)}.dz2>.dg{display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 24px 0 18px;border-radius:28px;background:var(--hero-2);color:var(--on-hero);font:500 16px/24px var(--ui)}
+/* 手机和平板没有拖文件这回事，只留装饰和上面的按钮 */
+@media(hover:none){.dz2>.dg{display:none}.dz2 .tate{inset:28px 28px 24px}}
+
+/* ---------- 弹窗里的表单 ---------- */
+#dlg{width:min(600px,calc(100vw - 32px));overflow:hidden auto;scrollbar-width:thin;padding-bottom:0}#dlg h2:focus{outline:0}
+#dlg.td,#dlg.tm{width:min(460px,calc(100vw - 32px))}
+/* 保存按钮一直看得见 */
+#dlg .act2{position:sticky;bottom:0;z-index:2;margin:20px -28px 0;padding:14px 28px 22px;background:var(--surface-container-low)}
+dialog textarea[rows]{height:auto;field-sizing:content;min-height:48px;max-height:40vh}#dlg.sn textarea[name=x]{font-size:19px;line-height:32px}
+dialog :is(input,textarea,b)[lang=ja]{font-family:var(--min);font-weight:500}dialog :is(input,textarea,b)[lang=en]{font-family:var(--en)}dialog ::placeholder{color:var(--on-surface-variant);opacity:.7;font-family:var(--ui);font-weight:400}
+.hint{font-size:14px;line-height:20px;color:var(--on-surface-variant);margin-top:8px}#dlg .imt:empty{display:none}#dlg .lab2{margin:0;color:var(--on-surface-variant);flex-wrap:wrap}#dlg .lab2 [lang=ja]{font-family:var(--min)}#dlg .lab2 [lang=en]{font-family:var(--en)}
+.f2,.f3{display:grid;gap:0 16px}@media(min-width:600px){.f2{grid-template-columns:minmax(0,1.500fr) minmax(0,1fr)}.f2.rm{grid-template-columns:minmax(0,1fr) minmax(0,1.500fr)}.fe:not(.ty-w) .f2.rm{grid-template-columns:minmax(0,1fr)}}
+.tls{display:flex;flex-wrap:wrap;gap:0 8px;margin:14px -12px -8px}
+/* 每个词一行：词、读音、意思 */
+.wdt{margin-top:20px;border-radius:16px;background:var(--surface-container)}.wdt summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px 0 18px;font:500 15px/20px var(--ui);cursor:pointer;list-style:none;border-radius:16px}.wdt summary small{font-size:14px;font-weight:400;color:var(--on-surface-variant);flex:1}.wdt summary svg{width:20px;height:20px;transition:rotate .2s var(--ease)}.wdt[open] summary svg{rotate:180deg}.wdt summary::-webkit-details-marker{display:none}
+.wdt ul{list-style:none;margin:0;padding:0 14px 14px 18px;display:grid;gap:6px}.wdt li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.600fr);gap:6px;align-items:center}.wdt b{font-size:18px;line-height:24px;font-weight:600;overflow-wrap:anywhere}.wdt input{margin:0;padding:8px 12px;border-radius:10px}
+@media(max-width:599px){.wdt li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-block:6px}.wdt li+li{border-top:1px solid var(--outline-variant)}.wdt li input[name=wm]{grid-column:1/-1}}
+/* 编辑一本书：和导入同一个版面，封面可以直接点 */
+.bk #dform{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:18px;align-items:start}.bk #dform>*{grid-column:1/-1;min-width:0}.bk #dform>.ipv{grid-area:1/1/3/2}.bk #dform>:is(h2,.f2){grid-column:2}.bk #dform>.f2{margin-top:-10px}
+.ipv>button{display:block;width:100%;border-radius:6px;background:none;font:500 14px/20px var(--ui);color:var(--primary)}.ipv>button>span:first-child{display:block}.ipv>button>span:last-child{display:block;padding:8px 0}
+.bk textarea[name=text]{height:min(38vh,320px)}
+@media(min-width:760px){#dlg.bk{width:760px;padding:32px 32px 0}.bk #dform{grid-template-columns:208px minmax(0,1fr);column-gap:36px}.bk #dform>*{grid-column:2}.bk #dform>.ipv{grid-area:1/1/8/2}.bk #dform>.f2{margin-top:0}#dlg.bk .act2{margin-inline:-28px -32px;padding-right:32px}#iform>.ipv{grid-row-end:9!important}}
+/* 新增和编辑收藏 */
+.fe .seg{display:flex;margin:18px 0 -2px}.fe .big textarea{font-size:24px;line-height:36px;padding-block:14px}.fe.ty-s .big textarea{font-size:19px;line-height:32px}.fe:not(.ty-w) .fw,.fe.ty-s .f3{display:none}
+.fh{margin-top:8px}.fh b{font-size:32px;line-height:48px;font-weight:600}.fh p{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;color:var(--on-surface-variant)}.fh .seal{width:24px}
+.ft2>span{display:block;font-size:14px;line-height:20px;color:var(--on-surface-variant);margin:18px 0 10px}
+
+/* ---------- 标签 ---------- */
+.tgs{display:flex;flex-wrap:wrap;gap:8px}#dlg.td .tgs{margin-top:18px}
+.tg{position:relative;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border-radius:18px;font:500 14px/20px var(--ui);color:var(--on-surface-variant);background-color:var(--surface-container-high);transition:background-color .2s,color .2s}.tg::after{content:"";position:absolute;inset:-4px -2px}
+.tg[aria-pressed=true]{background-color:var(--primary);color:var(--on-primary)}
+.tg.nw{margin:0;padding:0 14px 0 10px;background:none;box-shadow:inset 0 0 0 1px var(--outline-variant);cursor:text}.tg.nw svg{width:18px;height:18px}.tg.nw:focus-within{box-shadow:inset 0 0 0 2px var(--primary);color:var(--primary)}
+.tg .tgi{position:relative;z-index:1;width:auto;min-width:3.6em;field-sizing:content;margin:0;padding:0;border:0;outline:0;background:none;box-shadow:none!important;font:500 14px/20px var(--ui);color:var(--on-surface)}.tgi::placeholder{color:var(--on-surface-variant);opacity:1;font-weight:500}
+.bx .tgs{margin-top:14px}
+.tml{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:2px;border-radius:16px;overflow:hidden}.tml li{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 8px 0 16px;background:var(--paper);border-radius:4px}.tml li>svg{width:20px;height:20px;color:var(--on-surface-variant)}.tml li:last-child>svg{opacity:.6}.tml input{flex:1;margin:0;padding:12px 0;box-shadow:none!important;background:none}.tml li:focus-within{box-shadow:inset 0 0 0 2px var(--primary)}.tml li:first-child{border-radius:16px 16px 4px 4px}.tml li:last-child{border-radius:4px 4px 16px 16px}.tml li:only-child{border-radius:16px}.tml small{font-size:14px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---------- 收藏：行里的笔记和标签，选择多条 ---------- */
+.n1{grid-column:2;display:flex;align-items:center;gap:6px;margin-top:4px;font-size:14px;line-height:22px;color:var(--on-surface-variant);min-width:0}.n1 i{font-style:normal;flex:none;padding:0 9px;border-radius:11px;background:var(--surface-container)}.n1 span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n1 i+span{margin-left:4px}.n1 svg{width:15px;height:15px;stroke-width:1.9;vertical-align:-2px;margin-right:5px}.li:is(.ty-s,.ty-g) .n1{grid-column:1;grid-row:auto}.li.sel .n1 i{background:color-mix(in srgb,currentColor 12%,transparent)}.li.sel .n1{color:inherit}
+.li.pk .tt{padding-left:58px;border-radius:0}.li.pk>.iconb{display:none}.ck{position:absolute;left:20px;top:16px;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--outline);transition:background-color .15s}.ck svg{width:16px!important;height:16px!important;stroke-width:3;opacity:0}
+.tt[aria-pressed=true] .ck{background:var(--primary);color:var(--on-primary);box-shadow:none}.tt[aria-pressed=true] .ck svg{opacity:1}.li.pk:has([aria-pressed=true]){background:var(--primary-container);color:var(--on-primary-container)}.li.pk:has([aria-pressed=true]) :is(small,.c1,.m1,.n1){color:inherit}
+:root.pkm #notes>.in{min-height:100%;display:flex;flex-direction:column}:root.pkm #notes .foot2{margin-bottom:24px}
+#pk{position:sticky;bottom:24px;z-index:6;margin-top:auto;display:flex;align-items:center;gap:2px;min-height:60px;padding:0 10px;border-radius:30px;background:var(--hero);color:var(--on-hero);box-shadow:var(--e3);animation:up2 .26s var(--ease)}@keyframes up2{from{opacity:0;transform:translateY(16px)}}#pk :is(.iconb,.textb){color:inherit}#pk b{flex:1;font:500 15px/20px var(--ui);padding-left:4px;font-variant-numeric:tabular-nums;white-space:nowrap}#pk :disabled{opacity:.4}
+.pl #pk{bottom:108px}@media(max-width:599px){#pk{bottom:calc(80px + var(--sf))}.pl #pk{bottom:calc(152px + var(--sf))}}
+
+/* 提示：书名再长也在屏幕里；有操作栏时让开它 */
+#toast{left:0;right:0;transform:none;width:max-content;max-width:min(560px,calc(100vw - 32px));margin-inline:auto;white-space:normal;overflow-wrap:anywhere}#toast button{flex:none;white-space:nowrap}
+:root.pkm #toast{bottom:176px}:root.pkm.pl #toast{bottom:248px}
+
+/* ---------- 查询：删掉查过的 ---------- */
+.his li{display:flex;align-items:center}.his li>button:first-child{flex:1;width:auto;margin-right:0}.his .iconb{display:inline-flex;width:40px;min-height:40px;margin:0 -8px 0 0;padding:0;border-radius:20px;color:var(--on-surface-variant)}.his .iconb svg{width:20px;height:20px}@media(hover:hover){.his .iconb{opacity:0}.his li:hover .iconb,.his .iconb:focus-visible{opacity:1}}
+#hs>.sec>.textb{margin:12px 0 0 -12px}
+.rh .mo{width:52px;height:52px;border-radius:26px;color:inherit}.rh .acts .mo svg{stroke-width:2.8}.rh.sen .mo,.rh.pc .mo{color:var(--on-surface-variant)}
+.qa .textb{height:36px;margin:4px 0 0 -12px}
+
+/* ---------- 书里：查找和收藏 ---------- */
+#inb{position:absolute;right:calc(var(--pn) + max(14px,1.8vw));top:72px;z-index:7;width:min(420px,calc(100vw - 24px));max-height:min(640px,calc(100dvh - 180px));display:flex;flex-direction:column;background:var(--paper);color:var(--on-surface);border-radius:28px;box-shadow:var(--e3);padding:10px 10px 0;overflow:hidden}
+#inb .search{background:var(--surface-container);min-height:48px;border-radius:20px}#inb .search input{height:48px;padding:0}#inb .il{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;padding-bottom:12px}
+#inb .ic{font-size:14px;line-height:22px;color:var(--on-surface-variant);padding:12px 12px 6px}#inb .onh{margin:6px 12px 8px}
+#inb ul{list-style:none;margin:0;padding:0}#inb li{display:flex;align-items:center}#inb li>button:first-child{flex:1;min-width:0;display:flex;gap:12px;text-align:left;padding:9px 12px;min-height:52px;border-radius:14px}#inb li small{flex:none;width:24px;font:500 14px/28px var(--ui);color:var(--on-surface-variant);font-variant-numeric:tabular-nums;text-align:right}#inb li button>span{flex:1;min-width:0}
+#inb b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:600 17px/28px var(--book)}#inb li i{display:block;font:400 14px/22px var(--ui);color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#inb li em:has(svg){display:block;background:none;box-shadow:none;color:var(--on-surface);font-size:14px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#inb em svg{width:15px;height:15px;vertical-align:-2px;margin-right:6px}#inb .b{color:var(--on-surface-variant)}
+.inl #inb{right:12px;top:64px;max-height:calc(100dvh - 220px)}@media(max-height:480px){#inb{top:60px;max-height:calc(100dvh - 76px)}}
+
+/* ---------- 自己写的内容可以很长，哪里都不能撑破 ---------- */
+.li .tt{min-width:0}.li .tt :is(b,.m1,small),#dlg :is(p,.fh b),.wdt b,#inb b,.idx b,.mt{overflow-wrap:anywhere}
+.gh>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gh small{flex:none}.qh>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qh small{flex:none;white-space:nowrap}
+#dlg.td .dim{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* 竖排的书名太长时换列，不再一直缩小 */
+.art.ja:not(.pl) b{font-size:max(5.5cqh,min(17cqh,calc(80cqh/var(--len))));max-height:calc(100% - 48px);max-width:66%;overflow:hidden}
+@container page (min-width:620px){.art.ja:not(.pl) b{font-size:max(4.6cqh,min(11cqh,calc(60cqh/var(--len))));max-height:86%}}
+.cover.ja:not(.pl) b{font-size:max(6.4cqw,min(16cqw,calc(78cqw/var(--len))));max-height:82%;max-width:80%;overflow:hidden}
+
+/* ---------- 解析里的笔记 ---------- */
+.snt{display:block;width:100%;min-height:72px;field-sizing:content;resize:none;border:0;border-radius:20px;padding:14px 20px;font:400 1em/1.8 var(--ui);color:var(--on-surface);background:var(--paper);outline-offset:-2px}.snt::placeholder{color:var(--on-surface-variant);opacity:1}
+.gn .snt{background:var(--surface-container-low);border-radius:16px;padding:12px 16px;margin:4px 0 8px;min-height:60px}
+:is(.mo,[data-a=nmore]) svg.i{stroke-width:2.8}
+/* 详情卡片够宽时，更多放在右上角，主要按钮那一行不会被挤成两行 */
+@container page (min-width:620px){.rh .mo{position:absolute;top:12px;right:12px}}.aix{height:44px;margin:6px 0 14px;font-size:15px}
+/* 写过笔记的句子，页边不加东西，只在句尾留一个小点 */
+.s.nt::after{content:"";display:inline-block;width:.32em;height:.32em;border-radius:50%;margin:0 .1em;vertical-align:.5em;background:var(--accent)}
+
+/* ---------- 逐句校对：每句都能改 ---------- */
+.ly{grid-template-columns:auto minmax(0,1fr) auto}.ly .iconb svg{width:20px;height:20px}@media(hover:hover){.ly .iconb{opacity:0}:is(.ly:hover,.ly.on) .iconb,.ly .iconb:focus-visible{opacity:1}}
+.yh .yc .iconb{width:52px;height:52px;border-radius:26px;color:inherit;background-color:var(--hero-2)}#lyr .yt .onh+.onh{margin-left:8px}
+@media(max-width:700px){.ly{grid-template-columns:minmax(0,1fr) auto}.ly>.q{grid-column:1/-1}.ly>.nu{order:2}.ly>.iconb{order:3;align-self:end}}
+@media(max-height:560px) and (min-width:600px){dialog{padding-block:20px 0}}
