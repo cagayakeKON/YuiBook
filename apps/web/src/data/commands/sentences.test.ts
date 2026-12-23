@@ -1,0 +1,239 @@
+import * as fc from 'fast-check'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { openShelf, type TestShelf } from '../../testing/shelf.ts'
+import { addFavorite, deleteSentence, editSentence, endOf, favoriteView, fullText, mergeSentence, resetTiming, rewriteBook, sentenceDraft, setTiming, wordDraft, wordText } from '../index.ts'
+import { diffLines } from './sentences.ts'
+
+let shelf: TestShelf
+beforeEach(async () => {
+  shelf = await openShelf({ favorites: false })
+})
+const at = (n: number, bookId = 'yume') => ({ bookId, sentenceId: shelf.sentence(n, bookId).id })
+const edit = (n: number, texts: string[], translations: string[] = [], bookId = 'yume') => {
+  const s = shelf.sentence(n, bookId)
+  return editSentence({ ...at(n, bookId), texts, translations, structure: s.structure, words: s.words })
+}
+const words = (n: number, bookId = 'yume') => shelf.sentence(n, bookId).words.map((w) => wordText(shelf.sentence(n, bookId), w))
+/** 每个词的位置都要落在这一句里，不重叠 */
+const wellFormed = (bookId = 'yume') => {
+  shelf.all(bookId).forEach((s, i) => {
+    expect(s.index).toBe(i)
+    let end = 0
+    for (const w of s.words) {
+      expect(w.at[0]).toBeGreaterThanOrEqual(end)
+      end = w.at[1]
+    }
+    expect(end).toBeLessThanOrEqual(s.text.length)
+  })
+  const ids = shelf.all(bookId).map((s) => s.id)
+  expect(new Set(ids).size).toBe(ids.length)
+}
+
+describe('改一句', () => {
+  test('只改了一个字时，别的词还留着原来的意思', () => {
+    const before = shelf.sentence(2)
+    shelf.run(edit(2, [before.text.replace('長い', '短い')], [before.translation]))
+
+    const after = shelf.sentence(2)
+    expect(after.text).toContain('短い髪')
+    expect(after.words.find((w) => w.lemma === '瓜実顔')?.meaning).toBe(before.words.find((w) => w.lemma === '瓜実顔')?.meaning)
+    expect(after.grammar).toEqual(before.grammar)
+    wellFormed()
+  })
+  test('分成两行，就拆成两句，第一句沿用原来的编号', () => {
+    const { id, text, translation } = shelf.sentence(2)
+    const comma = text.indexOf('、') + 1
+    shelf.run(edit(2, [text.slice(0, comma), text.slice(comma)], [translation]))
+
+    expect(shelf.texts().slice(2, 4)).toEqual([text.slice(0, comma), text.slice(comma)])
+    expect(shelf.sentence(2).id).toBe(id)
+    expect(shelf.sentence(3).id).toBe(`${id}.2`)
+    // 译文没有跟着分行，就全部留在第一句上，不会丢
+    expect([shelf.sentence(2).translation, shelf.sentence(3).translation]).toEqual([translation, ''])
+    wellFormed()
+  })
+  test('译文也分成同样多行，就一句配一行', () => {
+    const { text } = shelf.sentence(2)
+    shelf.run(edit(2, [text.slice(0, 5), text.slice(5)], ['第一行', '第二行']))
+    expect([shelf.sentence(2).translation, shelf.sentence(3).translation]).toEqual(['第一行', '第二行'])
+  })
+  test('拆开过的再拆，编号不会重', () => {
+    const { text } = shelf.sentence(2)
+    shelf.run(edit(2, [text.slice(0, 10), text.slice(10)]))
+    shelf.run(edit(2, [text.slice(0, 5), text.slice(5, 10)]))
+    shelf.run(edit(4, [text.slice(10, 15), text.slice(15)]))
+    expect(shelf.texts().slice(2, 6).join('')).toBe(text)
+    wellFormed()
+  })
+  test('没有这一句时什么都不做', () => {
+    expect(() => shelf.run(editSentence({ bookId: 'yume', sentenceId: 'c009-0001', texts: ['あ'], translations: [], structure: '', words: [] }))).not.toThrow()
+    expect(shelf.get().records.edits.size).toBe(0)
+  })
+  test('没有这本书时报错', () => {
+    expect(() => shelf.run(mergeSentence({ bookId: 'nope', sentenceId: 'c001-0001' }))).toThrow('book.missing')
+  })
+})
+
+describe('合并和删除', () => {
+  test('合并以后，两句的词和译文都在', () => {
+    const [a, b] = [shelf.sentence(2), shelf.sentence(3)]
+    const together = [...words(2), ...words(3)]
+    shelf.run(mergeSentence(at(2)))
+
+    const merged = shelf.sentence(2)
+    expect(merged.text).toBe(a.text + b.text)
+    expect(merged.translation).toBe(a.translation + b.translation)
+    expect(words(2)).toEqual(together)
+    wellFormed()
+  })
+  test('英语合并时中间有空格', () => {
+    const [a, b] = [shelf.sentence(0, 'alice').text, shelf.sentence(1, 'alice').text]
+    const together = [...words(0, 'alice'), ...words(1, 'alice')]
+    shelf.run(mergeSentence(at(0, 'alice')))
+    expect(shelf.sentence(0, 'alice').text).toBe(`${a} ${b}`)
+    expect(words(0, 'alice')).toEqual(together)
+  })
+  test('连着合并三句，只留一条修改', () => {
+    const three = shelf.texts().slice(2, 5).join('')
+    shelf.run(mergeSentence(at(3)))
+    shelf.run(mergeSentence(at(2)))
+    expect(shelf.sentence(2).text).toBe(three)
+    expect(shelf.get().records.edits.size).toBe(1)
+    wellFormed()
+  })
+  test('被并进去的那句，旧编号还找得到', () => {
+    const old = shelf.sentence(3).id
+    shelf.run(mergeSentence(at(2)))
+    expect(shelf.book().indexOf(old)).toBe(2)
+  })
+  test('最后一句没有下一句，合并什么都不做', () => {
+    const last = shelf.book().sentences.length - 1
+    shelf.run(mergeSentence(at(last)))
+    expect(shelf.get().records.edits.size).toBe(0)
+  })
+  test('删掉一句，后面的顶上来，旧编号就找不到了', () => {
+    const [gone, next] = [shelf.sentence(4), shelf.sentence(5)]
+    shelf.run(deleteSentence(at(4)))
+    expect(shelf.sentence(4).text).toBe(next.text)
+    expect(shelf.book().indexOf(gone.id)).toBe(-1)
+    wellFormed()
+  })
+  test('删掉句子以后，收藏还看得到原句', () => {
+    const place = { book: shelf.book(), index: 4 }
+    const { text } = shelf.sentence(4)
+    shelf.run(addFavorite(sentenceDraft(place)))
+    shelf.run(deleteSentence(at(4)))
+    const f = [...shelf.get().records.favorites.values()][0]
+    expect(f && favoriteView(shelf.get(), f)).toMatchObject({ text, place: null })
+  })
+  test('只剩一句时不让删', () => {
+    const count = shelf.book('alice').sentences.length
+    for (let i = 0; i < count + 2; i++) shelf.run(deleteSentence(at(0, 'alice')))
+    expect(shelf.book('alice').sentences.length).toBe(1)
+  })
+  test('拆开以后，收藏的词指到真的有它的那一段', () => {
+    const s = shelf.sentence(2)
+    const word = s.words.find((w) => w.lemma === '瓜実顔')
+    if (!word) throw new Error('示例里没有这个词')
+    const draft = wordDraft(shelf.get().library, { book: shelf.book(), index: 2 }, word)
+    shelf.run(addFavorite(draft))
+    shelf.run(edit(2, [s.text.slice(0, 12), s.text.slice(12)]))
+    const f = shelf.get().records.favorites.get(draft.id)
+    expect(f && favoriteView(shelf.get(), f).place?.index).toBe(3)
+  })
+})
+
+describe('改全文', () => {
+  test('没有改动时不留下修改', () => {
+    shelf.run(rewriteBook({ bookId: 'yume', text: fullText(shelf.book()) }))
+    expect(shelf.get().records.edits.size).toBe(0)
+  })
+  test('没改到的句子，译文都还在', () => {
+    const old = shelf.book().sentences
+    shelf.run(rewriteBook({ bookId: 'yume', text: fullText(shelf.book()).replace(old[1]?.text ?? '', '腕を組んだ。') }))
+    expect(shelf.sentence(1)).toMatchObject({ text: '腕を組んだ。', translation: '' })
+    expect(shelf.book().sentences.slice(2)).toEqual(old.slice(2))
+  })
+  test('在最前面、中间和最后加句子', () => {
+    const [first, second, ...rest] = shelf.texts()
+    shelf.run(rewriteBook({ bookId: 'yume', text: ['まえがき。', first, 'まんなか。', second, ...rest, 'あとがき。'].join('\n') }))
+    expect(shelf.texts()).toEqual(['まえがき。', first, 'まんなか。', second, ...rest, 'あとがき。'])
+    // 原来的句子沿用原来的编号和译文
+    expect(shelf.all().find((s) => s.text === second)?.translation).not.toBe('')
+    wellFormed()
+  })
+  test('全部删光不算数，书里至少要有一句', () => {
+    shelf.run(rewriteBook({ bookId: 'yume', text: '  \n ' }))
+    expect(shelf.get().records.edits.size).toBe(0)
+  })
+  test('随便怎么改，结果都和写的一样', () => {
+    const pool = ['一。', '二。', '三。', '四。', '五。']
+    const lines = fc.array(fc.constantFrom(...pool, ...shelf.texts('rasho')), { minLength: 1, maxLength: 9 })
+    fc.assert(
+      fc.property(lines, lines, (a, b) => {
+        const undoFirst = shelf.run(rewriteBook({ bookId: 'rasho', text: a.join('\n') }))
+        expect(shelf.texts('rasho')).toEqual(a)
+        const undoSecond = shelf.run(rewriteBook({ bookId: 'rasho', text: b.join('\n') }))
+        expect(shelf.texts('rasho')).toEqual(b)
+        wellFormed('rasho')
+        undoSecond()
+        expect(shelf.texts('rasho')).toEqual(a)
+        undoFirst()
+      }),
+      { numRuns: 60 },
+    )
+  })
+})
+
+describe('找出不同的行', () => {
+  test('照着换，就能从旧的变成新的', () => {
+    const lines = fc.array(fc.constantFrom<string>('a', 'b', 'c', 'd'), { maxLength: 12 })
+    fc.assert(
+      fc.property(lines, lines, (old, next) => {
+        const result = [...old]
+        for (const h of diffLines(old, next).reverse()) result.splice(h.from, h.count, ...h.lines)
+        expect(result).toEqual(next)
+      }),
+    )
+  })
+  test('一样的就没有不同', () => {
+    expect(diffLines(['a', 'b'], ['a', 'b'])).toEqual([])
+  })
+})
+
+describe('录音的时间', () => {
+  const starts = () => shelf.book().recording?.starts ?? []
+  test('拆开一句，时间按字数分，还是从小到大', () => {
+    const { text } = shelf.sentence(2)
+    const [from, to] = [starts()[2] ?? 0, starts()[3] ?? 0]
+    shelf.run(edit(2, [text.slice(0, 10), text.slice(10)]))
+    expect(starts()[2]).toBe(from)
+    expect(starts()[3]).toBeCloseTo(from + ((to - from) * 10) / text.length)
+    expect(starts()[4]).toBe(to)
+  })
+  test('删掉一句，前一句读到下一句开始', () => {
+    const next = starts()[5]
+    shelf.run(deleteSentence(at(4)))
+    expect(starts()[4]).toBe(next)
+    expect(starts()).toHaveLength(shelf.book().sentences.length)
+  })
+  test('自己调过的时间优先，还能一次全部还原', () => {
+    const auto = [...starts()]
+    shelf.run(setTiming({ ...at(3), start: 12.5 }))
+    expect(starts()[3]).toBe(12.5)
+    expect(shelf.book().recording?.edited).toBe(true)
+
+    shelf.run(resetTiming({ bookId: 'yume' }))
+    expect(starts()).toEqual(auto)
+    expect(shelf.book().recording?.edited).toBe(false)
+  })
+  test('没有录音的书，调时间什么都不做', () => {
+    shelf.run(setTiming({ ...at(1, 'rasho'), start: 3 }))
+    expect(shelf.get().records.timing_edits.size).toBe(0)
+  })
+  test('最后一句读到录音结束', () => {
+    const r = shelf.book().recording
+    if (!r) throw new Error('示例应该有录音')
+    expect(endOf(r, r.starts.length - 1)).toBe(r.duration)
+  })
+})

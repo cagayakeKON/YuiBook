@@ -1,0 +1,145 @@
+import type { Components, Theme } from '@mui/material/styles'
+import { hideScrollbar } from '../mixins.ts'
+import { role } from '../roles.ts'
+import { elevation, motion, radius, SAFE_BOTTOM, scrim } from '../tokens.ts'
+
+export const surfaces: Components<Theme> = {
+  MuiPaper: {
+    defaultProps: { elevation: 0 },
+    styleOverrides: { root: { backgroundImage: 'none', backgroundColor: role('paper'), color: role('on-surface') } },
+  },
+  MuiBackdrop: {
+    styleOverrides: { root: { backgroundColor: scrim, variants: [{ props: { invisible: true }, style: { backgroundColor: 'transparent' } }] } },
+  },
+  MuiDialog: {
+    styleOverrides: {
+      paper: ({ theme }) => ({
+        margin: 16,
+        width: 'min(560px, calc(100vw - 32px))',
+        maxWidth: 'none',
+        maxHeight: 'calc(100dvh - 32px)',
+        borderRadius: radius.outer,
+        backgroundColor: role('surface-container-low'),
+        boxShadow: elevation.float,
+        animation: `enter .3s ${motion.ease}`,
+        variants: [
+          { props: { size: 'small' }, style: { width: 'min(460px, calc(100vw - 32px))' } },
+          { props: { size: 'form' }, style: { width: 'min(600px, calc(100vw - 32px))' } },
+          { props: { size: 'wide' }, style: { [theme.breakpoints.up(800)]: { width: 760 } } },
+          // 分类的弹窗：换一类时大小不变；窄的时候占满屏幕
+          {
+            props: { size: 'panes' },
+            style: {
+              width: 'min(960px, calc(100vw - 48px))',
+              height: 'min(720px, calc(100dvh - 32px))',
+              [theme.breakpoints.down(720)]: { width: '100%', height: '100%', maxHeight: 'none', margin: 0, borderRadius: 0 },
+            },
+          },
+        ],
+      }),
+    },
+  },
+  MuiDialogTitle: { styleOverrides: { root: { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '28px 28px 0' } } },
+  MuiDialogContent: { styleOverrides: { root: { padding: '8px 28px 4px', scrollbarWidth: 'thin' } } },
+  // 保存按钮一直看得见
+  MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', gap: 8, padding: '18px 28px 24px' }, spacing: { '& > :not(style) ~ :not(style)': { marginLeft: 0 } } } },
+  MuiMenu: {
+    styleOverrides: {
+      paper: { minWidth: 208, maxHeight: 'calc(100dvh - 20px)', borderRadius: radius.field, padding: 6, boxShadow: elevation.float, ...hideScrollbar },
+      list: { padding: 0 },
+    },
+  },
+  MuiMenuItem: {
+    styleOverrides: {
+      root: {
+        '&&': { minHeight: 44 },
+        gap: 12,
+        padding: '0 16px 0 10px',
+        borderRadius: 10,
+        fontSize: 15,
+        lineHeight: '20px',
+        fontWeight: 500,
+        '& > svg': { width: 20, height: 20, color: role('on-surface-variant') },
+        '&:hover, &.Mui-focusVisible': { backgroundColor: 'transparent' },
+        '&.Mui-focusVisible': { '--state': '8%', outline: 'none' },
+        '&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible': { backgroundColor: role('secondary-container'), color: role('on-secondary-container') },
+        '&[data-danger], &[data-danger] > svg': { color: role('error') },
+      },
+    },
+  },
+  MuiListSubheader: {
+    styleOverrides: { root: ({ theme }) => ({ ...theme.typography.caption, padding: '10px 10px 4px', color: role('on-surface-variant'), backgroundColor: 'transparent', position: 'static' }) },
+  },
+  // 还没出来的字：一条条淡淡的底色
+  MuiSkeleton: {
+    styleOverrides: {
+      root: { backgroundColor: 'currentColor', borderRadius: 7, animation: 'bone 1.1s ease-in-out infinite alternate', '@keyframes bone': { from: { opacity: 0.16 }, to: { opacity: 0.07 } }, '&:nth-of-type(2)': { animationDelay: '.18s' }, '&:nth-of-type(3)': { animationDelay: '.36s' } },
+    },
+  },
+  MuiDivider: { styleOverrides: { root: { borderColor: role('outline-variant') } } },
+  MuiDrawer: {
+    styleOverrides: {
+      paper: ({ theme }) => ({
+        inset: '12px 12px 12px auto',
+        height: 'auto',
+        width: 'min(560px, calc(100% - 24px))',
+        borderRadius: radius.outer,
+        backgroundColor: role('surface-container-low'),
+        boxShadow: elevation.float,
+        [theme.breakpoints.down('sm')]: { inset: '8dvh 0 0', width: '100%', maxHeight: 'none', borderRadius: `${radius.outer}px ${radius.outer}px 0 0` },
+      }),
+    },
+  },
+  MuiSnackbarContent: {
+    styleOverrides: {
+      root: {
+        flexWrap: 'nowrap',
+        // 有多少字就多宽
+        '&&': { minWidth: 0, flexGrow: 0 },
+        minHeight: 48,
+        maxWidth: 'min(560px, calc(100vw - 32px))',
+        padding: '0 20px',
+        borderRadius: 14,
+        fontSize: 15,
+        lineHeight: '22px',
+        fontWeight: 500,
+        backgroundColor: role('inverse-surface'),
+        color: role('inverse-on-surface'),
+        boxShadow: elevation.float,
+        '--text-fg': role('inverse-primary'),
+      },
+      message: { padding: '12px 0', overflowWrap: 'anywhere' },
+      action: { margin: '0 -14px 0 0', paddingLeft: 6 },
+    },
+  },
+  MuiTooltip: {
+    defaultProps: { enterDelay: 500, disableTouchListener: true },
+    styleOverrides: {
+      tooltip: ({ theme }) => ({ ...theme.typography.caption, padding: '6px 12px', borderRadius: radius.small, backgroundColor: role('inverse-surface'), color: role('inverse-on-surface') }),
+    },
+  },
+  MuiAccordion: {
+    defaultProps: { disableGutters: true },
+    styleOverrides: { root: { borderRadius: `${radius.field}px !important`, backgroundColor: role('surface-container'), '&::before': { display: 'none' } } },
+  },
+  MuiAccordionSummary: {
+    styleOverrides: { root: { minHeight: 52, padding: '0 14px 0 18px', borderRadius: radius.field, fontSize: 15, fontWeight: 500 }, content: { margin: 0, gap: 10, alignItems: 'center' }, expandIconWrapper: { color: 'inherit' } },
+  },
+  MuiAccordionDetails: { styleOverrides: { root: { padding: '0 14px 14px 18px' } } },
+  MuiBottomNavigation: {
+    styleOverrides: {
+      root: {
+        height: `calc(68px + ${SAFE_BOTTOM})`,
+        padding: `8px 12px ${SAFE_BOTTOM}`,
+        backgroundColor: `color-mix(in srgb, ${role('surface')} 88%, transparent)`,
+        backdropFilter: 'blur(20px)',
+      },
+    },
+  },
+  MuiBottomNavigationAction: {
+    styleOverrides: {
+      root: { maxWidth: 'none', padding: 0, gap: 2, justifyContent: 'flex-start', backgroundImage: 'none', color: role('on-surface-variant'), '&.Mui-selected': { color: role('on-surface'), paddingTop: 0 } },
+      label: { fontSize: 13, lineHeight: '18px', fontWeight: 500, '&.Mui-selected': { fontSize: 13 } },
+    },
+  },
+}

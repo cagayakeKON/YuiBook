@@ -1,0 +1,193 @@
+import { styled } from '@mui/material/styles'
+import { language } from '@yuibook/languages'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { STOCK_LOOKS } from '../../data/look.ts'
+import { guess, likenessOf, unlikely } from '../../engine/text/index.ts'
+import { paths, useGo } from '../../navigation.ts'
+import { ids } from '../../testids.ts'
+import { bookFont, ellipsis, lineClamp, radius, role } from '../../theme/index.ts'
+import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Segmented } from '../../ui/index.ts'
+import { chooseFile, clearFile, closeImport, confirmImport, type Message, setImport, useImport } from './store.ts'
+
+const Status = styled('p')({ marginTop: 10, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '&[data-look=error]': { color: role('error') } })
+const Language = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', margin: '20px 0 0', '& > b': { flex: '1 0 100%', fontSize: 16, lineHeight: '24px', fontWeight: 500 }, '& > p': { margin: 0, flex: '1 1 200px' } })
+const Chapters = styled('div')({
+  borderRadius: radius.field,
+  background: role('surface-container'),
+  maxHeight: 'min(24vh,220px)',
+  overflow: 'hidden auto',
+  scrollbarWidth: 'thin',
+  padding: '10px 18px',
+  marginTop: 16,
+  '& li': { display: 'flex', gap: 12, fontSize: 15, lineHeight: '30px', '& > span': { flex: 1, ...ellipsis }, '& > small': { flex: 'none', fontSize: 14, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' } },
+  '& li:not([data-kind=body])': { color: role('on-surface-variant') },
+})
+const Opening = styled('div')({ margin: '12px 2px 0', fontSize: 16, lineHeight: '26px', '& > *': { display: 'block', ...lineClamp(2) } })
+const Existing = styled('div')({ marginTop: 14, padding: '14px 18px', borderRadius: radius.field, background: role('primary-container'), color: role('on-primary-container'), fontSize: 15, lineHeight: '24px', '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 } })
+
+export function ImportDialog() {
+  const { t } = useTranslation(['import', 'common'])
+  const go = useGo()
+  const { open, step, file, preview, cover, title, author, text, picked, message, existing } = useImport()
+  const picker = useRef<HTMLInputElement>(null)
+  const [dots, setDots] = useState(false)
+  const body = useDeferredValue(text)
+  const likeness = useMemo(() => preview?.likeness ?? likenessOf(body), [preview, body])
+  const guessed = preview ? preview.language : guess(likeness)
+  const lang = picked ?? guessed
+  // 读得快时不闪一下“正在读”
+  useEffect(() => {
+    if (step === 'idle') return setDots(false)
+    const id = setTimeout(setDots, 200, true)
+    return () => clearTimeout(id)
+  }, [step])
+  const name = title.trim() || text.trim().slice(0, 8)
+  const face: BookFace = {
+    id: 'preview',
+    title: name || t('titlePreview'),
+    section: '',
+    author: '',
+    lang: language(lang ?? 'ja'),
+    look: { ...STOCK_LOOKS.pick(name), focus: null, title: 'top' },
+    cover: cover ? 'image' : 'title',
+    image: cover?.image ?? '',
+  }
+  const submit = async (again = false) => {
+    const id = await confirmImport({ lang, title: name || t('unnamed'), again })
+    if (id) go(paths.read(id))
+  }
+  const say = (m: Message): string => {
+    if (m.code === 'space') return t('problem.space', { size: m.size })
+    return t(`problem.${m.code}`)
+  }
+  const languageName = (code: string) => t(`common:language.${code as 'ja' | 'en'}`)
+  const lost = preview ? Object.values(preview.lost).some((n) => n > 0) : false
+  const hint =
+    message?.code === 'language' ? say(message) : lang && unlikely(likeness, lang) && (preview || body.trim()) ? t('language.unlikely', { language: languageName(lang) }) : guessed && !picked ? t('language.guessed', { language: languageName(guessed) }) : lang || !(preview || body.trim()) ? '' : t('language.unknown')
+  return (
+    <Dialog
+      testId={ids.import.dialog}
+      open={open}
+      size="wide"
+      title={t('title')}
+      description={file ? file.name : t('text')}
+      onClose={closeImport}
+      onSubmit={() => void submit()}
+      aside={<Cover face={face} />}
+      extra={
+        <>
+          <Button testId={ids.import.pickFile} variant="tonal" sx={{ flex: { xs: '1 0 100%', sm: 'none' } }} onClick={() => picker.current?.click()}>
+            {file ? t('otherFile') : t('file')}
+          </Button>
+          {file && (
+            <Button testId={ids.import.clearFile} onClick={clearFile}>
+              {t('paste')}
+            </Button>
+          )}
+        </>
+      }
+      actions={
+        <>
+          <Button testId={ids.import.cancel} onClick={closeImport}>
+            {t('common:action.cancel')}
+          </Button>
+          <Button testId={ids.import.submit} variant="filled" type="submit" disabled={step !== 'idle'}>
+            {t('submit')}
+          </Button>
+        </>
+      }
+    >
+      <Language role="group" aria-label={t('language.title')}>
+        <b>{t('language.title')}</b>
+        <Segmented
+          testId={ids.import.language}
+          label={t('language.title')}
+          value={lang ?? ''}
+          onChange={(v) => setImport({ picked: v, message: null })}
+          options={[
+            { value: 'ja', label: languageName('ja') },
+            { value: 'en', label: languageName('en') },
+          ]}
+        />
+        {hint && (
+          <Status data-look={message?.code === 'language' ? 'error' : undefined} role={message?.code === 'language' ? 'alert' : undefined}>
+            {hint}
+          </Status>
+        )}
+      </Language>
+      <FieldRow>
+        <Field testId={ids.import.title} label={t('name')} value={title} onChange={(v) => setImport({ title: v })} lang={face.lang.code} maxLength={80} />
+        <Field testId={ids.import.author} label={t('author')} value={author} onChange={(v) => setImport({ author: v })} lang={face.lang.code} placeholder={t('optional')} />
+      </FieldRow>
+      {preview ? (
+        <>
+          <Chapters data-testid={ids.import.chapters} lang={face.lang.code} style={{ fontFamily: bookFont(face.lang) }}>
+            <ol>
+              {preview.chapters.map((c, n) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 章的顺序不会变，标题可能一样
+                <li key={n} data-kind={c.kind}>
+                  <span>{c.title || t('chapter', { n: n + 1 })}</span>
+                  <small>{c.characters > 0 && t('characters', { count: c.characters })}</small>
+                </li>
+              ))}
+            </ol>
+          </Chapters>
+          <Opening data-testid={ids.import.opening}>
+            {preview.opening.slice(0, 2).map((line, n) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 固定的两行
+              <BookText key={n} lang={face.lang}>
+                {line}
+              </BookText>
+            ))}
+          </Opening>
+        </>
+      ) : (
+        !file && <Field testId={ids.import.text} label={t('body')} value={text} onChange={(v) => setImport({ text: v, message: null })} lang={face.lang.code} area="min(34vh,240px)" />
+      )}
+      {existing && (
+        <Existing role="alert">
+          {t('existing.text')}
+          <div>
+            <Button
+              testId={ids.import.openExisting}
+              variant="filled"
+              onClick={() => {
+                closeImport()
+                go(paths.read(existing))
+              }}
+            >
+              {t('existing.open')}
+            </Button>
+            <Button testId={ids.import.importAgain} onClick={() => void submit(true)}>
+              {t('existing.again')}
+            </Button>
+          </div>
+        </Existing>
+      )}
+      <Status role="status" data-testid={ids.import.status} data-state={message && message.code !== 'language' ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={message && message.code !== 'language' ? 'error' : undefined}>
+        {message && message.code !== 'language'
+          ? say(message)
+          : step !== 'idle'
+            ? dots && t(step === 'reading' ? 'reading' : 'starting')
+            : preview
+              ? `${t('stats', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images })}${lost ? t('lost', preview.lost) : ''}`
+              : body.trim()
+                ? t('characters', { count: body.replace(/\s/g, '').length })
+                : t('noCover')}
+      </Status>
+      <input
+        ref={picker}
+        hidden
+        type="file"
+        accept=".epub,.txt,application/epub+zip,text/plain"
+        data-testid={ids.import.file}
+        onChange={(e) => {
+          const chosen = e.target.files?.[0]
+          if (chosen) void chooseFile(chosen)
+          e.target.value = ''
+        }}
+      />
+    </Dialog>
+  )
+}

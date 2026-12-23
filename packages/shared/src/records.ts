@@ -1,0 +1,157 @@
+import { z } from 'zod'
+import { grammarTag, piece } from './content.ts'
+import { lookupResult } from './result.ts'
+
+/**
+ * 用户的数据。每条记录都带格式版本 v；旧版应用看到更大的 v 只显示、不改。
+ * 看不懂的字段原样留着，所以都用 looseObject。
+ */
+const base = { id: z.string(), v: z.literal(1).default(1), updatedAt: z.number() }
+
+export const shapes = ['sunny', 'arch', 'star', 'round', 'gem', 'clover', 'flower', 'penta', 'squircle', 'pebble'] as const
+
+/** 一本书长什么样。seed：[主色, 亮色的色相, 亮色的明度] */
+export const bookLook = z.object({
+  seed: z.tuple([z.string(), z.number().nullable(), z.number().nullable()]),
+  shape: z.enum(shapes),
+  /** 画里最有代表性的一块：[中心 x, 中心 y, 看多大] */
+  focus: z.tuple([z.number(), z.number(), z.number()]).nullable().default(null),
+  /** 书名写在封面的上面还是下面，避开画里的主角 */
+  title: z.enum(['top', 'bottom']).default('top'),
+})
+export const bookCover = z.object({
+  /** art 自带的画；image 用户上传的；title 只用书名 */
+  kind: z.enum(['art', 'image', 'title']),
+  image: z.string().default(''),
+})
+export const audioTrack = z.object({
+  id: z.string(),
+  name: z.string(),
+  file: z.string(),
+  duration: z.number(),
+  /** 每句的时间是怎么来的：按长短估计、来自歌词、和录音对齐过。以前存的没有这一项 */
+  timing: z.enum(['estimate', 'lyrics', 'align']).optional(),
+})
+
+export const bookRecord = z.looseObject({
+  ...base,
+  title: z.string(),
+  section: z.string().default(''),
+  author: z.string().default(''),
+  lang: z.string(),
+  explainLang: z.string(),
+  chapters: z.array(z.string()),
+  look: bookLook,
+  cover: bookCover,
+  audio: audioTrack.nullable().default(null),
+  /** 听录音，还是听朗读。system 是有 AI 朗读以前存的，当成 ai */
+  voice: z.enum(['recording', 'ai', 'system']).default('recording'),
+  /** 这本书另选的朗读声音。没有就用设置里的 */
+  speech: z.object({ voice: z.string() }).nullish(),
+  sample: z.boolean().default(false),
+  addedAt: z.number(),
+  removedAt: z.number().nullable().default(null),
+})
+
+export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nullable(), openedAt: z.number() })
+
+/** 书签：读到哪一句时夹的。text 是那时的原文，那一章没有读进来时也认得出是哪里 */
+export const bookmarkRecord = z.looseObject({ ...base, bookId: z.string(), sentenceId: z.string(), text: z.string().default(''), createdAt: z.number() })
+
+export const favoriteKinds = ['word', 'sentence', 'grammar'] as const
+export const favoriteRecord = z.looseObject({
+  ...base,
+  kind: z.enum(favoriteKinds),
+  lang: z.string(),
+  text: z.string(),
+  reading: z.string().default(''),
+  meaning: z.string().default(''),
+  detail: z.string().default(''),
+  ...grammarTag,
+  /** 原句。书不在这台设备上，也能看收藏 */
+  sentence: z.object({ text: z.string(), translation: z.string() }).nullable().default(null),
+  /** 出处：书里的哪一句、从查询里存的、自己加的 */
+  source: z.discriminatedUnion('from', [z.object({ from: z.literal('book'), bookId: z.string(), title: z.string(), sentenceId: z.string() }), z.object({ from: z.literal('lookup') }), z.object({ from: z.literal('own') })]),
+  /** 从查询里存的，留着完整的结果 */
+  result: lookupResult.nullable().default(null),
+  /** 用户自己改过的意思和读音，比书里的优先 */
+  own: z.object({ meaning: z.string().optional(), reading: z.string().optional() }).default({}),
+  tags: z.array(z.string()).default([]),
+  createdAt: z.number(),
+  sample: z.boolean().default(false),
+})
+
+/** 笔记，编号和它写在哪条收藏上相同 */
+export const noteRecord = z.looseObject({ ...base, text: z.string() })
+export const tagRecord = z.looseObject({ ...base, name: z.string(), order: z.number() })
+
+/** 一个结果是从哪里来的。书里的词和句子只记位置，打开时重新取 */
+export const resultRef = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('word'), lang: z.string(), lemma: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
+  z.object({ type: z.literal('sentence'), bookId: z.string(), sentenceId: z.string() }),
+  z.object({ type: z.literal('grammar'), id: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
+  z.object({ type: z.literal('favorite'), id: z.string() }),
+  z.object({ type: z.literal('free'), result: lookupResult }),
+])
+export const lookupRecord = z.looseObject({
+  ...base,
+  lang: z.string(),
+  query: z.string(),
+  meaning: z.string(),
+  ref: resultRef,
+})
+
+/**
+ * 对原文的修改，叠在内容包上面。编号是它盖住的第一句。
+ * covers 是它盖住的原句（合并时有好几句），pieces 是现在的样子：空的就是删掉了，多个就是拆开了。
+ */
+export const editRecord = z.looseObject({
+  ...base,
+  bookId: z.string(),
+  sentenceId: z.string(),
+  covers: z.array(z.string()),
+  pieces: z.array(piece),
+})
+export const timingEditRecord = z.looseObject({
+  ...base,
+  bookId: z.string(),
+  audioId: z.string(),
+  sentenceId: z.string(),
+  start: z.number(),
+})
+/** 点过的词。现在没有画面，以后的复习要用 */
+export const wordRecord = z.looseObject({
+  ...base,
+  lang: z.string(),
+  lemma: z.string(),
+  reading: z.string(),
+  count: z.number(),
+  bookId: z.string(),
+  sentenceId: z.string(),
+})
+
+export const recordSchemas = {
+  books: bookRecord,
+  progress: progressRecord,
+  bookmarks: bookmarkRecord,
+  favorites: favoriteRecord,
+  notes: noteRecord,
+  tags: tagRecord,
+  lookups: lookupRecord,
+  edits: editRecord,
+  timing_edits: timingEditRecord,
+  words: wordRecord,
+}
+export type CollectionName = keyof typeof recordSchemas
+export type RecordOf = { [K in CollectionName]: z.infer<(typeof recordSchemas)[K]> }
+
+export type ShapeName = (typeof shapes)[number]
+export type BookLook = z.infer<typeof bookLook>
+export type BookCover = z.infer<typeof bookCover>
+export type AudioTrack = z.infer<typeof audioTrack>
+export type BookRecord = RecordOf['books']
+export type FavoriteKind = (typeof favoriteKinds)[number]
+export type FavoriteRecord = RecordOf['favorites']
+export type EditRecord = RecordOf['edits']
+export type LookupRecord = RecordOf['lookups']
+export type ResultRef = z.infer<typeof resultRef>

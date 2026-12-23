@@ -1,0 +1,404 @@
+import { FakeServices, GOOD } from '../../fakes/services.ts'
+import { file } from '../../files/rain.ts'
+import { type lyrics, partly, recording, spoken, wrong } from '../../files/recording.ts'
+import type { App } from '../pages/app.ts'
+import { expect, test } from '../test.ts'
+import { axeProblems, emptySides, layoutProblems } from './look.ts'
+
+/** 导入那本小书并打开。第二次来时书架上已经有了 */
+async function openRain(app: App) {
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file())
+  await expect(app.importing.chapters).toBeVisible()
+  await app.importing.submit.click()
+  await expect(app.reader.root.or(app.importing.openExisting)).toBeVisible()
+  if (await app.importing.openExisting.isVisible()) await app.importing.openExisting.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+}
+
+/** 打开配录音的窗口。给了歌词就把录音和歌词都选上 */
+async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
+  await app.reader.sound.open.click()
+  // 第二次来时已经配上了
+  await app.reader.sound.upload.or(app.reader.sound.replace).click()
+  if (!words) return
+  await app.recording.sound.setInputFiles(recording())
+  await app.recording.lyrics.setInputFiles(words)
+  await expect(app.recording.status).not.toHaveAttribute('data-state', 'loading')
+  await expect(app.recording.status).toContainText(/\d/)
+}
+/** 配上只有录音的那种，打开声音面板。第二次来时已经配好了 */
+async function onlySound(app: App) {
+  await new FakeServices().listen(app.page.context())
+  await app.reader.sound.open.click()
+  if (await app.reader.sound.upload.isVisible()) {
+    await app.reader.sound.upload.click()
+    await app.recording.sound.setInputFiles((await spoken()).file)
+    await app.recording.submit.click()
+    await expect(app.recording.dialog).toBeHidden()
+  }
+  await expect(app.align.row).toBeVisible()
+}
+const alignJob = (state: string, more = {}) => ({ id: 'align/rasho', kind: 'align' as const, bookId: 'rasho', state, done: 50, total: 93, cost: 1.12, ...more })
+/** 打开设置，填上 OpenRouter 的密钥。第二次来时可能已经连着 */
+async function addKey(app: App, typed: string, service: 'openrouter' | 'deepgram' = 'openrouter') {
+  await new FakeServices().listen(app.page.context())
+  await app.settings.go('keys')
+  const { row, enter } = app.settings.key(service)
+  await expect(row).not.toHaveAttribute('data-state', 'loading')
+  if ((await row.getAttribute('data-state')) === 'on') return
+  await enter.click()
+  await app.settings.typeKey.fill(typed)
+  await app.settings.connect.click()
+}
+/** 填好密钥，打开一本没有录音的书 */
+async function speaking(app: App) {
+  await addKey(app, GOOD.openrouter)
+  await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
+  await app.start('/read/rasho')
+}
+/** 放进一年的用量，打开看 */
+async function openUsage(app: App) {
+  await app.usage.pretend()
+  await app.settings.go('usage')
+  await expect(app.usage.chart).toBeVisible()
+}
+/** 任务画面里几种样子各放一件 */
+async function openJobs(app: App) {
+  const align = (bookId: string, state: string, more = {}) => ({ id: `align/${bookId}`, kind: 'align' as const, bookId, state, done: 56, total: 100, cost: 2.31, ...more })
+  await app.jobs.pretend([align('yume', 'running'), align('oz', 'paused', { error: 'openrouter.credit' }), align('alice', 'failed', { error: 'busy' }), align('neko', 'waiting', { done: 0, cost: 0 }), align('rasho', 'done')])
+  await app.jobs.entry.click()
+  await expect(app.jobs.rows).toHaveCount(5)
+}
+/** 每个画面怎么走到。pseudo 时地址后面多一个 ?pseudo */
+const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown>; shot?: true; fill?: true }> = {
+  shelf: { path: '/', shot: true, fill: true },
+  shelfSearch: { path: '/', go: (app) => app.shelf.find('夢') },
+  shelfMenu: { path: '/', go: (app) => app.shelf.openMenu('yume') },
+  shelfEmpty: {
+    path: '/',
+    go: async (app) => {
+      // 第二次打开时已经是空的
+      if (await app.shelf.empty.isVisible()) return
+      for (const id of ['yume', 'rasho', 'ginga', 'neko', 'oz', 'alice']) {
+        await app.shelf.menu(id, 'Remove')
+        await expect(app.shelf.book(id)).toHaveCount(0)
+      }
+    },
+  },
+  editBook: { path: '/', go: (app) => app.shelf.menu('rasho', 'Edit') },
+  cover: { path: '/', go: (app) => app.shelf.menu('rasho', 'Cover') },
+  import: { path: '/', go: (app) => app.openImport.click() },
+  importFile: {
+    path: '/',
+    go: async (app) => {
+      await app.openImport.click()
+      await app.importing.file.setInputFiles(file())
+      await expect(app.importing.chapters).toBeVisible()
+    },
+  },
+  contents: { path: '/', go: (app) => openRain(app).then(() => app.reader.contents.open.click()) },
+  bookmarks: {
+    path: '/',
+    go: async (app) => {
+      await openRain(app)
+      for (const chapter of ['c003', 'c004']) {
+        await app.reader.goTo(chapter)
+        // 第二次来时已经夹好了
+        if ((await app.reader.bookmarks.toggle.getAttribute('aria-pressed')) === 'false') await app.reader.bookmarks.toggle.click()
+        await expect(app.reader.bookmarks.toggle).toHaveAttribute('aria-pressed', 'true')
+      }
+      await app.reader.openBookmarks()
+      await expect(app.reader.bookmarks.items).toHaveCount(2)
+    },
+  },
+  bookmarksEmpty: { path: '/', go: (app) => openRain(app).then(() => app.reader.openBookmarks()) },
+  chapter: { path: '/', go: (app) => openRain(app).then(() => app.reader.goTo('c003')) },
+  settings: { path: '/', go: (app) => app.settings.open.click() },
+  settingsLook: { path: '/', go: (app) => app.settings.go('look') },
+  models: { path: '/', go: (app) => app.settings.go('models') },
+  modelPick: {
+    path: '/',
+    go: async (app) => {
+      await new FakeServices().listen(app.page.context())
+      await app.settings.go('models')
+      await app.settings.model('text').click()
+      await expect(app.settings.modelCount).toBeVisible()
+      // 第二次来时已经换过了
+      await app.settings.modelSearch.fill('writer 2')
+      await app.settings.modelOption('maker/writer-2').click()
+    },
+  },
+  keyWrong: {
+    path: '/',
+    go: async (app) => {
+      await addKey(app, 'sk-or-v1-wrong')
+      await expect(app.settings.keyStatus).toHaveAttribute('data-state', 'unknown')
+    },
+  },
+  keyOn: {
+    path: '/',
+    go: async (app) => {
+      await addKey(app, GOOD.openrouter)
+      await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
+    },
+  },
+  usage: { path: '/', go: openUsage },
+  usageTokens: {
+    path: '/',
+    go: async (app) => {
+      await openUsage(app)
+      await app.usage.by('tokens').click()
+      await app.usage.toggle.click()
+      await expect(app.usage.table).toBeVisible()
+    },
+  },
+  usageStored: {
+    path: '/',
+    go: async (app) => {
+      await openUsage(app)
+      await app.usage.tidy.click()
+      await expect(app.usage.rows).toHaveCount(3)
+    },
+  },
+  usageEmpty: { path: '/', go: (app) => app.settings.go('usage') },
+  removeBook: {
+    path: '/',
+    go: async (app) => {
+      await app.usage.pretend()
+      await app.shelf.menu('yume', 'Remove')
+      await expect(app.removing.dialog).toBeVisible()
+    },
+  },
+  speechAsk: {
+    path: '/',
+    go: async (app) => {
+      await speaking(app)
+      await app.reader.sound.toggle.click()
+      await expect(app.speech.ask).toBeVisible()
+      await expect(app.speech.ask).toContainText('0.54')
+    },
+  },
+  speechPanel: {
+    path: '/',
+    go: async (app) => {
+      await speaking(app)
+      await app.reader.sound.open.click()
+      await expect(app.reader.sound.pickVoice).toBeVisible()
+    },
+  },
+  speechVoices: {
+    path: '/',
+    go: async (app) => {
+      await speaking(app)
+      await app.reader.sound.open.click()
+      await app.reader.sound.pickVoice.click()
+      await expect(app.speech.voice('Puck')).toBeVisible()
+    },
+  },
+  speechChapter: {
+    path: '/',
+    go: async (app) => {
+      await speaking(app)
+      await app.reader.sound.open.click()
+      await app.reader.sound.chapter.click()
+      await expect(app.speech.state).toBeVisible()
+    },
+  },
+  jobs: { path: '/', go: openJobs },
+  reader: { path: '/read/yume', go: (app) => app.reader.openQuietly('c001-0003'), shot: true, fill: true },
+  // 点一句不朗读时，解释里的朗读按钮
+  readerQuiet: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.tapTo('quiet')
+      await app.reader.turnTo('c001-0003')
+      if (!(await app.reader.analysis.isVisible())) await app.reader.word('c001-0003', 0).click()
+      await expect(app.reader.listenOnce).toBeVisible()
+    },
+  },
+  readerEnglish: { path: '/read/oz', go: (app) => app.reader.openQuietly('c001-0002'), shot: true, fill: true },
+  // 换成平时不用的那一种：横屏滚动，竖屏翻页
+  turned: { path: '/read/yume', go: (app) => app.reader.turnOver({ leavePlate: true }) },
+  turnedPlate: { path: '/read/rasho', go: (app) => app.reader.turnOver() },
+  turnedOpen: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.turnOver({ leavePlate: true })
+      await app.reader.openQuietly('c001-0003')
+    },
+  },
+  readerSettings: { path: '/read/yume', go: (app) => app.reader.settings.open.click() },
+  readerFind: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.find.open.click()
+      await app.reader.find.input.fill('女')
+    },
+  },
+  sound: { path: '/read/yume', go: (app) => app.reader.sound.open.click() },
+  recording: { path: '/read/rasho', go: (app) => addRecording(app) },
+  recordingReady: { path: '/read/rasho', go: (app) => addRecording(app, partly()) },
+  recordingWrong: { path: '/read/rasho', go: (app) => addRecording(app, wrong()) },
+  alignRow: { path: '/read/rasho', go: onlySound },
+  alignRunning: {
+    path: '/read/rasho',
+    go: async (app) => {
+      await onlySound(app)
+      await app.jobs.pretend([alignJob('running')])
+      await expect(app.align.row).toHaveAttribute('data-state', 'running')
+    },
+  },
+  alignMissing: {
+    path: '/read/rasho',
+    go: async (app) => {
+      await onlySound(app)
+      await app.align.row.click()
+      await expect(app.align.goKey).toBeVisible()
+    },
+  },
+  align: {
+    path: '/',
+    go: async (app) => {
+      await addKey(app, GOOD.deepgram, 'deepgram')
+      await expect(app.settings.key('deepgram').row).toHaveAttribute('data-state', 'on')
+      await app.start('/read/rasho')
+      await onlySound(app)
+      await app.align.row.click()
+      await expect(app.align.start).toBeEnabled()
+    },
+  },
+  correction: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.sound.open.click()
+      await app.reader.sound.correct.click()
+    },
+  },
+  correctionPartly: {
+    path: '/read/rasho',
+    go: async (app) => {
+      await addRecording(app, partly())
+      await app.recording.submit.click()
+      await app.reader.sound.correct.click()
+    },
+  },
+  editSentence: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.word('c001-0002', 0).click()
+      await app.reader.menu('Edit')
+    },
+  },
+  lookupSheet: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.lookUp.click()
+      await app.lookup.ask('瓜実顔')
+    },
+  },
+  missing: { path: '/read/nope' },
+  favorites: { path: '/favorites', shot: true, fill: true },
+  favoritesPick: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.menu('Select')
+      await app.favorites.items.first().click()
+    },
+  },
+  favoritesEmpty: {
+    path: '/favorites',
+    go: async (app) => {
+      if (!(await app.favorites.empty.isVisible())) await app.favorites.clearSamples.click()
+    },
+  },
+  addFavorite: { path: '/favorites', go: (app) => app.favorites.add.click() },
+  tags: { path: '/favorites', go: (app) => app.favorites.menu('Tags') },
+  lookup: { path: '/lookup', shot: true, fill: true },
+  lookupWord: { path: '/lookup', go: (app) => app.lookup.ask('瓜実顔'), shot: true, fill: true },
+  lookupPhrase: { path: '/lookup', go: (app) => app.lookup.example('phrase').click() },
+  lookupSentence: { path: '/lookup', go: (app) => app.lookup.example('sentence').click() },
+  lookupImage: { path: '/lookup', go: (app) => app.lookup.example('image').click() },
+  lookupError: { path: '/lookup', go: (app) => app.lookup.ask('蜻蛉') },
+}
+
+for (const [name, screen] of Object.entries(SCREENS))
+  test(name, async ({ app, page }, info) => {
+    const open = async (query: string) => {
+      await app.start(screen.path + query)
+      await screen.go?.(app)
+      await page.evaluate(() => document.fonts.ready)
+      // 提示条过一会儿自己会走，不等它
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY))
+    }
+    await open('')
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect.soft(await axeProblems(page), `${colorScheme}：无障碍`).toEqual([])
+      if (screen.shot && info.project.use.browserName === 'chromium') await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`)
+    }
+    expect.soft(await layoutProblems(page), '尺寸和排版').toEqual([])
+    if (screen.fill) expect.soft(await emptySides(page), '两边空得太多').toBeLessThan(65)
+
+    await open('?pseudo')
+    expect.soft(await layoutProblems(page, { pseudo: true }), '假语言').toEqual([])
+  })
+
+test.describe('英语界面', () => {
+  test.use({ locale: 'en-US' })
+  for (const name of [
+    'shelf',
+    'shelfEmpty',
+    'import',
+    'settings',
+    'settingsLook',
+    'models',
+    'modelPick',
+    'keyWrong',
+    'usage',
+    'usageTokens',
+    'usageStored',
+    'usageEmpty',
+    'removeBook',
+    'speechAsk',
+    'speechPanel',
+    'speechVoices',
+    'speechChapter',
+    'jobs',
+    'reader',
+    'readerQuiet',
+    'bookmarks',
+    'bookmarksEmpty',
+    'sound',
+    'recordingWrong',
+    'alignRunning',
+    'alignMissing',
+    'align',
+    'favorites',
+    'favoritesPick',
+    'addFavorite',
+    'lookupWord',
+    'lookupError',
+  ] as const)
+    test(name, async ({ app, page }) => {
+      const screen = SCREENS[name]
+      await app.start(screen?.path)
+      await screen?.go?.(app)
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+      expect(await layoutProblems(page)).toEqual([])
+    })
+})
+
+test('很长的书名和作者', async ({ app }) => {
+  const title = 'むかしむかしあるところにおじいさんとおばあさんがいました、という話のとても長い題名。その一。'
+  await app.start()
+  await app.openImport.click()
+  await app.importing.title.fill(title)
+  await app.importing.text.fill('雨が降っている。\n「傘はある？」と母が聞いた。')
+  await app.importing.submit.click()
+  await app.reader.word('c001-0001', 0).click()
+  expect.soft(await layoutProblems(app.page), '阅读').toEqual([])
+  await app.start()
+  await expect(app.shelf.root).toContainText(title)
+  expect.soft(await layoutProblems(app.page), '书架').toEqual([])
+})

@@ -1,0 +1,65 @@
+import { styled } from '@mui/material/styles'
+import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import type { Book, Recording } from '../../data/index.ts'
+import { alignable, alignJob, hearCost } from '../../engine/align/index.ts'
+import { percentDone, queue } from '../../engine/queue/index.ts'
+import { ids } from '../../testids.ts'
+import { radius, role } from '../../theme/index.ts'
+import { Icon, Pressable, Ring } from '../../ui/index.ts'
+import { openJobs } from '../jobs/index.ts'
+import { openAlign } from './AlignDialog.tsx'
+
+const Root = styled(Pressable)({
+  display: 'grid',
+  gridTemplateColumns: '24px minmax(0,1fr) auto',
+  alignItems: 'center',
+  gap: 12,
+  width: '100%',
+  minHeight: 64,
+  padding: '8px 12px 8px 14px',
+  marginBottom: 4,
+  borderRadius: radius.field,
+  fontSize: 'inherit',
+  background: role('surface-container'),
+  '& > svg:first-child': { color: role('primary') },
+  '& small': { fontVariantNumeric: 'tabular-nums' },
+})
+/** 有几章，对好了几章 */
+export const chaptersAligned = ({ rough }: Recording, { chapters }: Book): { count: number; total: number } => {
+  const total = chapters.filter((c) => c.count).length
+  return { total, count: total - rough.filter(Boolean).length }
+}
+
+/** 时间还是估计的录音：从这里开始用 AI 对齐。正在做就说做到哪里，点开看任务 */
+export function AlignRow({ book, recording }: { book: Book; recording: Recording }) {
+  const { t } = useTranslation('sound')
+  const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
+  if (!alignable(book)) return null
+  const { count, total } = chaptersAligned(recording, book)
+  if (job && job.state !== 'done') {
+    const percent = percentDone(job)
+    const state = job.state === 'running' || job.state === 'waiting' ? job.state : 'stopped'
+    return (
+      <Root data-testid={ids.sound.align} data-state={state} onClick={openJobs}>
+        <Ring percent={percent} icon="audio" size={24} bad={job.error !== null} />
+        <span>
+          {t(`align.${state}`)}
+          <small>{state === 'stopped' ? t('align.stoppedHint', { percent }) : count ? t('align.runningHint', { percent, count }) : t('align.runningFirst')}</small>
+        </span>
+        <Icon name="chevronRight" size={20} />
+      </Root>
+    )
+  }
+  const cost = hearCost(recording.duration)
+  return (
+    <Root data-testid={ids.sound.align} data-state="ready" onClick={() => openAlign(book.id)}>
+      <Icon name="audio" />
+      <span>
+        {t(count ? 'align.again' : 'align.row')}
+        <small>{count ? t('align.againHint', { count, total }) : cost !== null ? t('align.rowHint', { cost }) : t('align.rowHintPlain')}</small>
+      </span>
+      <Icon name="chevronRight" size={20} />
+    </Root>
+  )
+}

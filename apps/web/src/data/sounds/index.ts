@@ -1,0 +1,134 @@
+import { liveQuery } from 'dexie'
+import { Files } from '../content/files.ts'
+import { BYTES_PER_SECOND, type SoundRow } from './row.ts'
+
+export { BYTES_PER_SECOND, type SoundRow } from './row.ts'
+
+const TYPE = 'audio/mpeg'
+/** 句子的钥匙都以 s/书/声音/ 开头，单词的以 w/ 开头 */
+export const SENTENCES = 's/'
+export const WORDS = 'w/'
+
+/** 一本书，或者所有的单词，存了多少 */
+export interface Stored {
+  /** null 是单词 */
+  bookId: string | null
+  count: number
+  bytes: number
+  cost: number
+}
+export interface SoundTable {
+  get(key: string): Promise<SoundRow | undefined>
+  /** 钥匙以这几个字开头的 */
+  under(prefix: string): Promise<SoundRow[]>
+  /** 和它在同一个文件里的 */
+  inFile(file: string): Promise<SoundRow[]>
+  /** 每次变了都告诉现在有哪些钥匙，别的标签页里变的也算 */
+  watch(prefix: string, listener: (keys: string[]) => void): () => void
+  /** 存过没有，一个也算 */
+  any(): Promise<boolean>
+  /** 声音和说明一起存。返回换回原来那一份的函数 */
+  put(row: SoundRow, mp3: Uint8Array<ArrayBuffer>): Promise<() => Promise<void>>
+  change(key: string, change: (row: SoundRow) => Partial<SoundRow>): Promise<void>
+  sound(file: string): Promise<Blob | null>
+  /** 没有字的句子也记一行，不存声音，这样数得清一章做完没有 */
+  markQuiet(rows: readonly Pick<SoundRow, 'key' | 'lang' | 'voice' | 'text'>[]): Promise<void>
+  /** 把这几句按顺序接成一个文件，再删掉一句句的 */
+  join(keys: readonly string[], file: string): Promise<void>
+  remove(prefix: string): Promise<void>
+  sizes(): Promise<Stored[]>
+}
+
+export function createSoundTable(name: string): SoundTable {
+  const db = new Files(name)
+  const bytes = async (file: string): Promise<Uint8Array<ArrayBuffer> | null> => {
+    const data = (await db.files.get(file))?.data
+    return data instanceof ArrayBuffer ? new Uint8Array(data) : null
+  }
+  const drop = async (files: Iterable<string>) => {
+    for (const file of new Set(files)) if (!(await db.sounds.where('file').equals(file).count())) await db.files.delete(file)
+  }
+  const save = (file: string, mp3: Uint8Array<ArrayBuffer>) => db.files.put({ path: file, data: mp3.slice().buffer, type: TYPE })
+  return {
+    get: (key) => db.sounds.get(key),
+    under: (prefix) => db.sounds.where('key').startsWith(prefix).toArray(),
+    inFile: (file) => db.sounds.where('file').equals(file).toArray(),
+    watch(prefix, listener) {
+      const { unsubscribe } = liveQuery(() => db.sounds.where('key').startsWith(prefix).primaryKeys()).subscribe({ next: listener, error: () => undefined })
+      return unsubscribe
+    },
+    any: async () => (await db.sounds.limit(1).count()) > 0,
+    put: (row, mp3) =>
+      db.transaction('rw', db.files, db.sounds, async () => {
+        const old = await db.sounds.get(row.key)
+        // 旧的那一份先拿在手上，撤销时还能放回去
+        const before = old && (await bytes(old.file))
+        await save(row.file, mp3)
+        await db.sounds.put(row)
+        if (old) await drop([old.file])
+        return () =>
+          db.transaction('rw', db.files, db.sounds, async () => {
+            const now = await db.sounds.get(row.key)
+            if (now?.file !== row.file) return
+            if (old && before) {
+              if (!(await db.files.get(old.file))) await save(old.file, before)
+              await db.sounds.put(old)
+            } else await db.sounds.delete(row.key)
+            await drop([row.file])
+          })
+      }),
+    change: (key, change) =>
+      db.transaction('rw', db.sounds, async () => {
+        const row = await db.sounds.get(key)
+        if (row) await db.sounds.put({ ...row, ...change(row) })
+      }),
+    async sound(file) {
+      const data = await bytes(file)
+      return data && new Blob([data], { type: TYPE })
+    },
+    async markQuiet(rows) {
+      await db.sounds.bulkPut(rows.map((r) => ({ ...r, model: '', file: '', from: 0, to: 0, input: 0, output: 0, cost: 0, uses: 0, madeAt: 0 })))
+    },
+    join: (keys, file) =>
+      db.transaction('rw', db.files, db.sounds, async () => {
+        const rows = (await db.sounds.bulkGet([...keys])).filter((r) => r !== undefined).filter((r) => r.file)
+        // 已经在同一个文件里了
+        if (rows.length < 2 || new Set(rows.map((r) => r.file)).size < 2) return
+        const parts: Uint8Array<ArrayBuffer>[] = []
+        const moved: SoundRow[] = []
+        const open = new Map<string, Uint8Array<ArrayBuffer> | null>()
+        let at = 0
+        for (const row of rows) {
+          if (!open.has(row.file)) open.set(row.file, await bytes(row.file))
+          const part = open.get(row.file)?.subarray(Math.round(row.from * BYTES_PER_SECOND), Math.round(row.to * BYTES_PER_SECOND))
+          if (!part?.length) continue
+          moved.push({ ...row, file, from: at / BYTES_PER_SECOND, to: (at + part.length) / BYTES_PER_SECOND })
+          parts.push(part)
+          at += part.length
+        }
+        const whole = new Uint8Array(at)
+        moved.forEach((row, i) => {
+          whole.set(parts[i] as Uint8Array, Math.round(row.from * BYTES_PER_SECOND))
+        })
+        await save(file, whole)
+        await db.sounds.bulkPut(moved)
+        await drop(rows.map((r) => r.file))
+      }),
+    remove: (prefix) =>
+      db.transaction('rw', db.files, db.sounds, async () => {
+        const rows = await db.sounds.where('key').startsWith(prefix).toArray()
+        await db.sounds.bulkDelete(rows.map((r) => r.key))
+        await drop(rows.map((r) => r.file))
+      }),
+    async sizes() {
+      const all = new Map<string | null, Stored>()
+      await db.sounds.each(({ key, file, from, to, cost }) => {
+        if (!file) return
+        const bookId = key.startsWith(SENTENCES) ? (key.split('/')[1] ?? '') : null
+        const sum = all.get(bookId) ?? { bookId, count: 0, bytes: 0, cost: 0 }
+        all.set(bookId, { bookId, count: sum.count + 1, bytes: sum.bytes + (to - from) * BYTES_PER_SECOND, cost: sum.cost + cost })
+      })
+      return [...all.values()].sort((a, b) => b.bytes - a.bytes)
+    },
+  }
+}

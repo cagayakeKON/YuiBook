@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, test } from 'vitest'
+import { openShelf, type TestShelf } from '../../testing/shelf.ts'
+import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
+import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
+import { allFavorites, allTags, asTable, type FavoriteFilter, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, sentenceDraft, wordDraft } from './favorites.ts'
+
+let shelf: TestShelf
+beforeEach(async () => {
+  shelf = await openShelf()
+})
+const all = () => allFavorites(shelf.get())
+const find = (text: string) => {
+  const v = all().find((f) => f.text === text)
+  if (!v) throw new Error(`没有收藏 ${text}`)
+  return v
+}
+const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
+const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2]) => {
+  const favorite = draftOf(shelf.get(), { ...FORM, ...form }, base)
+  shelf.run(saveFavorite({ favorite, note: '', ...(base ? { replaces: base.id } : {}) }))
+  return favorite
+}
+
+describe('一条收藏的样子', () => {
+  test('单词带着读音、意思和标出来的原句', () => {
+    const v = find('瓜実顔')
+    expect(v).toMatchObject({ kind: 'word', bookTitle: '夢十夜', reading: 'うりざねがお' })
+    expect(v.meaning).not.toBe('')
+    expect(v.line.find((s) => s.mark)?.text).toBe('瓜実顔')
+    expect(v.tags.map((t) => t.name)).toEqual(['外貌'])
+  })
+  test('书移除以后，原句和译文还在，词也还标着', () => {
+    const before = find('瓜実顔')
+    shelf.run(removeBook({ bookId: 'yume' }))
+    const after = find('瓜実顔')
+    expect(after).toMatchObject({ place: null, book: null, bookTitle: '夢十夜', sentence: before.sentence, translation: before.translation })
+    expect(after.line.find((s) => s.mark)?.text).toBe('瓜実顔')
+  })
+  test('书里的原文改了，收藏的整句跟着改', () => {
+    shelf.run(addFavorite(sentenceDraft({ book: shelf.book(), index: 0 })))
+    const { id } = shelf.sentence(0)
+    shelf.run(editSentence({ bookId: 'yume', sentenceId: id, texts: ['あんな夢を見た。'], translations: ['那样的梦。'], structure: '', words: [] }))
+    expect(find('あんな夢を見た。').meaning).toBe('那样的梦。')
+  })
+})
+
+describe('筛选', () => {
+  const NONE: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', query: '', order: 'recent' }
+  const show = (f: Partial<FavoriteFilter>) => filterFavorites(all(), { ...NONE, ...f })
+  test('按种类、书和标签', () => {
+    expect(show({ kind: 'word' }).every((v) => v.kind === 'word')).toBe(true)
+    expect(show({ bookId: 'oz' }).every((v) => v.book?.id === 'oz')).toBe(true)
+    const tag = allTags(shelf.get().records)[0]?.id ?? ''
+    expect(show({ tagId: tag }).length).toBeGreaterThan(0)
+    expect(show({ kind: 'word' }).length + show({ kind: 'sentence' }).length + show({ kind: 'grammar' }).length).toBe(all().length)
+  })
+  test('原文、读音、意思、笔记、标签都能找', () => {
+    shelf.run(setNote({ favorite: sentenceDraft({ book: shelf.book(), index: 0 }), text: '开头第一句' }))
+    expect(show({ query: 'うりざね' }).map((v) => v.text)).toContain('瓜実顔')
+    expect(show({ query: '第一句' })).toHaveLength(1)
+    expect(show({ query: '外貌' }).length).toBeGreaterThan(0)
+    expect(show({ query: '找不到的东西' })).toEqual([])
+  })
+  test('按书里的顺序排时，前面的句子在前', () => {
+    const places = show({ bookId: 'yume', order: 'book' }).map((v) => v.place?.index ?? -1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+  })
+})
+
+describe('自己加的收藏', () => {
+  test('书里有的词，直接用书里的原句和意思', () => {
+    const draft = save({ text: ' 瓜実顔 ' })
+    expect(isFromBook(draft)).toBe(true)
+    expect(find('瓜実顔').place?.index).toBe(2)
+    expect(draft.own).toEqual({})
+  })
+  test('自己写了不同的意思，就用自己的，书里的不动', () => {
+    save({ text: '瓜実顔', meaning: '鹅蛋脸' })
+    const v = find('瓜実顔')
+    expect(v.meaning).toBe('鹅蛋脸')
+    expect(ownMeaning(shelf.get(), v.id, '书里的')).toBe('鹅蛋脸')
+    expect(knownWord(shelf.get(), '瓜実顔')?.meaning).not.toBe('鹅蛋脸')
+  })
+  test('书里没有的词，带着自己写的例句', () => {
+    const draft = save({ text: '蜻蛉', reading: 'とんぼ', meaning: '蜻蜓', example: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
+    expect(isFromBook(draft)).toBe(false)
+    expect(find('蜻蛉')).toMatchObject({ lang: 'ja', reading: 'とんぼ', meaning: '蜻蜓', sentence: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
+    expect(find('蜻蛉').line).toEqual([{ text: '蜻蛉', mark: true }, { text: 'が飛ぶ。' }])
+  })
+  test('再打开编辑，填的都还在；换了例句，新的排在前面', () => {
+    const draft = save({ text: '蜻蛉', meaning: '蜻蜓', example: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
+    expect(formOf(shelf.get(), draft)).toMatchObject({ text: '蜻蛉', meaning: '蜻蜓', example: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
+    const next = save({ text: '蜻蛉', meaning: '蜻蜓', example: '赤い蜻蛉。', translation: '红蜻蜓。' }, draft)
+    expect(next.result?.senses?.map((s) => s.text)).toEqual(['赤い蜻蛉。', '蜻蛉が飛ぶ。'])
+  })
+  test('整句里的换行变成空格', () => {
+    expect(save({ kind: 'sentence', text: 'Down,\n  down.', meaning: '往下。' })).toMatchObject({ kind: 'sentence', text: 'Down, down.', lang: 'en', sentence: null })
+  })
+  test('编辑书里收藏的词，只记下改过的那几样', () => {
+    const v = find('瓜実顔')
+    const { sample: _s, ...base } = v.record
+    expect(draftOf(shelf.get(), { ...formOf(shelf.get(), base), meaning: v.meaning }, base).own).toEqual({})
+    expect(draftOf(shelf.get(), { ...formOf(shelf.get(), base), reading: 'うりざね' }, base).own).toEqual({ reading: 'うりざね' })
+  })
+})
+
+describe('正文里的记号', () => {
+  test('收藏过的词，按语言分开', () => {
+    expect(savedLemmas(shelf.get(), 'ja').has('瓜実顔')).toBe(true)
+    expect(savedLemmas(shelf.get(), 'en').has('瓜実顔')).toBe(false)
+  })
+  test('写过笔记的句子，句尾有点；取消收藏就没有了', () => {
+    const favorite = sentenceDraft({ book: shelf.book(), index: 7 })
+    shelf.run(setNote({ favorite, text: '记一下' }))
+    expect(notedSentences(shelf.get(), shelf.book()).has(shelf.sentence(7).id)).toBe(true)
+    shelf.run(removeFavorites({ ids: [favorite.id] }))
+    expect(notedSentences(shelf.get(), shelf.book()).has(shelf.sentence(7).id)).toBe(false)
+  })
+})
+
+test('同一个词在书里读音不同时，用原形那一处的读音', () => {
+  const entry = shelf.get().library.find('ja', '女')
+  const place = entry?.places[0]
+  if (!entry || !place) throw new Error('示例里没有这个词')
+  expect(wordDraft(shelf.get().library, place, place.word)).toMatchObject({ text: '女', reading: 'おんな' })
+})
+test('几本书轮着来，不挤在一起', () => {
+  expect(interleave(['a1', 'a2', 'a3', 'b1', 'c1', 'b2'], (x) => x[0] ?? '')).toEqual(['a1', 'b1', 'c1', 'a2', 'b2', 'a3'])
+})
+test('复制到表格：一条一行，内容里的制表符和换行去掉', () => {
+  shelf.run(setNote({ favorite: sentenceDraft({ book: shelf.book(), index: 0 }), text: '第一行\n第\t二行' }))
+  const rows = asTable(all()).split('\n')
+  expect(rows).toHaveLength(all().length)
+  expect(rows[0]).toContain('第一行 第 二行')
+  expect(rows.every((r) => r.split('\t').length <= 6)).toBe(true)
+})

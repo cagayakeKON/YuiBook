@@ -1,0 +1,76 @@
+import { goOn, stuck } from '../../fakes/worker.ts'
+import { file } from '../../files/rain.ts'
+import type { App } from '../pages/app.ts'
+import { expect, test, text } from '../test.ts'
+
+/** 导入那本小书，做到第二章停在那里，回到书架 */
+async function halfway(app: App) {
+  await stuck(app.page)
+  await app.start()
+  await expect(app.jobs.entry).toHaveCount(0)
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file())
+  await expect(app.importing.chapters).toBeVisible()
+  await app.importing.submit.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await app.reader.back.click()
+  await expect(app.jobs.entry).toHaveAttribute('data-state', 'running')
+}
+
+test('导入在任务里看得到；暂停以后关掉再打开还是停着，继续就做完', async ({ app, page }) => {
+  await halfway(app)
+  await app.jobs.entry.click()
+  await expect(app.jobs.row('running')).toContainText('雨の本')
+  await app.jobs.pause()
+  await expect(app.jobs.row('paused')).toBeVisible()
+  await app.jobs.close.click()
+  await expect(app.jobs.entry).toHaveAttribute('data-state', 'paused')
+  await expect(app.shelf.importing.first()).toHaveText(text('shelf', 'importPaused'))
+
+  await goOn(page)
+  await app.reopen()
+  await expect(app.jobs.entry).toHaveAttribute('data-state', 'paused')
+  // 没有准备好的章里也能接着做
+  await app.shelf.read.click()
+  await app.reader.goTo('c004')
+  await expect(app.reader.preparing).toHaveAttribute('data-state', 'paused')
+  await app.reader.back.click()
+  await app.jobs.entry.click()
+  await app.jobs.resume()
+  await expect(app.jobs.rows).toHaveCount(0)
+  await app.jobs.close.click()
+  await expect(app.jobs.entry).toHaveCount(0)
+  await expect(app.shelf.importing).toHaveCount(0)
+})
+
+test('取消导入，书也从书架上拿掉；撤销就回来', async ({ app, page }) => {
+  await halfway(app)
+  await app.jobs.entry.click()
+  await app.jobs.cancel()
+  await expect(app.jobs.rows).toHaveCount(0)
+  await expect(app.toast).toContainText(text('jobs', 'cancelled.import'))
+  await app.undo.click()
+  await expect(app.jobs.rows).toHaveCount(1)
+  await app.jobs.close.click()
+  await expect(app.shelf.openBook).toContainText('雨の本')
+
+  await goOn(page)
+  await app.reopen()
+  await expect(app.jobs.entry).toHaveCount(0)
+  await expect(app.shelf.openBook).toContainText('雨の本')
+})
+
+test('几件事因为同一个原因停下，只说一次，能直接去设置', async ({ app }) => {
+  await app.start()
+  await app.jobs.pretend([
+    { id: 'align/yume', kind: 'align', bookId: 'yume', state: 'paused', done: 56, total: 100, cost: 2.31, error: 'openrouter.credit' },
+    { id: 'align/neko', kind: 'align', bookId: 'neko', state: 'paused', done: 0, total: 80, error: 'openrouter.credit' },
+  ])
+  await expect(app.jobs.entry).toHaveAttribute('data-state', 'stopped')
+  await app.jobs.entry.click()
+  await expect(app.jobs.notice).toHaveCount(1)
+  await expect(app.jobs.notice).toContainText(text('jobs', 'stop.credit', { service: 'OpenRouter' }))
+  await expect(app.jobs.rows.first()).toContainText(text('jobs', 'spent', { cost: '2.31' }))
+  await app.jobs.openSettings.click()
+  await expect(app.settings.key('openrouter').row).toBeVisible()
+})

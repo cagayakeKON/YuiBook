@@ -1,0 +1,235 @@
+import { expect } from '@playwright/test'
+import { ids, partOf } from '@yuibook/web/src/testids.ts'
+import { Base } from './base.ts'
+
+export class Reader extends Base {
+  readonly root = this.get(ids.reader.page)
+  readonly missing = this.get(ids.reader.missing)
+  readonly missingBack = this.get(ids.reader.missingBack)
+  readonly back = this.get(ids.reader.back)
+  // 竖屏翻页时点开一句，上面会盖一层，同一句就有两份。后面那份才是看得见的
+  readonly text = this.get(ids.reader.text).last()
+  readonly plate = this.get(ids.reader.plate).last()
+  readonly scroller = this.get(ids.reader.scroller).last()
+  readonly folio = this.get(ids.reader.folio)
+  readonly previousPage = this.get(ids.reader.previousPage)
+  readonly nextPage = this.get(ids.reader.nextPage)
+  /** 一句，或者其中的一个词 */
+  sentence = (id: string) => this.get(ids.reader.sentence, id).last()
+  /** 一句的原文，不算上面标的注音 */
+  plain = (id: string) =>
+    this.sentence(id).evaluate((e) => {
+      const copy = e.cloneNode(true) as Element
+      for (const rt of copy.querySelectorAll('rt')) rt.remove()
+      return copy.textContent
+    })
+  word = (sentence: string, n: number) =>
+    this.sentence(sentence)
+      .getByTestId(ids.reader.word)
+      .and(this.page.locator(`[data-id="${n}"]`))
+
+  /** 选中一句里从第几个词到第几个词，像手指拖着选字那样 */
+  async select(sentence: string, from: number, to: number) {
+    await this.word(sentence, from).scrollIntoViewIfNeeded()
+    const [first, last] = [await this.word(sentence, from).elementHandle(), await this.word(sentence, to).elementHandle()]
+    await this.page.evaluate(
+      ([a, b]) => {
+        if (!a || !b) return
+        a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+        const range = document.createRange()
+        range.setStartBefore(a)
+        range.setEndAfter(b)
+        getSelection()?.removeAllRanges()
+        getSelection()?.addRange(range)
+      },
+      [first, last] as const,
+    )
+  }
+  readonly selection = { note: this.get(ids.reader.selection), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
+  /** 手指在正文上横着划一下 */
+  async swipe(to: 'left' | 'right') {
+    await this.scroller.evaluate(
+      (el, by) => {
+        const send = (type: string, clientX: number) => {
+          const finger = [{ identifier: 1, clientX, clientY: 500 }]
+          el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === 'touchend' ? [] : finger, changedTouches: finger }))
+        }
+        send('touchstart', 300)
+        send('touchend', 300 + by)
+      },
+      to === 'left' ? -90 : 90,
+    )
+  }
+  /** 解释展开以后，画面一滚动，就告诉它字体刚刚装好 */
+  fontsArriveWhileScrolling() {
+    return this.scroller.evaluate((el, box) => {
+      const go = () => {
+        if (!el.querySelector(`[data-testid="${box}"]`)) return
+        el.removeEventListener('scroll', go)
+        document.fonts.dispatchEvent(new Event('loadingdone'))
+      }
+      el.addEventListener('scroll', go)
+    }, ids.reader.analysis)
+  }
+  /** 翻页时一直往后翻，翻到看得见这一句。滚动时不用，点的时候会滚过去 */
+  async turnTo(sentence: string) {
+    if ((await this.root.getAttribute('data-layout')) === 'scroll') return
+    for (let n = 0; n < 9; n++) {
+      const x = (await this.word(sentence, 0).boundingBox())?.x ?? 0
+      if (x >= 0 && x < (this.page.viewportSize()?.width ?? 0)) return
+      const page = await this.folio.textContent()
+      await this.page.keyboard.press('ArrowRight')
+      await expect(this.folio).not.toHaveText(page ?? '')
+    }
+  }
+  /** 点开一句，再停掉声音，画面就不会再变 */
+  async openQuietly(sentence: string) {
+    await this.turnTo(sentence)
+    await this.word(sentence, 0).click()
+    await this.sound.toggle.click()
+    await expect(this.sound.bar).toHaveAttribute('data-state', 'paused')
+  }
+
+  /** 解释：横屏在右边，竖屏在原句处 */
+  readonly analysis = this.get(ids.reader.analysis)
+  readonly translation = this.get(ids.reader.translation)
+  /** 点开着的那一句里的一个词。竖屏时原句的地方换成了解释，词在解释里 */
+  openWord = (sentence: string, n: number) => this.get(ids.reader.gloss, String(n)).or(this.word(sentence, n))
+  readonly note = this.get(ids.reader.note)
+  readonly close = this.get(ids.reader.close)
+  readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).last()
+  readonly speakWord = this.get(ids.reader.speakWord)
+  readonly listen = this.get(ids.reader.listen)
+  readonly listenOnce = this.get(ids.reader.listenOnce)
+  async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {
+    await this.get(ids.reader.more).click()
+    await this.get(ids.reader[`menu${item}`]).click()
+  }
+  readonly edit = {
+    dialog: this.get(ids.reader.editDialog),
+    text: this.get(ids.reader.editText),
+    translation: this.get(ids.reader.editTranslation),
+    save: this.get(ids.reader.editSave),
+    cancel: this.get(ids.reader.editCancel),
+  }
+  readonly find = {
+    open: this.get(ids.reader.find),
+    input: this.get(ids.reader.findInput),
+    panel: this.get(ids.reader.findPanel),
+    items: this.get(ids.reader.findItem),
+    item: (id: string) => this.get(ids.reader.findItem, id),
+  }
+  readonly settings = {
+    open: this.get(ids.reader.settings),
+    panel: this.get(ids.reader.settingsPanel),
+    larger: this.get(ids.reader.larger),
+    face: (v: 'serif' | 'sans') => this.get(ids.reader.face, v),
+    paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
+    ruby: this.get(ids.reader.ruby),
+    turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
+  }
+  /** 在阅读设置里选翻页或滚动，选完关上设置 */
+  async turnBy(v: 'pages' | 'scroll') {
+    await this.showHeader()
+    await this.settings.open.click()
+    await this.settings.turning(v).click()
+    await expect(this.settings.turning(v)).toHaveAttribute('aria-pressed', 'true')
+    await this.settings.open.click()
+    await expect(this.settings.panel).toBeHidden()
+  }
+  /** 换成平时不用的那一种：横屏滚动，竖屏翻页。停在扉页上的话，再往后翻一次 */
+  async turnOver({ leavePlate = false } = {}) {
+    const { width, height } = this.page.viewportSize() ?? { width: 0, height: 0 }
+    await this.turnBy(width > height ? 'scroll' : 'pages')
+    const box = await this.plate.boundingBox()
+    if (leavePlate && box && box.x > -width / 2 && box.y > -height / 2) await this.page.keyboard.press('ArrowRight')
+  }
+  /** 眼前整句都看得见的第一句 */
+  async firstInView() {
+    const id = await this.get(ids.reader.sentence).evaluateAll(
+      (all) =>
+        all
+          .find((e) => {
+            const r = e.getBoundingClientRect()
+            return r.left >= 0 && r.right <= innerWidth && r.top > 0 && r.bottom < innerHeight
+          })
+          ?.getAttribute('data-id') ?? null,
+    )
+    if (!id) throw new Error('眼前没有整句')
+    return id
+  }
+  /** 一个词离屏幕顶上多远 */
+  async topOf(sentence: string, n: number) {
+    return (await this.word(sentence, n).boundingBox())?.y ?? Number.NaN
+  }
+  readonly lookUp = this.get(ids.reader.lookUp)
+  readonly contents = {
+    open: this.get(ids.reader.contents),
+    panel: this.get(ids.reader.contentsPanel),
+    item: (chapter: string) => this.get(ids.reader.contentsItem, chapter),
+    speech: (chapter: string) => this.get(ids.reader.contentsSpeech, chapter),
+  }
+  /** 顶上的书签按钮，和目录旁边的那一页 */
+  readonly bookmarks = {
+    toggle: this.get(ids.reader.bookmark),
+    tab: this.get(ids.reader.contentsTab, 'bookmarks'),
+    items: this.get(ids.reader.bookmarkItem),
+    item: (id: string) => this.get(ids.reader.bookmarkItem, id),
+    remove: (id: string) => this.get(ids.reader.bookmarkRemove, id),
+    empty: this.get(ids.reader.bookmarksEmpty),
+  }
+  /** 打开这本书的书签。只有一章的书没有目录，点开就是 */
+  async openBookmarks() {
+    await this.showHeader()
+    await this.contents.open.click()
+    if (await this.bookmarks.tab.isVisible()) await this.bookmarks.tab.click()
+  }
+  readonly preparing = this.get(ids.reader.preparing)
+  readonly nextChapter = this.get(ids.reader.nextChapter)
+  readonly previousChapter = this.get(ids.reader.previousChapter)
+  readonly picture = { open: this.get(ids.reader.pictureOpen), dialog: this.get(ids.reader.pictureDialog), close: this.get(ids.reader.pictureClose) }
+  /** 从目录去某一章 */
+  async goTo(chapter: string) {
+    await this.showHeader()
+    await this.contents.open.click()
+    await this.contents.item(chapter).click()
+    await expect(this.text).toHaveAttribute('data-id', chapter)
+  }
+  /** 竖屏往下读时，上面的按钮会收起来，往回滚一点才出来 */
+  async showHeader() {
+    if ((await this.root.getAttribute('data-layout')) === 'scroll') await this.scroller.evaluate((el) => el.scrollBy(0, -80))
+  }
+  readonly sound = {
+    bar: this.get(ids.sound.bar),
+    toggle: this.get(ids.sound.toggle),
+    next: this.get(ids.sound.next),
+    open: this.get(ids.sound.source),
+    panel: this.get(ids.sound.panel),
+    voice: (v: 'recording' | 'ai') => this.get(ids.sound.voice, v),
+    pickVoice: this.get(ids.sound.voicePick),
+    tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.sound.tap, v),
+    setup: this.get(ids.sound.speechSetup),
+    chapter: this.get(ids.sound.speechChapter),
+    upload: this.get(ids.sound.upload),
+    replace: this.get(ids.sound.replace),
+    save: this.get(ids.sound.save),
+    remove: this.get(ids.sound.remove),
+    correct: this.get(ids.sound.correct),
+  }
+  /** 在声音面板里选点一句时怎么读，选完关上 */
+  async tapTo(v: 'onward' | 'once' | 'quiet') {
+    await this.sound.open.click()
+    await this.sound.tap(v).click()
+    await expect(this.sound.tap(v)).toHaveAttribute('aria-pressed', 'true')
+    await this.sound.open.click()
+    await expect(this.sound.panel).toBeHidden()
+  }
+  readonly correction = {
+    root: this.get(ids.sound.correction),
+    line: (id: string) => this.get(ids.sound.line, id),
+    later: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.later),
+    reset: this.get(ids.sound.correctionReset),
+    back: this.get(ids.sound.correctionBack),
+  }
+  readonly clearFind = this.get(partOf.clear(ids.reader.findInput))
+}

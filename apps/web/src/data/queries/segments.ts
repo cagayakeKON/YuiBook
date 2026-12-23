@@ -1,0 +1,151 @@
+import type { Language } from '@yuibook/languages'
+import type { TextMark, Word } from '@yuibook/shared'
+
+/** 一段文字切成几截，标出其中要突出的。画面照着画，不拼 HTML */
+export interface Segment {
+  text: string
+  mark?: boolean
+}
+interface Line {
+  text: string
+  words: Word[]
+}
+
+/** 句子切成词和词之间的标点。n 是第几个词 */
+export function pieces(s: Line): { text: string; word?: Word; n?: number }[] {
+  const out: { text: string; word?: Word; n?: number }[] = []
+  let from = 0
+  s.words.forEach((word, n) => {
+    if (word.at[0] > from) out.push({ text: s.text.slice(from, word.at[0]) })
+    out.push({ text: s.text.slice(word.at[0], word.at[1]), word, n })
+    from = word.at[1]
+  })
+  if (from < s.text.length) out.push({ text: s.text.slice(from) })
+  return out
+}
+
+/** 逐词对照用：标点跟着旁边的词走，开引号跟后一个，其余跟前一个 */
+export function glosses(s: Line): { word: Word; n: number; text: string; before: string; after: string }[] {
+  const out: { word: Word; n: number; text: string; before: string; after: string }[] = []
+  let lead = ''
+  for (const p of pieces(s)) {
+    if (p.word && p.n !== undefined) {
+      out.push({ word: p.word, n: p.n, text: p.text, before: lead, after: '' })
+      lead = ''
+      continue
+    }
+    const opening = p.text.match(/[「『（―“‘]+$/)?.[0] ?? ''
+    const rest = p.text.slice(0, p.text.length - opening.length)
+    const last = out.at(-1)
+    if (last) last.after += rest
+    else lead += rest
+    lead += opening
+  }
+  const last = out.at(-1)
+  if (last) last.after += lead
+  return out
+}
+
+export function markWord(s: Line, lemma: string): Segment[] {
+  return joined(pieces(s).map((p) => ({ text: p.text, mark: p.word?.lemma === lemma })))
+}
+export function markText(text: string, query: string): Segment[] {
+  const i = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
+  if (i < 0) return [{ text }]
+  return [{ text: text.slice(0, i) }, { text: text.slice(i, i + query.length), mark: true }, { text: text.slice(i + query.length) }].filter((s) => s.text)
+}
+function joined(list: Segment[]): Segment[] {
+  const out: Segment[] = []
+  for (const s of list) {
+    const last = out.at(-1)
+    if (last && !!last.mark === !!s.mark) last.text += s.text
+    else out.push({ ...s })
+  }
+  return out
+}
+/** 从要突出的词前面一点开始，保证一行里一定看得到它 */
+export function around(list: Segment[], space: '' | ' '): Segment[] {
+  const at = list.findIndex((s) => s.mark)
+  const keep = space ? 18 : 7
+  const before = list
+    .slice(0, at)
+    .map((s) => s.text)
+    .join('')
+  if (at < 0 || before.length <= keep + 2) return list
+  let lead = before.slice(-keep)
+  if (space) lead = lead.slice(lead.indexOf(' ') + 1)
+  return [{ text: `…${lead}` }, ...list.slice(at)]
+}
+/** 意思太长时只取第一个，放在单词下面 */
+export function brief(meaning: string): string {
+  return (
+    meaning
+      .replace(/（[^）]*）|\([^)]*\)/g, '')
+      .split(/[，；,;]/)[0]
+      ?.trim() || meaning
+  )
+}
+export const plain = (list: Segment[]): string => list.map((s) => s.text).join('')
+
+/** 一截样子相同的字：上面的注音、强调、夹在字里的图 */
+export interface Printed {
+  text: string
+  ruby?: string
+  em?: boolean
+  image?: string
+}
+const HAN = /[\p{Script=Han}々〆ヶ]/u
+const large = (kana: string) => kana.replace(/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1))
+/** 词的读音里有没有包着书上印的那几处，没有就说明两边合不上，以书为准 */
+function agrees(reading: string, printed: string[]): boolean {
+  let from = 0
+  return printed.every((p) => {
+    const i = large(reading).indexOf(large(p), from)
+    from = i + p.length
+    return i >= 0
+  })
+}
+/**
+ * 一个词（或标点）照书上的样子切开。at 是它在句子里从第几个字开始。
+ * 注音先用书里印的，没印的用词的读音补上。show 是要不要显示注音。
+ */
+export function printed(text: string, at: number, marks: readonly TextMark[], { show, reading, lang }: { show: boolean; reading?: string | undefined; lang: Language }): Printed[] {
+  const mine = marks.filter((m) => m.at[0] < at + text.length && m.at[1] > at).map((m) => ({ type: m.type, value: m.value, from: Math.max(0, m.at[0] - at), to: Math.min(text.length, m.at[1] - at) }))
+  const book = show ? mine.filter((m) => m.type === 'ruby' && m.value).sort((a, b) => a.from - b.from) : []
+  const bare = [...text].some((c, i) => HAN.test(c) && !book.some((m) => i >= m.from && i < m.to))
+  const whole =
+    show &&
+    reading &&
+    bare &&
+    agrees(
+      reading,
+      book.map((m) => m.value ?? ''),
+    )
+  const base: { from: number; to: number; ruby?: string }[] = []
+  let from = 0
+  const add = (to: number, ruby?: string) => {
+    if (to > from) base.push({ from, to, ...(ruby ? { ruby } : {}) })
+    from = Math.max(from, to)
+  }
+  if (whole) for (const p of lang.ruby(text, reading)) add(from + p.text.length, p.reading)
+  else
+    for (const m of book) {
+      if (m.from < from) continue
+      add(m.from)
+      add(m.to, m.value)
+    }
+  add(text.length)
+  const others = mine.filter((m) => m.type === 'em' || m.type === 'image')
+  if (!others.length) return base.map(({ from: a, to: b, ruby }) => ({ text: text.slice(a, b), ...(ruby ? { ruby } : {}) }))
+  return base.flatMap(({ from: a, to: b, ruby }): Printed[] => {
+    const look = (i: number, j: number): Printed => {
+      const on = others.filter((m) => m.from < j && m.to > i)
+      const image = on.find((m) => m.type === 'image')?.value
+      return { text: text.slice(i, j), ...(ruby ? { ruby } : {}), ...(on.some((m) => m.type === 'em') ? { em: true } : {}), ...(image ? { image } : {}) }
+    }
+    // 有注音的一截不能再切
+    if (ruby) return [look(a, b)]
+    const cuts = [...new Set([a, b, ...others.flatMap((m) => [m.from, m.to]).filter((x) => x > a && x < b)])].sort((x, y) => x - y)
+    return cuts.slice(1).map((end, n) => look(cuts[n] as number, end))
+  })
+}

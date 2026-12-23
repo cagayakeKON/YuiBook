@@ -1,0 +1,41 @@
+import { defineConfig, devices } from '@playwright/test'
+
+const port = 5181
+const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } = { ...devices['iPad (gen 7)'] }
+const { defaultBrowserType: _d, viewport: _e, deviceScaleFactor: _f, ...phone } = { ...devices['Pixel 7'] }
+
+/** 流程只跑两种主要的尺寸，画面检查跑全部五种。见 document/测试规范.md */
+export default defineConfig({
+  testDir: './e2e',
+  outputDir: './test-results',
+  fullyParallel: true,
+  workers: 4,
+  timeout: 30_000,
+  expect: { timeout: 6000, toHaveScreenshot: { animations: 'disabled', maxDiffPixelRatio: 0.002 } },
+  // 第二次才过的不算通过，要找出原因
+  retries: 1,
+  failOnFlakyTests: true,
+  reporter: 'list',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{arg}{ext}',
+  use: {
+    baseURL: `http://localhost:${port}`,
+    locale: 'zh-CN',
+    timezoneId: 'Asia/Shanghai',
+    contextOptions: { reducedMotion: 'reduce' },
+    actionTimeout: 6000,
+    navigationTimeout: 20_000,
+    // 不录像，也不连续截图：它们会拖慢每个测试，iPad 的内核里还会让按钮偶尔点不到。失败时仍有截图和每一步的页面
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true },
+    screenshot: 'only-on-failure',
+  },
+  webServer: { command: 'pnpm --filter @yuibook/web preview', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..' },
+  projects: [
+    { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
+    { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
+    { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
+    { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 820, height: 1180 } } },
+    { name: 'screen-phone', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
+    { name: 'screen-desktop', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
+    { name: 'screen-wide', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 2560, height: 1440 } } },
+  ],
+})

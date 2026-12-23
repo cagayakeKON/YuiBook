@@ -1,0 +1,64 @@
+import { detectLanguage } from '@yuibook/languages'
+import { type FavoriteKind, type FavoriteRecord, lookupResult } from '@yuibook/shared'
+import type { FavoriteDraft } from '../commands/favorites.ts'
+import type { DataState } from '../store.ts'
+import { favoriteView, resultDraft, wordDraft } from './favorites.ts'
+
+type State = Pick<DataState, 'library' | 'records'>
+/** 新增和编辑收藏时填的内容 */
+export interface FavoriteForm {
+  kind: FavoriteKind
+  text: string
+  reading: string
+  meaning: string
+  example: string
+  translation: string
+}
+export const isFromBook = (draft: FavoriteDraft | undefined): boolean => draft?.source.from === 'book'
+
+const asRecord = (d: FavoriteDraft): FavoriteRecord => ({ reading: '', meaning: '', detail: '', pos: 'X', sentence: null, result: null, own: {}, tags: [], sample: false, ...d, v: 1, createdAt: 0, updatedAt: 0 }) as FavoriteRecord
+
+/** 书里的这个词本来是什么样，不算用户自己改过的 */
+const original = (state: State, draft: FavoriteDraft) => favoriteView(state, { ...asRecord(draft), own: {} })
+
+export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
+  const v = favoriteView(state, state.records.favorites.get(draft.id) ?? asRecord(draft))
+  const own = !isFromBook(draft) && v.kind !== 'sentence'
+  return { kind: v.kind, text: v.text, reading: v.reading, meaning: v.meaning, example: own ? v.sentence : '', translation: own ? v.translation : '' }
+}
+
+/** 书里有没有这个词。有就用它的原句、读音和意思 */
+export function knownWord(state: State, text: string): FavoriteDraft | null {
+  const entry = text.trim() ? state.library.find(null, text.trim()) : undefined
+  const at = entry?.places[0]
+  return at ? wordDraft(state.library, { book: at.book, index: at.index }, at.word) : null
+}
+
+/** 填好的内容 → 要存的收藏。base 是正在改的那一条，没有就是新增 */
+export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft): FavoriteDraft {
+  const text = form.text.replace(/\s*\n\s*/g, ' ').trim()
+  const reading = form.kind === 'word' ? form.reading.trim() : ''
+  const meaning = form.meaning.trim()
+  const known = base ? (isFromBook(base) ? base : null) : form.kind === 'word' ? knownWord(state, text) : null
+  if (known) {
+    const o = original(state, known)
+    return {
+      ...known,
+      own: { ...(meaning && meaning !== o.meaning ? { meaning } : {}), ...(reading && reading !== o.reading ? { reading } : {}) },
+    }
+  }
+  const example = { meaning: '', text: form.example.trim(), translation: form.translation.trim() }
+  const old = base?.result ?? null
+  const senses = old?.senses ?? []
+  const result = lookupResult.parse({
+    ...(old ?? { kind: form.kind }),
+    lang: detectLanguage(text).code,
+    query: text,
+    reading,
+    meaning,
+    // 换了例句就放在最前面
+    senses: form.kind === 'sentence' || !example.text || senses[0]?.text === example.text ? senses : [example, ...senses].slice(0, 3),
+  })
+  const draft = resultDraft(result, base?.source.from === 'lookup' ? 'lookup' : 'own')
+  return { ...draft, sentence: form.kind === 'sentence' || !example.text ? null : { text: example.text, translation: example.translation } }
+}

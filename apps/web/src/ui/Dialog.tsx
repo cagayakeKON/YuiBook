@@ -1,0 +1,88 @@
+import MuiDialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import { styled } from '@mui/material/styles'
+import { type FormEvent, type ReactNode, useId } from 'react'
+import { role } from '../theme/index.ts'
+
+const Form = styled('form')(({ theme }) => ({
+  display: 'contents',
+  // 旁边有封面时：封面占左上角，其余的在右边排下来；窄的时候只有标题和它并排
+  '&[data-aside]': {
+    display: 'grid',
+    flex: 'none',
+    gridTemplateColumns: 'var(--aside) minmax(0,1fr)',
+    gridTemplateRows: 'auto auto auto',
+    alignItems: 'start',
+    columnGap: 18,
+    padding: '28px 28px 0',
+    '--aside': '72px',
+    '& > *, & > .MuiDialogContent-root > *': { gridColumn: '1/-1' },
+    '& > .aside': { gridArea: '1/1/3/2' },
+    '& > .MuiDialogTitle-root': { padding: 0, gridColumn: 2 },
+    '& > .MuiDialogContent-root': { display: 'contents', '& > :not(* + *)': { gridColumn: 2 } },
+    '& > .MuiDialogActions-root': { position: 'sticky', bottom: 0, zIndex: 2, padding: '18px 0 24px', background: role('surface-container-low') },
+    [theme.breakpoints.up(800)]: {
+      '--aside': '208px',
+      columnGap: 36,
+      padding: '32px 32px 0',
+      '& > *, & > .MuiDialogContent-root > *': { gridColumn: 2 },
+      '& > .aside': { gridArea: '1/1/9/2' },
+      '& > .MuiDialogActions-root': { paddingBottom: 32 },
+    },
+  },
+}))
+/** 宽的时候并排放的两栏，左边宽一点。reverse 时右边宽。只有一栏时占满 */
+export const FieldRow = styled('div', { shouldForwardProp: (p) => p !== 'reverse' })<{ reverse?: boolean }>(({ theme }) => ({
+  display: 'grid',
+  gap: '0 16px',
+  '& > :only-child': { gridColumn: '1/-1' },
+  [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)' },
+  variants: [{ props: { reverse: true }, style: { [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.5fr)' } } }],
+}))
+const Space = styled('span')({ flex: 1 })
+const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), marginTop: 8 })
+
+interface DialogProps {
+  testId: string
+  open: boolean
+  title: string
+  description?: ReactNode
+  onClose(): void
+  /** 有它就是表单，回车或点主要按钮时提交 */
+  onSubmit?(): void
+  size?: 'small' | 'medium' | 'form' | 'wide'
+  /** 左边的次要操作 */
+  extra?: ReactNode
+  actions: ReactNode
+  /** 左上角的一块，放封面 */
+  aside?: ReactNode
+  children: ReactNode
+}
+export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, children }: DialogProps) {
+  const id = useId()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    // 弹窗画在别处，但事件会沿着组件往上走，不能让外面的表单也提交
+    e.stopPropagation()
+    onSubmit?.()
+  }
+  return (
+    <MuiDialog open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} transitionDuration={{ enter: 0, exit: 120 }}>
+      <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
+        {aside && <div className="aside">{aside}</div>}
+        <DialogTitle id={id}>{title}</DialogTitle>
+        <DialogContent>
+          {description && <Hint>{description}</Hint>}
+          {children}
+        </DialogContent>
+        <DialogActions>
+          {extra}
+          <Space />
+          {actions}
+        </DialogActions>
+      </Form>
+    </MuiDialog>
+  )
+}

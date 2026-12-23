@@ -1,0 +1,133 @@
+import MuiDialog from '@mui/material/Dialog'
+import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { ellipsis, motion, radius, role } from '../theme/index.ts'
+import { IconButton } from './buttons.tsx'
+import { Icon, type IconName } from './Icon.tsx'
+import { Pressable } from './rows.tsx'
+
+export interface Pane<K extends string> {
+  id: K
+  icon: IconName
+  title: string
+  /** 现在是什么样，不用点进去就知道 */
+  summary: string
+}
+interface PaneDialogProps<K extends string> {
+  testIds: { dialog: string; pane: string; back: string; close: string }
+  labels: { back: string; close: string }
+  open: boolean
+  title: string
+  panes: Pane<K>[]
+  /** 现在看的是哪一类。null 是还没选：宽的时候显示第一类，窄的时候显示分类 */
+  pane: K | null
+  onPane(pane: K | null): void
+  onClose(): void
+  /** 从这一类再点进去的一层 */
+  inner?: { title: string; onBack(): void } | undefined
+  children(pane: K): ReactNode
+}
+
+/** 分很多类的弹窗。宽的时候左边是分类，右边是内容；窄的时候占满屏幕，先看分类，再点进去 */
+export function PaneDialog<K extends string>({ testIds, labels, open, title, panes, pane, onPane, onClose, inner, children }: PaneDialogProps<K>) {
+  const id = useId()
+  const wide = useMediaQuery(TWO, { noSsr: true })
+  const now = panes.find((p) => p.id === pane) ?? (wide ? panes[0] : undefined)
+  const back = inner ? inner.onBack : !wide && now ? () => onPane(null) : undefined
+  // 换了一层，原来的按钮没有了。让键盘停在“返回”上，没有“返回”就停在内容上，不然按 Esc 没有反应
+  const backButton = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const depth = `${now?.id}/${inner?.title}`
+  const seen = useRef(depth)
+  useEffect(() => {
+    if (seen.current !== depth && !document.activeElement?.closest('nav')) (backButton.current ?? body.current)?.focus({ preventScroll: true })
+    seen.current = depth
+  }, [depth])
+
+  const list = (
+    <Nav aria-label={title}>
+      {panes.map((p) => (
+        <Pressable key={p.id} data-testid={testIds.pane} data-id={p.id} aria-current={wide && p.id === now?.id ? 'true' : undefined} onClick={() => onPane(p.id)}>
+          <span className="icon">
+            <Icon name={p.icon} size={22} />
+          </span>
+          <span className="text">
+            <b>{p.title}</b>
+            <small>{p.summary}</small>
+          </span>
+          {!wide && <Icon name="chevronRight" size={20} />}
+        </Pressable>
+      ))}
+    </Nav>
+  )
+  return (
+    <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog} transitionDuration={{ enter: 0, exit: 120 }}>
+      <Root>
+        {wide && (
+          <aside>
+            <h2 id={id}>{title}</h2>
+            {list}
+          </aside>
+        )}
+        <main>
+          <header>
+            {back && <IconButton ref={backButton} testId={testIds.back} icon="back" label={labels.back} onClick={back} />}
+            {wide ? <h3>{inner?.title ?? now?.title}</h3> : <h2 id={id}>{inner?.title ?? now?.title ?? title}</h2>}
+            <IconButton testId={testIds.close} icon="close" label={labels.close} onClick={onClose} />
+          </header>
+          <Body key={depth} ref={body} tabIndex={-1}>
+            {now ? children(now.id) : list}
+          </Body>
+        </main>
+      </Root>
+    </MuiDialog>
+  )
+}
+
+const TWO = '(min-width:720px)'
+const Root = styled('div')({
+  display: 'flex',
+  flex: 1,
+  minHeight: 0,
+  '& > aside': { width: 272, flex: 'none', padding: '28px 12px 16px', background: role('surface-container'), overflow: 'hidden auto', '& > h2': { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '0 16px 20px' } },
+  '& > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
+  '& header': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    flex: 'none',
+    padding: 'calc(8px + env(safe-area-inset-top,0px)) 8px 8px 24px',
+    minHeight: 64,
+    '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 8 },
+    '& > :is(h2,h3)': { flex: 1, fontSize: 20, lineHeight: '28px', fontWeight: 500, ...ellipsis },
+    [`@media ${TWO}`]: { padding: '20px 16px 8px 28px', '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 16 } },
+  },
+})
+const Body = styled('div')({
+  flex: 1,
+  minHeight: 0,
+  overflow: 'hidden auto',
+  outline: 'none',
+  scrollbarWidth: 'thin',
+  padding: '4px 16px calc(24px + env(safe-area-inset-bottom,0px))',
+  container: 'pane / inline-size',
+  animation: `enter .24s ${motion.ease}`,
+  [`@media ${TWO}`]: { padding: '4px 28px 28px' },
+})
+const Nav = styled('nav')({
+  display: 'grid',
+  gap: 4,
+  '& > button': { display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 64, padding: '10px 16px', borderRadius: radius.inner },
+  '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', color: role('on-surface-variant') },
+  '& .text': { flex: 1, minWidth: 0 },
+  '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 },
+  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), overflowWrap: 'anywhere' },
+  '& > [aria-current]': { background: role('secondary-container'), color: role('on-secondary-container'), '& :is(.icon,small)': { color: 'inherit' } },
+  // 窄的时候每一类是一张卡，图标有底色
+  [`@media not all and ${TWO}`]: {
+    gap: 8,
+    '& > button': { minHeight: 80, padding: '14px 12px 14px 16px', background: role('surface-container') },
+    '& .icon': { width: 44, height: 44, borderRadius: 22, background: role('secondary-container'), color: role('on-secondary-container') },
+  },
+})

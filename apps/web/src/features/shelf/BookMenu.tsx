@@ -1,0 +1,73 @@
+import { useTranslation } from 'react-i18next'
+import { finishBook, positionOf, restartBook, run, useData } from '../../data/index.ts'
+import { paths, useGo } from '../../navigation.ts'
+import { ids } from '../../testids.ts'
+import { ActionMenu, type MenuControl, toast } from '../../ui/index.ts'
+import { player } from '../player/index.ts'
+import { bookActions, bookMenu, changeCover, editBook } from './actions.ts'
+import { useRemoveBook } from './RemoveBookDialog.tsx'
+
+/** 每个画面共用一个。书架和导航栏都打开它 */
+export function BookMenu() {
+  const { t } = useTranslation(['shelf', 'common'])
+  const go = useGo()
+  const remove = useRemoveBook()
+  const { bookId, place } = bookMenu()
+  const book = useData((s) => s.library.book(bookId))
+  const saved = useData((s) => [...s.records.favorites.values()].filter((f) => f.source.from === 'book' && f.source.bookId === bookId).length)
+  const at = useData((s) => (book ? positionOf(s, book) : -1))
+  if (!book) return null
+  const control: MenuControl = { place, open: () => undefined, openAt: () => undefined, close: bookActions.close }
+  const undo = { label: t('common:action.undo') }
+  const { title } = book
+  const quiet = () => {
+    if (player.getState().bookId === book.id) player.dismiss()
+  }
+  return (
+    <ActionMenu
+      control={control}
+      label={t('common:action.moreOf', { title })}
+      groups={[
+        [
+          { testId: ids.shelf.menuOpen, icon: 'book', label: t('menu.open'), onSelect: () => go(paths.read(book.id)) },
+          { testId: ids.shelf.menuEdit, icon: 'edit', label: t('menu.edit'), onSelect: () => editBook.open(book.id) },
+          { testId: ids.shelf.menuCover, icon: 'image', label: t('menu.cover'), onSelect: () => changeCover.open(book.id) },
+          { testId: ids.shelf.menuAudio, icon: 'audio', label: book.recording ? t('menu.audioSettings') : t('menu.uploadAudio'), onSelect: () => go(paths.read(book.id), { state: { sound: true } }) },
+          saved > 0 && { testId: ids.shelf.menuFavorites, icon: 'bookmark', label: t('menu.favorites', { count: saved }), onSelect: () => go(`${paths.favorites}?book=${encodeURIComponent(book.id)}`) },
+        ],
+        [
+          at >= 0 && {
+            testId: ids.shelf.menuRestart,
+            icon: 'loop',
+            label: t('menu.restart'),
+            onSelect: () => {
+              quiet()
+              toast(t('restarted'), { ...undo, run: run(restartBook({ bookId: book.id })) })
+            },
+          },
+          at < book.sentences.length - 1 && {
+            testId: ids.shelf.menuFinish,
+            icon: 'finish',
+            label: t('menu.finish'),
+            onSelect: () => {
+              quiet()
+              toast(t('finished', { title }), { ...undo, run: run(finishBook({ bookId: book.id })) })
+            },
+          },
+        ],
+        [
+          {
+            testId: ids.shelf.menuRemove,
+            icon: 'delete',
+            label: t('menu.remove'),
+            danger: true,
+            onSelect: () => {
+              quiet()
+              void remove(book)
+            },
+          },
+        ],
+      ]}
+    />
+  )
+}

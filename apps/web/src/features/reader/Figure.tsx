@@ -1,0 +1,57 @@
+import { styled } from '@mui/material/styles'
+import { type CSSProperties, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ChapterBlock } from '../../data/index.ts'
+import { ids } from '../../testids.ts'
+import { radius, role } from '../../theme/index.ts'
+import { Icon, PictureDialog, Pressable } from '../../ui/index.ts'
+import { useBookImage } from './images.ts'
+
+type ImageOf = Extract<ChapterBlock, { type: 'image' }>
+/** 翻页时整页的图自己占一页，往下滚时占满宽度。小图按原来的大小放在中间 */
+const Root = styled('figure')({
+  margin: 0,
+  display: 'grid',
+  placeItems: 'center',
+  breakInside: 'avoid',
+  // 高度是定好的，不看里面。不然图还没读进来时，占位框会被拆到两页，读进来以后又整张挪走，页数就变了
+  contain: 'size',
+  '&[data-size=page]': { height: 'var(--height)' },
+  // 占整数行，后面的字才和旁边那一页的行对得齐
+  '--fits': 'min(var(--natural-height), calc((var(--width) / var(--columns) - var(--pad) * 2) * var(--ratio)))',
+  '&[data-size=small]': { height: 'min(var(--height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
+  '& > button': { display: 'block', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
+  '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--height)', borderRadius: 'inherit' },
+  '[data-scroll] > &': { contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' }, '& img': { maxHeight: '88svh' } },
+})
+/** 图还没有存好，或者原书里就缺了这张 */
+const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--height)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })
+
+export function Figure({ bookId, image }: { bookId: string; image: ImageOf }) {
+  const { t } = useTranslation(['reader', 'common'])
+  const url = useBookImage(bookId, image.file)
+  const [large, setLarge] = useState(false)
+  const alt = image.alt || t('picture')
+  const { width, height } = image
+  return (
+    <Root data-size={image.size} data-testid={ids.reader.picture} data-id={image.file} style={{ '--natural': `${width || 320}px`, '--natural-height': `${height || 240}px`, '--shape': `${width || 4}/${height || 3}`, '--ratio': (height || 3) / (width || 4) } as CSSProperties}>
+      {url ? (
+        <Pressable data-testid={ids.reader.pictureOpen} data-id={image.file} aria-label={t('openPicture')} onClick={() => setLarge(true)}>
+          <img src={url} alt={alt} width={width || undefined} height={height || undefined} />
+        </Pressable>
+      ) : (
+        <Blank role="img" aria-label={alt}>
+          <Icon name="image" size={32} />
+        </Blank>
+      )}
+      {url && <PictureDialog testId={ids.reader.pictureDialog} closeId={ids.reader.pictureClose} closeLabel={t('common:action.close')} open={large} src={url} alt={alt} onClose={() => setLarge(false)} />}
+    </Root>
+  )
+}
+
+const Letter = styled('img')({ display: 'inline-block', height: '1em', width: 'auto', verticalAlign: '-.12em' })
+/** 夹在字里的小图，多半是字库里没有的字 */
+export function InlineImage({ bookId, file }: { bookId: string; file: string }) {
+  const url = useBookImage(bookId, file)
+  return url ? <Letter src={url} alt="" /> : '〓'
+}

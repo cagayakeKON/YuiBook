@@ -1,0 +1,77 @@
+import * as fc from 'fast-check'
+import { describe, expect, test } from 'vitest'
+import { canPage, clampRatio, computeLayout, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
+
+const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => computeLayout({ width, height, open: false, paged: isSide(width, height), zoom: 0, ruby: false, ratio: 0.5, ...more })
+
+describe('哪种排法', () => {
+  test.each([
+    ['iPad 横屏', 1180, 820, true, true],
+    ['iPad 竖屏', 820, 1180, false, false],
+    ['手机竖着', 390, 844, false, false],
+    ['手机横着', 844, 390, true, false],
+    ['电脑', 1440, 900, true, true],
+    ['宽屏', 2560, 1440, true, true],
+    // 分屏时太窄，放不下左右两边
+    ['iPad 分屏', 600, 560, false, false],
+  ])('%s', (_, w, h, side, two) => {
+    expect(at(w, h)).toMatchObject({ side, two })
+  })
+  test('横屏往下滚时只有一栏，一行不会太长', () => {
+    for (const [w, h] of [
+      [844, 390],
+      [1180, 820],
+      [1440, 900],
+      [2560, 1440],
+    ] as const) {
+      const l = at(w, h, { paged: false })
+      expect(l).toMatchObject({ side: true, paged: false, two: false, plate: w })
+      expect((l.width - l.pad * 2) / l.fontSize).toBeLessThanOrEqual(42.1)
+    }
+  })
+  test('横屏往下滚时打开解析，正文让出右边', () => {
+    expect(at(1180, 820, { paged: false, open: true })).toMatchObject({ panel: 590, width: 590 })
+  })
+  test('竖屏翻页时，字号和一行的宽度跟往下滚时一样，点开一句才不会重新换行', () => {
+    for (const [w, h] of [
+      [390, 844],
+      [820, 1180],
+    ] as const) {
+      const [pages, scroll] = [at(w, h, { paged: true }), at(w, h, { paged: false })]
+      expect(pages).toMatchObject({ paged: true, two: false, width: scroll.width, pad: scroll.pad, fontSize: scroll.fontSize, lineHeight: scroll.lineHeight })
+    }
+  })
+  test('竖着又很矮的窗口放不下一页，只能往下滚', () => {
+    expect(canPage(400, 420)).toBe(false)
+    expect(at(400, 420, { paged: true }).paged).toBe(false)
+    expect(canPage(844, 390)).toBe(true)
+  })
+  test('打开解析以后，两页变成一页加右边的解析', () => {
+    expect(at(1180, 820, { open: true })).toMatchObject({ two: false, panel: 590, width: 590 })
+  })
+  test('竖屏打开解析，正文宽度不变，因为解析在原句处展开', () => {
+    expect(at(820, 1180, { open: true })).toMatchObject({ panel: 0, width: 820 })
+  })
+})
+
+test('随便多大的屏幕、怎么拖，正文和解析都留得出能读的宽度', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 320, max: 3000 }), fc.integer({ min: 320, max: 2000 }), fc.boolean(), fc.boolean(), fc.integer({ min: -2, max: 5 }), fc.double({ min: 0, max: 1, noNaN: true }), (width, height, open, paged, zoom, ratio) => {
+      const l = at(width, height, { open, paged, zoom, ratio })
+      expect(l.fontSize).toBeGreaterThanOrEqual(15)
+      expect(l.panelFont).toBeGreaterThanOrEqual(14)
+      expect(l.width - l.pad * 2).toBeGreaterThanOrEqual(230)
+      expect(l.height).toBeGreaterThan(150)
+      expect(l.panel + l.width).toBe(width)
+      if (open && isSide(width, height) && width >= PANEL_MIN + PAGE_MIN) {
+        expect(l.panel).toBeGreaterThanOrEqual(PANEL_MIN)
+        expect(l.width).toBeGreaterThanOrEqual(PAGE_MIN)
+      }
+    }),
+  )
+})
+test('拖得太过，停在还能读的地方', () => {
+  expect(clampRatio(0, 1000)).toBe(0.32)
+  expect(clampRatio(1, 1000)).toBeCloseTo(0.66)
+  expect(clampRatio(0.4, 1000)).toBe(0.4)
+})

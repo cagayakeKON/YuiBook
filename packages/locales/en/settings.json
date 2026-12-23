@@ -1,0 +1,204 @@
+{
+  "title": "Settings",
+  "section": {
+    "look": "Interface",
+    "models": "Models",
+    "keys": "Keys and costs",
+    "usage": "Usage"
+  },
+  "summary": {
+    "look": {
+      "system": "{{language}}, system appearance",
+      "light": "{{language}}, light",
+      "dark": "{{language}}, dark"
+    },
+    "defaults": "All defaults",
+    "changed_one": "{{count}} changed",
+    "changed_other": "{{count}} changed",
+    "connected": "{{list, names}} connected",
+    "noKeys": "No keys yet",
+    "month": "${{cost, fine}} this month",
+    "unused": "Nothing used yet"
+  },
+  "models": {
+    "lead": "Each job uses its own model. All of them have a default, so you don’t have to change anything.",
+    "default": "Default",
+    "fresh": "Changes apply to new work only. Finished explanations and audio are kept.",
+    "reset": "Reset all to default",
+    "wasReset": "All four models are back to default",
+    "noKey": "No {{service}} key yet",
+    "noKeys": "No keys yet",
+    "noKeyDetail": "Add one to use the {{list, list}}.",
+    "noKeysDetail": "Your models are already picked. Add your keys to use them.",
+    "gone": "OpenRouter no longer has this model. Pick another one.",
+    "ends": "Shuts down {{date, datetime(dateStyle: medium)}}",
+    "text": {
+      "name": "Main text model",
+      "does": "Explains sentences and words, analyzes chapters, answers lookups",
+      "about": "Used when you open a sentence, look up a word or analyze a chapter. It does the most work, so most of the cost is here."
+    },
+    "speech": {
+      "name": "Read-aloud model",
+      "does": "Reads books without a recording, and words",
+      "about": "Reads aloud books without a recording, words and examples. Audio is kept on this device and stays when you change the model."
+    },
+    "hear": {
+      "name": "Speech recognition model",
+      "does": "Turns recordings into text when aligning",
+      "about": "Finds each word in a recording and when it is spoken. Only models that give word timings are listed."
+    },
+    "decide": {
+      "name": "Decision model",
+      "does": "Settles unclear sentences when aligning",
+      "about": "When the recognized words don’t match the text, it decides whether this is the right sentence. It only chooses and never writes, so it costs very little."
+    },
+    "mine": "In use",
+    "suggested": "Recommended",
+    "more": "More, newest first",
+    "search": "Search by name",
+    "between": ". ",
+    "loading": "Loading the list…",
+    "offline": "Can’t reach OpenRouter. Pick a recommended one for now.",
+    "busy": "OpenRouter isn’t responding properly. Pick a recommended one for now.",
+    "left_one": "{{count}} more. Type a name to find it. We haven’t tried models outside the recommended ones.",
+    "left_other": "{{count}} more. Type a name to find them. We haven’t tried models outside the recommended ones.",
+    "untried": "We haven’t tried models outside the recommended ones. Results may vary.",
+    "nothing": "No model with that name",
+    "free": "Free",
+    "blind": "Can’t read images",
+    "cost": {
+      "book": "About ${{dollars, about}} to analyze a whole book",
+      "hour": "About ${{dollars, about}} per hour",
+      "million": "${{dollars, about}} per million tokens"
+    },
+    "bookNote": "Whole-book prices are a rough estimate for a 100,000-character Japanese novel and can be quite different. Analyzing only what you read costs less.",
+    "note": {
+      "balanced": "Balances quality and price",
+      "cheap": "Cheapest of these",
+      "strong": "A step up, and pricier",
+      "manyLines": "Good for reading a lot",
+      "longText": "Good for long or difficult text",
+      "cheaper": "Cheaper",
+      "proven": "Tried on two Japanese novels",
+      "older": "Previous generation",
+      "device": "Your device’s own voice, less natural than AI"
+    },
+    "system": "System voice"
+  },
+  "language": "App language",
+  "languageHint": "Translations and explanations in books stay in Chinese.",
+  "followSystem": "Follow system",
+  "theme": "Appearance",
+  "light": "Light",
+  "dark": "Dark",
+  "system": "System",
+  "keys": {
+    "lead": "Connect with your own accounts. You pay each service yourself. Reading and listening work without keys.",
+    "connected": "Connected. Key ends in {{tail}}",
+    "enter": "Add key",
+    "connect": "Connect",
+    "asking": "Checking",
+    "disconnect": "Disconnect",
+    "disconnected": "{{service}} disconnected. The key was removed from this device",
+    "field": "{{service}} key",
+    "create": "Get a key from {{service}}",
+    "used": "${{used, money}} used of ${{limit, money}}",
+    "noLimit": "${{used, money}} used. This key has no spending limit. We suggest setting one on {{service}}.",
+    "note": "Keys are encrypted and stay on this device. They are never synced or exported.",
+    "problem": {
+      "unknown": "{{service}} doesn’t recognize this key. Check that you copied all of it.",
+      "offline": "Can’t reach {{service}}. Check your connection and try again.",
+      "busy": "{{service}} isn’t responding properly. Try again in a little while.",
+      "storage": "This device can’t save the key. This can happen in a private window."
+    },
+    "later": {
+      "unknown": "{{service}} no longer accepts this key. Disconnect it and add another.",
+      "offline": "Can’t reach {{service}} right now. Usage will show when you’re online.",
+      "busy": "{{service}} isn’t responding properly. Usage will show later.",
+      "storage": "The key saved on this device can’t be opened. Disconnect it and add it again."
+    },
+    "openrouter": {
+      "use": "Runs the main, read-aloud and decision models",
+      "placeholder": "Paste the key that starts with sk-or-",
+      "hint": "We suggest setting a spending limit for this key on OpenRouter."
+    },
+    "deepgram": {
+      "use": "Runs the speech recognition model",
+      "placeholder": "Paste the key",
+      "hint": "New accounts get $200 of free credit. We suggest setting an expiry date for this key."
+    }
+  },
+  "voice": "Voice",
+  "voicePick": "Change",
+  "usage": {
+    "by": "Show cost or tokens",
+    "money": "Cost",
+    "tokens": "Tokens",
+    "span": "Time range",
+    "week": "7 days",
+    "month": "30 days",
+    "year": "12 months",
+    "recent": {
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "year": "Last 12 months"
+    },
+    "only": "{{what}}, {{part}}",
+    "all": "Show all",
+    "dollars": "${{cost, fine}}",
+    "dollarsShort": "${{cost, number}}",
+    "count_one": "{{count, number}}",
+    "count_other": "{{count, number}}",
+    "about": "~{{value}}",
+    "day": "{{date, datetime(dateStyle: long)}}",
+    "monthTitle": "{{date, datetime(year: numeric; month: long)}}",
+    "inOut": "{{input, number}} in, {{output, number}} out",
+    "part": {
+      "speech": "Speech",
+      "hear": "Recognition",
+      "text": "Explanations",
+      "decide": "Alignment"
+    },
+    "chart": "Usage for {{what}}, split into {{list, list}}. Switch to the table for exact numbers",
+    "table": "Usage by day",
+    "toChart": "Show chart",
+    "toTable": "Show table",
+    "dayHead": "Day",
+    "monthHead": "Month",
+    "sum": "Total",
+    "noTokens": "Recognition is billed by the length of the recording, not in tokens, so its length is shown instead.",
+    "models": "Models",
+    "asked_one": "{{count, number}} request, {{input, number}} tokens in, {{output, number}} out",
+    "asked_other": "{{count, number}} requests, {{input, number}} tokens in, {{output, number}} out",
+    "heard_one": "{{count, number}} request, {{time}} of audio",
+    "heard_other": "{{count, number}} requests, {{time}} of audio",
+    "books": "Books",
+    "noBook": "Words and lookups",
+    "goneBook": "A book that’s gone",
+    "empty": "No AI used yet. Once you use it to read aloud or align, the cost and tokens for each day will show up here.",
+    "nothing": "Nothing used in this period",
+    "from": "Counted since {{date, datetime(dateStyle: long)}}, on this device only.",
+    "own": "OpenRouter’s own count for this key this month is ${{cost, fine}}.",
+    "stored": {
+      "title": "Saved AI audio",
+      "reused_one": "Replayed {{count, number}} time for free",
+      "reused_other": "Replayed {{count, number}} times for free",
+      "saved": "Saved about ${{cost, fine}} and {{tokens, number}} tokens",
+      "size": "Takes {{size, number}} MB on this device",
+      "hint": "Everything read so far is kept, so replaying is free",
+      "tidy": "Manage",
+      "lead": "Everything read so far is kept on this device, so replaying is free. If you delete it, listening again costs money.",
+      "words": "Words and examples",
+      "row_one": "{{count, number}} sentence, {{size, number}} MB, cost about ${{cost, fine}}",
+      "row_other": "{{count, number}} sentences, {{size, number}} MB, cost about ${{cost, fine}}",
+      "wordRow_one": "{{count, number}} item, {{size, number}} MB, cost about ${{cost, fine}}",
+      "wordRow_other": "{{count, number}} items, {{size, number}} MB, cost about ${{cost, fine}}",
+      "remove": "Delete",
+      "askTitle": "Delete the audio for “{{title}}”",
+      "ask": "It cost about ${{cost, fine}}. It can’t be brought back, and listening again costs money.",
+      "removed": "Deleted",
+      "failed": "Couldn’t delete it. Please try again.",
+      "none": "No saved audio left."
+    }
+  }
+}

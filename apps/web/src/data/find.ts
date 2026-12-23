@@ -1,0 +1,66 @@
+import type { FindPack } from '@yuibook/shared'
+import type { ContentStore } from './content/index.ts'
+import type { Book } from './library.ts'
+
+/** 找到的一句。那一章可能还没有读进来，所以文字直接带着 */
+export interface Found {
+  book: Book
+  index: number
+  id: string
+  text: string
+  translation: string
+}
+const hit = (text: string, q: string) => text.toLowerCase().includes(q)
+/** 已经读进来的章，和用户改过的句子 */
+export function findSentences(books: readonly Book[], query: string): Found[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  return books.flatMap((book) => book.sentences.flatMap((s) => (s && (hit(s.text, q) || hit(s.translation, q)) ? [{ book, index: s.index, id: s.id, text: s.text, translation: s.translation }] : [])))
+}
+
+/** 找东西用的那一份很小，读过一次就留在内存里 */
+export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
+  const packs = new Map<string, Promise<FindPack | null>>()
+  const load = (bookId: string, chapter: string) => {
+    const key = `${bookId}/${chapter}`
+    const known = packs.get(key) ?? files.loadFind({ id: bookId }, chapter)
+    packs.set(key, known)
+    return known
+  }
+  const waiting = (book: Book) => book.chapters.filter((c) => !c.blocks && c.done && c.count)
+  const numberOf = (id: string) => Number(id.slice(id.indexOf('-') + 1)) - 1
+  /** 一章里还没有读进来的句子，交给 pick 挑 */
+  async function scan(book: Book, pick: (pack: FindPack, n: number) => boolean): Promise<Found[]> {
+    const found: Found[] = []
+    for (const c of waiting(book)) {
+      const pack = await load(book.id, c.id)
+      if (!pack) continue
+      for (let index = c.from; index < c.from + c.count; index++) {
+        const id = book.ids[index]
+        if (!id || book.sentences[index]) continue
+        const n = numberOf(id)
+        if (pick(pack, n)) found.push({ book, index, id, text: pack.texts[n] ?? '', translation: '' })
+      }
+    }
+    return found
+  }
+  return {
+    text(book: Book, query: string) {
+      const q = query.trim().toLowerCase()
+      return q ? scan(book, (p, n) => hit(p.texts[n] ?? '', q)) : Promise.resolve([])
+    },
+    async word(book: Book, lemma: string) {
+      const seen = new WeakMap<FindPack, Set<number>>()
+      return scan(book, (p, n) => {
+        const mine = seen.get(p) ?? new Set(Object.hasOwn(p.words, lemma) ? p.words[lemma] : [])
+        seen.set(p, mine)
+        return mine.has(n)
+      })
+    },
+    /** 重新导入过，旧的不能再用 */
+    forget(bookId: string) {
+      for (const key of packs.keys()) if (key.startsWith(`${bookId}/`)) packs.delete(key)
+    },
+  }
+}
+export type Finder = ReturnType<typeof createFinder>

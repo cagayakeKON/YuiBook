@@ -1,0 +1,335 @@
+import { styled } from '@mui/material/styles'
+import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { type Book, type Chapter, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { editSentenceDialog } from '../../dialogs.tsx'
+import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
+import { paths, type ReadTarget, useGo } from '../../navigation.ts'
+import { ids } from '../../testids.ts'
+import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { Button, toast, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
+import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
+import { player } from '../player/index.ts'
+import { Correction, SoundPanel } from '../sound/index.ts'
+import { Analysis } from './Analysis.tsx'
+import { Bookmarks } from './Bookmarks.tsx'
+import { Contents, Preparing } from './Contents.tsx'
+import { useChapterTitle } from './chapterTitle.ts'
+import { FindInBook } from './FindInBook.tsx'
+import { Flow } from './Flow.tsx'
+import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
+import { InlineAnalysis } from './InlineAnalysis.tsx'
+import { releaseImages } from './images.ts'
+import { useNear } from './near.ts'
+import { Plate } from './Plate.tsx'
+import { PlayerBar } from './PlayerBar.tsx'
+import { ReadingSettings } from './ReadingSettings.tsx'
+import { closeSelection, SelectionNote } from './SelectionNote.tsx'
+import { SentenceMenu } from './SentenceMenu.tsx'
+import { reader, useReader } from './store.ts'
+import { useBookmarks, useMarked } from './useBookmarks.ts'
+import { type Position, usePages } from './usePages.ts'
+import { useFollow, useProgress, useReadingInput } from './useReading.ts'
+import { useScroll } from './useScroll.ts'
+import { useFontsVersion, useViewport } from './useViewport.ts'
+
+/** 翻页时一章的字排成很宽的一条。用 clip 而不是 hidden：hidden 只是看不见，选字、按 Tab 时浏览器还是会把整个画面往左滚 */
+const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface') })
+const Track = styled('div')({
+  position: 'absolute',
+  inset: 0,
+  transition: `transform .45s ${motion.page}`,
+  '&[data-still]': { transition: 'none' },
+  '&:focus-visible': { outline: 'none' },
+  '&[data-scroll]': { right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
+  '&[data-sheet]': { zIndex: 1, background: role('surface') },
+})
+
+function Reader({ book, first }: { book: Book; first: Chapter }) {
+  const { t } = useTranslation(['common', 'sound'])
+  const go = useGo()
+  const titleOf = useChapterTitle()
+  const shown = useReader((s) => s.chapter)
+  const chapter = book.chapters.find((c) => c.id === shown) ?? first
+  const previous = book.chapters[chapter.index - 1]
+  const next = book.chapters[chapter.index + 1]
+  /** 扉页放在正文第一章的前面 */
+  const plate = chapter === first
+  const viewport = useViewport()
+  const loaded = useFontsVersion()
+  const { zoom, ruby, bookFace, wideTurning, tallTurning } = useSettings()
+  const [ratio, setRatio] = useState(() => useSettings.getState().panelRatio)
+  const open = useReader((s) => s.open)
+  const pop = useReader((s) => s.pop)
+  const selection = useReader((s) => s.selection)
+  const correcting = useReader((s) => s.correcting)
+  const lookingUp = useReader((s) => s.lookingUp)
+  const at = book.indexOf(useReader((s) => s.at))
+  const openIndex = open ? book.indexOf(open.id) : -1
+  const isOpen = openIndex >= 0
+  const side = isSide(viewport.width, viewport.height)
+  const paged = (side ? wideTurning : tallTurning) === 'pages' && canPage(viewport.width, viewport.height)
+  const beside = isOpen && side
+  const layout = useMemo(() => computeLayout({ ...viewport, open: beside, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio: clampRatio(ratio, viewport.width) }), [viewport, beside, paged, zoom, ruby, ratio, book.lang])
+  const track = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  /** 眼前的那一层 */
+  const front = useMemo<RefObject<HTMLDivElement | null>>(
+    () => ({
+      get current() {
+        return sheet.current ?? track.current
+      },
+    }),
+    [],
+  )
+  // 竖屏的解析在原句处展开，一页放不下。所以翻页时点开一句，就在上面盖一层能往下滚的，收起来还是原来那一页
+  const near = useNear(sheet, chapter, openIndex, paged && !side && isOpen)
+  // 换字体以后行长会变
+  const version = `${loaded}/${bookFace}`
+  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version })
+  const scroll = useScroll({ track: front, book, chapter, previous, next, plate: plate && !near?.from, layout, active: !paged || near !== null, version: `${version}/${near?.from}` })
+  /** 点开着一句时翻页：先收起来，再从那一页翻 */
+  const turnFromOpen = (delta: number) => {
+    reader.close()
+    pages.turn(delta)
+  }
+  const position: Position = !paged ? scroll : near ? { ...scroll, turn: turnFromOpen } : pages
+  // 下面的那一页跟着换，收起来时才在对的地方
+  const turnBelow = useRef(pages.show)
+  turnBelow.current = pages.show
+  const covered = near !== null
+  useEffect(() => {
+    if (covered) turnBelow.current(openIndex)
+  }, [covered, openIndex])
+  usePageColors(book.record.look)
+  useToastPlace('reader')
+  // 不盖住下面那一行翻页的按钮
+  useToastLift(!covered && hasFoot(layout))
+  useProgress(book)
+  const { on, playing, aside, reading } = useFollow(book, side, position)
+  // 正在读印在插图里的字这类原文没有的内容：没有句子可以标，说一声
+  useEffect(() => {
+    if (aside) toast(t('sound:aside'))
+  }, [aside, t])
+  const now = playing ? reading : at < 0 ? chapter.from : at
+  // 这一章做好了就读进来，前后各准备一章
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 只看是哪一章、做好了没有
+  useEffect(() => {
+    if (chapter.done) loadAround(book.id, chapter.index).catch(() => toast(t('error.chapter')))
+  }, [book.id, chapter.id, chapter.done, next?.done])
+  useEffect(() => releaseImages, [])
+
+  const toggle = () => (playing ? player.stop() : player.playBook(book.id, position.visible()))
+  const onPlate = plate && (paged && !covered ? pages.page === 0 : scroll.atTop && !near?.from)
+  const bookmarks = useBookmarks(book)
+  // 停在扉页上，就算在正文的开头
+  const inView = (index: number) => position.inView(index) || (onPlate && index === chapter.from)
+  const marked = useMarked(bookmarks.all, inView, [at, openIndex, covered, onPlate, layout, version, chapter.blocks, pages.page, pages.pages, scroll.percent])
+  // 只有图的一章，没有句子可以夹
+  const canMark = !!chapter.blocks && chapter.count > 0
+  const mark = () => {
+    if (!canMark) return
+    const here = bookmarks.all.filter((m) => inView(m.index))
+    if (here.length) bookmarks.remove(here)
+    else bookmarks.add(position.visible())
+  }
+  const latest = useRef(position)
+  latest.current = position
+  const goTo = (index: number) => {
+    const id = book.ids[index]
+    if (!id) return
+    if (player.getState().playing) player.stop()
+    reader.goTo(id)
+    requestAnimationFrame(() => latest.current.show(index))
+  }
+  const back = () => {
+    const el = plate ? (track.current?.firstElementChild as HTMLElement | null) : null
+    const r = el?.getBoundingClientRect()
+    go(paths.shelf, { morph: true, from: r && r.right > 40 && r.bottom > 40 ? el : null })
+  }
+  const { text } = useReadingInput({
+    track: front,
+    book,
+    paged: paged && !covered,
+    swipes: paged,
+    position,
+    onToggle: toggle,
+    onMark: mark,
+    onPlain: scroll.wake,
+    onEscape() {
+      const s = useReader.getState()
+      if (s.correcting) reader.correct(false)
+      else if (s.pop || s.selection) closeSelection()
+      else reader.close()
+    },
+  })
+  const sentence = book.sentences[openIndex]
+  const listen = (index: number) => {
+    reader.quiet()
+    player.playBook(book.id, index)
+  }
+  const listenOnce = (index: number) => player.playBook(book.id, index, { one: true })
+  const edit = () => sentence && editSentenceDialog.open({ bookId: book.id, sentenceId: sentence.id })
+  const showSheet = useCallback(() => reader.lookUp(true), [])
+  // 查东西时先停下声音
+  useEffect(() => {
+    if (lookingUp && player.getState().playing) player.stop()
+  }, [lookingUp])
+
+  const style = {
+    '--panel': `${layout.panel}px`,
+    '--width': `${layout.width}px`,
+    '--height': side ? `${layout.height}px` : `calc(${layout.height}px - ${SAFE_BOTTOM})`,
+    '--pad': `${layout.pad}px`,
+    '--top': `${layout.top}px`,
+    '--plate': `${layout.plate}px`,
+    '--font': `${layout.fontSize}px`,
+    '--panel-font': `${layout.panelFont}px`,
+    '--line': layout.lineHeight,
+    '--columns': paged ? (layout.two ? 2 : 1) : 'auto',
+    ...(bookFace === 'sans' ? { '--reading-font': fonts.gothic } : {}),
+    fontFamily: bookFont(book.lang),
+  } as CSSProperties
+  const shared = { book, chapter, previous, next, plate, ruby, on }
+  const inline = sentence && !side ? <InlineAnalysis key={sentence.id} book={book} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} onGrow={scroll.reveal} /> : null
+  const uiFont = { fontFamily: fonts.ui } as const
+  return (
+    <ResultPlace value={showSheet}>
+      <Stage data-testid={ids.reader.page} data-id={book.id} data-state="ready" data-layout={paged && !covered ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
+        <Track ref={track} data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} {...(paged ? {} : { tabIndex: 0 })} aria-hidden={covered || undefined} {...text}>
+          {plate && <Plate book={book} layout={layout} />}
+          <Flow {...shared} paged={paged} open={covered ? -1 : openIndex} word={covered ? null : (open?.word ?? null)} inline={covered ? null : inline} />
+        </Track>
+        {near && (
+          <Track ref={sheet} data-scroll="" data-sheet="" data-testid={ids.reader.scroller} tabIndex={0} {...text}>
+            {plate && near.from === 0 && <Plate book={book} layout={{ ...layout, paged: false }} />}
+            <Flow {...shared} paged={false} from={near.from} to={near.to} open={openIndex} word={open?.word ?? null} inline={inline} />
+          </Track>
+        )}
+        <div style={uiFont}>
+          {!chapter.done && <Preparing book={book} chapter={chapter} />}
+          <Header
+            book={book}
+            chapter={chapter}
+            layout={layout}
+            onPlate={onPlate}
+            calm={scroll.calm}
+            page={pages.page}
+            pages={pages.pages}
+            percent={book.chapters.length > 1 ? percentOf(book, now) : scroll.percent}
+            hasPrevious={!!previous}
+            hasNext={!!next}
+            marked={canMark ? marked : null}
+            anyMark={bookmarks.all.length > 0}
+            onBack={back}
+            onMark={mark}
+            onTurn={position.turn}
+          />
+          {paged && !covered && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
+          {!covered && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
+          <PlayerBar book={book} chapter={chapter} layout={layout} at={now} playing={playing} calm={scroll.calm} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />
+          {side && sentence && (
+            <Analysis
+              book={book}
+              s={sentence}
+              word={open?.word ?? null}
+              onListen={() => listen(openIndex)}
+              onListenOnce={() => listenOnce(openIndex)}
+              onEdit={edit}
+              onResize={setRatio}
+              onResized={(r) => {
+                const next = clampRatio(r, viewport.width)
+                setRatio(next)
+                setSettings({ panelRatio: next })
+              }}
+            />
+          )}
+          {selection && (
+            <SelectionNote
+              book={book}
+              selection={selection}
+              onSentence={() => {
+                closeSelection()
+                reader.open(selection.id)
+              }}
+            />
+          )}
+          {(pop === 'contents' || pop === 'bookmarks') && (
+            <Contents book={book} chapter={chapter} at={now} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
+              <Bookmarks book={book} all={bookmarks.all} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
+            </Contents>
+          )}
+          {pop === 'settings' && <ReadingSettings lang={book.lang} tall={!side} />}
+          {pop === 'sound' && <SoundPanel book={book} chapter={chapter} title={book.chapters.length > 1 ? titleOf(chapter) : book.title} tall={!side} onCorrect={() => reader.correct(true)} />}
+          {pop === 'find' && (
+            <FindInBook
+              book={book}
+              tall={!side}
+              onGo={(id, word) => {
+                if (player.getState().playing) player.stop()
+                reader.open(id, word)
+                requestAnimationFrame(() => position.show(book.indexOf(id)))
+              }}
+            />
+          )}
+          {correcting && book.recording && (
+            <Correction
+              book={book}
+              at={now}
+              onClose={() => {
+                if (playing) player.stop()
+                reader.correct(false)
+              }}
+            />
+          )}
+          <SentenceMenu book={book} onListen={listen} onListenOnce={listenOnce} />
+        </div>
+      </Stage>
+      <LookupSheet book={book} open={lookingUp} onClose={() => reader.lookUp(false)} />
+    </ResultPlace>
+  )
+}
+
+const seen = new Set<string>()
+function enterBook(book: Book, target: ReadTarget | null) {
+  const at = book.ids[book.indexOf(target?.sentenceId)] ?? book.ids[positionOf(getData(), book)]
+  reader.enter(at ?? null)
+  lookup.home()
+  if (target?.sentenceId && at) reader.open(at, target.word ?? null)
+  if (target?.sound) reader.toggle('sound')
+}
+const Missing = styled('main')({ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', '& > p': { color: role('on-surface-variant'), marginBottom: 12 } })
+export function ReaderPage() {
+  const { t } = useTranslation('reader')
+  const { bookId } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const go = useGo()
+  const book = useData((s) => s.library.book(bookId))
+  // 打开书时停在哪里，要在画第一次之前就定好，不然会先闪一下扉页
+  const entered = useRef<string | null>(null)
+  if (book && entered.current !== book.id) {
+    entered.current = book.id
+    enterBook(book, location.state)
+    seen.add(location.key)
+  }
+  // 已经在读这本书，又从别处点了其中一句。用过一次就清掉，刷新时回到读到的地方
+  useEffect(() => {
+    if (!location.state || !book) return
+    if (!seen.has(location.key)) enterBook(book, location.state)
+    void navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate, book])
+  const first = book && firstChapter(book)
+  if (!first)
+    return (
+      <Missing data-testid={ids.reader.missing}>
+        <h1>{t('missing')}</h1>
+        <p>{t('missingText')}</p>
+        <Button testId={ids.reader.missingBack} variant="filled" onClick={() => go(paths.shelf)}>
+          {t('toShelf')}
+        </Button>
+      </Missing>
+    )
+  return <Reader key={book.id} book={book} first={first} />
+}

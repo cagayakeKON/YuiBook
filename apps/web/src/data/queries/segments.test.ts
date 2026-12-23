@@ -1,0 +1,102 @@
+import { language } from '@yuibook/languages'
+import type { TextMark, Word } from '@yuibook/shared'
+import { describe, expect, test } from 'vitest'
+import { around, brief, glosses, markText, markWord, pieces, plain, printed } from './segments.ts'
+
+const word = (at: [number, number], lemma = ''): Word => ({ at, lemma, pos: 'NOUN', meaning: '', note: '' })
+/** 「女は、髪。」 */
+const line = { text: '「女は、髪。」', words: [word([1, 2], '女'), word([2, 3], 'は'), word([4, 5], '髪')] }
+
+test('切成词和标点，接起来和原句一样', () => {
+  const list = pieces(line)
+  expect(list.map((p) => p.text)).toEqual(['「', '女', 'は', '、', '髪', '。」'])
+  expect(list.map((p) => p.n)).toEqual([undefined, 0, 1, undefined, 2, undefined])
+})
+
+describe('逐词对照时标点跟着词走', () => {
+  test('开引号跟后一个，其余跟前一个', () => {
+    expect(glosses(line).map((g) => g.before + g.text + g.after)).toEqual(['「女', 'は、', '髪。」'])
+  })
+  test('句子中间的引号也一样', () => {
+    const s = { text: 'と「髪」', words: [word([0, 1]), word([2, 3])] }
+    expect(glosses(s).map((g) => g.before + g.text + g.after)).toEqual(['と', '「髪」'])
+  })
+  test('没有词就没有对照', () => {
+    expect(glosses({ text: '……', words: [] })).toEqual([])
+  })
+})
+
+describe('标出要突出的部分', () => {
+  test('标出一个词，其余的合成一段', () => {
+    expect(markWord(line, '女')).toEqual([{ text: '「', mark: false }, { text: '女', mark: true }, { text: 'は、髪。」' }].map((s) => expect.objectContaining(s)))
+    expect(plain(markWord(line, '女'))).toBe(line.text)
+  })
+  test('找文字时不分大小写，标出来的是原来的写法', () => {
+    expect(markText('White Rabbit', 'rabbit')).toEqual([{ text: 'White ' }, { text: 'Rabbit', mark: true }])
+  })
+  test('找不到就整段照原样', () => {
+    expect(markText('White Rabbit', 'x')).toEqual([{ text: 'White Rabbit' }])
+    expect(markText('White Rabbit', '')).toEqual([{ text: 'White Rabbit' }])
+  })
+})
+
+describe('只有一行时，保证看得到要找的词', () => {
+  test('前面太长就省略', () => {
+    const cut = around([{ text: 'あいうえおかきくけこさしすせそ' }, { text: '髪', mark: true }, { text: 'を' }], '')
+    expect(plain(cut)).toBe('…けこさしすせそ髪を')
+  })
+  test('英语从一个完整的词开始', () => {
+    const cut = around([{ text: 'Alice was beginning to get very tired of ' }, { text: 'sitting', mark: true }], ' ')
+    expect(plain(cut)).toBe('…very tired of sitting')
+  })
+  test('前面不长，或者没有要突出的，就不动', () => {
+    const short = [{ text: '女は' }, { text: '髪', mark: true }]
+    expect(around(short, '')).toBe(short)
+    const none = [{ text: 'あ'.repeat(40) }]
+    expect(around(none, '')).toBe(none)
+  })
+})
+
+test.each([
+  ['长的；远的', '长的'],
+  ['（身体）横着，躺', '横着'],
+  ['to lie, to rest', 'to lie'],
+  ['（只有括号）', '（只有括号）'],
+])('意思太长时只取第一个：%s → %s', (meaning, short) => {
+  expect(brief(meaning)).toBe(short)
+})
+
+describe('照原书的样子标注音', () => {
+  const lang = language('ja')
+  const ruby = (from: number, to: number, value: string): TextMark => ({ at: [from, to], type: 'ruby', value })
+  const show = (text: string, marks: TextMark[], reading?: string, at = 0) =>
+    printed(text, at, marks, { show: true, reading, lang })
+      .map((p) => (p.ruby ? `${p.text}(${p.ruby})` : p.text))
+      .join('')
+
+  test('印了的照书上的，位置从这个词开始算；没印也没有读音的空着', () => {
+    const marks = [ruby(3, 4, 'ひら'), ruby(4, 5, 'つか')]
+    expect(show('平塚', marks, 'ひらつか', 3)).toBe('平(ひら)塚(つか)')
+    expect(show('先生', marks, undefined, 5)).toBe('先生')
+  })
+  test('没印的用词的读音', () => {
+    expect(show('先生', [], 'せんせい')).toBe('先生(せんせい)')
+    expect(show('読んで', [], 'よんで')).toBe('読(よ)んで')
+    expect(show('平塚', [ruby(0, 1, 'ひら'), ruby(1, 2, 'つか')], 'ひらつか')).toBe('平(ひら)塚(つか)')
+  })
+  test('只印了一部分时：合得上就用完整的读音，合不上就只标印了的', () => {
+    expect(show('学校', [ruby(0, 1, 'がつ')], 'がっこう')).toBe('学校(がっこう)')
+    expect(show('本気', [ruby(0, 1, 'マ')], 'ほんき')).toBe('本(マ)気')
+  })
+  test('不显示就什么都没有', () => {
+    expect(printed('平塚', 0, [ruby(0, 2, 'ひらつか')], { show: false, reading: 'ひらつか', lang })).toEqual([{ text: '平塚' }])
+  })
+  test('强调和字里的图各自分开，注音不会被切断', () => {
+    const marks: TextMark[] = [
+      { at: [0, 2], type: 'em' },
+      { at: [3, 4], type: 'image', value: 'i001.png' },
+    ]
+    expect(printed('あいう\ufffc', 0, marks, { show: true, lang })).toEqual([{ text: 'あい', em: true }, { text: 'う' }, { text: '\ufffc', image: 'i001.png' }])
+    expect(printed('本気', 0, [ruby(0, 2, 'マジ'), { at: [0, 1], type: 'em' }], { show: true, lang })).toEqual([{ text: '本気', ruby: 'マジ', em: true }])
+  })
+})

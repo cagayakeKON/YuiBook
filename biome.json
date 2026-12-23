@@ -1,0 +1,343 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!prototype", "!document", "!apps/web/public", "!**/__screenshots__", "!.claude", "!pnpm-workspace.yaml"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 320,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "double",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all",
+      "arrowParentheses": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "assist": {
+    "enabled": true
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/features/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["@mui/material", "@mui/material/**", "!@mui/material/styles", "!@mui/material/useMediaQuery"],
+                    "message": "功能里只用 ui/ 包好的部件，免得漏掉 testid 和样式"
+                  },
+                  {
+                    "group": ["../*/**", "!../*/index.ts", "!../../**"],
+                    "message": "别的功能只能用它的 index.ts"
+                  },
+                  {
+                    "group": ["../**/app/**", "../app/**"],
+                    "message": "功能不能反过来用 app/"
+                  },
+                  {
+                    "group": ["**/vault.ts"],
+                    "message": "密钥只有 engine/keys.ts 能拿"
+                  },
+                  {
+                    "group": ["**/keys.ts"],
+                    "message": "只有 engine/openrouter 和 engine/deepgram 能用密钥"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/app/**", "apps/web/src/i18n/**", "apps/web/src/*.ts", "apps/web/src/*.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["**/vault.ts"],
+                    "message": "密钥只有 engine/keys.ts 能拿"
+                  },
+                  {
+                    "group": ["**/keys.ts"],
+                    "message": "只有 engine/openrouter 和 engine/deepgram 能用密钥"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/data/**", "../**/engine/**", "../**/platform/**", "../**/i18n/**", "../app/**", "../features/**", "../data/**", "../engine/**", "../platform/**", "../i18n/**"],
+                    "message": "ui/ 只管样子，要显示的都从外面传进来"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/theme/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/data/**", "../**/engine/**", "../**/platform/**", "../**/ui/**", "../**/i18n/**", "../app/**", "../features/**", "../data/**", "../engine/**", "../platform/**", "../ui/**", "../i18n/**"],
+                    "message": "theme/ 只用 packages"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/engine/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/ui/**", "../**/theme/**", "../**/i18n/**", "../app/**", "../features/**", "../ui/**", "../theme/**", "../i18n/**"],
+                    "message": "engine/ 不管画面"
+                  },
+                  {
+                    "group": ["**/vault.ts"],
+                    "message": "密钥只有 engine/keys.ts 能拿"
+                  },
+                  {
+                    "group": ["**/keys.ts"],
+                    "message": "只有 engine/openrouter 和 engine/deepgram 能用密钥"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/engine/keys.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/ui/**", "../**/theme/**", "../**/i18n/**", "../app/**", "../features/**", "../ui/**", "../theme/**", "../i18n/**"],
+                    "message": "engine/ 不管画面"
+                  },
+                  {
+                    "group": ["**/keys.ts"],
+                    "message": "只有 engine/openrouter 和 engine/deepgram 能用密钥"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/engine/openrouter/**", "apps/web/src/engine/deepgram/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/ui/**", "../**/theme/**", "../**/i18n/**", "../app/**", "../features/**", "../ui/**", "../theme/**", "../i18n/**"],
+                    "message": "engine/ 不管画面"
+                  },
+                  {
+                    "group": ["**/vault.ts"],
+                    "message": "密钥只有 engine/keys.ts 能拿"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/data/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/ui/**", "../**/theme/**", "../**/engine/**", "../**/platform/**", "../**/i18n/**", "../app/**", "../features/**", "../ui/**", "../theme/**", "../engine/**", "../platform/**", "../i18n/**"],
+                    "message": "data/ 只用 packages"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/platform/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["../**/app/**", "../**/features/**", "../**/ui/**", "../**/theme/**", "../**/engine/**", "../**/data/**", "../**/i18n/**", "../app/**", "../features/**", "../ui/**", "../theme/**", "../engine/**", "../data/**", "../i18n/**"],
+                    "message": "platform/ 只用 packages"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["rxdb", "rxdb/**", "dexie", "dexie/**"],
+                    "message": "只有 data/ 能碰本机数据库"
+                  },
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**", "react-i18next", "react-router", "@mui/**"],
+                    "message": "这一层不管画面"
+                  },
+                  {
+                    "group": ["**/apps/**", "@yuibook/web"],
+                    "message": "packages 不能反过来用 apps"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.test.ts", "apps/web/src/testing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    }
+  ]
+}

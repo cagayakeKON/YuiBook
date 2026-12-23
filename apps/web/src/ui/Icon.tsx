@@ -1,0 +1,84 @@
+import { styled } from '@mui/material/styles'
+
+/** 24×24 的线条图标，和原型用的是同一套 */
+const PATHS = {
+  chevronLeft: 'M14.5 5.5L8 12l6.5 6.5',
+  chevronRight: 'M9.5 5.5L16 12l-6.5 6.5',
+  back: 'M19.5 12H5M11 5.8L4.8 12l6.2 6.2',
+  send: 'M12 19V5.5M6 11l6-6 6 6',
+  chevronDown: 'M7.5 10l4.5 4.5 4.5-4.5',
+  play: 'M8 5.5l10.5 6.5L8 18.5z',
+  pause: 'M7.5 6h3v12h-3zM13.5 6h3v12h-3z',
+  previous: 'M17.5 6.5L9.5 12l8 5.5zM6.5 6.5v11',
+  next: 'M6.5 6.5l8 5.5-8 5.5zM17.5 6.5v11',
+  speak: 'M4.5 9.8v4.4h3L11.5 18V6L7.5 9.8zM15.5 9a4.2 4.2 0 0 1 0 6',
+  /** 收藏用 bookmark，夹在书里的书签用 ribbon */
+  bookmark: 'M7 4.5h10a1 1 0 0 1 1 1V20l-6-4-6 4V5.5a1 1 0 0 1 1-1z',
+  ribbon: 'M7 3.8h10a2 2 0 0 1 2 2v12.4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2zM10.6 3.8v8.4l2.7-2.1 2.7 2.1V3.8',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M10.5 4.5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15 15l5 5',
+  book: 'M12 6.5C9.5 4.8 6.5 4.5 3.5 5v13.5c3-.5 6-.2 8.5 1.5 2.5-1.7 5.5-2 8.5-1.5V5c-3-.5-6-.2-8.5 1.5zM12 6.5V20',
+  scroll: 'M6 4.5h12M6 8.5h12M6 12.5h12M12 16v5M9.2 18.5L12 21.3l2.8-2.8',
+  library: 'M5 5h3.5v14.5H5zM10.5 5H14v14.5h-3.5zM16 6.3l2.8-.7 3 13.2-2.8.7z',
+  audio: 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4',
+  chart: 'M5 19.5h14M7.5 16v-4.5M12 16V6.5M16.5 16V9.5',
+  list: 'M5 7h14M5 12h14M5 17h9',
+  contents: 'M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.8 6.5h.01M4.8 12h.01M4.8 17.5h.01',
+  copy: 'M9 9h10v10H9zM15 9V5H5v10h4',
+  menu: 'M4 7.5h16M4 12h16M4 16.5h10',
+  more: 'M12 5.5h.01M12 12h.01M12 18.5h.01',
+  image: 'M6.5 4.5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM5 16l4.2-4.2 3.6 3.6 2-2 4.2 4.2M15.3 8.8h.01',
+  sun: 'M12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 0 0 0-7.6zM12 2.8v1.7M12 19.5v1.7M2.8 12h1.7M19.5 12h1.7M5.5 5.5l1.2 1.2M17.3 17.3l1.2 1.2M5.5 18.5l1.2-1.2M17.3 6.7l1.2-1.2',
+  moon: 'M19.5 14.3A7.8 7.8 0 0 1 9.7 4.5a7.8 7.8 0 1 0 9.8 9.8z',
+  loop: 'M5 11V9.5A2.5 2.5 0 0 1 7.5 7H18l-2.5-2.5M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H6l2.5 2.5',
+  note: 'M6.5 4.5h11a2 2 0 0 1 2 2v8l-5 5h-8a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM14.5 19.5v-3a2 2 0 0 1 2-2h3M8.5 9h7M8.5 12.5h4',
+  edit: 'M5 19l.9-4L15.6 5.3a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L9 18.1zM14 7l3 3',
+  delete: 'M5 7h14M9.5 7V5.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7M6.8 7l.8 11.5a1.5 1.5 0 0 0 1.5 1.4h5.8a1.5 1.5 0 0 0 1.5-1.4L17.2 7M10.2 11v5M13.8 11v5',
+  tag: 'M4.5 5.5a1 1 0 0 1 1-1h6.2a2 2 0 0 1 1.4.6l6.3 6.3a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L5.1 13.1a2 2 0 0 1-.6-1.4zM8.7 8.7h.01',
+  check: 'M5.5 12.5l4.3 4.3L18.5 7.5',
+  select: 'M8.3 12.2l2.6 2.6 4.8-5.3M12 3.8a8.2 8.2 0 1 0 0 16.4a8.2 8.2 0 0 0 0-16.4z',
+  merge: 'M6.5 5v4a3 3 0 0 0 3 3H18M6.5 19v-4a3 3 0 0 1 3-3M14.5 8.5L18 12l-3.5 3.5',
+  finish: 'M6 20V4.5M6 5.5h11l-2.3 3.7L17 13H6',
+  mic: 'M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5',
+  spark: 'M11 4.5l1.9 5.1 5.1 1.9-5.1 1.9L11 18.5l-1.9-5.1L4 11.5l5.1-1.9zM18.5 3.8v3.4M16.8 5.5h3.4M18.5 17v3M17 18.5h3',
+  key: 'M8 11.8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM10.9 13L19.5 4.5M15.8 8.2l3 3M13.4 10.6l1.8 1.8',
+  settings: 'M4 7.5h7M15.5 7.5H20M4 16.5h4.5M13 16.5h7M13.25 5.25a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 0 0 0-4.5zM10.75 14.25a2.25 2.25 0 1 0 0 4.5a2.25 2.25 0 0 0 0-4.5z',
+} as const
+export type IconName = keyof typeof PATHS
+/** 实心时只涂其中一块的 */
+const INNER: Partial<Record<IconName, string>> = { ribbon: 'M10.6 3.8v8.4l2.7-2.1 2.7 2.1V3.8z' }
+
+const Root = styled('svg', { shouldForwardProp: (p) => p !== 'filled' && p !== 'bold' })<{ filled?: boolean | undefined; bold?: boolean | undefined }>({
+  width: 24,
+  height: 24,
+  flex: 'none',
+  display: 'block',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.75,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  variants: [
+    { props: { filled: true }, style: { fill: 'currentColor' } },
+    { props: { bold: true }, style: { strokeWidth: 2.8 } },
+  ],
+})
+const SOLID: IconName[] = ['play', 'pause', 'previous', 'next']
+
+export interface IconProps {
+  name: IconName
+  size?: number
+  /** 收藏了的、夹了书签的是实心的 */
+  filled?: boolean
+  className?: string
+}
+export function Icon({ name, size, filled = SOLID.includes(name), className }: IconProps) {
+  const inner = INNER[name]
+  return (
+    <Root viewBox="0 0 24 24" aria-hidden="true" className={className} filled={filled && !inner} bold={name === 'more'} {...(size ? { style: { width: size, height: size } } : {})}>
+      <path d={PATHS[name]} />
+      {filled && inner && <path d={inner} fill="currentColor" />}
+    </Root>
+  )
+}

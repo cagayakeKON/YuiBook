@@ -1,0 +1,32 @@
+import { type DependencyList, useLayoutEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { addBookmark, type Book, type Bookmark, bookmarksOf, removeBookmarks, run, useData } from '../../data/index.ts'
+import { toast } from '../../ui/index.ts'
+import { reader } from './store.ts'
+import type { Position } from './usePages.ts'
+
+export function useBookmarks(book: Book) {
+  const { t } = useTranslation(['reader', 'common'])
+  const records = useData((s) => s.records.bookmarks)
+  const all = useMemo(() => bookmarksOf(records, book), [records, book])
+  return {
+    all,
+    add(index: number) {
+      const sentenceId = book.ids[index]
+      if (!sentenceId) return
+      const undo = run(addBookmark({ bookId: book.id, sentenceId }))
+      toast(t('bookmark.added'), { label: t('bookmark.see'), run: () => reader.show('bookmarks'), undo })
+    },
+    remove(marks: Bookmark[]) {
+      toast(t('bookmark.removed'), { label: t('common:action.undo'), run: run(removeBookmarks({ ids: marks.flatMap((m) => m.ids) })) })
+    },
+  }
+}
+
+/** 眼前有没有书签。字号、方向一变，同一句会到别的页上，所以每次都从画面上量。画面变了就换一个 layout */
+export function useMarked(all: Bookmark[], inView: Position['inView'], layout: DependencyList): boolean {
+  const [marked, setMarked] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 画面变了才重新量
+  useLayoutEffect(() => setMarked(all.some((m) => inView(m.index))), [all, ...layout])
+  return marked
+}

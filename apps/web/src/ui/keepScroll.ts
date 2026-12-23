@@ -1,0 +1,16 @@
+import { useCallback } from 'react'
+
+const places = new Map<string, number>()
+/** 离开再回来时，还在原来的位置 */
+export function useKeepScroll(key: string): (el: HTMLElement | null) => (() => void) | undefined {
+  return useCallback(
+    (el) => {
+      if (!el) return undefined
+      el.scrollTop = places.get(key) ?? 0
+      return () => void places.set(key, el.scrollTop)
+    },
+    [key],
+  )
+}
+/** 再点一次当前的导航，回到最上面 */
+export const scrollToTop = (smooth: boolean): void => document.querySelector('main')?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })

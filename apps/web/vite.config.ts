@@ -1,0 +1,45 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig, type Plugin } from 'vite'
+
+/** 网页能连的只有这几处：自己，还有用户自己填了密钥的两个服务 */
+const SERVICES = 'https://openrouter.ai https://api.deepgram.com'
+/**
+ * 只运行自己的脚本，只连上面几处。书里就算混进了脚本，也跑不起来，密钥也送不出去。
+ * 开发时热更新要用写在页面里的脚本和 ws，所以放开那两样，别的都一样，免得到上线才发现连不上。
+ */
+const policy = (dev: boolean): Plugin => ({
+  name: 'yuibook-policy',
+  transformIndexHtml: () => [
+    {
+      tag: 'meta',
+      injectTo: 'head-prepend',
+      attrs: {
+        'http-equiv': 'Content-Security-Policy',
+        content: [
+          "default-src 'self'",
+          `script-src 'self' 'wasm-unsafe-eval'${dev ? " 'unsafe-inline'" : ''}`,
+          // MUI 把样式写在页面里
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' blob: data:",
+          "media-src 'self' blob: data:",
+          "font-src 'self' data:",
+          `connect-src 'self' ${SERVICES}${dev ? ' ws:' : ''}`,
+          "object-src 'none'",
+          "base-uri 'none'",
+          "form-action 'none'",
+        ].join('; '),
+      },
+    },
+  ],
+})
+
+export default defineConfig(({ command }) => ({
+  plugins: [react(), policy(command === 'serve')],
+  server: { port: 5180, strictPort: true },
+  preview: { port: 5181, strictPort: true },
+  // 后台线程里也要能分开读：词典和英语的分词，用到时才取
+  worker: { format: 'es' },
+  // 开发时：后台线程里的库先准备好，免得第一次导入时整页重新打开。lindera 要按原来的位置找它的 wasm，不能搬
+  optimizeDeps: { include: ['fflate', '@yuibook/importer > htmlparser2', '@yuibook/languages > compromise'], exclude: ['lindera-wasm'] },
+  build: { target: 'es2024', chunkSizeWarningLimit: 900 },
+}))

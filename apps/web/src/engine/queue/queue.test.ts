@@ -1,0 +1,215 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { createJobTable, type Job, type JobTable } from '../../data/jobs/index.ts'
+import { openrouter } from '../openrouter/index.ts'
+import { createQueue, type Kind, type NewJob, nextJobs, percentDone, type Queue, queue, type Runner, summary } from './index.ts'
+import { watchServices } from './recover.ts'
+
+const job = (id: string, more: Partial<Job> = {}): Job => ({ id, kind: 'import', bookId: id, state: 'waiting', done: 0, total: 3, cost: 0, error: null, order: 0, ...more })
+
+describe('下一个做哪个', () => {
+  const now = { paid: (k: string) => k === 'align', here: new Set<string>(), elsewhere: new Set<string>() }
+  test('花钱的一次一件，不花钱的同时两件，小的先做', () => {
+    const list = [job('a', { order: 3 }), job('b', { order: 1 }), job('c', { order: 2 }), job('x', { kind: 'align', order: 2 }), job('y', { kind: 'align', order: 1 })]
+    expect(nextJobs(list, now)).toEqual(['b', 'y', 'c'])
+    expect(nextJobs(list, { ...now, here: new Set(['b', 'y']) })).toEqual(['c'])
+    expect(nextJobs(list, { ...now, here: new Set(['b', 'c', 'y']) })).toEqual([])
+  })
+  test('停着的、别的标签页在做的、还不会做的都不动；做到一半关掉的接着做', () => {
+    const list = [job('a', { state: 'paused' }), job('b', { state: 'failed' }), job('c', { state: 'running' }), job('d'), job('e', { kind: 'align' })]
+    expect(nextJobs(list, { ...now, paid: (k) => (k === 'align' ? undefined : false), elsewhere: new Set(['d']) })).toEqual(['c'])
+  })
+  test('没有做完以前不写 100%', () => {
+    expect(percentDone(job('a', { done: 1 }))).toBe(33)
+    expect(percentDone(job('a', { done: 3 }))).toBe(99)
+    expect(percentDone(job('a', { done: 3, state: 'done' }))).toBe(100)
+    expect(percentDone(job('a', { total: 0 }))).toBe(0)
+  })
+  test('合起来说一句', () => {
+    expect(summary([])).toBeNull()
+    expect(summary([job('a', { state: 'running', done: 1 }), job('b')])).toEqual({ percent: 16, state: 'running', kind: 'import' })
+    expect(summary([job('a', { state: 'paused' })])?.state).toBe('paused')
+    expect(summary([job('a', { state: 'running' }), job('b', { state: 'paused', error: 'openrouter.credit' })])?.state).toBe('stopped')
+    expect(summary([job('a', { state: 'done', kind: 'align' })])).toEqual({ percent: 100, state: 'done', kind: 'align' })
+  })
+})
+
+/** 一种假的任务：一共几份，做到哪一份由测试放行 */
+function fake(paid: boolean, total = 3) {
+  /** 每件事存下了哪几份 */
+  const saved = new Map<string, number[]>()
+  const asked: string[] = []
+  const errors: (string | undefined)[] = []
+  let open = 0
+  let most = 0
+  const kind: Kind = {
+    paid,
+    async open({ id }): Promise<Runner | null> {
+      const mine = saved.get(id) ?? []
+      saved.set(id, mine)
+      if (mine.length >= total) return null
+      open++
+      most = Math.max(most, open)
+      return {
+        async step() {
+          if (mine.length >= total) return null
+          asked.push(`${id}${mine.length}`)
+          await new Promise((done) => setTimeout(done, 1))
+          const code = errors.shift()
+          if (code) throw new Error(code)
+          mine.push(mine.length)
+          return { done: mine.length, total, ...(paid ? { cost: 0.5 } : {}) }
+        },
+        close: () => void open--,
+      }
+    },
+  }
+  return { kind, saved, asked, errors, most: () => most, open: () => open }
+}
+let n = 0
+let table: JobTable
+let name: string
+beforeEach(() => {
+  name = `jobs-${++n}`
+  table = createJobTable(name)
+})
+const make = () => createQueue(table, name, async () => undefined)
+const align = (id: string): NewJob => ({ id, kind: 'align', bookId: id, done: 0, total: 3 })
+const load = (id: string): NewJob => ({ ...align(id), kind: 'import' })
+const stateOf = (q: Queue, id: string) => q.jobs.getState()[id]?.state
+
+test('花钱的一件一件做，记下花了多少，做完留在列表里；不花钱的做完就不列了', async () => {
+  const q = make()
+  const [paid, free] = [fake(true), fake(false)]
+  q.register('align', paid.kind)
+  q.register('import', free.kind)
+  await Promise.all([q.add(align('a')), q.add(align('b')), q.add(load('c')), q.add(load('d')), q.add(load('e'))])
+  expect(paid.most()).toBe(1)
+  expect(free.most()).toBe(2)
+  expect(paid.asked).toEqual(['a0', 'a1', 'a2', 'b0', 'b1', 'b2'])
+  expect(q.jobs.getState()).toMatchObject({ a: { state: 'done', done: 3, cost: 1.5 }, b: { state: 'done' } })
+  expect(Object.keys(q.jobs.getState()).sort()).toEqual(['a', 'b'])
+  expect([paid.open(), free.open()]).toEqual([0, 0])
+})
+test('同一件事不会排两次', async () => {
+  const q = make()
+  const k = fake(true)
+  q.register('align', k.kind)
+  await Promise.all([q.add(align('a')), q.add(align('a'))])
+  expect(k.asked).toEqual(['a0', 'a1', 'a2'])
+})
+test('排到最前面的下一个做', async () => {
+  const q = make()
+  const k = fake(true, 1)
+  q.register('align', k.kind)
+  const all = ['a', 'b', 'c'].map((id) => q.add({ ...align(id), total: 1 }))
+  q.first('c')
+  await Promise.all(all)
+  expect(k.asked).toEqual(['a0', 'c0', 'b0'])
+})
+test('没有额度时停下，不再问；处理好以后一起继续，做好的不重做', async () => {
+  const q = make()
+  const k = fake(true)
+  q.register('align', k.kind)
+  k.errors.push(undefined, 'openrouter.credit', 'openrouter.credit')
+  await Promise.all([q.add(align('a')), q.add(align('b'))])
+  expect(q.jobs.getState()).toMatchObject({ a: { state: 'paused', error: 'openrouter.credit', done: 1 }, b: { state: 'paused', error: 'openrouter.credit' } })
+  expect(k.asked).toEqual(['a0', 'a1', 'b0'])
+  q.resume('b')
+  await vi.waitFor(() => expect([stateOf(q, 'a'), stateOf(q, 'b')]).toEqual(['done', 'done']))
+  expect(k.saved.get('a')).toEqual([0, 1, 2])
+})
+test('偶尔出错再试，三次都不行才算没做成；不花钱的不重试', async () => {
+  const q = make()
+  const [paid, free] = [fake(true), fake(false)]
+  q.register('align', paid.kind)
+  q.register('import', free.kind)
+  paid.errors.push('busy', 'busy')
+  await q.add(align('a'))
+  expect(stateOf(q, 'a')).toBe('done')
+  paid.errors.push('busy', 'busy', 'busy')
+  await q.add(align('b'))
+  expect(q.jobs.getState().b).toMatchObject({ state: 'failed', error: 'busy' })
+  free.errors.push('https://example.com/?key=secret')
+  await q.add(load('c'))
+  expect(q.jobs.getState().c).toMatchObject({ state: 'failed', error: 'unknown' })
+  expect(free.asked).toEqual(['c0'])
+})
+test('再试也一样的错，马上说没做成，不再花钱', async () => {
+  const q = make()
+  const paid = fake(true)
+  q.register('align', { ...paid.kind, hopeless: (code) => code === 'align.nothing' })
+  paid.errors.push('align.nothing')
+  await q.add(align('a'))
+  expect(q.jobs.getState().a).toMatchObject({ state: 'failed', error: 'align.nothing' })
+  expect(paid.asked).toHaveLength(1)
+})
+test('取消可以撤销，接着原来的地方做', async () => {
+  const q = make()
+  const k = fake(true)
+  q.register('align', k.kind)
+  k.errors.push(undefined, 'openrouter.credit')
+  await q.add(align('a'))
+  const undo = q.cancel('a')
+  expect(q.jobs.getState().a).toBeUndefined()
+  undo()
+  expect(q.jobs.getState().a).toMatchObject({ state: 'paused', done: 1, cost: 0.5 })
+})
+test('密钥换好、额度加上以后，自己接着做', async () => {
+  watchServices()
+  const k = fake(true)
+  queue.register('align', k.kind)
+  k.errors.push('openrouter.credit')
+  await queue.add(align('auto'))
+  expect(queue.jobs.getState().auto).toMatchObject({ state: 'paused', error: 'openrouter.credit' })
+  const on = { state: 'on', tail: '1234', problem: null } as const
+  openrouter.connection.setState({ ...on, usage: { used: 5, limit: 5 } })
+  expect(queue.jobs.getState().auto?.state).toBe('paused')
+  openrouter.connection.setState({ ...on, usage: { used: 5, limit: 10 } })
+  await vi.waitFor(() => expect(queue.jobs.getState().auto?.state).toBe('done'))
+})
+test('全部暂停，再全部继续', async () => {
+  const q = make()
+  const k = fake(true)
+  q.register('align', k.kind)
+  const both = [q.add(align('a')), q.add(align('b'))]
+  q.pauseAll()
+  await Promise.all(both)
+  expect([stateOf(q, 'a'), stateOf(q, 'b')]).toEqual(['paused', 'paused'])
+  q.resumeAll()
+  await vi.waitFor(() => expect([stateOf(q, 'a'), stateOf(q, 'b')]).toEqual(['done', 'done']))
+})
+
+describe('关掉再打开', () => {
+  test('做到一半的接着做，自己暂停的不动，做完的清掉，没有额度的再试一次', async () => {
+    for (const j of [job('half', { state: 'running', done: 1 }), job('mine', { state: 'paused' }), job('old', { kind: 'align', state: 'done' }), job('poor', { kind: 'align', state: 'paused', error: 'openrouter.credit' }), job('bad', { kind: 'align', state: 'failed', error: 'busy' })]) await table.put(j)
+    const q = make()
+    const [paid, free] = [fake(true), fake(false)]
+    q.register('align', paid.kind)
+    q.register('import', free.kind)
+    await q.start()
+    await vi.waitFor(() => expect(q.jobs.getState()).toMatchObject({ poor: { state: 'done' }, mine: { state: 'paused' }, bad: { state: 'failed' } }))
+    await vi.waitFor(() => expect(Object.keys(q.jobs.getState()).sort()).toEqual(['bad', 'mine', 'poor']))
+    expect(free.asked[0]).toBe('half0')
+    expect((await table.all()).map((j) => j.id).sort()).toEqual(['bad', 'mine', 'poor'])
+  })
+})
+
+test('两个标签页：只有一个在做，另一个看得到进度，也能让它停下', async () => {
+  const [a, b] = [make(), make()]
+  const [here, there] = [fake(true, 50), fake(true, 50)]
+  a.register('align', here.kind)
+  b.register('align', there.kind)
+  const rest = a.add({ ...align('x'), total: 50 })
+  await vi.waitFor(() => expect(b.jobs.getState().x?.done).toBeGreaterThan(1))
+  b.pause('x')
+  await rest
+  expect(stateOf(a, 'x')).toBe('paused')
+  expect(there.asked).toEqual([])
+  const { length } = here.asked
+  expect(length).toBeLessThan(50)
+  b.resume('x')
+  await vi.waitFor(() => expect(there.asked.length).toBeGreaterThan(1))
+  expect(here.asked).toHaveLength(length)
+  b.pause('x')
+})

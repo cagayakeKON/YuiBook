@@ -1,0 +1,67 @@
+import { useStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
+import { type Call, createRunner, type Undo } from './commands/core.ts'
+import { CONTENT_DB, createContentStore } from './content/index.ts'
+import { createFinder } from './find.ts'
+import { createJobTable } from './jobs/index.ts'
+import type { Book, Chapter } from './library.ts'
+import { recentBooks } from './queries/shelf.ts'
+import { useSettings } from './settings.ts'
+import { createSoundTable } from './sounds/index.ts'
+import { createDataStore, type DataState } from './store.ts'
+import { createLedger } from './usage/index.ts'
+
+export * from './commands/bookmarks.ts'
+export * from './commands/books.ts'
+export type { Undo } from './commands/core.ts'
+export * from './commands/favorites.ts'
+export * from './commands/lookups.ts'
+export * from './commands/sentences.ts'
+export type { BookContent } from './content/index.ts'
+export { type Found, findSentences } from './find.ts'
+export type { Job, JobKind, JobState, JobTable } from './jobs/index.ts'
+export type { Book, Chapter, ChapterBlock, DictionaryEntry, Library, Place, Recording, Sentence, Timeline } from './library.ts'
+export { timingOf, wordKey, wordText } from './library.ts'
+export * from './queries/bookmarks.ts'
+export * from './queries/face.ts'
+export * from './queries/favoriteForm.ts'
+export * from './queries/favorites.ts'
+export * from './queries/results.ts'
+export * from './queries/segments.ts'
+export * from './queries/shelf.ts'
+export * from './settings.ts'
+export * from './sounds/index.ts'
+export type { DataState } from './store.ts'
+export * from './text.ts'
+export * from './usage/index.ts'
+export * from './usage/report.ts'
+
+export const dataStore = createDataStore()
+export const contentStore = createContentStore(CONTENT_DB)
+export const finder = createFinder(contentStore)
+export const jobTable = createJobTable('yuibook-jobs')
+export const soundTable = createSoundTable(CONTENT_DB)
+export const ledger = createLedger('yuibook-usage')
+const runner = createRunner(dataStore)
+/** 执行一个改动，返回撤销它的函数 */
+export const run = (call: Call): Undo => runner(call)
+export const getData = (): DataState => dataStore.getState()
+/** 把几章的正文读进来 */
+export const loadChapters = (bookId: string, chapters: readonly string[]): Promise<void> => dataStore.loadChapters(contentStore, bookId, chapters)
+/** 读这一章，前后各准备一章，翻过去时不用等 */
+export async function loadAround(bookId: string, index: number): Promise<void> {
+  const { chapters } = getData().library.book(bookId) ?? { chapters: [] }
+  const idsOf = (list: (Chapter | undefined)[]) => list.flatMap((c) => (c ? [c.id] : []))
+  await loadChapters(bookId, idsOf([chapters[index]]))
+  void loadChapters(bookId, idsOf([chapters[index + 1], chapters[index - 1]])).catch(() => undefined)
+}
+
+/** 从本机数据里取要用的那一部分，变了才重画 */
+export const useData = <T>(select: (state: DataState) => T): T => useStore(dataStore, select)
+/** 每次都会算出新数组或新对象的，用这个 */
+export const useDataShallow = <T>(select: (state: DataState) => T): T => useStore(dataStore, useShallow(select))
+/** 摊开在书架上的那一本。没有就是最近读的，再没有就是第一本 */
+export function useCurrentBook(): Book | undefined {
+  const id = useSettings((s) => s.openBookId)
+  return useData((s) => s.library.book(id) ?? recentBooks(s)[0] ?? s.library.books[0])
+}

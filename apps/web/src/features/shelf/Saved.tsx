@@ -1,0 +1,175 @@
+import { styled } from '@mui/material/styles'
+import { language } from '@yuibook/languages'
+import { type CSSProperties, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData } from '../../data/index.ts'
+import { paths, useGo } from '../../navigation.ts'
+import { prefersReducedMotion } from '../../platform/index.ts'
+import { ids } from '../../testids.ts'
+import { ellipsis, heroSurface, radius, role } from '../../theme/index.ts'
+import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead } from '../../ui/index.ts'
+import { useOpenResult } from '../lookup/index.ts'
+import { clipOf, playClip } from '../player/index.ts'
+import { setShelf, useShelf } from './store.ts'
+
+const Layout = styled('div')(({ theme }) => ({
+  display: 'grid',
+  gap: 24,
+  '& > ul': { display: 'grid', gridAutoRows: '1fr', alignContent: 'stretch' },
+  [theme.containerQueries('page').up(860)]: { gridTemplateColumns: 'minmax(0,1.55fr) minmax(0,1fr)', gap: 40 },
+}))
+/** 收藏的句子一次只放一句，放大到能慢慢读 */
+const Card = styled('article')(({ theme }) => ({
+  ...heroSurface,
+  borderRadius: radius.outer,
+  padding: '16px 20px 20px',
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 360,
+  height: '100%',
+  transition: 'background-color .4s',
+  [theme.containerQueries('page').up(620)]: { padding: '20px 24px 24px 32px' },
+  [theme.containerQueries('page').up(860)]: { minHeight: 400 },
+}))
+const Top = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  '& > span': { flex: 1, fontWeight: 500, fontSize: 15, ...ellipsis },
+  '& > small': { flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontVariantNumeric: 'tabular-nums', marginRight: 4, opacity: 0.86 },
+  '& > button': { margin: '0 -4px' },
+})
+const Quote = styled(Pressable)(({ theme }) => ({
+  flex: 1,
+  display: 'flex',
+  alignItems: 'center',
+  padding: '20px 0',
+  borderRadius: radius.field,
+  backgroundImage: 'none',
+  overflow: 'hidden',
+  '& > q': { fontWeight: 500, fontSize: 'clamp(22px,calc(236cqi/var(--len)),40px)', lineHeight: 1.75, lineBreak: 'strict', textWrap: 'pretty', paddingLeft: '.02em', '&[data-loose]': { lineHeight: 1.5 } },
+  '& mark': { color: role('accent') },
+  [theme.containerQueries('page').up(620)]: { padding: '24px 8px 24px 0' },
+  [theme.containerQueries('page').up(860)]: { '& > q': { fontSize: 'clamp(24px,calc(150cqi/var(--len)),44px)' } },
+}))
+const Bottom = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  '& > p': { flex: 1, fontSize: 16, lineHeight: '26px' },
+  '& b': { fontSize: 20, fontWeight: 600, marginRight: 10 },
+  '& p > span': { fontSize: 15, marginRight: 12, opacity: 0.86 },
+})
+
+function QuoteCard({ list }: { list: FavoriteView[] }) {
+  const { t } = useTranslation('shelf')
+  const open = useOpenResult()
+  const card = useRef<HTMLElement>(null)
+  const quote = useShelf((s) => s.quote)
+  const n = ((quote % list.length) + list.length) % list.length
+  const v = list[n]
+  if (!v) return null
+  const lang = language(v.lang)
+  const turn = (d: number) => {
+    setShelf({ quote: n + d })
+    if (!prefersReducedMotion())
+      card.current?.querySelector('q')?.animate(
+        [
+          { opacity: 0, transform: `translateX(${d * 24}px)` },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 320, easing: 'cubic-bezier(.2,0,0,1)' },
+      )
+  }
+  const { place } = v
+  const from = v.bookTitle || (v.record.source.from === 'own' ? t('fromOwn') : t('fromLookup'))
+  return (
+    <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} style={v.book ? faceStyle(faceOf(v.book)) : undefined}>
+      <Top>
+        {v.book && <Seal face={faceOf(v.book)} size={32} />}
+        {v.bookTitle ? <BookText lang={lang}>{from}</BookText> : <span>{from}</span>}
+        <small>
+          {n + 1} / {list.length}
+        </small>
+        <IconButton testId={ids.shelf.quotePrevious} icon="chevronLeft" label={t('previousSaved')} onClick={() => turn(-1)} />
+        <IconButton testId={ids.shelf.quoteNext} icon="chevronRight" label={t('nextSaved')} onClick={() => turn(1)} />
+      </Top>
+      <Quote data-testid={ids.shelf.quoteText} style={{ '--len': Math.max(2, lang.width(v.sentence)).toFixed(1) } as CSSProperties} onClick={() => open({ type: 'favorite', id: v.id })}>
+        <BookText as="q" lang={lang} data-loose={lang.justify ? undefined : ''}>
+          <Marked parts={v.line} />
+        </BookText>
+      </Quote>
+      <Bottom>
+        <p>
+          {v.kind !== 'sentence' && (
+            <>
+              <BookText as="b" lang={lang}>
+                {v.text}
+              </BookText>
+              {v.reading && v.reading !== v.text && <BookText lang={lang}>{v.reading}</BookText>}
+            </>
+          )}
+          {v.meaning}
+        </p>
+        {place && <IconButton testId={ids.shelf.quotePlay} icon="play" size="large" tone="accent" label={t('listenSaved')} onClick={() => playClip(clipOf(place.book, place.index))} />}
+      </Bottom>
+    </Card>
+  )
+}
+
+/** 书架下面的收藏：一句放大的原句，旁边几个最近收藏的词 */
+export function SavedSection() {
+  const { t } = useTranslation('shelf')
+  const go = useGo()
+  const open = useOpenResult()
+  const library = useData((s) => s.library)
+  const records = useData((s) => s.records)
+  const { quotes, words, total } = useMemo(() => {
+    const all = allFavorites({ library, records })
+    const seen = new Set<string>()
+    const group = (v: FavoriteView) => v.book?.id ?? v.record.source.from
+    return {
+      total: all.length,
+      quotes: interleave(
+        all.filter((v) => v.sentence && !seen.has(v.sentence) && seen.add(v.sentence)),
+        group,
+      ).slice(0, 9),
+      words: interleave(
+        all.filter((v) => v.kind === 'word'),
+        group,
+      ).slice(0, 7),
+    }
+  }, [library, records])
+  if (!quotes.length) return null
+  return (
+    <Section>
+      <SectionHead>
+        <h2>{t('saved')}</h2>
+        <Button testId={ids.shelf.allFavorites} iconEnd="chevronRight" onClick={() => go(paths.favorites)} sx={{ mr: -3 }}>
+          {t('savedAll', { count: total })}
+        </Button>
+      </SectionHead>
+      <Layout>
+        <QuoteCard list={quotes} />
+        {words.length > 0 && (
+          <IndexList>
+            {words.map((v) => (
+              <li key={v.id}>
+                <IndexRow look="word" data-testid={ids.shelf.word} data-id={v.id} onClick={() => open({ type: 'favorite', id: v.id })}>
+                  <BookText as="b" lang={v.lang}>
+                    {v.text}
+                  </BookText>
+                  <BookText as="small" lang={v.lang}>
+                    {v.reading !== v.text ? v.reading : ''}
+                  </BookText>
+                  <span>{brief(v.meaning)}</span>
+                  {v.book ? <Seal face={faceOf(v.book)} /> : <i />}
+                </IndexRow>
+              </li>
+            ))}
+          </IndexList>
+        )}
+      </Layout>
+    </Section>
+  )
+}

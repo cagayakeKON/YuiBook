@@ -1,0 +1,8 @@
+export { alignable, alignJob, hearCost, type Plan, planAlign, registerAlign, startAlign } from './aligning.ts'
+export { compareLyrics } from './compare.ts'
+export { markOf } from './ids.ts'
+export * from './lrc.ts'
+export type { LyricReport } from './lyrics.ts'
+export type { BadLine, LyricProblem, Matched } from './match.ts'
+export { attachRecording, cleanRecordings, type NewRecording } from './recording.ts'
+export { openEar } from './worker.ts'

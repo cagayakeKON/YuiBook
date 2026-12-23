@@ -1,0 +1,574 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { type Aloud, type Clip, createPlayback, type PlaybackOptions, type Sound, type Track } from './playback.ts'
+
+/** 假的播放器：时间由测试推着走 */
+function fakeAudio() {
+  const s = { url: '', at: 0, playing: false, rate: 1, ended: false, blocked: false, held: 0, plays: 0 }
+  return {
+    s,
+    hold: () => void s.held++,
+    async play(url: string, from: number, rate: number) {
+      if (s.blocked) throw new Error('NotAllowedError')
+      Object.assign(s, { url, at: from, rate, playing: true, ended: false, plays: s.plays + 1 })
+    },
+    resume() {
+      s.playing = true
+    },
+    pause() {
+      s.playing = false
+    },
+    seek(at: number) {
+      s.at = at
+    },
+    setRate(rate: number) {
+      s.rate = rate
+    },
+    time: () => s.at,
+    ended: () => s.ended,
+    onTime: () => undefined,
+  }
+}
+const silent: Track = { lang: 'ja', count: 3, text: (i) => ['一', '二', '三'][i] ?? null, starts: [0, 2, 5], duration: 9 }
+/** 每句的声音：[从几秒, 到几秒, 哪个文件, 时间是不是真的] */
+const withSounds = (list: ([number, number, Sound['url']?, boolean?] | null)[], more: Partial<Track> = {}): Track => ({
+  ...silent,
+  count: list.length,
+  text: (i) => `第${i + 1}句`,
+  starts: list.map((x) => x?.[0] ?? 0),
+  sound(i) {
+    const x = list[i]
+    return x ? { url: x[2] === undefined ? '/a.mp3' : x[2], from: x[0], to: x[1], timed: x[3] ?? true } : null
+  },
+  ...more,
+})
+const recorded = withSounds([
+  [0, 2],
+  [2, 5],
+  [5, 9],
+])
+
+function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => Aloud | Promise<Aloud> = () => 'system') {
+  const audio = fakeAudio()
+  const options: PlaybackOptions = { rate: 1, loop: false, gap: false }
+  const spoken: string[] = []
+  const heard: number[] = []
+  const errors: string[] = []
+  const ahead: number[] = []
+  const voice: { on: boolean; end(): void } = { on: true, end: () => undefined }
+  const player = createPlayback({
+    audio,
+    speak(text, _lang, _rate, onEnd) {
+      if (!voice.on) return false
+      spoken.push(text)
+      voice.end = onEnd
+      return true
+    },
+    silence: () => undefined,
+    track: (id) => (id === 'book' ? track : null),
+    options: () => options,
+    seconds: () => 1,
+    aloud,
+    ahead: (_, i) => void ahead.push(i),
+    onSentence: (_, i) => heard.push(i),
+    onError: (code) => errors.push(code),
+    onStuck: (_, i, code) => errors.push(`${i} ${code}`),
+  })
+  /** 录音走到第几秒 */
+  const reach = async (at: number) => {
+    audio.s.at = at
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  return { player, audio, options, spoken, heard, errors, voice, reach, ahead }
+}
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+
+describe('有录音', () => {
+  test('从点的那句开始，读到哪一句就记到哪一句，读完停下', async () => {
+    const { player, audio, heard, reach } = setup()
+    player.playBook('book', 1)
+    await reach(2)
+    expect(audio.s).toMatchObject({ url: '/a.mp3', playing: true })
+    expect(player.getState()).toMatchObject({ playing: true, index: 1, bar: true })
+    await reach(5)
+    expect(player.getState().index).toBe(2)
+    await reach(9)
+    expect(player.getState().playing).toBe(false)
+    expect(audio.s.playing).toBe(false)
+    expect(heard).toEqual([1, 2])
+  })
+  test('听到一半，每句的时间变准了：声音不动，只改正读到哪一句', async () => {
+    const times: [number, number][] = [
+      [0, 2],
+      [2, 5],
+      [5, 9],
+    ]
+    const track = withSounds([])
+    const { player, audio, heard, reach } = setup({ ...track, count: 3, sound: (i) => (times[i] ? { url: '/a.mp3', from: times[i][0], to: times[i][1], timed: true } : null) })
+    player.follow()
+    player.playBook('book', 0)
+    await reach(1)
+    player.follow()
+    expect(player.getState().index).toBe(0)
+    times.splice(0, 3, [0, 0.2], [0.2, 0.8], [0.8, 9])
+    player.follow()
+    expect(player.getState()).toMatchObject({ index: 2, playing: true })
+    expect(audio.s.at).toBe(1)
+    expect(heard).toEqual([0, 2])
+  })
+  test('只听一句时，读完就停，不记进度，也不出现播放条', async () => {
+    const { player, heard, reach } = setup()
+    player.playBook('book', 0, { one: true })
+    await reach(2)
+    expect(player.getState()).toMatchObject({ playing: false, index: 0, bar: false })
+    expect(heard).toEqual([])
+  })
+  test('单句循环时，回到这一句的开头', async () => {
+    const { player, audio, options, reach } = setup()
+    options.loop = true
+    player.playBook('book', 1)
+    await reach(5)
+    expect(audio.s.at).toBe(2)
+    expect(player.getState()).toMatchObject({ playing: true, index: 1 })
+  })
+  test('跟读时，读完一句停一停，再读下一句', async () => {
+    const { player, audio, options, reach } = setup()
+    options.gap = true
+    player.playBook('book', 0)
+    await reach(2)
+    expect(player.getState()).toMatchObject({ waiting: true, index: 0 })
+    expect(audio.s.playing).toBe(false)
+    // 停的时间比这一句稍长：2 秒 × 1.1 + 0.5
+    await vi.advanceTimersByTimeAsync(2700)
+    expect(player.getState()).toMatchObject({ waiting: false, index: 1, playing: true })
+    expect(audio.s.playing).toBe(true)
+  })
+  test('等着跟读时停下来，过一会儿也不会自己又响', async () => {
+    const { player, options, reach } = setup()
+    options.gap = true
+    player.playBook('book', 0)
+    await reach(2)
+    player.stop()
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(player.getState()).toMatchObject({ playing: false, waiting: false, index: 0 })
+  })
+  test('浏览器不让放声音时，停下来并说明', async () => {
+    const { player, audio, errors } = setup()
+    audio.s.blocked = true
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(errors).toEqual(['player.blocked'])
+    expect(player.getState().playing).toBe(false)
+  })
+  test('录音还在从本机取的时候又点了别的句子，只播后点的', async () => {
+    const later: { done: (url: string) => void } = { done: () => undefined }
+    const url = new Promise<string>((done) => (later.done = done))
+    const { player, audio } = setup(
+      withSounds([
+        [0, 2, url],
+        [2, 5, url],
+        [5, 9, url],
+      ]),
+    )
+    player.playBook('book', 0)
+    player.playBook('book', 2)
+    later.done('/late.mp3')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(audio.s).toMatchObject({ url: '/late.mp3', at: 5 })
+  })
+  test('现在读到第几秒：不会跑出这一句', async () => {
+    const { player, audio, reach } = setup()
+    expect(player.time()).toBe(0)
+    player.playBook('book', 1)
+    await reach(3)
+    expect(player.time()).toBe(3)
+    audio.s.at = 8
+    expect(player.time()).toBe(5)
+    player.stop()
+    expect(player.time()).toBe(2)
+  })
+})
+
+describe('有的句子没有时间', () => {
+  /** 第 2 句没有时间，第 4 句这一章录音里没有 */
+  const partly = withSounds([[0, 5], [3, 5, '/a.mp3', false], [5, 9], null], { from: (i) => (i === 1 ? 0 : i) })
+  test('连续播放时跳过，前一句读到下一句有时间的开始', async () => {
+    const { player, heard, reach } = setup(partly)
+    player.playBook('book', 0)
+    await reach(4)
+    expect(player.getState().index).toBe(0)
+    await reach(5)
+    expect(player.getState().index).toBe(2)
+    await reach(9)
+    // 录音读完就停，不接着用系统的声音读版权页
+    expect(player.getState().playing).toBe(false)
+    expect(heard).toEqual([0, 2])
+  })
+  test('从没有时间的那句开始连续播放，就从前面最近的一句开始', async () => {
+    const { player, audio, reach } = setup(partly)
+    player.playBook('book', 1)
+    await reach(0)
+    expect(player.getState().index).toBe(0)
+    expect(audio.s.at).toBe(0)
+  })
+  test('只听这一句时，放估计的那一段', async () => {
+    const { player, audio, reach } = setup(partly)
+    player.playBook('book', 1, { one: true })
+    await reach(3)
+    expect(audio.s).toMatchObject({ playing: true, at: 3 })
+    await reach(5)
+    expect(player.getState()).toMatchObject({ playing: false, index: 1 })
+  })
+  test('录音里没有的那一章，用系统的声音读', async () => {
+    const { player, audio, spoken } = setup(partly)
+    player.playBook('book', 3)
+    expect(spoken).toEqual(['第4句'])
+    expect(audio.s.playing).toBe(false)
+  })
+  test('前一句、后一句也跳过没有时间的，到头了就停在头上', () => {
+    const { player } = setup(partly)
+    player.playBook('book', 0)
+    player.step(1)
+    expect(player.getState().index).toBe(2)
+    player.step(1)
+    expect(player.getState().index).toBe(2)
+    player.step(-1)
+    expect(player.getState().index).toBe(0)
+    player.playBeside('nope', 0, 1)
+    expect(player.getState().index).toBe(0)
+  })
+})
+
+describe('录音里有一段原文没有的内容', () => {
+  /** 第 1 句到 2 秒为止，第 2 句 62 秒才开始 */
+  const drawn = withSounds([
+    [0, 2],
+    [62, 65],
+  ])
+  test('声音照常往下放，不标出句子，到了下一句再接上', async () => {
+    const { player, audio, heard, reach } = setup(drawn)
+    player.playBook('book', 0)
+    await reach(2)
+    expect(player.getState()).toMatchObject({ playing: true, aside: true, index: 0 })
+    await reach(40)
+    expect(audio.s.playing).toBe(true)
+    expect(player.time()).toBe(40)
+    expect(heard).toEqual([0])
+    await reach(62)
+    expect(player.getState()).toMatchObject({ playing: true, aside: false, index: 1 })
+    expect(heard).toEqual([0, 1])
+  })
+  test('只听一句时，到这一句结束就停', async () => {
+    const { player, reach } = setup(drawn)
+    player.playBook('book', 0, { one: true })
+    await reach(2)
+    expect(player.getState()).toMatchObject({ playing: false, aside: false })
+  })
+  test('单句循环时不会放到那一段', async () => {
+    const { player, audio, options, reach } = setup(drawn)
+    options.loop = true
+    player.playBook('book', 0)
+    await reach(2)
+    expect(player.getState()).toMatchObject({ aside: false, index: 0 })
+    expect(audio.s.at).toBe(0)
+  })
+  test('放到一半，文件就完了，停下来', async () => {
+    const { player, audio, reach } = setup(drawn)
+    player.playBook('book', 0)
+    await reach(2)
+    audio.s.ended = true
+    await reach(50)
+    expect(player.getState()).toMatchObject({ playing: false, aside: false })
+  })
+})
+
+test('每句在不同的文件里，读完一句换下一个文件，时间照整本算', async () => {
+  const { player, audio, reach } = setup(
+    withSounds(
+      [
+        [0, 2, '/1.mp3'],
+        [0, 3, '/2.mp3'],
+      ],
+      { starts: [0, 2], duration: 5 },
+    ),
+  )
+  player.playBook('book', 0)
+  await reach(2)
+  expect(audio.s).toMatchObject({ url: '/2.mp3', at: 0, playing: true })
+  await reach(1)
+  expect(player.getState().index).toBe(1)
+  expect(player.time()).toBe(3)
+})
+test('录音文件找不到了，改用系统的声音读', async () => {
+  const { player, spoken } = setup(withSounds([[0, 2, Promise.resolve(null)]]))
+  player.playBook('book', 0)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(spoken).toEqual(['第1句'])
+})
+
+describe('没有录音，用系统的声音读', () => {
+  test('一句接一句地读', async () => {
+    const { player, spoken, voice } = setup(silent)
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(900)
+    voice.end()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(spoken).toEqual(['一', '二'])
+    expect(player.getState().index).toBe(1)
+  })
+  test('有的浏览器马上就说读完了，这时按估计的时间等一等', async () => {
+    const { player, spoken, voice } = setup(silent)
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(10)
+    voice.end()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(spoken).toEqual(['一'])
+    await vi.advanceTimersByTimeAsync(800)
+    expect(spoken).toEqual(['一', '二'])
+  })
+  test('没有这种语言的声音，也照着估计的时间往下走', async () => {
+    const { player, voice, spoken } = setup(silent)
+    voice.on = false
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1050)
+    expect(player.getState().index).toBe(1)
+    expect(spoken).toEqual([])
+  })
+  test('换了速度就从这一句重新读', async () => {
+    const { player, options, spoken } = setup(silent)
+    player.playBook('book', 1)
+    options.rate = 1.5
+    player.refresh()
+    expect(spoken).toEqual(['二', '二'])
+    expect(player.time()).toBe(2)
+    await vi.advanceTimersByTimeAsync(400)
+    // 1.5 倍速走了 0.4 秒
+    expect(player.time()).toBeCloseTo(2.6)
+  })
+})
+
+describe('按钮', () => {
+  test('前一句、后一句，到头就停在头上', () => {
+    const { player } = setup()
+    player.playBook('book', 1)
+    player.step(1)
+    expect(player.getState().index).toBe(2)
+    player.step(1)
+    expect(player.getState().index).toBe(2)
+    player.step(-9)
+    expect(player.getState().index).toBe(0)
+  })
+  test('大按钮：正在读就停，停着就从这一句接着读', () => {
+    const { player } = setup()
+    player.place('book', 2)
+    player.toggle()
+    expect(player.getState()).toMatchObject({ playing: true, index: 2 })
+    // 正在读的时候，画面换了位置也不影响
+    player.place('book', 0)
+    expect(player.getState().index).toBe(2)
+    player.toggle()
+    expect(player.getState().playing).toBe(false)
+  })
+  test('关掉播放条', () => {
+    const { player } = setup()
+    player.playBook('book', 0)
+    player.dismiss()
+    expect(player.getState()).toMatchObject({ playing: false, bar: false })
+  })
+  test('没有这本书时什么都不做', () => {
+    const { player } = setup()
+    player.playBook('nope', 0)
+    player.toggle()
+    player.step(1)
+    expect(player.getState().playing).toBe(false)
+    expect(player.time()).toBe(0)
+  })
+  test('有录音时换速度，不从头开始', async () => {
+    const { player, audio, options, reach } = setup()
+    player.playBook('book', 0)
+    await reach(1)
+    options.rate = 0.75
+    player.refresh()
+    expect(audio.s).toMatchObject({ rate: 0.75, at: 1 })
+  })
+})
+
+describe('连续播放几条收藏', () => {
+  const clips = [
+    { text: '二', lang: 'ja', bookId: 'book', index: 1 },
+    { text: '蜻蛉', lang: 'ja' },
+  ]
+  test('有录音的放录音，没有的用系统的声音，放完停下', async () => {
+    const { player, audio, spoken, voice, reach } = setup()
+    player.playClips(clips)
+    await reach(2)
+    expect(audio.s).toMatchObject({ playing: true, at: 2 })
+    await reach(5)
+    expect(player.getState().clip).toBe(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(spoken).toEqual(['蜻蛉'])
+    voice.end()
+    expect(player.getState().clips).toBeNull()
+  })
+  test('可以跳到下一条，也可以停下', async () => {
+    const { player, spoken } = setup()
+    player.playClips(clips)
+    player.step(1)
+    expect(player.getState().clip).toBe(1)
+    expect(spoken).toEqual(['蜻蛉'])
+    player.toggle()
+    expect(player.getState().clips).toBeNull()
+  })
+  test('没有声音能读时说明原因', () => {
+    const { player, errors, voice } = setup()
+    voice.on = false
+    player.playClips(clips.slice(1))
+    expect(errors).toEqual(['player.noVoice'])
+    expect(player.getState().clips).toBeNull()
+  })
+  test('一条都没有就不动', () => {
+    const { player } = setup()
+    player.playClips([])
+    expect(player.getState().clips).toBeNull()
+  })
+})
+
+describe('AI 朗读', () => {
+  const later = () => {
+    let give: (x: Aloud) => void = () => undefined
+    const wait = new Promise<Aloud>((done) => {
+      give = done
+    })
+    return { wait, give }
+  }
+  /** 每句一个文件，两秒长 */
+  const files = ({ index }: Clip): Aloud => ({ url: `/s${index}.mp3`, from: 0, to: 2 })
+  /** 三句在同一个文件里 */
+  const joined = ({ index = 0 }: Clip): Aloud => ({ url: '/c1.mp3', from: index * 2, to: index * 2 + 2 })
+
+  test('一句放完接着放下一句，读完停下；每放一句都往后做', async () => {
+    const { player, audio, heard, reach, ahead, spoken } = setup(silent, files)
+    player.playBook('book', 0)
+    await reach(2)
+    expect(audio.s).toMatchObject({ url: '/s1.mp3', at: 0, playing: true })
+    await reach(2)
+    await reach(2)
+    expect(player.getState()).toMatchObject({ playing: false, index: 2 })
+    expect([heard, ahead, spoken]).toEqual([[0, 1, 2], [0, 1, 2], []])
+  })
+  test('一章在同一个文件里：从头放到尾，中间不重新开始', async () => {
+    const { player, audio, heard, reach } = setup(silent, joined)
+    player.playBook('book', 0)
+    for (const at of [2, 4]) await reach(at)
+    expect(heard).toEqual([0, 1, 2])
+    expect(audio.s.plays).toBe(1)
+    await reach(6)
+    expect(player.getState().playing).toBe(false)
+  })
+  test('还没有做好：先占住播放器，转圈，做好了再放', async () => {
+    const { wait, give } = later()
+    const { player, audio, reach } = setup(silent, () => wait)
+    player.playBook('book', 0)
+    expect(audio.s.held).toBe(1)
+    expect(player.getState()).toMatchObject({ playing: true, making: true })
+    expect(player.time()).toBe(0)
+    give({ url: '/s0.mp3', from: 0, to: 2 })
+    await reach(1)
+    expect(player.getState()).toMatchObject({ playing: true, making: false })
+    expect(audio.s.url).toBe('/s0.mp3')
+  })
+  test('等的时候按了停止，做好了也不出声', async () => {
+    const { wait, give } = later()
+    const { player, audio, reach } = setup(silent, () => wait)
+    player.playBook('book', 0)
+    player.stop()
+    give({ url: '/s0.mp3', from: 0, to: 2 })
+    await reach(1)
+    expect(player.getState()).toMatchObject({ playing: false, making: false })
+    expect(audio.s.plays).toBe(0)
+  })
+  test('念不了就停在这一句，说为什么；接着用系统的声音听时，后面都用它', async () => {
+    const { player, errors, spoken, voice } = setup(silent, ({ index }) => (index === 1 ? { error: 'offline' } : files({ index } as Clip)))
+    player.playBook('book', 1)
+    expect(errors).toEqual(['1 offline'])
+    expect(player.getState()).toMatchObject({ playing: false, index: 1 })
+    player.playBook('book', 1, { system: true })
+    voice.end()
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(spoken).toEqual(['二', '三'])
+    player.stop()
+    player.playBook('book', 0)
+    expect(spoken).toHaveLength(2)
+  })
+  test('用户不念了，停下，不说出错', () => {
+    const { player, errors } = setup(silent, () => ({ error: null }))
+    player.playBook('book', 0)
+    expect(player.getState().playing).toBe(false)
+    expect(errors).toEqual([])
+  })
+  test('没有字的句子停一下就过去；只有这一句念不了的用系统的声音，然后接着', async () => {
+    const { player, audio, spoken, voice, reach, heard } = setup(silent, (c) => (c.index === 0 ? 'quiet' : c.index === 1 ? 'system' : files(c)))
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(spoken).toEqual(['二'])
+    voice.end()
+    await vi.advanceTimersByTimeAsync(1200)
+    await reach(1)
+    expect(audio.s).toMatchObject({ url: '/s2.mp3', playing: true })
+    expect(heard).toEqual([0, 1, 2])
+  })
+  test('换速度直接变，不重新开始', async () => {
+    const { player, audio, options, reach } = setup(silent, files)
+    player.playBook('book', 0)
+    await reach(1)
+    options.rate = 1.5
+    player.refresh()
+    expect(audio.s).toMatchObject({ rate: 1.5, at: 1, plays: 1 })
+  })
+  test('单句循环、只听一句，不往后做', async () => {
+    const { player, options, reach, ahead, heard } = setup(silent, files)
+    options.loop = true
+    player.playBook('book', 0)
+    await reach(2)
+    await reach(2)
+    expect(heard).toEqual([0])
+    player.playBook('book', 1, { one: true })
+    await reach(2)
+    expect(player.getState().playing).toBe(false)
+    expect(ahead).toEqual([])
+  })
+  test('跟读：放完停下来，留出时间再接着放', async () => {
+    const { player, audio, options, reach } = setup(silent, joined)
+    options.gap = true
+    player.playBook('book', 0)
+    await reach(2)
+    expect(player.getState()).toMatchObject({ waiting: true, index: 0 })
+    expect(audio.s.playing).toBe(false)
+    await vi.advanceTimersByTimeAsync(2800)
+    expect(player.getState()).toMatchObject({ waiting: false, index: 1 })
+    expect(audio.s.playing).toBe(true)
+  })
+  test('时间轴按念到这一句的几分之几来画', async () => {
+    const { player, reach } = setup(silent, files)
+    player.playBook('book', 1)
+    await reach(1)
+    expect(player.time()).toBeCloseTo(3.5)
+  })
+  test('录音里没有的一章用朗读，回到有录音的一章接着放录音', async () => {
+    const { player, audio, reach, spoken } = setup(withSounds([null, null, [5, 9]]), files)
+    player.playBook('book', 0)
+    await reach(2)
+    expect(audio.s.url).toBe('/s1.mp3')
+    expect(spoken).toEqual([])
+    player.playBook('book', 2)
+    await reach(5)
+    expect(audio.s.url).toBe('/a.mp3')
+  })
+  test('单独念一个词；换不了也不停在一半', async () => {
+    const { player, audio, reach } = setup(silent, ({ text }) => ({ url: `/${text}.mp3`, from: 0, to: 1 }))
+    player.playClips([{ text: '雨', lang: 'ja' }])
+    await reach(1)
+    expect(audio.s.url).toBe('/雨.mp3')
+    expect(player.getState().clips).toBeNull()
+  })
+})

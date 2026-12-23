@@ -1,0 +1,186 @@
+import { styled } from '@mui/material/styles'
+import { wordClass } from '@yuibook/shared'
+import { type ComponentProps, memo, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedLemmas, useDataShallow } from '../../data/index.ts'
+import { ids } from '../../testids.ts'
+import { fonts, onWebKit, role, wordColors } from '../../theme/index.ts'
+import { Annotated, BookText, Button } from '../../ui/index.ts'
+import { Figure, InlineImage } from './Figure.tsx'
+import { reader } from './store.ts'
+
+/**
+ * 正文。这里的字是普通的 span，不用 MUI 部件：一本书有几千个词，
+ * 而且分栏和选字只认普通的文字。样子由上一层的属性决定。
+ */
+const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <BookText {...props} as="article" />)({
+  position: 'absolute',
+  left: 0,
+  top: 'var(--top)',
+  height: 'var(--height)',
+  width: 'var(--width)',
+  padding: '0 var(--pad)',
+  columnGap: 'calc(var(--pad) * 2)',
+  columnFill: 'auto',
+  columnCount: 'var(--columns)' as unknown as number,
+  fontWeight: 500,
+  fontSize: 'var(--font)',
+  lineHeight: 'var(--line)',
+  color: role('on-surface'),
+  lineBreak: 'strict',
+  textSpacingTrim: 'normal',
+  hangingPunctuation: 'allow-end',
+  '&[data-justify]': { textAlign: 'justify' },
+  '&:not([data-justify])': { hyphens: 'auto' },
+  '& > div[data-paragraph]': { orphans: 1, widows: 1 },
+  '&[data-justify] > div[data-paragraph]:not([data-flush])': { textIndent: '1em' },
+  // 标题、场景分隔都占整数行，左右两页的行才对得齐
+  '& > div[data-style=heading]': { fontSize: '1.3em', lineHeight: 'calc(var(--line) / 1.3)', fontWeight: 700, marginBottom: 'calc(var(--line) / 1.3 * 1em)', breakAfter: 'avoid', textAlign: 'left' },
+  '& > div[data-style=heading] + div[data-style=heading]': { marginTop: 'calc(var(--line) / -1.3 * 1em)' },
+  '& > div[data-style=quote]': { paddingInlineStart: '2em' },
+  '& > div[data-style=verse]': { paddingInlineStart: '1.5em', textAlign: 'left' },
+  '& > hr': { border: 0, margin: 'calc(var(--line) * .5em) 0', textAlign: 'center', color: role('on-surface-variant'), '&::after': { content: '"＊　＊　＊"', fontSize: '.8em', lineHeight: 'calc(var(--line) / .8)' } },
+  '& em': { fontStyle: 'normal', textEmphasis: 'filled sesame', textEmphasisPosition: 'over right' },
+  '&:not([data-justify]) em': { fontStyle: 'italic', textEmphasis: 'none' },
+  '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { padding: '3em 0 1.6em' }, '&:not([data-start])': { breakInside: 'avoid' } },
+  '& > .lead': { height: 'var(--height)', breakAfter: 'column' },
+  // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
+  '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
+  '& [data-sentence]': {
+    borderRadius: 6,
+    transition: 'background .2s',
+    boxDecorationBreak: 'clone',
+    WebkitBoxDecorationBreak: 'clone',
+    padding: '.16em 0',
+    '&[data-on]': { background: role('secondary-container') },
+    '&[data-noted]::after': { content: '""', display: 'inline-block', width: '.32em', height: '.32em', borderRadius: '50%', margin: '0 .1em', verticalAlign: '.5em', background: role('accent') },
+  },
+  '& [data-word]': {
+    cursor: 'pointer',
+    '&[data-saved]': { textDecoration: `underline dotted 1.5px ${role('primary')}`, textUnderlineOffset: '.32em' },
+    '@media (hover: hover)': { '&:hover': { color: role('primary') } },
+  },
+  // 解析开着的那一句，词按词性上色
+  '& [data-open] > [data-word]': {
+    color: 'var(--word, inherit)',
+    ...wordColors(),
+    '&[data-on]': { background: role('primary-container'), borderRadius: 4 },
+  },
+  // 往下滚：跟着页面往下排
+  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) 40vh', '& > .lead': { display: 'none' } },
+})
+
+interface SentenceProps {
+  book: Book
+  s: Sentence
+  ruby: boolean
+  on: boolean
+  open: boolean
+  word: number | null
+  noted: boolean
+  saved: ReadonlySet<string>
+}
+/** 一截字照书上印的样子画：注音、强调、字里的小图 */
+function Text({ book, s, at, text, reading, ruby }: { book: Book; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean }) {
+  return printed(text, at, s.marks, { show: ruby, reading: book.lang.readingAbove ? reading : undefined, lang: book.lang }).map((p, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
+    <Bit key={i} bookId={book.id} p={p} />
+  ))
+}
+function Bit({ bookId, p }: { bookId: string; p: Printed }) {
+  const plain = p.image ? <InlineImage bookId={bookId} file={p.image} /> : p.text
+  const inner = p.em ? <em>{plain}</em> : plain
+  return p.ruby ? <Annotated ruby={p.ruby}>{inner}</Annotated> : inner
+}
+const SentenceText = memo(function SentenceText({ book, s, ruby, on, open, word, noted, saved }: SentenceProps) {
+  let at = 0
+  return (
+    <>
+      <span data-testid={ids.reader.sentence} data-id={s.id} data-sentence={s.index} data-on={on || undefined} data-open={open || undefined} data-noted={noted || undefined}>
+        {pieces(s).map((p, i) => {
+          const from = at
+          at += p.text.length
+          return p.word ? (
+            <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={saved.has(p.word.lemma) || undefined} data-on={(open && word === p.n) || undefined}>
+              <Text book={book} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} />
+            </span>
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
+            <span key={`gap-${i}`}>
+              <Text book={book} s={s} at={from} text={p.text} ruby={ruby} />
+            </span>
+          )
+        })}
+      </span>
+      {book.lang.space}
+    </>
+  )
+})
+
+interface FlowProps {
+  book: Book
+  /** 一次只画一章 */
+  chapter: Chapter
+  previous: Chapter | undefined
+  next: Chapter | undefined
+  /** 最前面放着扉页 */
+  plate: boolean
+  /** 一页一页翻，不是往下滚 */
+  paged: boolean
+  /** 只画第几块到第几块（不含） */
+  from?: number
+  to?: number
+  ruby: boolean
+  /** 正在读的一句 */
+  on: number
+  open: number
+  word: number | null
+  /** 竖屏时，解析放在原句的位置。横屏是空的 */
+  inline: ReactNode
+}
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, ruby, on, open, word, inline }: FlowProps) {
+  const { t } = useTranslation('reader')
+  const saved = useDataShallow((s) => savedLemmas(s, book.lang.code))
+  const noted = useDataShallow((s) => notedSentences(s, book))
+  const sentence = (s: Sentence) => {
+    const mine = s.index === open
+    if (mine && inline)
+      return (
+        <div key={s.id} data-sentence={s.index} data-testid={ids.reader.sentence} data-id={s.id} data-open="">
+          {inline}
+        </div>
+      )
+    return <SentenceText key={s.id} book={book} s={s} ruby={ruby} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} />
+  }
+  return (
+    <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
+      {plate && <div className="lead" />}
+      {!paged && from === 0 && previous && !plate && (
+        <div className="turn" data-start="">
+          <Button testId={ids.reader.previousChapter} variant="text" onClick={() => reader.turnTo(previous.id, 'end')}>
+            {t('previousChapter')}
+          </Button>
+        </div>
+      )}
+      {chapter.blocks?.slice(from, to).map((b) =>
+        b.type === 'text' ? (
+          <div key={b.key} data-paragraph="" data-style={b.style} data-flush={b.style === 'heading' || b.style === 'verse' || book.lang.startsFlush(b.sentences[0]?.text ?? '') ? '' : undefined}>
+            {b.sentences.map(sentence)}
+          </div>
+        ) : b.type === 'image' ? (
+          <Figure key={b.key} bookId={book.id} image={b} />
+        ) : (
+          <hr key={b.key} />
+        ),
+      )}
+      <div data-end="" />
+      {!paged && next && chapter.blocks && to >= chapter.blocks.length && (
+        <div className="turn">
+          <Button testId={ids.reader.nextChapter} variant="tonal" size="large" iconEnd="chevronRight" onClick={() => reader.turnTo(next.id, 'start')}>
+            {t('nextChapter')}
+          </Button>
+        </div>
+      )}
+    </Root>
+  )
+})
