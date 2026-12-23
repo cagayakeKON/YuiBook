@@ -1,7 +1,5 @@
-/* ================= 两个版本共用：阅读进度、收藏、查询、播放、导入 =================
-   外观各写各的：shell.js（影像风格）、m3/shell.js（Material 3）。两边都要提供
-   plate tint cover side shelf notes lsN lookup mini lyric，最后调用 boot()。
-   同名的函数以后写的为准，所以外观文件里可以直接改写这里的函数。 */
+/* ================= 阅读进度、收藏、查询、播放、导入 =================
+   这里是逻辑，样子在 m3/shell.js。同名的函数以后写的为准，所以 m3/ 里可以直接改写这里的函数。 */
 /* ht`…` 默认转义，AI 和用户给的文字不会变成标签；raw() 只用在自己写的内容上 */
 class Raw{constructor(s){this.s=s}}
 const raw=s=>new Raw(s??''),put=v=>v instanceof Raw?v.s:Array.isArray(v)?v.map(put).join(''):v===false||v==null?'':E(v),ht=(s,...v)=>new Raw(s.reduce((a,x,i)=>a+put(v[i-1])+x)),ico=(n,c)=>raw(I(n,c));
