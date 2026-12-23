@@ -11,18 +11,21 @@ import { player, setGap, setLoop, setRate, usePlayer, useSpeechOn } from '../pla
 import { reader, useReader } from './store.ts'
 import { Timeline } from './Timeline.tsx'
 
+/** 正文到播放条之前慢慢变淡的一段 */
+const FADE = 20
 const Root = styled('footer')({
   position: 'absolute',
   zIndex: 5,
-  left: 0,
-  right: 'var(--panel)',
+  left: 'var(--left)',
+  right: 'var(--right)',
   bottom: 20,
   padding: '0 var(--pad)',
   pointerEvents: 'none',
   transition: 'opacity .2s',
+  viewTransitionName: 'reader-bar',
   container: 'player / inline-size',
   '&[data-tight]': { paddingInline: 18 },
-  '&[data-tall]': { bottom: 0, padding: `0 8px calc(8px + ${SAFE_BOTTOM})` },
+  '&[data-tall]': { bottom: 0, padding: `0 8px calc(8px + ${SAFE_BOTTOM})`, background: role('surface'), '&::before': { content: '""', position: 'absolute', left: 0, right: 0, bottom: '100%', height: FADE, background: `linear-gradient(transparent, ${role('surface')})` } },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
 })
@@ -107,7 +110,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, calm, onToggle, 
   }, [playing, at, time, start])
   const step = (delta: number) => player.playBeside(book.id, at, delta)
   return (
-    <Root data-testid={ids.sound.bar} data-state={playing ? 'playing' : 'paused'} data-side={layout.side ? '' : undefined} data-tight={layout.side && layout.tight ? '' : undefined} data-tall={layout.side ? undefined : ''} data-calm={calm && !playing ? '' : undefined}>
+    <Root data-testid={ids.sound.bar} data-state={playing ? 'playing' : 'paused'} data-side={layout.side ? '' : undefined} data-tight={layout.side && layout.tight ? '' : undefined} data-tall={layout.side ? undefined : ''} data-calm={calm ? '' : undefined}>
       <Bar>
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />

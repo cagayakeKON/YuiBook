@@ -1,8 +1,9 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, useMemo } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { around, type Book, faceOf, findBooks, markText, positionOf, recentBooks, removedSamples, restoreSamples, run, stripLengths, useData, useDataShallow } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
+import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { elevation, lineClamp, radius, role } from '../../theme/index.ts'
 import { BookText, Button, Cover, FootNote, faceStyle, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useWidth } from '../../ui/index.ts'
@@ -110,16 +111,22 @@ export function Library() {
   }, [books, filter, sort, recent])
   const shown = findBooks(listed, query)
   const sentences = useFound(listed, query)
-  const { columns, gap } = shelfColumns(width, shown.length, width < 580)
+  const { columns, gap } = shelfColumns(width, query ? listed.length : shown.length, width < 580)
   const filters: { value: ShelfFilter; label: string }[] = [
     { value: 'all', label: t('filterAll') },
     { value: 'ja', label: t('common:language.ja') },
     { value: 'en', label: t('common:language.en') },
     { value: 'audio', label: t('audiobooks') },
   ]
+  // 窄的屏幕上键盘会占掉一半：一开始找，就把搜索框移到最上面，下面全留给结果
+  const section = useRef<HTMLElement>(null)
+  const seeking = width > 0 && width < 900 && (searching || query !== '')
+  useEffect(() => {
+    if (seeking) section.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }, [seeking])
   const setQuery = (q: string) => setShelf({ query: q, allFound: false })
   return (
-    <Section>
+    <Section ref={section} style={seeking ? { minHeight: '100dvh', scrollMarginTop: 12 } : undefined}>
       <Head>
         <h2>{t('all')}</h2>
         <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f })} options={filters.map((f) => ({ ...f, count: books.filter(FILTERS[f.value]).length }))} />
@@ -187,7 +194,7 @@ export function Library() {
         {query && !shown.length && !sentences.length && (
           <Nothing>
             <p>{t('notFound', { query })}</p>
-            <Button testId={ids.shelf.lookUp} variant="tonal" size="large" icon="search" onClick={() => ask(query)}>
+            <Button testId={ids.shelf.lookUp} variant="tonal" size="large" icon="ask" onClick={() => ask(query)}>
               {t('common:action.lookUp')}
             </Button>
           </Nothing>

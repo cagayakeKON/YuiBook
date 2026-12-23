@@ -18,6 +18,8 @@ export const globalStyles: CSSObject = {
   ':root[data-toast=page]': { '--toast-base': '24px' },
   ':root[data-toast=page-bar]': { '--toast-base': '112px' },
   ':root[data-toast=reader]': { '--toast-base': '104px' },
+  ':root[data-toast=reader-panel]': { '--toast-base': '24px', '--toast-lift': '0px' },
+  ':root[data-toast=reader-top]': { '--toast-top': '16px', '--toast-bottom': 'auto' },
   '@media (max-width:599.95px)': { ':root[data-toast=page]': { '--toast-base': '84px' }, ':root[data-toast=page-bar]': { '--toast-base': '156px' } },
   ':root[data-toast-lift]': { '--toast-lift': '76px' },
   '*, *::before, *::after': { boxSizing: 'border-box', minWidth: 0 },
@@ -33,15 +35,31 @@ export const globalStyles: CSSObject = {
   '::selection': { background: `color-mix(in srgb, ${role('accent')} 45%, transparent)` },
   rt: { userSelect: 'none', WebkitUserSelect: 'none' },
   // 换画面时，同一样东西从旧位置长到新位置
-  '::view-transition-group(*)': { animationDuration: '.5s', animationTimingFunction: 'cubic-bezier(.3,0,.1,1)' },
-  '::view-transition-old(*), ::view-transition-new(*)': { height: '100%', objectFit: 'cover', overflow: 'clip', animationDuration: '.36s' },
+  '::view-transition-group(*)': { animationDuration: '.38s', animationTimingFunction: 'cubic-bezier(.3,0,.1,1)' },
+  '::view-transition-old(*), ::view-transition-new(*)': { height: '100%', objectFit: 'cover', overflow: 'clip', animationDuration: '.24s' },
   '::view-transition-group(book), ::view-transition-group(book-page)': { zIndex: 2 },
+  // 封面和扉页的画取景不一样，慢慢叠着换会有两个影子。旧的留在下面不变淡，新的很快盖上去。
+  // 浏览器自带的动画会把两张加亮叠在一起，所以换成自己的 arrive
+  '::view-transition-old(book)': { animation: 'none', mixBlendMode: 'normal' },
+  '::view-transition-new(book)': { animation: 'arrive .12s both', mixBlendMode: 'normal' },
+  // 换摊开的书也一样：书脊和封面取景不同，新的很快盖上去，不叠出两个影子
+  ':root[data-swap]::view-transition-old(*)': { animation: 'none', mixBlendMode: 'normal' },
+  ':root[data-swap]::view-transition-new(*)': { animation: 'arrive .14s both', mixBlendMode: 'normal' },
+  ':root[data-swap]::view-transition-old(*):only-child': { animation: 'gone .14s both' },
+  // 播放条和书眉一直在封面上面，不会先被盖住再跳出来
+  '::view-transition-group(reader-bar), ::view-transition-group(reader-head)': { zIndex: 3 },
+  ':root[data-fade]::view-transition-group(*), :root[data-fade]::view-transition-old(*), :root[data-fade]::view-transition-new(*)': { animationDuration: '.2s' },
+  ':root[data-instant], :root[data-instant] *, :root[data-instant] *::before, :root[data-instant] *::after': { transition: 'none !important' },
+  '@keyframes arrive': { from: { opacity: 0 } },
+  '@keyframes gone': { to: { opacity: 0 } },
   '@keyframes enter': { from: { opacity: 0, transform: 'translateY(12px)' } },
   '@keyframes rise': { from: { opacity: 0, transform: 'translateY(40px)' } },
   '@keyframes pop': { from: { opacity: 0, transform: 'scale(.94)' } },
   '@keyframes lift': { from: { transform: 'translateY(5px)' } },
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
-  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' } },
+  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(var(--from,60px))' } },
+  '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(var(--from,60px))' } },
+  '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {
     '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' },
     ':root[data-ready]': { transition: 'none' },

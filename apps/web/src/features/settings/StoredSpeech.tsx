@@ -48,7 +48,7 @@ const Row = styled('div')({
   gap: '0 12px',
   alignItems: 'center',
   padding: '12px 10px 12px 18px',
-  background: role('surface-container'),
+  background: role('paper'),
   '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
   '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })

@@ -11,7 +11,9 @@ const Drop = styled(Pressable)(({ theme }) => ({
   alignItems: 'center',
   justifyContent: 'center',
   '& > span': { ...theme.typography.h4, display: 'inline-flex', alignItems: 'center', gap: 10, height: 56, padding: '0 24px 0 18px', borderRadius: 28, background: role('hero-2') },
-  '@media (hover: none)': { '& > span': { display: 'none' } },
+  // 触屏上不能拖文件进来，写“导入小说”
+  '& > .tap': { display: 'none' },
+  '@media (hover: none)': { '& > .drop': { display: 'none' }, '& > .tap': { display: 'inline-flex' } },
 }))
 
 /** 一本书也没有时。这里没有书可以借颜色，用默认的 */
@@ -38,10 +40,14 @@ export function EmptyShelf() {
           )}
         </div>
       </EmptyWords>
-      <Drop data-testid={ids.shelf.drop} aria-label={t('dropHere')} onClick={() => openImport()}>
-        <span>
+      <Drop data-testid={ids.shelf.drop} onClick={() => openImport()}>
+        <span className="drop">
           <Icon name="plus" />
           {t('dropHere')}
+        </span>
+        <span className="tap">
+          <Icon name="plus" />
+          {t('importOne')}
         </span>
       </Drop>
     </EmptyLayout>

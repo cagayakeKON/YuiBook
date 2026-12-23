@@ -5,6 +5,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import { styled } from '@mui/material/styles'
 import { type FormEvent, type ReactNode, useId } from 'react'
 import { role } from '../theme/index.ts'
+import { useBackLayer } from './useBackLayer.ts'
 
 const Form = styled('form')(({ theme }) => ({
   display: 'contents',
@@ -62,6 +63,7 @@ interface DialogProps {
 }
 export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, children }: DialogProps) {
   const id = useId()
+  useBackLayer(open, onClose)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // 弹窗画在别处，但事件会沿着组件往上走，不能让外面的表单也提交

@@ -1,6 +1,7 @@
 import MuiDialog from '@mui/material/Dialog'
 import { styled } from '@mui/material/styles'
 import { IconButton } from './buttons.tsx'
+import { useBackLayer } from './useBackLayer.ts'
 
 const Root = styled(MuiDialog)({
   '& .MuiDialog-paper': { background: 'none', boxShadow: 'none', borderRadius: 0, margin: 0, padding: 0, width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', overflow: 'auto' },
@@ -20,6 +21,7 @@ interface PictureDialogProps {
 }
 /** 一张图占满整个画面，可以用两指放大。点一下就关上 */
 export function PictureDialog({ testId, closeId, closeLabel, open, src, alt, onClose }: PictureDialogProps) {
+  useBackLayer(open, onClose)
   return (
     <Root open={open} onClose={onClose} fullScreen aria-label={alt} data-testid={testId} transitionDuration={{ enter: 0, exit: 120 }}>
       <IconButton testId={closeId} size="medium" icon="close" label={closeLabel} onClick={onClose} />

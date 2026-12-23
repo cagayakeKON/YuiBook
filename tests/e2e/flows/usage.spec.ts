@@ -21,6 +21,8 @@ test('念了几句以后，次数、token、金额和对方收到的对得上；
   await app.reader.word('c001-0001', 0).click()
   await expect.poll(async () => (await app.heard()).length).toBe(1)
   expect(services.count.said).toBe(1)
+  // 等这一笔记好了再离开
+  await app.reopen()
   await app.start()
   await app.settings.go('usage')
   // 问到了实际的数字，就不写“约”

@@ -25,7 +25,7 @@ export function useCloseDraft(dialog: { close(): void; reopen(): void }, changed
   const { t } = useTranslation()
   return () => {
     dialog.close()
-    if (changed) toast(t('message.notSaved'), { label: t('action.continueEditing'), run: dialog.reopen })
+    if (changed) toast(t('message.notSaved'), { label: t('action.continueEditing'), passing: true, run: dialog.reopen })
   }
 }
 /** 弹窗右下角的取消和保存 */

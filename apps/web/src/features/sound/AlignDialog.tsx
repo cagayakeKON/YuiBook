@@ -49,7 +49,7 @@ function Form({ book }: { book: Book }) {
   const start = () => {
     dialog.close()
     void startAlign(book.id)
-    toast(t('align.started'), { label: t('align.see'), run: openJobs })
+    toast(t('align.started'), { label: t('align.see'), passing: true, run: openJobs })
   }
   const goKey = (variant: 'filled' | 'tonal') => (
     <Button testId={ids.sound.alignKey} variant={variant} onClick={() => openSettings('keys')}>

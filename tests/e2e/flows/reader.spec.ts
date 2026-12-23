@@ -101,7 +101,7 @@ test.describe('选一段字', () => {
 test.describe('读到哪里记到哪里', () => {
   test('关掉再打开，还在原来的那一句', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.find.open.click()
+    await reader.openFind()
     await reader.find.input.fill('百年待って')
     await reader.find.items.first().click()
     const id = await reader.analysis.getAttribute('data-id')
@@ -247,7 +247,7 @@ test.describe('怎么看着舒服', () => {
     const reader = await app.openBook('yume')
     const size = () => reader.text.evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize))
     const old = await size()
-    await reader.settings.open.click()
+    await reader.openSettings()
     await reader.settings.larger.click()
     await reader.settings.face('sans').click()
     await reader.settings.ruby.click()
@@ -369,7 +369,7 @@ test.describe('翻页和滚动自己选', () => {
 
 test('在书里找：找不到时说明，换个词就找到', async ({ app }) => {
   const reader = await app.openBook('yume')
-  await reader.find.open.click()
+  await reader.openFind()
   await reader.find.input.fill('どこにもない言葉')
   await expect(reader.find.panel).toHaveAttribute('data-state', 'empty')
   await reader.find.input.fill('瓜実顔')

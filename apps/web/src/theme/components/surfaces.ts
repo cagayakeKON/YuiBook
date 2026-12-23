@@ -108,8 +108,8 @@ export const surfaces: Components<Theme> = {
         boxShadow: elevation.float,
         '--text-fg': role('inverse-primary'),
       },
-      message: { padding: '12px 0', overflowWrap: 'anywhere' },
-      action: { margin: '0 -14px 0 0', paddingLeft: 6 },
+      message: { flex: '1 1 auto', minWidth: 0, padding: '12px 0', overflowWrap: 'anywhere' },
+      action: { flex: 'none', margin: '0 -12px 0 0', paddingLeft: 6, '& > button': { whiteSpace: 'nowrap' } },
     },
   },
   MuiTooltip: {

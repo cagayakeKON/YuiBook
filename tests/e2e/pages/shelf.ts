@@ -7,6 +7,8 @@ export class Shelf extends Base {
   readonly openBook = this.get(ids.shelf.openBook)
   readonly read = this.get(ids.shelf.read)
   readonly empty = this.get(ids.shelf.empty)
+  /** 空书架上点了就导入的那一块 */
+  readonly dropZone = this.get(ids.shelf.drop)
   readonly restore = this.get(ids.shelf.restore)
   readonly foundItems = this.get(ids.shelf.foundItem)
   readonly lookUp = this.get(ids.shelf.lookUp)

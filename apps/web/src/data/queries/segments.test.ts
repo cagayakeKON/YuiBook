@@ -1,7 +1,7 @@
 import { language } from '@yuibook/languages'
 import type { TextMark, Word } from '@yuibook/shared'
 import { describe, expect, test } from 'vitest'
-import { around, brief, glosses, markText, markWord, pieces, plain, printed } from './segments.ts'
+import { around, brief, glosses, markText, markWord, pieces, plain, printed, tailFrom } from './segments.ts'
 
 const word = (at: [number, number], lemma = ''): Word => ({ at, lemma, pos: 'NOUN', meaning: '', note: '' })
 /** 「女は、髪。」 */
@@ -21,9 +21,25 @@ describe('逐词对照时标点跟着词走', () => {
     const s = { text: 'と「髪」', words: [word([0, 1]), word([2, 3])] }
     expect(glosses(s).map((g) => g.before + g.text + g.after)).toEqual(['と', '「髪」'])
   })
+  test('没有解释的字自己一格，不算进旁边的词里', () => {
+    const s = { text: 'small, for the lumber to build it end.', words: [word([0, 5]), word([7, 10]), word([15, 21]), word([25, 30]), word([34, 37])] }
+    const list = glosses(s)
+    expect(list.map((g) => g.before + g.text + g.after.trimEnd())).toEqual(['small,', 'for', 'the', 'lumber', 'to', 'build', 'it', 'end.'])
+    expect(list.filter((g) => g.word).map((g) => g.n)).toEqual([0, 1, 2, 3, 4])
+    expect(new Set(list.map((g) => g.n)).size).toBe(list.length)
+  })
   test('没有词就没有对照', () => {
     expect(glosses({ text: '……', words: [] })).toEqual([])
   })
+})
+
+test('一段最后几个字连着走，不单独留一两个字在一行', () => {
+  expect(tailFrom(['死ぬ', 'の', 'かな', 'と', '思っ', 'た', '。'])).toBe(4)
+  expect(tailFrom(['と', 'ありません', '。'])).toBe(1)
+  // 词太长就不硬连，不然那一行会空出一大块
+  expect(tailFrom(['の', 'コンピューター', 'だ', '。'])).toBe(2)
+  expect(tailFrom(['。'])).toBe(0)
+  expect(tailFrom([])).toBe(0)
 })
 
 describe('标出要突出的部分', () => {

@@ -46,18 +46,19 @@ export class Reader extends Base {
     )
   }
   readonly selection = { note: this.get(ids.reader.selection), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
-  /** 手指在正文上横着划一下 */
-  async swipe(to: 'left' | 'right') {
+  /** 手指在正文上横着划一下。release 是 false 时手指还按着，画面停在跟手的位置 */
+  async swipe(to: 'left' | 'right', { by = 90, release = true } = {}) {
     await this.scroller.evaluate(
-      (el, by) => {
+      (el, { by, release }) => {
         const send = (type: string, clientX: number) => {
           const finger = [{ identifier: 1, clientX, clientY: 500 }]
           el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === 'touchend' ? [] : finger, changedTouches: finger }))
         }
         send('touchstart', 300)
-        send('touchend', 300 + by)
+        for (const part of [0.2, 0.5, 1]) send('touchmove', 300 + by * part)
+        if (release) send('touchend', 300 + by)
       },
-      to === 'left' ? -90 : 90,
+      { by: to === 'left' ? -by : by, release },
     )
   }
   /** 解释展开以后，画面一滚动，就告诉它字体刚刚装好 */
@@ -80,6 +81,15 @@ export class Reader extends Base {
       const page = await this.folio.textContent()
       await this.page.keyboard.press('ArrowRight')
       await expect(this.folio).not.toHaveText(page ?? '')
+      // 开着动画时，页码先变，字还在滑
+      await this.root.evaluate((e) =>
+        Promise.all(
+          e
+            .getAnimations({ subtree: true })
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      )
     }
   }
   /** 点开一句，再停掉声音，画面就不会再变 */
@@ -112,15 +122,24 @@ export class Reader extends Base {
     save: this.get(ids.reader.editSave),
     cancel: this.get(ids.reader.editCancel),
   }
+  /** 手机上在书里找、查询、阅读设置都收在“更多”里，先点开它 */
+  private async tool(id: string) {
+    const tools = this.get(ids.reader.tools)
+    await expect(tools.or(this.get(id)).first()).toBeVisible()
+    if (await tools.isVisible()) await tools.click()
+    await this.get(id).click()
+  }
+  /** 打开在书里找。再点一次就关上，阅读设置也一样 */
+  openFind = () => this.tool(ids.reader.find)
+  openSettings = () => this.tool(ids.reader.settings)
+  openLookUp = () => this.tool(ids.reader.lookUp)
   readonly find = {
-    open: this.get(ids.reader.find),
     input: this.get(ids.reader.findInput),
     panel: this.get(ids.reader.findPanel),
     items: this.get(ids.reader.findItem),
     item: (id: string) => this.get(ids.reader.findItem, id),
   }
   readonly settings = {
-    open: this.get(ids.reader.settings),
     panel: this.get(ids.reader.settingsPanel),
     larger: this.get(ids.reader.larger),
     face: (v: 'serif' | 'sans') => this.get(ids.reader.face, v),
@@ -131,10 +150,10 @@ export class Reader extends Base {
   /** 在阅读设置里选翻页或滚动，选完关上设置 */
   async turnBy(v: 'pages' | 'scroll') {
     await this.showHeader()
-    await this.settings.open.click()
+    await this.openSettings()
     await this.settings.turning(v).click()
     await expect(this.settings.turning(v)).toHaveAttribute('aria-pressed', 'true')
-    await this.settings.open.click()
+    await this.openSettings()
     await expect(this.settings.panel).toBeHidden()
   }
   /** 换成平时不用的那一种：横屏滚动，竖屏翻页。停在扉页上的话，再往后翻一次 */
@@ -162,7 +181,6 @@ export class Reader extends Base {
   async topOf(sentence: string, n: number) {
     return (await this.word(sentence, n).boundingBox())?.y ?? Number.NaN
   }
-  readonly lookUp = this.get(ids.reader.lookUp)
   readonly contents = {
     open: this.get(ids.reader.contents),
     panel: this.get(ids.reader.contentsPanel),
@@ -215,6 +233,17 @@ export class Reader extends Base {
     save: this.get(ids.sound.save),
     remove: this.get(ids.sound.remove),
     correct: this.get(ids.sound.correct),
+    manage: this.get(ids.sound.manage),
+  }
+  /** 从声音面板打开别的窗口时，面板会先收起来，要看结果就再打开 */
+  async openSound() {
+    if (!(await this.sound.panel.isVisible())) await this.sound.open.click()
+    await expect(this.sound.panel).toBeVisible()
+  }
+  /** 存、复制、换、移除收在声音面板的“更多操作”里 */
+  async manageSound() {
+    await this.openSound()
+    if ((await this.sound.manage.getAttribute('aria-expanded')) !== 'true') await this.sound.manage.click()
   }
   /** 在声音面板里选点一句时怎么读，选完关上 */
   async tapTo(v: 'onward' | 'once' | 'quiet') {
@@ -227,6 +256,7 @@ export class Reader extends Base {
   readonly correction = {
     root: this.get(ids.sound.correction),
     line: (id: string) => this.get(ids.sound.line, id),
+    earlier: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.earlier),
     later: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.later),
     reset: this.get(ids.sound.correctionReset),
     back: this.get(ids.sound.correctionBack),

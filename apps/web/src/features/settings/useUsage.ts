@@ -32,12 +32,15 @@ export function useNumbers() {
   return useMemo(() => {
     const locale = Intl.getCanonicalLocales(lang.replace(/[^a-zA-Z-].*$/, '')).at(0) ?? 'en'
     const short = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+    const full = new Intl.NumberFormat(locale)
     const day = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' })
     const month = new Intl.DateTimeFormat(locale, { month: 'short' })
     return {
       money: (cost: number) => t('usage.dollars', { cost }),
       /** 图旁边的刻度，不要多余的 0 */
       scale: (cost: number) => t('usage.dollarsShort', { cost }),
+      /** 正文、卡片、表格里都写全，每三位一个逗号。只有图旁边的刻度写短的 */
+      full: (n: number) => full.format(n),
       short: (n: number) => short.format(n),
       tick: (date: Date, monthly: boolean) => (monthly ? month : day).format(date),
       title: (date: Date, monthly: boolean) => t(monthly ? 'usage.monthTitle' : 'usage.day', { date }),

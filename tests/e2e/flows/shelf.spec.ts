@@ -73,8 +73,7 @@ test.describe('增删改', () => {
   test('标为读完，再从头读', async ({ app }) => {
     await app.start()
     await app.shelf.menu('yume', 'Finish')
-    // 停在最后一句：第 n 句，共 n 句
-    await expect(app.shelf.openBook).toContainText(new RegExp(text('common', 'sentenceOf', { n: '(\\d+)', total: '\\1' })))
+    await expect(app.shelf.openBook).toContainText(text('shelf', 'readAll'))
     await app.shelf.menu('yume', 'Restart')
     await expect(app.shelf.read).toHaveText(text('shelf', 'start'))
     await app.undo.click()

@@ -57,9 +57,9 @@ test('只有一章的书也能夹；字号变了，书签还在原来那句话�
   const id = (await bookmarks.items.getAttribute('data-id')) ?? ''
   await reader.contents.open.click()
 
-  await reader.settings.open.click()
+  await reader.openSettings()
   for (let n = 0; n < 3; n++) await reader.settings.larger.click()
-  await reader.settings.open.click()
+  await reader.openSettings()
   await reader.openBookmarks()
   await bookmarks.item(id).click()
   await expect(reader.sentence(id)).toBeInViewport()

@@ -16,7 +16,7 @@ import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--panel) + max(14px,var(--pad) - 14px))',
+  right: 'calc(var(--right) + max(14px,var(--pad) - 14px))',
   bottom: 100,
   width: 'min(400px,calc(100vw - 24px))',
   maxHeight: 'calc(100dvh - 112px)',
@@ -25,11 +25,26 @@ const Root = styled(Floating)({
   padding: 10,
   fontSize: 15,
   lineHeight: 1.65,
+  // 下面还有东西时，底边有一道影子；到底了就没有
+  background: `linear-gradient(transparent, ${role('paper')} 70%) 0 100%/100% 44px no-repeat local, linear-gradient(transparent, light-dark(#00000024,#0009)) 0 100%/100% 18px no-repeat scroll, ${role('paper')}`,
   '&[data-tall]': { right: 12, bottom: 134, maxHeight: 'calc(100dvh - 146px)' },
   '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '8px 12px' },
   '& small': { display: 'block', fontSize: 13, color: role('on-surface-variant') },
 })
-const Row = styled(Pressable)({ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 52, padding: '0 12px', borderRadius: radius.field, fontSize: 'inherit', '& > svg': { width: 22, height: 22, color: role('on-surface-variant') } })
+const Row = styled(Pressable)({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  width: '100%',
+  minHeight: 52,
+  padding: '0 12px',
+  borderRadius: radius.field,
+  fontSize: 'inherit',
+  '& > svg': { width: 22, height: 22, color: role('on-surface-variant') },
+  '& > svg:last-child:not(:first-child)': { width: 20, height: 20, marginLeft: 'auto', transition: 'transform .15s' },
+  '&[aria-expanded=true] > svg:last-child': { transform: 'rotate(180deg)' },
+})
+const Managing = styled('div')({})
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 8px 0 12px', '&:has(.MuiToggleButtonGroup-root)': { paddingRight: 2 }, '& .MuiToggleButton-root': { minWidth: 44, padding: '0 11px' } })
 
 /** 几个选项放不进一行：名字、选项、说明各占一行 */
@@ -49,7 +64,7 @@ function Action({ testId, icon, label, hint, onClick }: { testId: string; icon: 
 }
 
 /** 听哪种声音、多快、要不要重复。有录音时还能校对每句的时间。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, title, tall, onCorrect }: { book: Book; chapter: Chapter; title: string; tall: boolean; onCorrect(): void }) {
+export function SoundPanel({ book, chapter, title, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; title: string; tall: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
   const { rate, loop, gap, tap } = useSettings()
   const [, refresh] = useState(0)
@@ -61,7 +76,13 @@ export function SoundPanel({ book, chapter, title, tall, onCorrect }: { book: Bo
   const mannerOf = useMannerOf()
   const said = spokenIn(book, chapter, useSpoken(book.id, voice))
   const aloud = !usesRecording(book)
-  const pick = () => openRecording(book.id)
+  const [managing, setManaging] = useState(false)
+  /** 要打开别的窗口：先把这一块收起来，不留在后面 */
+  const leaving = (open: () => void) => () => {
+    onLeave()
+    open()
+  }
+  const pick = leaving(() => openRecording(book.id))
   const about = (r: Recording) => {
     const duration = clock(r.duration)
     const { count: done, total } = chaptersAligned(r, book)
@@ -98,12 +119,12 @@ export function SoundPanel({ book, chapter, title, tall, onCorrect }: { book: Bo
         {speech === 'on' ? option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint')) : option('ai', t('system'), voiceName(book.lang.code) ?? t('noVoice'))}
       </RadioGroup>
       {speech !== 'on' ? (
-        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={() => openSettings(speech === 'key' ? 'keys' : 'models')} />
+        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={leaving(() => openSettings(speech === 'key' ? 'keys' : 'models'))} />
       ) : (
         aloud && (
           <>
-            <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={[voice, mannerOf(voice)].filter(Boolean).join(' · ')} onClick={() => openVoices(book.id)} />
-            <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={() => openSpeakChapter({ bookId: book.id, chapterId: chapter.id, title })} />
+            <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={[voice, mannerOf(voice)].filter(Boolean).join(' · ')} onClick={leaving(() => openVoices(book.id))} />
+            <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openSpeakChapter({ bookId: book.id, chapterId: chapter.id, title }))} />
           </>
         )
       )}
@@ -128,12 +149,21 @@ export function SoundPanel({ book, chapter, title, tall, onCorrect }: { book: Bo
       {recording && (
         <>
           <hr />
-          <AlignRow book={book} recording={recording} />
+          <AlignRow book={book} recording={recording} onOpen={onLeave} />
           <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
-          <Action testId={ids.sound.save} icon="list" label={t('saveLrc')} onClick={save} />
-          <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
-          <Action testId={ids.sound.replace} icon="plus" label={t('replace')} onClick={pick} />
-          <Action testId={ids.sound.remove} icon="close" label={t('remove')} onClick={remove} />
+          <Row data-testid={ids.sound.manage} aria-expanded={managing} onClick={() => setManaging(!managing)}>
+            <Icon name="more" />
+            <span>{t('manage')}</span>
+            <Icon name="chevronDown" size={20} />
+          </Row>
+          {managing && (
+            <Managing ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+              <Action testId={ids.sound.save} icon="note" label={t('saveLrc')} onClick={save} />
+              <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
+              <Action testId={ids.sound.replace} icon="plus" label={t('replace')} onClick={pick} />
+              <Action testId={ids.sound.remove} icon="close" label={t('remove')} onClick={remove} />
+            </Managing>
+          )}
         </>
       )}
     </Root>

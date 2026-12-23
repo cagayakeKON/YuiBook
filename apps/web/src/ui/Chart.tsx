@@ -45,7 +45,7 @@ export default function StackedBars({ testId, label, parts, slots, tick, format,
       <Root role="img" aria-label={label} data-testid={testId}>
         <BarChart
           height={HEIGHT}
-          margin={{ top: 12, right: 4, bottom: 0, left: 0 }}
+          margin={{ top: 12, right: 20, bottom: 0, left: 0 }}
           series={parts.map((p) => ({ id: p.id, label: p.label, color: p.color, data: [...p.values], stack: 'all', valueFormatter: (v) => (v ? format(v) : null) }))}
           xAxis={[
             {

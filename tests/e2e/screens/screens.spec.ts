@@ -18,9 +18,12 @@ async function openRain(app: App) {
 
 /** 打开配录音的窗口。给了歌词就把录音和歌词都选上 */
 async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
-  await app.reader.sound.open.click()
-  // 第二次来时已经配上了
-  await app.reader.sound.upload.or(app.reader.sound.replace).click()
+  await app.reader.openSound()
+  // 第二次来时已经配上了，换录音在“更多操作”里
+  if (await app.reader.sound.manage.isVisible()) {
+    await app.reader.manageSound()
+    await app.reader.sound.replace.click()
+  } else await app.reader.sound.upload.click()
   if (!words) return
   await app.recording.sound.setInputFiles(recording())
   await app.recording.lyrics.setInputFiles(words)
@@ -36,6 +39,7 @@ async function onlySound(app: App) {
     await app.recording.sound.setInputFiles((await spoken()).file)
     await app.recording.submit.click()
     await expect(app.recording.dialog).toBeHidden()
+    await app.reader.openSound()
   }
   await expect(app.align.row).toBeVisible()
 }
@@ -228,11 +232,11 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.reader.openQuietly('c001-0003')
     },
   },
-  readerSettings: { path: '/read/yume', go: (app) => app.reader.settings.open.click() },
+  readerSettings: { path: '/read/yume', go: (app) => app.reader.openSettings() },
   readerFind: {
     path: '/read/yume',
     go: async (app) => {
-      await app.reader.find.open.click()
+      await app.reader.openFind()
       await app.reader.find.input.fill('女')
     },
   },
@@ -280,6 +284,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await addRecording(app, partly())
       await app.recording.submit.click()
+      await app.reader.openSound()
       await app.reader.sound.correct.click()
     },
   },
@@ -293,7 +298,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   lookupSheet: {
     path: '/read/yume',
     go: async (app) => {
-      await app.reader.lookUp.click()
+      await app.reader.openLookUp()
       await app.lookup.ask('瓜実顔')
     },
   },

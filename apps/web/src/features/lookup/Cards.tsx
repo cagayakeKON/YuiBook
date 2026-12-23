@@ -42,7 +42,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   variants: [
     {
       props: { side: 'seal' },
-      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'calc(min(40cqi,180px) - 84px)' } }, ...wide(theme, { '& h1': { fontSize: fit(28, 128, 46) } }) },
+      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'calc(min(40cqi,180px) - 52px)' } }, ...wide(theme, { '& h1': { fontSize: fit(28, 128, 46) } }) },
     },
     { props: { side: 'note' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)', alignItems: 'end', '& h1': { fontSize: fit(28, 128, 41) } }) },
     { props: { side: 'none' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1fr)', '& h1': { fontSize: fit(28, 112, 70) } }) },

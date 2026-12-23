@@ -25,7 +25,7 @@ const Row = styled(Pressable)({
   '& .wrong': { color: role('error') },
   '@container pane (min-width:560px)': { '& .what': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,.8fr)' }, '& .now': { justifyContent: 'flex-end', textAlign: 'right' }, '& .wrong': { gridColumn: '1/-1' } },
 })
-const Cell = styled('div')({ background: role('surface-container'), borderRadius: radius.joint })
+const Cell = styled('div')({ background: role('paper'), borderRadius: radius.joint })
 
 /** 选了的模型还在不在，是不是快停用了。只有取到列表才知道 */
 function useTrouble(use: ModelUse, id: string): string | null {

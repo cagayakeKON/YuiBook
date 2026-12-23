@@ -95,7 +95,7 @@ test('读书的时候查，开在旁边，关掉还在原来那一句', async ({
   const reader = await app.openBook('yume')
   await reader.word('c001-0001', 1).click()
   await reader.showHeader()
-  await reader.lookUp.click()
+  await reader.openLookUp()
   await expect(app.lookup.sheet).toBeVisible()
   await app.lookup.ask('瓜実顔')
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')

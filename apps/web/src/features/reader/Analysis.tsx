@@ -23,7 +23,11 @@ const Root = styled(Surface)({
   background: role('surface-container'),
   fontSize: 'var(--panel-font)',
   lineHeight: 1.65,
-  animation: `slide-in .32s ${motion.page}`,
+  animation: `slide-in .28s ${motion.page}`,
+  '[data-leaving] > &': { animation: `slide-out .2s ${motion.page} forwards` },
+  // 点的是右边那一页：解析在左边
+  '&[data-mirrored]': { right: 'auto', left: 12, '--from': '-60px' },
+  '@media (max-height:500px)': { top: 6, bottom: 6, padding: '54px 16px 0' },
 })
 const Top = styled('div')({
   position: 'absolute',
@@ -34,6 +38,7 @@ const Top = styled('div')({
   alignItems: 'center',
   gap: 4,
   '& > u': { flex: 1 },
+  '@media (max-height:500px)': { top: 5, left: 14, right: 8 },
 })
 const Body = styled('div')({
   height: '100%',
@@ -43,10 +48,11 @@ const Body = styled('div')({
   margin: '0 -12px',
   padding: '0 12px 70px',
   mask: 'linear-gradient(#000 calc(100% - 56px),transparent)',
-  '& h2': { fontSize: '.95em', lineHeight: 1.5, fontWeight: 500, color: role('on-surface-variant'), margin: '28px 0 10px 6px' },
+  '& h2': { fontSize: '.95em', lineHeight: 1.5, fontWeight: 500, color: role('on-surface-variant'), margin: '20px 0 8px 6px' },
+  '@media (max-height:500px)': { paddingBottom: 40, mask: 'linear-gradient(#000 calc(100% - 28px),transparent)' },
 })
 /** 译文一直留在上面，单词往下滚时还看得到 */
-const Big = styled('p')({ position: 'sticky', top: 0, zIndex: 1, margin: '0 -12px', padding: '6px 18px 20px', fontSize: '1.35em', lineHeight: 1.6, fontWeight: 500, textWrap: 'pretty', background: role('surface-container') })
+const Big = styled('p')({ position: 'sticky', top: 0, zIndex: 1, margin: '0 -12px', padding: '6px 18px 20px', fontSize: '1.35em', lineHeight: 1.6, fontWeight: 500, textWrap: 'pretty', background: role('surface-container'), '@media (max-height:500px)': { padding: '2px 18px 8px', fontSize: '1.15em', lineHeight: 1.45 } })
 const Words = styled('div')(({ theme }) => ({
   display: 'grid',
   gap: 2,
@@ -70,6 +76,8 @@ const Card = styled('div')(({ theme }) => ({
   '& small': { fontSize: '.9em', lineHeight: 1.5, color: role('on-surface-variant') },
   '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
   [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
+  // 词多，或者画面矮：意思接在词后面，一屏放得下更多
+  '[data-many] > &': { padding: '4px 2px 4px 14px', '& > button': { marginTop: 0 }, '& > div': { alignSelf: 'center' }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p, & p > small': { display: 'inline' } } },
 }))
 const Particles = styled('p')({
   margin: '14px 6px 0',
@@ -113,10 +121,14 @@ function WordCard({ book, s, word, text, on }: { book: Book; s: Sentence; word: 
   )
 }
 
+/** 超过这么多个词，就排得紧一点 */
+const MANY = 6
 interface AnalysisProps {
   book: Book
   s: Sentence
   word: number | null
+  /** 放在左边 */
+  mirrored: boolean
   onListen(): void
   onListenOnce(): void
   onEdit(): void
@@ -124,7 +136,7 @@ interface AnalysisProps {
   onResized(ratio: number): void
 }
 /** 横屏：右侧直接给出译文、每个单词、结构和语法 */
-export function Analysis({ book, s, word, onListen, onListenOnce, onEdit, onResize, onResized }: AnalysisProps) {
+export function Analysis({ book, s, word, mirrored, onListen, onListenOnce, onEdit, onResize, onResized }: AnalysisProps) {
   const { t } = useTranslation(['reader', 'common'])
   const body = useRef<HTMLDivElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
@@ -146,8 +158,8 @@ export function Analysis({ book, s, word, onListen, onListenOnce, onEdit, onResi
   }, [on])
   useNoteFocus(note)
   return (
-    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
-      <Grip onResize={onResize} onResized={onResized} />
+    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id} data-mirrored={mirrored ? '' : undefined}>
+      <Grip mirrored={mirrored} onResize={onResize} onResized={onResized} />
       <Top>
         <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant="accent" icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: 15 }}>
           {t(once ? 'listenOnce' : 'listenFromHere')}
@@ -162,7 +174,7 @@ export function Analysis({ book, s, word, onListen, onListenOnce, onEdit, onResi
         <Translation s={s} onAdd={onEdit}>
           {(text) => <Big data-testid={ids.reader.translation}>{text}</Big>}
         </Translation>
-        <Words>
+        <Words data-many={main.length > MANY || innerHeight < 500 ? '' : undefined}>
           {main.map((w) => (
             <WordCard key={w.text} book={book} s={s} {...w} on={w.text === on} />
           ))}
@@ -217,17 +229,18 @@ const GripRoot = styled('div')({
   placeItems: 'center',
   touchAction: 'none',
   cursor: 'col-resize',
+  '&[data-mirrored]': { left: 'auto', right: -20 },
   '&::after': { content: '""', width: 4, height: 48, borderRadius: 3, background: role('outline-variant'), transition: 'height .2s, background .2s' },
   '&:hover::after, &[data-held]::after': { height: 72, background: role('on-surface-variant') },
 })
 const STEP = 0.03
 /** 正文和解析之间的分界，可以拖 */
-function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResized'>) {
+function Grip({ mirrored, onResize, onResized }: Pick<AnalysisProps, 'mirrored' | 'onResize' | 'onResized'>) {
   const { t } = useTranslation(['reader', 'common'])
   const [held, setHeld] = useState(false)
   const frame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  const ratio = (x: number) => (innerWidth - x) / innerWidth
+  const ratio = (x: number) => (mirrored ? x : innerWidth - x) / innerWidth
   const end = (e: PointerEvent) => {
     if (!held) return
     cancelAnimationFrame(frame.current)
@@ -235,11 +248,12 @@ function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResiz
     onResized(ratio(e.clientX))
   }
   const key = (e: KeyboardEvent<HTMLElement>) => {
-    const d = { ArrowLeft: STEP, ArrowUp: STEP, ArrowRight: -STEP, ArrowDown: -STEP }[e.key]
+    const wider = mirrored ? -STEP : STEP
+    const d = { ArrowLeft: wider, ArrowUp: STEP, ArrowRight: -wider, ArrowDown: -STEP }[e.key]
     if (!d) return
     e.preventDefault()
     e.stopPropagation()
-    onResized(ratio(e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0) + 12 / innerWidth + d)
+    onResized(ratio(e.currentTarget.parentElement?.getBoundingClientRect()[mirrored ? 'right' : 'left'] ?? 0) + 12 / innerWidth + d)
   }
   return (
     <GripRoot
@@ -249,6 +263,7 @@ function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResiz
       aria-label={t('resize')}
       aria-valuenow={50}
       data-testid={ids.reader.grip}
+      data-mirrored={mirrored ? '' : undefined}
       data-held={held ? '' : undefined}
       onPointerDown={(e) => {
         e.preventDefault()

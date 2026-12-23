@@ -3,7 +3,7 @@ import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, run, se
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { clearSelection, readSelection } from './SelectionNote.tsx'
 import { reader, useReader } from './store.ts'
-import type { Position } from './usePages.ts'
+import type { Drag, Position } from './usePages.ts'
 
 const SAVE_PAUSE = 300
 /** 打开书时回到上次的地方，读的时候随时记下来 */
@@ -23,13 +23,14 @@ export function useProgress(book: Book): void {
       // 回到扉页等于从头读；只是在看彩页、版权页，就不改进度
       const start = bodyOf(now).from
       const onPlate = !useReader.getState().chapter || useReader.getState().chapter === firstChapter(now)?.id
-      const sentenceId = at ?? (onPlate && positionOf(getData(), now) > start ? now.ids[start] : undefined)
+      // 看完了最后一句，就算读完；不然只有一两页的书永远停在这一页的第一句
+      const sentenceId = useReader.getState().ended ? now.ids[bodyOf(now).to - 1] : (at ?? (onPlate && positionOf(getData(), now) > start ? now.ids[start] : undefined))
       if (sentenceId) run(setProgress({ bookId: id, sentenceId }))
       player.place(id, Math.max(0, now.indexOf(at)))
     }
     player.place(id, Math.max(0, getData().library.book(id)?.indexOf(useReader.getState().at) ?? 0))
     const stop = useReader.subscribe((s2, old) => {
-      if (s2.at === old.at) return
+      if (s2.at === old.at && s2.ended === old.ended) return
       clearTimeout(timer)
       timer = setTimeout(save, SAVE_PAUSE, s2.at)
     })
@@ -41,6 +42,21 @@ export function useProgress(book: Book): void {
       }
     }
   }, [id])
+}
+
+/** 打开书就看得到结尾的，多看一会儿才算读完 */
+const LINGER = 8000
+/** 看到正文最后一个字，这本书就读完了。正在听的话，要听到最后一句 */
+export function useEnded(seen: boolean): void {
+  const moved = useReader((s) => s.moved)
+  useEffect(() => {
+    if (!seen || moved) {
+      reader.end(seen)
+      return
+    }
+    const id = setTimeout(() => reader.end(true), LINGER)
+    return () => clearTimeout(id)
+  }, [seen, moved])
 }
 
 /** 画面跟着声音走。解析开着时，解析也跟着换 */
@@ -80,6 +96,8 @@ interface Input {
   /** 横着划一下就翻页 */
   swipes: boolean
   position: Position
+  /** 页面跟着手指走。往下滚时没有 */
+  drag: Drag | null
   onToggle(): void
   onMark(): void
   onEscape(): void
@@ -87,12 +105,24 @@ interface Input {
 }
 const typing = (el: EventTarget | null) => el instanceof Element && el.closest('input, textarea, select, [role=dialog], [role=menu]') !== null
 const SWIPE = 48
+/** 拖过屏幕的这么多，或者甩得够快（每毫秒几像素），松手就翻过去 */
+const FAR = 0.22
+const QUICK = 0.35
+interface Finger {
+  x: number
+  y: number
+  /** 一开始往哪边动，就一直算哪边 */
+  way: 'across' | 'down' | null
+  /** 最近一小段的位置和时间，用来看松手时有多快 */
+  last: { x: number; at: number }
+  speed: number
+}
 
 /** 在正文上点、选字、翻页，和键盘上的操作 */
-export function useReadingInput({ track, book, paged, swipes, position, onToggle, onMark, onEscape, onPlain }: Input) {
+export function useReadingInput({ track, book, paged, swipes, position, drag, onToggle, onMark, onEscape, onPlain }: Input) {
   const latest = useRef({ book, paged, position, onToggle, onMark, onEscape })
   latest.current = { book, paged, position, onToggle, onMark, onEscape }
-  const touch = useRef<{ x: number; y: number } | null>(null)
+  const touch = useRef<Finger | null>(null)
   const pointer = useRef('')
 
   const grab = useCallback(() => {
@@ -137,8 +167,8 @@ export function useReadingInput({ track, book, paged, swipes, position, onToggle
         const from = playing ? index : Math.max(0, b.indexOf(s.at))
         player.playBeside(b.id, from, d)
       }
-      if (e.key === 'ArrowRight') p.turn(1)
-      else if (e.key === 'ArrowLeft') p.turn(-1)
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') p.turn(1)
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') p.turn(-1)
       else if (e.key === ' ') latest.current.onToggle()
       else if (still && e.key === 'ArrowUp') step(-1)
       else if (still && e.key === 'ArrowDown') step(1)
@@ -206,14 +236,47 @@ export function useReadingInput({ track, book, paged, swipes, position, onToggle
       },
       onTouchStart: (e: TouchEvent) => {
         const t = e.touches[0]
-        touch.current = t ? { x: t.clientX, y: t.clientY } : null
+        // 两指是放大，不是翻页
+        if (touch.current?.way === 'across') drag?.drop(0)
+        touch.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, way: null, last: { x: t.clientX, at: e.timeStamp }, speed: 0 } : null
+      },
+      onTouchMove: (e: TouchEvent) => {
+        const f = touch.current
+        const t = e.touches[0]
+        if (!drag || !swipes || !f || !t) return
+        // 按住了在选字
+        if (getSelection()?.isCollapsed === false) {
+          if (f.way === 'across') drag.drop(0)
+          touch.current = null
+          return
+        }
+        const [dx, dy] = [t.clientX - f.x, t.clientY - f.y]
+        if (!f.way && Math.hypot(dx, dy) > 10) f.way = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'across' : 'down'
+        if (f.way !== 'across') return
+        const time = e.timeStamp - f.last.at
+        if (time > 0) f.speed = (t.clientX - f.last.x) / time
+        f.last = { x: t.clientX, at: e.timeStamp }
+        drag.drag(dx)
       },
       onTouchEnd: (e: TouchEvent) => {
         const from = touch.current
         const t = e.changedTouches[0]
-        if (!swipes || !from || !t || getSelection()?.isCollapsed === false) return
+        touch.current = null
+        if (!swipes || !from || !t) return
         const dx = t.clientX - from.x
+        if (drag && from.way === 'across') {
+          // 停住了再松手，不算甩
+          const speed = e.timeStamp - from.last.at > 80 ? 0 : from.speed
+          const thrown = Math.abs(speed) > QUICK && Math.sign(speed) === Math.sign(dx)
+          const against = Math.abs(speed) > QUICK && !thrown
+          return drag.drop(!against && (thrown || Math.abs(dx) > innerWidth * FAR) ? (dx < 0 ? 1 : -1) : 0)
+        }
+        if (from.way === 'down' || getSelection()?.isCollapsed === false) return
         if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(t.clientY - from.y) * 1.5) position.turn(dx < 0 ? 1 : -1)
+      },
+      onTouchCancel: () => {
+        if (touch.current?.way === 'across') drag?.drop(0)
+        touch.current = null
       },
     },
   }

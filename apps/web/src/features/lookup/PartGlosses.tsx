@@ -20,7 +20,7 @@ const Row = styled(GlossRow)(({ theme }) => ({
 const cell: CSSObject = { padding: '4px 8px 6px', minWidth: 36, '& > i': { maxWidth: '7em' }, '&[data-plain] > small': { fontFamily: fonts.ui } }
 const Item = styled(Gloss)(cell)
 const Still = styled(GlossText)(cell)
-type Part = Pick<PartView, 'n' | 'text' | 'before' | 'after' | 'reading' | 'meaning' | 'pos' | 'type'>
+type Part = Pick<PartView, 'n' | 'text' | 'before' | 'after' | 'reading' | 'meaning' | 'pos' | 'type' | 'bare'>
 
 /** 逐词对照。live 时点一个词看它的解释，不然只是给人看的 */
 export function PartGlosses({ parts, lang: code, live = false, fromBook = false }: { parts: Part[]; lang: string; live?: boolean; fromBook?: boolean }) {
@@ -45,7 +45,7 @@ export function PartGlosses({ parts, lang: code, live = false, fromBook = false 
             <i>{small && fromBook && p.meaning.length > 3 ? '' : meaning}</i>
           </>
         )
-        if (!live)
+        if (!live || p.bare)
           return (
             <Still key={p.n} {...look}>
               {inside}
@@ -108,7 +108,7 @@ export function PartDetail({ r }: { r: ResultView }) {
       </div>
       {!isFunctionWord(part) && draft && (
         <>
-          <IconButton testId={ids.lookup.partOpen} icon="search" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
+          <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
           <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />
         </>
       )}

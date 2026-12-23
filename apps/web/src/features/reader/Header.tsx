@@ -4,7 +4,7 @@ import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { Button, IconButton } from '../../ui/index.ts'
+import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
 import { useChapterTitle } from './chapterTitle.ts'
 import { reader, useReader } from './store.ts'
 
@@ -12,8 +12,8 @@ const Root = styled('header')({
   position: 'absolute',
   zIndex: 3,
   top: 8,
-  left: 0,
-  right: 'var(--panel)',
+  left: 'var(--left)',
+  right: 'var(--right)',
   height: 64,
   padding: '0 20px',
   display: 'flex',
@@ -22,6 +22,7 @@ const Root = styled('header')({
   color: role('on-surface-variant'),
   pointerEvents: 'none',
   transition: 'opacity .2s',
+  viewTransitionName: 'reader-head',
   '--button-bg': 'transparent',
   '& > div': { display: 'flex', alignItems: 'center', gap: 2, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
@@ -40,9 +41,11 @@ const Root = styled('header')({
 const Title = styled('span')({ fontSize: 15, lineHeight: '24px', fontWeight: 500, paddingRight: 12, transition: 'opacity .2s', ...ellipsis, '[data-over] &': { opacity: 0 } })
 /** 写着现在这一章，点开是目录和书签。只有一章的书写着书名，点开是书签 */
 const ChapterButton = styled(Button)({ flex: '0 1 auto', height: 44, minWidth: 0, padding: '0 6px 0 10px', fontSize: 15, fontWeight: 500, color: 'inherit', '& > span:first-of-type:not(.MuiButton-endIcon)': ellipsis, '& > .MuiButton-endIcon': { flex: 'none', marginLeft: 2, '& > svg': { width: 18, height: 18 } } })
-const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:379px)': { display: 'none' } } })
+const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:339px)': { display: 'none' } } })
 const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
 
+/** 比这窄就是手机，或者手机横着、旁边开着解析 */
+const COMPACT = 520
 interface HeaderProps {
   book: Book
   chapter: Chapter
@@ -65,12 +68,16 @@ interface HeaderProps {
   onTurn(delta: number): void
 }
 export function Header({ book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, anyMark, onBack, onMark, onTurn }: HeaderProps) {
-  const { t } = useTranslation('reader')
+  const { t } = useTranslation(['reader', 'common'])
   const titleOf = useChapterTitle()
   const listing = useReader((s) => (s.pop === 'contents' || s.pop === 'bookmarks' ? s.pop : null))
   const several = book.chapters.length > 1
   const list = several ? 'contents' : 'bookmarks'
   const { side, two, tight, paged } = layout
+  /** 手机上只留最常用的，其余的收进“更多”，章名才写得下 */
+  const compact = layout.width < COMPACT
+  const more = useMenu()
+  const name = several ? titleOf(chapter) : compact && book.section ? book.section : joinTitle(book.title, book.section)
   const arrows = side && paged && tight
   const cover = book.record.cover.kind
   const over = !onPlate ? undefined : side && !paged && cover === 'image' ? 'beside' : two ? 'start' : 'all'
@@ -82,7 +89,7 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
           <ChapterButton testId={ids.reader.contents} variant="text" iconEnd="chevronDown" title={t(several ? 'contentsTabs' : 'bookmark.title')} aria-expanded={!!listing} onClick={() => reader.toggle(listing ?? list)}>
             {several || !onPlate ? (
               <span lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
-                {several ? titleOf(chapter) : joinTitle(book.title, book.section)}
+                {name}
               </span>
             ) : (
               <span>{t('bookmark.title')}</span>
@@ -90,7 +97,7 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
           </ChapterButton>
         ) : (
           <Title lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }} aria-hidden>
-            {joinTitle(book.title, book.section)}
+            {name}
           </Title>
         )}
       </div>
@@ -104,9 +111,28 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
           </Folio>
         )}
         <IconButton testId={ids.reader.bookmark} size="medium" icon="ribbon" disabled={marked === null} pressed={!!marked} label={t(marked ? 'bookmark.remove' : 'bookmark.add')} hint={t(marked ? 'bookmark.removeHint' : 'bookmark.addHint')} onClick={onMark} />
-        <IconButton testId={ids.reader.find} size="medium" icon="list" label={t('find')} hint={t('findHint')} onClick={() => reader.toggle('find')} />
-        <IconButton testId={ids.reader.lookUp} size="medium" icon="search" label={t('lookUp')} hint={t('lookUpHint')} onClick={() => reader.lookUp(true)} />
-        <IconButton testId={ids.reader.settings} size="medium" glyph={<Letters aria-hidden="true">Aa</Letters>} label={t('settings')} onClick={() => reader.toggle('settings')} />
+        {compact ? (
+          <>
+            <IconButton testId={ids.reader.tools} size="medium" icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
+            <ActionMenu
+              control={more}
+              label={t('common:action.more')}
+              groups={[
+                [
+                  { testId: ids.reader.find, icon: 'search', label: t('find'), onSelect: () => reader.toggle('find') },
+                  { testId: ids.reader.lookUp, icon: 'ask', label: t('lookUp'), onSelect: () => reader.lookUp(true) },
+                  { testId: ids.reader.settings, icon: 'settings', label: t('settings'), onSelect: () => reader.toggle('settings') },
+                ],
+              ]}
+            />
+          </>
+        ) : (
+          <>
+            <IconButton testId={ids.reader.find} size="medium" icon="search" label={t('find')} hint={t('findHint')} onClick={() => reader.toggle('find')} />
+            <IconButton testId={ids.reader.lookUp} size="medium" icon="ask" label={t('lookUp')} hint={t('lookUpHint')} onClick={() => reader.lookUp(true)} />
+            <IconButton testId={ids.reader.settings} size="medium" glyph={<Letters aria-hidden="true">Aa</Letters>} label={t('settings')} onClick={() => reader.toggle('settings')} />
+          </>
+        )}
       </div>
     </Root>
   )
@@ -118,8 +144,8 @@ const Edge = styled('div')({
   top: '18%',
   bottom: '18%',
   width: 'max(44px,3.6vw)',
-  '&[data-side=previous]': { left: 0 },
-  '&[data-side=next]': { right: 'var(--panel)' },
+  '&[data-side=previous]': { left: 'var(--left)' },
+  '&[data-side=next]': { right: 'var(--right)' },
   '& > button': { width: '100%', height: '100%', opacity: 0.6, borderRadius: 0, backgroundImage: 'none', '&:hover, &.Mui-focusVisible': { opacity: 1 }, '&.Mui-disabled': { visibility: 'hidden' } },
 })
 /** 页边两条长长的按钮，用来翻页 */

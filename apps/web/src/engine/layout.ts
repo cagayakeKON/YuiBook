@@ -58,22 +58,23 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
   const panelFont = Math.max(14, (side ? (W < 1200 ? 17 : 16) : tablet ? 19 : 17) + zoom)
   const panel = side && open ? Math.round(Math.max(PANEL_MIN, Math.min(W - PAGE_MIN, W * ratio))) : 0
   const width = W - panel
-  const two = side && paged && !open && W >= 900
+  // 手机横着拿：一栏太宽又只有几行，分成两栏，一屏看到的字多一倍
+  const two = side && paged && !open && W >= (low ? 720 : 900)
   const margin = W < 1200 ? 0.055 : 0.072
   /** 一行最多几个字。横屏往下滚时只有一栏，放宽一些，两边才不会太空 */
   const line = !side ? 26 : paged ? 30 : W < 1600 ? 38 : 42
-  const pad = Math.round(two ? Math.max(50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0, (width - fontSize * line) / 2))
+  const pad = Math.round(two ? Math.max(low ? 40 : 50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0, (width - fontSize * line) / 2))
   const tight = pad < 48
-  const top = low ? 54 : side ? Math.max(72, H * 0.115) : tablet ? Math.max(84, H * 0.085) : 70
+  const top = low ? 56 : side ? Math.max(72, H * 0.115) : tablet ? Math.max(84, H * 0.085) : 70
   // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
-  const bottom = low ? 58 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
+  const bottom = low ? 74 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
   return {
     side,
     paged,
     two,
     tight,
     fontSize,
-    lineHeight: side || tablet || ruby ? 2.05 : 1.9,
+    lineHeight: low ? 1.85 : side || tablet || ruby ? 2.05 : 1.9,
     panelFont,
     panel,
     width,

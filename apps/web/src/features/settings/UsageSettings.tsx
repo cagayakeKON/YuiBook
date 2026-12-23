@@ -30,13 +30,13 @@ const Total = styled('div')({
 /** 图下面的一段：模型、书、存着的 */
 const Part = styled('section')({ marginTop: 28 })
 const Plot = styled('div')({ minHeight: 220 })
-const Quiet = styled('p')({ display: 'grid', placeItems: 'center', minHeight: 220, padding: 24, borderRadius: radius.field, background: role('surface-container'), color: role('on-surface-variant'), fontSize: 15, lineHeight: '24px', textAlign: 'center', textWrap: 'pretty' })
+const Quiet = styled('p')({ display: 'grid', placeItems: 'center', minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: 15, lineHeight: '24px', textAlign: 'center', textWrap: 'pretty' })
 const Uses = styled('div')({
   display: 'grid',
   gridTemplateColumns: '1fr 1fr',
   gap: 8,
   marginTop: 12,
-  '& > button': { display: 'grid', gridTemplateColumns: '12px minmax(0,1fr)', alignItems: 'center', gap: '2px 10px', minHeight: 64, padding: '10px 14px', borderRadius: radius.field, background: role('surface-container') },
+  '& > button': { display: 'grid', gridTemplateColumns: '12px minmax(0,1fr)', alignItems: 'center', gap: '2px 10px', minHeight: 64, padding: '10px 14px', borderRadius: radius.field, background: role('paper') },
   '& > button[aria-pressed=true]': { background: role('secondary-container'), color: role('on-secondary-container'), '& small': { color: 'inherit' } },
   '& i': { width: 12, height: 12, borderRadius: 4 },
   '& small': { fontSize: 14, lineHeight: '20px', color: role('on-surface-variant') },
@@ -49,7 +49,7 @@ const Row = styled('div')({
   gap: '2px 16px',
   alignItems: 'baseline',
   padding: '14px 18px',
-  background: role('surface-container'),
+  background: role('paper'),
   '& > span': { fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
   '& > b': { fontSize: 16, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '& > small': { gridColumn: '1/-1', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
@@ -60,12 +60,12 @@ const Table = styled('div')({
   maxHeight: 360,
   overflow: 'auto',
   borderRadius: radius.field,
-  background: role('surface-container'),
+  background: role('paper'),
   scrollbarWidth: 'thin',
   '& table': { width: '100%', borderCollapse: 'collapse', fontSize: 14, lineHeight: '20px', fontVariantNumeric: 'tabular-nums' },
   '& :is(th,td)': { padding: '0 8px', height: 44, '@container pane (min-width:560px)': { padding: '0 16px' }, textAlign: 'right', fontWeight: 400, whiteSpace: 'nowrap' },
   '& tr > :first-of-type': { position: 'sticky', left: 0, background: 'inherit', textAlign: 'left', paddingLeft: 6 },
-  '& tbody tr': { background: role('surface-container') },
+  '& tbody tr': { background: role('paper') },
   '& tr > :last-child': { paddingRight: 18 },
   '& thead th': { position: 'sticky', top: 0, zIndex: 1, background: role('surface-container-high'), color: role('on-surface-variant'), fontWeight: 500 },
   '& thead tr > :first-of-type': { paddingLeft: 18, background: role('surface-container-high'), zIndex: 2 },
@@ -103,7 +103,7 @@ export function UsageSettings() {
   const monthly = span === 'year'
   const { total, uses, models, slots, parts } = report
   const value = (s: Spent) => (by === 'money' ? num.money(s.cost) : t('usage.count', { count: measureOf(s, by) }))
-  const show = (n: number) => (by === 'money' ? num.money(n) : num.short(n))
+  const show = (n: number) => (by === 'money' ? num.money(n) : num.full(n))
   /** 估的前面写“约” */
   const rough = (s: Spent, text: string) => (s.guessed > 0 ? t('usage.about', { value: text }) : text)
   // 语音识别没有 token，按 token 看时不放进图里
@@ -206,7 +206,7 @@ export function UsageSettings() {
             <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard} onClick={() => setUse(use === u ? null : u)}>
               <i style={{ background: COLORS[u] }} />
               <small>{t(`usage.part.${u}`)}</small>
-              <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.short(measureOf(uses[u], by))}</b>
+              <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.full(measureOf(uses[u], by))}</b>
             </Pressable>
           )
         })}

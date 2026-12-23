@@ -1,11 +1,11 @@
-import { styled } from '@mui/material/styles'
+import { type CSSObject, styled } from '@mui/material/styles'
 import { isFunctionWord, wordClass } from '@yuibook/shared'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, brief, glosses, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { fonts, radius, role, wordColors } from '../../theme/index.ts'
-import { BookText, Button, Gloss, GlossRow, IconButton } from '../../ui/index.ts'
+import { BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { GrammarCard, NoteField, placeOf, readingOf, SaveSentence, Translation, useWord, WordLink, WordTags } from './parts.tsx'
@@ -14,7 +14,7 @@ import { useNoteFocus } from './useNoteFocus.ts'
 
 const Root = styled('div')({
   margin: '.6em calc(8px - var(--pad)) .8em',
-  padding: '18px max(12px,calc(var(--pad) - 14px)) 10px',
+  padding: '12px max(12px,calc(var(--pad) - 14px)) 8px',
   borderRadius: 24,
   background: role('paper'),
   textIndent: 0,
@@ -26,16 +26,18 @@ const Root = styled('div')({
   animation: 'fade .2s ease-out',
   '@keyframes fade': { from: { opacity: 0.3 } },
 })
-const Words = styled(GlossRow)({ gap: '10px 2px', margin: '0 -5px' })
-const Word = styled(Gloss)({
-  padding: '5px 7px 7px',
+const Words = styled(GlossRow)({ gap: '4px 0', margin: '0 -5px' })
+const cell: CSSObject = {
+  padding: '4px 6px 5px',
   minWidth: 30,
   '--gloss-reading': '13px',
   '--gloss-text': 'calc(var(--font) * 1.08)',
   '--gloss-meaning': 'max(14px,calc(var(--panel-font) * .86))',
   '& > i': { maxWidth: '6.2em' },
   '&:not([data-function]) > i': { color: role('on-surface') },
-})
+}
+const Word = styled(Gloss)(cell)
+const Still = styled(GlossText)(cell)
 const Detail = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr) auto',
@@ -136,6 +138,17 @@ export function InlineAnalysis({ book, s, word, onListen, onListenOnce, onEdit, 
     <Root data-inline="" data-testid={ids.reader.analysis} data-id={s.id} role="region" aria-label={t('analysis')} lang={i18n.language}>
       <Words lang={book.lang.code}>
         {glosses(s).map(({ word: w, n, text, before, after }) => {
+          if (!w)
+            return (
+              <Still key={n}>
+                <BookText as="small" lang={book.lang} />
+                <BookText as="b" lang={book.lang}>
+                  {before}
+                  {text}
+                  {after}
+                </BookText>
+              </Still>
+            )
           const meaning = brief(w.meaning)
           const small = isFunctionWord(w)
           return (

@@ -32,6 +32,9 @@ const Root = styled('div')({
   borderRadius: radius.field,
   background: role('primary-container'),
   color: role('on-primary-container'),
+  // 按钮要从底色里跳出来
+  '--tonal-bg': role('paper'),
+  '--tonal-fg': role('primary'),
   '&[data-bad]': { background: `color-mix(in srgb, ${role('error')} 10%, ${role('surface-container-low')})`, color: role('on-surface'), '& b': { color: role('error') } },
   '& > div': { flex: '1 1 220px' },
   '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 },

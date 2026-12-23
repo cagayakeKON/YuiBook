@@ -24,9 +24,31 @@ export function pieces(s: Line): { text: string; word?: Word; n?: number }[] {
   return out
 }
 
-/** 逐词对照用：标点跟着旁边的词走，开引号跟后一个，其余跟前一个 */
-export function glosses(s: Line): { word: Word; n: number; text: string; before: string; after: string }[] {
-  const out: { word: Word; n: number; text: string; before: string; after: string }[] = []
+/** 一段末尾从第几截起要连着走：至少三个字，最多六个。再短就会有“た。”单独占一行 */
+export function tailFrom(texts: string[]): number {
+  let n = texts.length
+  let size = 0
+  while (n > 0 && size < 3) {
+    const more = size + (texts[n - 1]?.length ?? 0)
+    if (more > 6) break
+    size = more
+    n--
+  }
+  return n
+}
+
+/** 逐词对照的一格。word 是 null 的，是没有解释的字，例如英语的 the、it，单独放，不算进旁边那个词里 */
+export interface GlossCell {
+  word: Word | null
+  n: number
+  text: string
+  before: string
+  after: string
+}
+/** 逐词对照用：标点跟着旁边的词走，开引号跟后一个，其余跟前一个。没有解释的字自己一格，编号是负的 */
+export function glosses(s: Line): GlossCell[] {
+  if (!s.words.length) return []
+  const out: GlossCell[] = []
   let lead = ''
   for (const p of pieces(s)) {
     if (p.word && p.n !== undefined) {
@@ -35,10 +57,16 @@ export function glosses(s: Line): { word: Word; n: number; text: string; before:
       continue
     }
     const opening = p.text.match(/[「『（―“‘]+$/)?.[0] ?? ''
-    const rest = p.text.slice(0, p.text.length - opening.length)
+    const all = p.text.slice(0, p.text.length - opening.length)
+    const marks = all.match(/^[^\p{L}\p{N}]*/u)?.[0] ?? ''
+    const rest = all.slice(marks.length).trim()
     const last = out.at(-1)
-    if (last) last.after += rest
-    else lead += rest
+    if (last) last.after += marks
+    else lead += marks
+    if (rest) {
+      out.push({ word: null, n: -1 - out.length, text: rest, before: lead, after: '' })
+      lead = ''
+    }
     lead += opening
   }
   const last = out.at(-1)

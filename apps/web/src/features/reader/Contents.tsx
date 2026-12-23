@@ -108,7 +108,7 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
 
 const Wait = styled('div')({
   position: 'absolute',
-  inset: '0 var(--panel) 0 0',
+  inset: '0 var(--right) 0 var(--left)',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',

@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
 import { type ComponentProps, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedLemmas, useDataShallow } from '../../data/index.ts'
+import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedLemmas, tailFrom, useDataShallow } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { fonts, onWebKit, role, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
@@ -32,7 +32,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   hangingPunctuation: 'allow-end',
   '&[data-justify]': { textAlign: 'justify' },
   '&:not([data-justify])': { hyphens: 'auto' },
-  '& > div[data-paragraph]': { orphans: 1, widows: 1 },
+  '& > div[data-paragraph]': { orphans: 1, widows: 2, textWrap: 'pretty' },
   '&[data-justify] > div[data-paragraph]:not([data-flush])': { textIndent: '1em' },
   // 标题、场景分隔都占整数行，左右两页的行才对得齐
   '& > div[data-style=heading]': { fontSize: '1.3em', lineHeight: 'calc(var(--line) / 1.3)', fontWeight: 700, marginBottom: 'calc(var(--line) / 1.3 * 1em)', breakAfter: 'avoid', textAlign: 'left' },
@@ -46,6 +46,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& > .lead': { height: 'var(--height)', breakAfter: 'column' },
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
+  '& .tail': { whiteSpace: 'nowrap' },
   '& [data-sentence]': {
     borderRadius: 6,
     transition: 'background .2s',
@@ -61,7 +62,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     '@media (hover: hover)': { '&:hover': { color: role('primary') } },
   },
   // 解析开着的那一句，词按词性上色
-  '& [data-open] > [data-word]': {
+  '& [data-open] [data-word]': {
     color: 'var(--word, inherit)',
     ...wordColors(),
     '&[data-on]': { background: role('primary-container'), borderRadius: 4 },
@@ -79,38 +80,55 @@ interface SentenceProps {
   word: number | null
   noted: boolean
   saved: ReadonlySet<string>
+  /** 一段的最后一句：末尾几个字连着走，不让“た。”单独占一行 */
+  last: boolean
 }
-/** 一截字照书上印的样子画：注音、强调、字里的小图 */
-function Text({ book, s, at, text, reading, ruby }: { book: Book; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean }) {
-  return printed(text, at, s.marks, { show: ruby, reading: book.lang.readingAbove ? reading : undefined, lang: book.lang }).map((p, i) => (
+/** 一截字照书上印的样子画：注音、强调、字里的小图。glued：最后两个字连着走 */
+function Text({ book, s, at, text, reading, ruby, glued = false }: { book: Book; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean; glued?: boolean }) {
+  const list = printed(text, at, s.marks, { show: ruby, reading: book.lang.readingAbove ? reading : undefined, lang: book.lang })
+  return list.map((p, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
-    <Bit key={i} bookId={book.id} p={p} />
+    <Bit key={i} bookId={book.id} p={p} glued={glued && i === list.length - 1} />
   ))
 }
-function Bit({ bookId, p }: { bookId: string; p: Printed }) {
+function Bit({ bookId, p, glued }: { bookId: string; p: Printed; glued: boolean }) {
+  if (glued && !p.image && !p.em && !p.ruby && p.text.length > 2)
+    return (
+      <>
+        {p.text.slice(0, -2)}
+        <span className="tail">{p.text.slice(-2)}</span>
+      </>
+    )
   const plain = p.image ? <InlineImage bookId={bookId} file={p.image} /> : p.text
   const inner = p.em ? <em>{plain}</em> : plain
   return p.ruby ? <Annotated ruby={p.ruby}>{inner}</Annotated> : inner
 }
-const SentenceText = memo(function SentenceText({ book, s, ruby, on, open, word, noted, saved }: SentenceProps) {
+const SentenceText = memo(function SentenceText({ book, s, ruby, on, open, word, noted, saved, last }: SentenceProps) {
   let at = 0
+  const all = pieces(s)
+  const texts = all.map((p) => p.text)
+  const cut = last && book.lang.justify ? tailFrom(texts) : all.length
+  // 最后一个词太长，不能整个连着走，就只连它最后两个字
+  const glued = last && book.lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
+  const parts = all.map((p, i) => {
+    const from = at
+    at += p.text.length
+    return p.word ? (
+      <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={saved.has(p.word.lemma) || undefined} data-on={(open && word === p.n) || undefined}>
+        <Text book={book} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
+      </span>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
+      <span key={`gap-${i}`}>
+        <Text book={book} s={s} at={from} text={p.text} ruby={ruby} />
+      </span>
+    )
+  })
   return (
     <>
       <span data-testid={ids.reader.sentence} data-id={s.id} data-sentence={s.index} data-on={on || undefined} data-open={open || undefined} data-noted={noted || undefined}>
-        {pieces(s).map((p, i) => {
-          const from = at
-          at += p.text.length
-          return p.word ? (
-            <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={saved.has(p.word.lemma) || undefined} data-on={(open && word === p.n) || undefined}>
-              <Text book={book} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} />
-            </span>
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
-            <span key={`gap-${i}`}>
-              <Text book={book} s={s} at={from} text={p.text} ruby={ruby} />
-            </span>
-          )
-        })}
+        {parts.slice(0, cut)}
+        {cut < all.length && <span className="tail">{parts.slice(cut)}</span>}
       </span>
       {book.lang.space}
     </>
@@ -142,7 +160,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   const { t } = useTranslation('reader')
   const saved = useDataShallow((s) => savedLemmas(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
-  const sentence = (s: Sentence) => {
+  const sentence = (s: Sentence, i: number, block: readonly Sentence[]) => {
     const mine = s.index === open
     if (mine && inline)
       return (
@@ -150,7 +168,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
           {inline}
         </div>
       )
-    return <SentenceText key={s.id} book={book} s={s} ruby={ruby} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} />
+    return <SentenceText key={s.id} book={book} s={s} ruby={ruby} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>

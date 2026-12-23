@@ -92,7 +92,7 @@ export function ImportDialog() {
           <Button testId={ids.import.cancel} onClick={closeImport}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.import.submit} variant="filled" type="submit" disabled={step !== 'idle'}>
+          <Button testId={ids.import.submit} variant="filled" type="submit" disabled={step !== 'idle' || (!preview && !text.trim())}>
             {t('submit')}
           </Button>
         </>

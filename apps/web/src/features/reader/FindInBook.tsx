@@ -11,7 +11,7 @@ import { useAsk } from '../lookup/index.ts'
 import { SaveButton } from '../saving/index.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--panel) + max(14px,1.8vw))',
+  right: 'calc(var(--right) + max(14px,1.8vw))',
   top: 72,
   width: 'min(420px,calc(100vw - 24px))',
   maxHeight: 'min(640px,calc(100dvh - 180px))',
@@ -70,7 +70,7 @@ export function FindInBook({ book, tall, onGo }: { book: Book; tall: boolean; on
           <>
             <p>{found.length ? t('inBook.found', { count: found.length }) : t('inBook.none', { query: q })}</p>
             {!found.length && (
-              <Button testId={ids.reader.findLookUp} variant="tonal" icon="search" onClick={() => ask(q)} sx={{ m: '6px 12px 8px' }}>
+              <Button testId={ids.reader.findLookUp} variant="tonal" icon="ask" onClick={() => ask(q)} sx={{ m: '6px 12px 8px' }}>
                 {t('common:action.lookUp')}
               </Button>
             )}

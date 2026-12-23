@@ -25,6 +25,12 @@ export interface ReaderState {
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
   open: Spot | null
+  /** 横屏的解析放在左边：点的是右边那一页，这样点的词不动 */
+  mirrored: boolean
+  /** 用户自己翻过、滚过了 */
+  moved: boolean
+  /** 正文的最后一句看完了 */
+  ended: boolean
   /** 重新排版时跟着它走：最后点的那个词还在眼前。翻页以后就不跟了 */
   anchor: Spot | null
   pop: Pop | null
@@ -36,7 +42,7 @@ export interface ReaderState {
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, open: null, anchor: null, pop: null, selection: null, noting: 0, correcting: false, lookingUp: false, menu: null }
+const START: ReaderState = { at: null, chapter: null, edge: null, open: null, mirrored: false, moved: false, ended: false, anchor: null, pop: null, selection: null, noting: 0, correcting: false, lookingUp: false, menu: null }
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
@@ -47,6 +53,9 @@ export const reader = {
   place: (at: string | null) => (get().at !== at || get().edge) && set({ at, edge: null, ...(at ? { chapter: chapterOf(at) } : {}) }),
   /** 翻到另一章 */
   turnTo: (chapter: string, edge: 'start' | 'end') => set({ ...QUIET, at: null, open: null, anchor: null, noting: 0, chapter, edge }),
+  mirror: (mirrored: boolean) => get().mirrored !== mirrored && set({ mirrored }),
+  move: () => get().moved || set({ moved: true }),
+  end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
   leave: () => get().anchor && set({ anchor: null }),
   open: (id: string, word: number | null = null) => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: { id, word }, anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),

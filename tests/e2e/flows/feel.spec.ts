@@ -1,0 +1,182 @@
+import type { Locator } from '@playwright/test'
+import { expect, test, text } from '../test.ts'
+
+/** 手感：返回、撤销、跟手、停在原处。两种尺寸都测 */
+// 分在后面几栏里的字，Playwright 的 boundingBox 会给错位置，所以问页面自己
+const box = (l: Locator) =>
+  l.evaluate((e) => {
+    const { x, y, width, height } = e.getBoundingClientRect()
+    return { x, y, width, height }
+  })
+
+test.describe('按返回', () => {
+  test('先关最上面的一层，都关了才离开', async ({ app, page }) => {
+    await app.start()
+    await app.shelf.read.click()
+    const { reader } = app
+    await expect(reader.root).toHaveAttribute('data-state', 'ready')
+    await reader.openQuietly('c001-0001')
+    await reader.sound.open.click()
+    await expect(reader.sound.panel).toBeVisible()
+
+    await page.goBack()
+    await expect(reader.sound.panel).toBeHidden()
+    await expect(reader.analysis).toBeVisible()
+    await page.goBack()
+    await expect(reader.analysis).toBeHidden()
+    await expect(reader.root).toBeVisible()
+    await page.goBack()
+    await expect(app.shelf.root).toBeVisible()
+  })
+  test('用按钮关掉的不用再按一次返回；关掉窗口也还在原来的画面', async ({ app, page }) => {
+    await app.start()
+    await app.openImport.click()
+    await expect(app.importing.dialog).toBeVisible()
+    await page.goBack()
+    await expect(app.importing.dialog).toBeHidden()
+    await expect(app.shelf.root).toBeVisible()
+
+    await app.shelf.read.click()
+    await app.reader.openQuietly('c001-0001')
+    await app.reader.close.click()
+    await expect(app.reader.analysis).toBeHidden()
+    await page.goBack()
+    await expect(app.shelf.root).toBeVisible()
+  })
+})
+
+test('连着移除两本书，一步步都能撤销', async ({ app, page }) => {
+  await app.start()
+  await app.shelf.menu('oz', 'Remove')
+  await expect(app.shelf.book('oz')).toHaveCount(0)
+  await app.shelf.menu('neko', 'Remove')
+  await expect(app.shelf.book('neko')).toHaveCount(0)
+  await app.undo.click()
+  await expect(app.shelf.book('neko')).toBeVisible()
+  await expect(app.shelf.book('oz')).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(app.shelf.book('oz')).toBeVisible()
+})
+
+test('读到最后一句，回到书架就写着读完了', async ({ app, page }) => {
+  await app.start()
+  await app.shelf.read.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await page.keyboard.press('ArrowRight')
+  // 翻到底为止，每次等页码或位置停下
+  for (let n = 0; n < 24; n++) {
+    await page.keyboard.press('PageDown')
+    await page.waitForTimeout(60)
+  }
+  await app.reader.showHeader()
+  await app.reader.back.click()
+  await expect(app.shelf.openBook).toContainText(text('shelf', 'readAll'))
+})
+
+test('翻页跟着手指走；划得不够就回到原来那一页', async ({ app }) => {
+  const reader = await app.openBook('yume')
+  if ((await reader.root.getAttribute('data-layout')) === 'scroll') {
+    await reader.turnBy('pages')
+    await reader.nextPage.click()
+  }
+  const word = reader.word('c001-0001', 0)
+  await expect(word).toBeInViewport()
+  const before = (await box(word)).x
+  await reader.swipe('left', { by: 60, release: false })
+  await expect.poll(async () => Math.round((await box(word)).x - before)).toBe(-60)
+  await reader.swipe('left', { by: 6 })
+  await expect.poll(async () => Math.round((await box(word)).x - before)).toBe(0)
+})
+
+test('PageDown 往后翻，PageUp 翻回来', async ({ app, page }) => {
+  const reader = await app.openBook('yume')
+  await expect(reader.plate).toBeInViewport()
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageDown')
+  await expect(reader.plate).not.toBeInViewport()
+  await page.keyboard.press('PageUp')
+  await page.keyboard.press('PageUp')
+  await expect(reader.plate).toBeInViewport()
+})
+
+test('横屏点右边那一页的句子，解析放到左边，点的词不动', async ({ app, page }) => {
+  const reader = await app.openBook('yume')
+  if ((await reader.root.getAttribute('data-layout')) === 'scroll') return
+  await page.keyboard.press('ArrowRight')
+  const { width } = page.viewportSize() ?? { width: 0 }
+  // 找眼前右边那一页的第一句
+  const id = await reader.root.evaluate((root, half) => {
+    const all = [...root.querySelectorAll('[data-sentence]')]
+    // 第一个词没有断在两行上的
+    const right = (e: Element) => {
+      const rects = e.querySelector('[data-word="0"]')?.getClientRects()
+      return rects?.length === 1 && (rects[0]?.left ?? 0) > half && (rects[0]?.left ?? 0) < half * 2
+    }
+    return all.find(right)?.getAttribute('data-id') ?? null
+  }, width / 2)
+  if (!id) throw new Error('右边没有句子')
+  const at = await box(reader.word(id, 0))
+  const before = at.x
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(reader.analysis).toHaveAttribute('data-id', id)
+  expect((await box(reader.analysis)).x).toBeLessThan(width / 4)
+  await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(90)
+  await reader.close.click()
+  await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(2)
+})
+
+test('触屏上空的书架，写着能点它导入', async ({ app }) => {
+  await app.start()
+  for (const id of ['yume', 'rasho', 'ginga', 'neko', 'oz', 'alice']) {
+    await app.shelf.menu(id, 'Remove')
+    await expect(app.shelf.book(id)).toHaveCount(0)
+  }
+  // 只算看得见的字
+  await expect(app.shelf.dropZone).toHaveText(text('shelf', 'importOne'), { useInnerText: true })
+})
+
+test('书架上只找到一本时，封面不变大', async ({ app }) => {
+  await app.start()
+  await app.shelf.cover('rasho').scrollIntoViewIfNeeded()
+  const before = (await box(app.shelf.cover('rasho'))).width
+  await app.shelf.find('羅生門')
+  await expect(app.shelf.book('oz')).toHaveCount(0)
+  expect(Math.abs((await box(app.shelf.cover('rasho'))).width - before)).toBeLessThan(2)
+})
+
+test('收藏里找不到时，旁边不留着上一个词', async ({ app }) => {
+  await app.start('/favorites')
+  await app.favorites.search.fill('どこにもない言葉')
+  await expect(app.favorites.none).toBeVisible()
+  await expect(app.favorites.detail).toHaveCount(0)
+})
+
+test.describe('声音', () => {
+  test('从声音面板打开别的窗口，面板先收起来', async ({ app }) => {
+    const reader = await app.openBook('rasho')
+    await reader.sound.open.click()
+    await reader.sound.upload.click()
+    await expect(app.recording.dialog).toBeVisible()
+    await expect(reader.sound.panel).toBeHidden()
+  })
+  test('要改这一句时，声音先停下', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.turnTo('c001-0002')
+    await reader.word('c001-0002', 0).click()
+    await expect(reader.sound.bar).toHaveAttribute('data-state', 'playing')
+    await reader.menu('Edit')
+    await expect(reader.edit.dialog).toBeVisible()
+    await expect(reader.sound.bar).toHaveAttribute('data-state', 'paused')
+    await reader.edit.cancel.click()
+  })
+  test('逐句校对：第一句也能调，最早到录音的开头', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.sound.open.click()
+    await reader.sound.correct.click()
+    const line = reader.correction.line('c001-0001')
+    await reader.correction.later('c001-0001').click()
+    await expect(line).toContainText('0:00.6')
+    for (let n = 0; n < 4; n++) await reader.correction.earlier('c001-0001').click()
+    await expect(line).toContainText('0:00.0')
+  })
+})

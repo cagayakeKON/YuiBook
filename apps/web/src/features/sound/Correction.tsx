@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripLengths } from '../../data/index.ts'
@@ -6,7 +7,7 @@ import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { heroSurface, hideScrollbar, joinedRows, radius, role } from '../../theme/index.ts'
-import { BookText, Button, IconButton, Pressable, Seal, Strip, toast } from '../../ui/index.ts'
+import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
 
@@ -46,8 +47,9 @@ const Now = styled('aside')({
   '& > .strip': { '--strip-done': role('on-hero'), '--strip-rest': `color-mix(in srgb, ${role('on-hero')} 26%, transparent)` },
   '& > .actions': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, '& > .MuiIconButton-root': { backgroundColor: role('hero-2') } },
 })
-const List = styled('ul')({ overflow: 'hidden auto', scrollbarWidth: 'thin', padding: '0 12px 48px', alignContent: 'start', ...joinedRows(radius.inner, radius.joint), [WIDE]: { padding: '0 0 32px' } })
+const List = styled('ul')({ overflow: 'hidden auto', scrollbarWidth: 'thin', padding: '0 12px 96px', alignContent: 'start', ...joinedRows(radius.inner, radius.joint), [WIDE]: { padding: '0 0 96px' } })
 const Row = styled('li')({
+  '& > .edit': { display: 'flex' },
   display: 'grid',
   gridTemplateColumns: 'auto minmax(0,1fr) auto',
   alignItems: 'center',
@@ -55,7 +57,7 @@ const Row = styled('li')({
   padding: '8px 16px',
   background: role('paper'),
   '&[aria-current=true]': { background: role('primary-container') },
-  '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(.Mui-focusVisible)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
+  '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(:focus-within)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
   [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
 })
 const Text = styled(Pressable)({ fontSize: 19, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
@@ -69,7 +71,6 @@ const Stepper = styled('span')({
   color: role('on-surface'),
   '--icon-fg': 'currentColor',
   '& > time': { minWidth: 66, textAlign: 'center', fontSize: 15, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
-  '& > time:only-child': { minWidth: 140, [NARROW]: { minWidth: 76 } },
   '& > button': { fontSize: 20, fontWeight: 400 },
   '[aria-current=true] > &': { background: role('paper') },
   '&[data-large]': { height: 52, borderRadius: 26, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: 17, minWidth: 64 }, '& > button': { width: 52, height: 52, fontSize: 24 } },
@@ -84,10 +85,12 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
   const { playing, index } = usePlayer((s) => ({ playing: s.playing && s.bookId === book.id, index: s.index }))
   const { copy } = useRecording(book)
   const list = useRef<HTMLUListElement>(null)
+  const wide = useMediaQuery(WIDE)
   const time = book.recording
   // 只列这一章的
   const chapter = book.chapterAt(line)
   const first = chapter?.from ?? 0
+  useToastPlace('page')
   // 校对的是录音，先切回录音的声音
   useEffect(() => {
     if (book.recording && book.record.voice !== 'recording') run(setVoice({ bookId: book.id, voice: 'recording' }))
@@ -109,17 +112,19 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
   const nudge = (i: number, by: number) => {
     const x = book.sentences[i]
     if (!x) return
-    const start = Math.max((time.starts[i - 1] ?? 0) + GAP, Math.min(endOf(time, i) - GAP, (time.starts[i] ?? 0) + by))
+    // 第一句前面没有别的，可以一直提到录音开头
+    const least = i > 0 ? (time.starts[i - 1] ?? 0) + GAP : 0
+    const start = Math.max(least, Math.min(endOf(time, i) - GAP, (time.starts[i] ?? 0) + by))
     run(setTiming({ bookId: book.id, sentenceId: x.id, start: Math.round(start * 100) / 100 }))
   }
   const stepper = (i: number, large = false) => (
     <Stepper className="time" data-large={large ? '' : undefined}>
-      {i > 0 && <IconButton testId={ids.sound.earlier} size="medium" glyph="−" label={t('earlier', { n: i + 1 })} onClick={() => nudge(i, -NUDGE)} />}
+      <IconButton testId={ids.sound.earlier} size="medium" glyph="−" label={t('earlier', { n: i + 1 })} onClick={() => nudge(i, -NUDGE)} />
       <time>{time.timed[i] ? clockTenths(time.starts[i] ?? 0) : t('about', { time: clockTenths(time.starts[i] ?? 0) })}</time>
-      {i > 0 && <IconButton testId={ids.sound.later} size="medium" glyph="+" label={t('later', { n: i + 1 })} onClick={() => nudge(i, NUDGE)} />}
+      <IconButton testId={ids.sound.later} size="medium" glyph="+" label={t('later', { n: i + 1 })} onClick={() => nudge(i, NUDGE)} />
     </Stepper>
   )
-  const edit = (i: number, id: string) => <IconButton className="edit" testId={ids.sound.lineEdit} size="medium" icon="edit" iconSize={20} label={t('editSentence', { n: i + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: id })} />
+  const edit = (i: number, id: string) => <IconButton testId={ids.sound.lineEdit} size="medium" icon="edit" iconSize={20} label={t('editSentence', { n: i + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: id })} />
   const trying = playing && index === now
   return (
     <Root aria-label={t('correct')} data-testid={ids.sound.correction}>
@@ -167,7 +172,10 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
               <BookText as={Text} className="text" lang={book.lang} data-testid={ids.sound.lineText} data-id={x.id} onClick={() => hear(x.index)}>
                 {x.text}
               </BookText>
-              {edit(x.index, x.id)}
+              <span className="edit">
+                {!wide && <IconButton testId={ids.sound.lineTry} size="medium" icon={playing && index === x.index ? 'pause' : 'play'} iconSize={20} label={t('tryLine', { n: x.index + 1 })} onClick={() => (playing && index === x.index ? player.stop() : hear(x.index))} />}
+                {edit(x.index, x.id)}
+              </span>
             </Row>
           ))}
         </List>

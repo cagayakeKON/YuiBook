@@ -35,7 +35,7 @@ const Row = styled('li')({
   // 选中的一行整行换颜色，里面的小字跟着变
   '&[data-on]': { background: role('primary-container'), color: role('on-primary-container'), '--icon-fg': 'currentColor', '--quiet': 'currentColor', '--tag': 'color-mix(in srgb, currentColor 12%, transparent)' },
 })
-const Body = styled(Pressable)({
+const Body = styled(Pressable)(({ theme }) => ({
   position: 'relative',
   flex: 1,
   display: 'grid',
@@ -65,7 +65,11 @@ const Body = styled(Pressable)({
     '&[data-kind=sentence] > .meaning': { color: 'var(--quiet-color)' },
   },
   '&[aria-pressed]': { paddingLeft: 58, borderRadius: 0 },
-})
+  // 手机上原句自己占一整行，收藏的词才看得到
+  [theme.containerQueries('page').down(620)]: {
+    '&:not([data-long])': { gridTemplateRows: 'auto', '& > .word': { gridRow: 1 }, '& > .line, & > .extra': { gridColumn: '1/-1' }, '& > .line': { marginTop: 2 } },
+  },
+}))
 const Check = styled('i')({
   position: 'absolute',
   left: 20,
@@ -198,7 +202,7 @@ export function FavoriteList({ list, current, picked, onOpen, onMenu, onWalk, on
         return (
           <Group key={key} style={book ? faceStyle(faceOf(book)) : undefined}>
             <Title>
-              {book ? <Seal face={faceOf(book)} size={36} /> : <Icon name={first.bookTitle ? 'library' : first.record.source.from === 'own' ? 'edit' : 'search'} />}
+              {book ? <Seal face={faceOf(book)} size={36} /> : <Icon name={first.bookTitle ? 'library' : first.record.source.from === 'own' ? 'edit' : 'ask'} />}
               {first.bookTitle ? <BookText lang={book?.lang ?? first.lang}>{first.bookTitle}</BookText> : <span>{first.record.source.from === 'own' ? t('fromOwn') : t('fromLookup')}</span>}
               <small>{g.length}</small>
             </Title>

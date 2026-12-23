@@ -88,7 +88,7 @@ function Form({ book, chapter, title }: { book: Book; chapter: Chapter; title: s
     dialog.close()
     setSettings({ speechAgreed: true })
     void startSpeech(aim, plan)
-    toast(t('chapter.started'), { label: t('align.see'), run: openJobs })
+    toast(t('chapter.started'), { label: t('align.see'), passing: true, run: openJobs })
   }
   const see = () => {
     dialog.close()
