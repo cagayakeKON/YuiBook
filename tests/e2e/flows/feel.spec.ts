@@ -62,12 +62,12 @@ test('读到最后一句，回到书架就写着读完了', async ({ app, page }
   await app.start()
   await app.shelf.read.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await page.keyboard.press('ArrowRight')
-  // 翻到底为止，每次等页码或位置停下
-  for (let n = 0; n < 24; n++) {
+  // 一直往后翻，翻到看得见最后一句
+  await expect(async () => {
     await page.keyboard.press('PageDown')
-    await page.waitForTimeout(60)
-  }
+    await expect(app.reader.sentence('c001-0038')).toBeInViewport({ ratio: 1, timeout: 200 })
+  }).toPass()
+  await page.keyboard.press('PageDown')
   await app.reader.showHeader()
   await app.reader.back.click()
   await expect(app.shelf.openBook).toContainText(text('shelf', 'readAll'))

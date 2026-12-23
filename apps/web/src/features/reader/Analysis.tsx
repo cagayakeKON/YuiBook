@@ -76,8 +76,8 @@ const Card = styled('div')(({ theme }) => ({
   '& small': { fontSize: '.9em', lineHeight: 1.5, color: role('on-surface-variant') },
   '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
   [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
-  // 词多，或者画面矮：意思接在词后面，一屏放得下更多
-  '[data-many] > &': { padding: '4px 2px 4px 14px', '& > button': { marginTop: 0 }, '& > div': { alignSelf: 'center' }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p, & p > small': { display: 'inline' } } },
+  // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
+  '[data-many] > &': { padding: '4px 2px 4px 14px', '& > button': { marginTop: 0 }, '& > div': { alignSelf: 'center' }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
 }))
 const Particles = styled('p')({
   margin: '14px 6px 0',
