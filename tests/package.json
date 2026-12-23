@@ -1,0 +1,13 @@
+{
+  "name": "@yuibook/tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@yuibook/importer": "workspace:*",
+    "@yuibook/locales": "workspace:*",
+    "@yuibook/web": "workspace:*"
+  }
+}

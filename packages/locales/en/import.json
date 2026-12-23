@@ -1,0 +1,46 @@
+{
+  "title": "Import a novel",
+  "text": "Choose an EPUB or TXT file, or paste the text.",
+  "file": "Choose EPUB or TXT",
+  "otherFile": "Choose another file",
+  "paste": "Paste text instead",
+  "name": "Title",
+  "author": "Author",
+  "optional": "Optional",
+  "body": "Text",
+  "submit": "Import and open",
+  "noCover": "No cover needed. One is made from the title.",
+  "language": {
+    "title": "What language is this book in?",
+    "guessed": "Looks like {{language}}.",
+    "unknown": "The language isn’t clear. Please choose one.",
+    "unlikely": "The text doesn’t look like {{language}}. Please check."
+  },
+  "stats": "{{chapters}} chapters, {{characters}} characters, {{images}} illustrations",
+  "characters_one": "{{count}} character",
+  "characters_other": "{{count}} characters",
+  "chapter": "Part {{n}}",
+  "lost": ". Some content couldn’t be read: {{characters}} characters, {{ruby}} readings, {{images}} pictures",
+  "reading": "Reading the file",
+  "starting": "Splitting into sentences",
+  "existing": {
+    "text": "This book is already on your shelf.",
+    "open": "Open it",
+    "again": "Import another copy"
+  },
+  "problem": {
+    "format": "This file can’t be read. Try an EPUB or TXT file.",
+    "broken": "This file is incomplete. Try another copy.",
+    "drm": "This book is copy-protected and can’t be imported.",
+    "pictures": "This book is all pictures, with no text to read.",
+    "tooBig": "This file is too large to import.",
+    "empty": "There is no text in this file.",
+    "noText": "Choose a file or paste some text first.",
+    "language": "Choose the book’s language first.",
+    "storage": "Couldn’t save to this device. Check whether storage is full.",
+    "dictionary": "Couldn’t get the Japanese dictionary. Go online and try again.",
+    "space": "Not enough storage. About {{size}} MB more is needed."
+  },
+  "unnamed": "Untitled",
+  "titlePreview": "Title"
+}

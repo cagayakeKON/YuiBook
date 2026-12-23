@@ -1,0 +1,45 @@
+{
+  "title": "导入小说",
+  "text": "选择 EPUB 或 TXT 文件，或直接粘贴正文。",
+  "file": "选择 EPUB 或 TXT",
+  "otherFile": "换一个文件",
+  "paste": "改为粘贴正文",
+  "name": "书名",
+  "author": "作者",
+  "optional": "可以不填",
+  "body": "正文",
+  "submit": "导入并打开",
+  "noCover": "没有封面也没关系，会用书名做一个。",
+  "language": {
+    "title": "这本书是什么语言",
+    "guessed": "看起来是{{language}}。",
+    "unknown": "看不出来是什么语言，请选一个。",
+    "unlikely": "里面的文字不太像{{language}}，请再看一眼。"
+  },
+  "stats": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图",
+  "characters": "{{count}} 字",
+  "chapter": "第 {{n}} 部分",
+  "lost": "。有些内容没有读出来：{{characters}} 个字，{{ruby}} 处注音，{{images}} 张图",
+  "reading": "正在读这个文件",
+  "starting": "正在分句，马上就好",
+  "existing": {
+    "text": "书架上已经有这本书了。",
+    "open": "打开已有的",
+    "again": "再导入一本"
+  },
+  "problem": {
+    "format": "读不出这个文件，请换成 EPUB 或 TXT。",
+    "broken": "这个文件不完整，换一份试试。",
+    "drm": "这本书有版权保护，不能导入。",
+    "pictures": "这本书全是图片，没有可以解析的文字。",
+    "tooBig": "这个文件太大，不能导入。",
+    "empty": "这个文件里没有正文。",
+    "noText": "先选一个文件，或者粘贴一段正文。",
+    "language": "先选这本书是什么语言。",
+    "storage": "没能存到这台设备上。请看看存储空间是不是满了。",
+    "dictionary": "没能取到日语词典。请联网后再试一次。",
+    "space": "存储空间不够，还差大约 {{size}} MB。"
+  },
+  "unnamed": "未命名",
+  "titlePreview": "书名"
+}

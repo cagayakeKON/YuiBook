@@ -1,0 +1,85 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+/** 怎么往下读：一页一页翻，还是一直往下滚 */
+export type Turning = 'pages' | 'scroll'
+/** 在正文里点一句时怎么读：从这句一直往下读、只读这一句、不读 */
+export type Tap = 'onward' | 'once' | 'quiet'
+/** 用到 AI 的四件事：解释和解析、朗读、语音识别、对齐时判断是哪一句 */
+export type ModelUse = 'text' | 'speech' | 'hear' | 'decide'
+/** 名字一起存着，没有网也知道选的是什么 */
+export interface ModelChoice {
+  id: string
+  name: string
+}
+/** 只属于这台设备的设置，不同步。手机上字小一点，iPad 上字大一点，各记各的 */
+export interface Settings {
+  /** 界面语言。null 是跟着系统 */
+  uiLanguage: string | null
+  theme: 'system' | 'light' | 'dark'
+  slimRail: boolean
+  /** 字号的档位，0 是合适的大小 */
+  zoom: number
+  bookFace: 'serif' | 'sans'
+  /** 汉字上面显示注音。显示就全部标：原书印了的照原书，没印的用词典的 */
+  ruby: boolean
+  /** 横着拿和竖着拿各记各的 */
+  wideTurning: Turning
+  tallTurning: Turning
+  /** 解析面板占多宽 */
+  panelRatio: number
+  /** 原句处展开时，结构和语法是不是打开的 */
+  showStructure: boolean
+  showGrammar: boolean
+  tap: Tap
+  rate: number
+  loop: boolean
+  gap: boolean
+  /** 只记自己换过的。没换过的用 engine/models.ts 里默认的，以后默认的换了也跟着换 */
+  models: Partial<Record<ModelUse, ModelChoice>>
+  /** AI 朗读用哪种声音。单词都用它，书可以另选 */
+  voice: string
+  /** 答应过用 AI 朗读。第一次要花钱以前问一次 */
+  speechAgreed: boolean
+  /** 书架上摊开的是哪本 */
+  openBookId: string | null
+}
+export const ZOOM = { min: -2, max: 5 } as const
+export const RATES: readonly number[] = [0.75, 1, 1.25, 1.5]
+/** 每点一下换到下一档，最后一档回到第一档 */
+export const nextRate = (rate: number): number => RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
+
+export const useSettings = create<Settings>()(
+  persist(
+    (): Settings => ({
+      uiLanguage: null,
+      theme: 'system',
+      slimRail: false,
+      zoom: 0,
+      bookFace: 'serif',
+      ruby: true,
+      wideTurning: 'pages',
+      tallTurning: 'scroll',
+      panelRatio: 0.5,
+      showStructure: false,
+      showGrammar: false,
+      tap: 'once',
+      rate: 1,
+      loop: false,
+      gap: false,
+      models: {},
+      voice: 'Sulafat',
+      speechAgreed: false,
+      openBookId: null,
+    }),
+    {
+      name: 'yuibook.settings',
+      version: 3,
+      // 以前默认不全标，所以只有自己选过“不标”的才保持不显示
+      migrate: (old, version) => (version < 3 ? { ...(old as Settings), ruby: (old as { ruby?: unknown }).ruby !== 'off' } : (old as Settings)),
+    },
+  ),
+)
+export function setSettings(change: Partial<Settings>): void {
+  useSettings.setState(change)
+}

@@ -1,0 +1,256 @@
+import 'fake-indexeddb/auto'
+import { makeEpub } from '@yuibook/importer/testing'
+import { testDictionary } from '@yuibook/languages/testing'
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { contentStore, getData, removeBook, run, setAudio, setProgress, timingOf } from '../../data/index.ts'
+import { startData } from '../../data/start.ts'
+import { narrate, waveOf } from '../../testing/narrate.ts'
+import { readSample } from '../../testing/shelf.ts'
+import type { Recognized } from '../deepgram/index.ts'
+import type { Answer, Question } from '../openrouter/decide.ts'
+import { queue } from '../queue/index.ts'
+import { createDesk } from '../text/desk.ts'
+import { importBook, registerImport } from '../text/importing.ts'
+import { alignable, alignJob, piecesOf, planAlign, registerAlign, secondOf, startAlign, type Tools } from './aligning.ts'
+import { createEar } from './ear.ts'
+import type { HeardWord } from './locate.ts'
+import { attachRecording, cleanRecordings } from './recording.ts'
+
+const BOOK = 'long'
+const desk = () => ({ ...createDesk(async () => testDictionary()), close: () => undefined })
+const book = () => {
+  const b = getData().library.book(BOOK)
+  if (!b) throw new Error('没有这本书')
+  return b
+}
+/** 录音里真的念了什么 */
+let spoken: { words: HeardWord[]; starts: number[]; end: number }
+/** 发出去过的 */
+let heard: number[] = []
+let asked: Question[] = []
+let recognize: (from: number) => Promise<void>
+let decide: (q: Question) => Promise<Answer>
+let hasKey = true
+const RATE = 100
+const tools: Partial<Omit<Tools, 'openEar'>> = {
+  openSound: async () => ({ cut: async (from, to) => ({ sound: new Blob([`${from} ${to}`]), at: from }) }),
+  wave: async (sound) => {
+    const [from = 0, to = 0] = (await sound.text()).split(' ').map(Number)
+    const inside = spoken.words.filter((w) => w.to > from && w.from < to).map((w) => ({ ...w, from: Math.max(0, w.from - from), to: w.to - from }))
+    return { samples: waveOf(inside, to - from, RATE), rate: RATE }
+  },
+  recognize: async (sound): Promise<Recognized[]> => {
+    const [from = 0, to = 0] = (await sound.text()).split(' ').map(Number)
+    heard.push(from)
+    await recognize(from)
+    return spoken.words.filter((w) => w.from >= from && w.to <= to).map((w) => ({ word: w.word, from: w.from - from, to: w.to - from }))
+  },
+  canAsk: async () => hasKey,
+  decide: (q) => {
+    asked.push(q)
+    return decide(q)
+  },
+  stayAwake: () => () => undefined,
+  parallel: 4,
+}
+const job = () => queue.jobs.getState()[alignJob(BOOK)]
+const starts = () => book().recording?.starts ?? []
+/** 每句真的从哪里开始，和算出来的差多少 */
+const worst = () => Math.max(...starts().map((s, i) => Math.abs(s - (spoken.starts[i] ?? 0))))
+const files = async (kind: string) => (await contentStore.list(`books/${BOOK}/${kind}/`)).length
+
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const data = await readSample(url.replace('/samples/', '')).catch(() => null)
+    return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
+  })
+  await startData()
+  registerImport(desk)
+  registerAlign(() => ({ ...createEar(contentStore.loadText, async () => testDictionary()), close: () => undefined }), tools)
+  await queue.start()
+  const { books } = getData().library
+  const ja = books.filter((b) => b.lang.code === 'ja').slice(0, 4)
+  const bytes = makeEpub({
+    title: '四つの話',
+    author: '',
+    nav: ja.map((b, i) => [b.title, `p${i + 1}.xhtml`]),
+    pages: ja.map((b) => b.sentences.map((s) => `<p>${s?.text}</p>`).join('')),
+  })
+  const open = desk()
+  await open.open(bytes)
+  const { finished } = await importBook({ id: BOOK, file: new Blob([bytes]), title: '四つの話', author: '', lang: 'ja', cover: { kind: 'title', image: '' }, look: { seed: ['#5a55a8', 36, 73], shape: 'flower' } }, open)
+  await finished
+})
+beforeEach(async () => {
+  queue.drop(alignJob(BOOK))
+  run(setAudio({ bookId: BOOK, audio: null }))
+  await cleanRecordings()
+  heard = []
+  asked = []
+  hasKey = true
+  recognize = async () => undefined
+  decide = async () => ({ choice: 'here', cost: 0.001 })
+  // 念得很慢，这样一章有好几段
+  const texts = (await contentStore.loadText(book().record, book().record.chapters)).flatMap((p) => p.sentences.map((s) => s.text))
+  spoken = narrate(texts, { letter: 2, gap: 2 })
+  await attachRecording({ book: book(), sound: { file: Object.assign(new Blob(['x']), { name: 'slow.m4b' }), duration: spoken.end + 3 }, lyrics: null })
+})
+
+test('先说清楚要识别多久、花多少', async () => {
+  expect(alignable(book())).toBe(true)
+  const plan = await planAlign(book(), { checkSound: async () => true, parallel: 4 })
+  expect(plan).toMatchObject({ problem: null, seconds: spoken.end + 3 })
+  expect(plan.dollars).toBeCloseTo(((spoken.end + 3) / 3600) * 0.26)
+  expect((await planAlign(book(), { checkSound: async () => false, parallel: 4 })).problem).toBe('format')
+})
+test('从头做到尾：每一句都有准的时间，记下花了多少，重新打开也还在', async () => {
+  await startAlign(BOOK)
+  expect(job()).toMatchObject({ state: 'done', error: null })
+  expect(job()?.cost).toBeCloseTo(((spoken.end + 3) / 3600) * 0.26, 3)
+  const { recording } = book()
+  expect(recording && timingOf(recording.audio)).toBe('align')
+  expect(recording?.rough.some(Boolean)).toBe(false)
+  expect(recording?.timed.every(Boolean)).toBe(true)
+  expect(worst()).toBeLessThan(0.4)
+  expect(new Set(heard).size).toBe(piecesOf(spoken.end + 3).length)
+  const again = await contentStore.load(book().record)
+  expect(again.timing[recording?.audio.id ?? '']).toEqual(getData().content.get(BOOK)?.timing[recording?.audio.id ?? ''])
+  expect(alignable(book())).toBe(false)
+})
+describe('做到一半', () => {
+  test('正在读的那一章先做好，别的章夹在中间重新估计，时间不会倒退', async () => {
+    const { chapters } = book()
+    const third = chapters[2]
+    if (!third) throw new Error('应该有四章')
+    run(setProgress({ bookId: BOOK, sentenceId: book().ids[third.from] ?? '' }))
+    let seen: readonly boolean[] | undefined
+    recognize = async () => {
+      const { rough } = book().recording ?? {}
+      if (!seen && rough?.includes(false)) {
+        seen = rough
+        expect(rough[2]).toBe(false)
+        expect(starts()).toEqual([...starts()].sort((a, b) => a - b))
+        expect(Math.abs((starts()[third.from] ?? 0) - (spoken.starts[third.from] ?? 0))).toBeLessThan(0.4)
+      }
+    }
+    await startAlign(BOOK)
+    expect(seen).toBeDefined()
+    expect(job()?.state).toBe('done')
+    run(setProgress({ bookId: BOOK, sentenceId: book().ids[0] ?? '' }))
+  })
+  test('没有网就停下，识别过的不再识别，结果和一口气做完的一样', async () => {
+    await startAlign(BOOK)
+    const straight = starts()
+    const total = new Set(heard).size
+    run(setAudio({ bookId: BOOK, audio: null }))
+    await cleanRecordings()
+    expect(await files('heard')).toBe(0)
+    await attachRecording({ book: book(), sound: { file: Object.assign(new Blob(['x']), { name: 'slow.m4b' }), duration: spoken.end + 3 }, lyrics: null })
+
+    heard = []
+    recognize = async () => {
+      if (heard.length > 4) throw new Error('offline')
+    }
+    await startAlign(BOOK)
+    expect(job()).toMatchObject({ state: 'paused', error: 'offline' })
+    await vi.waitFor(async () => expect(await files('heard')).toBe(4))
+    heard = []
+    recognize = async () => undefined
+    expect((await planAlign(book(), { checkSound: async () => true, parallel: 4 })).seconds).toBeLessThan(spoken.end - 1000)
+    await startAlign(BOOK)
+    expect(job()?.state).toBe('done')
+    expect(heard).toHaveLength(total - 4)
+    expect(starts()).toEqual(straight)
+  })
+  test('移除录音就不做了，撤销回来接着做', async () => {
+    let undo = () => undefined as undefined
+    recognize = async () => {
+      if (heard.length === 3) undo = run(setAudio({ bookId: BOOK, audio: null })) as typeof undo
+    }
+    await startAlign(BOOK)
+    expect(job()).toBeUndefined()
+    undo()
+    await vi.waitFor(() => expect(job()?.state).toBe('done'), 10_000)
+    expect(worst()).toBeLessThan(0.4)
+  })
+})
+describe('本机没把握的句子', () => {
+  /** 把一句短的念成别的，两边都不像 */
+  const garble = () => {
+    const { ids, sentences } = book()
+    const n = ids.findIndex((_, i) => i > 3 && (sentences[i]?.text.length ?? 0) > 20)
+    const [from, to] = [spoken.starts[n] ?? 0, spoken.starts[n + 1] ?? 0]
+    let k = 0
+    spoken.words = spoken.words.map((w) => (w.from >= from && w.to <= to && k++ % 2 ? { ...w, word: 'ぬ' } : w))
+    return n
+  }
+  test('问决策模型，说是就用', async () => {
+    const n = garble()
+    await startAlign(BOOK)
+    expect(job()?.state).toBe('done')
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.state).toMatchObject({ language: 'Japanese', target: book().sentences[n]?.text ?? expect.any(String) })
+    expect(book().recording?.timed[n]).toBe(true)
+    expect(await files('asked')).toBe(1)
+  })
+  test('说不准就不给时间，不硬配', async () => {
+    const n = garble()
+    decide = async () => ({ choice: 'unsure', cost: 0 })
+    await startAlign(BOOK)
+    expect(book().recording?.timed[n]).toBe(false)
+    expect(book().recording?.timed.filter((t) => !t)).toHaveLength(1)
+  })
+  test('没有那把密钥也能对齐，只是这几句没有时间', async () => {
+    const n = garble()
+    hasKey = false
+    await startAlign(BOOK)
+    expect(job()?.state).toBe('done')
+    expect(asked).toHaveLength(0)
+    expect(book().recording?.timed[n]).toBe(false)
+  })
+  test('对方不接受请求：别的都做好，最后才说没做完', async () => {
+    garble()
+    decide = async () => Promise.reject(new Error('openrouter.refused'))
+    await startAlign(BOOK)
+    expect(job()).toMatchObject({ state: 'failed', error: 'openrouter.refused' })
+    expect(book().recording?.rough.some(Boolean)).toBe(false)
+  })
+})
+test('不是这本书的录音：识别了一小部分就停下，不再花钱', async () => {
+  const lines = Array.from({ length: 400 }, (_, i) => `次の番組は天気と交通と株価の第${i}回です`)
+  spoken = narrate(lines, { letter: 1, gap: 1 })
+  await attachRecording({ book: book(), sound: { file: Object.assign(new Blob(['y']), { name: 'other.m4b' }), duration: spoken.end }, lyrics: null })
+  await startAlign(BOOK)
+  expect(job()).toMatchObject({ state: 'failed', error: 'align.nothing' })
+  expect(heard.length).toBeLessThanOrEqual(10)
+  expect(piecesOf(spoken.end).length).toBeGreaterThan(15)
+})
+test('分成几段：最后剩一点点就并进前一段', () => {
+  expect(piecesOf(40)).toEqual([{ from: 0, to: 40 }])
+  expect(piecesOf(350)).toEqual([{ from: 0, to: 350 }])
+  expect(piecesOf(700).map((p) => p.to)).toEqual([300, 600, 700])
+  expect(piecesOf(640).map((p) => p.to)).toEqual([300, 640])
+})
+test('知道了几句的时间，别的句子猜得更准', () => {
+  const before = [0, 10, 20, 30, 40]
+  expect(secondOf(2, before, 100, new Map())).toBe(50)
+  expect(
+    secondOf(
+      2,
+      before,
+      100,
+      new Map([
+        [1, 40],
+        [3, 60],
+      ]),
+    ),
+  ).toBe(50)
+  expect(secondOf(3, before, 100, new Map([[2, 80]]))).toBe(90)
+})
+test('移除了这本书，任务也没有了', async () => {
+  recognize = async () => {
+    if (heard.length === 2) run(removeBook({ bookId: BOOK }))
+  }
+  await startAlign(BOOK)
+  expect(job()).toBeUndefined()
+})

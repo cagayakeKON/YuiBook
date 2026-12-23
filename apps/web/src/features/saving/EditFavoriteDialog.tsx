@@ -1,0 +1,138 @@
+import { styled } from '@mui/material/styles'
+import { detectLanguage } from '@yuibook/languages'
+import { favoriteKinds } from '@yuibook/shared'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, run, saveFavorite, useData } from '../../data/index.ts'
+import { type EditFavorite, editFavoriteDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
+import { ids } from '../../testids.ts'
+import { role } from '../../theme/index.ts'
+import { BookText, Dialog, Field, FieldRow, Seal, Segmented, toast } from '../../ui/index.ts'
+import { TagChips } from './Tags.tsx'
+
+const Head = styled('div')({
+  '& > b': { display: 'block', fontSize: 32, lineHeight: '48px', fontWeight: 600, overflowWrap: 'anywhere', color: role('on-surface') },
+  '& > p': { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant') },
+  '& > p > [lang]': { marginRight: 8 },
+})
+const Kinds = styled(Segmented<FavoriteForm['kind']>)({ display: 'flex', margin: '18px 0 -2px' })
+const TagsLabel = styled('p')(({ theme }) => ({ ...theme.typography.body2, color: role('on-surface-variant'), margin: '18px 0 10px' }))
+const Hint = styled('p')({ fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), marginTop: 14, '&:empty': { marginTop: 0 }, '&[role=alert]': { color: role('error') } })
+
+const BLANK: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
+
+/** 打字时就先填好书里有的读音和意思。用户自己写过的不动 */
+function useForm({ draft, text = '', kind = 'word' }: EditFavorite) {
+  const suggest = (f: FavoriteForm) => {
+    const found = f.kind === 'word' ? knownWord(getData(), f.text) : null
+    return { reading: found?.reading ?? '', meaning: found?.meaning ?? '' }
+  }
+  const [start] = useState(() => {
+    const form = draft ? formOf(getData(), draft) : { ...BLANK, text, kind }
+    const filled = draft ? { reading: '', meaning: '' } : suggest(form)
+    return { form: draft ? form : { ...form, ...filled }, filled }
+  })
+  const [{ form, filled }, setState] = useState(start)
+  const change = (part: Partial<FavoriteForm>) =>
+    setState((s) => {
+      const next = { ...s.form, ...part }
+      if (draft || !('text' in part || 'kind' in part)) return { ...s, form: next }
+      const now = suggest(next)
+      for (const key of ['reading', 'meaning'] as const) if (!next[key] || next[key] === s.filled[key]) next[key] = now[key]
+      return { form: next, filled: now }
+    })
+  return { start: start.form, form, filled, change }
+}
+
+function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
+  const { t } = useTranslation(['favorites', 'common'])
+  const { draft, onSaved } = value
+  const state = useData((s) => s)
+  const { start, form, change } = useForm(value)
+  const old = draft ? state.records.favorites.get(draft.id) : undefined
+  const [first] = useState(() => ({ note: draft ? (state.records.notes.get(draft.id)?.text ?? '') : '', tags: old?.tags ?? value.tags ?? [] }))
+  const [note, setNote] = useState(first.note)
+  const [tags, setTags] = useState<string[]>(first.tags)
+  const [empty, setEmpty] = useState(false)
+  const fixed = isFromBook(draft)
+  const target = draftOf(state, form, draft)
+  const known = !fixed && form.text.trim() !== '' && target.id !== draft?.id && state.records.favorites.has(target.id)
+  const from = !draft && isFromBook(target) ? state.library.book(target.source.from === 'book' ? target.source.bookId : undefined) : undefined
+  const changed = JSON.stringify([start, first.note, first.tags]) !== JSON.stringify([form, note, tags])
+  const close = useCloseDraft(editFavoriteDialog, changed)
+  const save = () => {
+    if (!form.text.trim()) return setEmpty(true)
+    editFavoriteDialog.close()
+    if (old && !changed) return
+    const other = known ? state.records.notes.get(target.id)?.text : undefined
+    // 换成已经收藏过的内容时，两边的笔记都留着
+    const notes = [...new Set([other, note].map((x) => x?.trim()).filter((x) => !!x))].join('\n')
+    const undo = run(saveFavorite({ favorite: { ...target, tags }, note: notes, ...(old ? { replaces: old.id } : {}) }))
+    toast(old ? t('common:message.saved') : t('common:message.favorited'), { label: t('common:action.undo'), run: undo })
+    onSaved?.(target.id)
+  }
+  const lang = form.text.trim() ? detectLanguage(form.text).code : 'ja'
+  const place = fixed && old ? favoritePlace(state.library, old) : null
+  const hint = empty ? t('edit.empty') : known ? t('edit.known') : from ? t('edit.inBook', { title: from.title }) : ''
+  const field = (key: 'reading' | 'meaning' | 'example' | 'translation', testId: string, label: string, book = false) => <Field testId={testId} label={label} value={form[key]} onChange={(v) => change({ [key]: v })} multiline maxRows={8} {...(book ? { lang, book } : {})} />
+  return (
+    <Dialog testId={ids.favorites.editDialog} open={open} size="form" title={!draft ? t('edit.titleNew') : old ? t('edit.titleEdit') : t('edit.titleChange')} onClose={close} onSubmit={save} actions={<SaveActions cancelId={ids.favorites.editCancel} saveId={ids.favorites.editSave} onCancel={close} />}>
+      {fixed ? (
+        <Head>
+          <BookText as="b" lang={lang}>
+            {form.text}
+          </BookText>
+          {place && (
+            <p>
+              <Seal face={faceOf(place.book)} size={24} />
+              <BookText lang={place.book.lang}>{place.book.title}</BookText>
+              {t('common:sentenceNumber', { n: place.index + 1 })}
+            </p>
+          )}
+        </Head>
+      ) : (
+        <div>
+          {!draft && <Kinds testId={ids.favorites.editKind} label={t('kinds')} value={form.kind} onChange={(kind) => change({ kind })} options={favoriteKinds.map((k) => ({ value: k, label: t(`edit.${k}`) }))} />}
+          <Field
+            testId={ids.favorites.editText}
+            label={draft ? t(`edit.${form.kind}`) : t('edit.content')}
+            value={form.text}
+            onChange={(text) => {
+              setEmpty(false)
+              change({ text })
+            }}
+            lang={lang}
+            book
+            autoFocus
+            multiline
+            maxRows={8}
+            error={empty}
+            placeholder={t('edit.contentHint')}
+            sx={form.kind === 'sentence' ? { fontSize: 19, lineHeight: '32px' } : { fontSize: 24, lineHeight: '36px', py: 3.5 }}
+          />
+        </div>
+      )}
+      <FieldRow reverse>
+        {form.kind === 'word' && field('reading', ids.favorites.editReading, t('edit.reading'), true)}
+        {field('meaning', ids.favorites.editMeaning, t('edit.meaning'))}
+      </FieldRow>
+      {!fixed && form.kind !== 'sentence' && (
+        <>
+          {field('example', ids.favorites.editExample, t('edit.example'), true)}
+          {field('translation', ids.favorites.editTranslation, t('edit.translation'))}
+        </>
+      )}
+      <Field testId={ids.favorites.editNote} label={t('edit.note')} value={note} onChange={setNote} multiline maxRows={8} placeholder={t('edit.noteHint')} />
+      <TagsLabel>{t('tags')}</TagsLabel>
+      <TagChips selected={tags} onChange={(id, on) => setTags((all) => (on ? [...all, id] : all.filter((x) => x !== id)))} />
+      <Hint data-testid={ids.favorites.editHint} role={empty ? 'alert' : 'status'}>
+        {hint}
+      </Hint>
+    </Dialog>
+  )
+}
+/** 新增和编辑是同一个弹窗 */
+export function EditFavoriteDialog() {
+  const { open, value, session } = editFavoriteDialog.use()
+  return value ? <Editor key={session} value={value} open={open} /> : null
+}

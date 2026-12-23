@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node", "vite/client"], "typeRoots": ["./node_modules/@types", "./apps/web/node_modules"] },
+  "include": ["packages/**/*.ts", "apps/web/src/**/*.test.ts", "apps/web/src/testing", "tests/**/*.ts", "vitest.config.ts"]
+}

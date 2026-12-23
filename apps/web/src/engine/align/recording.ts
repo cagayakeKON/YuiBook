@@ -1,0 +1,105 @@
+import { type AudioTrack, chapterOf, fingerprint, type OutlineChapter, sentenceId, type TimingPack, timingPack } from '@yuibook/shared'
+import { type Book, contentStore, dataStore, getData, run, setAudio, type Undo } from '../../data/index.ts'
+import { outlineOf } from '../../data/library.ts'
+import type { Matched } from './match.ts'
+
+export interface NewRecording {
+  book: Book
+  /** 新选的录音。null 是沿用现在的，只换歌词 */
+  sound: { file: Blob & { name: string }; duration: number } | null
+  /** 对好的歌词。没有的话，按句子长短估计每句的时间 */
+  lyrics: { file: Blob; found: Matched } | null
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100
+/** 按句子长短估计每句从哪里开始。已经对好的章不动，其余的分剩下的时间 */
+export function estimated(chapters: readonly OutlineChapter[], duration: number, known: ReadonlyMap<string, TimingPack> = new Map()): TimingPack[] {
+  const out: TimingPack[] = []
+  /** 对好的一章从哪里到哪里。录音里没有读的章不占时间 */
+  const spanOf = (c: OutlineChapter): [number, number] | null => {
+    const pack = known.get(c.id)
+    const starts = Object.values(pack?.starts ?? {})
+    const last = starts.reduce((a, b) => Math.max(a, b), -1)
+    if (!pack || last < 0) return null
+    const id = Object.keys(pack.starts).find((k) => pack.starts[k] === last) ?? ''
+    return [starts.reduce((a, b) => Math.min(a, b), last), pack.ends[id] ?? Math.min(duration, last + (c.seconds[Number(id.split('-')[1]) - 1] ?? 0))]
+  }
+  let at = 0
+  for (let i = 0; i < chapters.length; ) {
+    const c = chapters[i] as OutlineChapter
+    const done = known.get(c.id)
+    if (done) {
+      out.push(done)
+      at = Math.max(at, spanOf(c)?.[1] ?? at)
+      i++
+      continue
+    }
+    const group: OutlineChapter[] = []
+    while (i < chapters.length && !known.has((chapters[i] as OutlineChapter).id)) group.push(chapters[i++] as OutlineChapter)
+    const next = chapters.slice(i).reduce<number | null>((found, x) => found ?? spanOf(x)?.[0] ?? null, null)
+    const room = Math.max(0, (next ?? duration) - at)
+    const total = group.flatMap((x) => x.seconds).reduce((sum, n) => sum + n, 0) || 1
+    let before = 0
+    for (const x of group) {
+      const starts: Record<string, number> = {}
+      x.seconds.forEach((n, k) => {
+        starts[sentenceId(x.id, k + 1)] = cents(at + (before / total) * room)
+        before += n
+      })
+      out.push(timingPack.parse({ version: 1, chapter: x.id, duration, starts, by: 'estimate' }))
+    }
+  }
+  return out
+}
+function fromLyrics(chapters: readonly OutlineChapter[], duration: number, { starts, ends }: Matched): TimingPack[] {
+  const of = (all: Record<string, number>, chapter: string) => Object.fromEntries(Object.entries(all).flatMap(([id, at]) => (chapterOf(id) === chapter ? [[id, cents(at)]] : [])))
+  return chapters.map((c) => timingPack.parse({ version: 1, chapter: c.id, duration, starts: of(starts, c.id), ends: of(ends, c.id), by: 'lyrics' }))
+}
+
+/** 存录音和清理旧录音不能同时做，别的标签页也算 */
+const alone = <T>(job: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request('yuibook.sound', job) as Promise<T>) : job())
+
+/** 配上录音，歌词可有可无。录音原样保存，不处理。返回撤销它的函数 */
+export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<Undo> =>
+  alone(async () => {
+    const content = getData().content.get(book.id)
+    const old = book.record.audio
+    if (!content) throw new Error('content.missing')
+    const short = async (text: string) => (await fingerprint(text)).slice(0, 12)
+    let audio: Omit<AudioTrack, 'id' | 'timing'>
+    if (sound) {
+      const { file, duration } = sound
+      audio = { name: file.name, file: `audio/user-${await short(`${file.name}/${file.size}/${duration}`)}`, duration }
+    } else if (old) audio = { name: old.name, file: old.file, duration: old.duration }
+    else throw new Error('audio.missing')
+    // 同一个录音换一份歌词，时间另外存一份，撤销时原来的还在
+    const id = `user-${await short(`${audio.name}/${audio.file}/${audio.duration}/${lyrics ? await lyrics.file.text() : ''}`)}`
+    const chapters = outlineOf(content, book.lang)
+    const packs = lyrics ? fromLyrics(chapters, audio.duration, lyrics.found) : estimated(chapters, audio.duration)
+    if (sound) await contentStore.putFile(`books/${book.id}/${audio.file}`, sound.file)
+    if (lyrics) await contentStore.putFile(`books/${book.id}/lyrics/${id}.lrc`, lyrics.file)
+    await contentStore.putAll(Object.fromEntries(packs.map((p) => [`books/${book.id}/timing/${id}/${p.chapter}.json`, p])))
+    // 存的这一会儿里，书的内容可能变了，重新取一次
+    const now = getData().content.get(book.id) ?? content
+    dataStore.setContent([[book.id, { ...now, timing: { ...now.timing, [id]: packs } }]])
+    const undo = run(setAudio({ bookId: book.id, audio: { ...audio, id, timing: lyrics ? 'lyrics' : 'estimate' } }))
+    await dataStore.settled()
+    return undo
+  })
+
+/** 换掉、移除了的录音占好几百 MB。关掉应用以后已经不能撤销了，下次打开时删掉 */
+export const cleanRecordings = (): Promise<void> =>
+  alone(async () => {
+    const { books } = getData().records
+    const paths = await contentStore.list('books/')
+    const unused = paths.filter((path) => {
+      const [, bookId = '', folder = '', name = ''] = path.split('/')
+      const book = books.get(bookId)
+      if (!book) return false
+      // 识别好的、问过的，跟着录音文件走：换一份歌词，再对齐时还能用
+      if (['heard', 'asked'].includes(folder)) return book.audio?.file !== `audio/${name}`
+      if (!['audio', 'timing', 'lyrics'].includes(folder)) return false
+      return folder === 'audio' ? book.audio?.file !== `audio/${name}` : book.audio?.id !== name.replace(/\.lrc$/, '')
+    })
+    if (unused.length) await contentStore.remove(unused)
+  })

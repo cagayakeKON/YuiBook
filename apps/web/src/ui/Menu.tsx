@@ -1,0 +1,85 @@
+import Divider from '@mui/material/Divider'
+import MuiMenu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import { styled } from '@mui/material/styles'
+import { type MouseEvent, useRef, useState } from 'react'
+import { Icon, type IconName } from './Icon.tsx'
+
+export interface Action {
+  testId: string
+  label: string
+  icon?: IconName
+  danger?: boolean
+  onSelect(): void
+}
+export type ActionGroups = (Action | false | null | undefined)[][]
+type Place = { el: HTMLElement } | { x: number; y: number }
+export interface MenuControl {
+  place: Place | null
+  /** 点按钮打开；右键或长按时在手指的位置打开 */
+  open(event: MouseEvent<HTMLElement>): void
+  openAt(place: Place): void
+  close(): void
+}
+export function useMenu(): MenuControl {
+  const [place, setPlace] = useState<Place | null>(null)
+  return {
+    place,
+    open(event) {
+      if (event.type === 'contextmenu') {
+        event.preventDefault()
+        setPlace({ x: event.clientX, y: event.clientY })
+      } else setPlace({ el: event.currentTarget })
+    },
+    openAt: setPlace,
+    close: () => setPlace(null),
+  }
+}
+
+const Blank = styled('i')({ width: 20, flex: 'none' })
+const Line = styled(Divider)({ '&&': { margin: '6px 10px' } })
+
+/** 一组操作。同一种样子，按钮、右键、长按都打开它 */
+export function ActionMenu({ control, groups, label }: { control: MenuControl; groups: ActionGroups; label: string }) {
+  // 关掉时有一小段动画，这时内容不能变
+  const last = useRef(groups)
+  if (control.place) last.current = groups
+  const shown = last.current.map((g) => g.filter((a) => !!a)).filter((g) => g.length)
+  const at = useRef(control.place)
+  if (control.place) at.current = control.place
+  const where = at.current
+  const point = where && 'x' in where
+  return (
+    <MuiMenu
+      open={control.place !== null}
+      onClose={control.close}
+      transitionDuration={150}
+      slotProps={{ list: { 'aria-label': label } }}
+      {...(point
+        ? { anchorReference: 'anchorPosition' as const, anchorPosition: { left: where.x, top: where.y } }
+        : {
+            anchorEl: where?.el ?? null,
+            anchorOrigin: { vertical: 'bottom' as const, horizontal: 'right' as const },
+            transformOrigin: { vertical: 'top' as const, horizontal: 'right' as const },
+          })}
+    >
+      {shown.flatMap((group, i) => [
+        ...(i ? [<Line key={`line-${group[0]?.testId}`} />] : []),
+        ...group.map((a) => (
+          <MenuItem
+            key={a.testId + a.label}
+            data-testid={a.testId}
+            data-danger={a.danger || undefined}
+            onClick={() => {
+              control.close()
+              a.onSelect()
+            }}
+          >
+            {a.icon ? <Icon name={a.icon} size={20} /> : <Blank />}
+            {a.label}
+          </MenuItem>
+        )),
+      ])}
+    </MuiMenu>
+  )
+}

@@ -1,0 +1,138 @@
+import { file } from '../../files/rain.ts'
+import { lyrics, partly, recording, wrong } from '../../files/recording.ts'
+import type { App } from '../pages/app.ts'
+import { expect, test } from '../test.ts'
+
+const last = async (app: App) => (await app.heard()).at(-1)
+async function openForm(app: App, id = 'rasho') {
+  const reader = await app.openBook(id)
+  await reader.sound.open.click()
+  await reader.sound.upload.click()
+  await expect(app.recording.dialog).toBeVisible()
+  return reader
+}
+
+test.describe('配上录音', () => {
+  test('只有录音，没有歌词，也能配上，并写明时间是估计的；关掉再打开还在', async ({ app }) => {
+    const reader = await openForm(app)
+    await expect(app.recording.submit).toBeDisabled()
+    await app.recording.sound.setInputFiles(recording())
+    await expect(app.recording.dialog).toContainText('my.m4b')
+    await expect(app.recording.status).toContainText('估计')
+    await app.recording.submit.click()
+    await expect(app.recording.dialog).toBeHidden()
+    await expect(reader.sound.voice('recording')).toContainText('估计')
+
+    await app.reopen()
+    await reader.sound.toggle.click()
+    await expect.poll(() => last(app)).toMatch(/^录音 /)
+  })
+  test('录音和歌词一起选：点哪句就从哪句播放', async ({ app }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording())
+    await app.recording.lyrics.setInputFiles(lyrics())
+    await expect(app.recording.status).toContainText('对上了')
+    await app.recording.submit.click()
+    await expect(reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
+    await reader.sound.open.click()
+    await reader.sentence('c001-0004').click()
+    await expect.poll(() => last(app)).toBe('录音 24.0')
+  })
+  test('录音还没有打开完就选了歌词，两个都在', async ({ app }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording('big.m4b', 'slow'))
+    await app.recording.lyrics.setInputFiles(lyrics())
+    await expect(app.recording.dialog).toContainText('big.m4b')
+    await app.recording.submit.click()
+    await expect(reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
+  })
+  test('先配录音，以后再补歌词，不用重新选录音；撤销就回到估计的', async ({ app }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording())
+    await app.recording.submit.click()
+    await reader.sound.replace.click()
+    await expect(app.recording.dialog).toContainText('my.m4b')
+    await expect(app.recording.submit).toBeDisabled()
+    await app.recording.lyrics.setInputFiles(partly())
+    await app.recording.submit.click()
+    await expect(reader.sound.voice('recording')).toContainText('6 句里有 5 句')
+    await app.undo.click()
+    await expect(reader.sound.voice('recording')).toContainText('估计')
+  })
+  test('打不开的录音说明原因，换一个就行', async ({ app }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording('bad.mp3', 'bad'))
+    await expect(app.recording.status).toHaveAttribute('data-state', 'error')
+    await expect(app.recording.submit).toBeDisabled()
+    await app.recording.sound.setInputFiles(recording())
+    await expect(app.recording.status).toHaveAttribute('data-state', 'ready')
+    await app.recording.cancel.click()
+    await expect(app.recording.dialog).toBeHidden()
+    await expect(reader.sound.voice('recording')).toBeHidden()
+  })
+  test('歌词对不上就不用，列出是哪一行；去掉歌词可以只配录音', async ({ app }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording())
+    await app.recording.lyrics.setInputFiles(wrong())
+    await expect(app.recording.status).toHaveAttribute('data-state', 'error')
+    // 第一行是书名，所以这一句是文件里的第 3 行
+    await expect(app.recording.problems).toContainText('一人の下人が、門の下で雪を見ていた。')
+    await expect(app.recording.problems).toContainText('第 3 行')
+    await expect(app.recording.submit).toBeDisabled()
+    await app.recording.lyrics.setInputFiles(lyrics(['吾輩は猫である。', '名前はまだ無い。']))
+    await expect(app.recording.status).toContainText('选错了')
+    await app.recording.clearLyrics.click()
+    await app.recording.submit.click()
+    await expect(reader.sound.voice('recording')).toContainText('估计')
+  })
+  test('把时间存成歌词文件，拿回来还能用', async ({ app, page }) => {
+    const reader = await openForm(app)
+    await app.recording.sound.setInputFiles(recording())
+    await app.recording.lyrics.setInputFiles(partly())
+    await app.recording.submit.click()
+    const download = page.waitForEvent('download')
+    await reader.sound.save.click()
+    const saved = await download
+    expect(saved.suggestedFilename()).toBe('羅生門.lrc')
+    const path = await saved.path()
+    await reader.sound.replace.click()
+    await app.recording.lyrics.setInputFiles(path)
+    await expect(app.recording.status).toContainText('6 句里有 5 句')
+  })
+})
+
+test('没有时间的句子：连续播放时跳过，从它开始就从前一句读起', async ({ app }) => {
+  const reader = await openForm(app)
+  await app.recording.sound.setInputFiles(recording())
+  await app.recording.lyrics.setInputFiles(partly())
+  await app.recording.submit.click()
+  await reader.sound.open.click()
+  await reader.sound.toggle.click()
+  await reader.sound.next.click()
+  await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
+  await reader.sound.next.click()
+  await expect(reader.sentence('c001-0004')).toHaveAttribute('data-on', 'true')
+  await reader.sentence('c001-0003').click()
+  await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
+  await expect.poll(() => last(app)).toBe('录音 8.0')
+})
+
+test('印在插图里的字：歌词照样能用，播到那里说一声', async ({ app }) => {
+  await app.start()
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file())
+  await app.importing.submit.click()
+  const { reader } = app
+  await expect(reader.root).toHaveAttribute('data-state', 'ready')
+  await reader.sound.open.click()
+  await reader.sound.upload.click()
+  await app.recording.sound.setInputFiles(recording())
+  // 彩页在第一章前面。第 1 行是彩页上的字，录音里读了，原文里没有
+  await app.recording.lyrics.setInputFiles(lyrics(['登場人物の紹介', '一　雪の朝', '平塚先生が雪を見た。']))
+  await expect(app.recording.status).toContainText('印在插图里')
+  await app.recording.submit.click()
+  await expect(reader.sound.voice('recording')).toBeVisible()
+  await reader.sound.open.click()
+  await reader.sentence('c002-0001').click()
+  await expect.poll(() => last(app)).toBe('录音 8.0')
+})

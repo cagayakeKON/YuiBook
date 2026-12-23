@@ -1,0 +1,62 @@
+export const copyText = async (text: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+/** 让用户把一段文字存成文件 */
+export function saveText(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }))
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  link.click()
+  // 马上收回地址，有的浏览器还没来得及存
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+/** 请浏览器不要自己清理这个网站的数据。答不答应由它定 */
+export const keepStorage = (): void => void navigator.storage?.persist?.().catch(() => false)
+/** 还要存这么多字节，差多少。0 是够；问不出来时当作够 */
+export async function shortOf(bytes: number): Promise<number> {
+  const estimate = await navigator.storage?.estimate?.().catch(() => null)
+  return estimate?.quota ? Math.max(0, bytes - (estimate.quota - (estimate.usage ?? 0))) : 0
+}
+/** 画到 max 以内的画布上 */
+async function drawWithin(file: Blob, max: number): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(file)
+  const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * k)
+  canvas.height = Math.round(bitmap.height * k)
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return canvas
+}
+/** 图片缩小到 max 以内再用 */
+export const shrinkImage = async (file: Blob, max: number): Promise<string> => (await drawWithin(file, max)).toDataURL('image/jpeg', 0.85)
+/** 同样是缩小，留着原来的格式，存成文件用。缩不了就用原来的 */
+export async function fitImage(file: Blob, max: number): Promise<Blob> {
+  const canvas = await drawWithin(file, max).catch(() => null)
+  const small = await new Promise<Blob | null>((done) => (canvas ? canvas.toBlob(done, file.type, 0.9) : done(null)))
+  return small && small.size < file.size ? small : file
+}
+/** 裁成封面的比例，并交出一份很小的，用来挑颜色 */
+export async function coverImage(file: Blob): Promise<{ image: string; pixels: Uint8ClampedArray }> {
+  const bitmap = await createImageBitmap(file)
+  const draw = (w: number, h: number) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const context = canvas.getContext('2d')
+    const k = Math.max(w / bitmap.width, h / bitmap.height)
+    context?.drawImage(bitmap, (w - bitmap.width * k) / 2, (h - bitmap.height * k) / 2, bitmap.width * k, bitmap.height * k)
+    return { canvas, context }
+  }
+  const small = draw(20, 30).context?.getImageData(0, 0, 20, 30).data ?? new Uint8ClampedArray()
+  return { image: draw(400, 600).canvas.toDataURL('image/jpeg', 0.82), pixels: small }
+}
+export const prefersReducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+let lastKey = 0
+if (typeof addEventListener === 'function') addEventListener('keydown', () => (lastKey = performance.now()), true)
+/** 打开输入框时要不要直接放上光标。平板和手机会弹出键盘，所以只在有鼠标，或者刚按过实体键盘时放 */
+export const shouldFocus = (): boolean => matchMedia('(hover: hover)').matches || performance.now() - lastKey < 500

@@ -1,0 +1,73 @@
+{
+  "title": "Look up",
+  "home": "What would you like to look up?",
+  "ask": { "label": "Text to look up", "hint": "A word, a phrase, a sentence, or a picture", "hintShort": "Word, sentence or picture", "other": "Look up something else", "image": "Choose a picture", "imageHint": "Choose a picture, or paste one", "submit": "Look up" },
+  "history": {
+    "title": "Recent lookups",
+    "matching": "Looked up before",
+    "clear": "Clear",
+    "cleared_one": "Cleared {{count}} lookup",
+    "cleared_other": "Cleared {{count}} lookups",
+    "remove": "Remove “{{query}}” from recent lookups",
+    "removeShort": "Remove",
+    "removed": "Removed “{{query}}”",
+    "all": "Show all {{count}}"
+  },
+  "examples": { "first": "You can look up all of these", "more": "You can also look up these" },
+  "waiting": { "text": "AI is looking it up", "image": "AI is reading the picture" },
+  "error": {
+    "title": "Nothing found",
+    "retry": "Try again",
+    "write": "Write it yourself",
+    "notConnected": "AI is not connected yet. For now you can look up words in your books, your favorites and the examples below.",
+    "failed": "That didn’t work. Please try again.",
+    "busy": "Too many lookups at once. Try again in a moment."
+  },
+  "back": "Back",
+  "close": "Close and go back to the book",
+  "image": { "yours": "The picture you added", "notice": "A closing notice taped to a shutter" },
+  "action": {
+    "toBook": "Go to the book",
+    "copy": "Copy",
+    "edit": "Edit",
+    "change": "Edit and save",
+    "editSentence": "Edit this sentence",
+    "forget": "Remove from recent lookups",
+    "forgotten": "Removed from recent lookups",
+    "lookUpWord": "Look up this word",
+    "favoriteWord": "Save this word",
+    "favoriteGrammar": "Save this grammar",
+    "listen": "Listen to this sentence",
+    "goTo": "Go to sentence {{n}} of “{{title}}”"
+  },
+  "copyWithReading": "{{text}} ({{reading}})",
+  "noTranslation": "You imported this book. It has no translation yet.",
+  "unknown": "This word has no meaning yet",
+  "wordForm": "{{pos}}, here “{{text}}”",
+  "section": {
+    "source": "In your books",
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
+    "senses": "Meanings and examples",
+    "parts": "Piece by piece",
+    "words": "Word by word",
+    "wordsHint": "Tap a word to see more",
+    "context": "Around it",
+    "grammar": "Grammar",
+    "structure": "Structure",
+    "usage": "Usage",
+    "note": "Note",
+    "picture": "What this is",
+    "related": "Similar words",
+    "followUp": "Ask more"
+  },
+  "followUp": {
+    "label": "Ask more",
+    "hint": "What else would you like to know?",
+    "submit": "Ask",
+    "thinking": "Thinking…",
+    "save": "Save to note",
+    "saved": "Saved to note",
+    "suggest": { "casual": "Is “{{text}}” used in everyday speech?", "similar": "Which words are close in meaning?", "compare": "How is “{{text}}” different from similar expressions?", "tone": "What is the tone of this sentence?", "spoken": "Is there a more casual way to say it?" }
+  }
+}

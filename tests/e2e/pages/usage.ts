@@ -1,0 +1,67 @@
+import type { SoundRow, UsageRow } from '@yuibook/web/src/data/index.ts'
+import { ids } from '@yuibook/web/src/testids.ts'
+import { Base } from './base.ts'
+
+type Use = UsageRow['use']
+/** 设置里的用量 */
+export class Usage extends Base {
+  readonly total = this.get(ids.settings.usageTotal)
+  readonly chart = this.get(ids.settings.usageChart)
+  readonly table = this.get(ids.settings.usageTableBox)
+  /** 表格里选中的那一行 */
+  readonly chosen = this.table.locator('[data-chosen]')
+  readonly toggle = this.get(ids.settings.usageTable)
+  readonly all = this.get(ids.settings.usageAll)
+  readonly empty = this.get(ids.settings.usageEmpty)
+  readonly stored = this.get(ids.settings.usageStored)
+  readonly tidy = this.get(ids.settings.usageTidy)
+  readonly rows = this.get(ids.settings.storedRow)
+  readonly models = this.get(ids.settings.usageModel)
+  readonly submit = this.get(ids.settings.storedSubmit)
+  by = (v: 'money' | 'tokens') => this.get(ids.settings.usageBy, v)
+  span = (v: 'week' | 'month' | 'year') => this.get(ids.settings.usageSpan, v)
+  use = (u: Use) => this.get(ids.settings.usageUse, u)
+  model = (id: string) => this.get(ids.settings.usageModel, id)
+  book = (id: string) => this.get(ids.settings.usageBook, id)
+  day = (id: string) => this.get(ids.settings.usageDay, id)
+  discard = (book: string) => this.get(ids.settings.storedRemove, book)
+
+  /** 放进一年的用量和几本书的朗读，不用真的去念。要在打开应用以后 */
+  pretend = () =>
+    this.page.evaluate(async () => {
+      const open = (name: string) =>
+        new Promise<IDBDatabase>((done, fail) => {
+          const r = indexedDB.open(name)
+          r.onsuccess = () => done(r.result)
+          r.onerror = () => fail(r.error)
+        })
+      const put = async (name: string, table: string, rows: unknown[]) => {
+        const db = await open(name)
+        const store = db.transaction(table, 'readwrite').objectStore(table)
+        for (const row of rows) store.put(row)
+        await new Promise((done) => (store.transaction.oncomplete = done))
+        db.close()
+      }
+      const none = { requests: 0, input: 0, output: 0, cached: 0, reasoning: 0, seconds: 0, cost: 0, guessed: 0, reused: 0, savedCost: 0, savedTokens: 0 }
+      const rows: UsageRow[] = []
+      const today = new Date()
+      const add = (ago: number, use: Use, model: string, bookId: string | null, more: Partial<UsageRow>) => {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago)
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        rows.push({ id: [day, use, model, bookId ?? ''].join('|'), day, use, model, bookId, ...none, requests: 1, ...more })
+      }
+      for (let ago = 0; ago < 200; ago++) {
+        const n = (ago * 7919) % 11
+        if (n > 7) continue
+        const lines = 20 + n * 14
+        add(ago, 'speech', 'google/gemini-3.8-flash-lite-tts', ago % 3 ? 'yume' : 'oz', { requests: lines, input: lines * 38, output: lines * 160, seconds: lines * 6.4, cost: lines * 0.00098, guessed: ago ? 0 : 3, reused: n * 5, savedCost: n * 0.005, savedTokens: n * 900 })
+        if (n % 2) add(ago, 'speech', 'google/gemini-3.8-flash-lite-tts', null, { requests: n, input: n * 20, output: n * 40, seconds: n * 1.6, cost: n * 0.0003 })
+        if (n > 3) add(ago, 'text', 'google/gemini-4-hydrogen', 'yume', { requests: n * 2, input: n * 2100, output: n * 900, cost: n * 0.0099 })
+      }
+      add(4, 'hear', 'nova-3', 'rasho', { requests: 18, seconds: 8130, cost: 0.587 })
+      add(4, 'decide', 'google/gemini-decision-2', 'rasho', { requests: 64, input: 41_200, output: 380, cost: 0.0041 })
+      await put('yuibook-usage', 'days', rows)
+      const said = (key: string, seconds: number, cost: number): SoundRow => ({ key, lang: 'ja', voice: 'Sulafat', model: '', text: '', file: key, from: 0, to: seconds, input: 1, output: 1, cost, uses: 0, madeAt: 1 })
+      await put('yuibook-content', 'sounds', [...Array.from({ length: 60 }, (_, i) => said(`s/yume/Sulafat/x${i}`, 900, 0.03)), ...Array.from({ length: 9 }, (_, i) => said(`s/oz/Sulafat/x${i}`, 400, 0.01)), said('w/ja/Sulafat/雨/', 1, 0.0002)])
+    })
+}

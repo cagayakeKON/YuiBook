@@ -1,0 +1,67 @@
+{
+  "title": "后台任务",
+  "entry": "后台任务：{{state}}",
+  "percent": "{{percent, percent}}",
+  "short": {
+    "paused": "暂停了",
+    "stopped": "停下了",
+    "done": "做好了"
+  },
+  "pauseAll": "全部暂停",
+  "resumeAll": "全部继续",
+  "openSettings": "打开设置",
+  "stop": {
+    "offline": "没有网络",
+    "offlineDetail": "要用网络的任务都停下了，做好的部分都在。连上网以后会自动接着做。",
+    "key": "{{service}} 的密钥不能用",
+    "keyDetail": "要用它的任务都停下了，做好的部分都在。换好密钥以后会自动接着做。",
+    "credit": "{{service}} 的额度用完了",
+    "creditDetail": "要用它的任务都停下了，做好的部分都在。在那边加上额度以后，会自动接着做。"
+  },
+  "group": {
+    "running": "正在做",
+    "stopped": "停下了",
+    "waiting": "排队",
+    "done": "做完了"
+  },
+  "kind": {
+    "import": "导入",
+    "align": "对齐录音",
+    "speech": "朗读一章"
+  },
+  "importAt": "{{percent, percent}}，分好了 {{done}} / {{total}} 章的词",
+  "importPictures": "{{percent, percent}}，正在存插图",
+  "at": "做到 {{percent, percent}}",
+  "stoppedAt": "停在 {{percent, percent}}",
+  "next": "前面的做完就开始",
+  "finished": "做好了",
+  "failed": {
+    "space": "这台设备存不下了。清出一些空间再重试，做好的部分都在。",
+    "other": "没有做完。可以重试，做好的部分都在。",
+    "nothing": "在录音里没有找到这本书的内容，可能不是这本书的录音。已经停下，不会再花钱。",
+    "format": "这种录音切不开。换成 M4B、M4A、MP3 或 WAV 再试。",
+    "sound": "找不到这个录音了。重新配上录音再试。",
+    "refused": "{{service}} 不接受这个请求，可能是选的模型不能用了。在设置里换一个模型再重试，做好的部分都在。",
+    "busy": "{{service}} 一直很忙。过一会儿再重试，做好的部分都在。",
+    "voice": "收到的声音都不完整。可以重试，或者在设置里换一个朗读模型，做好的部分都在。"
+  },
+  "spent": "已花 {{cost, money}} 美元",
+  "pause": "暂停",
+  "resume": "继续",
+  "retry": "重试",
+  "clear": "从这里拿掉",
+  "openBook": "打开这本书",
+  "first": "排到最前面",
+  "cancel": {
+    "import": "取消导入，移除这本书",
+    "align": "取消对齐",
+    "speech": "取消朗读"
+  },
+  "cancelled": {
+    "import": "已取消导入，这本书也移除了",
+    "align": "已取消对齐，做好的部分还在",
+    "speech": "已取消朗读，做好的句子还在"
+  },
+  "none": "现在没有要做的事。",
+  "note": "锁屏或关掉应用时会停下，回来自动接着做。"
+}

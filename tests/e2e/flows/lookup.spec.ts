@@ -1,0 +1,105 @@
+import { expect, test, text } from '../test.ts'
+
+test.describe('查书里有的', () => {
+  test('查到以后能收藏，也能到书里去看', async ({ app }) => {
+    await app.start('/lookup')
+    await app.lookup.ask('羅生門')
+    await expect(app.lookup.result).toHaveAttribute('data-id', '羅生門')
+    await expect(app.lookup.meaning).not.toBeEmpty()
+    await expect(app.lookup.places.first()).toBeVisible()
+    await app.lookup.save.click()
+    await expect(app.lookup.save).toHaveAttribute('aria-pressed', 'true')
+    await app.lookup.toBook.click()
+    await expect(app.reader.root).toHaveAttribute('data-id', 'rasho')
+
+    await app.start('/favorites')
+    await expect(app.favorites.item('羅生門')).toBeVisible()
+  })
+  test('点结果里的一个词，再点一下看它自己，后退一层层回来', async ({ app }) => {
+    await app.start('/lookup')
+    await app.lookup.example('sentence').click()
+    const first = (await app.lookup.result.getAttribute('data-id')) ?? ''
+    await app.lookup.part(0).click()
+    await expect(app.lookup.partDetail).toBeVisible()
+    await app.lookup.back.click()
+    await expect(app.lookup.home).toBeVisible()
+    await expect(app.lookup.history(first)).toBeVisible()
+  })
+})
+
+test.describe('还没有连接 AI', () => {
+  test('查书里没有的，说明原因，可以自己写一条', async ({ app }) => {
+    await app.start('/lookup')
+    await app.lookup.ask('蜻蛉')
+    await expect(app.lookup.error).toBeVisible()
+    // 查的字还在输入框里，改一改就能再查
+    await expect(app.lookup.input).toHaveValue('蜻蛉')
+
+    await app.lookup.write.click()
+    await expect(app.favorites.edit.text).toHaveValue('蜻蛉')
+    await app.favorites.edit.meaning.fill('蜻蜓')
+    await app.favorites.edit.save.click()
+
+    await expect(app.lookup.result).toHaveAttribute('data-id', '蜻蛉')
+    await expect(app.lookup.meaning).toHaveText('蜻蜓')
+    await expect(app.lookup.input).toHaveValue('')
+  })
+  test('图片也一样；打不开的图片说一声', async ({ app, page }) => {
+    await app.start('/lookup')
+    await app.lookup.imageFile.setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('不是图片') })
+    await expect(app.toast).toContainText(text('common', 'message.badImage'))
+
+    const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png').split(',')[1] ?? '')
+    await app.lookup.imageFile.setInputFiles({ name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
+    await expect(app.lookup.error).toBeVisible()
+  })
+  test('接着问：准备好的问题有回答，自己写的说明还不能答', async ({ app }) => {
+    await app.start('/lookup')
+    await app.lookup.example('word').click()
+    await app.lookup.suggestions.first().click()
+    await expect(app.lookup.answers.first()).toHaveAttribute('data-state', 'done')
+    await app.lookup.question.fill('还有别的读法吗')
+    await app.lookup.askMore.click()
+    await expect(app.lookup.answers.nth(1)).toHaveAttribute('data-state', 'error')
+  })
+})
+
+test('四种例子都打得开：单词、短语、句子、图片', async ({ app }) => {
+  await app.start('/lookup')
+  for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {
+    await app.lookup.example(kind).click()
+    await expect(app.lookup.result).toHaveAttribute('data-kind', kind)
+    await expect(app.lookup.meaning).not.toBeEmpty()
+    await app.lookup.back.click()
+  }
+})
+
+test('查过的：删一条、清空，都能撤销', async ({ app }) => {
+  await app.start('/lookup')
+  for (const q of ['女', '髪']) {
+    await app.lookup.ask(q)
+    await expect(app.lookup.result).toHaveAttribute('data-id', q)
+    await app.lookup.back.click()
+  }
+  await app.lookup.historyRemove('女').click()
+  await expect(app.lookup.history('女')).toHaveCount(0)
+  await app.undo.click()
+  await expect(app.lookup.history('女')).toBeVisible()
+  await app.lookup.historyClear.click()
+  await expect(app.lookup.historyItems).toHaveCount(0)
+  await app.undo.click()
+  await expect(app.lookup.historyItems).toHaveCount(2)
+})
+
+test('读书的时候查，开在旁边，关掉还在原来那一句', async ({ app }) => {
+  const reader = await app.openBook('yume')
+  await reader.word('c001-0001', 1).click()
+  await reader.showHeader()
+  await reader.lookUp.click()
+  await expect(app.lookup.sheet).toBeVisible()
+  await app.lookup.ask('瓜実顔')
+  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+  await app.lookup.close.click()
+  await expect(app.lookup.sheet).toBeHidden()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0001')
+})

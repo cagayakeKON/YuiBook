@@ -1,0 +1,46 @@
+import { useEffect, useMemo, useState } from 'react'
+import { type Book, type Found, finder, findSentences, useData } from '../../data/index.ts'
+
+const PAUSE = 160
+const NOTHING: Found[] = []
+/** 没有读进来的章，一本一本地找。key 变了就重新找 */
+function useFar(key: string, books: readonly Book[], find: (book: Book) => Promise<Found[]>): Found[] {
+  const [far, setFar] = useState({ key: '', list: NOTHING })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: find 每次都是新的，由 key 决定要不要重新找
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    const timer = setTimeout(async () => {
+      const list: Found[] = []
+      for (const book of books) {
+        const more = await find(book).catch(() => NOTHING)
+        if (!live) return
+        list.push(...more)
+      }
+      setFar({ key, list })
+    }, PAUSE)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [key, books])
+  return far.key === key ? far.list : NOTHING
+}
+
+/** 在几本书里找一句话。先给出马上能找到的，再补上没有读进来的章 */
+export function useFound(books: readonly Book[], query: string): Found[] {
+  const near = useMemo(() => findSentences(books, query), [books, query])
+  const far = useFar(query.trim(), books, (book) => finder.text(book, query))
+  return useMemo(() => {
+    if (!far.length) return near
+    const order = new Map(books.map((b, i) => [b.id, i]))
+    const seen = new Set(near.map((f) => `${f.book.id}/${f.id}`))
+    return [...near, ...far.filter((f) => !seen.has(`${f.book.id}/${f.id}`))].sort((a, b) => (order.get(a.book.id) ?? 0) - (order.get(b.book.id) ?? 0) || a.index - b.index)
+  }, [near, far, books])
+}
+/** 一个词在没有读进来的章里，还出现在哪几句 */
+export function useFarPlaces(lang: string, lemma: string | null): Found[] {
+  const all = useData((s) => s.library.books)
+  const books = useMemo(() => all.filter((b) => b.lang.code === lang), [all, lang])
+  return useFar(lemma ? `${lang}/${lemma}` : '', books, (book) => finder.word(book, lemma ?? ''))
+}

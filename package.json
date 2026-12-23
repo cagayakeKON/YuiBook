@@ -1,0 +1,30 @@
+{
+  "name": "yuibook",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm dict && pnpm --filter @yuibook/web dev",
+    "build": "pnpm dict && pnpm --filter @yuibook/web build",
+    "check": "node scripts/check.mjs",
+    "format": "biome check --write .",
+    "test": "pnpm dict && vitest run",
+    "e2e": "node scripts/e2e.mjs",
+    "book": "node scripts/book.mjs",
+    "lyrics": "node scripts/lyrics.mjs",
+    "align": "node scripts/align.mjs",
+    "dict": "node scripts/dict.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,32 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { soundTable, useSettings } from '../../data/index.ts'
+import { chosenModel, SYSTEM_VOICE } from '../../engine/models.ts'
+import { openrouter } from '../../engine/openrouter/index.ts'
+import { sentencePrefix, VOICES } from '../../engine/speech/index.ts'
+
+/** on 用 AI 朗读；key 还没有密钥；system 用户选了系统的声音 */
+export function useSpeechOn(): 'on' | 'key' | 'system' {
+  const connected = useStore(openrouter.connection, (c) => c.state === 'on')
+  const model = useSettings((s) => chosenModel('speech', s.models).id)
+  return model === SYSTEM_VOICE ? 'system' : connected ? 'on' : 'key'
+}
+/** 这种声音听起来怎么样。别家的模型不知道，是空的 */
+export function useMannerOf(): (voice: string) => string {
+  const { t } = useTranslation('player')
+  return (voice) => {
+    const manner = VOICES[voice]
+    return manner ? t(`manner.${manner}`) : ''
+  }
+}
+const NONE: ReadonlySet<string> = new Set()
+/** 一本书用这种声音念过、存着的句子。会跟着变 */
+export function useSpoken(bookId: string, voice: string): ReadonlySet<string> {
+  const [found, setFound] = useState(NONE)
+  useEffect(() => {
+    const prefix = sentencePrefix(bookId, voice)
+    return soundTable.watch(prefix, (keys) => setFound(new Set(keys.map((k) => k.slice(prefix.length)))))
+  }, [bookId, voice])
+  return found
+}

@@ -1,0 +1,113 @@
+import { styled } from '@mui/material/styles'
+import { useTranslation } from 'react-i18next'
+import { create, useStore } from 'zustand'
+import type { Job } from '../../data/index.ts'
+import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
+import { ids } from '../../testids.ts'
+import { role } from '../../theme/index.ts'
+import { Button, Dialog, FootNote, Notice } from '../../ui/index.ts'
+import { openSettings, serviceNames } from '../settings/index.ts'
+import { JobRow } from './JobRow.tsx'
+
+const useOpen = create<{ open: boolean }>(() => ({ open: false }))
+export const openJobs = (): void => useOpen.setState({ open: true })
+/** 都做完了，看过一眼就不用再留着 */
+function close(): void {
+  useOpen.setState({ open: false })
+  const all = Object.values(queue.jobs.getState())
+  if (all.every((j) => j.state === 'done')) for (const j of all) queue.drop(j.id)
+}
+
+const Heading = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '20px 4px 8px' })
+const None = styled('p')({ padding: '28px 4px 12px', fontSize: 16, lineHeight: '24px', color: role('on-surface-variant') })
+
+const GROUPS: { name: 'running' | 'stopped' | 'waiting' | 'done'; has(job: Job): boolean }[] = [
+  { name: 'running', has: (j) => j.state === 'running' },
+  { name: 'stopped', has: (j) => j.state === 'paused' || j.state === 'failed' },
+  { name: 'waiting', has: (j) => j.state === 'waiting' },
+  { name: 'done', has: (j) => j.state === 'done' },
+]
+
+/** 好几件事因为同一个原因停下时，只在最上面说一次 */
+function Stopped({ reason }: { reason: Shared }) {
+  const { t } = useTranslation('jobs')
+  if (reason === 'offline')
+    return (
+      <Notice testId={ids.jobs.notice} bad title={t('stop.offline')}>
+        {t('stop.offlineDetail')}
+      </Notice>
+    )
+  const [id, what] = reason.split('.') as ['openrouter' | 'deepgram', 'key' | 'credit']
+  const service = serviceNames[id]
+  return (
+    <Notice
+      testId={ids.jobs.notice}
+      bad
+      title={t(`stop.${what}`, { service })}
+      action={
+        <Button testId={ids.jobs.openSettings} variant="tonal" onClick={() => openSettings('keys')}>
+          {t('openSettings')}
+        </Button>
+      }
+    >
+      {t(`stop.${what}Detail`, { service })}
+    </Notice>
+  )
+}
+
+/** 后台任务：导入，以后还有对齐和朗读 */
+export function JobsDialog() {
+  const { t } = useTranslation(['jobs', 'common'])
+  const { open } = useOpen()
+  const all = Object.values(useStore(queue.jobs)).sort((a, b) => a.order - b.order)
+  const reasons = [...new Set(all.map((j) => j.error).filter(isShared))]
+  const going = all.filter((j) => j.state === 'running' || j.state === 'waiting').length
+  const paused = all.filter((j) => j.state === 'paused' && !j.error).length
+  return (
+    <Dialog
+      testId={ids.jobs.dialog}
+      open={open}
+      size="form"
+      title={t('title')}
+      onClose={close}
+      extra={
+        going > 1 ? (
+          <Button testId={ids.jobs.pauseAll} onClick={queue.pauseAll}>
+            {t('pauseAll')}
+          </Button>
+        ) : (
+          paused > 1 && (
+            <Button testId={ids.jobs.resumeAll} onClick={queue.resumeAll}>
+              {t('resumeAll')}
+            </Button>
+          )
+        )
+      }
+      actions={
+        <Button testId={ids.jobs.close} variant="filled" onClick={close}>
+          {t('common:action.close')}
+        </Button>
+      }
+    >
+      {reasons.map((r) => (
+        <Stopped key={r} reason={r} />
+      ))}
+      {GROUPS.map(({ name, has }) => {
+        const jobs = all.filter(has)
+        return (
+          jobs.length > 0 && (
+            <section key={name}>
+              <Heading>{t(`group.${name}`)}</Heading>
+              <ul>
+                {jobs.map((j) => (
+                  <JobRow key={j.id} job={j} onLeave={close} />
+                ))}
+              </ul>
+            </section>
+          )
+        )
+      })}
+      {all.length ? <FootNote sx={{ mt: 4 }}>{t('note')}</FootNote> : <None>{t('none')}</None>}
+    </Dialog>
+  )
+}

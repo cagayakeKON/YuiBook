@@ -1,0 +1,85 @@
+export interface LayoutInput {
+  width: number
+  height: number
+  /** 右侧的解析开着 */
+  open: boolean
+  /** 一页一页翻，不是往下滚 */
+  paged: boolean
+  /** 字号的档位 */
+  zoom: number
+  ruby: boolean
+  /** 解析占屏幕多宽，0 到 1 */
+  ratio: number
+}
+export interface ReaderLayout {
+  /** 横屏：解析在右侧。竖屏：解析在原句处展开 */
+  side: boolean
+  /** 一页一页翻，不是往下滚 */
+  paged: boolean
+  /** 一次看两页 */
+  two: boolean
+  /** 两边太窄，放不下翻页的按钮 */
+  tight: boolean
+  fontSize: number
+  lineHeight: number
+  panelFont: number
+  /** 解析占的宽度，没开是 0 */
+  panel: number
+  /** 正文一屏的宽和高 */
+  width: number
+  height: number
+  pad: number
+  top: number
+  /** 扉页的宽度 */
+  plate: number
+}
+
+export const PANEL_MIN = 320
+/** 竖屏时播放条占的高度，和它上面那一行翻页按钮的高度 */
+export const PLAYER = 104
+export const FOOT = 44
+export const PAGE_MIN = 340
+/** 解析和正文都要留出能读的宽度 */
+export const clampRatio = (ratio: number, width: number): number => Math.max(PANEL_MIN / width, Math.min(1 - PAGE_MIN / width, ratio))
+
+/** 横着拿、又不太窄，解析才放得到旁边 */
+export const isSide = (width: number, height: number): boolean => width > height && width >= 640
+/** 竖着又很矮的窗口，去掉播放条放不下一页，只能往下滚 */
+export const canPage = (width: number, height: number): boolean => isSide(width, height) || height >= 480
+
+/** 每种屏幕单独定字号、行宽和行距；版心一行约 17 到 30 个字 */
+export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ...input }: LayoutInput): ReaderLayout {
+  const side = isSide(W, H)
+  const paged = input.paged && canPage(W, H)
+  const tablet = Math.min(W, H) >= 600
+  const low = H < 500
+  const base = side ? (low ? 19 : W < 1200 ? 22 : W < 1600 ? 21 : 23) : tablet ? 25 : 20
+  const fontSize = Math.max(15, base + zoom * 2)
+  const panelFont = Math.max(14, (side ? (W < 1200 ? 17 : 16) : tablet ? 19 : 17) + zoom)
+  const panel = side && open ? Math.round(Math.max(PANEL_MIN, Math.min(W - PAGE_MIN, W * ratio))) : 0
+  const width = W - panel
+  const two = side && paged && !open && W >= 900
+  const margin = W < 1200 ? 0.055 : 0.072
+  /** 一行最多几个字。横屏往下滚时只有一栏，放宽一些，两边才不会太空 */
+  const line = !side ? 26 : paged ? 30 : W < 1600 ? 38 : 42
+  const pad = Math.round(two ? Math.max(50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0, (width - fontSize * line) / 2))
+  const tight = pad < 48
+  const top = low ? 54 : side ? Math.max(72, H * 0.115) : tablet ? Math.max(84, H * 0.085) : 70
+  // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
+  const bottom = low ? 58 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
+  return {
+    side,
+    paged,
+    two,
+    tight,
+    fontSize,
+    lineHeight: side || tablet || ruby ? 2.05 : 1.9,
+    panelFont,
+    panel,
+    width,
+    height: H - top - bottom,
+    pad,
+    top,
+    plate: two ? W / 2 : width,
+  }
+}

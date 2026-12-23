@@ -1,0 +1,186 @@
+import { styled } from '@mui/material/styles'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripLengths } from '../../data/index.ts'
+import { editSentenceDialog } from '../../dialogs.tsx'
+import { clockTenths } from '../../engine/time.ts'
+import { ids } from '../../testids.ts'
+import { heroSurface, hideScrollbar, joinedRows, radius, role } from '../../theme/index.ts'
+import { BookText, Button, IconButton, Pressable, Seal, Strip, toast } from '../../ui/index.ts'
+import { player, usePlayer } from '../player/index.ts'
+import { useRecording } from './useRecording.ts'
+
+const WIDE = '@media (min-width:900px) and (min-height:520px)'
+const NARROW = '@media (max-width:700px)'
+const Root = styled('section')({ position: 'absolute', inset: 0, zIndex: 12, display: 'flex', flexDirection: 'column', background: role('surface') })
+const Head = styled('header')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  minHeight: 76,
+  padding: '12px 20px 12px 10px',
+  [WIDE]: { paddingInline: '14px 28px' },
+  '& > h2': { flex: 1, fontSize: 20, lineHeight: '28px', fontWeight: 500 },
+  '& > h2 > small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' },
+  [NARROW]: { '& > .MuiButton-root': { width: 44, height: 44, padding: 0, fontSize: 0, gap: 0, '& > span': { margin: 0 } } },
+})
+const Body = styled('div')({ flex: 1, minHeight: 0, display: 'grid', [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px' } })
+/** 宽的屏幕：左边放大正在校对的这一句 */
+const Now = styled('aside')({
+  display: 'none',
+  [WIDE]: {
+    ...heroSurface,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 28,
+    padding: '36px 40px 40px',
+    marginBottom: 24,
+    borderRadius: radius.outer,
+    overflow: 'hidden auto',
+    ...hideScrollbar,
+  },
+  '& > .where': { display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, lineHeight: '24px', fontWeight: 500 },
+  '& > .text': { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 24 },
+  '& > .text > :first-of-type': { fontSize: 'clamp(24px,2.15vw,46px)', lineHeight: 1.85, fontWeight: 500, lineBreak: 'strict', '&:lang(en)': { lineHeight: 1.5 } },
+  '& > .text > :not(:first-of-type)': { fontSize: 'clamp(17px,1.1vw,22px)', lineHeight: 1.75, opacity: 0.86 },
+  '& > .strip': { '--strip-done': role('on-hero'), '--strip-rest': `color-mix(in srgb, ${role('on-hero')} 26%, transparent)` },
+  '& > .actions': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, '& > .MuiIconButton-root': { backgroundColor: role('hero-2') } },
+})
+const List = styled('ul')({ overflow: 'hidden auto', scrollbarWidth: 'thin', padding: '0 12px 48px', alignContent: 'start', ...joinedRows(radius.inner, radius.joint), [WIDE]: { padding: '0 0 32px' } })
+const Row = styled('li')({
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0,1fr) auto',
+  alignItems: 'center',
+  gap: '0 20px',
+  padding: '8px 16px',
+  background: role('paper'),
+  '&[aria-current=true]': { background: role('primary-container') },
+  '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(.Mui-focusVisible)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
+  [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
+})
+const Text = styled(Pressable)({ fontSize: 19, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
+const Stepper = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  flex: 'none',
+  height: 44,
+  borderRadius: 22,
+  background: role('surface-container'),
+  color: role('on-surface'),
+  '--icon-fg': 'currentColor',
+  '& > time': { minWidth: 66, textAlign: 'center', fontSize: 15, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& > time:only-child': { minWidth: 140, [NARROW]: { minWidth: 76 } },
+  '& > button': { fontSize: 20, fontWeight: 400 },
+  '[aria-current=true] > &': { background: role('paper') },
+  '&[data-large]': { height: 52, borderRadius: 26, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: 17, minWidth: 64 }, '& > button': { width: 52, height: 52, fontSize: 24 } },
+})
+const NUDGE = 0.2
+const GAP = 0.1
+
+/** 逐句校对：点一句试听，听着不对就把开始时间往前往后挪一点 */
+export function Correction({ book, at, onClose }: { book: Book; at: number; onClose(): void }) {
+  const { t } = useTranslation(['sound', 'common'])
+  const [line, setLine] = useState(Math.max(0, at))
+  const { playing, index } = usePlayer((s) => ({ playing: s.playing && s.bookId === book.id, index: s.index }))
+  const { copy } = useRecording(book)
+  const list = useRef<HTMLUListElement>(null)
+  const time = book.recording
+  // 只列这一章的
+  const chapter = book.chapterAt(line)
+  const first = chapter?.from ?? 0
+  // 校对的是录音，先切回录音的声音
+  useEffect(() => {
+    if (book.recording && book.record.voice !== 'recording') run(setVoice({ bookId: book.id, voice: 'recording' }))
+  }, [book])
+  useEffect(() => {
+    if (playing) setLine(index)
+  }, [playing, index])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 只在刚打开时放到中间
+  useLayoutEffect(() => center(list.current, line - first, true), [])
+  useLayoutEffect(() => center(list.current, line - first, false), [line, first])
+  const now = Math.min(line, book.sentences.length - 1)
+  const s = book.sentences[now]
+  if (!time || !s) return null
+  const rows = book.sentences.slice(first, first + (chapter?.count ?? 0)).filter((x) => x !== undefined)
+  const hear = (i: number) => {
+    setLine(i)
+    player.playBook(book.id, i, { one: true })
+  }
+  const nudge = (i: number, by: number) => {
+    const x = book.sentences[i]
+    if (!x) return
+    const start = Math.max((time.starts[i - 1] ?? 0) + GAP, Math.min(endOf(time, i) - GAP, (time.starts[i] ?? 0) + by))
+    run(setTiming({ bookId: book.id, sentenceId: x.id, start: Math.round(start * 100) / 100 }))
+  }
+  const stepper = (i: number, large = false) => (
+    <Stepper className="time" data-large={large ? '' : undefined}>
+      {i > 0 && <IconButton testId={ids.sound.earlier} size="medium" glyph="−" label={t('earlier', { n: i + 1 })} onClick={() => nudge(i, -NUDGE)} />}
+      <time>{time.timed[i] ? clockTenths(time.starts[i] ?? 0) : t('about', { time: clockTenths(time.starts[i] ?? 0) })}</time>
+      {i > 0 && <IconButton testId={ids.sound.later} size="medium" glyph="+" label={t('later', { n: i + 1 })} onClick={() => nudge(i, NUDGE)} />}
+    </Stepper>
+  )
+  const edit = (i: number, id: string) => <IconButton className="edit" testId={ids.sound.lineEdit} size="medium" icon="edit" iconSize={20} label={t('editSentence', { n: i + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: id })} />
+  const trying = playing && index === now
+  return (
+    <Root aria-label={t('correct')} data-testid={ids.sound.correction}>
+      <Head>
+        <IconButton testId={ids.sound.correctionBack} size="medium" icon="back" label={t('backToReading')} onClick={onClose} />
+        <h2>
+          {t('correct')}
+          <small>{t(chapter && time.rough[chapter.index] ? 'correctHintEstimated' : time.timed.every(Boolean) ? 'correctHint' : 'correctHintPartly')}</small>
+        </h2>
+        {time.edited && (
+          <Button testId={ids.sound.correctionReset} variant="tonal" icon="loop" aria-label={t('resetHint')} onClick={() => toast(t('resetDone'), { label: t('common:action.undo'), run: run(resetTiming({ bookId: book.id })) })}>
+            {t('reset')}
+          </Button>
+        )}
+        <Button testId={ids.sound.correctionCopy} variant="tonal" icon="copy" aria-label={t('copyLrc')} onClick={copy}>
+          {t('copyLrcShort')}
+        </Button>
+      </Head>
+      <Body>
+        <Now>
+          <p className="where">
+            <Seal face={faceOf(book)} size={32} />
+            <BookText lang={book.lang}>{book.title}</BookText>
+            {t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}
+          </p>
+          <div className="text">
+            <BookText as="p" lang={book.lang}>
+              {s.text}
+            </BookText>
+            {s.translation && <p>{s.translation}</p>}
+          </div>
+          <Strip className="strip" lengths={stripLengths(book)} at={now} />
+          <div className="actions">
+            <Button testId={ids.sound.correctionTry} variant="accent" size="large" icon={trying ? 'pause' : 'play'} onClick={() => (trying ? player.stop() : hear(now))}>
+              {trying ? t('stop') : t('try')}
+            </Button>
+            {stepper(now, true)}
+            <IconButton testId={ids.sound.lineEdit} size="large" icon="edit" label={t('editSentence', { n: now + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: s.id })} />
+          </div>
+        </Now>
+        <List ref={list}>
+          {rows.map((x) => (
+            <Row key={x.id} data-testid={ids.sound.line} data-id={x.id} aria-current={x.index === now}>
+              {stepper(x.index)}
+              <BookText as={Text} className="text" lang={book.lang} data-testid={ids.sound.lineText} data-id={x.id} onClick={() => hear(x.index)}>
+                {x.text}
+              </BookText>
+              {edit(x.index, x.id)}
+            </Row>
+          ))}
+        </List>
+      </Body>
+    </Root>
+  )
+}
+/** 正在校对的那一行一直看得见 */
+function center(list: HTMLElement | null, index: number, middle: boolean) {
+  const row = list?.children[index]?.getBoundingClientRect()
+  const box = list?.getBoundingClientRect()
+  if (!list || !row || !box) return
+  if (middle) list.scrollTop += row.top - box.top - (box.height - row.height) / 2
+  else if (row.bottom > box.bottom - 64) list.scrollTop += row.bottom - box.bottom + 64
+  else if (row.top < box.top + 64) list.scrollTop += row.top - box.top - 64
+}

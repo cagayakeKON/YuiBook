@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "prototype", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8123", "--directory", "prototype"], "port": 8123 }
+    {"name": "web", "runtimeExecutable": "pnpm", "runtimeArgs": ["dev"], "port": 5180},
+    {"name": "prototype", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8123", "--directory", "prototype"], "port": 8123}
   ]
 }

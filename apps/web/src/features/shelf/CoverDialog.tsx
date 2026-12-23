@@ -1,0 +1,111 @@
+import { styled } from '@mui/material/styles'
+import type { BookCover, BookLook } from '@yuibook/shared'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { type Book, faceOf, run, setCover, useData } from '../../data/index.ts'
+import { STOCK_LOOKS } from '../../data/look.ts'
+import { originalOf } from '../../data/start.ts'
+import { coverImage } from '../../platform/index.ts'
+import { ids } from '../../testids.ts'
+import { lineClamp, radius, role, seedFromPixels } from '../../theme/index.ts'
+import { type BookFace, Button, Cover, Dialog, Icon, Pressable, toast } from '../../ui/index.ts'
+import { changeCover } from './actions.ts'
+
+const Options = styled('div')({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(88px,1fr))', gap: 12, margin: '22px -8px 0', '&:not(:has(> :nth-of-type(3)))': { maxWidth: 360 } })
+const Option = styled(Pressable)(({ theme }) => ({
+  ...theme.typography.button,
+  padding: '8px 8px 10px',
+  borderRadius: radius.field,
+  textAlign: 'center',
+  '& > span:last-of-type': { display: 'block', marginTop: 10, ...lineClamp(2) },
+  '&[aria-pressed=true]': { backgroundColor: role('primary-container'), color: role('on-primary-container') },
+}))
+const AddImage = styled('div')({ aspectRatio: '2/3', borderRadius: radius.book, display: 'grid', placeItems: 'center', color: role('on-surface-variant'), background: role('surface-container-high') })
+
+function CoverOptions({ book }: { book: Book }) {
+  const { t } = useTranslation(['shelf', 'common'])
+  const file = useRef<HTMLInputElement>(null)
+  const [original, setOriginal] = useState<BookLook | null>(null)
+  useEffect(() => {
+    if (book.record.sample) void originalOf(book.id).then((r) => setOriginal(r?.look ?? null))
+  }, [book.id, book.record.sample])
+  const face = faceOf(book)
+  const { cover, look } = book.record
+  const as = (kind: BookCover['kind'], l: BookLook): BookFace => faceOf({ ...book, record: { look: l, cover: { kind, image: cover.image } } })
+  const save = (next: BookCover, l: BookLook) => {
+    const undo = run(setCover({ bookId: book.id, cover: next, look: l }))
+    changeCover.close()
+    toast(t('cover.done'), { label: t('common:action.undo'), run: undo })
+  }
+  const upload = async (f: File | undefined) => {
+    if (!f) return
+    try {
+      const { image, pixels } = await coverImage(f)
+      save({ kind: 'image', image }, { ...look, seed: seedFromPixels(pixels), focus: null })
+    } catch {
+      toast(t('common:message.badImage'))
+    }
+  }
+  const option = (id: BookCover['kind'], label: string, on: boolean, picture: ReactNode, pick: () => void) => (
+    <Option data-testid={ids.shelf.coverOption} data-id={id} aria-pressed={on} onClick={pick}>
+      {picture}
+      <span>{label}</span>
+    </Option>
+  )
+  // 不用画了，颜色也不再跟着画
+  const plain: BookLook = { ...(original ?? look), seed: STOCK_LOOKS.pick(book.id).seed }
+  return (
+    <Options>
+      {original && option('art', t('cover.original'), cover.kind === 'art', <Cover face={as('art', original)} />, () => save({ kind: 'art', image: '' }, original))}
+      {option('title', t('cover.titleOnly'), cover.kind === 'title', <Cover face={as('title', plain)} />, () => save({ kind: 'title', image: '' }, plain))}
+      {option(
+        'image',
+        cover.kind === 'image' ? t('cover.replace') : t('cover.upload'),
+        cover.kind === 'image',
+        cover.kind === 'image' ? (
+          <Cover face={face} />
+        ) : (
+          <AddImage>
+            <Icon name="image" />
+          </AddImage>
+        ),
+        () => file.current?.click(),
+      )}
+      <input
+        ref={file}
+        hidden
+        type="file"
+        accept="image/*"
+        data-testid={ids.shelf.coverFile}
+        onChange={(e) => {
+          void upload(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+    </Options>
+  )
+}
+
+/** 换封面：几个样子摆出来挑 */
+export function CoverDialog() {
+  const { t } = useTranslation(['shelf', 'common'])
+  const { open, value, session } = changeCover.use()
+  const book = useData((s) => s.library.book(value))
+  if (!book) return null
+  return (
+    <Dialog
+      testId={ids.shelf.coverDialog}
+      open={open}
+      onClose={changeCover.close}
+      title={t('cover.title')}
+      description={t('cover.text')}
+      actions={
+        <Button testId={ids.shelf.coverCancel} onClick={changeCover.close}>
+          {t('common:action.cancel')}
+        </Button>
+      }
+    >
+      <CoverOptions key={session} book={book} />
+    </Dialog>
+  )
+}

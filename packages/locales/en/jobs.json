@@ -1,0 +1,67 @@
+{
+  "title": "Tasks",
+  "entry": "Tasks: {{state}}",
+  "percent": "{{percent, percent}}",
+  "short": {
+    "paused": "Paused",
+    "stopped": "Stopped",
+    "done": "Done"
+  },
+  "pauseAll": "Pause all",
+  "resumeAll": "Resume all",
+  "openSettings": "Open settings",
+  "stop": {
+    "offline": "You’re offline",
+    "offlineDetail": "Tasks that need the internet have stopped. Everything finished so far is kept. They continue on their own once you’re back online.",
+    "key": "Your {{service}} key doesn’t work",
+    "keyDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add a working key.",
+    "credit": "Your {{service}} credit has run out",
+    "creditDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add credit there."
+  },
+  "group": {
+    "running": "In progress",
+    "stopped": "Stopped",
+    "waiting": "Waiting",
+    "done": "Done"
+  },
+  "kind": {
+    "import": "Import",
+    "align": "Align recording",
+    "speech": "Read a chapter"
+  },
+  "importAt": "{{percent, percent}}, words found in {{done}} of {{total}} chapters",
+  "importPictures": "{{percent, percent}}, saving illustrations",
+  "at": "{{percent, percent}} done",
+  "stoppedAt": "Stopped at {{percent, percent}}",
+  "next": "Starts when the one before it is done",
+  "finished": "Finished",
+  "failed": {
+    "space": "This device is out of space. Free some up and try again. Everything finished so far is kept.",
+    "other": "This didn’t finish. You can try again. Everything finished so far is kept.",
+    "nothing": "This book wasn’t found in the recording. It may be a recording of something else. It has stopped, so nothing more will be spent.",
+    "format": "This recording can’t be cut into pieces. Try an M4B, M4A, MP3 or WAV file.",
+    "sound": "The recording is missing. Add it again and retry.",
+    "refused": "{{service}} didn’t accept the request. The chosen model may no longer be available. Pick another one in settings and try again. Everything finished so far is kept.",
+    "busy": "{{service}} has been too busy. Try again in a while. Everything finished so far is kept.",
+    "voice": "The audio that came back was incomplete. Try again, or pick another speech model in settings. Everything finished so far is kept."
+  },
+  "spent": "${{cost, money}} spent",
+  "pause": "Pause",
+  "resume": "Resume",
+  "retry": "Try again",
+  "clear": "Remove from this list",
+  "openBook": "Open this book",
+  "first": "Move to the front",
+  "cancel": {
+    "import": "Cancel and remove this book",
+    "align": "Cancel aligning",
+    "speech": "Cancel reading"
+  },
+  "cancelled": {
+    "import": "Import canceled and book removed",
+    "align": "Aligning canceled. Finished parts are kept",
+    "speech": "Reading cancelled. Finished sentences are kept"
+  },
+  "none": "Nothing to do right now.",
+  "note": "Tasks stop when the screen locks or the app closes, and continue when you return."
+}

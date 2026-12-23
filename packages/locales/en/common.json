@@ -1,0 +1,72 @@
+{
+  "nav": {
+    "label": "Main",
+    "shelf": "Shelf",
+    "favorites": "Favorites",
+    "lookup": "Look up",
+    "recent": "Reading now",
+    "import": "Import a novel",
+    "settings": "Settings",
+    "toLight": "Switch to light",
+    "toDark": "Switch to dark",
+    "expand": "Expand navigation",
+    "collapse": "Collapse navigation",
+    "continue": "Continue {{title}}"
+  },
+  "action": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "undo": "Undo",
+    "clear": "Clear",
+    "copy": "Copy",
+    "delete": "Delete",
+    "edit": "Edit",
+    "more": "More actions",
+    "moreOf": "More actions for {{title}}",
+    "favorite": "Save",
+    "saved": "Saved",
+    "speak": "Read aloud",
+    "lookUp": "Look it up",
+    "continueEditing": "Keep editing",
+    "listen": "Hear the sentence",
+    "back": "Back",
+    "retry": "Try again",
+    "done": "Done"
+  },
+  "message": {
+    "saved": "Saved",
+    "notSaved": "Not saved",
+    "favorited": "Saved",
+    "unfavorited": "Removed from favorites",
+    "copied": "Copied",
+    "copyFailed": "The browser didn’t allow copying",
+    "badImage": "This picture can’t be opened. Try a JPG or PNG."
+  },
+  "kind": {
+    "all": "All",
+    "word": "Words",
+    "sentence": "Sentences",
+    "grammar": "Grammar",
+    "phrase": "Phrase",
+    "image": "Picture"
+  },
+  "language": {
+    "ja": "Japanese",
+    "en": "English"
+  },
+  "sentenceNumber": "Sentence {{n}}",
+  "sentenceOf": "Sentence {{n}} of {{total}}",
+  "sentenceTotal_one": "{{count}} sentence",
+  "sentenceTotal_other": "{{count}} sentences",
+  "error": {
+    "title": "Something went wrong here",
+    "text": "Everything you did is already saved. Reopen to carry on.",
+    "reload": "Reopen",
+    "chapter": "Couldn’t load this chapter. Please try again.",
+    "storage": "Couldn’t save to this device. Check whether its storage is full.",
+    "start": "The data on this device can’t be opened",
+    "startText": "The browser may be in private mode, or storage may be full. Try another window."
+  },
+  "loading": "Opening"
+}

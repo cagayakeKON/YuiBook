@@ -1,0 +1,84 @@
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useParams } from 'react-router'
+import { dataStore } from '../data/index.ts'
+import { openImport } from '../features/import/index.ts'
+import { lookup, useAskImage } from '../features/lookup/index.ts'
+import { onPlaybackError, useSpeechMessages } from '../features/player/index.ts'
+import { openLookupSheet } from '../features/reader/index.ts'
+import { isSound, openRecording } from '../features/sound/index.ts'
+import { isReading, paths, useGo } from '../navigation.ts'
+import { toast, undoToast } from '../ui/index.ts'
+
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+
+const inDialog = () => document.querySelector('.MuiDialog-root') !== null
+const isImage = (file: File) => file.type.startsWith('image/')
+
+/** 整个应用都有的：拖文件进来、粘贴图片、键盘撤销、出错时说一声 */
+export function useGlobalInput(): void {
+  const { t } = useTranslation(['player', 'common'])
+  const { pathname } = useLocation()
+  const go = useGo()
+  const askImage = useAskImage()
+  useSpeechMessages()
+  /** 图片不管在哪里放进来，都是要查它。读书时开在旁边 */
+  const openLookup = (image?: File) => {
+    lookup.home()
+    if (isReading(pathname)) openLookupSheet()
+    else if (pathname !== paths.lookup) go(paths.lookup)
+    if (image) askImage(image)
+  }
+  const latest = useRef(openLookup)
+  const { bookId } = useParams()
+  /** 正在读哪一本 */
+  const reading = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    latest.current = openLookup
+    reading.current = bookId
+  })
+  useEffect(() => {
+    const over = (e: DragEvent) => e.preventDefault()
+    const drop = (e: DragEvent) => {
+      if (e.defaultPrevented) return
+      e.preventDefault()
+      const files = [...(e.dataTransfer?.files ?? [])]
+      const [file] = files
+      if (!file || inDialog()) return
+      if (isImage(file)) latest.current(file)
+      else if (!files.some(isSound)) openImport(file)
+      // 录音和歌词要知道是哪本书的，所以只在读着的时候收
+      else if (reading.current) openRecording(reading.current, files.filter(isSound))
+    }
+    const paste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find(isImage)
+      if (!file || inDialog()) return
+      e.preventDefault()
+      latest.current(file)
+    }
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e.target) && undoToast()) e.preventDefault()
+      // 在哪里都可以按一下 / 或 Ctrl+K 就去查
+      const wanted = e.key === '/' ? !e.ctrlKey && !e.metaKey && !e.altKey : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
+      if (wanted && !e.defaultPrevented && !typing(e.target) && !inDialog()) {
+        e.preventDefault()
+        latest.current()
+      }
+    }
+    addEventListener('dragover', over)
+    addEventListener('drop', drop)
+    addEventListener('paste', paste)
+    addEventListener('keydown', key)
+    return () => {
+      removeEventListener('dragover', over)
+      removeEventListener('drop', drop)
+      removeEventListener('paste', paste)
+      removeEventListener('keydown', key)
+    }
+  }, [])
+  useEffect(() => onPlaybackError((code) => toast(code === 'player.blocked' ? t('error.blocked') : t('error.noVoice'))), [t])
+  useEffect(() => {
+    const stop = dataStore.onSaveError(() => toast(t('common:error.storage')))
+    return () => void stop()
+  }, [t])
+}

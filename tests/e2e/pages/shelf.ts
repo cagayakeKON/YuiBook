@@ -1,0 +1,36 @@
+import { ids } from '@yuibook/web/src/testids.ts'
+import { Base } from './base.ts'
+
+export class Shelf extends Base {
+  readonly root = this.get(ids.shelf.page)
+  /** 摊开的那一本 */
+  readonly openBook = this.get(ids.shelf.openBook)
+  readonly read = this.get(ids.shelf.read)
+  readonly empty = this.get(ids.shelf.empty)
+  readonly restore = this.get(ids.shelf.restore)
+  readonly foundItems = this.get(ids.shelf.foundItem)
+  readonly lookUp = this.get(ids.shelf.lookUp)
+  readonly search = this.get(ids.shelf.search)
+  readonly importing = this.get(ids.shelf.importing)
+  spine = (id: string) => this.get(ids.shelf.spine, id)
+  book = (id: string) => this.get(ids.shelf.book, id)
+  cover = (id: string) => this.get(ids.shelf.bookCover, id)
+  openMenu = (id: string) => this.get(ids.shelf.bookMenu, id).click()
+  async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Remove') {
+    await this.openMenu(id)
+    await this.get(ids.shelf[`menu${item}`]).click()
+  }
+  async find(query: string) {
+    // 手机上要先点放大镜，搜索框才出来
+    if (!(await this.search.isVisible())) await this.get(ids.shelf.searchToggle).click()
+    await this.search.fill(query)
+  }
+  readonly edit = {
+    dialog: this.get(ids.shelf.editDialog),
+    title: this.get(ids.shelf.editTitle),
+    text: this.get(ids.shelf.editText),
+    reset: this.get(ids.shelf.editReset),
+    save: this.get(ids.shelf.editSave),
+  }
+  readonly covers = { dialog: this.get(ids.shelf.coverDialog), option: (kind: 'art' | 'title' | 'image') => this.get(ids.shelf.coverOption, kind), file: this.file(ids.shelf.coverFile) }
+}

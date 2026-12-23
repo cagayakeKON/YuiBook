@@ -1,0 +1,182 @@
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { createVault } from '../platform/web/vault.ts'
+import { deepgram } from './deepgram/index.ts'
+import { type Checked, keyed } from './keys.ts'
+import { openrouter } from './openrouter/index.ts'
+
+const KEY = 'sk-or-v1-abcdef123456'
+let n = 0
+const newVault = () => createVault(`vault-${++n}`)
+/** 只回答一次的对方，记下收到了什么 */
+function answer(status: number, body: unknown = {}) {
+  const asked: { url: string; init: RequestInit }[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    asked.push({ url, init })
+    return new Response(JSON.stringify(body), { status })
+  })
+  return asked
+}
+afterEach(() => vi.unstubAllGlobals())
+
+describe('存密钥', () => {
+  test('存进去能取回来，删掉就没有了', async () => {
+    const vault = newVault()
+    expect(await vault.read('openrouter')).toBeNull()
+    await vault.save('openrouter', KEY)
+    await vault.save('deepgram', 'dg-9876')
+    expect(await vault.read('openrouter')).toBe(KEY)
+    expect(await vault.tails()).toEqual({ openrouter: '3456', deepgram: '9876' })
+    await vault.remove('openrouter')
+    expect(await vault.read('openrouter')).toBeNull()
+    expect(await vault.tails()).toEqual({ deepgram: '9876' })
+  })
+  test('数据库里看不到密钥，加密的钥匙也取不出来', async () => {
+    const vault = newVault()
+    await vault.save('openrouter', KEY)
+    const db = await new Promise<IDBDatabase>((done) => {
+      const r = indexedDB.open(`vault-${n}`)
+      r.onsuccess = () => done(r.result)
+    })
+    const all = (store: string) =>
+      new Promise<unknown[]>((done) => {
+        const r = db.transaction(store).objectStore(store).getAll()
+        r.onsuccess = () => done(r.result)
+      })
+    const [saved] = (await all('keys')) as { data: ArrayBuffer; tail: string }[]
+    expect(new TextDecoder().decode(saved?.data)).not.toContain('abcdef')
+    expect(saved?.tail).toBe('3456')
+    const [lock] = (await all('locks')) as CryptoKey[]
+    if (lock instanceof CryptoKey) await expect(crypto.subtle.exportKey('raw', lock)).rejects.toThrow()
+  })
+  test('两个标签页同时存第一把，两把都打得开', async () => {
+    const [a, b] = [createVault(`vault-${++n}`), createVault(`vault-${n}`)]
+    await Promise.all([a.save('openrouter', KEY), b.save('deepgram', 'dg-9876')])
+    expect(await b.read('openrouter')).toBe(KEY)
+    expect(await a.read('deepgram')).toBe('dg-9876')
+  })
+})
+
+describe('连接', () => {
+  const service = (answers: Checked[]) => {
+    const vault = newVault()
+    const seen: string[] = []
+    const make = () =>
+      keyed(
+        'openrouter',
+        async (secret) => {
+          seen.push(secret)
+          return answers.shift() ?? { problem: 'offline' }
+        },
+        vault,
+      )
+    return { vault, seen, make }
+  }
+  test('对方认识才存；前后的空格去掉', async () => {
+    const { vault, seen, make } = service([{ problem: 'unknown' }, { usage: { used: 1, limit: 10 } }])
+    const it = make()
+    expect(await it.connect('wrong')).toBe('unknown')
+    expect(await vault.tails()).toEqual({})
+    expect(await it.connect(`  ${KEY}\n`)).toBeNull()
+    expect(seen).toEqual(['wrong', KEY])
+    expect(it.connection.getState()).toEqual({ state: 'on', tail: '3456', usage: { used: 1, limit: 10 }, problem: null })
+    expect(await it.secret()).toBe(KEY)
+  })
+  test('不像密钥的不发出去', async () => {
+    const { seen, make } = service([])
+    const it = make()
+    for (const typed of ['', '  ', '我的密钥', 'sk or v1']) expect(await it.connect(typed)).toBe('unknown')
+    expect(seen).toEqual([])
+  })
+  test('再打开时还连着；没有网也还连着，只是说一声', async () => {
+    const { make } = service([{ usage: null }, { problem: 'offline' }, { problem: 'unknown' }, { usage: { used: 2, limit: null } }])
+    await make().connect(KEY)
+    const it = make()
+    expect(it.connection.getState().state).toBe('loading')
+    await it.refresh()
+    expect(it.connection.getState()).toMatchObject({ state: 'on', tail: '3456', problem: 'offline' })
+    await it.refresh()
+    expect(it.connection.getState()).toMatchObject({ state: 'on', problem: 'unknown' })
+    await it.refresh()
+    expect(it.connection.getState()).toMatchObject({ state: 'on', usage: { used: 2, limit: null }, problem: null })
+  })
+  test('刚打开时只看存了没有，不问对方；已经问到的不会被盖掉', async () => {
+    const { seen, make } = service([{ usage: null }, { usage: { used: 2, limit: null } }])
+    const empty = make()
+    await empty.look()
+    expect(empty.connection.getState().state).toBe('none')
+    await empty.connect(KEY)
+    const it = make()
+    await it.look()
+    expect(it.connection.getState()).toMatchObject({ state: 'on', tail: '3456', usage: null })
+    expect(seen).toHaveLength(1)
+    await it.refresh()
+    await it.look()
+    expect(it.connection.getState()).toMatchObject({ state: 'on', usage: { used: 2, limit: null } })
+  })
+  test('断开以后，这台设备上不留', async () => {
+    const { vault, make } = service([{ usage: null }])
+    const it = make()
+    await it.connect(KEY)
+    await it.disconnect()
+    expect(await vault.read('openrouter')).toBeNull()
+    expect(it.connection.getState()).toMatchObject({ state: 'none', tail: '' })
+    await it.refresh()
+    expect(it.connection.getState().state).toBe('none')
+  })
+  test('断开可以撤销，不用再粘贴一遍', async () => {
+    const { make } = service([{ usage: null }, { usage: { used: 3, limit: 5 } }])
+    const it = make()
+    await it.connect(KEY)
+    const undo = await it.disconnect()
+    await undo()
+    expect(await it.secret()).toBe(KEY)
+    expect(it.connection.getState()).toMatchObject({ state: 'on', tail: '3456', usage: { used: 3, limit: 5 } })
+  })
+  test('一个标签页断开，另一个也跟着断开', async () => {
+    const { make } = service([{ usage: null }, { usage: null }, { usage: null }])
+    const [a, b] = [make(), make()]
+    await a.connect(KEY)
+    await vi.waitFor(() => expect(b.connection.getState().state).toBe('on'))
+    await a.disconnect()
+    await vi.waitFor(() => expect(b.connection.getState().state).toBe('none'))
+  })
+})
+
+describe('两个服务各自怎么问', () => {
+  test('OpenRouter：用了多少按这一期算；没有上限的也认得', async () => {
+    const asked = answer(200, { data: { label: 'x', usage: 25, limit: 10, limit_remaining: 8.68 } })
+    expect(await openrouter.connect(KEY)).toBeNull()
+    expect(openrouter.connection.getState().usage?.used).toBeCloseTo(1.32)
+    expect(asked[0]?.url).toBe('https://openrouter.ai/api/v1/key')
+    expect(asked[0]?.init).toMatchObject({ headers: { Authorization: `Bearer ${KEY}` }, credentials: 'omit', referrerPolicy: 'no-referrer' })
+    answer(200, { data: { usage: 25, limit: null, limit_remaining: null, usage_monthly: 7 } })
+    await openrouter.refresh()
+    expect(openrouter.connection.getState().usage).toEqual({ used: 25, limit: null, month: 7 })
+    await openrouter.disconnect()
+  })
+  test('Deepgram：不用真的录音就知道对不对，并要求不拿去改进模型', async () => {
+    const asked = answer(401)
+    expect(await deepgram.connect('dg-1')).toBe('unknown')
+    expect(asked[0]?.url).toContain('mip_opt_out=true')
+    expect(asked[0]?.init.body).toHaveProperty('size', 0)
+    answer(400, { err_code: 'Bad Request' })
+    expect(await deepgram.connect('dg-1234')).toBeNull()
+    expect(deepgram.connection.getState()).toMatchObject({ state: 'on', tail: '1234', usage: null })
+    await deepgram.disconnect()
+  })
+  test('对方太忙、没有网、回答看不懂，都不当成密钥不对', async () => {
+    for (const status of [429, 500, 503]) {
+      answer(status)
+      expect(await openrouter.connect(KEY)).toBe('busy')
+      expect(await deepgram.connect(KEY)).toBe('busy')
+    }
+    answer(200, { hello: 1 })
+    expect(await openrouter.connect(KEY)).toBe('busy')
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    expect(await openrouter.connect(KEY)).toBe('offline')
+    expect(openrouter.connection.getState().state).not.toBe('on')
+  })
+})

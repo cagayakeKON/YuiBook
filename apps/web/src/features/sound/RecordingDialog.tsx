@@ -1,0 +1,173 @@
+import { styled } from '@mui/material/styles'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { type Book, useData } from '../../data/index.ts'
+import type { LyricReport } from '../../engine/align/index.ts'
+import { clock } from '../../engine/time.ts'
+import { ids } from '../../testids.ts'
+import { ellipsis, radius, role } from '../../theme/index.ts'
+import { BookText, Button, Dialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
+import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, useRecordingForm } from './store.ts'
+import { useRecording } from './useRecording.ts'
+
+const Files = styled('div')({ display: 'grid', gap: 8, marginTop: 20 })
+const FileRow = styled('div')(({ theme }) => ({
+  display: 'grid',
+  gridTemplateColumns: '24px minmax(0,1fr) auto',
+  alignItems: 'center',
+  gap: '4px 16px',
+  minHeight: 76,
+  padding: '12px 12px 12px 18px',
+  borderRadius: radius.field,
+  background: role('surface-container'),
+  '& > svg': { color: role('on-surface-variant') },
+  '& > div > b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, ...ellipsis },
+  '& > div > small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textWrap: 'pretty' },
+  '& > span': { display: 'flex', alignItems: 'center', gap: 4 },
+  [theme.breakpoints.down(420)]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingLeft: 14, '& > svg': { display: 'none' } },
+}))
+const Status = styled('div')({ margin: '16px 2px 0', fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', '&[data-look=error]': { color: role('error') } })
+const Bad = styled('ol')({
+  marginTop: 10,
+  maxHeight: 'min(30vh,240px)',
+  overflow: 'hidden auto',
+  scrollbarWidth: 'thin',
+  padding: '8px 18px',
+  borderRadius: radius.field,
+  background: role('surface-container'),
+  color: role('on-surface'),
+  '& > li': { padding: '8px 0', fontSize: 16, lineHeight: '24px' },
+  '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` },
+  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+})
+/** 最多列出这么多行，再多也看不过来 */
+const SHOWN = 30
+
+/** 选录音，歌词可有可无。选了歌词就马上和原文比，对不上时说得出是哪几行 */
+export function RecordingDialog() {
+  const bookId = useRecordingForm((s) => s.bookId)
+  const book = useData((s) => s.library.book(bookId))
+  return book ? <Form book={book} /> : null
+}
+function Form({ book }: { book: Book }) {
+  const { t } = useTranslation(['sound', 'common'])
+  const { open, step, sound, lyrics, report, message } = useRecordingForm()
+  const { undoable } = useRecording(book)
+  const soundInput = useRef<HTMLInputElement>(null)
+  const lyricsInput = useRef<HTMLInputElement>(null)
+  const old = book.record.audio
+  const prepared = isPrepared(book)
+  // 书做好了，等着的歌词就接着比
+  useEffect(() => {
+    if (prepared && useRecordingForm.getState().message?.code === 'preparing') void compare()
+  }, [prepared])
+  // 比得快时不闪一下
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (step === 'idle') return setSlow(false)
+    const id = setTimeout(setSlow, 200, true)
+    return () => clearTimeout(id)
+  }, [step])
+  const submit = async () => {
+    const undo = await confirmRecording()
+    if (undo) toast(t(old ? 'changed' : 'attached'), undoable(undo))
+  }
+  const ready = step === 'idle' && (lyrics ? !!report?.ok : true) && !!(sound || (lyrics && old))
+  const failed = message !== null || !!report?.problem
+  return (
+    <Dialog
+      testId={ids.sound.dialog}
+      open={open}
+      title={t(old ? 'form.change' : 'form.title')}
+      description={<BookText lang={book.lang}>{book.title}</BookText>}
+      onClose={closeRecording}
+      onSubmit={() => void submit()}
+      actions={
+        <>
+          <Button testId={ids.sound.dialogCancel} onClick={closeRecording} disabled={step === 'saving'}>
+            {t('common:action.cancel')}
+          </Button>
+          <Button testId={ids.sound.dialogSubmit} variant="filled" type="submit" disabled={!ready}>
+            {t(step === 'saving' ? 'form.saving' : 'form.submit')}
+          </Button>
+        </>
+      }
+    >
+      <Files>
+        <Row icon="audio" name={sound?.file.name ?? old?.name ?? t('form.sound')} detail={sound ? t('form.file', { duration: clock(sound.duration), size: Math.max(1, Math.round(sound.file.size / 1e6)) }) : old ? t('form.keep', { duration: clock(old.duration) }) : t('form.soundHint')}>
+          <Button testId={ids.sound.pickSound} variant={sound || old ? 'text' : 'tonal'} disabled={step === 'saving'} onClick={() => soundInput.current?.click()}>
+            {t(sound || old ? 'form.again' : 'form.pick')}
+          </Button>
+        </Row>
+        <Row icon="list" name={lyrics?.name ?? t('form.lyrics')} detail={lyrics ? (report?.ok ? t('form.lines', { count: report.ok.lines }) : '') : t('form.lyricsHint')}>
+          <Button testId={ids.sound.pickLyrics} variant={lyrics ? 'text' : 'tonal'} disabled={step === 'saving'} onClick={() => lyricsInput.current?.click()}>
+            {t(lyrics ? 'form.again' : 'form.pick')}
+          </Button>
+          {lyrics && <IconButton testId={ids.sound.clearLyrics} size="medium" icon="close" label={t('form.clear')} disabled={step === 'saving'} onClick={clearLyrics} />}
+        </Row>
+      </Files>
+      <Status role={failed ? 'alert' : 'status'} data-testid={ids.sound.dialogStatus} data-state={failed ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={failed ? 'error' : undefined}>
+        {message ? t(`form.problem.${message.code}`, message.code === 'space' ? { size: message.size } : {}) : step !== 'idle' ? slow && t(`form.${step}`) : report ? <Report report={report} book={book} /> : sound && t('form.guess')}
+      </Status>
+      {report?.problem?.code === 'lines' && (
+        <Bad data-testid={ids.sound.badLines}>
+          {report.problem.lines.slice(0, SHOWN).map((l) => (
+            <li key={l.n}>
+              <BookText lang={book.lang}>{l.text}</BookText>
+              <small>{t(`form.why.${l.why}`, { n: l.n })}</small>
+            </li>
+          ))}
+          {report.problem.lines.length > SHOWN && <li>{t('form.more', { count: report.problem.lines.length - SHOWN })}</li>}
+        </Bad>
+      )}
+      <Picker input={soundInput} testId={ids.sound.file} accept="audio/*,.mp3,.m4a,.m4b,.wav,.ogg" onPick={chooseSound} />
+      {/* 不限定种类：iPad 不认识 .lrc，写了反而选不了 */}
+      <Picker input={lyricsInput} testId={ids.sound.lyricsFile} onPick={chooseLyrics} />
+    </Dialog>
+  )
+}
+
+function Row({ icon, name, detail, children }: { icon: IconName; name: string; detail: string; children: React.ReactNode }) {
+  return (
+    <FileRow>
+      <Icon name={icon} />
+      <div>
+        <b title={name}>{name}</b>
+        {detail && <small>{detail}</small>}
+      </div>
+      <span>{children}</span>
+    </FileRow>
+  )
+}
+function Picker({ input, testId, accept, onPick }: { input: React.RefObject<HTMLInputElement | null>; testId: string; accept?: string; onPick(file: File): Promise<void> }) {
+  return (
+    <input
+      ref={input}
+      type="file"
+      hidden
+      {...(accept ? { accept } : {})}
+      data-testid={testId}
+      onChange={(e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (file) void onPick(file)
+      }}
+    />
+  )
+}
+function Report({ report, book }: { report: LyricReport; book: Book }) {
+  const { t } = useTranslation('sound')
+  const { ok, problem } = report
+  if (problem) {
+    if (problem.code === 'longer') return t('form.problem.longer', { lyrics: clock(problem.lyrics), recording: clock(problem.recording) })
+    if (problem.code === 'lines') return t('form.problem.lines', { count: problem.lines.length })
+    return t(`form.problem.${problem.code}`)
+  }
+  const { places, lines } = ok.pictures
+  return (
+    <>
+      {t('form.matched', { count: book.ids.filter((id) => id in ok.starts || id.replace(/\.\d+$/, '') in ok.starts).length, total: book.ids.length })}
+      {places > 0 && t('form.pictures', { places, count: lines })}
+    </>
+  )
+}

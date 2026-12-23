@@ -1,0 +1,71 @@
+{
+  "nav": {
+    "label": "主导航",
+    "shelf": "书架",
+    "favorites": "收藏",
+    "lookup": "查询",
+    "recent": "最近在读",
+    "import": "导入小说",
+    "settings": "设置",
+    "toLight": "切换到浅色",
+    "toDark": "切换到深色",
+    "expand": "展开导航栏",
+    "collapse": "收起导航栏",
+    "continue": "继续读{{title}}"
+  },
+  "action": {
+    "save": "保存",
+    "cancel": "取消",
+    "close": "关闭",
+    "undo": "撤销",
+    "clear": "清空",
+    "copy": "复制",
+    "delete": "删除",
+    "edit": "编辑",
+    "more": "更多操作",
+    "moreOf": "{{title}}的更多操作",
+    "favorite": "收藏",
+    "saved": "已收藏",
+    "speak": "朗读",
+    "lookUp": "去查一下",
+    "continueEditing": "接着改",
+    "listen": "听原句",
+    "back": "返回",
+    "retry": "再试一次",
+    "done": "完成"
+  },
+  "message": {
+    "saved": "已保存",
+    "notSaved": "没有保存",
+    "favorited": "已收藏",
+    "unfavorited": "已取消收藏",
+    "copied": "已复制",
+    "copyFailed": "浏览器没有允许复制",
+    "badImage": "打不开这张图片，请换成 JPG 或 PNG"
+  },
+  "kind": {
+    "all": "全部",
+    "word": "单词",
+    "sentence": "句子",
+    "grammar": "语法",
+    "phrase": "短语",
+    "image": "图片"
+  },
+  "language": {
+    "ja": "日语",
+    "en": "英语"
+  },
+  "sentenceNumber": "第 {{n}} 句",
+  "sentenceOf": "第 {{n}} 句，共 {{total}} 句",
+  "sentenceTotal": "共 {{count}} 句",
+  "error": {
+    "title": "这里出了点问题",
+    "text": "刚才的内容都已经存好了，重新打开就能接着用。",
+    "reload": "重新打开",
+    "chapter": "没能读出这一章，请再试一次。",
+    "storage": "没能存到这台设备上。请看看存储空间是不是满了。",
+    "start": "打不开这台设备上的数据",
+    "startText": "可能是浏览器在无痕模式下，或者存储空间满了。换个窗口再试一次。"
+  },
+  "loading": "正在打开"
+}

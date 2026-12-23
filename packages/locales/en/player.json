@@ -1,0 +1,76 @@
+{
+  "now": "Now playing",
+  "back": "Back to the book",
+  "previous": "Previous sentence",
+  "next": "Next sentence",
+  "play": "Play",
+  "pause": "Pause",
+  "close": "Close player",
+  "error": {
+    "blocked": "Playback didn’t start. Tap once more.",
+    "noVoice": "This device has no voice for this language"
+  },
+  "speech": {
+    "why": {
+      "offline": "No internet connection",
+      "key": "Your OpenRouter key isn’t working",
+      "credit": "Your OpenRouter credit has run out",
+      "busy": "OpenRouter is busy right now",
+      "refused": "OpenRouter rejected the request",
+      "bad": "The audio came back broken",
+      "other": "Couldn’t read it aloud"
+    },
+    "fallback": "{{why}}. Using the system voice for now",
+    "stuck": "{{why}}. Stopped at this sentence",
+    "goOn": "Continue with system voice",
+    "space": "This device is out of space. You can listen now, but it won’t be kept",
+    "redo": "Read again",
+    "redoing": "Reading it again…",
+    "redone": "Replaced with the new one",
+    "redoFailed": "{{why}}. The old one is still here"
+  },
+  "ask": {
+    "title": "Read aloud with AI?",
+    "cost": "About ${{dollars, about}} per hour",
+    "costUnknown": "Charged at OpenRouter’s price",
+    "costDetail": "Billed to your OpenRouter account. Only what you play is read, never the whole book at once.",
+    "once": "Pay once, listen again for free",
+    "onceDetail": "Audio is kept on this device. Replaying needs no request and works offline.",
+    "sent": "The text to read is sent out",
+    "sentDetail": "It goes to {{model}} on OpenRouter, and through no other server.",
+    "later": "We only ask once. You can change this under Models in Settings.",
+    "system": "Use system voice",
+    "ai": "Read with AI"
+  },
+  "voices": {
+    "title": "Default voice",
+    "bookTitle": "Voice for this book",
+    "hint": "Tap a voice to choose it and hear a sample. The first sample of each costs about $0.001.",
+    "silent": "Add your OpenRouter key to hear samples.",
+    "default": "Same as in Settings",
+    "note": "Words always use this voice. Each book can have its own, under Sound. Audio you already have is kept, so switching back costs nothing.",
+    "bookNote": "Only affects sentences in this book. Words use the default voice. Audio you already have is kept, so switching back costs nothing."
+  },
+  "manner": {
+    "bright": "Bright",
+    "upbeat": "Upbeat",
+    "clear": "Clear",
+    "firm": "Firm",
+    "lively": "Lively",
+    "young": "Youthful",
+    "breezy": "Breezy",
+    "easy": "Easy-going",
+    "breathy": "Breathy",
+    "smooth": "Smooth",
+    "deep": "Gravelly",
+    "soft": "Soft",
+    "even": "Even",
+    "mature": "Mature",
+    "forward": "Forward",
+    "friendly": "Friendly",
+    "casual": "Casual",
+    "gentle": "Gentle",
+    "learned": "Knowledgeable",
+    "warm": "Warm"
+  }
+}

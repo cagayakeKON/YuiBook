@@ -1,0 +1,118 @@
+import { create } from 'zustand'
+import { getData } from '../../data/index.ts'
+import { STOCK_LOOKS } from '../../data/look.ts'
+import { bookIdOf, type Desk, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
+import { coverImage } from '../../platform/index.ts'
+import { seedFromPixels } from '../../theme/index.ts'
+
+const PROBLEMS = ['format', 'broken', 'drm', 'pictures', 'tooBig', 'empty'] as const
+/** 为什么不能导入 */
+export type Message = { code: (typeof PROBLEMS)[number] | 'noText' | 'language' | 'storage' | 'dictionary' } | { code: 'space'; size: number }
+interface ImportState {
+  open: boolean
+  /** 正在读选好的文件，或者正在放上书架 */
+  step: 'idle' | 'reading' | 'starting'
+  /** 选好的文件。没有的话就是粘贴正文 */
+  file: { name: string; blob: Blob } | null
+  preview: Preview | null
+  cover: { image: string; pixels: Uint8ClampedArray } | null
+  title: string
+  author: string
+  text: string
+  /** 用户自己选的语言。null 是用猜的 */
+  picked: string | null
+  message: Message | null
+  /** 书架上已经有同一个文件的书 */
+  existing: string | null
+}
+const EMPTY = { step: 'idle', file: null, preview: null, cover: null, title: '', author: '', text: '', picked: null, message: null, existing: null } as const
+/** 写到一半关掉，再打开时还在 */
+export const useImport = create<ImportState>(() => ({ open: false, ...EMPTY }))
+export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'message'>>): void => useImport.setState(change)
+
+let desk: (Desk & { close(): void }) | null = null
+/** 又选了别的文件时，前一个读完了也不要 */
+let turn = 0
+const closeDesk = () => {
+  desk?.close()
+  desk = null
+}
+const problemOf = (error: unknown): Message => {
+  const code = error instanceof Error ? error.message : ''
+  if (code.startsWith('import.')) return { code: 'dictionary' }
+  return { code: PROBLEMS.find((p) => p === code) ?? 'storage' }
+}
+
+export async function chooseFile(file: File): Promise<void> {
+  const mine = ++turn
+  closeDesk()
+  useImport.setState({ ...EMPTY, open: true, step: 'reading', file: { name: file.name, blob: file } })
+  const opened = openDesk()
+  desk = opened
+  try {
+    const preview = await opened.open(new Uint8Array(await file.arrayBuffer()))
+    const picture = await opened.cover()
+    // 打不开的封面就当没有，用书名做一个
+    const cover = picture && (await coverImage(new Blob([picture.bytes], { type: picture.type })).catch(() => null))
+    if (mine !== turn) return
+    useImport.setState({ step: 'idle', preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
+  } catch (error) {
+    if (mine !== turn) return
+    closeDesk()
+    const code = problemOf(error)
+    useImport.setState({ ...EMPTY, message: code.code === 'storage' ? { code: 'broken' } : code })
+  }
+}
+export function clearFile(): void {
+  turn++
+  closeDesk()
+  useImport.setState(EMPTY)
+}
+export function openImport(file?: File): void {
+  useImport.setState({ open: true })
+  if (file) void chooseFile(file)
+}
+export const closeImport = (): void => useImport.setState({ open: false })
+
+/** 放上书架。成了就返回书的编号 */
+export async function confirmImport({ lang, title, again }: { lang: string | null; title: string; again: boolean }): Promise<string | null> {
+  const { step, file, text, cover, author } = useImport.getState()
+  if (step !== 'idle') return null
+  const fail = (message: Message) => {
+    useImport.setState({ step: 'idle', message })
+    return null
+  }
+  if (!file && !text.trim()) return fail({ code: 'noText' })
+  if (!lang) return fail({ code: 'language' })
+  useImport.setState({ step: 'starting', message: null, existing: null })
+  let mine = desk
+  try {
+    const source = file?.blob ?? new Blob([text], { type: 'text/plain' })
+    const bytes = new Uint8Array(await source.arrayBuffer())
+    const same = await bookIdOf(bytes)
+    const old = getData().records.books.get(same)
+    if (old && old.removedAt === null && !again) {
+      useImport.setState({ step: 'idle', existing: same })
+      return null
+    }
+    let { preview } = useImport.getState()
+    if (!mine || !preview) {
+      mine = openDesk()
+      preview = await mine.open(bytes)
+    }
+    const short = await spaceShort(source, preview)
+    if (short > 0) return fail({ code: 'space', size: Math.ceil(short / 1e6) })
+    // 移除过的同一本书放回原来的编号，收藏会自动接上。换了语言的，句子不一样，算另一本
+    const id = old && (again || old.lang !== lang) ? freeId(same) : same
+    const { seed, shape } = STOCK_LOOKS.pick(title)
+    await importBook({ id, file: source, title, author: author.trim(), lang, cover: cover ? { kind: 'image', image: cover.image } : { kind: 'title', image: '' }, look: { seed: cover ? seedFromPixels(cover.pixels) : seed, shape } }, mine)
+    // 书已经交给后台，由它关掉
+    desk = null
+    turn++
+    useImport.setState({ open: false, ...EMPTY })
+    return id
+  } catch (error) {
+    if (mine !== desk) mine?.close()
+    return fail(problemOf(error))
+  }
+}

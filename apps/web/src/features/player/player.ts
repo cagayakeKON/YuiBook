@@ -1,0 +1,145 @@
+import { language } from '@yuibook/languages'
+import { useStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
+import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
+import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
+import { aloud, createAheadFor, sounds, wantedOf } from '../../engine/speech/index.ts'
+import { bindMediaSession, createAudio, silence, speak } from '../../platform/index.ts'
+
+/** 录音的地址。从本机取要一点时间，所以打开书时先取好 */
+const urls = new Map<string, string | null | Promise<string | null>>()
+function recordingUrl(book: Book): Sound['url'] {
+  const audio = book.recording?.audio
+  if (!audio || !usesRecording(book)) return null
+  const key = `${book.id}/${audio.id}`
+  const known = urls.get(key)
+  if (known !== undefined) return known
+  const wait = contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file).then((url) => {
+    urls.set(key, url)
+    return url
+  })
+  urls.set(key, wait)
+  return wait
+}
+/** 打开书时叫一次，点播放时就不用等 */
+export const prepareAudio = (book: Book): void => void recordingUrl(book)
+
+const errors = new Set<(code: PlaybackError) => void>()
+export const onPlaybackError = (listener: (code: PlaybackError) => void): (() => void) => {
+  errors.add(listener)
+  return () => void errors.delete(listener)
+}
+
+/** 连续播放时念不了，停在哪一句，为什么 */
+export interface Stuck {
+  bookId: string
+  index: number
+  code: string
+}
+const stuck = new Set<(it: Stuck) => void>()
+export const onStuck = (listener: (it: Stuck) => void): (() => void) => {
+  stuck.add(listener)
+  return () => void stuck.delete(listener)
+}
+
+const audio = createAudio()
+/** 点了按钮、声音还要等一会儿才有的，在点的那一下先叫它，不然 iPad 不让出声 */
+export const holdAudio = (): void => audio.hold()
+/** 还在连续播放这本书，才往后做 */
+const ahead = createAheadFor((bookId) => isPlaying(bookId) && !player.getState().one)
+
+export const player = createPlayback({
+  audio,
+  speak,
+  silence,
+  track(bookId) {
+    const book = getData().library.book(bookId)
+    if (!book) return null
+    const url = recordingUrl(book)
+    const r = book.recording
+    return {
+      lang: book.lang.code,
+      count: book.sentences.length,
+      text: (i) => book.sentences[i]?.text ?? null,
+      load: (i) => loadAround(bookId, book.chapterAt(i)?.index ?? 0),
+      ...timelineOf(book),
+      from: (i) => playableFrom(book, i),
+      ...(r && url !== null ? { sound: (i: number): Sound | null => (r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false } : null) } : {}),
+    }
+  },
+  options: () => useSettings.getState(),
+  seconds: (text, lang) => language(lang).seconds(text),
+  aloud,
+  ahead,
+  onSentence(bookId, index) {
+    const sentenceId = getData().library.book(bookId)?.ids[index]
+    if (sentenceId) run(setProgress({ bookId, sentenceId }))
+  },
+  onError(code) {
+    for (const f of errors) f(code)
+  },
+  onStuck(bookId, index, code) {
+    for (const f of stuck) f({ bookId, index, code })
+  },
+})
+// 正在听的书对齐好了一章，马上跟上
+dataStore.subscribe(({ library }, { library: old }) => {
+  const { bookId, playing } = player.getState()
+  if (playing && bookId && library.book(bookId)?.recording !== old.book(bookId)?.recording) player.follow()
+})
+bindMediaSession({ play: player.toggle, pause: player.stop, previous: () => player.step(-1), next: () => player.step(1) })
+
+export const usePlayer = <T>(select: (s: PlaybackState) => T): T => useStore(player, useShallow(select))
+/** 这本书是不是正在播放 */
+export const useIsPlaying = (bookId: string): boolean => usePlayer((s) => s.playing && s.bookId === bookId)
+export const isPlaying = (bookId: string): boolean => {
+  const s = player.getState()
+  return s.playing && s.bookId === bookId
+}
+
+/** 从停下来的地方接着听；正在听就停下 */
+export function listen(book: Book, position: number): void {
+  if (isPlaying(book.id)) {
+    player.stop()
+    return
+  }
+  run(openBook({ bookId: book.id }))
+  player.playBook(book.id, position < 0 ? bodyOf(book).from : position)
+}
+
+/** 书里的一句 → 可以单独播放的一段 */
+/** 那一章没有读进来时，用收藏里存的那句话 */
+export const clipOf = (book: Book, index: number, text = ''): Clip => ({ bookId: book.id, index, text: book.sentences[index]?.text ?? text, lang: book.lang.code })
+export const playClip = (clip: Clip): void => player.playClips([clip])
+const same = (a: Clip | undefined, b: Clip): boolean => !!a && a.text === b.text && a.lang === b.lang && a.bookId === b.bookId && a.index === b.index && (a.voice ?? '') === (b.voice ?? '')
+/** 点了这一段，声音还没有拿到 */
+export const useIsMaking = (clip: Clip): boolean => usePlayer((s) => s.making && same(s.clips?.[s.clip], clip))
+
+/** 用朗读念的，而且存着：可以重新念 */
+export async function canRedo(clip: Clip): Promise<boolean> {
+  const book = getData().library.book(clip.bookId)
+  if (book && clip.index !== undefined && usesRecording(book) && book.recording?.heard[book.chapterAt(clip.index)?.index ?? -1]) return false
+  const wanted = wantedOf(clip)
+  return wanted !== null && sounds.has(wanted).catch(() => false)
+}
+/** 再念一次，好了马上放。返回换回原来那一份的函数 */
+export async function redo(clip: Clip): Promise<() => void> {
+  const wanted = wantedOf(clip)
+  if (!wanted) return () => undefined
+  player.stop()
+  holdAudio()
+  const back = await sounds.redo(wanted)
+  playClip(clip)
+  return () => {
+    player.stop()
+    void back()
+  }
+}
+
+export function setRate(rate: number) {
+  setSettings({ rate })
+  player.refresh()
+}
+/** 单句循环和跟读只能开一个 */
+export const setLoop = (loop: boolean): void => setSettings(loop ? { loop, gap: false } : { loop })
+export const setGap = (gap: boolean): void => setSettings(gap ? { gap, loop: false } : { gap })

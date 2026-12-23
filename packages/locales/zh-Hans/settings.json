@@ -1,0 +1,196 @@
+{
+  "title": "设置",
+  "section": {
+    "look": "界面",
+    "models": "模型",
+    "keys": "密钥和费用",
+    "usage": "用量"
+  },
+  "summary": {
+    "look": {
+      "system": "{{language}}，外观跟随系统",
+      "light": "{{language}}，浅色",
+      "dark": "{{language}}，深色"
+    },
+    "defaults": "都用默认的",
+    "changed": "换过 {{count}} 个",
+    "connected": "{{list, names}} 已连接",
+    "noKeys": "还没有填",
+    "month": "本月 ${{cost, fine}}",
+    "unused": "还没有用过"
+  },
+  "models": {
+    "lead": "每件事各用一个模型，都有默认的，不改也能用。",
+    "default": "默认",
+    "fresh": "换了以后只影响新做的，已经做好的解释和朗读不会重做。",
+    "reset": "全部换回默认",
+    "wasReset": "四个都换回默认的了",
+    "noKey": "还没有 {{service}} 的密钥",
+    "noKeys": "还没有填密钥",
+    "noKeyDetail": "填了才能用{{list, list}}。",
+    "noKeysDetail": "模型都选好了，填了密钥就能用。",
+    "gone": "OpenRouter 上已经没有这个模型了，请换一个。",
+    "ends": "{{date, datetime(dateStyle: medium)}}停用",
+    "text": {
+      "name": "主力文本模型",
+      "does": "解释句子和单词，解析整章，回答查询",
+      "about": "点开句子、查单词、解析整章都用它，用得最多，花的钱也主要在这里。"
+    },
+    "speech": {
+      "name": "朗读模型",
+      "does": "没有录音的书和单词，用它念出来",
+      "about": "没有录音的书、单词和例句，用它念出来。念过的存在这台设备上，换了模型也不重念。"
+    },
+    "hear": {
+      "name": "语音识别模型",
+      "does": "对齐时，把录音里的话变成文字",
+      "about": "对齐录音时，用它听出每个词和说出来的时间。只列出能给每个词时间的。"
+    },
+    "decide": {
+      "name": "决策模型",
+      "does": "对齐时，拿不准是哪一句就问它",
+      "about": "听出来的字和原文对不上时，由它判断是不是这一句。它只选，不写字，所以很便宜。"
+    },
+    "mine": "现在用的",
+    "suggested": "推荐",
+    "more": "更多，新的在前",
+    "search": "用名字找",
+    "between": "。",
+    "loading": "正在取列表…",
+    "offline": "连不上 OpenRouter，先从推荐的里面选。",
+    "busy": "OpenRouter 现在没有正常回应，先从推荐的里面选。",
+    "left": "还有 {{count}} 个，输入名字接着找。推荐以外的没有试过。",
+    "untried": "推荐以外的没有试过，效果可能不一样。",
+    "nothing": "没有这个名字的模型",
+    "free": "免费",
+    "blind": "不能看图片",
+    "cost": {
+      "book": "整本解析约 {{dollars, about}} 美元",
+      "hour": "每小时约 {{dollars, about}} 美元",
+      "million": "每百万 token {{dollars, about}} 美元"
+    },
+    "bookNote": "整本按十万字的日语小说粗算，实际可能差不少。只解析读到的部分，花得更少。",
+    "note": {
+      "balanced": "质量和价钱折中",
+      "cheap": "推荐里最省钱",
+      "strong": "更高一档，也更贵",
+      "manyLines": "适合大量朗读",
+      "longText": "适合长篇和难读的内容",
+      "cheaper": "更便宜",
+      "proven": "用两本日语小说试过",
+      "older": "上一代",
+      "device": "用这台设备自己的声音，没有 AI 自然"
+    },
+    "system": "系统的声音"
+  },
+  "language": "界面语言",
+  "languageHint": "书里的译文和解释还是中文。",
+  "followSystem": "跟随系统",
+  "theme": "外观",
+  "light": "浅色",
+  "dark": "深色",
+  "system": "系统",
+  "keys": {
+    "lead": "用你自己的账号连接，费用由你自己付。不填也能读书、听录音。",
+    "connected": "已连接，密钥结尾是 {{tail}}",
+    "enter": "填密钥",
+    "connect": "连接",
+    "asking": "正在确认",
+    "disconnect": "断开",
+    "disconnected": "已断开 {{service}}，密钥也从这台设备上删掉了",
+    "field": "{{service}} 的密钥",
+    "create": "去 {{service}} 建一把",
+    "used": "已用 {{used, money}} 美元，上限 {{limit, money}} 美元",
+    "noLimit": "已用 {{used, money}} 美元。这把密钥没有设上限，建议到 {{service}} 设一个。",
+    "note": "密钥加密后只存在这台设备上，不同步，也不会导出。",
+    "problem": {
+      "unknown": "{{service}} 不认识这把密钥，请检查有没有复制完整。",
+      "offline": "连不上 {{service}}，请检查网络后再试。",
+      "busy": "{{service}} 现在没有正常回应，请过一会儿再试。",
+      "storage": "这台设备存不了密钥。无痕窗口里可能会这样。"
+    },
+    "later": {
+      "unknown": "{{service}} 不再接受这把密钥，请断开后换一把。",
+      "offline": "现在连不上 {{service}}，有网络时再查用了多少。",
+      "busy": "{{service}} 现在没有正常回应，过一会儿再查用了多少。",
+      "storage": "存在这台设备上的密钥打不开，请断开后重新填。"
+    },
+    "openrouter": {
+      "use": "主力、朗读、决策三种模型都用它",
+      "placeholder": "粘贴 sk-or- 开头的密钥",
+      "hint": "建议在 OpenRouter 给这把密钥设一个上限。"
+    },
+    "deepgram": {
+      "use": "语音识别模型用它",
+      "placeholder": "粘贴密钥",
+      "hint": "新账号送 200 美元额度。建议给这把密钥设一个到期日。"
+    }
+  },
+  "voice": "声音",
+  "voicePick": "换声音",
+  "usage": {
+    "by": "看金额还是 token",
+    "money": "金额",
+    "tokens": "Token",
+    "span": "看多长时间",
+    "week": "7 天",
+    "month": "30 天",
+    "year": "12 个月",
+    "recent": {
+      "week": "最近 7 天",
+      "month": "最近 30 天",
+      "year": "最近 12 个月"
+    },
+    "only": "{{what}}，{{part}}",
+    "all": "看全部",
+    "dollars": "${{cost, fine}}",
+    "dollarsShort": "${{cost, number}}",
+    "count": "{{count, number}}",
+    "about": "约 {{value}}",
+    "day": "{{date, datetime(dateStyle: long)}}",
+    "monthTitle": "{{date, datetime(year: numeric; month: long)}}",
+    "inOut": "输入 {{input, number}}，输出 {{output, number}}",
+    "part": {
+      "speech": "朗读",
+      "hear": "语音识别",
+      "text": "解析和查询",
+      "decide": "对齐判断"
+    },
+    "chart": "{{what}}的用量，分成{{list, list}}。每天的数字可以换成表格看",
+    "table": "每天的用量",
+    "toChart": "换成图",
+    "toTable": "换成表格",
+    "dayHead": "日期",
+    "monthHead": "月份",
+    "sum": "合计",
+    "noTokens": "语音识别按录音的长短收费，没有 token，所以写的是时长。",
+    "models": "用了哪些模型",
+    "asked": "{{count, number}} 次，输入 {{input, number}}，输出 {{output, number}} token",
+    "heard": "{{count, number}} 次，录音长 {{time}}",
+    "books": "用在哪本书",
+    "noBook": "单词和查询",
+    "goneBook": "已经不在的书",
+    "empty": "还没有用过 AI。以后用它朗读、对齐，每天花了多少钱、用了多少 token，都会记在这里。",
+    "nothing": "这段时间没有用过",
+    "from": "从 {{date, datetime(dateStyle: long)}}开始记，只算这台设备。",
+    "own": "OpenRouter 记的是，这把密钥本月用了 ${{cost, fine}}。",
+    "stored": {
+      "title": "存下来的朗读",
+      "reused": "再听了 {{count, number}} 次，没有花钱",
+      "saved": "省了约 ${{cost, fine}}，{{tokens, number}} token",
+      "size": "占这台设备 {{size, number}} MB",
+      "hint": "念过的都存着，再听不花钱",
+      "tidy": "整理",
+      "lead": "念过的都存在这台设备上，再听不花钱。删掉以后再听，要重新花钱念。",
+      "words": "单词和例句",
+      "row": "{{count, number}} 句，{{size, number}} MB，念的时候花了约 ${{cost, fine}}",
+      "wordRow": "{{count, number}} 个，{{size, number}} MB，念的时候花了约 ${{cost, fine}}",
+      "remove": "删掉",
+      "askTitle": "删掉“{{title}}”的朗读",
+      "ask": "念的时候花了约 ${{cost, fine}}。删掉以后找不回来，再听要重新花钱念。",
+      "removed": "已删掉",
+      "failed": "没能删掉，请再试一次",
+      "none": "没有存着的朗读了。"
+    }
+  }
+}

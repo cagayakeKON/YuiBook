@@ -1,0 +1,108 @@
+import Accordion from '@mui/material/Accordion'
+import AccordionDetails from '@mui/material/AccordionDetails'
+import AccordionSummary from '@mui/material/AccordionSummary'
+import Chip from '@mui/material/Chip'
+import MuiRadio from '@mui/material/Radio'
+import MuiRadioGroup from '@mui/material/RadioGroup'
+import { styled } from '@mui/material/styles'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import type { ReactNode } from 'react'
+import { ellipsis, radius, role } from '../theme/index.ts'
+import { Icon } from './Icon.tsx'
+
+/* ---------- 大方块：每个选项直接画成选了以后的样子 ---------- */
+const TileGroup = styled(ToggleButtonGroup)({ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: 0, borderRadius: 0, background: 'none', overflow: 'visible' })
+const Tile = styled(ToggleButton)({
+  '&&&': { height: 88, borderRadius: 18, flexDirection: 'column', gap: 4, padding: 0, backgroundColor: role('surface-container'), color: role('on-surface'), boxShadow: 'none' },
+  '&&&.Mui-selected': { boxShadow: `inset 0 0 0 3px ${role('primary')}` },
+  '&&&[data-look=light]': { backgroundColor: '#fff', color: '#1b1a20', '&:not(.Mui-selected)': { boxShadow: `inset 0 0 0 1px ${role('outline-variant')}` } },
+  '&&&[data-look=dark]': { backgroundColor: '#17161b', color: '#e7e2ea' },
+  '& > b': { fontSize: 28, lineHeight: '34px', fontWeight: 600 },
+  '@media (max-height:480px)': { '&&&': { height: 72 } },
+})
+interface TilesProps<V extends string> {
+  testId: string
+  label: string
+  value: V
+  options: { value: V; label: ReactNode; sample: ReactNode; look?: 'light' | 'dark' }[]
+  onChange(value: V): void
+}
+export function Tiles<V extends string>({ testId, label, value, options, onChange }: TilesProps<V>) {
+  return (
+    <TileGroup exclusive value={value} aria-label={label} onChange={(_, v: V | null) => v !== null && onChange(v)}>
+      {options.map((o) => (
+        <Tile key={o.value} value={o.value} data-testid={testId} data-id={o.value} data-look={o.look}>
+          {o.sample}
+          {o.label}
+        </Tile>
+      ))}
+    </TileGroup>
+  )
+}
+
+/* ---------- 单选：每一项有标题和一行说明 ---------- */
+const RadioLine = styled('label')({
+  display: 'grid',
+  gridTemplateColumns: '24px minmax(0,1fr)',
+  gap: '0 12px',
+  padding: '14px 12px',
+  minHeight: 52,
+  borderRadius: radius.field,
+  cursor: 'pointer',
+  alignItems: 'start',
+  '&:has(:checked)': { background: role('primary-container'), color: role('on-primary-container'), '& small': { color: 'inherit' } },
+  '& small > b': { display: 'block', fontWeight: 400, ...ellipsis },
+})
+const RadioTitle = styled('b')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' })
+const RadioDetail = styled('small')({ display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' })
+export function RadioGroup<V extends string>({ label, value, onChange, children }: { label: string; value: V; onChange(value: V): void; children: ReactNode }) {
+  return (
+    <MuiRadioGroup aria-label={label} value={value} onChange={(_, v) => onChange(v as V)}>
+      {children}
+    </MuiRadioGroup>
+  )
+}
+interface RadioOptionProps {
+  testId: string
+  value: string
+  title?: ReactNode
+  /** 标题下面的一行说明 */
+  detail?: ReactNode
+  /** 样子不一样的自己写，就不用上面两个 */
+  children?: ReactNode
+  className?: string
+}
+export function RadioOption({ testId, value, title, detail, children, className }: RadioOptionProps) {
+  return (
+    <RadioLine data-testid={testId} data-id={value} className={className}>
+      <MuiRadio value={value} />
+      <span>
+        {title && <RadioTitle>{title}</RadioTitle>}
+        {detail && <RadioDetail>{detail}</RadioDetail>}
+        {children}
+      </span>
+    </RadioLine>
+  )
+}
+
+/** 名字旁边的一个小记号，比如“默认” */
+export const Tag = styled('span')({ display: 'inline-block', padding: '0 8px', borderRadius: radius.small, fontSize: 12, lineHeight: '20px', fontWeight: 500, whiteSpace: 'nowrap', color: 'inherit', background: 'color-mix(in srgb, currentColor 12%, transparent)' })
+
+/** 标签：点一下选上，再点一下去掉 */
+export function ToggleChip({ testId, id, label, pressed, onClick }: { testId: string; id: string; label: string; pressed: boolean; onClick(): void }) {
+  return <Chip component="button" type="button" label={label} data-testid={testId} data-id={id} aria-pressed={pressed} onClick={onClick} />
+}
+
+const FoldRoot = styled(Accordion)({ marginTop: 20 })
+/** 平时收起来的一段 */
+export function Fold({ testId, title, open, children }: { testId: string; title: ReactNode; open: boolean; children: ReactNode }) {
+  return (
+    <FoldRoot defaultExpanded={open}>
+      <AccordionSummary data-testid={testId} expandIcon={<Icon name="chevronDown" size={20} />}>
+        {title}
+      </AccordionSummary>
+      <AccordionDetails>{children}</AccordionDetails>
+    </FoldRoot>
+  )
+}

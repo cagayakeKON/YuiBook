@@ -1,0 +1,76 @@
+{
+  "now": "正在播放",
+  "back": "回到书里",
+  "previous": "上一句",
+  "next": "下一句",
+  "play": "播放",
+  "pause": "暂停",
+  "close": "关闭播放条",
+  "error": {
+    "blocked": "没能开始播放，再点一次试试",
+    "noVoice": "这台设备没有这种语言的声音"
+  },
+  "speech": {
+    "why": {
+      "offline": "没有网络",
+      "key": "OpenRouter 的密钥不能用",
+      "credit": "OpenRouter 的额度用完了",
+      "busy": "OpenRouter 现在很忙",
+      "refused": "OpenRouter 不接受这个请求",
+      "bad": "念出来的声音是坏的",
+      "other": "没有念成"
+    },
+    "fallback": "{{why}}，先用系统朗读",
+    "stuck": "{{why}}，停在这一句",
+    "goOn": "用系统朗读接着听",
+    "space": "这台设备存不下了。这次能听，下次还要再念",
+    "redo": "重新念",
+    "redoing": "正在重新念…",
+    "redone": "已换成新的",
+    "redoFailed": "{{why}}，还是原来的"
+  },
+  "ask": {
+    "title": "用 AI 朗读吗？",
+    "cost": "大约 {{dollars, about}} 美元一小时",
+    "costUnknown": "按 OpenRouter 的价格收费",
+    "costDetail": "从你的 OpenRouter 账号扣。只念你点了播放的，不会一次念完整本。",
+    "once": "念过的不再花钱",
+    "onceDetail": "存在这台设备上，再听不用再请求，没有网也能听。",
+    "sent": "要念的文字会发出去",
+    "sentDetail": "发给 OpenRouter 上的 {{model}}，不经过别的服务器。",
+    "later": "只问这一次。以后可以在“设置”的“模型”里改。",
+    "system": "用系统朗读",
+    "ai": "用 AI 朗读"
+  },
+  "voices": {
+    "title": "默认的声音",
+    "bookTitle": "这本书的声音",
+    "hint": "点一下就选上，并且念一句给你听。每种第一次听约 0.001 美元。",
+    "silent": "填了 OpenRouter 的密钥，就能试听。",
+    "default": "和设置里的一样",
+    "note": "单词都用这种声音，书可以在“声音”里另选。换了以后，原来念过的还留着，换回来不用重新念。",
+    "bookNote": "只影响这本书的句子，单词还是用默认的。换了以后，原来念过的还留着，换回来不用重新念。"
+  },
+  "manner": {
+    "bright": "明亮",
+    "upbeat": "欢快",
+    "clear": "清楚",
+    "firm": "坚定",
+    "lively": "活泼",
+    "young": "年轻",
+    "breezy": "轻快",
+    "easy": "随和",
+    "breathy": "气声",
+    "smooth": "圆润",
+    "deep": "沙哑低沉",
+    "soft": "柔和",
+    "even": "平稳",
+    "mature": "成熟",
+    "forward": "直率",
+    "friendly": "亲切",
+    "casual": "随意",
+    "gentle": "温柔",
+    "learned": "博学",
+    "warm": "温暖"
+  }
+}

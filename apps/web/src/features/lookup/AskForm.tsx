@@ -1,0 +1,81 @@
+import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { type Ref, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ids } from '../../testids.ts'
+import { Icon, IconButton, TextInput, toast } from '../../ui/index.ts'
+import { lookup } from './store.ts'
+
+const Form = styled('form')({ flex: 1, '&[data-hero]': { flex: 'none', width: 'min(720px,100%)' }, '& > .MuiInputBase-root': { width: '100%' } })
+
+/** 打开一张图片去查。打不开时说一声 */
+export function useAskImage(): (file: Blob) => void {
+  const { t } = useTranslation()
+  return (file) =>
+    void lookup.askImage(file).then((ok) => {
+      if (!ok) toast(t('message.badImage'))
+    })
+}
+
+interface AskFormProps {
+  /** 查询首页上的大输入框 */
+  hero?: boolean
+  value: string
+  onChange(value: string): void
+  inputRef?: Ref<HTMLTextAreaElement>
+}
+/** 单词、短语、句子、图片都从这一个输入框进来 */
+export function AskForm({ hero = false, value, onChange, inputRef }: AskFormProps) {
+  const { t } = useTranslation('lookup')
+  const narrow = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  const file = useRef<HTMLInputElement>(null)
+  const askImage = useAskImage()
+  const submit = () => void lookup.ask(value)
+  return (
+    <Form
+      data-hero={hero ? '' : undefined}
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <TextInput
+        testId={ids.lookup.input}
+        label={t('ask.label')}
+        look="search"
+        size={hero ? 'hero' : 'medium'}
+        multiline
+        maxRows={3}
+        value={value}
+        onChange={onChange}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          submit()
+        }}
+        placeholder={narrow ? t('ask.hintShort') : hero ? t('ask.hint') : t('ask.other')}
+        {...(inputRef ? { inputRef } : {})}
+        input={{ autoCapitalize: 'off', spellCheck: false, enterKeyHint: 'search' }}
+        startAdornment={<Icon name="search" size={22} />}
+        endAdornment={
+          <>
+            <IconButton testId={ids.lookup.image} icon="image" label={t('ask.image')} hint={t('ask.imageHint')} onClick={() => file.current?.click()} />
+            <IconButton testId={ids.lookup.submit} icon="send" type="submit" tone={hero ? 'accent' : 'plain'} label={t('ask.submit')} />
+          </>
+        }
+      />
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        data-testid={ids.lookup.file}
+        onChange={(e) => {
+          const picked = e.target.files?.[0]
+          if (picked) askImage(picked)
+          e.target.value = ''
+        }}
+      />
+    </Form>
+  )
+}
