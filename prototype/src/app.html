@@ -310,7 +310,7 @@ const E=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),book=id=>bo
 /* ---------- 排版 ---------- */
 function pcs(s){let p=0,o=[];s.w.forEach((w,n)=>{const at=s.x.indexOf(w.s,p);if(at<0)return;if(at>p)o.push([s.x.slice(p,at)]);o.push([w.s,w,n]);p=at+w.s.length});if(p<s.x.length)o.push([s.x.slice(p)]);return o}
 const rb=(t,r)=>{if(!/[\u4e00-\u9fff]/.test(t))return t;let a=0,b=0;while(a<t.length-1&&t[a]===r[a])a++;while(b<t.length-a-1&&t.at(-1-b)===r.at(-1-b))b++;return t.slice(0,a)+`<ruby>${t.slice(a,t.length-b)}<rt>${r.slice(a,r.length-b)}</rt></ruby>`+(b?t.slice(-b):'')};
-function text(){let h='<div id="lead"></div>',o=false;yume.forEach((s,i)=>{if(s.p||!i){h+=(o?'</p>':'')+`<p${s.x[0]=='「'?' class="q"':''}>`;o=true}h+=`<span class="s" data-i="${i}">${pcs(s).map(([t,w,n])=>w?`<span class="k${fav.has('w'+w.d)?' sv':''}" data-n="${n}" data-p="${pos(w.k)}">${rb(t,w.r)}</span>`:`<span class="k">${t}</span>`).join('')}</span>${cur.lang=='en'?' ':''}`});$('#flow').innerHTML=h+'</p>'}
+function text(){let h='<div id="lead"></div>',o=false;yume.forEach((s,i)=>{if(s.p||!i){h+=(o?'</p>':'')+`<p${s.x[0]=='「'?' class="q"':''}>`;o=true}h+=`<span class="s${fav.get('s'+cur.id+'-'+i)?.nt?' nt':''}" data-i="${i}">${pcs(s).map(([t,w,n])=>w?`<span class="k${fav.has('w'+w.d)?' sv':''}" data-n="${n}" data-p="${pos(w.k)}">${rb(t,w.r)}</span>`:`<span class="k">${t}</span>`).join('')}</span>${cur.lang=='en'?' ':''}`});$('#flow').innerHTML=h+'</p>'}
 const pageOf=el=>Math.floor((el.getClientRects()[0].left-$('#track').getBoundingClientRect().left+4)/S.W);
 /* 每种设备单独定字号、行宽和行距；版心一行约 17–30 字 */
 function layout(){if(S.v!='read')return;const W=innerWidth,H=innerHeight,side=W>H&&W>=640,tab=Math.min(W,H)>=600,low=H<500,open=S.full!=null;
@@ -339,14 +339,16 @@ const isF=k=>fav.has(k);
 const saveB=(k,lab,b=cur.id,i=S.full)=>`<button class="b${isF(k)?' on':''}" data-a="fav" data-k="${k}" data-b="${b}" data-i="${i??0}" aria-pressed="${isF(k)}" aria-label="${lab||'收藏'}">${I('save','sv')}</button>`;
 const sayB=t=>`<button class="b" data-a="say" data-t="${t}" aria-label="朗读">${I('say')}</button>`;
 const clear=()=>$$('.on.s,.on.k,.s.full').forEach(e=>e.classList.remove('on','full'));
-function pops(){$('#note').hidden=$('#aa').hidden=true;if(!P.fl&&!$('#src').hidden){$('#src').hidden=true;bar()}}
+function pops(){$('#note').hidden=$('#aa').hidden=true;const ib=$('#inb');if(ib)ib.hidden=true;if(!P.fl&&!$('#src').hidden){$('#src').hidden=true;bar()}}
 function close(){pops();const o=S.full!=null;S.full=null;$('#full').hidden=true;shut(true);clear();if(P.on)$$('.s')[P.i].classList.add('on');if(o&&S.side)reflow()}
 function place(rs){const n=$('#note');n.hidden=false;n.style.animation='none';n.offsetWidth;n.style.animation='';const w=n.offsetWidth,h=n.offsetHeight,a=rs[0],z=rs[rs.length-1],x=rs.length>1?Math.min(...rs.map(r=>r.left)):a.left+a.width/2-w/2;
 n.style.left=Math.max(12,Math.min(innerWidth-w-12,x))+'px';n.style.top=(z.bottom+h+14<innerHeight-8?z.bottom+8:Math.max(10,a.top-h-10))+'px'}
 const vis=el=>{const r=[...el.getClientRects()].filter(r=>r.width>1&&r.left>=0&&r.left<S.W);const L=S.two&&r.length?r[0].left<innerWidth/2:null;return L==null?r:r.filter(q=>(q.left<innerWidth/2)==L)};
 /* 点句子：右侧直接给出译文、每个单词、结构和语法；点到的词同时标出 */
 /* 竖屏：在原句的位置展开。读音在上，意思在下，不用对照列表 */
-const NOAI='<span class="dim">这是你导入的书。原型没有接入 AI，所以没有译文，只有示例词典里的词能显示意思。</span>';
+/* 解析里额外的内容，由外观文件提供 */
+function extra(){}
+const NOAI='<span class="dim">这一句还没有译文。</span>';
 const ENT=w=>w.m?` data-a="ent" data-k="w${w.d}" role="button" tabindex="0" title="查这个词"`:'';
 const brief=m=>m.replace(/（[^）]*）/g,'').split(/[，；]/)[0]||m;
 function shut(hold){const b=$('.ox');if(!b)return;const e=b.previousSibling,y=b.getBoundingClientRect().top;e.classList.remove('gone');b.remove();if(hold){const r=e.getClientRects()[0];if(r&&y>0)$('#track').scrollTop+=r.top-y}}
@@ -355,7 +357,7 @@ function inline(i,n,k){const tr=$('#track'),e=$$('.s')[i],s=yume[i],y=(k||e).get
 b.innerHTML=`<div class="gl" lang="${cur.lang}">${glyphs(s).map(({w,n,a,b})=>{const p=pos(w.k),m=brief(w.m);return`<button class="g c${p}" data-a="gw" data-i="${i}" data-n="${n}"><small>${w.r!=w.s?w.r:''}</small><b>${a}${w.s}${b}</b><i lang="zh-CN">${p=='p'&&m.length>3?'':m}</i></button>`}).join('')}</div><div class="gd" hidden></div><p class="tl">${s.t||NOAI}</p>
 <div class="gx">${s.a?`<button class="b m" data-a="more" data-k="a">${I('fw')}结构</button>`:''}${s.g.length?`<button class="b m" data-a="more" data-k="g">${I('fw')}语法</button>`:''}<u></u><button class="b" data-a="run" data-i="${i}" aria-label="从这里开始连续播放">${I('play')}</button><button class="b" data-a="from" data-i="${i}" aria-label="只听这句">${I('say')}</button>${saveB('s'+cur.id+'-'+i,'收藏句子')}<button class="b" data-a="close" aria-label="收起">${I('x')}</button></div>
 <div class="gm" data-m="a">${s.a}</div><div class="gm" data-m="g">${s.g.map(g=>`<div class="gr"><div><b lang="${cur.lang}">${G[g].t}</b><p>${G[g].m}</p><p>${G[g].d}</p><p>${G[g].ex}</p></div>${saveB('g'+g,'收藏语法')}</div>`).join('')}</div>`;
-e.after(b);e.classList.add('gone');more();const g=n!=null&&b.querySelector(`[data-n="${n}"]`);if(g)g.classList.add('hit');
+e.after(b);e.classList.add('gone');extra(i);more();const g=n!=null&&b.querySelector(`[data-n="${n}"]`);if(g)g.classList.add('hit');
 if(y!=null)tr.scrollTop+=(g?g.querySelector('b'):b).getBoundingClientRect().top-y;seen()}
 function seen(){const r=$('.ox').getBoundingClientRect(),top=78,low=innerHeight-104,d=r.bottom>low?Math.min(r.bottom-low,r.top-top):r.top<top?r.top-top:0;if(Math.abs(d)>2)$('#track').scrollBy({top:d,behavior:smooth()})}
 /* 结构、语法的开合状态会带到下一句 */
@@ -367,7 +369,7 @@ f.innerHTML=`<div id="grip" role="separator" tabindex="0" aria-label="拖动调�
 <div class="ws">${uq.filter(x=>x[1]!='p').map(([w,p])=>`<div class="w" data-w="${w.s}"><div><b lang="${cur.lang}" class="c${p}"${ENT(w)}>${w.s}</b>${w.r!=w.s?`<small class="y" lang="${cur.lang}">${w.r}</small>`:''}<p>${w.m}<small>${w.k}${w.d!=w.s?`，原形 <span lang="${cur.lang}">${w.d}</span>`:''}${w.n?`<br>${w.n}`:''}</small></p></div>${saveB('w'+w.d,'收藏单词')}</div>`).join('')}</div>
 ${pt.length?`<p class="pt">${pt.map(([w])=>`<span data-w="${w.s}"><b lang="${cur.lang}">${w.s}</b> ${w.m}</span>`).join('')}</p>`:''}
 ${s.a?`<h2>句子结构</h2><p>${s.a}</p>`:''}${s.g.length?`<h2>语法</h2>${s.g.map(g=>`<div class="gr"><div><b lang="${cur.lang}">${G[g].t}</b><p>${G[g].m}</p><p>${G[g].d}</p><p>${G[g].ex}</p></div>${saveB('g'+g,'收藏语法')}</div>`).join('')}`:''}</div>`;
-f.hidden=false;if(!was)reflow();if(n!=null)pick(i,n)}
+extra(i);f.hidden=false;if(!was)reflow();if(n!=null)pick(i,n)}
 function pick(i,n){$$('.k.on,.hit').forEach(e=>e.classList.remove('on','hit'));$(`.s[data-i="${i}"] [data-n="${n}"]`).classList.add('on');const h=$$('#full [data-w]').find(e=>e.dataset.w==yume[i].w[n].s),b=$('#full .bd');if(!h)return;h.classList.add('hit');if(!h.classList.contains('w'))return;const r=h.getBoundingClientRect(),q=b.getBoundingClientRect(),low=q.bottom-60,top=q.top+$('#full .big').offsetHeight+4;if(r.bottom>low)b.scrollTop+=r.bottom-low;else if(r.top<top)b.scrollTop-=top-r.top}
 /* 划词 */
 function grab(){const g=getSelection();if(!g.rangeCount||g.isCollapsed)return;const r=g.getRangeAt(0),fl=$('#flow');if(!fl.contains(r.commonAncestorContainer))return;const o=$$('.k[data-n]').filter(k=>{const tx=[],tw=document.createTreeWalker(k,4);while(tw.nextNode())if(tw.currentNode.parentNode.tagName!='RT')tx.push(tw.currentNode);const q=document.createRange();q.setStart(tx[0],0);q.setEnd(tx.at(-1),tx.at(-1).length);return r.compareBoundaryPoints(Range.START_TO_END,q)>0&&r.compareBoundaryPoints(Range.END_TO_START,q)<0});
@@ -446,11 +448,11 @@ pp(){if(P.on)return stop();if(!S.side)play(Math.max(0,here()));else{const v=$$('
 sk(d){play(Math.max(0,Math.min(cur.s.length-1,(P.on?P.i:Math.max(0,S.at))+ +d.v)))},run(d){pops();play(+d.i)},
 rate(){const L=[.75,1,1.25,1.5];A.set2({k:'rate',v:L[(L.indexOf(P.rate)+1)%4]})},loop(){A.set2({k:'loop',v:P.loop?'':1})},gap(){A.set2({k:'gap',v:P.gap?'':1})},
 set2(d){if(d.k=='rate'){P.rate=+d.v;AU.playbackRate=P.rate;if(P.on&&!real())return play(P.i,P.one)}else P[d.k]=!!d.v;if(d.k=='loop'&&P.loop)P.gap=false;if(d.k=='gap'&&P.gap)P.loop=false;bar()}};
-document.addEventListener('click',e=>{if(!e.target.closest('#menu,[data-a=menu]'))$('#menu').hidden=true;const a=e.target.closest('[data-a]');if(a)return A[a.dataset.a](a.dataset,a);if(e.target.closest('#note,#full,#aa,.ox,#src,#rail,#lyr')||!getSelection().isCollapsed)return;const k=e.target.closest('.k');if(!k){pops();$('#stage').classList.remove('calm');return}const i=+k.parentNode.dataset.i;const n=k.dataset.n;pops();if(P.on&&!P.one){if(i!=P.i)return play(i);stop();return full(i,n==null?null:+n,k)}if(S.full===i){if(n!=null)pick(i,+n);return}full(i,n==null?null:+n,k);sayS(i)});
+document.addEventListener('click',e=>{if(!e.target.closest('#menu,[data-a=menu]'))$('#menu').hidden=true;const a=e.target.closest('[data-a]');if(a)return A[a.dataset.a](a.dataset,a);if(e.target.closest('#note,#full,#aa,.ox,#src,#rail,#lyr,#inb,dialog')||!getSelection().isCollapsed)return;const k=e.target.closest('.k');if(!k){pops();$('#stage').classList.remove('calm');return}const i=+k.parentNode.dataset.i;const n=k.dataset.n;pops();if(P.on&&!P.one){if(i!=P.i)return play(i);stop();return full(i,n==null?null:+n,k)}if(S.full===i){if(n!=null)pick(i,+n);return}full(i,n==null?null:+n,k);sayS(i)});
 document.addEventListener('dblclick',e=>{if(e.target.closest('.s'))getSelection().removeAllRanges()});
-let x0=null,y0;$('#stage').addEventListener('touchstart',e=>{x0=e.target.closest('#full,#note,#aa,#src,#lyr,footer')?null:e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+let x0=null,y0;$('#stage').addEventListener('touchstart',e=>{x0=e.target.closest('#full,#note,#aa,#src,#lyr,#inb,footer')?null:e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
 $('#stage').addEventListener('touchend',e=>{if(!S.side||x0==null||!getSelection().isCollapsed)return;const t=e.changedTouches[0],d=t.clientX-x0;if(Math.abs(d)>48&&Math.abs(d)>Math.abs(t.clientY-y0)*1.5)turn(d<0?1:-1)});
-document.addEventListener('pointerup',e=>{if(S.v=='read'&&!e.target.closest('#note,#full,#aa,#src,#deck,#find,footer'))setTimeout(grab,30)});
+document.addEventListener('pointerup',e=>{if(S.v=='read'&&!e.target.closest('#note,#full,#aa,#src,#deck,#find,#inb,#menu,dialog,footer'))setTimeout(grab,30)});
 document.addEventListener('keydown',e=>{if(e.target.id=='grip'&&e.key.startsWith('Arrow')){e.preventDefault();const d={ArrowLeft:.03,ArrowUp:.03,ArrowRight:-.03,ArrowDown:-.03}[e.key];size(innerWidth*(1-S.pw-d));keep();return}if(e.key=='Escape'){if(!$('#menu').hidden)$('#menu').hidden=true;else if(S.v=='lookup'&&Q.st!='home')A.lback();else if(S.v=='read'){if(!$('#find').hidden)find(false);else if(!$('#lyr').hidden)A.unlyr();else if(!$('#src').hidden)pops();else close()}return}
 if(e.target.closest('input,textarea,dialog,select'))return;if(e.key=='Enter'&&e.target.matches('b[data-a]'))return e.target.click();
 if(e.key=='/'||(e.ctrlKey||e.metaKey)&&e.key=='k'){e.preventDefault();find();return}if(S.v!='read'||!$('#find').hidden||!$('#lyr').hidden||e.ctrlKey||e.metaKey||e.altKey)return;if(e.target.closest('button')&&e.key==' ')return;
@@ -463,7 +465,7 @@ for(const t of ['pointerup','pointercancel'])document.addEventListener(t,e=>{if(
 document.addEventListener('dblclick',e=>{if(e.target.id!='grip')return;S.pw=.5;layout();keep()});
 const st=store('set2');if(st){for(const k of ['z','face','pw','ma','mg','ruby'])if(st[k]!=null)S[k]=st[k];if(st.theme)document.documentElement.dataset.theme=st.theme;document.documentElement.dataset.face=S.face}
 $('header [data-a=back]').innerHTML=I('back');$('header [data-a=find]').innerHTML=I('find');$('#pv').innerHTML=I('back');$('#nx').innerHTML=I('fw');
-syn?.getVoices();if(syn)syn.onvoiceschanged=()=>{if(!$('#src').hidden)srcs()};document.fonts?.ready.then(layout);let rz;let rw=innerWidth,rh=innerHeight;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.v!='read')return;const dh=Math.abs(innerHeight-rh);if(innerWidth==rw&&(!dh||rw<900&&dh<120))return;rw=innerWidth;rh=innerHeight;pops();const o=S.full,m=S.side;if(o!=null&&(innerWidth>innerHeight&&innerWidth>=640)!=m){shut();clear();S.full=S.an=null;$('#full').hidden=true;layout();full(o)}else layout()},120)});
+syn?.getVoices();if(syn)syn.onvoiceschanged=()=>{if(!$('#src').hidden)srcs()};document.fonts?.ready.then(layout);let rz;let rw=innerWidth,rh=innerHeight;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.v!='read'||document.activeElement?.matches('textarea,#inb input'))return;const dh=Math.abs(innerHeight-rh);if(innerWidth==rw&&(!dh||rw<900&&dh<120))return;rw=innerWidth;rh=innerHeight;pops();const o=S.full,m=S.side;if(o!=null&&(innerWidth>innerHeight&&innerWidth>=640)!=m){shut();clear();S.full=S.an=null;$('#full').hidden=true;layout();full(o)}else layout()},120)});
 
 /*VOICE*/
 /* ================= 词典、索引和收藏的数据 ================= */
@@ -478,7 +480,7 @@ const seg=(x,l,g)=>{try{return[...new Intl.Segmenter(l,{granularity:g}).segment(
 const tokens=(x,l)=>seg(x,l,'word').filter(q=>q.isWordLike).map(q=>{const t=q.segment,e=look(t);return e&&!/终助词|助动词/.test(e.w.k)?{...e.w,s:t,r:e.w.s==t?e.w.r:t,n:''}:{s:t,r:t,k:'',m:'',d:t}});
 const LIM=300,safe=t=>t.replace(/[<>&"'`]/g,c=>({'<':'＜','>':'＞','&':'＆','"':'”',"'":'’','`':'’'})[c]);
 function make(o){const lang=/[\u3040-\u30ff]/.test(o.text)||!/[a-z]{3}/i.test(o.text)?'ja':'en',s=[];for(const p of safe(o.text).split(/\r?\n+/)){let f=1;for(const q of seg(p.trim(),lang,'sentence')){const x=q.segment.trim();if(!x)continue;if(s.length>=LIM)break;s.push({x,t:'',a:'',g:[],w:tokens(x,lang),p:f});f=0}}
-return{id:o.id,title:safe(o.title),sub:'',author:'我导入的',lang,s,own:1,art:''}}
+return{id:o.id,title:safe(o.title),sub:'',author:safe(o.author||'我导入的'),named:!!o.author,hk:o.hk,lang,s,own:1,art:''}}
 const mine=store('mine')||[];mine.forEach(o=>{const b=make(o);if(b.s.length)books.push(b)});
 function index(){OCC.clear();GOC.clear();const put=(m,k,v)=>m.get(k)?.push(v)||m.set(k,[v]);books.forEach(b=>b.s.forEach((s,i)=>{s.w.forEach((w,n)=>w.m&&put(OCC,w.d,[b,i,n]));s.g.forEach(g=>put(GOC,g,[b,i]))}))}index();
 
