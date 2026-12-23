@@ -929,10 +929,8 @@ const base=(d,w)=>{const m=w.s.match(/^(.*[\u4e00-\u9fff々])([\u3040-\u309f]*)$
 const head=(d,o)=>{const L=(OCC.get(d)||[]).map(o=>word(d,o)),w=L.find(w=>w.s==d);if(w)return{...w,rd:w.r!=d?w.r:''};const v=L[0]||word(d,o);return{...v,rd:L.map(w=>base(d,w)).find(Boolean)||''}};
 const bold=(b,i,d)=>pcs(b.s[i]).map(([t,w])=>w&&w.d==d?`<em>${t}</em>`:t).join('');
 
-/* ================= 两个版本共用：阅读进度、收藏、查询、播放、导入 =================
-   外观各写各的：shell.js（影像风格）、m3/shell.js（Material 3）。两边都要提供
-   plate tint cover side shelf notes lsN lookup mini lyric，最后调用 boot()。
-   同名的函数以后写的为准，所以外观文件里可以直接改写这里的函数。 */
+/* ================= 阅读进度、收藏、查询、播放、导入 =================
+   这里是逻辑，样子在 m3/shell.js。同名的函数以后写的为准，所以 m3/ 里可以直接改写这里的函数。 */
 /* ht`…` 默认转义，AI 和用户给的文字不会变成标签；raw() 只用在自己写的内容上 */
 class Raw{constructor(s){this.s=s}}
 const raw=s=>new Raw(s??''),put=v=>v instanceof Raw?v.s:Array.isArray(v)?v.map(put).join(''):v===false||v==null?'':E(v),ht=(s,...v)=>new Raw(s.reduce((a,x,i)=>a+put(v[i-1])+x)),ico=(n,c)=>raw(I(n,c));
@@ -1358,6 +1356,7 @@ let rs=0;addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>{if(S
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>S.v!='read'&&side());
 if(store('slim'))CL2.add('slim');
 $('header [data-a=back]').innerHTML=I('arr');$('header [data-a=find]').innerHTML=I('find');$('#pv').innerHTML=I('back');$('#nx').innerHTML=I('fw');
+/* 所有函数都写好以后才启动 */
 boot();setTimeout(()=>CL2.add('rdy'),80);if(S.v=='shelf'&&!calm()){$('#shelf').classList.add('first');setTimeout(()=>$('#shelf').classList.remove('first'),1300)}addEventListener('hashchange',()=>enter($({shelf:'#shelf',notes:'#notes',lookup:'#find'}[S.v]||'#x')));
 }
 

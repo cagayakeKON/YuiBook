@@ -202,5 +202,3 @@ let rs=0;addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>{if(S
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>S.v!='read'&&side());
 if(store('slim'))CL2.add('slim');
 $('header [data-a=back]').innerHTML=I('arr');$('header [data-a=find]').innerHTML=I('find');$('#pv').innerHTML=I('back');$('#nx').innerHTML=I('fw');
-boot();setTimeout(()=>CL2.add('rdy'),80);if(S.v=='shelf'&&!calm()){$('#shelf').classList.add('first');setTimeout(()=>$('#shelf').classList.remove('first'),1300)}addEventListener('hashchange',()=>enter($({shelf:'#shelf',notes:'#notes',lookup:'#find'}[S.v]||'#x')));
-}

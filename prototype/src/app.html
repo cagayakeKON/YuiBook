@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>YuiBook 原型</title>
-<meta name="claude:search" content="Prototype of YuiBook, an app for learning a language by reading novels, with a Chinese interface. Each book has its own painted scene that fills the top of the shelf and tints the app. The reader has a built-in audiobook player: play straight through, or click any sentence for its translation, words, structure and grammar. Playback continues outside the reader. Look-up takes a word, phrase, sentence or picture, answered by Claude, and results can be saved. Saved items keep their source sentence.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500&family=Shippori+Mincho:wght@500;600&family=Literata:wght@500;600&display=swap">
+<title>YuiBook 原型 Material 3</title>
+<meta name="claude:search" content="Material 3 version of the YuiBook prototype, an app for learning a language by reading novels, with a Chinese interface. The whole colour scheme is generated from the book being read, in light and dark. The book being read lies open on the shelf with the other books as spines beside it, and each book has its own shape as a mark. Saved words, sentences and grammar grouped by book with a detail pane, one search box for words, phrases, sentences and pictures answered by Claude, and a reader with audiobook playback and sentence analysis.">
+<script>try{const t=JSON.parse(localStorage.getItem("yb3m-set2")||"{}").theme;if(t=="light"||t=="dark")document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;600&family=Literata:wght@500;600&display=swap">
 <style>
 :root{color-scheme:light;
 --pg:light-dark(#fefefe,#17171a);--ink:light-dark(#1b1b1d,#d6d5d2);--sub:light-dark(#5b5b61,#a5a5ad);--rule:light-dark(#e4e4e6,#303036);
@@ -296,7 +297,7 @@ let cur=books[0];
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const IC={back:'M14.500 5.500L8 12l6.500 6.500',fw:'M9.500 5.500L16 12l-6.500 6.500',play:'M8 5.500l10.500 6.500L8 18.500z',pause:'M8.500 6v12M15.500 6v12',say:'M4.500 9.800v4.400h3L11.500 18V6L7.500 9.800zM15.500 9a4.200 4.200 0 0 1 0 6',save:'M7 4.500h10v15l-5-3.800-5 3.800z',x:'M6.500 6.500l11 11M17.500 6.500l-11 11',plus:'M12 5v14M5 12h14',find:'M10.500 4.500a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15 15l5 5',shelf:'M4.500 4v16h4.500V4zM9 7v13h4V7zM14.500 6.200l3.200-.9 3 13.800-3.300.8z',read:'M12 6.500C9.500 4.800 6.500 4.500 3.500 5v13.500c3-.5 6-.2 8.500 1.500 2.500-1.700 5.500-2 8.500-1.500V5c-3-.5-6-.2-8.500 1.500zM12 6.500V20',wave:'M4 10v4M8 6.500v11M12 3.500v17M16 7.500v9M20 10v4',mark:'M6.500 4h11v16.500L12 16.300l-5.500 4.200z',prev:'M17.500 6.500L9.500 12l8 5.500zM6.500 6.500v11',next:'M6.500 6.500l8 5.500-8 5.500zM17.500 6.500v11',pau2:'M7.500 6h3v12h-3zM13.500 6h3v12h-3z',mic:'M12 4a2.500 2.500 0 0 0-2.500 2.500v5a2.500 2.500 0 0 0 5 0v-5A2.500 2.500 0 0 0 12 4zM6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3.500',list:'M5 7h14M5 12h14M5 17h9',copy:'M9 9h10v10H9zM15 9V5H5v10h4',more:'M6 12h.01M12 12h.01M18 12h.01',img:'M4.500 5.500h15v13h-15zM4.500 15.500l4.500-4.500 4 4 2.500-2.500 4 4M15 9.200h.01',turn:'M5 10a7.500 7.500 0 0 1 13.500-2M18.500 4v4h-4M19 14a7.500 7.500 0 0 1-13.500 2M5.500 20v-4h4',loop:'M5 11V9.500A2.500 2.500 0 0 1 7.500 7H18l-2.500-2.500M19 13v1.500a2.500 2.500 0 0 1-2.500 2.500H6l2.500 2.500'};
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
-const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('yb3-'+k));localStorage.setItem('yb3-'+k,JSON.stringify(v))}catch{return null}};
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('yb3m-'+k));localStorage.setItem('yb3m-'+k,JSON.stringify(v))}catch{return null}};
 const pos=k=>/^(名|代|词组)/.test(k)?'n':/^动词/.test(k)?'v':/^(形容|连体)/.test(k)?'j':/^(副|接续|感叹)/.test(k)?'d':'p';
 const S={pg:0,at:-1,z:0,face:'min',pw:.5,ma:false,mg:false,side:true,an:null,ruby:false,two:true,W:0,n:1,sel:null,full:null};
 /* 每条收藏都记着它来自哪本书的哪一句 */
@@ -433,7 +434,7 @@ try{const m=navigator.mediaSession;m.setActionHandler('play',()=>A.pp());m.setAc
 
 /* ---------- 设置与事件 ---------- */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2400)}
-const dk=()=>document.documentElement.dataset.theme=='dark';
+const dk=()=>(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':''))=='dark';
 function aa(){const o=(a,L)=>`<span>${L.map(([v,t,on])=>`<button class="b" data-a="set" data-k="${a}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`).join('')}</span>`;$('#aa').innerHTML=`<div>字号${o('fs',[[-1,'小'],[1,'大']])}</div><div>字体${o('face',[['min','明朝',S.face=='min'],['goth','黑体',S.face=='goth']])}</div><div>注音${o('ruby',[['',  '关',!S.ruby],[1,'开',S.ruby]])}</div><div>纸张${o('theme',[['light','白',!dk()],['dark','夜',dk()]])}</div>`}
 const keep=()=>{const r=document.documentElement;r.dataset.face=S.face;store('set2',{z:S.z,face:S.face,pw:S.pw,ma:S.ma,mg:S.mg,ruby:S.ruby,theme:r.dataset.theme})};
 const A={pv(){turn(-1)},nx(){turn(1)},close(){close()},
