@@ -41,8 +41,20 @@ export async function fitImage(file: Blob, max: number): Promise<Blob> {
   return small && small.size < file.size ? small : file
 }
 /** 裁成封面的比例，并交出一份很小的，用来挑颜色 */
+async function drawingOf(file: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return image
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 export async function coverImage(file: Blob): Promise<{ image: string; pixels: Uint8ClampedArray }> {
-  const bitmap = await createImageBitmap(file)
+  // SVG 画的封面，浏览器只肯用 <img> 打开。这样打开时里面的脚本不会运行
+  const bitmap = file.type.startsWith('image/svg') ? await drawingOf(file) : await createImageBitmap(file)
   const draw = (w: number, h: number) => {
     const canvas = document.createElement('canvas')
     canvas.width = w

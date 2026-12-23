@@ -177,7 +177,7 @@ export function FavoritesPage() {
   const wide = useMediaQuery((theme) => theme.breakpoints.up('md'))
   const split = wide && all.length > 0
   // 正在看的那一条不在列表里了，就看第一条
-  const current = split ? ((shown.find((v) => v.id === selected) ?? shown[0] ?? all[0])?.id ?? null) : null
+  const current = split ? ((shown.find((v) => v.id === selected) ?? shown[0])?.id ?? null) : null
   useLayoutEffect(() => {
     if (current) lookup.show({ type: 'favorite', id: current })
   }, [current])
@@ -226,7 +226,7 @@ export function FavoritesPage() {
   const none = real.query.trim() ? (
     <Nothing data-testid={ids.favorites.none}>
       <p>{t('notFound', { query: real.query.trim() })}</p>
-      <Button testId={ids.favorites.lookUp} variant="tonal" size="large" icon="search" onClick={() => ask(real.query)}>
+      <Button testId={ids.favorites.lookUp} variant="tonal" size="large" icon="ask" onClick={() => ask(real.query)}>
         {t('common:action.lookUp')}
       </Button>
     </Nothing>
@@ -269,7 +269,7 @@ export function FavoritesPage() {
         {picking && <PickBar shown={shown} picked={chosen} />}
         <RowMenu v={target} control={menu} />
       </ListPage>
-      {split && showing && (
+      {split && showing && (current !== null || shown.length > 0) && (
         <ResultPlace value="here">
           <Detail testId={ids.favorites.detail} label={t('detail')} scrollRef={lookupScroll}>
             <DetailBody>

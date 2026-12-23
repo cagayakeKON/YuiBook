@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { isFunctionWord } from '@yuibook/shared'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, editSentence, faceOf, run, type Sentence, useData, wordText } from '../../data/index.ts'
 import { editSentenceDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
@@ -45,6 +45,10 @@ function Editor({ book, s, open }: { book: Book; s: Sentence; open: boolean }) {
   const changed = JSON.stringify(form) !== JSON.stringify(start)
   const undo = t('common:action.undo')
   const close = useCloseDraft(editSentenceDialog, changed)
+  // 要改字了，声音先停下
+  useEffect(() => {
+    if (open) quietFor(book)
+  }, [open, book])
   const save = () => {
     const lines = (v: string) =>
       v

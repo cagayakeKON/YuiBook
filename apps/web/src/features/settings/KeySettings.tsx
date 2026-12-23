@@ -12,7 +12,7 @@ import { NAMES } from './store.ts'
 
 const Row = styled('div')({
   padding: '14px 12px 14px 18px',
-  background: role('surface-container'),
+  background: role('paper'),
   '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 } },
   '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
   '& > .used': { display: 'grid', gap: 6, padding: '10px 6px 0 0' },

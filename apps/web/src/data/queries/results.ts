@@ -11,6 +11,8 @@ export interface PartView extends ResultPart {
   n: number
   before: string
   after: string
+  /** 没有解释的字，只是照着写出来，点不了 */
+  bare?: boolean
 }
 export interface ResultView extends Omit<LookupResult, 'parts'> {
   ref: ResultRef
@@ -95,7 +97,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       meaning: s.translation,
       note: s.structure,
       grammar: s.grammar,
-      parts: glosses(s).map((g) => ({ ...g.word, ...g, reading: g.word.reading })),
+      parts: glosses(s).map(({ word, ...g }) => (word ? { ...word, ...g } : { ...g, bare: true, lemma: '', meaning: '', pos: 'X' })),
       ref,
       place,
       draft: sentenceDraft(place),

@@ -9,6 +9,8 @@
   "pause": "Pause",
   "listenAloud": "Listen",
   "readSoFar": "{{percent}}% read",
+  "readAll": "Finished",
+  "importOne": "Import a novel",
   "importing": "Preparing {{done}} of {{total}} chapters",
   "importingPictures": "Saving illustrations",
   "importStopped": "Import stopped. Open the book to try again",

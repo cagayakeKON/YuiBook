@@ -7,6 +7,8 @@ export class Favorites extends Base {
   item = (text: string) => this.get(ids.favorites.item, text)
   readonly add = this.get(ids.favorites.add)
   readonly search = this.get(ids.favorites.search)
+  /** 宽屏上右边的解释 */
+  readonly detail = this.get(ids.favorites.detail)
   readonly none = this.get(ids.favorites.none)
   readonly empty = this.get(ids.favorites.empty)
   readonly clearSamples = this.get(ids.favorites.clearSamples)

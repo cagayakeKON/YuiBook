@@ -102,6 +102,7 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   const left = Number(await app.speech.state.getAttribute('data-id'))
   await expect(app.speech.dialog).toContainText(text('sound', 'chapter.left', { count: String(left), total: String(left) }))
   await app.speech.start.click()
+  await reader.openSound()
   await expect(reader.sound.panel).toContainText(text('sound', 'spoken', { count: String(left), total: String(left) }), { timeout: 40_000 })
   await expect(reader.sound.chapter).toContainText(text('sound', 'chapter.readyDetail'))
   expect(services.count.said).toBe(left)
@@ -112,7 +113,6 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
 
   // 整章在一个文件里，断网也能一句接一句
   services.down = true
-  await reader.sound.open.click()
   await reader.sound.toggle.click()
   await expect.poll(async () => voiced(await app.heard())).toBe(1)
   await page.waitForTimeout(2500)
@@ -157,6 +157,7 @@ test('选声音：点一下就试听；书可以和默认的不一样', async ({
   await reader.sound.pickVoice.click()
   await app.speech.voice('Charon').click()
   await app.speech.voicesClose.click()
+  await reader.openSound()
   await expect(reader.sound.pickVoice).toContainText('Charon')
   await app.undo.or(reader.sound.pickVoice).first().waitFor()
 })

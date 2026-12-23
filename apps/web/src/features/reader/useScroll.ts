@@ -2,16 +2,17 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import type { Book, Chapter } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
-import { player } from '../player/index.ts'
+import { motion } from '../../theme/index.ts'
+import { player, usePlayer } from '../player/index.ts'
 import { allSentences, firstRect, indexIn, inlineOf, lastRect, sentenceOf, wordOf } from './dom.ts'
 import { reader, useReader } from './store.ts'
 import type { Position } from './usePages.ts'
 
 /** 正在读的那句停在离顶上两成多的地方 */
 const REST = 0.22
-/** 书眉和播放条盖住的高度，展开的解析要露在它们中间 */
+/** 书眉和播放条（加上它上面变淡的一段）盖住的高度，展开的解析要露在它们中间 */
 const HEADER = 78
-const FOOTER = 104
+const FOOTER = 124
 /** 在屏幕里看得见 */
 const onScreen = (top: number | undefined): top is number => top !== undefined && top > 0 && top < innerHeight
 /** 这么久没有再滚动，就算滑完了 */
@@ -40,6 +41,8 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
   const auto = useRef(0)
   /** 开合解析之前，点的那个词在屏幕上的高度 */
   const held = useRef<number | undefined>(undefined)
+  /** 点开一句之前，那一句在屏幕上的高度。收起来时回到这里；用户自己滚过就不算了 */
+  const home = useRef<{ id: string; top: number } | null>(null)
   /** 眼前的那一句和它的高度。字体后来才装好时上面会重新换行，靠它把画面留在原处 */
   const anchor = useRef<{ id: string; top: number } | null>(null)
 
@@ -67,6 +70,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
   const glide = useCallback(
     (by: number, again?: () => void) => {
       const smooth = !prefersReducedMotion()
+      auto.current = Date.now()
       gliding.current = smooth ? { again, late: false } : null
       if (smooth) wait()
       track.current?.scrollBy({ top: by, behavior: smooth ? 'smooth' : 'auto' })
@@ -106,12 +110,15 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
   }, [track, book, topOf])
   const reveal = useCallback(() => {
     const root = track.current
-    const r = root && inlineOf(root)?.getBoundingClientRect()
+    if (!root) return
+    // 解析在旁边时，点的那一句自己要露全
+    const spot = inlineOf(root) ?? sentenceOf(root, book.indexOf(useReader.getState().open?.id))
+    const r = spot?.getBoundingClientRect()
     if (!r) return
     const low = innerHeight - FOOTER
     const d = r.bottom > low ? Math.min(r.bottom - low, r.top - HEADER) : r.top < HEADER ? r.top - HEADER : 0
     if (Math.abs(d) > 2) glide(d, reveal)
-  }, [track, glide])
+  }, [track, book, glide])
 
   const measure = useCallback(() => {
     const root = track.current
@@ -121,6 +128,10 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     setView((v) => (v.percent === next.percent && v.atTop === next.atTop ? v : next))
   }, [track])
 
+  const sounding = usePlayer((s) => s.playing)
+  useEffect(() => {
+    if (sounding) setCalm(false)
+  }, [sounding])
   // 电脑上不用先点一下正文，方向键就能滚
   useEffect(() => {
     if (active && document.activeElement === document.body) track.current?.focus({ preventScroll: true })
@@ -136,9 +147,14 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       frame = requestAnimationFrame(() => {
         const y = root.scrollTop
         if (Math.abs(y - last) > 6) {
-          const mine = Date.now() - auto.current < 900
-          if (!mine) setCalm(y > last && y > 80)
+          const mine = gliding.current !== null || Date.now() - auto.current < 900
           const s = useReader.getState()
+          if (!mine) {
+            reader.move()
+            home.current = null
+            // 正在读的时候要能随时停，不收
+            setCalm(y > last && y > 80 && !player.getState().playing)
+          }
           // 在设置里换了字号，画面会自己挪一下，设置还开着
           if (!mine && s.pop !== 'find' && s.pop !== 'sound') reader.quiet()
           if (!s.open) reader.leave()
@@ -221,11 +237,16 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       useReader.subscribe((s, old) => {
         const root = track.current
         if (!root || s.open === old.open) return
+        // 一点开、一出声，书眉和播放条就一起回来
+        if (s.open) setCalm(false)
         const spot = s.open ?? old.open
         const index = book.indexOf(spot?.id)
         const el = (s.open ? wordOf(root, index, s.open.word) : inlineOf(root)) ?? sentenceOf(root, index)
         const top = firstRect(el)?.top
         held.current = onScreen(top) ? top : undefined
+        if (!s.open || s.open.id === old.open?.id) return
+        const line = firstRect(sentenceOf(root, index))?.top
+        home.current = onScreen(line) ? { id: s.open.id, top: line } : null
       }),
     [track, book],
   )
@@ -246,7 +267,16 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       reveal()
     } else if (was) {
       const top = firstRect(sentenceOf(root, book.indexOf(was)))?.top
-      if (top !== undefined && y !== undefined) root.scrollTop += top - y
+      const back = home.current?.id === was ? home.current.top : y
+      home.current = null
+      if (top !== undefined && y !== undefined && back !== undefined) {
+        auto.current = Date.now()
+        gliding.current = null
+        root.scrollTop += top - back
+        // 从刚才的高度滑回点开之前的地方
+        const text = root.querySelector<HTMLElement>('article')
+        if (Math.abs(back - y) > 1 && !prefersReducedMotion()) text?.animate([{ translate: `0 ${y - back}px` }, { translate: '0 0' }], { duration: 220, easing: motion.page }).finished.then(remember, () => undefined)
+      }
     }
     remember()
   }, [open, active, track, book, reveal, remember])
@@ -264,6 +294,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     turn(delta) {
       const root = track.current
       if (!root) return
+      reader.move()
       const end = delta < 0 ? root.scrollTop < 2 : root.scrollTop > root.scrollHeight - root.clientHeight - 2
       const other = delta < 0 ? previous : next
       if (end && other) reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
@@ -280,6 +311,10 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     inView(index) {
       const el = track.current && sentenceOf(track.current, index)
       return !!el && (lastRect(el)?.bottom ?? 0) > 72 && (firstRect(el)?.top ?? innerHeight) < innerHeight - FOOTER
+    },
+    passed(index) {
+      const el = track.current && sentenceOf(track.current, index)
+      return !!el && (lastRect(el)?.bottom ?? innerHeight) < innerHeight - 40
     },
   }
 }

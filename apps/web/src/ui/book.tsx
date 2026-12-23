@@ -126,9 +126,9 @@ const CoverRoot = styled('span')({
   },
   '&[data-title=bottom] > b': { bottom: '11%', right: '6%', fontSize: '11.5cqw', lineHeight: 1.05, letterSpacing: '.02em', whiteSpace: 'nowrap' },
   '&[data-title=level] > b': { right: '8%', top: '11.5%', fontSize: 'min(11.2cqw,calc(292cqw/var(--len)))', lineHeight: 1.1, letterSpacing: '-.012em', textWrap: 'balance' },
-  '& > i': { position: 'absolute', right: '8%', bottom: '4.5%', fontSize: '6cqw', lineHeight: 1.3, fontWeight: 500, letterSpacing: '.08em', textShadow: '0 1px 6px #000b', opacity: 0.92 },
+  '& > i': { position: 'absolute', right: '8%', bottom: '4.5%', fontSize: 'max(11px,6cqw)', lineHeight: 1.3, fontWeight: 500, letterSpacing: '.08em', textShadow: '0 1px 6px #000b', opacity: 0.92 },
   '&[data-title=bottom] > i': { left: '10%', right: 'auto' },
-  '&[data-title=level] > i': { left: '10%', right: '8%', top: '5.5%', bottom: 'auto', letterSpacing: 0, fontSize: '6.2cqw' },
+  '&[data-title=level] > i': { left: '10%', right: '8%', top: '5.5%', bottom: 'auto', letterSpacing: 0, fontSize: 'max(11px,6.2cqw)' },
   '&[data-title=plain]': {
     background: role('hero'),
     color: role('on-hero'),

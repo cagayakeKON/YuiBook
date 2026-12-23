@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useData, useDataShallow } from '../../data/index.ts'
+import { type Book, bodyOf, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useData, useDataShallow } from '../../data/index.ts'
 import { loadPosition } from '../../data/start.ts'
 import { clock } from '../../engine/time.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -17,7 +17,7 @@ const Spread = styled('div')(({ theme }) => ({
   display: 'grid',
   borderRadius: radius.outer,
   position: 'relative',
-  animation: 'enter .5s cubic-bezier(.2,0,0,1) both',
+  animation: 'enter .36s cubic-bezier(.2,0,0,1) both',
   ':root[data-swap] &': { animation: 'none' },
   [theme.containerQueries('page').up(620)]: { gridTemplateColumns: 'minmax(0,5fr) minmax(0,6fr)', gridTemplateRows: 'minmax(0,1fr)', height: 'var(--book-height)' },
 }))
@@ -172,7 +172,7 @@ export function OpenBook({ book }: { book: Book }) {
         <Where>
           <BookText lang={lang}>{many ? here?.title : book.section}</BookText>
           <ImportState bookId={book.id} />
-          <span>{many ? t('readSoFar', { percent: at < 0 ? 0 : percentOf(book, at) }) : at < 0 ? t('common:sentenceTotal', { count: total }) : t('common:sentenceOf', { n: at + 1, total })}</span>
+          <span>{at >= bodyOf(book).to - 1 ? t('readAll') : many ? t('readSoFar', { percent: at < 0 ? 0 : percentOf(book, at) }) : at < 0 ? t('common:sentenceTotal', { count: total }) : t('common:sentenceOf', { n: at + 1, total })}</span>
         </Where>
         <Excerpt ref={text} data-testid={ids.shelf.text} data-loose={lang.justify ? undefined : ''} lang={lang.code} title={t('resumeHere')} style={{ fontFamily: bookFont(lang), '--leading': lang.justify ? 2 : 1.75, '--indent': lang.justify ? '1em' : '1.4em' } as CSSProperties} onClick={open}>
           {excerpt(book, at).map((p) => (

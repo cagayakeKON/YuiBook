@@ -9,6 +9,8 @@
   "pause": "暂停",
   "listenAloud": "朗读",
   "readSoFar": "读到 {{percent}}%",
+  "readAll": "读完了",
+  "importOne": "导入小说",
   "importing": "正在准备 {{done}} / {{total}} 章",
   "importingPictures": "正在存插图",
   "importStopped": "导入停下了，打开书可以再试",

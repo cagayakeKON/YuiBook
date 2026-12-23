@@ -1,14 +1,14 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, type Chapter, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, type Chapter, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
 import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { Button, toast, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
+import { Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player } from '../player/index.ts'
 import { Correction, SoundPanel } from '../sound/index.ts'
@@ -30,7 +30,7 @@ import { SentenceMenu } from './SentenceMenu.tsx'
 import { reader, useReader } from './store.ts'
 import { useBookmarks, useMarked } from './useBookmarks.ts'
 import { type Position, usePages } from './usePages.ts'
-import { useFollow, useProgress, useReadingInput } from './useReading.ts'
+import { useEnded, useFollow, useProgress, useReadingInput } from './useReading.ts'
 import { useScroll } from './useScroll.ts'
 import { useFontsVersion, useViewport } from './useViewport.ts'
 
@@ -39,10 +39,11 @@ const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', ba
 const Track = styled('div')({
   position: 'absolute',
   inset: 0,
-  transition: `transform .45s ${motion.page}`,
+  left: 'var(--left)',
+  transition: `transform .32s ${motion.page}`,
   '&[data-still]': { transition: 'none' },
   '&:focus-visible': { outline: 'none' },
-  '&[data-scroll]': { right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
+  '&[data-scroll]': { right: 'var(--right)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
   '&[data-sheet]': { zIndex: 1, background: role('surface') },
 })
 
@@ -63,6 +64,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const open = useReader((s) => s.open)
   const pop = useReader((s) => s.pop)
   const selection = useReader((s) => s.selection)
+  const mirrored = useReader((s) => s.mirrored)
   const correcting = useReader((s) => s.correcting)
   const lookingUp = useReader((s) => s.lookingUp)
   const at = book.indexOf(useReader((s) => s.at))
@@ -103,7 +105,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     if (covered) turnBelow.current(openIndex)
   }, [covered, openIndex])
   usePageColors(book.record.look)
-  useToastPlace('reader')
+  // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
+  const panelMiddle = mirrored ? layout.panel / 2 : viewport.width - layout.panel / 2
+  useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? panelMiddle : undefined)
   // 不盖住下面那一行翻页的按钮
   useToastLift(!covered && hasFoot(layout))
   useProgress(book)
@@ -148,21 +152,34 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     const r = el?.getBoundingClientRect()
     go(paths.shelf, { morph: true, from: r && r.right > 40 && r.bottom > 40 ? el : null })
   }
+  // 看到正文最后一句就算读完。正在听的话，听到那一句才算
+  const end = bodyOf(book).to - 1
+  const [seenEnd, setSeenEnd] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 画面变了才重新量
+  useLayoutEffect(() => {
+    const here = end >= chapter.from && end < chapter.from + chapter.count && !!chapter.blocks
+    setSeenEnd(here && (playing ? reading === end : position.passed(end)))
+  }, [end, at, playing, reading, openIndex, covered, layout, version, chapter, pages.page, pages.pages, scroll.percent])
+  useEnded(seenEnd)
+  /** 关掉最上面的一层 */
+  const closeTop = () => {
+    const s = useReader.getState()
+    if (s.correcting) reader.correct(false)
+    else if (s.pop || s.selection) closeSelection()
+    else reader.close()
+  }
+  useBackLayers((correcting ? 1 : 0) + (pop || selection ? 1 : 0) + (isOpen ? 1 : 0), closeTop)
   const { text } = useReadingInput({
     track: front,
     book,
     paged: paged && !covered,
     swipes: paged,
     position,
+    drag: paged && !covered ? pages : null,
     onToggle: toggle,
     onMark: mark,
     onPlain: scroll.wake,
-    onEscape() {
-      const s = useReader.getState()
-      if (s.correcting) reader.correct(false)
-      else if (s.pop || s.selection) closeSelection()
-      else reader.close()
-    },
+    onEscape: closeTop,
   })
   const sentence = book.sentences[openIndex]
   const listen = (index: number) => {
@@ -179,6 +196,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
 
   const style = {
     '--panel': `${layout.panel}px`,
+    '--left': `${mirrored ? layout.panel : 0}px`,
+    '--right': `${mirrored ? 0 : layout.panel}px`,
     '--width': `${layout.width}px`,
     '--height': side ? `${layout.height}px` : `calc(${layout.height}px - ${SAFE_BOTTOM})`,
     '--pad': `${layout.pad}px`,
@@ -229,50 +248,58 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           {paged && !covered && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
           {!covered && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
           <PlayerBar book={book} chapter={chapter} layout={layout} at={now} playing={playing} calm={scroll.calm} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />
-          {side && sentence && (
-            <Analysis
-              book={book}
-              s={sentence}
-              word={open?.word ?? null}
-              onListen={() => listen(openIndex)}
-              onListenOnce={() => listenOnce(openIndex)}
-              onEdit={edit}
-              onResize={setRatio}
-              onResized={(r) => {
-                const next = clampRatio(r, viewport.width)
-                setRatio(next)
-                setSettings({ panelRatio: next })
-              }}
-            />
-          )}
-          {selection && (
-            <SelectionNote
-              book={book}
-              selection={selection}
-              onSentence={() => {
-                closeSelection()
-                reader.open(selection.id)
-              }}
-            />
-          )}
-          {(pop === 'contents' || pop === 'bookmarks') && (
-            <Contents book={book} chapter={chapter} at={now} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
-              <Bookmarks book={book} all={bookmarks.all} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
-            </Contents>
-          )}
-          {pop === 'settings' && <ReadingSettings lang={book.lang} tall={!side} />}
-          {pop === 'sound' && <SoundPanel book={book} chapter={chapter} title={book.chapters.length > 1 ? titleOf(chapter) : book.title} tall={!side} onCorrect={() => reader.correct(true)} />}
-          {pop === 'find' && (
-            <FindInBook
-              book={book}
-              tall={!side}
-              onGo={(id, word) => {
-                if (player.getState().playing) player.stop()
-                reader.open(id, word)
-                requestAnimationFrame(() => position.show(book.indexOf(id)))
-              }}
-            />
-          )}
+          <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
+            {side && sentence && (
+              <Analysis
+                mirrored={mirrored}
+                book={book}
+                s={sentence}
+                word={open?.word ?? null}
+                onListen={() => listen(openIndex)}
+                onListenOnce={() => listenOnce(openIndex)}
+                onEdit={edit}
+                onResize={setRatio}
+                onResized={(r) => {
+                  const next = clampRatio(r, viewport.width)
+                  setRatio(next)
+                  setSettings({ panelRatio: next })
+                }}
+              />
+            )}
+          </Leaving>
+          <Leaving>
+            {selection && (
+              <SelectionNote
+                book={book}
+                selection={selection}
+                onSentence={() => {
+                  closeSelection()
+                  reader.open(selection.id)
+                }}
+              />
+            )}
+          </Leaving>
+          <Leaving>
+            {pop === 'contents' || pop === 'bookmarks' ? (
+              <Contents book={book} chapter={chapter} at={now} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
+                <Bookmarks book={book} all={bookmarks.all} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
+              </Contents>
+            ) : pop === 'settings' ? (
+              <ReadingSettings lang={book.lang} tall={!side} />
+            ) : pop === 'sound' ? (
+              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} title={book.chapters.length > 1 ? titleOf(chapter) : book.title} tall={!side} onCorrect={() => reader.correct(true)} />
+            ) : pop === 'find' ? (
+              <FindInBook
+                book={book}
+                tall={!side}
+                onGo={(id, word) => {
+                  if (player.getState().playing) player.stop()
+                  reader.open(id, word)
+                  requestAnimationFrame(() => position.show(book.indexOf(id)))
+                }}
+              />
+            ) : null}
+          </Leaving>
           {correcting && book.recording && (
             <Correction
               book={book}

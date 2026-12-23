@@ -52,12 +52,13 @@ test('取消导入，书也从书架上拿掉；撤销就回来', async ({ app, 
   await app.undo.click()
   await expect(app.jobs.rows).toHaveCount(1)
   await app.jobs.close.click()
-  await expect(app.shelf.openBook).toContainText('雨の本')
+  // 有封面图的书，书名在图上，这里只有正文
+  await expect(app.shelf.openBook).toContainText('平塚先生が雪を見た')
 
   await goOn(page)
   await app.reopen()
   await expect(app.jobs.entry).toHaveCount(0)
-  await expect(app.shelf.openBook).toContainText('雨の本')
+  await expect(app.shelf.openBook).toContainText('平塚先生が雪を見た')
 })
 
 test('几件事因为同一个原因停下，只说一次，能直接去设置', async ({ app }) => {

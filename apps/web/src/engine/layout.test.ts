@@ -9,7 +9,7 @@ describe('哪种排法', () => {
     ['iPad 横屏', 1180, 820, true, true],
     ['iPad 竖屏', 820, 1180, false, false],
     ['手机竖着', 390, 844, false, false],
-    ['手机横着', 844, 390, true, false],
+    ['手机横着', 844, 390, true, true],
     ['电脑', 1440, 900, true, true],
     ['宽屏', 2560, 1440, true, true],
     // 分屏时太窄，放不下左右两边

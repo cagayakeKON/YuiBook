@@ -56,7 +56,7 @@ export function AskForm({ hero = false, value, onChange, inputRef }: AskFormProp
         placeholder={narrow ? t('ask.hintShort') : hero ? t('ask.hint') : t('ask.other')}
         {...(inputRef ? { inputRef } : {})}
         input={{ autoCapitalize: 'off', spellCheck: false, enterKeyHint: 'search' }}
-        startAdornment={<Icon name="search" size={22} />}
+        startAdornment={<Icon name="ask" size={22} />}
         endAdornment={
           <>
             <IconButton testId={ids.lookup.image} icon="image" label={t('ask.image')} hint={t('ask.imageHint')} onClick={() => file.current?.click()} />

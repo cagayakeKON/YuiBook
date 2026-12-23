@@ -31,6 +31,20 @@ export function useGo() {
   )
 }
 
+/** 整个画面淡过去，换深浅色用 */
+export function fadeView(update: () => void): void {
+  if (!animated()) {
+    update()
+    return
+  }
+  const root = document.documentElement
+  root.dataset.fade = ''
+  document
+    .startViewTransition(update)
+    .finished.catch(() => undefined)
+    .then(() => delete root.dataset.fade)
+}
+
 let latest: ViewTransition | null = null
 /** 同一个画面里换位置：书脊摊开，原来那本合上 */
 export function swapView(update: () => void): void {

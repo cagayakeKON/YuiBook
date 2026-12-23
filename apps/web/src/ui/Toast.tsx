@@ -3,34 +3,59 @@ import SnackbarContent from '@mui/material/SnackbarContent'
 import { create } from 'zustand'
 import { partOf } from '../testids.ts'
 import { Button } from './buttons.tsx'
+import { createUndoStack, type Step } from './undoStack.ts'
 
 interface Action {
   label: string
   run(): void
   /** 按钮不是“撤销”、但也能反悔的，写上怎么反悔，给 Ctrl Z 用 */
   undo?(): void
+  /** 按钮不是反悔，是去看看、接着改。提示消失就没有了，不记进撤销里 */
+  passing?: boolean
 }
 interface Message {
   id: number
   text: string
   action?: Action | undefined
+  /** 这条提示对应的那一步 */
+  step?: Step | undefined
   open: boolean
 }
 const useToast = create<Message>(() => ({ id: 0, text: '', open: false }))
+const stack = createUndoStack()
+const show = (text: string, action?: Action, step?: Step) => useToast.setState((s) => ({ id: s.id + 1, text, action, step, open: true }))
 
 /** 说一声做了什么。能反悔的事都带一个“撤销” */
 export function toast(text: string, action?: Action) {
-  useToast.setState((s) => ({ id: s.id + 1, text, action, open: true }))
+  const now = useToast.getState()
+  if (now.open) stack.cover(now.step)
+  const step: Step | undefined = action && !action.passing ? { text, undo: action.undo ?? action.run, label: action.undo ? undefined : action.label } : undefined
+  if (step) stack.push(step)
+  show(text, action, step)
 }
 export const closeToast = () => useToast.setState({ open: false })
-/** 键盘上的撤销和提示里的是同一个 */
-export function undoToast(): boolean {
+/** 键盘上的撤销和提示里的是同一个。提示消失以后也能一步步退回去，那时用 done 说一声 */
+export function undoToast(done?: string): boolean {
   const { open, action } = useToast.getState()
-  if (!open || !action) return false
+  if (open && action?.passing) {
+    closeToast()
+    action.run()
+    return true
+  }
   closeToast()
-  if (action.undo) action.undo()
-  else action.run()
+  const back = stack.undo()
+  if (!back) return false
+  // 连着做了几件事，前一条提示被顶掉了：退完这一步，再把前一步的“撤销”拿出来
+  const { next } = back
+  if (next?.label) show(next.text, { label: next.label, run: next.undo }, next)
+  else if (!open && done) show(done)
   return true
+}
+/** 点提示里的按钮 */
+function press({ action, step }: Message) {
+  if (step && !action?.undo) return void undoToast()
+  closeToast()
+  action?.run()
 }
 
 export function Toaster({ testId }: { testId: string }) {
@@ -42,21 +67,14 @@ export function Toaster({ testId }: { testId: string }) {
       autoHideDuration={m.action ? 6000 : 2600}
       onClose={(_, reason) => reason !== 'clickaway' && closeToast()}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      sx={{ bottom: 'calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px)) !important' }}
+      sx={{ top: 'var(--toast-top, auto)', bottom: 'var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px))) !important', left: { sm: 'var(--toast-middle, 50%) !important' } }}
     >
       <SnackbarContent
         data-testid={testId}
         message={m.text}
         action={
           m.action && (
-            <Button
-              testId={partOf.action(testId)}
-              onClick={() => {
-                closeToast()
-                m.action?.run()
-              }}
-              sx={{ height: 44 }}
-            >
+            <Button testId={partOf.action(testId)} onClick={() => press(m)} sx={{ height: 44 }}>
               {m.action.label}
             </Button>
           )

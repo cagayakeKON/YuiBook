@@ -6,6 +6,7 @@ import { ellipsis, motion, radius, role } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
+import { useBackLayers } from './useBackLayer.ts'
 
 export interface Pane<K extends string> {
   id: K
@@ -35,6 +36,7 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
   const wide = useMediaQuery(TWO, { noSsr: true })
   const now = panes.find((p) => p.id === pane) ?? (wide ? panes[0] : undefined)
   const back = inner ? inner.onBack : !wide && now ? () => onPane(null) : undefined
+  useBackLayers(open ? 1 + (!wide && now ? 1 : 0) + (inner ? 1 : 0) : 0, back ?? onClose)
   // 换了一层，原来的按钮没有了。让键盘停在“返回”上，没有“返回”就停在内容上，不然按 Esc 没有反应
   const backButton = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -127,7 +129,7 @@ const Nav = styled('nav')({
   // 窄的时候每一类是一张卡，图标有底色
   [`@media not all and ${TWO}`]: {
     gap: 8,
-    '& > button': { minHeight: 80, padding: '14px 12px 14px 16px', background: role('surface-container') },
+    '& > button': { minHeight: 80, padding: '14px 12px 14px 16px', background: role('paper') },
     '& .icon': { width: 44, height: 44, borderRadius: 22, background: role('secondary-container'), color: role('on-secondary-container') },
   },
 })

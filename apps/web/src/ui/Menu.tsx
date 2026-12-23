@@ -4,6 +4,7 @@ import MenuItem from '@mui/material/MenuItem'
 import { styled } from '@mui/material/styles'
 import { type MouseEvent, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon.tsx'
+import { useBackLayer } from './useBackLayer.ts'
 
 export interface Action {
   testId: string
@@ -41,6 +42,7 @@ const Line = styled(Divider)({ '&&': { margin: '6px 10px' } })
 
 /** 一组操作。同一种样子，按钮、右键、长按都打开它 */
 export function ActionMenu({ control, groups, label }: { control: MenuControl; groups: ActionGroups; label: string }) {
+  useBackLayer(control.place !== null, control.close)
   // 关掉时有一小段动画，这时内容不能变
   const last = useRef(groups)
   if (control.place) last.current = groups

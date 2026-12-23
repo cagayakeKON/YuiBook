@@ -26,6 +26,7 @@ async function ready(app: App, services: FakeServices, keys: readonly ('openrout
   await app.recording.sound.setInputFiles(file)
   await app.recording.submit.click()
   await expect(app.recording.dialog).toBeHidden()
+  await app.reader.openSound()
   return starts
 }
 const last = async (app: App) => (await app.heard()).at(-1) ?? ''
@@ -42,6 +43,7 @@ test('只有录音，用 AI 对齐：做完以后点哪句就从哪句播放，�
   expect(services.count.heard).toBe(0)
   await app.align.start.click()
   await expect(app.align.dialog).toBeHidden()
+  await app.reader.openSound()
   await expect(app.reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
   await expect(app.align.row).toHaveCount(0)
   expect(services.count).toEqual({ heard: 1, asked: 0, said: 0 })
@@ -61,6 +63,7 @@ test('没有密钥：从这里去填，填好回到这里就能开始', async ({
   await app.settings.close.click()
   await expect(app.align.notice).toContainText('没有 OpenRouter 的密钥也能对齐')
   await app.align.start.click()
+  await app.reader.openSound()
   await expect(app.reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
 })
 test('没有额度就停下，说明原因；加上额度再继续', async ({ app, services }) => {
@@ -69,6 +72,7 @@ test('没有额度就停下，说明原因；加上额度再继续', async ({ ap
   await app.align.row.click()
   await expect(app.align.notice).toHaveCount(0)
   await app.align.start.click()
+  await app.reader.openSound()
   await expect(app.align.row).toHaveAttribute('data-state', 'stopped')
   await app.align.row.click()
   await expect(app.jobs.notice).toContainText(text('jobs', 'stop.credit', { service: 'Deepgram' }))
@@ -83,6 +87,7 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
   await ready(app, services)
   await app.align.row.click()
   await app.align.start.click()
+  await app.reader.openSound()
   await expect(app.align.row).toHaveAttribute('data-state', 'running')
   await expect.poll(() => services.count.heard).toBe(1)
   services.slow = false
@@ -93,10 +98,12 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
 })
 test('切不开的录音，在花钱以前就说', async ({ app, services }) => {
   await ready(app, services)
+  await app.reader.manageSound()
   await app.reader.sound.replace.click()
   await app.recording.sound.setInputFiles(recording('my.ogg', 'OggS'))
   await app.recording.submit.click()
   await expect(app.recording.dialog).toBeHidden()
+  await app.reader.openSound()
   await app.align.row.click()
   await expect(app.align.notice).toContainText('M4B')
   await expect(app.align.start).toBeDisabled()
@@ -108,11 +115,13 @@ test('不是这本书的录音：停下来说明白；识别过的不再花钱�
   services.speech = [...'今日の天気は晴れのち曇りです明日の降水確率は十パーセントです'].map((word, i) => ({ word, from: i, to: i + 1 }))
   await app.align.row.click()
   await app.align.start.click()
+  await app.reader.openSound()
   await expect(app.align.row).toHaveAttribute('data-state', 'stopped')
   await app.align.row.click()
   await expect(app.jobs.row('failed')).toContainText('没有找到这本书的内容')
   await app.jobs.cancel()
   await app.jobs.close.click()
+  await app.reader.openSound()
   await app.align.row.click()
   await expect(app.align.dialog).toContainText(text('sound', 'align.costNone'))
   await expect(app.align.dialog).toContainText(text('sound', 'align.sentNone'))

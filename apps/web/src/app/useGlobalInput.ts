@@ -30,11 +30,13 @@ export function useGlobalInput(): void {
     if (image) askImage(image)
   }
   const latest = useRef(openLookup)
+  const said = useRef('')
   const { bookId } = useParams()
   /** 正在读哪一本 */
   const reading = useRef<string | undefined>(undefined)
   useEffect(() => {
     latest.current = openLookup
+    said.current = t('common:message.undone')
     reading.current = bookId
   })
   useEffect(() => {
@@ -57,7 +59,7 @@ export function useGlobalInput(): void {
       latest.current(file)
     }
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e.target) && undoToast()) e.preventDefault()
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing(e.target) && undoToast(said.current)) e.preventDefault()
       // 在哪里都可以按一下 / 或 Ctrl+K 就去查
       const wanted = e.key === '/' ? !e.ctrlKey && !e.metaKey && !e.altKey : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
       if (wanted && !e.defaultPrevented && !typing(e.target) && !inDialog()) {

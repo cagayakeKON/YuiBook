@@ -15,6 +15,14 @@ export interface Position {
   visible(): number
   /** 这一句现在看得见 */
   inView(index: number): boolean
+  /** 这一句的最后一个字已经看到了 */
+  passed(index: number): boolean
+}
+/** 手指拖着这一页走 */
+export interface Drag {
+  drag(dx: number): void
+  /** 松手：翻过去，或者弹回原处 */
+  drop(delta: -1 | 0 | 1): void
 }
 interface Input {
   track: RefObject<HTMLDivElement | null>
@@ -34,7 +42,7 @@ interface Input {
  * 翻页：正文排成一栏一栏，整条左右移动。
  * 第几页是从页面上量出来的，动画走到一半时量也对，因为量的是相对位置。
  */
-export function usePages({ track, book, chapter, previous, next, plate, layout, version }: Input): Position & { page: number; pages: number } {
+export function usePages({ track, book, chapter, previous, next, plate, layout, version }: Input): Position & Drag & { page: number; pages: number } {
   const [view, setView] = useState({ page: 0, pages: 1 })
   const now = useRef(view)
   const before = useRef<DOMRect | undefined>(undefined)
@@ -97,9 +105,13 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   useLayoutEffect(
     () =>
       useReader.subscribe((s, old) => {
-        if (side && paged && !!s.open !== !!old.open) before.current = firstRect(anchor() ?? track.current?.querySelector('[data-sentence]'))
+        if (!side || !paged || !!s.open === !!old.open) return
+        const spot = firstRect(anchor() ?? track.current?.querySelector('[data-sentence]'))
+        before.current = spot
+        // 点右边那一页，解析就放到左边，点的词留在手指下面
+        if (s.open) reader.mirror(two && !!spot && spot.left >= innerWidth / 2 && spot.left < innerWidth)
       }),
-    [anchor, track, side, paged],
+    [anchor, track, side, paged, two],
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: layout、正文、字体变了都要重新量
   useLayoutEffect(() => {
@@ -114,21 +126,42 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     const from = before.current
     before.current = undefined
     const to = firstRect(el)
-    if (from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 320, easing: motion.page })
+    if (from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 240, easing: motion.page })
   }, [layout, chapter.id, chapter.blocks, version])
 
+  const beyond = (to: number) => (to < 0 ? previous : to >= now.current.pages ? next : undefined)
+  const turn = (delta: number) => {
+    const root = track.current
+    if (!root) return
+    root.removeAttribute('data-still')
+    reader.quiet()
+    reader.leave()
+    reader.move()
+    const to = now.current.page + delta
+    const other = beyond(to)
+    if (other) return reader.turnTo(other.id, to < 0 ? 'end' : 'start')
+    move(to)
+    reader.place(here())
+  }
   return {
     ...view,
-    turn(delta) {
+    turn,
+    drag(dx) {
       const root = track.current
       if (!root) return
-      reader.quiet()
-      reader.leave()
-      const to = now.current.page + delta
-      const other = to < 0 ? previous : to >= now.current.pages ? next : undefined
-      if (other) return reader.turnTo(other.id, to < 0 ? 'end' : 'start')
-      move(to)
-      reader.place(here())
+      const { page, pages } = now.current
+      const to = page - Math.sign(dx)
+      // 前后没有了就拉不太动；下一章还没画出来，拉得动一半
+      const by = to >= 0 && to < pages ? dx : dx * (beyond(to) ? 0.5 : 0.25)
+      root.setAttribute('data-still', '')
+      root.style.transform = `translateX(${by - page * width}px)`
+    },
+    drop(delta) {
+      const root = track.current
+      if (!root) return
+      root.removeAttribute('data-still')
+      if (delta) turn(delta)
+      else move(now.current.page)
     },
     show(index) {
       const root = track.current
@@ -150,6 +183,10 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     inView(index) {
       const el = track.current && sentenceOf(track.current, index)
       return !!el && pageOf(el) <= now.current.page && pageAt(lastRect(el)) >= now.current.page
+    },
+    passed(index) {
+      const el = track.current && sentenceOf(track.current, index)
+      return !!el && pageAt(lastRect(el)) <= now.current.page
     },
   }
 }

@@ -32,16 +32,20 @@ export const chaptersAligned = ({ rough }: Recording, { chapters }: Book): { cou
 }
 
 /** 时间还是估计的录音：从这里开始用 AI 对齐。正在做就说做到哪里，点开看任务 */
-export function AlignRow({ book, recording }: { book: Book; recording: Recording }) {
+export function AlignRow({ book, recording, onOpen }: { book: Book; recording: Recording; onOpen(): void }) {
   const { t } = useTranslation('sound')
   const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
   if (!alignable(book)) return null
+  const go = (open: () => void) => () => {
+    onOpen()
+    open()
+  }
   const { count, total } = chaptersAligned(recording, book)
   if (job && job.state !== 'done') {
     const percent = percentDone(job)
     const state = job.state === 'running' || job.state === 'waiting' ? job.state : 'stopped'
     return (
-      <Root data-testid={ids.sound.align} data-state={state} onClick={openJobs}>
+      <Root data-testid={ids.sound.align} data-state={state} onClick={go(openJobs)}>
         <Ring percent={percent} icon="audio" size={24} bad={job.error !== null} />
         <span>
           {t(`align.${state}`)}
@@ -53,7 +57,7 @@ export function AlignRow({ book, recording }: { book: Book; recording: Recording
   }
   const cost = hearCost(recording.duration)
   return (
-    <Root data-testid={ids.sound.align} data-state="ready" onClick={() => openAlign(book.id)}>
+    <Root data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book.id))}>
       <Icon name="audio" />
       <span>
         {t(count ? 'align.again' : 'align.row')}

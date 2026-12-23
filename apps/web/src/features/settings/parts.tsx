@@ -15,7 +15,7 @@ const Root = styled('div')({
   gap: '10px 16px',
   minHeight: 72,
   padding: '14px 12px 14px 18px',
-  background: role('surface-container'),
+  background: role('paper'),
   '& > p': { flex: '1 1 180px', fontSize: 16, lineHeight: '24px', fontWeight: 500, '& > small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' } },
 })
 /** 左边是名字，右边是怎么选 */

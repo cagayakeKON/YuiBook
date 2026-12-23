@@ -48,7 +48,7 @@ test.describe('导入 EPUB', () => {
     // 平塚是原书印的，其余是词典给的
     const all = ['ひらつか', 'せんせい', 'ゆき', 'み']
     await expect.poll(ruby).toEqual(all)
-    await reader.settings.open.click()
+    await reader.openSettings()
     await expect(reader.settings.ruby).toBeChecked()
     await reader.settings.ruby.click()
     await expect.poll(ruby).toEqual([])
@@ -93,7 +93,7 @@ test.describe('导入 EPUB', () => {
   })
   test('还没有翻到的章里的字也找得到，点了就过去', async ({ app }) => {
     const reader = await importBook(app)
-    await reader.find.open.click()
+    await reader.openFind()
     await reader.find.input.fill('猫が')
     await reader.find.items.click()
     await expect(reader.text).toHaveAttribute('data-id', 'c004')
@@ -153,8 +153,8 @@ test.describe('导入文字', () => {
   test('粘贴一段文字，马上能读，回到书架也在', async ({ app }) => {
     await app.start()
     await app.openImport.click()
-    await app.importing.submit.click()
-    await expect(app.importing.status).toHaveText(text('import', 'problem.noText'))
+    // 什么都没填时按不了
+    await expect(app.importing.submit).toBeDisabled()
 
     await app.importing.title.fill('雨の日')
     await app.importing.text.fill('雨が降っている。\n「傘はある？」と母が聞いた。')

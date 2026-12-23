@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, type ResultView, resolveResult, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { enterAnimation } from '../../theme/index.ts'
-import { IconButton } from '../../ui/index.ts'
+import { IconButton, useBackLayers } from '../../ui/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
 import { AskForm } from './AskForm.tsx'
 import { Part, TwoColumns } from './Cards.tsx'
@@ -90,6 +90,7 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const { t } = useTranslation('lookup')
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
+  const from = useLookup((s) => s.from)
   const [again, setAgain] = useState('')
   // 还在查、没有查到时，字留在输入框里，改一改就能再查
   const asking = useLookup((s) => (s.status === 'waiting' || s.status === 'error' ? s.query : ''))
@@ -98,6 +99,8 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const back = () => {
     if (!lookup.back()) onBack?.()
   }
+  // 按浏览器和手机的返回，和左上角的箭头一样一层层退
+  useBackLayers(home || place === 'pane' ? 0 : place === 'page' && !from ? depth + 1 : depth, back)
   const close = onClose && <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
   // 换了内容才重新进场，收藏、写笔记时不动
   const key = home ? 'home' : status === 'result' ? `${depth}/${r?.kind}/${r?.query}` : 'waiting'

@@ -15,7 +15,7 @@ import { AlignDialog, RecordingDialog, SpeakChapterDialog } from '../features/so
 import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { theme } from '../theme/index.ts'
-import { Toaster } from '../ui/index.ts'
+import { placeChanged, Toaster } from '../ui/index.ts'
 import { Problem } from './Problem.tsx'
 import { ShelfBar, Shell } from './Shell.tsx'
 import { useAppearance } from './useAppearance.ts'
@@ -65,6 +65,8 @@ const router = createBrowserRouter([
     ],
   },
 ])
+router.subscribe(placeChanged)
+placeChanged()
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (

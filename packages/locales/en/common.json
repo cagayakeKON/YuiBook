@@ -36,6 +36,7 @@
   },
   "message": {
     "saved": "Saved",
+    "undone": "Undone",
     "notSaved": "Not saved",
     "favorited": "Saved",
     "unfavorited": "Removed from favorites",
