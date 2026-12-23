@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YuiBook 设计语言</title>
+<meta name="claude:search" content="Three design languages for YuiBook, a novel-based language-learning reader, compared in Chinese. Switch between Blank space (white, quiet, inline gloss), Afterglow (dark sunset, large lyric lines) and Blocks (coloured word tiles); each has a clickable reading screen plus its principles, colours, type and components.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;font:16px/1.6 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+svg.f{fill:currentColor}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none}
+rt{font-size:.42em;font-weight:500;user-select:none}
+#tabs{position:sticky;top:0;z-index:9;display:flex;gap:4px;align-items:center;justify-content:center;padding:8px 12px;background:#17171a;color:#a9a9b2}
+#tabs button{min-height:44px;padding:0 22px;border-radius:22px;font-weight:500}
+#tabs button.on{background:#fff;color:#17171a}
+.view{height:calc(100vh - 60px);height:calc(100dvh - 60px);min-height:600px;position:relative;overflow:hidden}
+
+/* 留白 */
+.a{background:#fff;color:#16171a}
+.a header{position:absolute;inset:0 0 auto;z-index:2;display:flex;align-items:center;padding:12px 20px;background:#fff}
+.a header p{flex:1;text-align:center;font-size:14px;color:#6d6f78}
+.a .sc{height:100%;overflow:auto;padding:110px 24px 150px;scrollbar-width:none}
+.a article{max-width:740px;margin:auto;font:500 23px/2.15 "Shippori Mincho","Yu Mincho",serif}
+.a h1{font:600 40px/1.2 "Shippori Mincho","Yu Mincho",serif;margin-bottom:44px}
+.a .s{cursor:pointer;color:#8b8d96;transition:color .2s}.a .s:hover{color:#16171a}
+.a .cur{margin:26px 0 34px}
+.a .toks{display:flex;flex-wrap:wrap;gap:16px 3px;line-height:1.3}
+.a .t{display:grid;justify-items:start;align-content:start;text-align:left;font:500 30px/1.3 "Shippori Mincho","Yu Mincho",serif;border-radius:8px;padding:2px 3px;position:relative}
+.a .t small,.a .t em{font:400 13px/1.4 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#6d6f78;min-height:18px;font-style:normal;white-space:nowrap}
+.a .t em{color:#6d6f78}.a .t:hover{background:#f3f4f7}
+.a .t.on{color:#2347ff}.a .t.on small,.a .t.on em{color:#2347ff}
+.a .tr{font:400 18px/1.7 "Noto Sans SC","Microsoft YaHei",sans-serif;margin-top:20px}
+.a .note{font:400 16px/1.7 "Noto Sans SC","Microsoft YaHei",sans-serif;margin-top:14px;display:flex;gap:12px;align-items:center;color:#2347ff}
+.a .note p{flex:1}
+.a .gr{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px;font:400 15px/1.6 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#6d6f78}
+.a .pl{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:#16171a;color:#fff;border-radius:32px;padding:7px 10px;box-shadow:0 14px 36px #16171a38}
+.a .pl span{font-size:14px;padding:0 12px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 余韵 */
+.b{background:#2b0b12;color:#fff}
+.b .bg{position:absolute;inset:-80px;background:radial-gradient(60% 70% at 12% 12%,#d9482f,transparent),radial-gradient(55% 60% at 88% 95%,#a8324a,transparent),radial-gradient(50% 55% at 40% 100%,#e07b45aa,transparent),#3a0f18}
+.b .in{position:relative;height:100%;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:5vw;padding:0 5vw}
+.b .side{align-self:center;display:grid;gap:22px;max-width:360px;width:100%;justify-self:center}
+.b .cov{aspect-ratio:1;border-radius:14px;overflow:hidden;box-shadow:0 28px 60px #1a040880}.b .cov svg{display:block;width:100%;height:100%}
+.b h1{font:900 26px/1.2 "Zen Kaku Gothic New","Noto Sans SC",sans-serif}.b .side small{font-size:15px;color:#ffffffd0}
+.b .bar{height:6px;border-radius:3px;background:#ffffff40;overflow:hidden}.b .bar i{display:block;height:100%;background:#fff;border-radius:3px;transition:width .4s}
+.b .ct{display:flex;justify-content:space-between;align-items:center}
+.b .ct .pp{width:68px;height:68px}.b .ct .pp svg{width:40px;height:40px}
+.b .ly{overflow:auto;padding:34vh 0 50vh;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 14%,#000 80%,transparent);mask:linear-gradient(transparent,#000 14%,#000 80%,transparent)}
+.b .s{display:block;text-align:left;width:100%;font:700 clamp(22px,2.3vw,30px)/1.65 "Zen Kaku Gothic New","Noto Sans SC",sans-serif;color:#ffffff80;padding:12px 0;transition:color .25s}
+.b .s:hover{color:#ffffffc8}
+.b .cur{padding:16px 0 24px}
+.b .cur .ln{font:900 clamp(28px,3.1vw,42px)/2 "Zen Kaku Gothic New","Noto Sans SC",sans-serif}
+.b .cur .ln button{font-weight:900;border-radius:8px}
+.b .cur .ln button:hover{background:#ffffff2e}
+.b .cur .ln .on{background:#fff;color:#8c1f2a;box-shadow:0 0 0 2px #fff;line-height:1.5}
+.b .tr{font-size:19px;margin-top:6px;font-weight:500}
+.b .card{margin-top:18px;background:#fff;color:#2b0b12;border-radius:18px;padding:16px 12px 16px 22px;display:flex;align-items:center;gap:6px;max-width:560px;box-shadow:0 18px 44px #1a040860}
+.b .card div{flex:1}.b .card b{font:900 24px/1.4 "Zen Kaku Gothic New",sans-serif}.b .card small{font-size:14px;color:#7c4a50;margin-left:10px}
+.b .gr{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.b .gr li{background:#2b0b1299;border-radius:18px;padding:5px 15px;font-size:14px}
+
+/* 积木 */
+.c{background:#efeff2;color:#1d1d24;--n:#d6e4ff;--ni:#123c92;--v:#ffd9d2;--vi:#96210c;--j:#d3f1dc;--ji:#0c5a2e;--d:#ffe9a8;--di:#6b4a00}
+.c .in{height:100%;display:grid;grid-template:minmax(0,1fr) auto/76px minmax(0,6fr) minmax(0,5fr);gap:14px;padding:14px}
+.c .rail{grid-row:1/3;display:grid;align-content:start;justify-items:center;gap:8px;padding-top:6px}
+.c .rail b{width:44px;height:44px;border-radius:14px;background:#1d1d24;color:#fff;display:grid;place-items:center;font:700 20px "Zen Maru Gothic",sans-serif;margin-bottom:12px}
+.c .rail .on{background:#fff}
+.c .pn{background:#fff;border-radius:24px;overflow:auto;scrollbar-width:none}
+.c .tx{padding:38px clamp(20px,3.4vw,52px)}
+.c h1{font:700 30px/1.3 "Zen Maru Gothic","Noto Sans SC",sans-serif;margin-bottom:20px}
+.c .tx .s{cursor:pointer;font:500 21px/2.25 "Zen Maru Gothic","Noto Sans SC",sans-serif;padding:5px 3px;border-radius:9px}
+.c .tx .s:hover{background:#f4f4f7}
+.c .tx .s.cur{background:#1d1d24;color:#fff;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.c .st{grid-row:1/3;grid-column:3;display:flex;flex-direction:column;gap:14px;overflow:auto;border-radius:24px;scrollbar-width:none}
+.c .st>*{flex:none}
+.c .box{padding:24px}
+.c .tiles{display:flex;flex-wrap:wrap;gap:7px;align-items:stretch}
+.c .t{border-radius:14px;padding:8px 13px 9px;display:grid;text-align:left;align-content:center;transition:transform .15s}
+.c .t:hover{transform:translateY(-2px)}
+.c .t b{font:700 21px/1.35 "Zen Maru Gothic",sans-serif}.c .t small{font-size:13px;line-height:1.35}
+.c .t.p{padding:8px 3px;color:#5e5e6b}.c .t.p b{font-weight:500}
+.c .n{background:var(--n);color:var(--ni)}.c .v{background:var(--v);color:var(--vi)}.c .j{background:var(--j);color:var(--ji)}.c .d{background:var(--d);color:var(--di)}
+.c .t.on{outline:3px solid #1d1d24;outline-offset:1px}
+.c .tr{font-size:18px;font-weight:500;margin-top:18px}
+.c .wd{display:flex;align-items:center;gap:6px}.c .wd div{flex:1}.c .wd h2{font:700 34px/1.3 "Zen Maru Gothic",sans-serif}
+.c .wd.p{background:#fff;color:#1d1d24}
+.c .gm{display:grid;gap:14px}.c .gm b{font:700 18px "Zen Maru Gothic",sans-serif}.c .gm p{font-size:15px;color:#55555f}
+.c .pl{grid-column:2;display:flex;align-items:center;gap:10px;padding:10px 16px;overflow:visible}
+.c .pl .pp{background:#1d1d24;color:#fff;width:52px;height:52px}
+.c .wv{flex:1;display:flex;align-items:center;gap:3px;height:40px;overflow:hidden}.c .wv i{flex:1;border-radius:3px;background:#cfcfd8;min-width:2px}.c .wv i.on{background:#1d1d24}
+
+/* 规范 */
+.spec{padding:72px max(5vw,20px) 90px}
+.spec>div{max-width:1120px;margin:auto}
+.spec h2{font-size:38px;line-height:1.15}
+.spec .lead{font-size:19px;max-width:36em;margin:14px 0 44px}
+.pal{display:flex;height:150px;border-radius:16px;overflow:hidden;margin-bottom:52px}
+.pal div{padding:14px;display:flex;flex-direction:column;justify-content:flex-end;font-size:14px;line-height:1.4}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
+.cols h3{font-size:19px;margin-bottom:10px}.cols li{padding:5px 0}
+.big{font-size:52px;line-height:1.25;margin-bottom:8px}
+@media(max-width:820px){
+.b .in{grid-template:minmax(0,1fr) auto/minmax(0,1fr);gap:0;padding:0 22px}.b .ly{grid-row:1;padding:16vh 0 30vh}
+.b .side{grid-row:2;max-width:none;gap:8px;padding:8px 0 14px;grid-template-columns:56px minmax(0,1fr);align-items:center}.b .bar{grid-column:1/-1}.b .ct{grid-column:1/-1;justify-content:center;gap:26px}.b h1{font-size:18px}.b .cov{border-radius:8px}.b .ct .pp{width:52px;height:52px}
+.c .in{grid-template:minmax(0,5fr) minmax(0,6fr) auto/minmax(0,1fr);gap:10px;padding:10px}.c .rail{display:none}.c .pl,.c .st{grid-column:1;grid-row:auto}.c .tx{padding:22px}.c .tx .s{font-size:19px}.c .box{padding:18px}
+.cols{grid-template-columns:minmax(0,1fr);gap:30px}.pal{height:auto;flex-direction:column}.pal div{min-height:58px;flex:none!important}
+.a article{font-size:20px}.a .t{font-size:25px}#tabs button{padding:0 16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="tabs" role="tablist" aria-label="设计语言"><button role="tab" data-v="a">留白</button><button role="tab" data-v="b">余韵</button><button role="tab" data-v="c">积木</button></div>
+<main id="m"></main>
+<script>
+{
+const J=(x,t,a,g,w,p)=>({x,t,a,g:g.split(' ').filter(Boolean),p,w:w.split(';').map(l=>{const[s,r,k,m,d,n]=l.split('|');return{s,r,k,m,d:d||s,n}})});
+const G={
+ta:{t:'〜た',m:'过去、完成',d:'接在动词连用形后，表示动作已经发生。小说的叙述部分常用它推进情节。',ex:'本を読んだ。读了书。'},
+teiru:{t:'〜ている',m:'状态的持续',d:'「坐っている」「横たえている」说的是动作完成后保持的样子，不是正在进行的动作。',ex:'窓が開いている。窗户开着。'},
+to:{t:'〜と（契机）',m:'正……时，就……',d:'前项是当时的状态，后项是说话人随后察觉到的事。后项不能是自己的意志或命令。',ex:'外を見ると、雪が降っていた。往外一看，下着雪。'},
+toiu:{t:'〜と云う',m:'说……（引用）',d:'「と」标出说话的内容。这里没有用引号，对白直接融进叙述。现代写作「と言う」。',ex:'行くと言った。说了要去。'},
+souni:{t:'〜そうには見えない',m:'看上去不像会……',d:'动词连用形加样态的「そう」，表示从外表做的判断；「は」加强了否定的对比。',ex:'怒っていそうには見えない。看不出在生气。'},
+na:{t:'〜な（感叹）',m:'……啊',d:'接在普通形后，表示自言自语式的确认或感慨。注意与禁止的「死ぬな（别死）」同形，这里看语境是感叹。',ex:'今日は寒いな。今天真冷啊。'},
+kane:{t:'〜のかね',m:'是……吗',d:'「のか」求证情况，加「ね」语气变缓。多为年长男性使用，带点旧时口吻。',ex:'もう帰るのかね。这就要回去了吗？'},
+youni:{t:'〜ようにして',m:'以……的样子',d:'描述做后项动作时的姿态。',ex:'隠れるようにして歩く。躲躲藏藏地走。'},
+temiru:{t:'〜て見る',m:'试着……',d:'动词て形加补助动词「みる」，表示试着做。现代一般写假名「てみる」。',ex:'食べてみる。尝尝看。'},
+tomo:{t:'〜とも',m:'当然……',d:'放在句末，表示毫无疑问的断定，语气坚决。',ex:'いいですとも。当然可以。'},
+nagara:{t:'〜ながら',m:'一边……一边……',d:'接动词连用形，两个动作同时进行，主语相同，后项是主要动作。',ex:'歌いながら歩く。边唱边走。'},
+dearu:{t:'〜であった',m:'是……（书面语过去）',d:'「である」的过去形，等于「だった」，用于书面叙述。',ex:'静かな夜であった。那是个安静的夜晚。'},
+who:{t:'非限制性定语从句 , who …',m:'补充说明前面的人',d:'逗号隔开的 who 从句只补充信息，去掉后主句依然完整。',ex:'My aunt, who lives in Paris, is a painter.'},
+forr:{t:'for 表原因',m:'因为',d:'连词 for 引出补充性的理由，偏书面，不放在句首。',ex:'He was tired, for he had walked all day.'},
+haveto:{t:'had to be done',m:'必须被……',d:'have to 的过去式加被动语态，表示当时不得不这样处理。',ex:'The door had to be repaired.'},
+nothingbut:{t:'nothing but',m:'只有，除了……什么也没有',d:'but 在这里是介词，意思是“除了”。',ex:'He drinks nothing but water.'}
+};
+const yume=[
+J('こんな夢を見た。','我做了这样一个梦。','省略主语「自分は」。「夢を見る」是固定搭配，日语里梦是“看”的。这句话独立成段，引出下面整个故事。','ta','こんな|こんな|连体词|这样的||指向后文将要讲述的内容;夢|ゆめ|名词|梦;を|を|助词|宾语标记;見た|みた|动词·过去|做（梦），看|見る|与「夢」搭配时译作“做梦”',1),
+J('腕組をして枕元に坐っていると、仰向に寝た女が、静かな声でもう死にますと云う。','我抱着胳膊坐在枕边，仰面躺着的女人用平静的声音说，她就要死了。','「…坐っていると」交代场景，主语是省略的“我”；逗号后主语换成「女が」。核心是「女が…と云う」，「仰向に寝た」修饰「女」。','to teiru toiu','腕組|うでぐみ|名词|抱着胳膊||现代多写作「腕組み」;を|を|助词|宾语标记;して|して|动词·て形|做|する;枕元|まくらもと|名词|枕边;に|に|助词|在（位置）;坐っている|すわっている|动词·持续|坐着|坐る|旧式写法，现代写作「座る」;と|と|助词|正……时;仰向|あおむけ|名词|仰面朝上||现代写作「仰向け」;に|に|助词|以……的状态;寝た|ねた|动词·过去|躺着的|寝る|这里是“躺”，不是“睡着”;女|おんな|名词|女人;が|が|助词|主语标记;静かな|しずかな|形容动词|平静的，安静的|静か|写她说话的声音平稳，与“死”形成反差;声|こえ|名词|声音（嗓音）;で|で|助词|用（方式）;もう|もう|副词|就要，已经;死にます|しにます|动词·礼貌形|死|死ぬ;と|と|助词|引用标记;云う|いう|动词|说|云う|现代写作「言う」',1),
+J('女は長い髪を枕に敷いて、輪郭の柔らかな瓜実顔をその中に横たえている。','女人把长发铺在枕上，轮廓柔和的瓜子脸就躺在那长发之中。','一个主语「女は」带两个动作：「敷いて」和「横たえている」。「その中」指铺开的头发。','teiru','女|おんな|名词|女人;は|は|助词|主题标记;長い|ながい|形容词|长的;髪|かみ|名词|头发;を|を|助词|宾语标记;枕|まくら|名词|枕头;に|に|助词|在……上;敷いて|しいて|动词·て形|铺开|敷く;輪郭|りんかく|名词|轮廓;の|の|助词|（从句中的主语）;柔らかな|やわらかな|形容动词|柔和的|柔らか;瓜実顔|うりざねがお|名词|瓜子脸||旧时形容美人的脸型;を|を|助词|宾语标记;その中|そのなか|词组|那之中;に|に|助词|在;横たえている|よこたえている|动词·持续|横放着|横たえる|他动词，把自己的脸写成被放置的物件'),
+J('真白な頬の底に温かい血の色がほどよく差して、唇の色は無論赤い。','雪白的面颊深处恰到好处地透着温热的血色，嘴唇自然也是红的。','两个并列分句：「血の色が差して」与「唇の色は赤い」。用鲜活的颜色暗示她不像将死之人。','','真白な|まっしろな|形容动词|雪白的|真白;頬|ほお|名词|面颊;の|の|助词|的;底|そこ|名词|底部，深处;に|に|助词|在;温かい|あたたかい|形容词|温暖的;血|ち|名词|血;の|の|助词|的;色|いろ|名词|颜色;が|が|助词|主语标记;ほどよく|ほどよく|副词|恰到好处地;差して|さして|动词·て形|泛出，透出|差す|「色が差す」指脸上泛起血色;唇|くちびる|名词|嘴唇;の|の|助词|的;色|いろ|名词|颜色;は|は|助词|主题标记;無論|むろん|副词|当然;赤い|あかい|形容词|红的'),
+J('とうてい死にそうには見えない。','怎么看都不像要死的样子。','省略主语「女は」。「とうてい」总是和否定呼应，这里对应句末的「ない」。','souni','とうてい|とうてい|副词|无论如何也（不）||必须与否定搭配;死にそう|しにそう|动词+样态|要死的样子|死ぬ;に|に|助词|（接「見える」）;は|は|助词|对比、强调;見えない|みえない|动词·否定|看不出|見える'),
+J('しかし女は静かな声で、もう死にますと判然云った。','然而女人用平静的声音清清楚楚地说：我就要死了。','「もう死にます」第二次出现，与前一句的外貌判断形成转折。','toiu ta','しかし|しかし|接续词|然而;女|おんな|名词|女人;は|は|助词|主题标记;静かな|しずかな|形容动词|平静的，安静的|静か;声|こえ|名词|声音（嗓音）;で|で|助词|用（方式）;もう|もう|副词|就要，已经;死にます|しにます|动词·礼貌形|死|死ぬ;と|と|助词|引用标记;判然|はっきり|副词|清楚地||借汉字表意，读作「はっきり」;云った|いった|动词·过去|说了|云う'),
+J('自分も確にこれは死ぬなと思った。','我也觉得，这确实是要死了。','「これは死ぬな」是心里的话，由「と思った」引用。','na ta','自分|じぶん|代词|我，自己||本作的叙述者自称;も|も|助词|也;確に|たしかに|副词|确实||现代写作「確かに」;これ|これ|代词|这;は|は|助词|主题标记;死ぬ|しぬ|动词|死;な|な|终助词|……啊;と|と|助词|引用标记;思った|おもった|动词·过去|想，觉得|思う'),
+J('そこで、そうかね、もう死ぬのかね、と上から覗き込むようにして聞いて見た。','于是我从上方探头看着她，问道：是吗，这就要死了吗？','两句对白用逗号嵌在叙述里。主干是「自分は…と聞いて見た」。','kane youni temiru','そこで|そこで|接续词|于是;そう|そう|副词|那样;かね|かね|终助词|是吗;もう|もう|副词|就要，已经;死ぬ|しぬ|动词|死;のかね|のかね|终助词|是……吗;と|と|助词|引用标记;上|うえ|名词|上方;から|から|助词|从;覗き込む|のぞきこむ|动词|探头往里看;ように|ように|助动词|像……那样;して|して|动词·て形|做|する;聞いて見た|きいてみた|动词·过去|试着问了|聞く|「聞く」在这里是“问”，不是“听”',1),
+J('死にますとも、と云いながら、女はぱっちりと眼を開けた。','“当然要死的。”女人这样说着，一下睁大了眼睛。','「云いながら」与「開けた」同时发生，主语都是「女」。','tomo nagara ta','死にます|しにます|动词·礼貌形|死|死ぬ;とも|とも|终助词|当然;と|と|助词|引用标记;云いながら|いいながら|动词+ながら|一边说着|云う;女|おんな|名词|女人;は|は|助词|主题标记;ぱっちりと|ぱっちりと|副词|（眼睛）睁得大大地||拟态词，形容眼睛又大又亮;眼|め|名词|眼睛;を|を|助词|宾语标记;開けた|あけた|动词·过去|睁开|開ける'),
+J('大きな潤のある眼で、長い睫に包まれた中は、ただ一面に真黒であった。','那是一双水润的大眼睛，长睫毛环绕之中，只是一片漆黑。','「長い睫に包まれた」是被动形，修饰「中」。句末「であった」是书面叙述体。','dearu','大きな|おおきな|连体词|大的;潤|うるおい|名词|水润，湿润;の|の|助词|（从句中的主语）;ある|ある|动词|有;眼|め|名词|眼睛;で|で|助动词|是……，;長い|ながい|形容词|长的;睫|まつげ|名词|睫毛;に|に|助词|被（动作者）;包まれた|つつまれた|动词·被动过去|被包围的|包む;中|なか|名词|里面;は|は|助词|主题标记;ただ|ただ|副词|只是;一面に|いちめんに|副词|一整片;真黒|まっくろ|形容动词|漆黑;であった|であった|助动词·过去|是（书面语）|である'),
+J('その真黒な眸の奥に、自分の姿が鮮に浮かんでいる。','在那漆黑的眼眸深处，鲜明地浮现着我的身影。','地点「眸の奥に」提前，主语「自分の姿が」在后，是「〜に〜が」存在句的变化。','teiru','その|その|连体词|那;真黒な|まっくろな|形容动词|漆黑的|真黒;眸|ひとみ|名词|眼眸，瞳孔;の|の|助词|的;奥|おく|名词|深处;に|に|助词|在;自分|じぶん|代词|我，自己;の|の|助词|的;姿|すがた|名词|身影;が|が|助词|主语标记;鮮に|あざやかに|副词|鲜明地||现代写作「鮮やかに」;浮かんでいる|うかんでいる|动词·持续|浮现着|浮かぶ')
+];
+
+const $=s=>document.querySelector(s),I=(n,f)=>`<svg class="i${f?' f':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${{play:'M8 5l11 7-11 7z',pause:'M8.500 5.500v13M15.500 5.500v13',prev:'M18 6l-9 6 9 6zM6 6v12',next:'M6 6l9 6-9 6zM18 6v12',save:'M7 4h10v16l-5-4-5 4z',say:'M4 9.500v5h3.500L12 18V6L7.500 9.500zM16 9a4.500 4.500 0 0 1 0 6',back:'M14 6l-6 6 6 6',book:'M12 7c-2-2-5-2-8-2v13c3 0 6 0 8 2 2-2 5-2 8-2V5c-3 0-6 0-8 2zM12 7v13',find:'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.500 15.500L20 20',wave:'M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2'}[n]}"/></svg>`;
+const S={v:'a',i:2,w:7,on:false,sv:new Set()};
+const rb=(t,r)=>{if(!r||!/[\u4e00-\u9fff]/.test(t))return t;let b=0;while(b<t.length-1&&t.at(-1-b)===r.at(-1-b))b++;let a=0;while(a<t.length-b-1&&t[a]===r[a])a++;return t.slice(0,a)+`<ruby>${t.slice(a,t.length-b)}<rt>${r.slice(a,r.length-b)}</rt></ruby>`+(b?t.slice(-b):'')};
+const pos=k=>/^(名|代)/.test(k)?'n':/^动词/.test(k)?'v':/^(形容|连体)/.test(k)?'j':/^(副|接续)/.test(k)?'d':'p';
+function pcs(s){let p=0,o=[];s.w.forEach((w,n)=>{const at=s.x.indexOf(w.s,p);if(at>p)o.push([s.x.slice(p,at)]);o.push([w.s,w,n]);p=at+w.s.length});if(p<s.x.length)o.push([s.x.slice(p)]);return o}
+const plain=s=>pcs(s).map(([t,w])=>w?rb(t,w.r):t).join('');
+const sb=()=>{const k=S.i+'-'+S.w,o=S.sv.has(k);return`<button class="ib" data-save="${k}" aria-pressed="${o}" aria-label="收藏">${I('save',o)}</button>`};
+const say=t=>`<button class="ib" data-say="${t}" aria-label="朗读">${I('say')}</button>`;
+const ctl=(n)=>`<button class="ib" data-go="-1" aria-label="上一句">${I('prev',1)}</button><button class="ib pp" data-pp aria-label="${S.on?'暂停':'播放'}">${I(S.on?'pause':'play',!S.on)}</button><button class="ib" data-go="1" aria-label="下一句">${I('next',1)}</button>`;
+const info=w=>`${w.d!=w.s?`原形 ${w.d}。`:''}${w.n||w.m}`;
+const SUN=`<svg viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#7a1630"/><stop offset=".65" stop-color="#f0683a"/><stop offset="1" stop-color="#ffc07a"/></linearGradient><linearGradient id="se" x2="0" y2="1"><stop stop-color="#c33b35"/><stop offset="1" stop-color="#3a0a18"/></linearGradient></defs><path fill="url(#sk)" d="M0 0h400v262H0z"/><circle cx="200" cy="222" r="104" fill="#ffe3b0"/><path fill="url(#se)" d="M0 262h400v138H0z"/><g fill="#ffd9a0"><path d="M112 272h176l-14 8H130zM138 290h128l-16 8H154zM120 310h146l-22 9h-96zM160 332h84l-14 8h-54zM150 354h92l-26 8h-46z"/></g><path d="M0 262q60-34 128-12l22 12zM400 262q-50-26-104-8l-18 8z" fill="#5c1228"/></svg>`;
+const A=()=>{const s=yume[S.i],w=s.w[S.w];let h='';yume.forEach((q,n)=>{h+=n==S.i?`<div class="cur"><div class="toks" lang="ja">${pcs(q).map(([t,w,k])=>w?`<button class="t${k==S.w?' on':''}" data-w="${k}"><small>${/[\u4e00-\u9fff]/.test(t)?w.r:''}</small>${t}<em lang="zh-CN">${pos(w.k)=='p'?'':w.m.split('，')[0]}</em></button>`:`<span class="t"><small></small>${t}</span>`).join('')}</div><p class="tr">${q.t}</p>${w?`<div class="note"><p>${w.s}　${w.k}。${info(w)}</p>${say(w.s)}${sb()}</div>`:''}<ul class="gr">${q.g.map(g=>`<li>${G[g].t}　${G[g].m}</li>`).join('')}</ul></div>`:`<span class="s" lang="ja" role="button" tabindex="0" data-i="${n}">${q.x}</span>`});
+return`<section class="view a"><header><button class="ib" aria-label="返回书架">${I('back')}</button><p>夢十夜，夏目漱石</p><button class="ib" aria-label="查询">${I('find')}</button></header><div class="sc"><article><h1 lang="ja">第一夜</h1>${h}</article></div><div class="pl">${ctl()}<span>${S.i+1} / ${yume.length}</span></div></section>`};
+const B=()=>{const w=yume[S.i].w[S.w];return`<section class="view b"><div class="bg"></div><div class="in"><div class="side"><div class="cov">${SUN}</div><div><h1 lang="ja">夢十夜</h1><small lang="ja">第一夜　夏目漱石</small></div><div class="bar"><i style="width:${(S.i+1)/yume.length*100}%"></i></div><div class="ct">${ctl()}</div></div>
+<div class="ly">${yume.map((q,n)=>n==S.i?`<div class="cur"><div class="ln" lang="ja">${pcs(q).map(([t,w,k])=>w?`<button class="${k==S.w?'on':''}" data-w="${k}">${rb(t,w.r)}</button>`:t).join('')}</div><p class="tr">${q.t}</p>${w?`<div class="card"><div><b lang="ja">${w.s}</b><small>${w.r!=w.s?w.r+'　':''}${w.k}</small><p>${w.m}${w.n?'。'+w.n:''}</p></div>${say(w.s)}${sb()}</div>`:''}<ul class="gr">${q.g.map(g=>`<li>${G[g].t}　${G[g].m}</li>`).join('')}</ul></div>`:`<button class="s" lang="ja" data-i="${n}">${q.x}</button>`).join('')}</div></div></section>`};
+const C=()=>{const s=yume[S.i],w=s.w[S.w];return`<section class="view c"><div class="in"><div class="rail"><b lang="ja">結</b>${[['book','阅读',1],['wave','有声书'],['find','查询'],['save','收藏']].map(([n,l,o])=>`<button class="ib${o?' on':''}" aria-label="${l}">${I(n)}</button>`).join('')}</div>
+<div class="pn tx"><h1 lang="ja">第一夜</h1><p>${yume.map((q,n)=>`<span class="s${n==S.i?' cur':''}" lang="ja" role="button" tabindex="0" data-i="${n}">${q.x}</span>`).join('')}</p></div>
+<div class="st"><div class="pn box"><div class="tiles">${s.w.map((w,k)=>{const p=pos(w.k);return`<button class="t ${p}${k==S.w?' on':''}" data-w="${k}">${p=='p'?'':`<small lang="ja">${w.r!=w.s?w.r:''}</small>`}<b lang="ja">${w.s}</b>${p=='p'?'':`<small>${w.m.split('，')[0]}</small>`}</button>`}).join('')}</div><p class="tr">${s.t}</p></div>
+${w?`<div class="pn box wd ${pos(w.k)}"><div><small>${w.r}　${w.k}</small><h2 lang="ja">${w.d}</h2><p>${w.m}${w.n?'。'+w.n:''}</p></div>${say(w.s)}${sb()}</div>`:''}
+${s.g.length?`<div class="pn box gm">${s.g.map(g=>`<div><b lang="ja">${G[g].t}</b><p>${G[g].m}。${G[g].d}</p></div>`).join('')}</div>`:''}</div>
+<div class="pn pl">${ctl()}<div class="wv" aria-hidden="true">${Array.from({length:64},(_,k)=>`<i class="${k/64<(S.i+1)/yume.length?'on':''}" style="height:${22+Math.abs(Math.sin(k*1.7)*Math.cos(k*.6))*78}%"></i>`).join('')}</div></div></div></section>`};
+const SP={
+a:{bg:'#f4f5f8',fg:'#16171a',n:'留白',l:'界面退到纸的后面。没有侧栏、卡片和分割线，解析直接长在句子的行间，视线不用离开原文。',p:[['#ffffff','#16171a','纸白，大面积',5],['#16171a','#fff','墨，正文与播放器',2],['#8b8d96','#16171a','灰，未读到的句子',2],['#2347ff','#fff','蓝，只给选中的词',1]],
+f:'"Shippori Mincho","Yu Mincho",serif',ft:'明朝体正文，黑体释义。用字号和灰度分层级，不用框。',c:['当前句放大，其余退成灰色','释义写在每个词的正下方，助词不标','全页只有播放器悬浮','动效：展开时上下文让开'],fit:'长时间沉浸阅读，也最容易扩展到新闻等材料',risk:'功能藏得较深，需要好的引导'},
+b:{bg:'#3a0f18',fg:'#fff',n:'余韵',l:'把小说当成一张专辑来听。句子像歌词一样滚动，颜色取自每本书的封面，换一本书就换一种气氛。',p:[['#2b0b12','#fff','夜色，底',3],['#d9482f','#1a0508','落日，封面主色',4],['#e07b45','#1a0508','余光，光晕',2],['#ffffff','#2b0b12','白，正在读的句子',1]],
+f:'"Zen Kaku Gothic New",sans-serif',ft:'粗黑体大字，远看也清楚。当前句全白，其余半透明。',c:['一次只聚焦一句，自动滚到视线中央','点词弹出唯一的白色卡片','封面、进度、控制固定在左侧','动效：句子随声音推进'],fit:'有声书、跟读、通勤，最有记忆点',risk:'长文默读较累，书架和单词本需要浅色版本'},
+c:{bg:'#fff',fg:'#1d1d24',n:'积木',l:'把句子拆成能拿起来看的零件。颜色就是词性，一眼看出句子由什么组成。',p:[['#d6e4ff','#123c92','蓝，名词',2],['#ffd9d2','#96210c','红，动词',2],['#d3f1dc','#0c5a2e','绿，形容',2],['#ffe9a8','#6b4a00','黄，副词',2],['#1d1d24','#fff','黑，当前与操作',1]],
+f:'"Zen Maru Gothic",sans-serif',ft:'圆体，亲切但不幼稚。圆角 24 和 14 两级，面板之间只靠间距区分。',c:['原文在左，词块在右，同屏对照','助词不上色，像连接件','同一种颜色贯穿单词本和查询','动效：词块轻轻抬起'],fit:'精读、学语法、背单词，信息最全',risk:'颜色较多，沉浸感最弱'}};
+const spec=()=>{const s=SP[S.v];return`<section class="spec" style="background:${s.bg};color:${s.fg}"><div><h2>${s.n}</h2><p class="lead">${s.l}</p><div class="pal">${s.p.map(([c,t,l,f])=>`<div style="background:${c};color:${t};flex:${f}"><b>${l}</b>${c}</div>`).join('')}</div><div class="cols"><div><p class="big" lang="ja" style="font-family:${s.f.replace(/"/g,"'")};font-weight:${S.v=='b'?900:600}">夢を見た</p><p>${s.ft}</p></div><div><h3>界面规则</h3><ul>${s.c.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>适合</h3><p>${s.fit}</p><h3 style="margin-top:20px">代价</h3><p>${s.risk}</p></div></div></div></section>`};
+function draw(jump){const sc=$('.sc,.ly,.tx'),y=sc?.scrollTop;$('#m').innerHTML={a:A,b:B,c:C}[S.v]()+spec();document.querySelectorAll('#tabs button').forEach(b=>{const o=b.dataset.v==S.v;b.classList.toggle('on',o);b.setAttribute('aria-selected',o)});const n=$('.sc,.ly,.tx');if(y!=null&&!jump)n.scrollTop=y;if(jump){const c=n.querySelector('.cur');n.scrollTop=Math.max(0,c.getBoundingClientRect().top-n.getBoundingClientRect().top+n.scrollTop-n.clientHeight*(S.v=='b'?.24:.3))}}
+let run=0;function speak(t,end){const v=speechSynthesis?.getVoices().find(v=>v.lang.startsWith('ja'));speechSynthesis?.cancel();if(!v){if(end)setTimeout(end,2500);return}const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang='ja-JP';if(end)u.onend=end;speechSynthesis.speak(u)}
+function stop(){run++;S.on=false;window.speechSynthesis?.cancel()}
+function play(){const r=++run;S.on=true;speak(yume[S.i].x,()=>{if(r!=run)return;if(yume[S.i+1]){S.i++;S.w=null;play()}else{S.on=false}draw(1)})}
+const first=()=>null;
+function pick(i){const was=S.on;stop();S.i=Math.max(0,Math.min(yume.length-1,i));S.w=first();if(was)play();else{speak(yume[S.i].x)}draw(1)}
+document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let b;if(b=q('#tabs [data-v]')){stop();S.v=b.dataset.v;scrollTo(0,0);history.replaceState(null,'','#'+{a:'blank',b:'glow',c:'blocks'}[S.v]);$('#m').innerHTML='';draw(1)}else if(b=q('[data-i]'))pick(+b.dataset.i);else if(b=q('[data-w]')){S.w=S.w==b.dataset.w?null:+b.dataset.w;draw()}else if(b=q('[data-go]'))pick(S.i+ +b.dataset.go);else if(q('[data-pp]')){S.on?stop():play();draw()}else if(b=q('[data-say]')){stop();speak(b.dataset.say);draw()}else if(b=q('[data-save]')){const k=b.dataset.save;S.sv.has(k)?S.sv.delete(k):S.sv.add(k);draw()}});
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.matches('span[data-i]'))pick(+e.target.dataset.i)});
+S.v={'#glow':'b','#blocks':'c'}[location.hash]||'a';window.speechSynthesis?.getVoices();draw(1);document.fonts?.ready.then(()=>draw(1));
+}
+</script></body></html>
