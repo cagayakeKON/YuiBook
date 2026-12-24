@@ -70,10 +70,10 @@ export const surfaces: Components<Theme> = {
   MuiListSubheader: {
     styleOverrides: { root: ({ theme }) => ({ ...theme.typography.caption, padding: '10px 10px 4px', color: role('on-surface-variant'), backgroundColor: 'transparent', position: 'static' }) },
   },
-  // 还没出来的字：一条条淡淡的底色
+  // 还没出来的字：一条条淡淡的底色。关掉动画时也要淡，所以 opacity 单独写一份
   MuiSkeleton: {
     styleOverrides: {
-      root: { backgroundColor: 'currentColor', borderRadius: 7, animation: 'bone 1.1s ease-in-out infinite alternate', '@keyframes bone': { from: { opacity: 0.16 }, to: { opacity: 0.07 } }, '&:nth-of-type(2)': { animationDelay: '.18s' }, '&:nth-of-type(3)': { animationDelay: '.36s' } },
+      root: { backgroundColor: 'currentColor', opacity: 0.12, borderRadius: 7, animation: 'bone 1.1s ease-in-out infinite alternate', '@keyframes bone': { from: { opacity: 0.16 }, to: { opacity: 0.07 } }, '&:nth-of-type(2)': { animationDelay: '.18s' }, '&:nth-of-type(3)': { animationDelay: '.36s' } },
     },
   },
   MuiDivider: { styleOverrides: { root: { borderColor: role('outline-variant') } } },

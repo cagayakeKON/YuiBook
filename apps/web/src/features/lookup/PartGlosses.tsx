@@ -2,11 +2,11 @@ import { type CSSObject, styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { isFunctionWord, wordClass } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
-import { brief, type PartView, partRef, type ResultView, resolveResult, useData } from '../../data/index.ts'
+import { brief, hasLetters, type PartView, partRef, type ResultView, resolveResult, useData } from '../../data/index.ts'
 import { usePosLabel } from '../../i18n/pos.ts'
 import { ids } from '../../testids.ts'
 import { fonts, radius, role, wordColors } from '../../theme/index.ts'
-import { BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
+import { Bone, BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { lookup, useLookup } from './store.ts'
 import { useOpenResult } from './useOpenResult.ts'
@@ -17,13 +17,13 @@ const Row = styled(GlossRow)(({ theme }) => ({
   margin: 'var(--gloss-top,0) -8px 0',
   [theme.containerQueries('page').up(1500)]: { '--gloss-meaning': '16px' },
 }))
-const cell: CSSObject = { padding: '4px 8px 6px', minWidth: 36, '& > i': { maxWidth: '7em' }, '&[data-plain] > small': { fontFamily: fonts.ui } }
+const cell: CSSObject = { padding: '4px 8px 6px', minWidth: 36, maxWidth: '100%', '& > b': { whiteSpace: 'normal' }, '& > i': { maxWidth: '7em' }, '&[data-plain] > small': { fontFamily: fonts.ui } }
 const Item = styled(Gloss)(cell)
 const Still = styled(GlossText)(cell)
 type Part = Pick<PartView, 'n' | 'text' | 'before' | 'after' | 'reading' | 'meaning' | 'pos' | 'type' | 'bare'>
 
 /** 逐词对照。live 时点一个词看它的解释，不然只是给人看的 */
-export function PartGlosses({ parts, lang: code, live = false, fromBook = false }: { parts: Part[]; lang: string; live?: boolean; fromBook?: boolean }) {
+export function PartGlosses({ parts, lang: code, live = false, fromBook = false, asking = false }: { parts: Part[]; lang: string; live?: boolean; fromBook?: boolean; asking?: boolean }) {
   const lang = language(code)
   const on = useLookup((s) => s.part)
   return (
@@ -42,7 +42,7 @@ export function PartGlosses({ parts, lang: code, live = false, fromBook = false 
               {p.text}
               {p.after}
             </BookText>
-            <i>{small && fromBook && p.meaning.length > 3 ? '' : meaning}</i>
+            <i>{small && fromBook && p.meaning.length > 3 ? '' : meaning || (asking && !small && p.pos !== 'X' ? <Bone width={2.4} /> : '')}</i>
           </>
         )
         if (!live || p.bare)
@@ -85,7 +85,7 @@ export function PartDetail({ r }: { r: ResultView }) {
   const picked = useLookup((s) => s.part)
   const state = useData((s) => s)
   const part = r.parts.find((p) => p.n === picked)
-  if (!part?.meaning) return null
+  if (!part || !hasLetters(part.text)) return null
   const ref = partRef(state, r, part)
   const draft = resolveResult(state, ref)?.draft
   const pos = label(part, r.lang)
@@ -103,15 +103,11 @@ export function PartDetail({ r }: { r: ResultView }) {
             </BookText>
           )}
         </p>
-        <p>{part.meaning}</p>
+        {part.meaning && <p>{part.meaning}</p>}
         <small>{same ? pos : t('wordForm', { pos, text: part.text })}</small>
       </div>
-      {!isFunctionWord(part) && draft && (
-        <>
-          <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
-          <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />
-        </>
-      )}
+      <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
+      {!isFunctionWord(part) && draft && <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />}
     </Detail>
   )
 }

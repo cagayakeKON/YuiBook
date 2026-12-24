@@ -20,12 +20,11 @@
     "retry": "Try again",
     "write": "Write it yourself",
     "notConnected": "AI is not connected yet. For now you can look up words in your books, your favorites and the examples below.",
-    "failed": "That didn’t work. Please try again.",
-    "busy": "Too many lookups at once. Try again in a moment."
+    "askKey": "Connect AI to ask more."
   },
   "back": "Back",
   "close": "Close and go back to the book",
-  "image": { "yours": "The picture you added", "notice": "A closing notice taped to a shutter" },
+  "image": { "yours": "The picture you added", "gone": "The picture has been cleared", "notice": "A closing notice taped to a shutter" },
   "action": {
     "toBook": "Go to the book",
     "copy": "Copy",
@@ -41,7 +40,8 @@
     "goTo": "Go to sentence {{n}} of “{{title}}”"
   },
   "copyWithReading": "{{text}} ({{reading}})",
-  "noTranslation": "You imported this book. It has no translation yet.",
+  "noTranslation": "No translation yet.",
+  "here": "In this sentence",
   "unknown": "This word has no meaning yet",
   "wordForm": "{{pos}}, here “{{text}}”",
   "section": {
@@ -49,6 +49,7 @@
     "places_one": "{{count}} place",
     "places_other": "{{count}} places",
     "senses": "Meanings and examples",
+    "examples": "Examples",
     "parts": "Piece by piece",
     "words": "Word by word",
     "wordsHint": "Tap a word to see more",
@@ -65,9 +66,11 @@
     "label": "Ask more",
     "hint": "What else would you like to know?",
     "submit": "Ask",
-    "thinking": "Thinking…",
     "save": "Save to note",
     "saved": "Saved to note",
+    "remove": "Delete “{{question}}”",
+    "removeShort": "Delete",
+    "removed": "Question deleted",
     "suggest": { "casual": "Is “{{text}}” used in everyday speech?", "similar": "Which words are close in meaning?", "compare": "How is “{{text}}” different from similar expressions?", "tone": "What is the tone of this sentence?", "spoken": "Is there a more casual way to say it?" }
   }
 }

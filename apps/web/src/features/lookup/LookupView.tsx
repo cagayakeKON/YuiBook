@@ -1,10 +1,13 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type ResultView, resolveResult, useData } from '../../data/index.ts'
+import { useStore } from 'zustand'
+import { type Book, type ResultView, resolveResult, type Sentence, useData, withSentence } from '../../data/index.ts'
+import { answering } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
 import { enterAnimation } from '../../theme/index.ts'
 import { IconButton, useBackLayers } from '../../ui/index.ts'
+import { useConnected, useExplain } from '../explain/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
 import { AskForm } from './AskForm.tsx'
 import { Part, TwoColumns } from './Cards.tsx'
@@ -13,6 +16,7 @@ import { Home } from './Home.tsx'
 import { ResultHeader } from './ResultHeader.tsx'
 import { Explanation, GrammarSection, Parts, Related, Senses, Sources, Surroundings } from './ResultSections.tsx'
 import { lookup, useLookup } from './store.ts'
+import { useCard, type Whole } from './useWhole.ts'
 import { Waiting } from './Waiting.tsx'
 
 /** 往下翻时，返回和输入框留在最上面 */
@@ -42,29 +46,32 @@ export function useShownResult(): ResultView | null {
   return view ?? (ref && kept.current?.ref === ref ? kept.current.view : null)
 }
 
-function Result({ r }: { r: ResultView }) {
+/** 一个结果。writing 是还在写，写到哪里看到哪里 */
+function Result({ whole, writing = false }: { whole: Whole; writing?: boolean }) {
   const { t } = useTranslation('favorites')
+  const { r } = whole
   const saved = useIsSaved(r.draft.id)
-  const whole = r.kind === 'sentence' || r.kind === 'image'
+  const full = r.kind === 'sentence' || r.kind === 'image'
   return (
-    <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind}>
-      <ResultHeader r={r} />
+    <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={writing || whole.asking ? 'waiting' : 'done'}>
+      <ResultHeader whole={whole} writing={writing} />
       <TwoColumns
         main={
           <>
             <Parts r={r} />
+            {!full && whole.trouble !== 'key' && <Senses whole={whole} />}
             <Sources r={r} />
-            <Senses r={r} />
+            {!full && whole.trouble === 'key' && <Senses whole={whole} />}
             <Surroundings r={r} />
-            {whole && <GrammarSection r={r} />}
+            {full && <GrammarSection r={r} />}
           </>
         }
         aside={
           <>
-            {!whole && <GrammarSection r={r} />}
+            {!full && <GrammarSection r={r} />}
             <Explanation r={r} />
             <Related r={r} />
-            <FollowUps r={r} />
+            {!writing && <FollowUps r={r} />}
             {saved && (
               <Part title={t('note.title')}>
                 <NoteAndTags key={r.draft.id} draft={r.draft} />
@@ -75,6 +82,30 @@ function Result({ r }: { r: ResultView }) {
       />
     </div>
   )
+}
+const plain = { asking: false, slow: false, trouble: null, offer: false, ask: () => undefined }
+const Card = ({ r }: { r: ResultView }) => <Result whole={useCard(r)} />
+/** 书里的一句。没有解释过就去问，收藏里的只是翻看，点了才问 */
+function BookSentence({ r, book, s }: { r: ResultView; book: Book; s: Sentence }) {
+  const [wanted, setWanted] = useState(r.ref.type !== 'favorite')
+  const ex = useExplain(book, s, wanted ? 'look' : 'still')
+  const connected = useConnected()
+  const now = withSentence(r, ex.s)
+  return <Result whole={{ r: now, asking: ex.asking, slow: ex.slow, trouble: ex.trouble, offer: !wanted && !now.meaning && !ex.trouble && !ex.asking && connected === true, ask: () => (wanted ? ex.retry() : setWanted(true)), meaning: now.meaning ? 'here' : ex.asking ? 'waiting' : 'none' }} />
+}
+function Shown({ r }: { r: ResultView }) {
+  const s = r.kind === 'sentence' ? r.place?.book.sentences[r.place.index] : undefined
+  if (r.place && s) return <BookSentence r={r} book={r.place.book} s={s} />
+  if (r.kind === 'sentence' || r.kind === 'image') return <Result whole={{ ...plain, r, meaning: 'here' }} />
+  return <Card r={r} />
+}
+/** 打字、图片问的：还没有写出东西时说正在查，写出来一点看一点 */
+function Asked({ book }: { book: Book | undefined }) {
+  const { key, status } = useLookup()
+  const part = useStore(answering, (all) => (key && status === 'waiting' ? all[key]?.part : undefined))
+  const state = useData((s) => s)
+  const r = part?.meaning ? resolveResult(state, { type: 'free', result: part }) : null
+  return r ? <Result whole={{ ...plain, r, asking: true, meaning: 'here' }} writing /> : <Waiting book={book} />
 }
 
 interface LookupViewProps {
@@ -91,6 +122,7 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
   const from = useLookup((s) => s.from)
+  const turn = useLookup((s) => s.turn)
   const [again, setAgain] = useState('')
   // 还在查、没有查到时，字留在输入框里，改一改就能再查
   const asking = useLookup((s) => (s.status === 'waiting' || s.status === 'error' ? s.query : ''))
@@ -102,8 +134,8 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   // 按浏览器和手机的返回，和左上角的箭头一样一层层退
   useBackLayers(home || place === 'pane' ? 0 : place === 'page' && !from ? depth + 1 : depth, back)
   const close = onClose && <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
-  // 换了内容才重新进场，收藏、写笔记时不动
-  const key = home ? 'home' : status === 'result' ? `${depth}/${r?.kind}/${r?.query}` : 'waiting'
+  // 换了内容才重新进场，收藏、写笔记、查好了的时候不动
+  const key = home ? 'home' : turn
   return (
     <>
       {home
@@ -121,7 +153,7 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
             </Top>
           )}
       <Body key={key} data-still={place === 'sheet' ? '' : undefined}>
-        {home ? <Home book={book} sheet={place === 'sheet'} /> : status === 'result' && r ? <Result r={r} /> : <Waiting book={book} />}
+        {home ? <Home book={book} sheet={place === 'sheet'} /> : status === 'result' && r ? <Shown key={r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`} r={r} /> : <Asked book={book} />}
       </Body>
     </>
   )

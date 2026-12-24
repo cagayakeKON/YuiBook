@@ -2,8 +2,9 @@ import { type Book, type Chapter, getData, loadAround, type SoundTable } from '.
 import { stayAwake } from '../../platform/index.ts'
 import { costOf, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
+import { codeOf } from '../send.ts'
 import { isSilent, sentencePrefix, sentenceWanted, speechFolder, type Wanted } from './key.ts'
-import { codeOf, isOwnFault, type Sounds } from './sounds.ts'
+import { isOwnFault, type Sounds } from './sounds.ts'
 
 /** 同时发几句 */
 const AT_ONCE = 4

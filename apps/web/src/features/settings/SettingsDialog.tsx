@@ -12,8 +12,8 @@ import { KeySettings } from './KeySettings.tsx'
 import { LookSettings } from './LookSettings.tsx'
 import { ModelPicker } from './ModelPicker.tsx'
 import { ModelSettings } from './ModelSettings.tsx'
-import { StoredSpeech } from './StoredSpeech.tsx'
-import { closeSettings, NAMES, pickModel, type Section, showSection, tidySpeech, useSettingsView } from './store.ts'
+import { StoredContent } from './StoredContent.tsx'
+import { closeSettings, NAMES, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
 import { UsageSettings } from './UsageSettings.tsx'
 import { useMonth } from './useUsage.ts'
 
@@ -38,10 +38,10 @@ export function SettingsDialog() {
     { id: 'keys', icon: 'key', title: t('section.keys'), summary: on.length ? t('summary.connected', { list: on }) : t('summary.noKeys') },
     { id: 'usage', icon: 'chart', title: t('section.usage'), summary: spent === null ? t('summary.unused') : t('summary.month', { cost: spent }) },
   ]
-  const inner = picking ? { title: t(`models.${picking}.name`), onBack: () => pickModel(null) } : tidying ? { title: t('usage.stored.title'), onBack: () => tidySpeech(false) } : undefined
+  const inner = picking ? { title: t(`models.${picking}.name`), onBack: () => pickModel(null) } : tidying ? { title: t('usage.stored.title'), onBack: () => tidyStored(false) } : undefined
   return (
     <PaneDialog testIds={IDS} labels={{ back: t('common:action.back'), close: t('common:action.close') }} open={open} title={t('title')} panes={panes} pane={section} onPane={showSection} onClose={closeSettings} inner={inner}>
-      {(pane) => (picking ? <ModelPicker key={picking} use={picking} /> : tidying ? <StoredSpeech /> : pane === 'look' ? <LookSettings /> : pane === 'models' ? <ModelSettings /> : pane === 'keys' ? <KeySettings /> : <UsageSettings />)}
+      {(pane) => (picking ? <ModelPicker key={picking} use={picking} /> : tidying ? <StoredContent /> : pane === 'look' ? <LookSettings /> : pane === 'models' ? <ModelSettings /> : pane === 'keys' ? <KeySettings /> : <UsageSettings />)}
     </PaneDialog>
   )
 }

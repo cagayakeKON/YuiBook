@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { type Book, fill, type Sentence } from '../../data/index.ts'
+import { asking, closeSentence, completeSentence, keyFor, openSentence, redoSentence, retrySentence, watchExplained } from '../../engine/explain/index.ts'
+import { openrouter } from '../../engine/openrouter/index.ts'
+import { codeOf } from '../../engine/send.ts'
+import { type Trouble, troubleOf, whyNot } from '../../i18n/trouble.ts'
+import { toast } from '../../ui/index.ts'
+
+/** 等了这么久还没有好，就说一声比平时慢 */
+const SLOW = 10_000
+/** 从 since 起是不是等得太久了 */
+export function useSlow(since: number | null): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (since === null) return
+    const timer = setTimeout(setSlow, Math.max(0, since + SLOW - Date.now()), true)
+    return () => clearTimeout(timer)
+  }, [since])
+  return slow
+}
+/** 有没有接上 AI。刚打开、还不知道的是 null */
+export const useConnected = (): boolean | null => useStore(openrouter.connection, (c) => (c.state === 'loading' ? null : c.state === 'on'))
+
+const NONE: ReadonlySet<string> = new Set()
+/** 一本书里有解释的句子，没有读进来的章也算。会跟着变 */
+export function useExplained({ id, record }: Pick<Book, 'id' | 'record'>): ReadonlySet<string> {
+  const [found, setFound] = useState(NONE)
+  const native = record.explainLang
+  useEffect(() => watchExplained(id, native, setFound), [id, native])
+  return found
+}
+
+export interface Explaining {
+  /** 存着的，加上已经写出来的 */
+  s: Sentence
+  /** 正在查：空着的地方画占位条 */
+  asking: boolean
+  slow: boolean
+  trouble: Trouble | null
+  /** 有译文，还缺几个词，可以补查 */
+  gaps: boolean
+  /** 再查一次，或者补查 */
+  retry(): void
+}
+/**
+ * 看着一句的解释。没有就去要，写出来一点给一点。
+ * how：read 正在读这一句；look 只是选了里面的几个词，不往后多准备；still 有什么看什么，不去要。
+ */
+export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'still' = 'read'): Explaining {
+  const { t } = useTranslation('explain')
+  const key = keyFor(book, s)
+  const now = useStore(asking, (all) => all[key])
+  const connected = useConnected()
+  const { explained } = s
+  const idle = !now
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 换了句子、接上了 AI、原因没有了，就再去要一次。书每做好一句就变，不能跟着它
+  useEffect(() => {
+    if (connected && idle && how !== 'still') openSentence(book, s, how === 'look')
+  }, [key, connected, explained, idle, how])
+  // 收起来以后不再记着没做成，下次点开重新问
+  useEffect(() => () => closeSentence(key), [key])
+
+  const busy = !!now && now.state !== 'failed'
+  const failed = now?.state === 'failed' ? troubleOf(now.code ?? '') : null
+  const wanted = explained === 'no' && connected !== false && !failed && how !== 'still'
+  const part = now?.part
+  const slow = useSlow(busy ? now.since : null)
+  const full = useMemo(() => (part && explained !== 'yes' ? { ...s, ...fill(s, part) } : s), [s, part, explained])
+  const again = busy && explained !== 'yes'
+  const retry = useCallback(() => {
+    if (explained === 'part') void completeSentence(book, s).catch((error) => toast(whyNot(codeOf(error), t)))
+    else if (explained === 'refused') void redoSentence(book, s).catch((error) => toast(whyNot(codeOf(error), t)))
+    else retrySentence(book, s)
+  }, [book, s, explained, t])
+  return {
+    s: full,
+    asking: wanted || again,
+    slow,
+    trouble: again ? null : (failed ?? (explained === 'refused' ? 'refused' : explained === 'no' && connected === false ? 'key' : null)),
+    gaps: explained === 'part' && !again && connected === true,
+    retry,
+  }
+}
+
+/** 重新解释：好了马上换上，能换回去；没做成还是原来的 */
+export function useRedoExplain(): (book: Book, s: Sentence) => void {
+  const { t } = useTranslation(['explain', 'common'])
+  return useCallback(
+    (book, s) => {
+      toast(t('redoing'))
+      redoSentence(book, s).then(
+        (back) => toast(t('redone'), { label: t('common:action.undo'), run: () => void back() }),
+        (error) => toast(t('redoFailed', { why: whyNot(codeOf(error), t) })),
+      )
+    },
+    [t],
+  )
+}

@@ -75,20 +75,27 @@ export class App extends Base {
     voice: (name: string) => this.get(ids.player.voiceOption, name),
     voicesClose: this.get(ids.player.voiceClose),
     redo: this.get(ids.player.redo),
-    dialog: this.get(ids.sound.speechDialog),
-    /** data-id 是还差几句 */
-    state: this.get(ids.sound.speechState),
-    notice: this.get(ids.sound.speechNotice),
-    start: this.get(ids.sound.speechStart),
-    again: this.get(ids.sound.speechAgain),
-    cancel: this.get(ids.sound.speechCancel),
-    see: this.get(ids.sound.speechSee),
-    setup: this.get(ids.sound.speechSetup),
   }
-  /** 移除用 AI 念过的书时问的窗口 */
+  /** 提前准备几章的窗口 */
+  readonly prepare = {
+    dialog: this.get(ids.prepare.dialog),
+    kind: (v: 'explain' | 'speech') => this.get(ids.prepare.kind, v),
+    quick: (v: 'here' | 'onward' | 'all') => this.get(ids.prepare.quick, v),
+    chapter: (id: string) => this.get(ids.prepare.chapter, id),
+    speed: (v: 'flex' | 'fast') => this.get(ids.prepare.speed, v),
+    /** data-id 是一共要做几句 */
+    sum: this.get(ids.prepare.sum),
+    more: this.get(ids.prepare.more),
+    againExplain: this.get(ids.prepare.againExplain),
+    againSpeech: this.get(ids.prepare.againSpeech),
+    cancel: this.get(ids.prepare.cancel),
+    start: this.get(ids.prepare.start),
+    setup: this.get(ids.prepare.setup),
+  }
+  /** 移除花钱做过解释、朗读的书时问的窗口 */
   readonly removing = {
     dialog: this.get(ids.shelf.removeDialog),
-    speech: (v: 'keep' | 'drop') => this.get(ids.shelf.removeSpeech, v),
+    stored: (v: 'keep' | 'drop') => this.get(ids.shelf.removeStored, v),
     submit: this.get(ids.shelf.removeSubmit),
     cancel: this.get(ids.shelf.removeCancel),
   }
@@ -115,6 +122,8 @@ export class App extends Base {
     modelNotice: this.get(ids.settings.modelNotice),
     modelKeys: this.get(ids.settings.modelKeys),
     modelReset: this.get(ids.settings.modelReset),
+    trial: this.get(ids.settings.trial),
+    trialRun: this.get(ids.settings.trialRun),
     voice: this.get(ids.settings.voice),
     /** 两把密钥 */
     key: (id: 'openrouter' | 'deepgram') => ({ row: this.get(ids.settings.key, id), enter: this.get(ids.settings.keyEnter, id), disconnect: this.get(ids.settings.keyDisconnect, id) }),

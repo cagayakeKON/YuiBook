@@ -16,8 +16,8 @@ const FADE = 20
 const Root = styled('footer')({
   position: 'absolute',
   zIndex: 5,
-  left: 'var(--left)',
-  right: 'var(--right)',
+  left: 0,
+  right: 'var(--panel)',
   bottom: 20,
   padding: '0 var(--pad)',
   pointerEvents: 'none',

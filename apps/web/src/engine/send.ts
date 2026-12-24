@@ -15,38 +15,58 @@ export interface Sending {
   /** 对方忙的时候，每次等多久再发。人正等着听的，不能等太久 */
   waits?: readonly number[]
 }
+/** 出错的代码。不是我们认识的样子就是 unknown，免得把对方说的话写到画面上 */
+export const codeOf = (error: unknown): string => (error instanceof Error && /^[a-z]+(\.[a-z]+)?$/i.test(error.message) ? error.message : 'unknown')
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+type Wait = (ms: number) => Promise<unknown>
 
-/**
- * 发一个要花钱的请求。忙的时候等一会儿再发；别的问题变成代码：
- * offline 没有网，xxx.key 密钥不能用，xxx.credit 没有额度，xxx.busy 一直很忙，xxx.refused 对方不接受这个请求。
- */
-export async function send(url: string, init: RequestInit, { service, secret, authorize, timeout, waits = WAITS }: Sending, wait: (ms: number) => Promise<unknown> = sleep): Promise<Response> {
+/** 对方不接受。code 是最后那一段代码 */
+class Refused extends Error {}
+/** 对方忙。过这么多毫秒再说 */
+class Busy extends Error {
+  readonly after: number
+  constructor(after: number) {
+    super('busy')
+    this.after = after
+  }
+}
+/** 不是密钥、不是请求写错了，是内容让它不肯回答。没有专门的代码，只能看它说了什么 */
+const ABOUT_CONTENT = /prohibited|safety|blocked|content.?filter|flagged|moderation/i
+/** 回答说不行：分清是哪一种 */
+async function check(r: Response, service: Sending['service']): Promise<Response> {
+  if (r.ok) return r
+  const about = r.status === 400 || r.status === 403 ? await r.text().catch(() => '') : ''
+  if (ABOUT_CONTENT.test(about)) throw new Refused('content')
+  const shared = SHARED_STATUS[r.status]
+  if (shared) throw new Refused(`${service}.${shared}`)
+  if (r.status !== 408 && r.status !== 429 && r.status < 500) throw new Refused(`${service}.refused`)
+  throw new Busy(Math.min(60, Number(r.headers.get('retry-after')) || 0) * 1000)
+}
+
+/** 做一次，忙的时候等一会儿再做；别的问题变成代码 */
+async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS }: Sending, wait: Wait): Promise<T> {
   for (let tries = 0; ; tries++) {
     const key = await secret()
     if (!key) throw new Error(`${service}.key`)
     let after = 0
     try {
-      const r = await once(url, { ...init, headers: { ...init.headers, Authorization: authorize(key) }, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }, timeout)
-      if (r.ok) return r
-      const shared = SHARED_STATUS[r.status]
-      if (shared) throw new Refused(`${service}.${shared}`)
-      if (r.status !== 408 && r.status !== 429 && r.status < 500) throw new Refused(`${service}.refused`)
-      after = Math.min(60, Number(r.headers.get('retry-after')) || 0) * 1000
+      return await go({ Authorization: authorize(key) })
     } catch (error) {
       if (error instanceof Refused) throw new Error(error.message)
-      const name = error instanceof Error ? error.name : ''
-      // 不是等太久、也不是冻住了，就是连不上
-      if (name !== 'TimeoutError' && name !== 'AbortError' && (globalThis.navigator?.onLine === false || tries >= 1)) throw new Error('offline')
+      if (error instanceof Busy) after = error.after
+      else {
+        const name = error instanceof Error ? error.name : ''
+        // 不是等太久、也不是冻住了，就是连不上
+        if (name !== 'TimeoutError' && name !== 'AbortError' && (globalThis.navigator?.onLine === false || tries >= 1)) throw new Error('offline')
+      }
     }
     const pause = waits[tries]
     if (pause === undefined) throw new Error(`${service}.busy`)
     await wait(Math.max(pause, after))
   }
 }
-class Refused extends Error {}
-
-async function once(url: string, init: RequestInit, timeout: number): Promise<Response> {
+/** 最多等这么久。锁屏回来的，马上算断了 */
+async function within<T>(timeout: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController()
   let last = Date.now()
   const watch = setInterval(() => {
@@ -55,10 +75,62 @@ async function once(url: string, init: RequestInit, timeout: number): Promise<Re
     last = now
   }, 1000)
   try {
-    const r = await fetch(url, { ...init, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(timeout)]) })
-    // 内容也收完才算，不然锁屏时会停在一半
-    return new Response(await r.arrayBuffer(), { status: r.status, headers: r.headers })
+    return await work(AbortSignal.any([stop.signal, AbortSignal.timeout(timeout)]))
   } finally {
     clearInterval(watch)
   }
 }
+const quiet = (init: RequestInit, headers: Record<string, string>, signal: AbortSignal): RequestInit => ({ ...init, headers: { ...init.headers, ...headers }, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal })
+
+/**
+ * 发一个要花钱的请求。忙的时候等一会儿再发；别的问题变成代码：
+ * offline 没有网，xxx.key 密钥不能用，xxx.credit 没有额度，xxx.busy 一直很忙，xxx.refused 对方不接受这个请求，content 对方不肯回答这些内容。
+ */
+export const send = (url: string, init: RequestInit, how: Sending, wait: Wait = sleep): Promise<Response> =>
+  insist(
+    (headers) =>
+      within(how.timeout, async (signal) => {
+        const r = await fetch(url, quiet(init, headers, signal))
+        // 内容也收完才算，不然锁屏时会停在一半
+        return check(new Response(await r.arrayBuffer(), { status: r.status, headers: r.headers }), how.service)
+      }),
+    how,
+    wait,
+  )
+
+/**
+ * 边传边收的请求，每收到一条就叫一次 onData。
+ * onData 返回 true 是已经收到了内容：以后再断，不重发，返回 false，收到多少算多少。收完整了返回 true。
+ * 对方在中途说不行的，由 onData 抛出 again() 或 no()。
+ */
+export const stream = (url: string, init: RequestInit, how: Sending, onData: (data: string) => boolean, wait: Wait = sleep): Promise<boolean> =>
+  insist(
+    async (headers) => {
+      let begun = false
+      try {
+        await within(how.timeout, async (signal) => {
+          const r = await check(await fetch(url, quiet(init, headers, signal)), how.service)
+          const reader = r.body?.pipeThrough(new TextDecoderStream()).getReader()
+          let rest = ''
+          for (;;) {
+            const { value, done } = (await reader?.read()) ?? { value: undefined, done: true }
+            rest += value ?? ''
+            const lines = rest.split(/\r?\n/)
+            rest = done ? '' : (lines.pop() ?? '')
+            // 冒号开头的是“还在做”，只是为了不断开
+            for (const line of lines) if (line.startsWith('data:')) begun = onData(line.slice(5).trim()) || begun
+            if (done) return
+          }
+        })
+        return true
+      } catch (error) {
+        if (!begun) throw error
+        return false
+      }
+    },
+    how,
+    wait,
+  )
+/** 中途说忙，和中途说不行 */
+export const again = (): Error => new Busy(0)
+export const no = (code: string): Error => new Refused(code)

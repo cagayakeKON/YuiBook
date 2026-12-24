@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Book } from '../../data/index.ts'
+import { type Book, hasLetters } from '../../data/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { ActionMenu } from '../../ui/index.ts'
+import { useConnected, useRedoExplain } from '../explain/index.ts'
 import { canRedo, clipOf, useRedo } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
 import { useSentenceActions } from './useSentenceActions.ts'
 
 /** 一句话的菜单：解析里的“更多”，或者在句子上点右键 */
 export function SentenceMenu({ book, onListen, onListenOnce }: { book: Book; onListen(index: number): void; onListenOnce(index: number): void }) {
-  const { t } = useTranslation(['reader', 'player', 'common'])
+  const { t } = useTranslation(['reader', 'player', 'explain', 'common'])
   const { merge, remove, copy } = useSentenceActions()
   const menu = useReader((s) => s.menu)
   const s = book.sentences[book.indexOf(menu?.id)]
   const redo = useRedo()
+  const explain = useRedoExplain()
+  const connected = useConnected()
   // 用 AI 念过、存着的才能重新念
   const [said, setSaid] = useState(false)
   useEffect(() => {
@@ -37,6 +40,7 @@ export function SentenceMenu({ book, onListen, onListenOnce }: { book: Book; onL
                 { testId: ids.reader.menuListen, icon: 'speak', label: t('listenOnce'), onSelect: () => onListenOnce(s.index) },
                 { testId: ids.reader.menuListenOn, icon: 'play', label: t('listenFromHere'), onSelect: () => onListen(s.index) },
                 said && { testId: ids.reader.menuRedo, icon: 'loop', label: t('player:speech.redo'), onSelect: () => redo(clipOf(book, s.index)) },
+                connected && s.explained !== 'no' && hasLetters(s.text) && { testId: ids.reader.menuExplain, icon: 'spark', label: t('explain:redo'), onSelect: () => explain(book, s) },
                 {
                   testId: ids.reader.menuNote,
                   icon: 'note',

@@ -50,6 +50,7 @@
   "menu": {
     "open": "打开",
     "edit": "编辑",
+    "prepare": "提前准备",
     "cover": "换封面",
     "audioSettings": "有声书设置",
     "uploadAudio": "上传有声书",
@@ -85,11 +86,13 @@
   },
   "remove": {
     "title": "移除《{{title}}》",
-    "about": "这本书有用 AI 念过、存下来的朗读，是花钱做的。",
-    "speech": "用 AI 念过的朗读",
-    "keep": "留着念过的朗读",
-    "keepHint": "占 {{size}} MB。再导入同一个文件，就能接着用。",
-    "drop": "朗读也删掉",
-    "dropHint": "当时花了约 {{cost, money}} 美元。以后再听，要重新花钱念。"
+    "both": "这本书存着 {{explain}} 句解释、{{speech}} 句朗读，是花钱做的。",
+    "explain": "这本书存着 {{explain}} 句解释，是花钱做的。",
+    "speech": "这本书存着 {{speech}} 句朗读，是花钱做的。",
+    "what": "存着的解释和朗读",
+    "keep": "留着这些",
+    "keepHint": "占 {{size, megabytes}} MB。再导入同一个文件，就能接着用。",
+    "drop": "一起删掉",
+    "dropHint": "当时花了约 {{cost, fine}} 美元。以后再用，要重新花钱做。"
   }
 }

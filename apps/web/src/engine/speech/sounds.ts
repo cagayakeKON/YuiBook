@@ -1,8 +1,9 @@
 import { language } from '@yuibook/languages'
 import { BYTES_PER_SECOND, type Ledger, type SoundRow, type SoundTable } from '../../data/index.ts'
-import type { Price } from '../models.ts'
+import { type Price, tokensOf } from '../models.ts'
 import type { Said } from '../openrouter/speak.ts'
 import type { Piece } from '../playback.ts'
+import { codeOf } from '../send.ts'
 import type { Wanted } from './key.ts'
 import type { Press } from './press.ts'
 
@@ -13,9 +14,8 @@ const MOST = 80
 /** 坏的、被拒绝的，自动再试一次 */
 const TRIES = 2
 /** 这几种只是这一句的毛病，别的句子照常 */
-const OWN = ['openrouter.refused', 'speech.bad']
+const OWN = ['openrouter.refused', 'content', 'speech.bad']
 export const isOwnFault = (code: string): boolean => OWN.includes(code)
-export const codeOf = (error: unknown): string => (error instanceof Error && /^[a-z]+(\.[a-z]+)?$/i.test(error.message) ? error.message : 'unknown')
 
 export interface SoundTools {
   table: SoundTable
@@ -32,8 +32,6 @@ export interface SoundTools {
   onGuess(): void
   now?(): number
 }
-/** 送出去的文字大约几个 token：英文四个字母算一个，别的一个字算一个 */
-const tokensOf = (text: string): number => Math.ceil([...text].reduce((n, c) => n + (c < '\u0080' ? 0.25 : 1), 0))
 /** 再快也要念这么久。标点不出声，不算 */
 export function leastSeconds(lang: string, text: string): number {
   const { seconds } = language(lang)

@@ -81,7 +81,16 @@
       "older": "上一代",
       "device": "用这台设备自己的声音，没有 AI 自然"
     },
-    "system": "系统的声音"
+    "system": "系统的声音",
+    "try": {
+      "title": "试一句",
+      "hint": "用同一句话试，看多快、多少钱、写得怎样。会真的去问，要花一点钱。",
+      "run": "试一下",
+      "again": "再试一次",
+      "running": "正在问…",
+      "took": "{{first, number}} 秒开始写，{{total, number}} 秒写完，花了约 ${{cost, fine}}",
+      "tried": "刚才 {{total, number}} 秒，约 ${{cost, fine}}"
+    }
   },
   "language": "界面语言",
   "languageHint": "书里的译文和解释还是中文。",
@@ -175,22 +184,32 @@
     "from": "从 {{date, datetime(dateStyle: long)}}开始记，只算这台设备。",
     "own": "OpenRouter 记的是，这把密钥本月用了 ${{cost, fine}}。",
     "stored": {
-      "title": "存下来的朗读",
+      "title": "存下来的内容",
       "reused": "再听了 {{count, number}} 次，没有花钱",
       "saved": "省了约 ${{cost, fine}}，{{tokens, number}} token",
-      "size": "占这台设备 {{size, number}} MB",
-      "hint": "念过的都存着，再听不花钱",
+      "size": "占这台设备 {{size, megabytes}} MB",
+      "hint": "解释过、念过的都存着，再看再听不花钱",
       "tidy": "整理",
-      "lead": "念过的都存在这台设备上，再听不花钱。删掉以后再听，要重新花钱念。",
-      "words": "单词和例句",
-      "row": "{{count, number}} 句，{{size, number}} MB，念的时候花了约 ${{cost, fine}}",
-      "wordRow": "{{count, number}} 个，{{size, number}} MB，念的时候花了约 ${{cost, fine}}",
+      "lead": "解释过、念过的都存在这台设备上，再看再听不花钱。删掉以后，要重新花钱做。",
+      "row": "{{count, number}} 句，{{size, megabytes}} MB，做的时候花了约 ${{cost, fine}}",
       "remove": "删掉",
-      "askTitle": "删掉“{{title}}”的朗读",
-      "ask": "念的时候花了约 ${{cost, fine}}。删掉以后找不回来，再听要重新花钱念。",
       "removed": "已删掉",
       "failed": "没能删掉，请再试一次",
-      "none": "没有存着的朗读了。"
+      "none": "没有存着的内容了。",
+      "restRow": "{{count, number}} 个，{{size, megabytes}} MB，做的时候花了约 ${{cost, fine}}",
+      "explain": {
+        "title": "解释",
+        "rest": "单词和查询",
+        "askTitle": "删掉“{{title}}”的解释",
+        "ask": "做的时候花了约 ${{cost, fine}}。删掉以后找不回来，再看要重新花钱做。你自己写的译文和收藏都还在。",
+        "askRest": "做的时候花了约 ${{cost, fine}}。查过的单词、句子、图片和问答都会删掉，找不回来，再查要重新花钱。收藏还在，只是没有例句和图片了。"
+      },
+      "speech": {
+        "title": "朗读",
+        "rest": "单词和例句",
+        "askTitle": "删掉“{{title}}”的朗读",
+        "ask": "念的时候花了约 ${{cost, fine}}。删掉以后找不回来，再听要重新花钱念。"
+      }
     }
   }
 }

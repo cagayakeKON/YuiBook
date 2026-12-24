@@ -1,10 +1,10 @@
-import { type BookCover, type BookLook, bookRecord, type ExplainPack, fingerprint, isFunctionWord, type Outline, type TextPack, wordClass } from '@yuibook/shared'
-import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, removeBook, run, type Undo, wordKey } from '../../data/index.ts'
+import { NATIVE } from '@yuibook/languages'
+import { type BookCover, type BookLook, bookRecord, fingerprint, type Outline } from '@yuibook/shared'
+import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, removeBook, run, type Undo } from '../../data/index.ts'
 import { fitImage, shortOf } from '../../platform/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
 import { type Desk, PARSER, type Preview } from './desk.ts'
 
-const EXPLAIN_LANG = 'zh-Hans'
 /** 插图的长边超过这么多像素才缩小。再大也看不出差别，只占空间 */
 const PICTURE_MAX = 2400
 /** 用完要关掉，把占的内存还回去 */
@@ -21,26 +21,6 @@ export const bookIdOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> 
 export function freeId(id: string): string {
   const { books } = getData().records
   for (let n = 2; ; n++) if (!books.has(`${id}-${n}`)) return `${id}-${n}`
-}
-
-/**
- * 书架上别的书里解释过的词，把意思也带上，接上 AI 以前就能看。
- * 助词这类只有语法作用的词不带：换一句话意思就不一样。
- */
-export function knownWords(text: TextPack, lang: string): ExplainPack {
-  const { library } = getData()
-  return {
-    version: 1,
-    chapter: text.chapter,
-    sentences: text.sentences.flatMap((s) => {
-      const words = s.words.flatMap((w) => {
-        if (isFunctionWord(w)) return []
-        const known = library.words.get(wordKey(lang, w.lemma))?.places[0]?.word
-        return known && !isFunctionWord(known) && wordClass(known) === wordClass(w) ? [{ at: w.at, meaning: known.meaning }] : []
-      })
-      return words.length ? [{ id: s.id, textVersion: 1, state: 'waiting' as const, translation: '', structure: '', words, grammar: [] }] : []
-    }),
-  }
 }
 
 /** 正在读的那一章先做，然后往后，最后补前面的 */
@@ -109,17 +89,15 @@ async function openImport(bookId: string, open: OpenDesk): Promise<Runner | null
   const chapter = async (list: Outline, index: number) => {
     const { text, find } = await desk.chapter(index)
     if (!alive(bookId)) return null
-    const explain = knownWords(text, record.lang)
     const outline: Outline = { ...list, chapters: list.chapters.map((c, i) => (i === index ? { ...c, done: true } : c)) }
     // 正文和“做完了”的标记一起存，不会只存到一半
     await contentStore.putAll({
       [`books/${bookId}/text/${text.chapter}.json`]: text,
-      [`books/${bookId}/explain/${record.explainLang}/${text.chapter}.json`]: explain,
       [`books/${bookId}/find/${text.chapter}.json`]: find,
       [`books/${bookId}/outline.json`]: outline,
     })
     // 第一章马上要读，直接放进内存；其余的翻到时再取
-    updateContent(bookId, (old) => ({ ...old, outline, ...(first ? { text: [...old.text, text], explain: [...old.explain, explain] } : {}) }))
+    updateContent(bookId, (old) => ({ ...old, outline, ...(first ? { text: [...old.text, text] } : {}) }))
     first = false
     return progressOf(outline)
   }
@@ -223,7 +201,7 @@ export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>)
         title: input.title,
         author: input.author,
         lang,
-        explainLang: EXPLAIN_LANG,
+        explainLang: NATIVE,
         chapters: outline.chapters.map((c) => c.id),
         look: input.look,
         cover: input.cover,

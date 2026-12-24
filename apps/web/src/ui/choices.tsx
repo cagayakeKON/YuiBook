@@ -1,6 +1,7 @@
 import Accordion from '@mui/material/Accordion'
 import AccordionDetails from '@mui/material/AccordionDetails'
 import AccordionSummary from '@mui/material/AccordionSummary'
+import MuiCheckbox from '@mui/material/Checkbox'
 import Chip from '@mui/material/Chip'
 import MuiRadio from '@mui/material/Radio'
 import MuiRadioGroup from '@mui/material/RadioGroup'
@@ -8,7 +9,7 @@ import { styled } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import type { ReactNode } from 'react'
-import { ellipsis, radius, role } from '../theme/index.ts'
+import { ellipsis, lineClamp, radius, role } from '../theme/index.ts'
 import { Icon } from './Icon.tsx'
 
 /* ---------- 大方块：每个选项直接画成选了以后的样子 ---------- */
@@ -83,6 +84,44 @@ export function RadioOption({ testId, value, title, detail, children, className 
         {children}
       </span>
     </RadioLine>
+  )
+}
+
+/* ---------- 多选：每一行前面打勾 ---------- */
+const CheckLine = styled('label')({
+  display: 'grid',
+  gridTemplateColumns: '26px minmax(0,1fr)',
+  gap: '0 14px',
+  alignItems: 'center',
+  padding: '8px 12px',
+  minHeight: 56,
+  borderRadius: radius.field,
+  cursor: 'pointer',
+  '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, ...lineClamp(2) },
+  '& > svg': { color: role('primary') },
+  '&[data-off]': { cursor: 'default' },
+  '&[data-off] b': { color: role('on-surface-variant') },
+})
+interface CheckRowProps {
+  testId: string
+  id: string
+  title: ReactNode
+  detail?: ReactNode
+  checked: boolean
+  disabled?: boolean
+  /** 不能勾的时候，方框的位置放什么 */
+  mark?: ReactNode
+  onChange(on: boolean): void
+}
+export function CheckRow({ testId, id, title, detail, checked, disabled = false, mark, onChange }: CheckRowProps) {
+  return (
+    <CheckLine data-testid={testId} data-id={id} data-off={disabled ? '' : undefined} data-state={checked ? 'on' : disabled ? 'off' : 'free'}>
+      {mark ?? <MuiCheckbox checked={checked} disabled={disabled} onChange={(_, on) => onChange(on)} />}
+      <span>
+        <b>{title}</b>
+        {detail && <RadioDetail>{detail}</RadioDetail>}
+      </span>
+    </CheckLine>
   )
 }
 

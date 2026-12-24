@@ -11,11 +11,11 @@ import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts
 import { Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player } from '../player/index.ts'
+import { PrepareLink } from '../prepare/index.ts'
 import { Correction, SoundPanel } from '../sound/index.ts'
 import { Analysis } from './Analysis.tsx'
 import { Bookmarks } from './Bookmarks.tsx'
 import { Contents, Preparing } from './Contents.tsx'
-import { useChapterTitle } from './chapterTitle.ts'
 import { FindInBook } from './FindInBook.tsx'
 import { Flow } from './Flow.tsx'
 import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
@@ -39,18 +39,16 @@ const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', ba
 const Track = styled('div')({
   position: 'absolute',
   inset: 0,
-  left: 'var(--left)',
   transition: `transform .32s ${motion.page}`,
   '&[data-still]': { transition: 'none' },
   '&:focus-visible': { outline: 'none' },
-  '&[data-scroll]': { right: 'var(--right)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
+  '&[data-scroll]': { right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
   '&[data-sheet]': { zIndex: 1, background: role('surface') },
 })
 
 function Reader({ book, first }: { book: Book; first: Chapter }) {
   const { t } = useTranslation(['common', 'sound'])
   const go = useGo()
-  const titleOf = useChapterTitle()
   const shown = useReader((s) => s.chapter)
   const chapter = book.chapters.find((c) => c.id === shown) ?? first
   const previous = book.chapters[chapter.index - 1]
@@ -64,7 +62,6 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const open = useReader((s) => s.open)
   const pop = useReader((s) => s.pop)
   const selection = useReader((s) => s.selection)
-  const mirrored = useReader((s) => s.mirrored)
   const correcting = useReader((s) => s.correcting)
   const lookingUp = useReader((s) => s.lookingUp)
   const at = book.indexOf(useReader((s) => s.at))
@@ -106,8 +103,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }, [covered, openIndex])
   usePageColors(book.record.look)
   // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
-  const panelMiddle = mirrored ? layout.panel / 2 : viewport.width - layout.panel / 2
-  useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? panelMiddle : undefined)
+  useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? viewport.width - layout.panel / 2 : undefined)
   // 不盖住下面那一行翻页的按钮
   useToastLift(!covered && hasFoot(layout))
   useProgress(book)
@@ -196,8 +192,6 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
 
   const style = {
     '--panel': `${layout.panel}px`,
-    '--left': `${mirrored ? layout.panel : 0}px`,
-    '--right': `${mirrored ? 0 : layout.panel}px`,
     '--width': `${layout.width}px`,
     '--height': side ? `${layout.height}px` : `calc(${layout.height}px - ${SAFE_BOTTOM})`,
     '--pad': `${layout.pad}px`,
@@ -211,7 +205,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     fontFamily: bookFont(book.lang),
   } as CSSProperties
   const shared = { book, chapter, previous, next, plate, ruby, on }
-  const inline = sentence && !side ? <InlineAnalysis key={sentence.id} book={book} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} onGrow={scroll.reveal} /> : null
+  const whole = <PrepareLink book={book} chapter={chapter} />
+  const inline = sentence && !side ? <InlineAnalysis key={sentence.id} book={book} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onGrow={scroll.reveal} /> : null
   const uiFont = { fontFamily: fonts.ui } as const
   return (
     <ResultPlace value={showSheet}>
@@ -251,13 +246,13 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <Analysis
-                mirrored={mirrored}
                 book={book}
                 s={sentence}
                 word={open?.word ?? null}
                 onListen={() => listen(openIndex)}
                 onListenOnce={() => listenOnce(openIndex)}
                 onEdit={edit}
+                extra={whole}
                 onResize={setRatio}
                 onResized={(r) => {
                   const next = clampRatio(r, viewport.width)
@@ -287,7 +282,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             ) : pop === 'settings' ? (
               <ReadingSettings lang={book.lang} tall={!side} />
             ) : pop === 'sound' ? (
-              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} title={book.chapters.length > 1 ? titleOf(chapter) : book.title} tall={!side} onCorrect={() => reader.correct(true)} />
+              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onCorrect={() => reader.correct(true)} />
             ) : pop === 'find' ? (
               <FindInBook
                 book={book}

@@ -13,7 +13,6 @@ import { press } from './worker.ts'
 
 export { type Aim, readSpeechJob, type SpeechPlan, speechJob, spokenIn, startSpeech } from './chapter.ts'
 export { sentencePrefix, type Wanted } from './key.ts'
-export { codeOf } from './sounds.ts'
 export { MANNERS, type Manner, VOICES, voicesOf } from './voices.ts'
 
 /** 说一声：存不下了，或者换成了系统的声音。画面那边来听 */

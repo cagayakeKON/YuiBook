@@ -1,7 +1,10 @@
 import type { CollectionName } from '@yuibook/shared'
+import { chapterOf } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
 import type { BookContent, ContentStore } from './content/index.ts'
 import { type Database, emptyRecords, type Records, type Write } from './db/index.ts'
+import type { Change } from './explains/index.ts'
+import { type ExplainRow, sentenceIn } from './explains/row.ts'
 import { createLibraryBuilder, indexLibrary, type Library } from './library.ts'
 
 export interface DataState {
@@ -73,6 +76,24 @@ export function createDataStore() {
       const content = new Map([...store.getState().content, ...entries])
       store.setState({ content, library: build(store.getState().records, content) })
     },
+    /** 有几句刚解释好，或者换回了原来的。没有读进来的章不用管，读的时候会一起读出来 */
+    applyExplains({ put, gone }: Change) {
+      const { records, content } = store.getState()
+      const changed = new Map<string, BookContent>()
+      const change = (bookId: string, native: string, sentenceId: string, key: string, row: ExplainRow | null) => {
+        const now = changed.get(bookId) ?? content.get(bookId)
+        const chapter = chapterOf(sentenceId)
+        if (!now || records.books.get(bookId)?.explainLang !== native || !now.text.some((p) => p.chapter === chapter)) return
+        const rest = (now.rows?.[chapter] ?? []).filter((r) => r.key !== key)
+        changed.set(bookId, { ...now, rows: { ...now.rows, [chapter]: row ? [...rest, row] : rest } })
+      }
+      for (const r of put) change(r.bookId, r.native, r.sentenceId, r.key, r)
+      for (const key of gone) {
+        const [bookId = '', native = ''] = key.split('/')
+        change(bookId, native, sentenceIn(key), key, null)
+      }
+      if (changed.size) this.setContent([...changed])
+    },
     /** 读出书架上每本书的内容。读不出来的先跳过，不拖累别的书 */
     async loadContent(files: ContentStore) {
       const { records, content } = store.getState()
@@ -102,7 +123,7 @@ export function createDataStore() {
           .then((got) => {
             const { content } = store.getState()
             const old = content.get(bookId)
-            if (old) this.setContent([[bookId, { ...old, text: [...old.text, ...got.text], explain: [...old.explain, ...got.explain] }]])
+            if (old) this.setContent([[bookId, { ...old, text: [...old.text, ...got.text], explain: [...old.explain, ...got.explain], rows: { ...old.rows, ...got.rows } }]])
           })
           .finally(() => {
             for (const c of fresh) reading.delete(`${bookId}/${c}`)

@@ -5,11 +5,11 @@ import { useStore } from 'zustand'
 import type { Book, Chapter } from '../../data/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { chaptersOf, importJob } from '../../engine/text/index.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, lineClamp, role } from '../../theme/index.ts'
 import { Button, Floating, Pressable, Segmented } from '../../ui/index.ts'
-import { ChapterSpeech } from '../sound/index.ts'
-import { useChapterTitle } from './chapterTitle.ts'
+import { ChapterButton } from '../prepare/index.ts'
 import { type Pop, reader } from './store.ts'
 
 const Root = styled(Floating)({
@@ -74,7 +74,7 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
           </b>
           <small>{c.done ? percent !== null && t('percent', { n: percent }) : t('waiting')}</small>
         </Row>
-        <ChapterSpeech book={book} chapter={c} title={titleOf(c)} />
+        <ChapterButton book={book} chapter={c} title={titleOf(c)} onOpen={reader.quiet} />
       </Item>
     )
   }
@@ -108,7 +108,7 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
 
 const Wait = styled('div')({
   position: 'absolute',
-  inset: '0 var(--right) 0 var(--left)',
+  inset: '0 var(--panel) 0 0',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',

@@ -15,6 +15,10 @@ export interface Listed {
   ends: string | null
   /** 朗读的模型有哪几种声音 */
   voices: readonly string[]
+  /** 回答以前最少要想到哪一档。不会想的、没有写的是 null */
+  least: string | null
+  /** 能限制最多写多少 */
+  capped: boolean
 }
 export interface Catalog {
   state: 'none' | 'loading' | 'ready' | 'failed'
@@ -34,6 +38,7 @@ const model = z.object({
   pricing: z.object({ prompt: z.coerce.number(), completion: z.coerce.number(), request: z.coerce.number().optional() }),
   supported_parameters: z.array(z.string()).nullish(),
   supported_voices: z.array(z.string()).nullish(),
+  reasoning: z.object({ mandatory: z.boolean().nullish(), supported_efforts: z.array(z.string()).nullish() }).nullish(),
   expiration_date: z.string().nullish(),
 })
 type Raw = z.infer<typeof model>
@@ -44,6 +49,12 @@ const FITS: Record<Listable, (m: Raw) => boolean> = {
   text: (m) => m.architecture.output_modalities.join() === 'text' && !!m.supported_parameters?.includes('structured_outputs'),
   speech: (m) => !!m.supported_voices?.length,
   decide: (m) => m.architecture.output_modalities.includes('decisions'),
+}
+/** 从少到多。none 是可以不想 */
+const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high']
+const leastOf = ({ reasoning }: Raw): string | null => {
+  const can = reasoning?.supported_efforts ?? []
+  return EFFORTS.find((e) => can.includes(e) && !(e === 'none' && reasoning?.mandatory)) ?? null
 }
 const plain = (id: string) => !id.startsWith('~') && !id.includes(':')
 
@@ -67,6 +78,8 @@ export function readCatalog(use: Listable, body: unknown, today: string): Pick<C
       sees: m.architecture.input_modalities.includes('image'),
       ends: m.expiration_date ?? null,
       voices: m.supported_voices ?? [],
+      least: leastOf(m),
+      capped: !!m.supported_parameters?.includes('max_tokens'),
     }))
   return { models, all: new Set(raw.map((m) => m.id)) }
 }
@@ -76,11 +89,18 @@ const KIND: Record<Listable, string> = { text: 'text', speech: 'speech', decide:
 const empty = (): StoreApi<Catalog> => createStore<Catalog>(() => ({ state: 'none', problem: null, models: [], all: new Set() }))
 export const catalog: Record<Listable, StoreApi<Catalog>> = { text: empty(), speech: empty(), decide: empty() }
 
-/** 取一次，用到关掉应用为止。不用密钥，也不告诉对方任何事 */
-export async function loadCatalog(use: Listable): Promise<void> {
+const loading = new Map<Listable, Promise<void>>()
+/** 取一次，用到关掉应用为止。不用密钥，也不告诉对方任何事。正在取的，大家等同一次 */
+export function loadCatalog(use: Listable): Promise<void> {
+  if (catalog[use].getState().state === 'ready') return Promise.resolve()
+  const old = loading.get(use)
+  if (old) return old
+  const work = load(use).finally(() => loading.delete(use))
+  loading.set(use, work)
+  return work
+}
+async function load(use: Listable): Promise<void> {
   const it = catalog[use]
-  const { state } = it.getState()
-  if (state === 'loading' || state === 'ready') return
   it.setState({ state: 'loading', problem: null })
   const r = await knock(`https://openrouter.ai/api/v1/models?output_modalities=${KIND[use]}`)
   if (typeof r === 'string') return it.setState({ state: 'failed', problem: r })

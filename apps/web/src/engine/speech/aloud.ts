@@ -1,6 +1,7 @@
 import type { Aloud, Clip } from '../playback.ts'
+import { codeOf } from '../send.ts'
 import type { Wanted } from './key.ts'
-import { codeOf, isOwnFault, type Sounds } from './sounds.ts'
+import { isOwnFault, type Sounds } from './sounds.ts'
 
 const REFUSED = 3
 export interface AloudPorts {

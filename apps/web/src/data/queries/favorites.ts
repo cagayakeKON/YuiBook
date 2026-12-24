@@ -1,13 +1,13 @@
-import { type FavoriteKind, type FavoriteRecord, favoriteId, type GrammarPoint, type LookupResult, type RecordOf, type Word } from '@yuibook/shared'
+import { type FavoriteKind, type FavoriteRecord, favoriteId, type GrammarPoint, type LookupResult, type RecordOf, type Word, wordClass } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
 import type { Book, DictionaryEntry, Library, Place, Sentence } from '../library.ts'
 import { wordKey, wordText } from '../library.ts'
 import type { DataState } from '../store.ts'
-import { markWord, type Segment } from './segments.ts'
+import { markText, markWord, type Segment } from './segments.ts'
 
 export type Tag = RecordOf['tags']
 
-/** 词条的样子：读音、意思、词性。优先用写法就是原形的那一处 */
+/** 词条的样子：读音、词性。优先用写法就是原形的那一处。意思每一句都可能不同，不从这里拿 */
 export function headword(entry: DictionaryEntry): Word {
   const exact = entry.places.find((p) => wordText(p.book.sentences[p.index] as Sentence, p.word) === entry.lemma)
   return (exact ?? entry.places[0])?.word as Word
@@ -22,6 +22,12 @@ const source = (p: Place) => {
 }
 const tagOf = ({ pos, type, form }: Word) => ({ pos, ...(type ? { type } : {}), ...(form ? { form } : {}) })
 
+/** 同一个词：写法、读音、词类都一样。分词器没有给读音的，算一样 */
+export const sameWord = (a: Word, b: Word): boolean => a.lemma === b.lemma && wordClass(a) === wordClass(b) && (!a.lemmaReading || !b.lemmaReading || a.lemmaReading === b.lemmaReading)
+/** 这个词在别处的意思。没有接上 AI 时给人参考，要写明不是这一句的 */
+export const elsewhere = (library: Library, lang: string, word: Word): string => library.words.get(wordKey(lang, word.lemma))?.places.find((p) => p.word.meaning && sameWord(p.word, word))?.word.meaning ?? ''
+
+/** 收藏一个词：意思和说明是这一句里的 */
 export function wordDraft(library: Library, place: Place, word: Word): FavoriteDraft {
   const lang = place.book.lang.code
   const entry = library.words.get(wordKey(lang, word.lemma))
@@ -33,11 +39,17 @@ export function wordDraft(library: Library, place: Place, word: Word): FavoriteD
     lang,
     text: word.lemma,
     reading,
-    meaning: head.meaning,
-    detail: head.note,
+    meaning: word.meaning,
+    detail: word.note,
     ...tagOf(head),
     ...source(place),
   }
+}
+/** 收藏一个词组，例如 気が利く */
+export function phraseDraft(place: Place, phrase: { at: readonly [number, number]; meaning: string; note?: string | undefined }): FavoriteDraft {
+  const lang = place.book.lang.code
+  const text = wordText(place.book.sentences[place.index] as Sentence, phrase)
+  return { id: favoriteId('word', lang, text, ''), kind: 'word', lang, text, meaning: phrase.meaning, detail: phrase.note ?? '', pos: 'X', type: 'phrase', ...source(place) }
 }
 export function sentenceDraft(place: Place): FavoriteDraft {
   const s = place.book.sentences[place.index] as Sentence
@@ -97,7 +109,8 @@ export function favoritePlace(library: Library, f: FavoriteRecord): Place | null
   const book = library.book(f.source.bookId)
   const index = book?.indexOf(f.source.sentenceId) ?? -1
   if (!book || index < 0) return null
-  const fits = (s: Sentence | undefined) => !!s && (f.kind === 'sentence' || (f.kind === 'word' ? s.words.some((w) => w.lemma === f.text) : s.grammar.some((g) => g.title === f.text)))
+  // 词组按写着的字找
+  const fits = (s: Sentence | undefined) => !!s && (f.kind === 'sentence' || (f.kind === 'word' ? s.words.some((w) => w.lemma === f.text) || (f.type === 'phrase' && s.text.includes(f.text)) : s.grammar.some((g) => g.title === f.text)))
   // 那一章还没有读进来：编号还在，位置就对
   if (!book.sentences[index] || fits(book.sentences[index])) return { book, index }
   const group = book.sentences[index]?.group
@@ -108,15 +121,41 @@ export function favoritePlace(library: Library, f: FavoriteRecord): Place | null
   return other ? { book, index: other.index } : null
 }
 
+/** 收藏的词、词组、语法，现在在那一句里写着什么。那一句还没有读进来，或者没有解释，就是空的 */
+function liveOf(s: Sentence | undefined, f: FavoriteRecord): { meaning: string; detail: string } {
+  if (f.kind === 'grammar') {
+    const g = s?.grammar.find((x) => x.title === f.text)
+    return { meaning: g?.meaning ?? '', detail: g?.detail ?? '' }
+  }
+  const found = f.type === 'phrase' ? s?.phrases?.find((p) => wordText(s, p) === f.text) : s?.words.find((w) => w.lemma === f.text && w.meaning)
+  return { meaning: found?.meaning ?? '', detail: found?.note ?? '' }
+}
+/** 收藏时还没有解释，现在有了的。要补上哪些 */
+export function unfilled({ library, records }: Pick<DataState, 'library' | 'records'>, bookIds: ReadonlySet<string>): { id: string; meaning: string; detail: string; translation: string }[] {
+  return [...records.favorites.values()].flatMap((f) => {
+    if (f.source.from !== 'book' || !bookIds.has(f.source.bookId) || (f.meaning && f.sentence?.translation)) return []
+    const book = library.book(f.source.bookId)
+    const s = book?.sentences[book.indexOf(f.source.sentenceId)]
+    // 原文改过的不是同一句了
+    if (!s?.translation || s.text !== f.sentence?.text) return []
+    const now = f.kind === 'sentence' ? { meaning: s.translation, detail: s.structure } : liveOf(s, f)
+    const meaning = f.meaning || now.meaning
+    const translation = f.sentence.translation || s.translation
+    return meaning === f.meaning && translation === f.sentence.translation ? [] : [{ id: f.id, meaning, detail: f.detail || now.detail, translation }]
+  })
+}
+
 export function favoriteView({ library, records }: Pick<DataState, 'library' | 'records'>, f: FavoriteRecord): FavoriteView {
   const place = favoritePlace(library, f)
   const live = place?.book.sentences[place.index]
   const entry = f.kind === 'word' && place ? library.words.get(wordKey(f.lang, f.text)) : undefined
   const head = entry ? headword(entry) : undefined
-  const grammar = f.kind === 'grammar' && live ? live.grammar.find((g) => g.title === f.text) : undefined
+  // 单词的意思是收藏时那一句里的，以后不跟着变。那时还没有解释的，看现在有没有
+  const now = f.kind === 'sentence' ? { meaning: '', detail: '' } : liveOf(live, f)
+  const same = live?.text === (f.sentence?.text ?? f.text)
   const sentence = f.kind === 'sentence' ? (live?.text ?? f.text) : (live?.text ?? f.sentence?.text ?? '')
   const text = f.kind === 'sentence' ? sentence : f.text
-  const line: Segment[] = live ? (f.kind === 'word' ? markWord(live, f.text) : [{ text: live.text }]) : f.kind === 'word' && sentence.includes(f.text) ? splitAt(sentence, f.text) : sentence ? [{ text: sentence }] : []
+  const line: Segment[] = live ? (f.kind === 'word' ? (f.type === 'phrase' ? markText(live.text, f.text) : markWord(live, f.text)) : [{ text: live.text }]) : f.kind === 'word' && sentence.includes(f.text) ? splitAt(sentence, f.text) : sentence ? [{ text: sentence }] : []
   return {
     id: f.id,
     record: f,
@@ -124,14 +163,14 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     lang: f.lang,
     text,
     reading: f.own.reading ?? head?.lemmaReading ?? f.reading,
-    meaning: f.own.meaning ?? (f.kind === 'sentence' ? (live?.translation ?? f.meaning) : (head?.meaning ?? grammar?.meaning ?? f.meaning)),
-    detail: f.kind === 'sentence' ? (live?.structure ?? f.detail) : (head?.note ?? grammar?.detail ?? f.detail),
+    meaning: f.own.meaning ?? (f.kind === 'sentence' ? live?.translation || (live && !same ? '' : f.meaning) : f.meaning || now.meaning),
+    detail: f.kind === 'sentence' ? live?.structure || (live && !same ? '' : f.detail) : f.detail || now.detail,
     place,
     book: place?.book ?? null,
     bookTitle: f.source.from === 'book' ? (place?.book.title ?? f.source.title) : '',
     line,
     sentence,
-    translation: live?.translation ?? f.sentence?.translation ?? '',
+    translation: live?.translation || (live && !same ? '' : (f.sentence?.translation ?? '')),
     note: records.notes.get(f.id)?.text ?? '',
     tags: f.tags.map((t) => records.tags.get(t)).filter((t) => t !== undefined),
   }
@@ -195,5 +234,8 @@ export function notedSentences({ library, records }: Pick<DataState, 'library' |
   }
   return out
 }
-/** 用户自己改过的意思优先 */
-export const ownMeaning = ({ records }: Pick<DataState, 'records'>, id: string, meaning: string): string => records.favorites.get(id)?.own.meaning ?? meaning
+/** 用户给收藏写过自己的意思时，在收藏它的那一句里优先用。别的句子里意思可能不同，不用 */
+export function ownMeaning({ records }: Pick<DataState, 'records'>, id: string, s: { id: string; meaning: string }): string {
+  const f = records.favorites.get(id)
+  return (f?.source.from === 'book' && f.source.sentenceId === s.id ? f.own.meaning : undefined) ?? s.meaning
+}

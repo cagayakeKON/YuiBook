@@ -1,0 +1,65 @@
+{
+  "title": "Prepare ahead",
+  "whole": "Whole chapter",
+  "which": "Chapters",
+  "start": "Start",
+  "see": "See progress",
+  "goKey": "Add a key",
+  "started_one": "Preparing {{count}} chapter",
+  "started_other": "Preparing {{count}} chapters",
+  "sum": "Sentences: {{count}} · Chapters: {{chapters}}",
+  "pick": "Choose chapters",
+  "pickKind": "Choose what to prepare",
+  "nothing": "Everything is ready",
+  "noKey": "AI isn’t connected yet",
+  "noKeyDetail": "Explanations and reading aloud both need an OpenRouter key. You’ll come back here once it’s added.",
+  "kind": {
+    "explain": "Explanations",
+    "speech": "Reading aloud"
+  },
+  "explainDetail": "Translation, word meanings and grammar, by {{model}}",
+  "speechDetail": "Not needed for chapters with a recording. Voice: {{voice}}",
+  "speechSystem": "You’re using the system voice, so there’s nothing to prepare",
+  "quick": {
+    "here": "This chapter",
+    "onward": "From here on",
+    "all": "All"
+  },
+  "row": {
+    "left": "{{kind}}: {{count}} to go",
+    "again": "{{kind}}: {{count}}",
+    "ready": "{{kind}}: ready",
+    "busy": "{{kind}}: {{percent, percent}} done",
+    "stopped": "{{kind}}: stopped at {{percent, percent}}. Resume it in Tasks",
+    "recording": "Has a recording",
+    "preparing": "Still being imported",
+    "and": " · "
+  },
+  "speed": {
+    "title": "Speed",
+    "flex": "Half price",
+    "flexDetail": "A few minutes to over an hour per chapter. It may have no room at busy times",
+    "fast": "Faster",
+    "fastDetail_one": "About {{count}} minute",
+    "fastDetail_other": "About {{count}} minutes",
+    "fastPlain": "A few minutes per chapter"
+  },
+  "cost": {
+    "about": "About {{cost, about}} US dollars",
+    "unknown": "See OpenRouter’s prices",
+    "asking": "Working out the cost…"
+  },
+  "speechLength": "About {{duration}} of audio. ",
+  "note": "Charged to your OpenRouter account. The text is sent to OpenRouter. Anything already saved costs nothing. You can pause at any time and use each sentence as soon as it’s done. It stops when the screen locks or the app closes, and picks up again when you’re back.",
+  "again": {
+    "explain": "Explain whole chapters again",
+    "speech": "Read whole chapters again",
+    "detail": "Each sentence is replaced as its new version is ready. Until then you keep the old one. "
+  },
+  "chapter": {
+    "none": "Prepare explanations for “{{title}}”",
+    "some": "“{{title}}”: {{count}} of {{total}} sentences explained",
+    "busy": "Preparing explanations for “{{title}}”",
+    "all": "“{{title}}”: all explained"
+  }
+}

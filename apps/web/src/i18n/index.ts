@@ -35,6 +35,8 @@ export async function startI18n(setting: string | null): Promise<void> {
     const digits = v === 0 || v >= 0.095 ? 2 : 3
     return new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v > 0 ? Math.max(v, 0.001) : v)
   })
+  // 占多少 MB，收字节数。不多的写一位小数，不写成 0
+  i18next.services.formatter?.add('megabytes', (v, lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: v < 9.5e6 ? 1 : 0 }).format(Math.max(0.1, v / 1e6)))
   // 一串名字。汉字和拉丁字母挨着时空一格
   i18next.services.formatter?.add('names', (v, lang) =>
     new Intl.ListFormat(lang)

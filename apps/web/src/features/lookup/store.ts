@@ -1,40 +1,37 @@
 import type { LookupResult, ResultRef } from '@yuibook/shared'
 import { create } from 'zustand'
 import { findLocal, getData, loadChapters, rememberLookup, resolveResult, run, unread } from '../../data/index.ts'
-import { askAbout, type ExplainError, explain } from '../../engine/explain.ts'
+import { askPicture, askText, type Picked, pictureKey, storedAnswer, textKey } from '../../engine/explain/index.ts'
+import { codeOf } from '../../engine/send.ts'
 import { shrinkImage } from '../../platform/index.ts'
 import { loadExamples } from './examples.ts'
 
-export interface Asked {
-  id: number
-  question: string
-  /** null 是还在想 */
-  answer: string | null
-  error?: ExplainError
-  saved?: boolean
-}
 interface Snapshot {
   ref: ResultRef
-  asked: Asked[]
   scroll: number
 }
 export interface LookupState {
   status: 'home' | 'waiting' | 'result' | 'error'
   query: string
-  /** 放进来的图片：缩小后的样子，和原来的文件（再查一次时用） */
+  /** 放进来的图片，缩小后的样子 */
   image: string | null
-  file: Blob | null
+  /** 从书里选的字在哪一句 */
+  at: Picked | null
+  /** 正在问的那一条。写出来的内容从 answering 里看 */
+  key: string | null
   ref: ResultRef | null
-  asked: Asked[]
   /** 点开的是第几个词 */
   part: number | null
-  error: ExplainError | null
+  /** 没有查到是为什么 */
+  error: string | null
   /** 一层层点进去，返回时一层层退出来 */
   pile: Snapshot[]
   /** 从哪个画面来的，退到头时回到那里 */
   from: string | null
+  /** 换一次内容加一。查好了接着显示，不算换 */
+  turn: number
 }
-const HOME: LookupState = { status: 'home', query: '', image: null, file: null, ref: null, asked: [], part: null, error: null, pile: [], from: null }
+const HOME: LookupState = { status: 'home', query: '', image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], from: null, turn: 0 }
 export const useLookup = create<LookupState>(() => HOME)
 const { getState: get, setState: set } = useLookup
 
@@ -46,12 +43,22 @@ export const lookupScroll: { current: HTMLElement | null } = { current: null }
 const scroller = () => lookupScroll.current
 /** 换了内容，从头看起 */
 const show = (next: Partial<LookupState>) => {
-  set({ ...HOME, ...next })
+  set({ ...HOME, ...next, turn: get().turn + 1 })
   scroller()?.scrollTo({ top: 0 })
 }
 const push = (): Snapshot[] => {
-  const { status, ref, asked, pile } = get()
-  return status === 'result' && ref ? [...pile, { ref, asked, scroll: scroller()?.scrollTop ?? 0 }] : pile
+  const { status, ref, pile } = get()
+  return status === 'result' && ref ? [...pile, { ref, scroll: scroller()?.scrollTop ?? 0 }] : pile
+}
+const remember = (ref: ResultRef) => {
+  const found = resolveResult(getData(), ref)
+  if (found?.query) run(rememberLookup({ lang: found.lang, query: found.query, meaning: found.meaning.slice(0, 40), ref: found.ref }))
+}
+interface Asking {
+  image?: string | null
+  at?: Picked | null
+  /** 存着的不要，重新问 */
+  fresh?: boolean
 }
 
 export const lookup = {
@@ -71,7 +78,7 @@ export const lookup = {
     job++
     const before = get()
     show({ status: 'result', ref: found.ref, pile: fresh ? [] : push(), from: fresh ? (from ?? null) : before.from })
-    if (!found.image) run(rememberLookup({ lang: found.lang, query: found.query, meaning: found.meaning.slice(0, 40), ref: found.ref }))
+    remember(found.ref)
     return true
   },
   /** 在收藏的详情栏里看一条，不记进“查过的” */
@@ -79,60 +86,62 @@ export const lookup = {
     job++
     show({ status: 'result', ref })
   },
-  async ask(text: string, image: Blob | null = null, preview: string | null = null) {
+  async ask(text: string, { image = null, at = null, fresh = false }: Asking = {}) {
     const query = text.trim()
     if (!query && !image) return
     const mine = ++job
-    if (!image) {
+    if (!image && !fresh) {
       const local = findLocal(getData(), query)
       if (local && lookup.open(local)) return
-      const example = (await loadExamples().catch(() => [])).find((e) => e.query === query)
+      const example = at ? undefined : (await loadExamples().catch(() => [])).find((e) => e.query === query)
+      const known = example ?? (await storedAnswer(query, at))
       if (mine !== job) return
-      if (example) return void lookup.open({ type: 'free', result: example })
+      if (known) return void lookup.open({ type: 'free', result: known })
     }
-    show({ status: 'waiting', query, image: preview, file: image, pile: push(), from: get().from })
-    const answer = await explain({ text: query, image, preview })
-    if (mine !== job) return
-    if ('error' in answer) return set({ status: 'error', error: answer.error })
-    set({ status: 'home' })
-    lookup.open({ type: 'free', result: answer.result })
+    show({ status: 'waiting', query, image, at, key: image ? pictureKey(image) : textKey(query, at), pile: push(), from: get().from })
+    try {
+      const { result } = await (image ? askPicture(image, fresh) : askText(query, at, fresh))
+      if (mine === job) lookup.finish(result)
+    } catch (error) {
+      if (mine === job) set({ status: 'error', error: codeOf(error) })
+    }
+  },
+  /** 查好了：就在原来的地方换成完整的 */
+  finish(result: LookupResult) {
+    const ref: ResultRef = { type: 'free', result }
+    set({ status: 'result', ref, error: null })
+    remember(ref)
   },
   /** 看一张图片。打不开就返回 false */
   async askImage(file: Blob): Promise<boolean> {
     try {
-      const preview = await shrinkImage(file, IMAGE_SIZE)
-      void lookup.ask('', file, preview)
+      const image = await shrinkImage(file, IMAGE_SIZE)
+      void lookup.ask('', { image })
       return true
     } catch {
       return false
     }
   },
   retry() {
-    const { query, file, image } = get()
-    void lookup.ask(query, file, image)
+    const { query, image, at } = get()
+    void lookup.ask(query, { image, at })
   },
   /** 内容改过、收藏过以后，换成新的那一条，不多记一层 */
   replace: (ref: ResultRef) => set({ status: 'result', ref, error: null }),
-  async follow(question: string, about: Pick<LookupResult, 'followUps' | 'query' | 'meaning' | 'lang'>) {
-    const q = question.trim()
-    if (!q) return
-    const { ref } = get()
-    const known = about.followUps.find((f) => f.question === q)?.answer
-    set((s) => ({ asked: [...s.asked, { id: s.asked.length, question: q, answer: known || null }] }))
-    if (known) return
-    const answer = await askAbout(about, q)
-    if (get().ref !== ref) return
-    set((s) => ({ asked: s.asked.map((a) => (a.question === q && a.answer === null ? { ...a, answer: 'error' in answer ? '' : answer.text, ...('error' in answer ? { error: answer.error } : {}) } : a)) }))
+  /** 正在看的还是这一条，就换成另一份 */
+  swap: (from: ResultRef, to: ResultRef) => {
+    if (get().ref !== from) return
+    set({ ref: to })
+    remember(to)
   },
-  markSaved: (n: number, saved: boolean) => set((s) => ({ asked: s.asked.map((a, i) => (i === n ? { ...a, saved } : a)) })),
   togglePart: (n: number) => set((s) => ({ part: s.part === n ? null : n })),
   /** 退一层。退到头了返回 false */
   back(): boolean {
     job++
-    const { pile, error, query, from } = get()
+    const { pile, error, query, from, turn } = get()
     const last = pile.at(-1)
     if (last) {
-      set({ ...HOME, status: 'result', ref: last.ref, asked: last.asked, pile: pile.slice(0, -1), from })
+      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), from, turn: turn + 1 })
       requestAnimationFrame(() => scroller()?.scrollTo({ top: last.scroll }))
       return true
     }

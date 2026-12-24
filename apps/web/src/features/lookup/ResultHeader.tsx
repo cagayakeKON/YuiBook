@@ -9,19 +9,23 @@ import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, visuallyHidden } from '../../theme/index.ts'
-import { ActionMenu, BookText, Button, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
+import { ActionMenu, Bone, BookText, Button, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
+import { Asking, TroubleButtons } from '../explain/index.ts'
 import { clipOf, player, SpeakButton } from '../player/index.ts'
 import { useIsSaved, useToggleSaved } from '../saving/index.ts'
-import { Actions, HeroCard, Label, lengthStyle, Meaning, Picture, PictureCard, SentenceCard } from './Cards.tsx'
+import { Actions, HeroCard, Label, lengthStyle, Meaning, OwnPicture, Picture, PictureCard, SentenceCard } from './Cards.tsx'
 import { PartDetail, PartGlosses } from './PartGlosses.tsx'
 import { lookup } from './store.ts'
+import { usePicture } from './usePicture.ts'
+import { useRedoResult, type Whole } from './useWhole.ts'
 
 /** 收藏、朗读、回到书里，其余的收在“更多”里 */
-function ResultActions({ r }: { r: ResultView }) {
-  const { t } = useTranslation(['lookup', 'common'])
+function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolean }) {
+  const { t } = useTranslation(['lookup', 'explain', 'common'])
   const go = useGo()
   const menu = useMenu()
   const saved = useIsSaved(r.draft.id)
+  const redo = useRedoResult(r)
   const toggle = useToggleSaved()
   const history = lookupId(r.lang, r.query)
   const remembered = useData((s) => s.records.lookups.has(history))
@@ -33,7 +37,7 @@ function ResultActions({ r }: { r: ResultView }) {
   }
   return (
     <Actions>
-      <Button testId={ids.lookup.save} variant="accent" size="large" icon="bookmark" pressed={saved} onClick={() => toggle(r.draft)}>
+      <Button testId={ids.lookup.save} variant="accent" size="large" icon="bookmark" disabled={writing} pressed={saved} onClick={() => toggle(r.draft)}>
         {saved ? t('common:action.saved') : t('common:action.favorite')}
       </Button>
       <SpeakButton large testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
@@ -42,7 +46,7 @@ function ResultActions({ r }: { r: ResultView }) {
           {t('action.toBook')}
         </Button>
       )}
-      <IconButton className="more" testId={ids.lookup.more} icon="more" size="large" label={t('common:action.more')} aria-haspopup="menu" onClick={menu.open} />
+      <IconButton className="more" testId={ids.lookup.more} icon="more" size="large" disabled={writing} label={t('common:action.more')} aria-haspopup="menu" onClick={menu.open} />
       <ActionMenu
         control={menu}
         label={t('common:action.more')}
@@ -57,6 +61,7 @@ function ResultActions({ r }: { r: ResultView }) {
                   onSelect: () => editFavoriteDialog.open({ draft: r.draft, onSaved: (id) => lookup.replace({ type: 'favorite', id }) }),
                 },
             { testId: ids.lookup.menuCopy, icon: 'copy', label: t('action.copy'), onSelect: () => void copy() },
+            redo && { testId: ids.lookup.menuRedo, icon: 'spark', label: t('explain:redo'), onSelect: redo },
           ],
           [
             remembered && {
@@ -74,30 +79,36 @@ function ResultActions({ r }: { r: ResultView }) {
 }
 
 const Reading = styled('p')({ fontSize: 18, lineHeight: '28px', opacity: 0.9 })
-function WordHeader({ r }: { r: ResultView }) {
+const Where = styled('small')({ display: 'block', fontSize: 14, lineHeight: '20px', opacity: 0.8 })
+function WordHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
+  const { r, meaning } = whole
   const { t } = useTranslation(['lookup', 'common'])
   const label = usePosLabel()
   const lang = language(r.lang)
   const pos = r.kind === 'grammar' ? t('common:kind.grammar') : r.pos === 'X' && !r.type ? t(`common:kind.${r.kind}`) : label({ pos: r.pos, type: r.type }, r.lang)
   // 短语拆开了的，读音标在每个词自己的上面
-  const whole = !r.parts.length || !lang.readingAbove
+  const joined = !r.parts.length || !lang.readingAbove
   return (
     <HeroCard data-hero="" side={r.place ? 'seal' : r.note ? 'note' : 'none'}>
       <div>
         <Label>{pos}</Label>
         <BookText as="h1" lang={lang} data-testid={ids.lookup.query} data-tight={lang.readingAbove ? undefined : ''} style={lengthStyle(lang.width(r.query))}>
-          {whole ? <Ruby text={r.query} reading={r.reading} lang={lang} /> : r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />)}
+          {joined ? <Ruby text={r.query} reading={r.reading} lang={lang} /> : r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />)}
         </BookText>
         {r.reading && !lang.readingAbove && <Reading lang={lang.code}>{r.reading}</Reading>}
-        <Meaning data-testid={ids.lookup.meaning}>{r.meaning || t('unknown')}</Meaning>
-        <ResultActions r={r} />
+        <Meaning data-testid={ids.lookup.meaning} data-state={meaning}>
+          {r.here && r.meaning && <Where>{t('here')}</Where>}
+          {meaning === 'here' ? r.meaning : meaning === 'waiting' ? <Bone width={7} /> : t('unknown')}
+        </Meaning>
+        <ResultActions r={r} writing={writing} />
       </div>
       {r.place ? <Seal face={faceOf(r.place.book)} size="100%" reach={1.55} /> : r.note && <p>{r.note}</p>}
     </HeroCard>
   )
 }
-function SentenceHeader({ r }: { r: ResultView }) {
-  const { t } = useTranslation(['lookup', 'common'])
+function SentenceHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
+  const { t } = useTranslation(['lookup', 'explain', 'common'])
+  const { r, asking, slow, trouble, offer, ask } = whole
   const { place } = r
   return (
     <SentenceCard>
@@ -115,10 +126,18 @@ function SentenceHeader({ r }: { r: ResultView }) {
       <BookText as={r.parts.length ? Hidden : 'h1'} lang={r.lang} data-testid={ids.lookup.query}>
         {r.query}
       </BookText>
-      {r.parts.length > 0 && <PartGlosses parts={r.parts} lang={r.lang} live fromBook={!!place} />}
+      {r.parts.length > 0 && <PartGlosses parts={r.parts} lang={r.lang} live fromBook={!!place} asking={asking} />}
       <PartDetail r={r} />
-      <Meaning data-testid={ids.lookup.meaning}>{r.meaning || t('noTranslation')}</Meaning>
-      <ResultActions r={r} />
+      <Meaning as="div" data-testid={ids.lookup.meaning} data-state={whole.meaning}>
+        {r.meaning || (asking ? <Asking slow={slow} /> : trouble ? <span data-testid={ids.explain.trouble}>{t(`explain:trouble.${trouble}`)}</span> : t('noTranslation'))}
+        {trouble && <TroubleButtons trouble={trouble} onRetry={ask} />}
+        {offer && (
+          <Button testId={ids.lookup.detail} variant="tonal" icon="spark" onClick={ask} sx={{ display: 'flex', mt: 1.5 }}>
+            {t('explain:askSentence')}
+          </Button>
+        )}
+      </Meaning>
+      <ResultActions r={r} writing={writing} />
     </SentenceCard>
   )
 }
@@ -138,19 +157,23 @@ const Line = styled(Pressable)({
   '& > span:last-of-type': { fontSize: 15, color: role('on-surface-variant'), textAlign: 'right' },
   '&[data-on]': { backgroundColor: role('secondary-container') },
 })
-function PictureHeader({ r }: { r: ResultView }) {
+function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {
   const { t } = useTranslation(['lookup', 'common'])
   const [line, setLine] = useState<number | null>(null)
+  const { src, own } = usePicture(r.image)
+  const inside = (
+    <>
+      <img src={src ?? ''} alt={own ? t('image.yours') : t('image.notice')} />
+      {r.lines.map(({ box, text }, n) => box && <u key={text} data-on={line === n || undefined} style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%`, height: `${box[3]}%` }} onPointerEnter={() => setLine(n)} onPointerLeave={() => setLine(null)} />)}
+    </>
+  )
   return (
     <PictureCard>
       <Hidden>{t('common:kind.image')}</Hidden>
-      <Picture>
-        {r.image && <img src={r.image} alt={r.image.startsWith('data:') ? t('image.yours') : t('image.notice')} />}
-        {r.lines.map(({ box, text }, n) => box && <u key={text} data-on={line === n || undefined} style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%`, height: `${box[3]}%` }} onPointerEnter={() => setLine(n)} onPointerLeave={() => setLine(null)} />)}
-      </Picture>
+      <Picture data-own={own ? '' : undefined}>{src ? own ? <OwnPicture>{inside}</OwnPicture> : inside : src === null && <p className="gone">{t('image.gone')}</p>}</Picture>
       <div style={{ '--meaning-gap': 0 } as React.CSSProperties}>
         <Meaning data-testid={ids.lookup.meaning}>{r.meaning}</Meaning>
-        <ResultActions r={r} />
+        <ResultActions r={r} writing={writing} />
         <Lines>
           {r.lines.map(({ text, meaning }, n) => (
             <li key={text}>
@@ -168,9 +191,9 @@ function PictureHeader({ r }: { r: ResultView }) {
   )
 }
 
-/** 四种内容各有自己的样子，看一眼就知道查的是什么 */
-export function ResultHeader({ r }: { r: ResultView }) {
-  if (r.kind === 'image') return <PictureHeader r={r} />
-  if (r.kind === 'sentence') return <SentenceHeader r={r} />
-  return <WordHeader r={r} />
+/** 四种内容各有自己的样子，看一眼就知道查的是什么。writing 是还在写，先不能收藏 */
+export function ResultHeader({ whole, writing = false }: { whole: Whole; writing?: boolean }) {
+  if (whole.r.kind === 'image') return <PictureHeader r={whole.r} writing={writing} />
+  if (whole.r.kind === 'sentence') return <SentenceHeader whole={whole} writing={writing} />
+  return <WordHeader whole={whole} writing={writing} />
 }

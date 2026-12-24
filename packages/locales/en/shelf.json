@@ -54,6 +54,7 @@
   "menu": {
     "open": "Open",
     "edit": "Edit",
+    "prepare": "Prepare ahead",
     "cover": "Change cover",
     "audioSettings": "Audiobook settings",
     "uploadAudio": "Add a recording",
@@ -91,11 +92,13 @@
   },
   "remove": {
     "title": "Remove “{{title}}”",
-    "about": "This book has saved AI audio that you paid for.",
-    "speech": "AI audio for this book",
-    "keep": "Keep the AI audio",
-    "keepHint": "Takes {{size}} MB. Import the same file again to pick up where you left off.",
-    "drop": "Delete the audio too",
-    "dropHint": "It cost about ${{cost, money}}. Listening again later means paying again."
+    "both": "This book has saved AI content that you paid for. Explained sentences: {{explain}}. Sentences read aloud: {{speech}}.",
+    "explain": "This book has saved explanations that you paid for. Sentences: {{explain}}.",
+    "speech": "This book has saved AI audio that you paid for. Sentences: {{speech}}.",
+    "what": "Saved explanations and audio",
+    "keep": "Keep them",
+    "keepHint": "Takes {{size, megabytes}} MB. Import the same file again to pick up where you left off.",
+    "drop": "Delete them too",
+    "dropHint": "They cost about ${{cost, fine}}. Making them again later means paying again."
   }
 }

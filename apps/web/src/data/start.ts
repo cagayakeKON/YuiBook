@@ -1,3 +1,4 @@
+import { NATIVE } from '@yuibook/languages'
 import { type BookRecord, bookRecord, favoriteRecord } from '@yuibook/shared'
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
 import type { SampleBook, SampleIndex } from './content/index.ts'
@@ -8,8 +9,6 @@ import { grammarDraft, sentenceDraft, wordDraft } from './queries/favorites.ts'
 import { firstChapter, positionOf, recentBooks } from './queries/shelf.ts'
 import { useSettings } from './settings.ts'
 
-const EXPLAIN_LANG = 'zh-Hans'
-
 export const sampleRecord = (b: SampleBook, order = 0): BookRecord =>
   bookRecord.parse({
     id: b.id,
@@ -18,7 +17,7 @@ export const sampleRecord = (b: SampleBook, order = 0): BookRecord =>
     section: b.section ?? '',
     author: b.author,
     lang: b.lang,
-    explainLang: EXPLAIN_LANG,
+    explainLang: NATIVE,
     chapters: b.chapters,
     look: b.look,
     cover: { kind: 'art' },

@@ -2,6 +2,7 @@ import { en } from './en.ts'
 import { ja } from './ja.ts'
 import type { Language } from './types.ts'
 
+export { NATIVE, type Native, native } from './native.ts'
 export type { Language } from './types.ts'
 
 /** 加一种语言：写一个文件，加进这里 */

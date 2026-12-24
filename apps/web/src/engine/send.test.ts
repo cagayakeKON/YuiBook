@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest'
-import { type Sending, send } from './send.ts'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { again, no, type Sending, send, stream } from './send.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 const how: Sending = { service: 'deepgram', secret: async () => 'made-up', authorize: (key) => `Token ${key}`, timeout: 1000 }
@@ -45,4 +45,78 @@ test('没有密钥就不发', async () => {
   const got = answers(200)
   await expect(send('https://x.test', {}, { ...how, secret: async () => null }, wait)).rejects.toThrow('deepgram.key')
   expect(got).toHaveLength(0)
+})
+test('对方因为内容不肯回答，和请求写错了分开', async () => {
+  vi.stubGlobal('fetch', async () => new Response('{"error":{"message":"PROHIBITED_CONTENT"}}', { status: 400 }))
+  await expect(send('https://x.test', {}, how, wait)).rejects.toThrow('content')
+  vi.stubGlobal('fetch', async () => new Response('{"error":{"message":"No endpoints found matching your data policy"}}', { status: 404 }))
+  await expect(send('https://x.test', {}, how, wait)).rejects.toThrow('deepgram.refused')
+})
+
+describe('边传边收', () => {
+  /** 对方分几次传来，最后可以突然断开 */
+  const pieces = (list: string[], cut = false) => {
+    let sent = 0
+    vi.stubGlobal('fetch', async () => {
+      sent++
+      const bytes = new TextEncoder().encode(list.join(''))
+      let at = 0
+      return new Response(
+        new ReadableStream({
+          pull(c) {
+            // 每次只给 7 个字节，汉字和行都会被切断
+            if (at < bytes.length) {
+              c.enqueue(bytes.slice(at, at + 7))
+              at += 7
+            } else if (cut) c.error(new TypeError('network'))
+            else c.close()
+          },
+        }),
+      )
+    })
+    return () => sent
+  }
+  test('汉字被切成两半也接得上，“还在做”的那几行不算', async () => {
+    pieces([': 还在做\n\n', 'data: 一只猫\r\n\r\n', 'data: 两只猫\n\n', 'data: [DONE]'])
+    const got: string[] = []
+    expect(await stream('https://x.test', {}, how, (d) => got.push(d) > 0, wait)).toBe(true)
+    expect(got).toEqual(['一只猫', '两只猫', '[DONE]'])
+  })
+  test('收到内容以后断开：不重发，说没有收完', async () => {
+    const sent = pieces(['data: 一\n'], true)
+    expect(await stream('https://x.test', {}, how, () => true, wait)).toBe(false)
+    expect(sent()).toBe(1)
+  })
+  test('还没有收到内容就断开：再发一次，还不行就是没有网', async () => {
+    const sent = pieces([': 还在做\n'], true)
+    await expect(stream('https://x.test', {}, how, () => false, wait)).rejects.toThrow('offline')
+    expect(sent()).toBe(2)
+  })
+  test('中途说忙就再发，说不行就停', async () => {
+    const sent = pieces(['data: x\n'])
+    await expect(
+      stream(
+        'https://x.test',
+        {},
+        { ...how, waits: [1] },
+        () => {
+          throw again()
+        },
+        wait,
+      ),
+    ).rejects.toThrow('deepgram.busy')
+    expect(sent()).toBe(2)
+    await expect(
+      stream(
+        'https://x.test',
+        {},
+        how,
+        () => {
+          throw no('content')
+        },
+        wait,
+      ),
+    ).rejects.toThrow('content')
+    expect(sent()).toBe(3)
+  })
 })

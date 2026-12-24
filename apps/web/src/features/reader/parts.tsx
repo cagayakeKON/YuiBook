@@ -1,47 +1,108 @@
 import { styled } from '@mui/material/styles'
+import type { Language } from '@yuibook/languages'
 import type { GrammarPoint, Word } from '@yuibook/shared'
 import { isFunctionWord } from '@yuibook/shared'
-import type { ReactNode } from 'react'
+import { type ElementType, type ReactNode, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { type Book, grammarDraft, ownMeaning, type Place, type Sentence, sentenceDraft, useData, wordDraft, wordText } from '../../data/index.ts'
+import { type Book, elsewhere, grammarDraft, hasLetters, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, sentenceDraft, useData, wordDraft, wordText } from '../../data/index.ts'
 import { usePosLabel } from '../../i18n/pos.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
-import { BookText, Button, Field, Pressable } from '../../ui/index.ts'
+import { Bone, BookText, Button, Field, Pressable, Reserved } from '../../ui/index.ts'
+import { Asking, type Explaining, Spoken, type Trouble, TroubleButtons } from '../explain/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { SaveButton, useNote } from '../saving/index.ts'
 
-/** 一句里要列出来的词：同样的写法只列一次。没有意思的助词不列 */
-export function explained(s: Sentence): { main: { word: Word; text: string }[]; particles: { word: Word; text: string }[] } {
+/**
+ * 一句里要列出来的词：同样的写法只列一次。没有意思的助词不列，除非点的就是它。
+ * 词组单独列，放在它的第一个词前面。
+ */
+export function listed(s: Sentence, picked: number | null): { main: { word: Word; text: string }[]; particles: { word: Word; text: string }[] } {
   const seen = new Set<string>()
-  const all = s.words.map((word) => ({ word, text: wordText(s, word) })).filter(({ text, word }) => (word.meaning || !isFunctionWord(word)) && !seen.has(text) && seen.add(text))
+  const on = picked === null ? undefined : s.words[picked]
+  const all = s.words.map((word) => ({ word, text: wordText(s, word) })).filter(({ text, word }) => hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on) && !seen.has(text) && seen.add(text))
   return { main: all.filter((x) => !isFunctionWord(x.word)), particles: all.filter((x) => isFunctionWord(x.word)) }
 }
 export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.index })
 
-/** 书里的词的收藏内容，和用户自己改过的意思 */
+/** 书里的词的收藏内容，和它在这一句里的意思。用户给它写过自己的意思，就用自己的 */
 export function useWord(book: Book, s: Sentence, word: Word) {
   const library = useData((x) => x.library)
   const draft = wordDraft(library, placeOf(book, s), word)
-  const meaning = useData((x) => ownMeaning(x, draft.id, word.meaning))
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: word.meaning }))
   return { draft, meaning }
+}
+/** 能收藏的词：助词有意思时才能 */
+export const canSave = (word: Word): boolean => !!word.meaning || !isFunctionWord(word)
+
+const Faint = styled('span')({ color: role('on-surface-variant') })
+/** 一个词在这一句里的意思。还没有时，说明是在等，还是没有 */
+export function WordMeaning({ ex, book, word, meaning }: { ex: Explaining; book: Book; word: Word; meaning: string }) {
+  const { t } = useTranslation('explain')
+  const small = isFunctionWord(word)
+  const missing = !meaning && !small && !phraseOf(ex.s, word)
+  // 没有接上 AI 时，别处解释过的可以参考，但是要写明不是这一句的
+  const other = useData((x) => (missing && ex.trouble === 'key' ? elsewhere(x.library, book.lang.code, word) : ''))
+  if (meaning) return meaning
+  if (!missing) return null
+  if (ex.asking) return <Bone width={5} />
+  if (ex.trouble) return other && <Faint>{t('elsewhere', { meaning: other })}</Faint>
+  return <Faint>{t('none')}</Faint>
 }
 
 const Link = styled(Pressable)({ display: 'inline', verticalAlign: 'baseline', borderRadius: radius.small, font: 'inherit', color: 'inherit', userSelect: 'text' })
+const useOpenWord = (book: Book, s: Sentence, word: Word) => {
+  const open = useOpenResult()
+  return () => void open({ type: 'word', lang: book.lang.code, lemma: word.lemma, bookId: book.id, sentenceId: s.id })
+}
 /** 解析里的词，点了去看这个词的全部内容 */
 export function WordLink({ book, s, word, text, className }: { book: Book; s: Sentence; word: Word; text: string; className?: string }) {
-  const { t } = useTranslation('reader')
-  const open = useOpenResult()
-  const label = (
-    <BookText as="b" lang={book.lang}>
-      {text}
-    </BookText>
-  )
-  if (!word.meaning) return <span className={className}>{label}</span>
+  const { t } = useTranslation('explain')
+  const open = useOpenWord(book, s, word)
   return (
-    <Link className={className ?? ''} data-testid={ids.reader.wordLink} data-id={word.lemma} title={t('lookUpWord')} onClick={() => open({ type: 'word', lang: book.lang.code, lemma: word.lemma, bookId: book.id, sentenceId: s.id })}>
-      {label}
+    <Link className={className ?? ''} data-testid={ids.reader.wordLink} data-id={word.lemma} title={t('lookUp')} onClick={open}>
+      <BookText as="b" lang={book.lang}>
+        {text}
+      </BookText>
     </Link>
+  )
+}
+/** 助词这类平时不解释。想知道的可以单独查 */
+export function LookUpWord({ book, s, word }: { book: Book; s: Sentence; word: Word }) {
+  const { t } = useTranslation('explain')
+  const open = useOpenWord(book, s, word)
+  if (word.meaning || !isFunctionWord(word)) return null
+  return (
+    <Button testId={ids.explain.lookUp} size="small" onClick={open} sx={{ color: 'inherit', m: '2px 0 -4px -10px' }}>
+      {t('lookUp')}
+    </Button>
+  )
+}
+
+const PhraseRoot = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0,1fr) 44px',
+  alignItems: 'start',
+  '& .phrase': { fontSize: '1.25em', lineHeight: 1.4, fontWeight: 600, marginRight: 8 },
+  '& small': { fontSize: '.9em', lineHeight: 1.5 },
+  '& > button': { marginTop: -4 },
+})
+/** 拆开看意思就不对的几个词，合起来是什么意思 */
+export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence; phrase: NonNullable<Sentence['phrases']>[number]; className?: string }) {
+  const { t } = useTranslation(['explain', 'reader'])
+  const draft = phraseDraft(placeOf(book, s), phrase)
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: phrase.meaning }))
+  return (
+    <PhraseRoot className={className} data-testid={ids.explain.phrase} data-id={draft.text}>
+      <div>
+        <BookText as="b" className="phrase" lang={book.lang}>
+          {draft.text}
+        </BookText>
+        <small>{t('phrase')}</small>
+        <p>{meaning}</p>
+      </div>
+      <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('reader:favoriteWord')} />
+    </PhraseRoot>
   )
 }
 /** 词性、原形和补充说明 */
@@ -97,21 +158,71 @@ export function SaveSentence({ book, s }: { book: Book; s: Sentence }) {
   const { t } = useTranslation('reader')
   return <SaveButton draft={sentenceDraft(placeOf(book, s))} testId={ids.reader.save} size="medium" label={t('favoriteSentence')} />
 }
-/** 还没有译文时，可以自己写上 */
-export function Translation({ s, onAdd, children }: { s: Sentence; onAdd(): void; children(text: ReactNode): ReactNode }) {
-  const { t } = useTranslation('reader')
+/** 中文的译文大约是原文的几成长 */
+const ROOM = 0.75
+const Under = styled('div')({ fontSize: '.95em', lineHeight: 1.6, color: role('on-surface-variant'), padding: '4px 0', '& > button': { marginLeft: 4 } })
+/** 能自己写译文的几种没做成 */
+const CAN_WRITE: Trouble[] = ['key', 'refused', 'bad']
+interface TranslationProps {
+  ex: Explaining
+  lang: Language
+  /** 译文这一行的样子 */
+  Line: ElementType
+  onWrite(): void
+  /** 正在查的时候放在右边的 */
+  extra?: ReactNode
+}
+/** 译文的位置：正在查时写“正在查”，没有做成时写原因。位置事先留好，写出来以后下面不跳 */
+export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps) {
+  const { t } = useTranslation('explain')
+  const { s, asking, slow, trouble, gaps, retry } = ex
+  const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
+  // 只有标点的句子，没有要翻的
+  if (!s.translation && !asking && !trouble) return null
+  const wait = <Asking slow={slow} extra={extra} />
+  const why = trouble && (
+    <Missing data-testid={ids.explain.trouble} data-id={trouble}>
+      {t(`trouble.${trouble}`)}
+    </Missing>
+  )
   return (
     <>
-      {children(s.translation || <Missing>{t('noTranslation')}</Missing>)}
-      {!s.translation && (
-        <Button testId={ids.reader.addTranslation} variant="tonal" icon="edit" onClick={onAdd} sx={{ alignSelf: 'flex-start', height: 44, m: '6px 0 14px', fontSize: 15 }}>
-          {t('addTranslation')}
-        </Button>
+      <Line>
+        {s.translation ? (
+          <Reserved letters={start.letters} data-testid={ids.reader.translation}>
+            {s.translation}
+          </Reserved>
+        ) : (
+          <Reserved letters={start.letters}>{asking ? wait : why}</Reserved>
+        )}
+      </Line>
+      {s.translation && ((asking && start.had) || trouble || gaps) && (
+        <Under>
+          {asking ? wait : why}
+          {gaps && (
+            <>
+              {t('gaps')}
+              <Button testId={ids.explain.fill} size="small" onClick={retry}>
+                {t('fill')}
+              </Button>
+            </>
+          )}
+        </Under>
       )}
+      {trouble && (
+        <TroubleButtons trouble={trouble} onRetry={retry}>
+          {!s.translation && CAN_WRITE.includes(trouble) && (
+            <Button testId={ids.reader.addTranslation} icon="edit" onClick={onWrite}>
+              {t('write')}
+            </Button>
+          )}
+        </TroubleButtons>
+      )}
+      <Spoken asking={asking} slow={slow} done={start.asking && !trouble} />
     </>
   )
 }
-const Missing = styled('span')({ color: role('on-surface-variant') })
+const Missing = styled('span')({ fontSize: '1rem', lineHeight: '26px', fontWeight: 400, color: role('on-surface-variant') })
 
 export function NoteField({ book, s, inputRef }: { book: Book; s: Sentence; inputRef?: React.Ref<HTMLTextAreaElement> }) {
   const { t } = useTranslation('reader')

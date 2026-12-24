@@ -1,5 +1,6 @@
 import type { BookLook, ExplainPack, FindPack, Outline, TextPack, TimingPack } from '@yuibook/shared'
 import { explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
+import { type ExplainRow, explainPrefix } from '../explains/row.ts'
 import { Files } from './files.ts'
 
 export { CONTENT_DB } from './files.ts'
@@ -11,6 +12,8 @@ export interface BookContent {
   /** 已经读进来的章 */
   text: TextPack[]
   explain: ExplainPack[]
+  /** AI 做好、存在本机的解释，按章放 */
+  rows?: Record<string, ExplainRow[]>
   /** 每份录音一组，编号是录音的编号 */
   timing: Record<string, TimingPack[]>
 }
@@ -41,7 +44,7 @@ export interface ContentStore {
   examples(lang: string): Promise<unknown>
   /** 打开应用时读：有目录的只读目录，正文以后用 loadChapters 取 */
   load(book: StoredBook & { chapters: string[]; audio: { id: string } | null }): Promise<BookContent>
-  loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text' | 'explain'>>
+  loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text' | 'explain'> & { rows: Record<string, ExplainRow[]> }>
   /** 只要正文，不放进内存里的书架 */
   loadText(book: { id: string; sample: boolean }, chapters: readonly string[]): Promise<TextPack[]>
   /** 找东西用的那一份，比正文小得多 */
@@ -88,17 +91,29 @@ export function createContentStore(name: string, readSample: (path: string) => P
     const packs = await Promise.all(book.chapters.map((c) => optional(read(book, `timing/${audioId}/${c}.json`), (v) => timingPack.parse(v))))
     return packs.filter((p) => p !== null)
   }
+  /** 读不出来不要紧，当成还没有解释过 */
+  const rowsOf = async (book: StoredBook, chapter: string): Promise<ExplainRow[]> => {
+    try {
+      return await db.explains
+        .where('key')
+        .startsWith(explainPrefix(book.id, book.explainLang, chapter))
+        .toArray()
+    } catch {
+      return []
+    }
+  }
   const loadText: ContentStore['loadText'] = (book, chapters) => Promise.all(chapters.map(async (c) => textPack.parse(await read(book, `text/${c}.json`))))
   const loadChapters: ContentStore['loadChapters'] = async (book, chapters) => {
     const [text, explain] = await Promise.all([loadText(book, chapters), Promise.all(chapters.map((c) => optional(read(book, `explain/${book.explainLang}/${c}.json`), (v) => explainPack.parse(v))))])
-    return { text, explain: explain.filter((p) => p !== null) }
+    const found = await Promise.all(chapters.map((c) => rowsOf(book, c)))
+    return { text, explain: explain.filter((p) => p !== null), rows: Object.fromEntries(chapters.map((c, i) => [c, found[i] ?? []])) }
   }
   return {
     samples: () => readSample('index.json') as Promise<SampleIndex>,
     examples: (lang) => readSample(`lookup.${lang}.json`),
     async load(book) {
       const [list, timing] = await Promise.all([book.sample ? null : optional(read(book, 'outline.json'), (v) => outline.parse(v)), book.audio ? loadTiming(book, book.audio.id) : []])
-      const chapters = list ? { text: [], explain: [] } : await loadChapters(book, book.chapters)
+      const chapters = list ? { text: [], explain: [], rows: {} } : await loadChapters(book, book.chapters)
       return { outline: list, ...chapters, timing: book.audio ? { [book.audio.id]: timing } : {} }
     },
     loadChapters,

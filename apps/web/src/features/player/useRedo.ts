@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Clip } from '../../engine/playback.ts'
-import { codeOf } from '../../engine/speech/index.ts'
+import { codeOf } from '../../engine/send.ts'
 import { toast } from '../../ui/index.ts'
 import { redo } from './player.ts'
 import { whyNot } from './useSpeechMessages.ts'

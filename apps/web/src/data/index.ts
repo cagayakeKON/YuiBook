@@ -1,10 +1,14 @@
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { type Call, createRunner, type Undo } from './commands/core.ts'
+import { fillFavorites } from './commands/favorites.ts'
 import { CONTENT_DB, createContentStore } from './content/index.ts'
+import { gather } from './explains/gather.ts'
+import { createExplainTable } from './explains/index.ts'
 import { createFinder } from './find.ts'
 import { createJobTable } from './jobs/index.ts'
 import type { Book, Chapter } from './library.ts'
+import { unfilled } from './queries/favorites.ts'
 import { recentBooks } from './queries/shelf.ts'
 import { useSettings } from './settings.ts'
 import { createSoundTable } from './sounds/index.ts'
@@ -18,6 +22,8 @@ export * from './commands/favorites.ts'
 export * from './commands/lookups.ts'
 export * from './commands/sentences.ts'
 export type { BookContent } from './content/index.ts'
+export * from './explained.ts'
+export * from './explains/index.ts'
 export { type Found, findSentences } from './find.ts'
 export type { Job, JobKind, JobState, JobTable } from './jobs/index.ts'
 export type { Book, Chapter, ChapterBlock, DictionaryEntry, Library, Place, Recording, Sentence, Timeline } from './library.ts'
@@ -41,11 +47,21 @@ export const contentStore = createContentStore(CONTENT_DB)
 export const finder = createFinder(contentStore)
 export const jobTable = createJobTable('yuibook-jobs')
 export const soundTable = createSoundTable(CONTENT_DB)
+export const explainTable = createExplainTable(CONTENT_DB)
 export const ledger = createLedger('yuibook-usage')
 const runner = createRunner(dataStore)
 /** 执行一个改动，返回撤销它的函数 */
 export const run = (call: Call): Undo => runner(call)
 export const getData = (): DataState => dataStore.getState()
+const explains = gather((change) => {
+  dataStore.applyExplains(change)
+  // 收藏时还没有解释的，现在补上
+  const list = unfilled(getData(), new Set(change.put.map((r) => r.bookId)))
+  if (list.length) run(fillFavorites({ list }))
+}, 400)
+explainTable.onChange(explains.add)
+/** 刚存好的解释马上放到画面上，不再攒着 */
+export const showExplains = explains.now
 /** 把几章的正文读进来 */
 export const loadChapters = (bookId: string, chapters: readonly string[]): Promise<void> => dataStore.loadChapters(contentStore, bookId, chapters)
 /** 读这一章，前后各准备一章，翻过去时不用等 */

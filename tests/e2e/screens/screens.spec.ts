@@ -61,6 +61,47 @@ async function speaking(app: App) {
   await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
   await app.start('/read/rasho')
 }
+/** 接上 AI，回到书架 */
+async function connected(app: App): Promise<FakeServices> {
+  // 要填密钥、有的还要导入一本书，前后做两遍，比别的画面慢
+  test.setTimeout(90_000)
+  const services = new FakeServices()
+  await services.listen(app.page.context())
+  await app.settings.go('keys')
+  const { row, enter } = app.settings.key('openrouter')
+  await expect(row).not.toHaveAttribute('data-state', 'loading')
+  if ((await row.getAttribute('data-state')) !== 'on') {
+    await enter.click()
+    await app.settings.typeKey.fill(GOOD.openrouter)
+    await app.settings.connect.click()
+    await expect(row).toHaveAttribute('data-state', 'on')
+  }
+  if (await app.settings.back.isVisible()) await app.settings.back.click()
+  await app.settings.close.click()
+  await expect(app.settings.dialog).toBeHidden()
+  return services
+}
+/** 接上 AI，点开导入的书里的一句 */
+async function explaining(app: App, change: (services: FakeServices) => unknown = () => undefined) {
+  change(await connected(app))
+  await openRain(app)
+  // 不朗读，免得先问要不要用 AI 朗读
+  await app.reader.tapTo('quiet')
+  if (!(await app.reader.analysis.isVisible())) await app.reader.word('c002-0002', 0).click()
+}
+/** 一张画出来的图片 */
+async function picture(app: App) {
+  const data = await app.page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 640 })
+    const pen = canvas.getContext('2d')
+    if (pen) {
+      pen.fillStyle = '#dcd6c8'
+      pen.fillRect(0, 0, 480, 640)
+    }
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  })
+  return { name: 'shop.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') }
+}
 /** 放进一年的用量，打开看 */
 async function openUsage(app: App) {
   await app.usage.pretend()
@@ -162,7 +203,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await openUsage(app)
       await app.usage.tidy.click()
-      await expect(app.usage.rows).toHaveCount(3)
+      await expect(app.usage.rows).toHaveCount(5)
     },
   },
   usageEmpty: { path: '/', go: (app) => app.settings.go('usage') },
@@ -206,7 +247,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await speaking(app)
       await app.reader.sound.open.click()
       await app.reader.sound.chapter.click()
-      await expect(app.speech.state).toBeVisible()
+      await expect(app.prepare.sum).toContainText(/\d/)
     },
   },
   jobs: { path: '/', go: openJobs },
@@ -325,6 +366,63 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   lookupSentence: { path: '/lookup', go: (app) => app.lookup.example('sentence').click() },
   lookupImage: { path: '/lookup', go: (app) => app.lookup.example('image').click() },
   lookupError: { path: '/lookup', go: (app) => app.lookup.ask('蜻蛉') },
+  // 接上 AI 以后：正在查、查好了、没有查到
+  explainKey: { path: '/', go: (app) => openRain(app).then(() => app.reader.openQuietly('c002-0002')) },
+  explainAsking: { path: '/', go: (app) => explaining(app, (services) => (services.thinking = 60_000)).then(() => expect(app.reader.explain.asking).toBeVisible()) },
+  explainDone: { path: '/', go: (app) => explaining(app).then(() => expect(app.reader.translation).toContainText('译文')) },
+  explainTrouble: { path: '/', go: (app) => explaining(app, (services) => (services.poor = true)).then(() => expect(app.reader.explain.trouble('credit')).toBeVisible()) },
+  prepare: {
+    path: '/',
+    go: async (app) => {
+      await connected(app)
+      await openRain(app)
+      await app.reader.contents.open.click()
+      await app.reader.contents.prepare('c002').click()
+      await app.prepare.quick('all').click()
+      if ((await app.prepare.kind('speech').getAttribute('data-state')) !== 'on') await app.prepare.kind('speech').click()
+      await expect(app.prepare.sum).toContainText(/\d/)
+    },
+  },
+  lookupAsking: {
+    path: '/',
+    go: async (app) => {
+      const services = await connected(app)
+      services.thinking = 60_000
+      await app.start('/lookup')
+      await app.lookup.ask('夕立')
+      await expect(app.lookup.root).toContainText('夕立')
+    },
+  },
+  lookupCard: {
+    path: '/',
+    go: async (app) => {
+      await connected(app)
+      await app.start('/lookup')
+      await app.lookup.ask('夕立')
+      await expect(app.lookup.senses).toHaveCount(1)
+      if (!(await app.lookup.answers.first().isVisible())) await app.lookup.suggestions.first().click()
+      await expect(app.lookup.answers.first()).toHaveAttribute('data-state', 'done')
+    },
+  },
+  lookupOwnImage: {
+    path: '/',
+    go: async (app) => {
+      await connected(app)
+      await app.start('/lookup')
+      await app.lookup.imageFile.setInputFiles(await picture(app))
+      await expect(app.lookup.meaning).toContainText('今天休息')
+    },
+  },
+  modelTrial: {
+    path: '/',
+    go: async (app) => {
+      await connected(app)
+      await app.settings.go('models')
+      await app.settings.model('text').click()
+      await app.settings.trialRun.click()
+      await expect(app.settings.trial).toHaveAttribute('data-state', 'done')
+    },
+  },
 }
 
 for (const [name, screen] of Object.entries(SCREENS))
@@ -384,6 +482,12 @@ test.describe('英语界面', () => {
     'addFavorite',
     'lookupWord',
     'lookupError',
+    'explainKey',
+    'explainAsking',
+    'explainTrouble',
+    'prepare',
+    'lookupCard',
+    'modelTrial',
   ] as const)
     test(name, async ({ app, page }) => {
       const screen = SCREENS[name]

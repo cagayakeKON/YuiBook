@@ -5,7 +5,7 @@ import type { JobKind } from '../../data/index.ts'
 import { queue, summary } from '../../engine/queue/index.ts'
 import type { IconName } from '../../ui/index.ts'
 
-const ICONS: Record<JobKind, IconName> = { import: 'book', align: 'audio', speech: 'speak' }
+const ICONS: Record<JobKind, IconName> = { import: 'book', align: 'audio', speech: 'speak', explain: 'spark' }
 
 /** 导航栏和手机书架上的入口。没有任务就是 null，不出现 */
 export function useJobsEntry() {

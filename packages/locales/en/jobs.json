@@ -27,7 +27,8 @@
   "kind": {
     "import": "Import",
     "align": "Align recording",
-    "speech": "Read a chapter"
+    "speech": "Read a chapter",
+    "explain": "Explain a chapter"
   },
   "importAt": "{{percent, percent}}, words found in {{done}} of {{total}} chapters",
   "importPictures": "{{percent, percent}}, saving illustrations",
@@ -43,8 +44,12 @@
     "sound": "The recording is missing. Add it again and retry.",
     "refused": "{{service}} didn’t accept the request. The chosen model may no longer be available. Pick another one in settings and try again. Everything finished so far is kept.",
     "busy": "{{service}} has been too busy. Try again in a while. Everything finished so far is kept.",
-    "voice": "The audio that came back was incomplete. Try again, or pick another speech model in settings. Everything finished so far is kept."
+    "voice": "The audio that came back was incomplete. Try again, or pick another speech model in settings. Everything finished so far is kept.",
+    "full": "There has been no room at half price. Try again in a while, or carry on faster at twice the price. Everything finished so far is kept.",
+    "bad": "The explanations that came back were incomplete. Try again, or pick another text model in settings. Everything finished so far is kept.",
+    "content": "The AI won’t explain what’s in this chapter. You can pick another text model in settings and try again."
   },
+  "hurry": "Carry on faster",
   "spent": "${{cost, money}} spent",
   "pause": "Pause",
   "resume": "Resume",
@@ -55,12 +60,14 @@
   "cancel": {
     "import": "Cancel and remove this book",
     "align": "Cancel aligning",
-    "speech": "Cancel reading"
+    "speech": "Cancel reading",
+    "explain": "Cancel explaining"
   },
   "cancelled": {
     "import": "Import canceled and book removed",
     "align": "Aligning canceled. Finished parts are kept",
-    "speech": "Reading cancelled. Finished sentences are kept"
+    "speech": "Reading canceled. Finished sentences are kept",
+    "explain": "Explaining canceled. Finished sentences are kept"
   },
   "none": "Nothing to do right now.",
   "note": "Tasks stop when the screen locks or the app closes, and continue when you return."

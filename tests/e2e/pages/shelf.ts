@@ -18,7 +18,7 @@ export class Shelf extends Base {
   book = (id: string) => this.get(ids.shelf.book, id)
   cover = (id: string) => this.get(ids.shelf.bookCover, id)
   openMenu = (id: string) => this.get(ids.shelf.bookMenu, id).click()
-  async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Remove') {
+  async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Remove') {
     await this.openMenu(id)
     await this.get(ids.shelf[`menu${item}`]).click()
   }

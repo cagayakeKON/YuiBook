@@ -9,14 +9,14 @@ import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Floating, Icon, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch } from '../../ui/index.ts'
 import { openVoices, player, setGap, setLoop, setRate, useMannerOf, useSpeechOn, useSpoken } from '../player/index.ts'
+import { openPrepare } from '../prepare/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { AlignRow, chaptersAligned } from './AlignRow.tsx'
-import { openSpeakChapter } from './SpeakChapter.tsx'
 import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--right) + max(14px,var(--pad) - 14px))',
+  right: 'calc(var(--panel) + max(14px,var(--pad) - 14px))',
   bottom: 100,
   width: 'min(400px,calc(100vw - 24px))',
   maxHeight: 'calc(100dvh - 112px)',
@@ -64,7 +64,7 @@ function Action({ testId, icon, label, hint, onClick }: { testId: string; icon: 
 }
 
 /** 听哪种声音、多快、要不要重复。有录音时还能校对每句的时间。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, title, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; title: string; tall: boolean; onLeave(): void; onCorrect(): void }) {
+export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
   const { rate, loop, gap, tap } = useSettings()
   const [, refresh] = useState(0)
@@ -124,7 +124,7 @@ export function SoundPanel({ book, chapter, title, tall, onLeave, onCorrect }: {
         aloud && (
           <>
             <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={[voice, mannerOf(voice)].filter(Boolean).join(' · ')} onClick={leaving(() => openVoices(book.id))} />
-            <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openSpeakChapter({ bookId: book.id, chapterId: chapter.id, title }))} />
+            <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openPrepare({ bookId: book.id, chapterId: chapter.id, kind: 'speech' }))} />
           </>
         )
       )}

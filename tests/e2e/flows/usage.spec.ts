@@ -71,13 +71,20 @@ test('换时间、只看一种、点一天，数字跟着变；图和表格里�
   await expect(app.usage.use('hear')).toContainText('2:15:30')
 })
 
-test('整理存下来的朗读：先问一次，再从这台设备上拿掉一本书的', async ({ app }) => {
+test('整理存下来的解释和朗读：先问一次，再从这台设备上拿掉一本书的', async ({ app }) => {
   await app.start()
   await app.usage.pretend()
   await app.settings.go('usage')
   await app.usage.tidy.click()
+  await expect(app.usage.rows).toHaveCount(5)
+  await app.usage.discard('speech', 'yume').click()
+  await app.usage.submit.click()
+  await expect(app.usage.rows).toHaveCount(4)
+  // 解释是另外一份，还在
+  await app.usage.discard('explain', 'yume').click()
+  await app.usage.submit.click()
   await expect(app.usage.rows).toHaveCount(3)
-  await app.usage.discard('yume').click()
+  await app.usage.discard('explain').click()
   await app.usage.submit.click()
   await expect(app.usage.rows).toHaveCount(2)
   await app.settings.back.click()

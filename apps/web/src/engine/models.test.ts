@@ -37,8 +37,8 @@ describe('选模型', () => {
 describe('大约多少钱', () => {
   const price = (input: number, output: number) => ({ input: input / 1e6, output: output / 1e6 })
   test('整本解析：推荐的按半价的弹性档算，别的按原价', () => {
-    expect(costOf('text', 'google/gemini-4-hydrogen', price(1.5, 7.5))?.dollars).toBeCloseTo(10.9, 1)
-    expect(costOf('text', 'maker/writer', price(1.5, 7.5))).toEqual({ per: 'book', dollars: expect.closeTo(21.75, 2) })
+    expect(costOf('text', 'google/gemini-4-hydrogen', price(1.5, 7.5))?.dollars).toBeCloseTo(3.19, 2)
+    expect(costOf('text', 'maker/writer', price(1.5, 7.5))).toEqual({ per: 'book', dollars: expect.closeTo(6.38, 2) })
   })
   test('朗读只算得出 Gemini 的，别家怎么收费不一样，不猜', () => {
     expect(costOf('speech', 'google/gemini-3.8-flash-lite-tts', price(0.5, 6))).toEqual({ per: 'hour', dollars: expect.closeTo(0.54, 2) })
@@ -78,7 +78,7 @@ describe('OpenRouter 的列表', () => {
     expect(names([one('a/voice', { ...speech, supported_voices: ['x'] }), one('a/none', { ...speech, supported_voices: null })], 'speech')).toEqual(['a/voice'])
     const decide = { architecture: { input_modalities: ['text', 'image'], output_modalities: ['decisions'] }, supported_parameters: [] }
     const [m] = read([one('a/d', { ...decide, pricing: { prompt: '0', completion: '0', request: '0.001' }, expiration_date: '2027-01-28' })], 'decide')?.models ?? []
-    expect(m).toEqual({ id: 'a/d', name: 'a/d', price: null, sees: true, ends: '2027-01-28', voices: [] })
+    expect(m).toEqual({ id: 'a/d', name: 'a/d', price: null, sees: true, ends: '2027-01-28', voices: [], least: null, capped: false })
   })
   test('回来的不是列表，就当没有取到', () => {
     expect(readCatalog('text', { error: 'x' }, '2026-12-23')).toBeNull()

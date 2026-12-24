@@ -41,6 +41,8 @@ export interface Settings {
   voice: string
   /** 答应过用 AI 朗读。第一次要花钱以前问一次 */
   speechAgreed: boolean
+  /** 提前准备解释时：省一半，或者快一点 */
+  prepareSpeed: 'flex' | 'fast'
   /** 书架上摊开的是哪本 */
   openBookId: string | null
 }
@@ -70,6 +72,7 @@ export const useSettings = create<Settings>()(
       models: {},
       voice: 'Sulafat',
       speechAgreed: false,
+      prepareSpeed: 'flex',
       openBookId: null,
     }),
     {

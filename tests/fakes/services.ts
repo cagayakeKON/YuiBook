@@ -1,4 +1,5 @@
 import type { BrowserContext } from '@playwright/test'
+import { type Asked, sentencesIn, streamed, write } from './writer.ts'
 
 export const GOOD = { openrouter: 'sk-or-v1-made-up-for-tests-3f9a', deepgram: 'made-up-for-tests-71c0' }
 const HOSTS = { openrouter: 'https://openrouter.ai', deepgram: 'https://api.deepgram.com' }
@@ -78,6 +79,12 @@ export class FakeServices {
   thinking = 0
   /** 念一个字多少秒。太短会被当成没有念完 */
   pace = 0.12
+  /** 问过文本模型什么 */
+  readonly chats: Asked[] = []
+  /** 不肯回答带着这几个字的 */
+  refuses = ''
+  /** 一直很忙 */
+  full = false
   /** 已经下线的模型 */
   readonly gone = new Set<string>()
   async listen(context: BrowserContext): Promise<void> {
@@ -109,6 +116,16 @@ export class FakeServices {
           if (this.thinking) await new Promise((done) => setTimeout(done, this.thinking))
           const id = `gen-${this.count.said}-${it.input.length}`
           return route.fulfill({ status: 200, headers: { ...headers, 'x-generation-id': id }, contentType: 'audio/wav', body: tone(it.input.length * this.pace) })
+        }
+        if (pathname === '/api/v1/chat/completions' && key === GOOD.openrouter) {
+          const it = r.postDataJSON() as Asked
+          this.chats.push(it)
+          if (this.thinking) await new Promise((done) => setTimeout(done, this.thinking))
+          if (this.poor) return answer(402, { error: { code: 402, message: 'Insufficient credits' } })
+          if (this.full) return answer(503, { error: { code: 503, message: 'No capacity' } })
+          if (this.refuses && sentencesIn(it).some((s) => s.includes(this.refuses))) return answer(403, { error: { code: 403, message: 'PROHIBITED_CONTENT' } })
+          const id = `gen-chat-${this.chats.length}`
+          return route.fulfill({ status: 200, headers, contentType: 'text/event-stream', body: streamed(write(it), id) })
         }
         if (pathname === '/api/v1/generation' && key === GOOD.openrouter) {
           const letters = Number(searchParams.get('id')?.split('-')[2])

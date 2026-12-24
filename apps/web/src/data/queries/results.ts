@@ -1,9 +1,11 @@
-import type { LookupRecord, LookupResult, ResultPart, ResultRef } from '@yuibook/shared'
+import { language, NATIVE } from '@yuibook/languages'
+import { type LookupRecord, type LookupResult, type ResultPart, type ResultRef, wordClass } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
+import type { CardName } from '../explains/row.ts'
 import type { Place, Sentence } from '../library.ts'
 import { wordKey } from '../library.ts'
 import type { DataState } from '../store.ts'
-import { favoriteView, grammarDraft, headword, resultDraft, sentenceDraft, wordDraft } from './favorites.ts'
+import { favoriteView, grammarDraft, headword, ownMeaning, resultDraft, sameWord, sentenceDraft, wordDraft } from './favorites.ts'
 import { glosses, markWord, type Segment } from './segments.ts'
 
 /** 结果里拆开的一个词，标点跟着词走 */
@@ -21,8 +23,10 @@ export interface ResultView extends Omit<LookupResult, 'parts'> {
   draft: FavoriteDraft
   /** 从书里来的：在哪一句 */
   place: Place | null
-  /** 书里出现过的地方 */
-  occurrences: { place: Place; line: Segment[] }[]
+  /** 就是从那一句点进来的，意思是那一句里的。false 是另外查的，只是书里正好有 */
+  here: boolean
+  /** 书里出现过的地方。meaning 是这个词在那一句里的意思 */
+  occurrences: { place: Place; line: Segment[]; meaning: string }[]
   total: number
 }
 type State = Pick<DataState, 'library' | 'records'>
@@ -34,7 +38,7 @@ const at = (state: State, bookId?: string, sentenceId?: string): Place | null =>
   return book && index >= 0 ? { book, index } : null
 }
 /** 正在看的那一处排第一，同一句只算一次，最多六处 */
-function occurrences(places: Place[], here: Place | null, line: (s: Sentence) => Segment[]) {
+function occurrences<P extends Place>(places: P[], here: Place | null, line: (s: Sentence) => Segment[], meaningOf: (p: P) => string = () => '') {
   const seen = new Set<string>()
   const list = places.filter((p) => {
     const key = `${p.book.id}/${p.index}`
@@ -42,7 +46,7 @@ function occurrences(places: Place[], here: Place | null, line: (s: Sentence) =>
   })
   const mine = list.findIndex((p) => p.book === here?.book && p.index === here.index)
   if (mine > 0) list.unshift(...list.splice(mine, 1))
-  return { total: list.length, occurrences: list.slice(0, 6).map((place) => ({ place, line: line(place.book.sentences[place.index] as Sentence) })) }
+  return { total: list.length, occurrences: list.slice(0, 6).map((place) => ({ place, line: line(place.book.sentences[place.index] as Sentence), meaning: meaningOf(place) })) }
 }
 
 /** 要看的那一句在哪一章，那一章还没有读进来。已经读进来了，或者书里没有它，就是 null */
@@ -97,54 +101,68 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       meaning: s.translation,
       note: s.structure,
       grammar: s.grammar,
-      parts: glosses(s).map(({ word, ...g }) => (word ? { ...word, ...g } : { ...g, bare: true, lemma: '', meaning: '', pos: 'X' })),
+      parts: partsOf(s),
       ref,
       place,
+      here: true,
       draft: sentenceDraft(place),
       occurrences: [],
       total: 0,
     }
   }
   if (ref.type === 'word') {
-    const entry = library.words.get(wordKey(ref.lang, ref.lemma))
-    if (!entry) return null
     const here = at(state, ref.bookId, ref.sentenceId)
-    const best = (here && entry.places.find((p) => p.book === here.book && p.index === here.index)) ?? entry.places[0]
-    if (!best) return null
-    const head = headword(entry)
+    const word = here?.book.sentences[here.index]?.words.find((w) => w.lemma === ref.lemma)
+    const entry = library.words.get(wordKey(ref.lang, ref.lemma))
+    // 没有说是哪一句的，先找解释过的
+    const best = here && word ? { ...here, word } : (entry?.places.find((p) => p.word.meaning) ?? entry?.places[0])
+    const s = best?.book.sentences[best.index]
+    if (!best || !s) return null
+    const head = entry ? headword(entry) : best.word
     const place = { book: best.book, index: best.index }
     const draft = wordDraft(library, place, best.word)
     const own = records.favorites.get(draft.id)?.own
+    // 助词这类没有逐个收进来的，只有这一处
+    const places = entry?.places.filter((p) => sameWord(p.word, best.word)) ?? []
     return {
       ...NONE,
       kind: 'word',
       lang: ref.lang,
       query: ref.lemma,
-      reading: own?.reading ?? head.lemmaReading ?? '',
-      meaning: own?.meaning ?? head.meaning,
-      note: head.note,
+      reading: own?.reading ?? best.word.lemmaReading ?? head.lemmaReading ?? '',
+      meaning: ownMeaning(state, draft.id, { id: s.id, meaning: best.word.meaning }),
+      note: best.word.note,
       pos: head.pos,
       ...(head.type ? { type: head.type } : {}),
-      ref: { ...ref, bookId: place.book.id, sentenceId: (place.book.sentences[place.index] as Sentence).id },
+      ref: here && word ? ref : { ...ref, bookId: place.book.id, sentenceId: s.id, loose: true },
       place,
+      here: !!(here && word) && !ref.loose,
       draft,
-      ...occurrences(entry.places, place, (s) => markWord(s, ref.lemma)),
+      ...occurrences(
+        places.length ? places : [best],
+        place,
+        (x) => markWord(x, ref.lemma),
+        (p) => p.word.meaning,
+      ),
     }
   }
   const found = library.grammar.get(ref.id)
   const place = at(state, ref.bookId, ref.sentenceId) ?? found?.places[0] ?? null
   if (!found || !place?.book.sentences[place.index]) return null
-  const draft = grammarDraft(place, found.point)
+  // 每一句写的是它在那一句里的作用
+  const point = place.book.sentences[place.index]?.grammar.find((g) => g.id === ref.id) ?? found.point
+  const draft = grammarDraft(place, point)
   return {
     ...NONE,
     kind: 'grammar',
     lang: place.book.lang.code,
-    query: found.point.title,
-    meaning: records.favorites.get(draft.id)?.own.meaning ?? found.point.meaning,
-    note: found.point.detail,
-    ...(found.point.example ? { senses: [{ meaning: '', text: found.point.example, translation: '' }] } : {}),
+    query: point.title,
+    meaning: records.favorites.get(draft.id)?.own.meaning ?? point.meaning,
+    note: point.detail,
+    ...(point.example ? { senses: [{ meaning: '', text: point.example, translation: '' }] } : {}),
     ref,
     place,
+    here: ref.sentenceId !== undefined,
     draft,
     ...occurrences(found.places, place, (s) => [{ text: s.text }]),
   }
@@ -161,7 +179,43 @@ export function joinPunctuation(list: ResultPart[]): PartView[] {
   return parts
 }
 /** AI 的回答、示例、自己写的 */
-const freeResult = (r: LookupResult, ref: ResultRef): ResultView => ({ ...r, parts: joinPunctuation(r.parts), ref, draft: resultDraft(r), place: null, occurrences: [], total: 0 })
+const freeResult = (r: LookupResult, ref: ResultRef): ResultView => ({ ...r, parts: joinPunctuation(r.parts), ref, draft: resultDraft(r), place: null, here: false, occurrences: [], total: 0 })
+
+/** 解释用什么语言写：书自己记着，别的用现在的母语 */
+export const nativeOf = (r: Pick<ResultView, 'place'>): string => r.place?.book.record.explainLang ?? NATIVE
+/** 这个结果对应的词条。句子和图片没有 */
+export function cardOf(r: ResultView): CardName | null {
+  if (r.kind === 'sentence' || r.kind === 'image') return null
+  const kind = r.kind === 'word' && r.type === 'phrase' ? 'phrase' : r.kind
+  const sort = kind === 'word' ? wordClass(r) : 'other'
+  return { native: nativeOf(r), lang: r.lang, kind, text: r.query, reading: kind === 'grammar' || r.reading === r.query || !language(r.lang).readingAbove ? '' : r.reading, sort: sort === 'other' ? '' : sort }
+}
+/** 还只有一行意思，没有各种意思和例句。示例书里的语法已经写了详细的 */
+export const needsCard = (r: ResultView): boolean => cardOf(r) !== null && !r.senses.some((s) => s.meaning) && !(r.kind === 'grammar' && r.note)
+/** 词条里的内容放进来。从句子里点开的、收藏的，最上面还是那一句里的意思；在书里另外找到的，换成一般的意思 */
+export function withCard(r: ResultView, card: LookupResult): ResultView {
+  const keep = (r.here || r.ref.type === 'favorite' || (r.ref.type === 'free' && needsCard(r))) && r.meaning
+  // 在哪一句里看到的，也留着
+  const seen = r.senses.filter((s) => !s.meaning && !card.senses.some((x) => x.text === s.text)).map((s) => ({ ...s, meaning: r.meaning }))
+  const full: LookupResult = {
+    ...card,
+    kind: r.kind,
+    query: r.query,
+    reading: r.reading || card.reading,
+    meaning: keep || card.meaning || r.meaning,
+    note: [...new Set([r.note, card.note])].filter(Boolean).join('\n'),
+    related: card.related.length ? card.related : r.related,
+    senses: [...seen, ...card.senses],
+    pos: r.pos === 'X' ? card.pos : r.pos,
+    ...(r.type ? { type: r.type } : {}),
+  }
+  // 从那一句里点开、那一句还没有解释的，先空着，解释好了会补上
+  const draft = r.ref.type === 'favorite' ? r.draft : r.place ? { ...r.draft, meaning: r.draft.meaning || (r.here ? '' : card.meaning) } : resultDraft(full)
+  return { ...r, ...full, parts: r.parts.length ? r.parts : joinPunctuation(card.parts), grammar: r.grammar, draft }
+}
+const partsOf = (s: Sentence): PartView[] => glosses(s).map(({ word, ...g }) => (word ? { ...word, ...g } : { ...g, bare: true, lemma: '', meaning: '', pos: 'X' }))
+/** 书里的一句，换成刚写出来的样子 */
+export const withSentence = (r: ResultView, s: Sentence): ResultView => ({ ...r, meaning: s.translation || r.meaning, note: s.structure || r.note, grammar: s.grammar.length ? s.grammar : r.grammar, parts: partsOf(s) })
 
 /** 点结果里的一个词：书里有就用书里的，没有就带着它出现的那句话 */
 export function partRef(state: State, r: ResultView, p: ResultPart): ResultRef {

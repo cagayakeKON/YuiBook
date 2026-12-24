@@ -103,7 +103,7 @@ test.describe('模型', () => {
 
     await model('text').click()
     await expect(modelOption('google/gemini-4-hydrogen').getByRole('radio')).toBeChecked()
-    await expect(modelOption('google/gemini-4-hydrogen')).toContainText(text('settings', 'models.cost.book', { dollars: '11' }))
+    await expect(modelOption('google/gemini-4-hydrogen')).toContainText(text('settings', 'models.cost.book', { dollars: '3.2' }))
     await modelOption('google/gemini-3.5-flash-lite').click()
     await app.settings.back.click()
     await expect(model('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')

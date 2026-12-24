@@ -1,8 +1,9 @@
 import { type LookupResult, lookupResult, type ResultRef } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, readSample, type TestShelf } from '../../testing/shelf.ts'
+import { cardIn, cardKey } from '../explains/row.ts'
 import { addFavorite, deleteSentence, draftOf, removeBook } from '../index.ts'
-import { findLocal, grammarIn, partRef, relatedRef, resolveResult } from './results.ts'
+import { cardOf, findLocal, grammarIn, needsCard, partRef, relatedRef, resolveResult, withCard, withSentence } from './results.ts'
 
 let shelf: TestShelf
 let examples: LookupResult[]
@@ -135,5 +136,50 @@ describe('自带的例子', () => {
     expect(grammarIn(r, g)).toMatchObject({ kind: 'grammar', text: '〜ので', sentence: { text: r.query } })
     const inBook = open({ type: 'sentence', ...at(2) })
     expect(grammarIn(inBook, { ...g, id: 'ja:〜ので' })).toMatchObject({ source: { from: 'book', bookId: 'yume' } })
+  })
+})
+
+describe('词条放进结果里', () => {
+  const card = (more: object = {}) =>
+    lookupResult.parse({ kind: 'word', lang: 'ja', query: '瓜実顔', reading: 'うりざねがお', meaning: '瓜子脸', note: '褒义。', senses: [{ meaning: '瓜子脸', text: '瓜実顔の美人。', translation: '瓜子脸的美人。' }], related: [{ text: '丸顔', reading: 'まるがお', meaning: '圆脸' }], ...more })
+  const opened = () => {
+    const s = shelf.sentence(0)
+    const word = s.words.findIndex((w) => w.lemma === '瓜実顔')
+    const found =
+      word >= 0
+        ? s
+        : shelf
+            .get()
+            .library.book('yume')
+            ?.sentences.find((x) => x?.words.some((w) => w.lemma === '瓜実顔'))
+    if (!found) throw new Error('例句里应该有这个词')
+    return open(partRef(shelf.get(), open({ type: 'sentence', bookId: 'yume', sentenceId: found.id }), open({ type: 'sentence', bookId: 'yume', sentenceId: found.id }).parts.find((p) => p.lemma === '瓜実顔') ?? { text: '', lemma: '', meaning: '', pos: 'X' }))
+  }
+  test('从句子里点开的：最上面还是这一句里的意思，下面接上一般的意思和例句', () => {
+    const r = opened()
+    expect(needsCard(r)).toBe(true)
+    expect(cardOf(r)).toMatchObject({ lang: 'ja', kind: 'word', text: '瓜実顔', sort: 'noun' })
+    const full = withCard(r, card({ meaning: '词条里的意思' }))
+    expect(full.meaning).toBe(r.meaning)
+    expect(full.senses.map((s) => s.meaning)).toContain('瓜子脸')
+    expect(full.related.map((x) => x.text)).toEqual(['丸顔'])
+    expect(needsCard(full)).toBe(false)
+  })
+  test('这一句里没有意思的，用词条的', () => {
+    expect(withCard({ ...opened(), meaning: '' }, card()).meaning).toBe('瓜子脸')
+  })
+  test('句子的解释来了，译文、结构、语法都换上', () => {
+    const s = shelf.sentence(0)
+    const r = open({ type: 'sentence', ...at(0) })
+    expect(withSentence(r, { ...s, translation: '新的译文', structure: '新的结构' })).toMatchObject({ meaning: '新的译文', note: '新的结构' })
+    expect(withSentence(r, { ...s, translation: '' }).meaning).toBe(r.meaning)
+  })
+  test('同一个词的钥匙：读音、词类对得上才是同一条；有一边不知道的也算', () => {
+    const name = { native: 'zh-Hans', lang: 'ja', kind: 'word' as const, text: '辛い', reading: 'からい', sort: 'adjective' }
+    const row = (reading: string, sort = 'adjective') => ({ key: cardKey({ ...name, reading, sort }), result: card({ query: '辛い', reading }), talks: [], model: '', cost: 0, madeAt: 1 })
+    expect(cardIn([row('つらい'), row('からい')], name)?.result?.reading).toBe('からい')
+    expect(cardIn([row('つらい')], name)).toBeUndefined()
+    expect(cardIn([row('からい')], { ...name, reading: '', sort: '' })?.result?.reading).toBe('からい')
+    expect(cardIn([row('')], name)).toBeDefined()
   })
 })
