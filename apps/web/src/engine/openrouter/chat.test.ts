@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { type Chat, chat, openrouter } from './index.ts'
 
 const base: Chat = { model: 'example', system: '说明', user: [{ text: '原文' }], effort: null, most: null, pace: 'now' }
@@ -15,6 +16,20 @@ beforeAll(async () => {
   expect(await openrouter.connect('fake-token')).toBeNull()
 })
 afterAll(() => vi.unstubAllGlobals())
+test('引擎异常 整次付费回答不可读应停止而非再问', async () => {
+  const request = send('private-detail', '{', '[DONE]')
+  await expect(chat(base)).rejects.toThrow('ai.response')
+  expect(request).toHaveBeenCalledOnce()
+})
+test('引擎异常 同次文本响应多个损坏数据块只记录一次且保留有效文字', async () => {
+  diagnostics.open('')
+  const request = send('private-detail', '{', reply('雨', 'stop'), '[DONE]')
+  expect(await chat(base)).toMatchObject({ finish: 'done', text: '雨' })
+  expect(request).toHaveBeenCalledOnce()
+  expect(diagnostics.export().match(/ai\.response/g)).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain('private-detail')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 
 test('混合文字和图片按顺序发送，弹性档、保密和回答格式都带上。用量在回答之后也能读到', async () => {
   const format = { name: 'item', schema: { type: 'object' } }

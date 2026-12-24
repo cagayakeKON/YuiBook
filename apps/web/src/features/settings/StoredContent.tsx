@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cleanup, explainTable, type Spent, soundTable, useData } from '../../data/index.ts'
-import { report } from '../../diagnostics.ts'
+import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
@@ -25,16 +25,12 @@ function useStored(): [Stored, () => void] {
   useEffect(() => {
     let active = true
     const load = async () => {
-      try {
-        const [explains, said] = await Promise.all([explainTable.sizes(), soundTable.sizes()])
-        if (!active) return
-        const rows: Kept[] = [...explains.map((s) => ({ ...s, kind: 'explain' as const })), ...said.map((s) => ({ ...s, kind: 'speech' as const }))]
-        set({ revision, rows })
-      } catch {
-        if (!active) return
-        report({ area: 'settings', level: 'warning', code: 'storage.read', visible: true })
-        set({ revision, rows: 'failed' })
-      }
+      const result = await attempt(() => Promise.all([explainTable.sizes(), soundTable.sizes()]), { area: 'settings', level: 'warning', code: 'storage.read', visible: true })
+      if (!active) return
+      if (!result.ok) return set({ revision, rows: 'failed' })
+      const [explains, said] = result.value
+      const rows: Kept[] = [...explains.map((s) => ({ ...s, kind: 'explain' as const })), ...said.map((s) => ({ ...s, kind: 'speech' as const }))]
+      set({ revision, rows })
     }
     void load()
     return () => {
@@ -139,13 +135,8 @@ function RemoveDialog() {
   if (!value) return null
   const remove = async () => {
     dialog.close()
-    try {
-      await cleanup.clear(value.bookId, value.kind)
-      toast(t('usage.stored.removed'))
-    } catch {
-      report({ area: 'settings', level: 'error', code: 'storage.cleanup', visible: true })
-      toast(t('usage.stored.failed'))
-    }
+    const result = await attempt(() => cleanup.clear(value.bookId, value.kind), { area: 'settings', level: 'error', code: 'storage.cleanup', message: t('usage.stored.failed') })
+    if (result.ok) toast(t('usage.stored.removed'))
     value.done()
   }
   return (

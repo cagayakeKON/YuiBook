@@ -1,11 +1,15 @@
 import 'fake-indexeddb/auto'
 import { type BookRecord, bookRecord, type TextPack } from '@yuibook/shared'
 import { afterEach, expect, test, vi } from 'vitest'
+import { diagnostics } from '../diagnostics.ts'
 import { shelve } from '../testing/book.ts'
 import { findCloudBooks, syncPorts } from './cloudBooks.ts'
 import { connectCloud } from './content/cloud.ts'
 import { CONTENT_DB, Files } from './content/files.ts'
 import { contentStore, dataStore, explainKey, explainTable, finder, getData, loadChapters, run, setProgress } from './index.ts'
+import { createCloudTable } from './sync/cloudTable.ts'
+import { createFileSync } from './sync/files.ts'
+import { forgetBook } from './sync/index.ts'
 
 const audio = { id: 'user1', name: 'one.mp3', file: 'audio/1.mp3', duration: 20 }
 const timing = { version: 1, chapter: 'c001', duration: 20, starts: { 'c001-0002': 3 }, ends: { 'c001-0002': 4 } }
@@ -21,6 +25,65 @@ afterEach(() => {
   vi.restoreAllMocks()
   connectCloud(null)
   dataStore.setState(original)
+})
+
+test('同步锁已运行删除操作后才报超时，不能强占锁再做一遍', async () => {
+  const timeout = new DOMException('timeout', 'TimeoutError')
+  const request = vi.fn(async (_name: string, _options: unknown, work: () => Promise<void>) => {
+    await Promise.allSettled([work()])
+    throw timeout
+  })
+  vi.stubGlobal('navigator', { locks: { request } })
+  try {
+    await expect(forgetBook('gone', vi.fn())).rejects.toBe(timeout)
+    expect(request).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('同一故障影响两本云书的预取，记录一次且不阻断后续同步', async () => {
+  diagnostics.open('prefetch')
+  for (const id of ['one', 'two']) book(id, { audio: null })
+  const need = vi.fn().mockRejectedValue(Error('private title'))
+  remote(['books/one/outline.json', 'books/two/outline.json'], need)
+  await findCloudBooks()
+  expect(need).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(diagnostics.export()).events).toEqual([expect.objectContaining({ area: 'sync', code: 'sync.failed' })])
+  expect(diagnostics.notices.getState()).toHaveLength(0)
+  need.mockResolvedValue(undefined)
+  await findCloudBooks()
+  expect(need).toHaveBeenCalledTimes(4)
+})
+
+test('图片下载失败保留原异常给阅读页，没有图片才返回空值', async () => {
+  const reason = Error('private detail')
+  remote(['books/one/assets/image'], async () => {
+    throw reason
+  })
+  await expect(contentStore.imageUrl('one', 'image')).rejects.toBe(reason)
+  await expect(contentStore.imageUrl('one', 'none')).resolves.toBeNull()
+})
+
+test('同步文件清单打开失败不能当成空清单，下次按需获取可重试', async () => {
+  const table = createCloudTable(crypto.randomUUID())
+  const db = new Files(crypto.randomUUID())
+  const remote = { pull: vi.fn(), save: vi.fn(), drop: vi.fn(), putPart: vi.fn(), getPart: vi.fn() }
+  const sync = createFileSync(db, table, remote, { ...syncPorts, onArrive: vi.fn(), onChange: vi.fn() })
+  const failure = Error('storage.read')
+  const read = vi.spyOn(table, 'files').mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+  const wanted = ['books/a/audio/1']
+  try {
+    await expect(sync.open()).rejects.toBe(failure)
+    await expect(sync.need(wanted)).rejects.toBe(failure)
+    await Promise.all([sync.need(wanted), sync.need(wanted)])
+    await sync.need(wanted)
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(remote.getPart).not.toHaveBeenCalled()
+  } finally {
+    table.close()
+    db.close()
+  }
 })
 
 test('已移除的书、旧录音和语音缓存不会被当成正在使用的文件', () => {

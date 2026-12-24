@@ -2,7 +2,8 @@ import { type Account, account, type DeviceKind, type LinkInfo, linkInfo, type N
 import { z } from 'zod'
 import { create } from 'zustand'
 import { openDiagnostics, report } from '../diagnostics.ts'
-import { CONTENT_DB, Files } from './content/files.ts'
+import { background, handleFailure } from '../errors.ts'
+import { withFiles } from './content/files.ts'
 import { dataStore, ledger } from './index.ts'
 import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, spaces, type Who } from './space.ts'
 import { startSync, syncNow } from './sync/index.ts'
@@ -26,6 +27,7 @@ export async function refreshAccount(): Promise<void> {
     startSync(refreshAccount)
   } catch (e) {
     const trouble = troubleOf(e)
+    handleFailure(e, { area: 'account', code: trouble, level: 'warning', visible: true })
     // 连不上时，上次看到的设备还留着
     useAccount.setState(trouble === 'signedOut' ? { trouble, account: null } : { trouble })
   }
@@ -41,13 +43,15 @@ export function watchAccount(device: DeviceKind): void {
   if (accountHere()) startSync(refreshAccount)
   void refreshAccount()
   addEventListener('storage', () => {
-    if (movedElsewhere())
-      void dataStore.confirmed().then(
-        () => location.reload(),
-        () => {
-          /* 保存失败由统一提示提供重试，保留当前页 */
-        },
-      )
+    if (!movedElsewhere()) return
+    // 未保存的修改由保存队列提供重试，留在本页。
+    void background(
+      async () => {
+        await dataStore.confirmed()
+        location.reload()
+      },
+      { area: 'account', code: 'app.reload', level: 'error' },
+    )
   })
 }
 
@@ -73,13 +77,10 @@ async function own(): Promise<Own> {
   return { personal, books: [...books.values()].filter((b) => !b.sample && b.removedAt === null).length, favorites: [...favorites.values()].filter((f) => !f.sample).length }
 }
 async function hasStoredContent(): Promise<boolean> {
-  const db = new Files(CONTENT_DB)
-  try {
+  return withFiles(async (db) => {
     const counts = await Promise.all([db.files.count(), db.sounds.count(), db.explains.count(), db.answers.count()])
     return counts.some((n) => n > 0) || (await ledger.since('')).length > 0
-  } finally {
-    db.close()
-  }
+  })
 }
 async function moveTo(who: Who | null): Promise<'moving'> {
   // 存完再走。换账号要重新打开页面
@@ -117,18 +118,22 @@ export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
   await keepHere(who)
   return 'done'
 }
-/** 问放不放进去时关掉了：当作没有登录过 */
-export const giveUp = (): Promise<unknown> => askServer(null, 'POST', '/api/auth/sign-out', {}, { anyone: true }).catch(() => undefined)
-/** 退出登录。这个账号的东西还留在这台设备上，再登录就看得到 */
-export async function signOut(): Promise<'moving'> {
+/** 已退出和本次退出成功的结果相同。 */
+async function leaveSession(anyone: boolean): Promise<void> {
   try {
-    // 刚改的先交上去。交不了的留在这台设备上，下次登录再交
-    await dataStore.confirmed()
-    await syncNow()
-    await askServer(null, 'POST', '/api/auth/sign-out', {})
+    await askServer(null, 'POST', '/api/auth/sign-out', {}, { anyone })
   } catch (e) {
     if (troubleOf(e) !== 'signedOut') throw e
   }
+}
+/** 问放不放进去时关掉了：当作没有登录过 */
+export const giveUp = (): Promise<void> => background(leaveSession(true), { area: 'account', code: 'account.signout', level: 'error' })
+/** 退出登录。这个账号的东西还留在这台设备上，再登录就看得到 */
+export async function signOut(): Promise<'moving'> {
+  // 刚改的先交上去。交不了的留在这台设备上，下次登录再交
+  await dataStore.confirmed()
+  await syncNow()
+  await leaveSession(false)
   return moveTo(null)
 }
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
+import { background, handleFailure } from './errors.ts'
 import { prefersReducedMotion } from './platform/index.ts'
 
 export const paths = { shelf: '/', favorites: '/favorites', lookup: '/lookup', link: '/link', read: (bookId: string) => `/read/${bookId}` } as const
@@ -31,34 +32,31 @@ export function useGo() {
   )
 }
 
+const latest = new Map<'fade' | 'swap', ViewTransition>()
+const unavailable = { area: 'app', code: 'app.transition', level: 'warning', recovering: true } as const
+function transition(kind: 'fade' | 'swap', update: () => void) {
+  if (!animated()) return update()
+  const root = document.documentElement
+  root.dataset[kind] = ''
+  let mine: ViewTransition
+  try {
+    mine = document.startViewTransition(kind === 'swap' ? () => flushSync(update) : update)
+  } catch (error) {
+    // 浏览器在接收更新回调前就拒绝了动画，仍要完成这次更新。
+    handleFailure(error, unavailable)
+    delete root.dataset[kind]
+    latest.delete(kind)
+    update()
+    return
+  }
+  latest.set(kind, mine)
+  void background(mine.finished, unavailable).then(() => {
+    if (latest.get(kind) !== mine) return
+    latest.delete(kind)
+    delete root.dataset[kind]
+  })
+}
 /** 整个画面淡过去，换深浅色用 */
-export function fadeView(update: () => void): void {
-  if (!animated()) {
-    update()
-    return
-  }
-  const root = document.documentElement
-  root.dataset.fade = ''
-  document
-    .startViewTransition(update)
-    .finished.catch(() => undefined)
-    .then(() => delete root.dataset.fade)
-}
-
-let latest: ViewTransition | null = null
+export const fadeView = (update: () => void) => transition('fade', update)
 /** 同一个画面里换位置：书脊摊开，原来那本合上 */
-export function swapView(update: () => void): void {
-  if (!animated()) {
-    update()
-    return
-  }
-  const root = document.documentElement
-  root.dataset.swap = ''
-  const mine = document.startViewTransition(() => flushSync(update))
-  latest = mine
-  mine.finished
-    .catch(() => undefined)
-    .then(() => {
-      if (latest === mine) delete root.dataset.swap
-    })
-}
+export const swapView = (update: () => void) => transition('swap', update)

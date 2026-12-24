@@ -4,12 +4,37 @@ import { sumOf } from '../../data/index.ts'
 import { diagnostics } from '../../diagnostics.ts'
 import { fakeVoice, tone } from '../../testing/voice.ts'
 import { sentenceWanted, wordWanted } from './key.ts'
+import { createSettler } from './settling.ts'
 
 const book = (id = 'b1') => ({ id, lang: { code: 'ja' } })
 const sentence = (n: number, text = `雨が${n}日も降っている。`, bookId = 'b1', voice = 'Kore') => sentenceWanted(book(bookId), { id: `c001-${String(n).padStart(4, '0')}`, text, words: [] }, voice)
 const word = (text: string, reading = '') => wordWanted({ text, lang: 'ja', reading }, 'Kore')
 const usage = async (v: ReturnType<typeof fakeVoice>) => sumOf(await v.ledger.since('0000'))
 afterEach(() => void vi.restoreAllMocks())
+test('引擎异常 同一朗读任务并发补存失败合并日志和重试入口', async () => {
+  diagnostics.open('')
+  const v = fakeVoice()
+  const broken = vi.spyOn(v.table, 'put').mockRejectedValue(new Error('disk'))
+  await Promise.allSettled([1, 2, 3].map((i) => v.sounds.store(sentence(i))))
+  expect(diagnostics.notices.getState()).toHaveLength(1)
+  expect(diagnostics.export().match(/storage\.paid/g)).toHaveLength(1)
+  broken.mockRestore()
+  await diagnostics.notices.getState()[0]?.retry?.()
+  expect(await v.table.under('s/')).toHaveLength(v.asked.length)
+})
+
+test('引擎异常 对账表读取失败只记一次日志并允许再次对账', async () => {
+  diagnostics.open('')
+  const { ledger, table } = fakeVoice()
+  const read = vi.spyOn(ledger, 'unsettled').mockRejectedValueOnce(new Error('private-error'))
+  const settle = createSettler({ ledger, table, ask: async () => null })
+  await settle()
+  await settle()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(diagnostics.export().match(/storage\.usage\.read/g)).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain('private-error')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 
 describe('念过的不再请求', () => {
   test('关掉再打开，第二遍一次请求都没有', async () => {

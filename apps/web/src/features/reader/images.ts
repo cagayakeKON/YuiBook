@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { contentStore } from '../../data/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { importJob } from '../../engine/text/index.ts'
+import { fallback } from '../../errors.ts'
 
 /** 取出来的图片地址。离开这本书时一起放掉 */
 const urls = new Map<string, string>()
@@ -20,12 +21,13 @@ export function useBookImage(bookId: string, file: string): string | null {
     let live = true
     const known = urls.get(key)
     if (known || !file) return setUrl(known ?? null)
-    void contentStore.imageUrl(bookId, file).then((found) => {
+    void fallback(() => contentStore.imageUrl(bookId, file), null, { area: 'reader', level: 'warning', code: 'reader.image' }).then((found) => {
       if (!found) return
+      if (!live) return URL.revokeObjectURL(found)
       const first = urls.get(key)
       if (first) URL.revokeObjectURL(found)
       else urls.set(key, found)
-      if (live) setUrl(first ?? found)
+      setUrl(first ?? found)
     })
     return () => {
       live = false

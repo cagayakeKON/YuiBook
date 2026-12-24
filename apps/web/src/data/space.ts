@@ -63,14 +63,15 @@ export function readSpaces(text: string | null): Spaces {
 
 const KEY = 'yuibook.spaces'
 const stored = (): Spaces => readSpaces(localStorage.getItem(KEY))
-function initial(): Spaces | null {
+/** 页面读不到归属就停用。只有没有窗口的后台线程可以使用主页面传来的库名。 */
+function localSpaces(): Spaces | null {
   try {
-    return typeof localStorage === 'undefined' ? FIRST : stored()
+    return typeof window === 'undefined' && typeof localStorage === 'undefined' ? FIRST : stored()
   } catch {
     return null
   }
 }
-let opened = initial()
+let opened = localSpaces()
 /** 不能确认归属时不接触原始库。后台线程使用主页面传来的名字。 */
 export const SPACE: string = opened === null ? 'blocked' : typeof localStorage === 'undefined' ? (/^s\d+$/.exec((globalThis as { name?: string }).name ?? '')?.[0] ?? '') : opened.now
 export const nameHere = (name: string): string => (SPACE ? `${name}-${SPACE}` : name)
@@ -81,11 +82,8 @@ export function accountHere(): Who | null {
 export const spaces = stored
 const same = (a: Spaces | null, b: Spaces) => JSON.stringify(a) === JSON.stringify(b)
 export function movedElsewhere(): boolean {
-  try {
-    return !same(opened, stored())
-  } catch {
-    return true
-  }
+  const current = localSpaces()
+  return !current || !same(opened, current)
 }
 
 /** 全设备唯一的归属表。localStorage 只供页面初始化时同步选名，不能单独作为归属依据。 */
@@ -107,19 +105,13 @@ async function registry(change?: (s: Spaces) => Spaces) {
       const row = await table.get('current')
       if (!row && legacy) throw new Error('space.invalid')
       const saved = row ? readSpaces(row.text) : null
-      let current: Spaces
-      try {
-        current = stored()
-      } catch (error) {
-        if (!saved || change) throw error
+      const current = localSpaces()
+      if (saved && (!current || !same(saved, current))) {
+        if (change) throw new Error(current ? 'space.changed' : 'space.invalid')
         localStorage.setItem(KEY, JSON.stringify(saved))
         throw new Error('space.restored')
       }
-      if (saved && !same(saved, current)) {
-        if (change) throw new Error('space.changed')
-        localStorage.setItem(KEY, JSON.stringify(saved))
-        throw new Error('space.restored')
-      }
+      if (!current) throw new Error('space.invalid')
       if (!same(opened, current) || SPACE !== current.now) throw new Error('space.changed')
       const next = change ? change(current) : current
       if (!row || change) await table.put({ id: 'current', text: JSON.stringify(next) })

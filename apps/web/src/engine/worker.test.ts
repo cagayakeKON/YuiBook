@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { diagnostics } from '../diagnostics.ts'
 import { openDesk } from './text/worker.ts'
 import { connect, serve } from './worker.ts'
 
@@ -18,6 +19,17 @@ function setup() {
   return { port, handle }
 }
 afterEach(() => vi.unstubAllGlobals())
+test('引擎异常 后台线程报错后关闭请求复用同一错误且只记一次', async () => {
+  diagnostics.open('')
+  const { port, handle } = setup()
+  const one = handle.read()
+  const two = handle.read()
+  port.dispatchEvent(new Event('error'))
+  const errors = await Promise.allSettled([one, two])
+  expect(errors[0]?.status === 'rejected' && errors[0].reason).toBe(errors[1]?.status === 'rejected' && errors[1].reason)
+  await expect(handle.read()).rejects.toThrow('worker.closed')
+  expect(JSON.parse(diagnostics.export()).events).toHaveLength(1)
+})
 
 test('只把一次性打开书稿的字节交给后台，避免整本复制', async () => {
   const port = new Channel()

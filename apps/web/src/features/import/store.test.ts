@@ -74,3 +74,14 @@ test('导入失败记日志，仍停在表单时不重复提示，离开后才�
   await confirmImport(choice)
   expect(diagnostics.export()).toContain('import.done')
 })
+
+test('跨层异常处理不重复记录预览线程抛出的同一个错误', async () => {
+  diagnostics.open('import')
+  const cause = Error('private')
+  diagnostics.report({ area: 'worker', code: 'worker.failed', level: 'error', visible: true }, cause)
+  mock.open.mockRejectedValueOnce(cause)
+  await chooseFile(new File(['one'], 'day.txt'))
+  expect(JSON.parse(diagnostics.export()).events.map((e: { code: string }) => e.code)).toEqual(['worker.failed', 'import.start'])
+  expect(useImport.getState().message).toBeTruthy()
+  expect(mock.close).toHaveBeenCalled()
+})

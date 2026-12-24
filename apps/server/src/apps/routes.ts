@@ -5,7 +5,8 @@ import { isAPIError } from 'better-auth/api'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { Refused } from '../auth/accounts.ts'
 import { ACCOUNT_PAGE, type Auth, mcpAddress } from '../auth/index.ts'
-import { type Env, read } from '../auth/routes.ts'
+import { type Env, read, requestJson } from '../auth/routes.ts'
+import { report } from '../errors.ts'
 import type { Changes } from '../mcp/changes.ts'
 import { mcpServer } from '../mcp/tools.ts'
 import type { Files } from '../sync/files.ts'
@@ -74,7 +75,7 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
     if (lately.length >= PER_MINUTE) return c.json(WAIT, 429, { 'retry-after': '60' })
     lately.push(now)
     apps.sweep(now)
-    const asked = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+    const asked = (await requestJson(c)) as Record<string, unknown> | null
     const redirects = Array.isArray(asked?.redirect_uris) ? asked.redirect_uris.map(String) : []
     const strange = redirects.filter((r) => !mayRegister(r, appSites))
     if (!asked || !redirects.length || strange.length) {
@@ -86,7 +87,7 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
     return auth.handler(again(c.req.raw, { body: JSON.stringify(Object.fromEntries(kept.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k]]])))) }))
   })
 
-  const handler = createMcpHandler((ctx) => mcpServer(ctx.authInfo?.extra?.who as Caller, { records, files, changes }), { onerror: (e) => console.error('/mcp', e.name) })
+  const handler = createMcpHandler((ctx) => mcpServer(ctx.authInfo?.extra?.who as Caller, { records, files, changes }), { onerror: (e) => report('/mcp', e) })
   const guarded = requireMcpAuth(
     auth,
     async (request, claims) => {

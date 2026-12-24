@@ -13,6 +13,7 @@
   },
   "speech": {
     "why": {
+      "read": "Saved audio is unavailable",
       "offline": "No internet connection",
       "key": "Your OpenRouter key isn’t working",
       "credit": "Your OpenRouter credit has run out",

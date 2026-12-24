@@ -1,6 +1,8 @@
 import { signedIn } from '@yuibook/shared'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { askServer, troubleOf } from './server.ts'
+import { diagnostics } from '../../diagnostics.ts'
+import { keepSynced, type SyncState } from './keep.ts'
+import { askServer, ServerTrouble, troubleOf, withRestart } from './server.ts'
 
 const answer = (status: number, body: string) => {
   const ask = vi.fn(async (_path: string, _init: RequestInit) => new Response(status === 204 ? null : body, { status }))
@@ -10,6 +12,52 @@ const answer = (status: number, body: string) => {
 const stubSpace = (account: string | null) => vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ now: '', all: [{ key: '', account, email: 'a@example.com' }], next: 1 }) })
 const why = (work: Promise<unknown>) => work.then(() => 'ok', troubleOf)
 afterEach(() => vi.unstubAllGlobals())
+
+test('同步请求遭遇网关错误，状态照常更新且只记一次网络错误', async () => {
+  diagnostics.open('network')
+  answer(502, 'private gateway response')
+  const failed = Promise.withResolvers<Partial<SyncState>>()
+  const keeper = keepSynced(
+    {
+      run: async () => void (await askServer(null, 'GET', '/x')),
+      waiting: async () => 2,
+      held: () => 0,
+      isBehind: () => false,
+      onChange: () => () => undefined,
+    },
+    {
+      set: (state) => {
+        if (state.trouble) failed.resolve(state)
+      },
+      alone: (job) => job(),
+      isVisible: () => false,
+      onSignedOut: vi.fn(),
+      openBell: vi.fn(),
+    },
+  )
+  try {
+    expect(await failed.promise).toMatchObject({ trouble: 'proxy' })
+    expect(JSON.parse(diagnostics.export()).events).toEqual([expect.objectContaining({ area: 'network', code: 'proxy' })])
+    expect(diagnostics.notices.getState()).toHaveLength(0)
+  } finally {
+    keeper.stop()
+  }
+})
+
+test('服务端恢复只允许重置一次，第二次和其他故障均交给同步调度', async () => {
+  const restart = new ServerTrouble('restart')
+  const run = vi.fn(async (_again: boolean) => {
+    throw restart
+  })
+  const reset = vi.fn(async () => {})
+  await expect(withRestart(run, reset)).rejects.toBe(restart)
+  expect(run.mock.calls).toEqual([[false], [true]])
+  expect(reset).toHaveBeenCalledOnce()
+  const offline = new ServerTrouble('offline')
+  run.mockRejectedValueOnce(offline)
+  await expect(withRestart(run, reset)).rejects.toBe(offline)
+  expect(reset).toHaveBeenCalledOnce()
+})
 
 describe('问同步服务', () => {
   test('说明是什么设备、这一页是哪个账号；登录时不说账号', async () => {

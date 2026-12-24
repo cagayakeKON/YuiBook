@@ -5,9 +5,10 @@ import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { nativeOf, type ResultView, run, setNote, type Talk, talkKey, useData } from '../../data/index.ts'
 import { type Answering, answering, askMore, dropTalk, forgetAnswer, keepTalk, talkIn } from '../../engine/explain/index.ts'
+import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
-import { Button, Icon, IconButton, Pressable, TextInput, toast } from '../../ui/index.ts'
+import { Button, Icon, IconButton, Pressable, TextInput, toast, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Part } from './Cards.tsx'
 import { useAnswerRows } from './useWhole.ts'
@@ -58,7 +59,7 @@ function Answered({ r, talk }: { r: ResultView; talk: Talk }) {
   const mine = `${talk.question}\n${talk.answer}`
   const saved = note.includes(mine)
   const save = () => toast(t('followUp.saved'), { label: t('common:action.undo'), run: run(setNote({ favorite: r.draft, text: [note, mine].filter(Boolean).join('\n\n') })) })
-  const remove = () => void dropTalk(r, talk.question).then((undo) => toast(t('followUp.removed'), { label: t('common:action.undo'), run: () => void undo() }))
+  const remove = () => void withUndo(() => dropTalk(r, talk.question), t('followUp.removed'), t('common:action.undo'), { area: 'lookup', level: 'error', code: 'lookup.failed' })
   return (
     <Root data-testid={ids.lookup.answer} data-state="done">
       <div className="question">
@@ -111,7 +112,7 @@ export function FollowUps({ r }: { r: ResultView }) {
   const suggestions = useSuggestions(r).filter((x) => !known.has(x.question) && !asked.some((a) => a.question === x.question))
   const ask = (question: string) => {
     const q = question.trim()
-    if (q && !known.has(q)) void askMore(r, q).catch(() => undefined)
+    if (q && !known.has(q)) void background(() => askMore(r, q), { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
   }
   return (
     <Part title={t('section.followUp')}>
@@ -134,7 +135,7 @@ export function FollowUps({ r }: { r: ResultView }) {
       <Suggestions>
         {suggestions.map((x) => (
           <li key={x.question}>
-            <Suggestion data-testid={ids.lookup.suggestion} data-id={x.question} onClick={() => (x.answer ? void keepTalk(r, x.question, x.answer) : ask(x.question))}>
+            <Suggestion data-testid={ids.lookup.suggestion} data-id={x.question} onClick={() => (x.answer ? void background(() => keepTalk(r, x.question, x.answer), { area: 'lookup', level: 'error', code: 'lookup.failed' }) : ask(x.question))}>
               <span>{x.question}</span>
               <Icon name="chevronRight" size={18} />
             </Suggestion>

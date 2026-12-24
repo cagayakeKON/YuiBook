@@ -31,6 +31,17 @@ const kept = async (collection: CollectionName, device = yui) => (await pull(dev
 const word = (text: string, change: object = {}) => ({ language: 'ja', text, meaning: 'AI 写的', ...change })
 const changes = async () => (await yui.send('GET', '/api/apps')).body.changes
 
+test('MCP 工具出错时只对外返回通用提示并记录脱敏类别', async ({ onTestFinished }) => {
+  server.db.exec("CREATE TEMP TRIGGER failed BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT, 'private path'); END")
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => log.mockRestore())
+  const result = await claude.use('favorites_add', { items: [word('雨')] })
+  expect(result.wrong).toBe(true)
+  expect(result.said).not.toContain('private path')
+  expect(log.mock.calls).toEqual([['mcp.favorites_add', 'SQLITE_CONSTRAINT_TRIGGER']])
+  expect(await kept('favorites')).toEqual([])
+})
+
 describe('存进收藏', () => {
   test('设备拉得到，写着是谁存的；读音写成书里的样子，和在书里收藏的是同一条', async () => {
     const { said } = await claude.use('favorites_add', { items: [word('蜻蛉', { reading: 'トンボ', partOfSpeech: 'NOUN', example: { text: '蜻蛉が飛ぶ。', translation: '蜻蜓在飞。' } })], tags: ['昆虫'] })

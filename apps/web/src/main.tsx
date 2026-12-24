@@ -21,20 +21,21 @@ import { queue } from './engine/queue/index.ts'
 import { watchServices } from './engine/queue/recover.ts'
 import { startSpeechWork } from './engine/speech/index.ts'
 import { openDesk, registerImport, resumeImports } from './engine/text/index.ts'
+import { background, handleFailure } from './errors.ts'
 import { startI18n } from './i18n/index.ts'
 import { deviceKind } from './platform/index.ts'
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
 window.addEventListener('error', (e) => {
-  if (e.error) report({ area: 'app', code: 'app.error', level: 'critical' })
+  if (e.error) handleFailure(e.error, { area: 'app', code: 'app.error', level: 'critical' })
 })
-window.addEventListener('unhandledrejection', () => report({ area: 'app', code: 'app.rejection', level: 'critical' }))
+window.addEventListener('unhandledrejection', (e) => handleFailure(e.reason, { area: 'app', code: 'app.rejection', level: 'critical' }))
 async function start() {
   await startI18n(useSettings.getState().uiLanguage)
   await startData(deviceKind())
   logHere()
   watchAccount(deviceKind())
-  void cleanup.resume().catch(() => report({ area: 'storage', code: 'storage.cleanup', level: 'error' }))
+  void background(() => cleanup.resume(), { area: 'storage', code: 'storage.cleanup', level: 'error' })
   registerImport(openDesk)
   registerAlign(openEar)
   registerCloud()
@@ -50,13 +51,13 @@ async function start() {
   report({ area: 'app', code: 'app.ready', level: 'info' })
   resumeImports()
   startCloudWork()
-  void cleanRecordings().catch(() => report({ area: 'storage', level: 'warning', code: 'storage.cleanup', recovering: true }))
+  void background(() => cleanRecordings(), { area: 'storage', level: 'warning', code: 'storage.cleanup', recovering: true })
 }
 void start().catch(async (error: unknown) => {
   const space = error instanceof Error && error.message.startsWith('space.')
   const jobs = error instanceof Error && error.message === 'storage.queue'
-  report({ area: 'app', code: space ? 'storage.space' : jobs ? 'storage.queue' : 'app.start', level: 'critical', visible: true })
-  await startI18n(useSettings.getState().uiLanguage).catch(() => undefined)
+  handleFailure(error, { area: 'app', code: space ? 'storage.space' : jobs ? 'storage.queue' : 'app.start', level: 'critical', visible: true })
+  await background(() => startI18n(useSettings.getState().uiLanguage), { area: 'app', level: 'warning', code: 'app.locale', recovering: true })
   root.render(
     <Providers>
       <Problem start space={space} jobs={jobs} />

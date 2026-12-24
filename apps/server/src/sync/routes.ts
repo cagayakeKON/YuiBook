@@ -3,6 +3,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { type Accounts, Refused } from '../auth/accounts.ts'
 import { type Env, read } from '../auth/routes.ts'
+import { report } from '../errors.ts'
 import type { Bell } from './bell.ts'
 import type { Files } from './files.ts'
 import type { Records } from './records.ts'
@@ -32,13 +33,13 @@ export function syncRoutes(mine: MiddlewareHandler<Env>, accounts: Accounts, { r
       let wake = () => {}
       const off = bell.listen(me.id, () => wake())
       stream.onAbort(() => wake())
+      let timer: ReturnType<typeof setTimeout> | undefined
       try {
         let sent = ''
         // 一台设备退出了，它的连接也要断
         while (!stream.aborted && accounts.isIn(me)) {
           accounts.touch(me)
           const now = JSON.stringify({ records: records.lastOf(me.id), rows: rows.topOf(me.id), files: files.topOf(me.id) } satisfies Rung)
-          let timer: ReturnType<typeof setTimeout> | undefined
           const rung = new Promise<void>((done) => {
             wake = done
             timer = setTimeout(done, HEARTBEAT)
@@ -49,7 +50,11 @@ export function syncRoutes(mine: MiddlewareHandler<Env>, accounts: Accounts, { r
           await rung
           clearTimeout(timer)
         }
+      } catch (error) {
+        // SSE 的响应已经开始。关闭连接让设备重连，避免框架直接打印异常。
+        report('sync.stream', error)
       } finally {
+        clearTimeout(timer)
         off()
       }
     })

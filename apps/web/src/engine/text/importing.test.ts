@@ -41,6 +41,15 @@ async function start(bytes: Uint8Array<ArrayBuffer>, desk = newDesk(), id?: stri
   const { undo, finished } = await importBook({ id: bookId, file: new Blob([bytes]), title: preview.title, author: preview.author, lang: 'ja', cover: { kind: 'title', image: '' }, look: { seed: ['#5a55a8', 36, 73], shape: 'flower' } }, desk)
   return { id: bookId, undo, finished, preview }
 }
+test('引擎异常 预览交接后读取图片列表失败也会释放导入线程', async () => {
+  const desk = newDesk()
+  desk.close = vi.fn()
+  vi.spyOn(desk, 'images').mockRejectedValueOnce(new Error('broken'))
+  const { id, finished } = await start(epub('坏图片'), desk)
+  await finished
+  expect(jobOf(id)?.state).toBe('failed')
+  expect(desk.close).toHaveBeenCalledOnce()
+})
 const book = (id: string) => {
   const b = getData().library.book(id)
   if (!b) throw new Error(`没有这本书：${id}`)

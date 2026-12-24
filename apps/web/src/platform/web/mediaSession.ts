@@ -1,3 +1,5 @@
+import { background } from '../../errors.ts'
+
 interface Controls {
   play(): void
   pause(): void
@@ -14,11 +16,8 @@ export function bindMediaSession(c: Controls): void {
     ['nexttrack', c.next],
   ]
   for (const [name, f] of actions) {
-    try {
-      session?.setActionHandler(name, f)
-    } catch {
-      // 有的浏览器不认识其中几个按钮，少几个没有关系
-    }
+    // 部分浏览器只支持其中几个按钮，各自尝试。
+    void background(() => session?.setActionHandler(name, f), { area: 'player', code: 'app.capability', level: 'warning', recovering: true })
   }
 }
 export function showMediaSession(info: { title: string; artist: string; image: string } | null, playing: boolean): void {

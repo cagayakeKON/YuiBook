@@ -3,12 +3,11 @@ import type { NewLink, People } from '@yuibook/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { admin, useAccount } from '../../data/account.ts'
-import { troubleOf } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, toast } from '../../ui/index.ts'
-import { whyNot } from '../account/index.ts'
+import { accountRequest } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line } from './parts.tsx'
 
 const Made = styled('div')({
@@ -36,12 +35,11 @@ export function PeopleSettings() {
   const [made, setMade] = useState<(NewLink & { email?: string }) | null>(null)
   const doing = useCallback(
     async (work: () => Promise<unknown>) => {
-      try {
+      const result = await accountRequest(async () => {
         await work()
-        setAll(await admin.people())
-      } catch (e) {
-        toast(whyNot(troubleOf(e), t))
-      }
+        return admin.people()
+      }, t)
+      if (result.ok) setAll(result.value)
     },
     [t],
   )

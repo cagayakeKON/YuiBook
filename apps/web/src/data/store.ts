@@ -1,10 +1,12 @@
 import { type CollectionName, chapterOf, type RecordOf, same } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
+import { background, handleFailure } from '../errors.ts'
 import type { BookContent, ContentStore } from './content/index.ts'
 import { type Database, emptyRecords, type Key, type Records, type Write } from './db/index.ts'
 import type { Change } from './explains/index.ts'
 import { type ExplainRow, sentenceIn } from './explains/row.ts'
 import { createLibraryBuilder, indexLibrary, type Library } from './library.ts'
+import { readLater } from './notices.ts'
 
 export interface DataState {
   records: Records
@@ -97,7 +99,7 @@ export function createDataStore() {
         if (same(now, w.record)) return
         if (pending.has(keyOf(w))) missed.set(keyOf(w), w)
         // 比手里的还旧，是来晚了的消息。以库里的为准
-        else if (now && (w.record?.updatedAt ?? w.at ?? 0) < now.updatedAt) void refresh(database, [w]).catch(() => undefined)
+        else if (now && (w.record?.updatedAt ?? w.at ?? 0) < now.updatedAt) void background(refresh(database, [w]), readLater)
         else take([w])
       })
       const records = await database.load()
@@ -143,7 +145,7 @@ export function createDataStore() {
             missed.delete(key)
             if (seen) late.push(seen)
           }
-          return refresh(target, late).catch(() => undefined)
+          return background(refresh(target, late), readLater)
         })
     },
     pin(book: string, chapter: string) {
@@ -178,15 +180,14 @@ export function createDataStore() {
     async loadContent(files: ContentStore) {
       const { records, content } = store.getState()
       const wanted = [...records.books.values()].filter((b) => !content.has(b.id))
-      const loaded = await Promise.all(
-        wanted.map(async (b) =>
-          files.load(b).then(
-            (c) => [b.id, c] as [string, BookContent],
-            () => null,
-          ),
-        ),
-      )
-      this.setContent(loaded.filter((x) => x !== null))
+      const loaded = await Promise.allSettled(wanted.map(async (b): Promise<[string, BookContent]> => [b.id, await files.load(b)]))
+      const found: [string, BookContent][] = []
+      for (const item of loaded) {
+        if (item.status === 'fulfilled') found.push(item.value)
+        // 书架记录可能先于目录到达，目录到时会重新加载。
+        else if (!(item.reason instanceof Error && item.reason.message === 'content.missing')) handleFailure(item.reason, readLater)
+      }
+      this.setContent(found)
     },
     /** 把几章的正文读进来。已经有的、还没有做好的不读 */
     async loadChapters(files: ContentStore, bookId: string, chapters: readonly string[]): Promise<void> {

@@ -43,6 +43,8 @@
   "next": "Starts when the one before it is done",
   "finished": "Finished",
   "failed": {
+    "cache": "Saved results are unavailable. The request was stopped to avoid a duplicate charge.",
+    "response": "The response was unreadable. Automatic retries stopped. A new request may cost extra.",
     "space": "This device is out of space. Free some up and try again. Everything finished so far is kept.",
     "other": "This didn’t finish. You can try again. Everything finished so far is kept.",
     "nothing": "This book wasn’t found in the recording. It may be a recording of something else. It has stopped, so nothing more will be spent.",

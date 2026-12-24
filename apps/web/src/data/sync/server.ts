@@ -1,14 +1,15 @@
 import { type DeviceKind, HEADERS, type Problem, problemReply } from '@yuibook/shared'
 import type { z } from 'zod'
-import { report } from '../../diagnostics.ts'
+import { handleFailure } from '../../errors.ts'
 import { accountHere } from '../space.ts'
 
 export type NetworkTrouble = 'offline' | 'timeout' | 'proxy' | 'protocol'
 export type Trouble = Problem | NetworkTrouble
 export const isNetwork = (code: Trouble): code is NetworkTrouble => code === 'offline' || code === 'timeout' || code === 'proxy' || code === 'protocol'
 function network(code: NetworkTrouble): ServerTrouble {
-  report({ area: 'network', code, level: 'error', visible: true })
-  return new ServerTrouble(code)
+  const failure = new ServerTrouble(code)
+  handleFailure(failure, { area: 'network', code, level: 'error', visible: true })
+  return failure
 }
 export class ServerTrouble extends Error {
   readonly trouble: Trouble
@@ -18,6 +19,17 @@ export class ServerTrouble extends Error {
   }
 }
 export const troubleOf = (e: unknown): Trouble => (e instanceof ServerTrouble ? e.trouble : 'broken')
+
+/** 服务端恢复备份后，各类数据分别重建自己的游标，只重试一次。 */
+export async function withRestart(run: (again: boolean) => Promise<void>, reset: () => Promise<void>): Promise<void> {
+  try {
+    await run(false)
+  } catch (error) {
+    if (troubleOf(error) !== 'restart') throw error
+    await reset()
+    await run(true)
+  }
+}
 
 let device: DeviceKind = 'other'
 /** 打开应用时说一次这是什么设备 */

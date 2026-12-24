@@ -13,6 +13,19 @@ const book = {
   sentences: [],
 } as unknown as Book
 
+test('查找索引同步抛错仍能继续其他章节，并把同一错误交给结果页', async () => {
+  const error = new Error('content')
+  const finder = createFinder({
+    loadFind: (_, id) => {
+      if (id === 'c1') throw error
+      return Promise.resolve(pack(id))
+    },
+  })
+  const failed = vi.fn()
+  expect((await finder.text(book, 'abc', failed)).map((f) => f.id)).toEqual(['c2-1'])
+  expect(failed).toHaveBeenCalledExactlyOnceWith(error)
+})
+
 test.each([null, 'broken'])('部分查找索引缺失或损坏 %s，保留其他章节，重试只重读失败项', async (error) => {
   let missing = true
   const loadFind = vi.fn(async (_: unknown, id: string) => {

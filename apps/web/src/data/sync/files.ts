@@ -1,8 +1,8 @@
 import { bookOf, type CloudFile, FILES_COUNT, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, partHashOf, same } from '@yuibook/shared'
-import type { Files, StoredFile } from '../content/files.ts'
+import { asBlob, type Files, type StoredFile, saveBlob } from '../content/files.ts'
 import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
 import type { CloudTable, Held } from './cloudTable.ts'
-import { ServerTrouble, troubleOf } from './server.ts'
+import { ServerTrouble, troubleOf, withRestart } from './server.ts'
 
 export interface FilesRemote {
   pull(epoch: string | null, after: number): Promise<FilesPulled>
@@ -53,7 +53,6 @@ async function typeOf(path: string, blob: Blob, name: string | undefined): Promi
   const head = new TextDecoder('latin1').decode(await blob.slice(0, 12).arrayBuffer())
   return head.slice(4, 8) === 'ftyp' ? 'audio/mp4' : head.startsWith('RIFF') ? 'audio/wav' : head.startsWith('OggS') ? 'audio/ogg' : head.startsWith('fLaC') ? 'audio/flac' : 'audio/mpeg'
 }
-const asBlob = ({ data, type = '' }: StoredFile): Blob | null => (data instanceof Blob ? data : data instanceof ArrayBuffer ? new Blob([data], { type }) : null)
 
 /** 书的文件和声音：先传小的，大的一段一段传，断了接着没有的那一段 */
 export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote, { isLive, isUsed, keepsMine, onArrive, onChange }: FilesPorts, nameOf: (path: string) => string | undefined = () => undefined) {
@@ -76,13 +75,24 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     for (const e of list) entries.set(e.path, e)
     onChange(list)
   }
-  async function open() {
+  let opened = false
+  let opening: Promise<void> | null = null
+  async function readIndex() {
     const place = await table.place('files')
-    if (place.seq === seq && place.epoch === epoch && epoch) return
+    if (opened && place.seq === seq && place.epoch === epoch && epoch) return
     entries = new Map((await table.files()).map((f) => [f.path, f]))
     ;({ seq, epoch } = place)
+    opened = true
     onChange([])
   }
+  function open() {
+    opening ??= readIndex().finally(() => {
+      opening = null
+    })
+    return opening
+  }
+  /** 启动预读失败不等于清单为空。按需读取前可以再试，并发请求共用一次。 */
+  const ready = () => opening ?? (opened ? Promise.resolve() : open())
   const move = async (to: number, known: string) => {
     await table.move('files', to, known)
     ;[seq, epoch] = [to, known]
@@ -116,18 +126,22 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     await set(next)
     if (gone.length > kept.length) onArrive(gone.filter((p) => !kept.includes(p)))
     // 以前就有这一份、没有写着要交的：别的设备换过了，拿新的
-    for (const path of stale) await bring(path).catch(ignoreGone)
+    for (const path of stale) await restore(path)
   }
   async function mend(): Promise<void> {
     if (mended) return
     const unsure = [...entries.values()].filter((e) => e.mine === -1 && e.file).map((e) => e.path)
     const marks = await db.unsent.bulkGet(unsure.map((p) => unsentId('files', p)))
-    for (const [i, path] of unsure.entries()) if (!marks[i]) await bring(path).catch(ignoreGone)
+    for (const [i, path] of unsure.entries()) if (!marks[i]) await restore(path)
     mended = true
   }
   /** 清单上有、服务器却没有这一段。等那台设备再传一遍 */
-  const ignoreGone = (e: unknown) => {
-    if (troubleOf(e) !== 'notFound') throw e
+  async function restore(path: string): Promise<void> {
+    try {
+      await bring(path)
+    } catch (error) {
+      if (troubleOf(error) !== 'notFound') throw error
+    }
   }
   async function pull(): Promise<void> {
     for (let more = true; more; ) {
@@ -235,12 +249,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
         await db.pieces.where('path').equals(path).delete()
         return true
       })
-    const saved = await save(file).catch(async (error: unknown) => {
-      // WebKit 无痕窗口拒绝写 Blob 时还会返回 UnknownError。配额等其他错误照常交给任务。
-      const name = (error as Error)?.name
-      if (!(file.data instanceof Blob) || (name !== 'DataCloneError' && name !== 'UnknownError')) throw error
-      return save({ ...file, data: await file.data.arrayBuffer(), type: file.data.type })
-    })
+    const saved = file.data instanceof Blob ? await saveBlob(file.data, (data, type) => save({ path, data, type })) : await save(file)
     if (!saved || entries.get(path) !== e) return
     await set([{ ...e, mine: e.seq }])
     onArrive([path])
@@ -276,7 +285,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
           const bytes = await getPart(file.parts[n] as string)
           if (!current()) return
           const piece = { id: ids[n] as string, path, n }
-          await db.pieces.put({ ...piece, data: new Blob([bytes]) }).catch(() => db.pieces.put({ ...piece, data: bytes.buffer }))
+          await saveBlob(new Blob([bytes]), (data) => db.pieces.put({ ...piece, data }), bytes.buffer)
         }),
       )
       if (!current()) return 0
@@ -456,20 +465,22 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
 
   return {
     open,
-    async run(withPull = true): Promise<void> {
-      for (let again = false; ; again = true) {
-        try {
+    ready,
+    run(withPull = true): Promise<void> {
+      return withRestart(
+        async () => {
           await open()
           if (withPull || !epoch) await pull()
-          return await mend()
-        } catch (e) {
-          if (again || !(e instanceof ServerTrouble) || e.trouble !== 'restart') throw e
+          await mend()
+        },
+        async () => {
           await table.clearFiles()
           entries.clear()
+          opened = false
           doubted = true
           ;[seq, epoch] = [0, null]
-        }
-      }
+        },
+      )
     },
     pushSmall,
     async waiting(): Promise<number> {
@@ -488,11 +499,13 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
       return list.length - copies
     },
     /** 这几个手上没有的，从云端拿来 */
-    need: (paths: readonly string[]): Promise<void> =>
-      several(
+    async need(paths: readonly string[]): Promise<void> {
+      await ready()
+      await several(
         paths.filter((p) => isAway(entries.get(p))),
         bring,
-      ),
+      )
+    },
     /** 以这几个字开头、手上没有的 */
     under: (prefix: string): string[] => [...entries.values()].filter((e) => e.path.startsWith(prefix) && isAway(e)).map((e) => e.path),
     find: (path: string): Held | undefined => entries.get(path),

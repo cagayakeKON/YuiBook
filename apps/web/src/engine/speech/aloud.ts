@@ -1,3 +1,4 @@
+import { background } from '../../errors.ts'
 import type { Aloud, Clip } from '../playback.ts'
 import { codeOf } from '../send.ts'
 import type { Wanted } from './key.ts'
@@ -27,7 +28,7 @@ export function createAloud({ sounds, wanted, bySystem, keyKnown, agree, onFallb
   /** 连着几句被拒绝。一直这样就不是哪一句的毛病，多半是模型不能用了 */
   let wrong = 0
   const give = (w: Wanted, piece: Aloud): Aloud => {
-    if (w.key !== last) void sounds.played(w).catch(() => undefined)
+    if (w.key !== last) void background(() => sounds.played(w), { area: 'usage', code: 'storage.usage', level: 'warning', recovering: true })
     last = w.key
     return piece
   }
@@ -43,6 +44,8 @@ export function createAloud({ sounds, wanted, bySystem, keyKnown, agree, onFallb
       return give(w, piece)
     } catch (error) {
       const code = codeOf(error)
+      // 付费结果的补存弹窗已经显示，不能再给一次提示。
+      if (code === 'storage.paid') return alone ? 'system' : { error: null }
       if (isOwnFault(code)) {
         if (++wrong === REFUSED) onFallback(code)
         return 'system'

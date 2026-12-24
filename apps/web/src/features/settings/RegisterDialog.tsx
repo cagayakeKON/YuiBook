@@ -3,12 +3,11 @@ import { type AppKeys, appManual } from '@yuibook/shared'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { connected } from '../../data/apps.ts'
-import { troubleOf } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Button, createDialogStore, Dialog, Field, toast } from '../../ui/index.ts'
-import { whyNot } from '../account/index.ts'
+import { accountRequest } from '../account/index.ts'
 import { Card, Line } from './parts.tsx'
 
 export const registerDialog = createDialogStore<{ done(): void }>()
@@ -37,11 +36,10 @@ function Form({ open, done }: { open: boolean; done(): void }) {
     const asked = appManual.safeParse({ name, redirect: redirect.trim() })
     if (!asked.success) return setWrong(name.trim() ? t('manual.wrong') : '')
     setBusy(true)
-    try {
-      setKeys(await connected.register(asked.data.name, asked.data.redirect))
+    const result = await accountRequest(() => connected.register(asked.data.name, asked.data.redirect), account, setWrong)
+    if (result.ok) {
+      setKeys(result.value)
       setWrong('')
-    } catch (e) {
-      setWrong(whyNot(troubleOf(e), account))
     }
     setBusy(false)
   }

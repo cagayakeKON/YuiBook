@@ -8,6 +8,7 @@ import { modelFor } from '../../engine/models.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
 import { hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
+import { background, fallback } from '../../errors.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
@@ -40,7 +41,8 @@ function usePrices() {
   useEffect(() => {
     let here = true
     const none = { letter: null, flex: false }
-    void Promise.all([explainCost().catch(() => none), hourCost().catch(() => null)]).then(([explain, hour]) => here && set({ explain, hour }))
+    const optional = { area: 'usage', level: 'warning', code: 'ai.optional' } as const
+    void Promise.all([fallback(explainCost, none, optional), fallback(hourCost, null, optional)]).then(([explain, hour]) => here && set({ explain, hour }))
     return () => {
       here = false
     }
@@ -69,8 +71,8 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(anchor ? [anchor.id] : []))
   // 从书架打开时，正文还没有读进来，别的设备做好的也还没有拿来，数不准
   useEffect(() => {
-    void cloud.freshen(book.id)
-    if (anchor) void loadAround(book.id, anchor.index).catch(() => undefined)
+    void background(() => cloud.freshen(book.id), { area: 'sync', level: 'warning', code: 'sync.failed', recovering: true })
+    if (anchor) void background(() => loadAround(book.id, anchor.index), { area: 'reader', level: 'warning', code: 'reader.chapter', recovering: true })
   }, [book.id, anchor])
 
   const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k] && (k === 'explain' || speechOn !== 'system'))

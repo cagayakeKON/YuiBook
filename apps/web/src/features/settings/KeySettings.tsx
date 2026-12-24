@@ -2,9 +2,9 @@ import { styled } from '@mui/material/styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { report } from '../../diagnostics.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { type KeyProblem, openrouter } from '../../engine/openrouter/index.ts'
+import { attempt, background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Bar, Button, Field, FootNote, LinkButton, toast } from '../../ui/index.ts'
@@ -62,20 +62,16 @@ function KeyRow({ id }: { id: Id }) {
     else forget()
   }
   const disconnect = async () => {
-    try {
-      const undo = await it.disconnect()
-      toast(t('keys.disconnected', { service }), { label: t('common:action.undo'), run: () => void undo().catch(() => report({ area: 'settings', level: 'error', code: 'keys.failed' })) })
-    } catch {
-      report({
-        area: 'settings',
-        level: 'critical',
-        code: 'keys.remove',
-        operation: id === 'openrouter' ? 1 : 2,
-        retry: async () => {
-          await it.disconnect()
-        },
-      })
-    }
+    const result = await attempt(() => it.disconnect(), {
+      area: 'settings',
+      level: 'critical',
+      code: 'keys.remove',
+      operation: id === 'openrouter' ? 1 : 2,
+      retry: async () => {
+        await it.disconnect()
+      },
+    })
+    if (result.ok) toast(t('keys.disconnected', { service }), { label: t('common:action.undo'), run: () => void background(result.value, { area: 'settings', level: 'error', code: 'keys.failed' }) })
   }
   const on = state === 'on'
   const limit = usage?.limit ?? null

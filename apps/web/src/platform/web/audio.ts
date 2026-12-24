@@ -1,4 +1,7 @@
+import { attempt, fallback } from '../../errors.ts'
 import type { AudioPlayer } from '../types.ts'
+
+const optional = { area: 'player', code: 'app.capability', level: 'warning', recovering: true } as const
 
 /** 一瞬间的无声 */
 const SILENCE = 'data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='
@@ -8,18 +11,23 @@ export function createAudio(): AudioPlayer {
   const el = new Audio()
   el.preload = 'auto'
   let used = false
+  let turn = 0
+  const broken = new Set<(cause?: unknown) => void>()
+  const notify = (cause?: unknown) => {
+    turn++
+    for (const listener of broken) listener(cause)
+  }
+  el.addEventListener('error', () => notify(el.error))
   return {
     hold() {
       if (used) return
       el.src = SILENCE
-      el.play().then(
-        () => {
-          used = true
-        },
-        () => undefined,
-      )
+      void attempt(() => el.play(), optional).then((result) => {
+        if (result.ok) used = true
+      })
     },
     async play(url, from, rate) {
+      turn++
       if (el.src !== new URL(url, location.href).href) el.src = url
       el.playbackRate = rate
       if (el.readyState >= 1) el.currentTime = from
@@ -38,9 +46,16 @@ export function createAudio(): AudioPlayer {
       el.playbackRate = rate
     },
     resume() {
-      if (el.paused) el.play().catch(() => undefined)
+      if (!el.paused) return
+      const mine = ++turn
+      void attempt(() => el.play(), { area: 'player', code: 'playback.failed', level: 'error', visible: true }).then((result) => {
+        if (!result.ok && mine === turn && !el.error) notify(result.error)
+      })
     },
-    pause: () => el.pause(),
+    pause() {
+      turn++
+      el.pause()
+    },
     seek(at) {
       el.currentTime = at
     },
@@ -50,7 +65,9 @@ export function createAudio(): AudioPlayer {
     time: () => el.currentTime,
     ended: () => el.ended,
     onTime: (listener) => el.addEventListener('timeupdate', listener),
-    onBroken: (listener) => el.addEventListener('error', listener),
+    onBroken: (listener) => {
+      broken.add(listener)
+    },
   }
 }
 
@@ -70,12 +87,18 @@ export function audioDuration(file: Blob): Promise<number | null> {
 export async function soundWave(file: Blob): Promise<{ samples: Float32Array; rate: number } | null> {
   if (typeof OfflineAudioContext === 'undefined') return null
   const open = (rate: number) => new OfflineAudioContext(1, 1, rate)
-  let context: OfflineAudioContext
-  try {
-    context = open(8000)
-  } catch {
-    context = open(44100)
-  }
-  const wave = await context.decodeAudioData(await file.arrayBuffer()).catch(() => null)
-  return wave && { samples: wave.getChannelData(0), rate: wave.sampleRate }
+  return fallback(
+    async () => {
+      let context: OfflineAudioContext
+      try {
+        context = open(8000)
+      } catch {
+        context = open(44100)
+      }
+      const wave = await context.decodeAudioData(await file.arrayBuffer())
+      return wave && { samples: wave.getChannelData(0), rate: wave.sampleRate }
+    },
+    null,
+    optional,
+  )
 }

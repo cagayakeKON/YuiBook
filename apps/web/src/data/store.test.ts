@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import type { BookRecord } from '@yuibook/shared'
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../diagnostics.ts'
 import { readSample } from '../testing/shelf.ts'
 import { createRunner } from './commands/core.ts'
 import { createContentStore, type SampleIndex } from './content/index.ts'
@@ -20,6 +21,47 @@ async function open(name = `t${++count}`) {
 }
 afterEach(async () => {
   for (const db of opened.splice(0)) await db.close()
+})
+
+test('录音写入只在浏览器无法存储对象时改用字节，配额不足不重读整个文件', async () => {
+  const files = createContentStore(crypto.randomUUID())
+  const blob = new Blob(['recording'], { type: 'audio/mpeg' })
+  const read = vi.spyOn(blob, 'arrayBuffer')
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put')
+  try {
+    const fail = (reason: string) =>
+      put.mockImplementationOnce(() => {
+        throw new DOMException('private detail', reason)
+      })
+    fail('QuotaExceededError')
+    await expect(files.putFile('recording', blob)).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(read).not.toHaveBeenCalled()
+    for (const name of ['UnknownError', 'DataCloneError']) {
+      fail(name)
+      await files.putFile('recording', blob)
+      const back = await files.file('recording')
+      expect(back?.type).toBe('audio/mpeg')
+      expect(await back?.text()).toBe('recording')
+    }
+    expect(read).toHaveBeenCalledTimes(2)
+  } finally {
+    put.mockRestore()
+    read.mockRestore()
+  }
+})
+
+test('书架加载隔离单本异常，未到本机的目录不误报，日志不含正文', async () => {
+  diagnostics.open('shelf')
+  const store = createDataStore()
+  store.write((await books()).slice(0, 3))
+  const files = createContentStore(crypto.randomUUID(), readSample)
+  const problem = Error('private book title')
+  vi.spyOn(files, 'load').mockRejectedValueOnce(Error('content.missing')).mockRejectedValueOnce(problem)
+  await store.loadContent(files)
+  expect(store.getState().content.size).toBe(1)
+  expect(JSON.parse(diagnostics.export()).events).toEqual([expect.objectContaining({ area: 'storage', code: 'storage.read' })])
+  expect(diagnostics.export()).not.toContain('private book title')
+  expect(diagnostics.notices.getState()).toHaveLength(0)
 })
 
 describe('存盘', () => {

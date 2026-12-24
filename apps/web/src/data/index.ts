@@ -1,5 +1,6 @@
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
+import { background } from '../errors.ts'
 import { createCleanup } from './commands/cleanup.ts'
 import { type Call, createRunner, type Undo } from './commands/core.ts'
 import { fillFavorites } from './commands/favorites.ts'
@@ -9,6 +10,7 @@ import { createExplainTable } from './explains/index.ts'
 import { createFinder } from './find.ts'
 import { createJobTable } from './jobs/index.ts'
 import type { Book, Chapter } from './library.ts'
+import { readLater } from './notices.ts'
 import { unfilled } from './queries/favorites.ts'
 import { recentBooks } from './queries/shelf.ts'
 import { useSettings } from './settings.ts'
@@ -78,7 +80,7 @@ export async function loadAround(bookId: string, index: number): Promise<void> {
   const { chapters } = getData().library.book(bookId) ?? { chapters: [] }
   const idsOf = (list: (Chapter | undefined)[]) => list.flatMap((c) => (c ? [c.id] : []))
   await loadChapters(bookId, idsOf([chapters[index]]))
-  void loadChapters(bookId, idsOf([chapters[index + 1], chapters[index - 1]])).catch(() => undefined)
+  void background(loadChapters(bookId, idsOf([chapters[index + 1], chapters[index - 1]])), readLater)
 }
 
 /** 从本机数据里取要用的那一部分，变了才重画 */

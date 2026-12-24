@@ -1,9 +1,11 @@
 import { type BookRecord, bookOf, textPack } from '@yuibook/shared'
+import { background } from '../errors.ts'
 import { movedId, moveSentences, movesBetween } from './commands/moved.ts'
 import { cloud } from './content/cloud.ts'
-import { CONTENT_DB, Files } from './content/files.ts'
+import { withFiles } from './content/files.ts'
 import { type ExplainRow, explainKey } from './explains/index.ts'
 import { contentStore, dataStore, explainTable, finder, getData, run } from './index.ts'
+import { readLater, syncLater } from './notices.ts'
 import type { SyncPorts } from './sync/index.ts'
 
 const recordOf = (path: string): BookRecord | undefined => getData().records.books.get(bookOf(path) ?? '')
@@ -31,10 +33,9 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
   const moves = movesBetween(from.data, to.data)
   if (!moves.size) return
   const { chapter } = to.data
-  const db = new Files(CONTENT_DB)
   const swap = <R extends { key: string }>(rows: R[], next: (row: R) => R): [string[], R[]] => [rows.map((r) => r.key), rows.map(next)]
-  try {
-    await db.transaction('rw', db.explains, db.sounds, db.files, async () => {
+  await withFiles((db) =>
+    db.transaction('rw', db.explains, db.sounds, db.files, async () => {
       const explains = await db.explains
         .where('key')
         .startsWith(`${bookId}/`)
@@ -62,10 +63,8 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
         .toArray()
       const rename = (all: Record<string, number> = {}) => Object.fromEntries(Object.entries(all).map(([id, at]) => [movedId(moves, id), at]))
       await db.files.bulkPut(timed.map((f) => ({ ...f, data: { ...(f.data as object), starts: rename((f.data as { starts?: Record<string, number> }).starts), ends: rename((f.data as { ends?: Record<string, number> }).ends) } })))
-    })
-  } finally {
-    db.close()
-  }
+    }),
+  )
   // 缓存写失败会重试，本次不能提前移动进度、书签和原文修改。
   run(moveSentences({ bookId, moves: Object.fromEntries(moves), theirs: to.data }))
 }
@@ -98,10 +97,10 @@ async function lookForBooks(): Promise<void> {
       if (here && (wanted.length || (await contentStore.list(`books/${book.id}/timing/${audio.id}/`)).length)) again.push(book.id)
     }
     // 连不上就下次再说
-    await cloud.need(wanted).catch(() => undefined)
+    await background(() => cloud.need(wanted), syncLater)
   }
   await dataStore.loadContent(contentStore)
-  for (const id of again) await reload(id).catch(() => undefined)
+  for (const id of again) await background(reload(id), readLater)
 }
 let looking: Promise<void> | null = null
 let lookAgain = false
@@ -131,7 +130,7 @@ function onFiles(paths: readonly string[]): void {
     const isTimed = folder === 'timing' && now.timing[name]?.some((p) => `${p.chapter}.json` === last)
     if (isRead || isTimed || folder === 'outline.json') books.add(id)
   }
-  for (const id of books) void reload(id).catch(() => undefined)
+  for (const id of books) void background(reload(id), readLater)
 }
 
 /** 同步文件和一行一行的东西时，要问记录和内容的几件事 */
@@ -149,5 +148,5 @@ export const syncPorts: SyncPorts = {
     if (name === 'explains') explainTable.arrived({ put: put as unknown as ExplainRow[], gone })
   },
   onFiles,
-  onDone: () => void findCloudBooks().catch(() => undefined),
+  onDone: () => void background(findCloudBooks, syncLater),
 }

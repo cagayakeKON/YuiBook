@@ -1,5 +1,6 @@
 import type { Rung } from '@yuibook/shared'
 import { report } from '../../diagnostics.ts'
+import { background, handleFailure } from '../../errors.ts'
 import { type Trouble, troubleOf } from './server.ts'
 
 export interface SyncState {
@@ -68,13 +69,7 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
     clearTimeout(timer)
     timer = setTimeout(() => void go(pull), wait)
   }
-  const count = async () => {
-    try {
-      set({ waiting: await sync.waiting() })
-    } catch {
-      report({ area: 'sync', level: 'warning', code: 'storage.read', recovering: true })
-    }
-  }
+  const count = () => background(async () => set({ waiting: await sync.waiting() }), { area: 'sync', level: 'warning', code: 'storage.read', recovering: true })
   const hangUp = () => {
     closeBell?.()
     closeBell = null
@@ -117,7 +112,7 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
         listen()
       } catch (e) {
         const trouble = troubleOf(e)
-        report({ area: 'sync', level: 'warning', code: trouble === 'offline' ? 'sync.offline' : 'sync.failed', visible: true })
+        handleFailure(e, { area: 'sync', level: 'warning', code: trouble === 'offline' ? 'sync.offline' : 'sync.failed', visible: true })
         wantsPull = true
         more = false
         await count()

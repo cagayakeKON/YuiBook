@@ -4,6 +4,7 @@ import { language, languages, NATIVE, native } from '@yuibook/languages'
 import { type AppScope, addNew, aiMayNote, chapterOf, type FavoriteRecord, favoriteKinds, type NewItem, newTag, noteOn, posCodes, type RecordOf, retagged } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Caller } from '../apps/apps.ts'
+import { report } from '../errors.ts'
 import type { Files } from '../sync/files.ts'
 import { type Records, RecordTooLarge, UnknownRecord, type Writing } from '../sync/records.ts'
 import { type Changes, TooMany } from './changes.ts'
@@ -61,7 +62,9 @@ export function mcpServer(who: Caller, { records, files, changes }: { records: R
         if (e instanceof UnknownRecord) return says(LOCKED, true)
         if (e instanceof RecordTooLarge) return says('This would make a record too large. Nothing was changed.', true)
         if (e instanceof TooMany) return says('Too many changes in the last hour. Wait before saving more, and tell the user.', true)
-        throw e
+        // SDK 会把未处理的异常消息原样交给外面的应用。
+        report(`mcp.${name}`, e)
+        return says('The request could not be completed. Try again later.', true)
       }
     })
   }

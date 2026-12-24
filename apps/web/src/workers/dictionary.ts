@@ -12,9 +12,10 @@ async function open(): Promise<Dictionary> {
 }
 /** 词典只读一次。没读成下次再试 */
 export const dictionary = () => {
-  ready ??= open().catch((error) => {
+  ready ??= open().catch(() => {
     ready = null
-    throw error
+    // 下载、解压和初始化都属于词典不可用。主线程按这一类错误判断是否等待联网。
+    throw new Error('import.dictionary')
   })
   return ready
 }

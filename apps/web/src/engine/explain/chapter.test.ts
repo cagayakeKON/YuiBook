@@ -26,6 +26,36 @@ const fresh = async (chapters: readonly (readonly string[])[] = [LINES]) => {
   await shelve(id, chapters)
   return id
 }
+
+test('引擎异常 人名缓存读失败不得重新计费或永久记为空表', async () => {
+  const t = fakeText()
+  const id = await fresh([['雪乃/PROPN 雪乃/PROPN 雪乃/PROPN']])
+  const files = { ...contentStore, read: vi.fn(contentStore.read).mockRejectedValueOnce(new Error('detail')) }
+  const names = createNames(t.ask, files)
+  registerExplain(toolsOf(t, { names }))
+  const aim = aimAt(id)
+  await startExplain(aim, { left: 1, total: 1 })
+  expect(t.asked).toHaveLength(0)
+  expect(queue.jobs.getState()[explainJob(aim)]).toMatchObject({ state: 'failed', error: 'storage.cache' })
+  await names.of(book(id), '雪乃')
+  expect(files.read).toHaveBeenCalledTimes(2)
+})
+
+test('引擎异常 补词没有回答保留译文且仅记一次可选步骤失败', async () => {
+  diagnostics.open('')
+  const t = fakeText()
+  const id = await fresh([LINES.slice(5, 6)])
+  t.service.answer = async (ask) => {
+    if (t.asked.length > 1) throw new Error('private-error')
+    return { text: answerTo(textOf(ask), () => ({ words: { 降る: '' } })) }
+  }
+  await finish(t, aimAt(id))
+  expect(await rowsOf(t, id)).toHaveLength(1)
+  expect(t.asked).toHaveLength(2)
+  expect(diagnostics.export().match(/ai\.optional/g)).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain('private-error')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 const toolsOf = (t: FakeText, more: Partial<ExplainChapterTools> = {}): ExplainChapterTools => ({ ask: t.ask, table: t.table, now: t.now, names: { of: async () => [], prepare: async () => 0 }, keep: () => undefined, stayAwake: () => () => undefined, ...more })
 async function finish(t: FakeText, aim: ExplainAim, more: Partial<ExplainChapterTools> = {}) {
   const it = await openExplain(explainJob(aim), toolsOf(t, more))

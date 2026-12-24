@@ -3,6 +3,7 @@ import { getData } from '../../data/index.ts'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { report } from '../../diagnostics.ts'
 import { bookIdOf, type Desk, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
+import { fallback, handleFailure } from '../../errors.ts'
 import { coverImage } from '../../platform/index.ts'
 import { seedFromPixels } from '../../theme/index.ts'
 
@@ -44,7 +45,7 @@ const problemOf = (error: unknown): Message => {
   return { code: PROBLEMS.find((p) => p === code) ?? 'storage' }
 }
 
-const failed = () => report({ area: 'import', code: 'import.failed', level: 'error', visible: useImport.getState().open })
+const failed = (cause?: unknown) => handleFailure(cause, { area: 'import', code: 'import.failed', level: 'error', visible: useImport.getState().open })
 export async function chooseFile(file: File): Promise<void> {
   report({ area: 'import', code: 'import.start', level: 'info' })
   const mine = ++turn
@@ -66,13 +67,13 @@ export async function chooseFile(file: File): Promise<void> {
     const preview = await opened.open(bytes)
     const picture = await opened.cover()
     // 打不开的封面就当没有，用书名做一个
-    const cover = picture && (await coverImage(new Blob([picture.bytes], { type: picture.type })).catch(() => null))
+    const cover = picture && (await fallback(() => coverImage(new Blob([picture.bytes], { type: picture.type })), null, { area: 'import', code: 'reader.image', level: 'warning' }))
     if (mine !== turn) return
     useImport.setState({ step: 'idle', file: { name: file.name, blob: file, id }, preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
   } catch (error) {
     if (mine !== turn) return
     closeDesk()
-    failed()
+    failed(error)
     const code = problemOf(error)
     useImport.setState({ ...EMPTY, message: code.code === 'storage' ? { code: 'broken' } : code })
   }
@@ -92,8 +93,8 @@ export const closeImport = (): void => useImport.setState({ open: false })
 export async function confirmImport({ lang, title, again }: { lang: string | null; title: string; again: boolean }): Promise<string | null> {
   const { step, file, text, cover, author } = useImport.getState()
   if (step !== 'idle') return null
-  const fail = (message: Message) => {
-    if (message.code !== 'language' && message.code !== 'noText') failed()
+  const fail = (message: Message, cause?: unknown) => {
+    if (message.code !== 'language' && message.code !== 'noText') failed(cause)
     useImport.setState({ step: 'idle', message })
     return null
   }
@@ -135,7 +136,7 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     report({ area: 'import', code: 'import.done', level: 'info' })
     return id
   } catch (error) {
-    return fail(problemOf(error))
+    return fail(problemOf(error), error)
   } finally {
     if (!handedOff && mine !== desk) mine?.close()
   }

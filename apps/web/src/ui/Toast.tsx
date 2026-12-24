@@ -1,6 +1,7 @@
 import Snackbar from '@mui/material/Snackbar'
 import SnackbarContent from '@mui/material/SnackbarContent'
 import { create } from 'zustand'
+import { attempt, background, type Failure } from '../errors.ts'
 import { partOf } from '../testids.ts'
 import { Button } from './buttons.tsx'
 import { createUndoStack, type Step } from './undoStack.ts'
@@ -82,4 +83,10 @@ export function Toaster({ testId }: { testId: string }) {
       />
     </Snackbar>
   )
+}
+
+/** 仅在写入成功后登记撤销。通过按钮或键盘撤销时都接住异步错误。 */
+export async function withUndo(work: () => Promise<() => void | Promise<void>>, text: string, label: string, failure: Failure) {
+  const result = await attempt(work, failure)
+  if (result.ok) toast(text, { label, run: () => void background(result.value, { area: 'storage', code: 'storage.undo', level: 'error' }) })
 }

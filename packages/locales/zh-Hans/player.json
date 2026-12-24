@@ -13,6 +13,7 @@
   },
   "speech": {
     "why": {
+      "read": "读不到本机保存的朗读",
       "offline": "没有网络",
       "key": "OpenRouter 的密钥不能用",
       "credit": "OpenRouter 的额度用完了",

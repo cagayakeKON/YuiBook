@@ -44,6 +44,22 @@ const codes = new Set([
   'app.download',
   'app.storage',
   'storage.queue',
+  'ai.optional',
+  'ai.response',
+  'storage.usage.read',
+  'storage.cache',
+  'storage.undo',
+  'reader.chapter',
+  'reader.image',
+  'app.transition',
+  'app.capability',
+  'app.locale',
+  'lookup.examples',
+  'lookup.picture',
+  'playback.redo',
+  'explain.redo',
+  'account.signout',
+  'app.retry',
   'storage.read',
   'storage.pause',
   'storage.paid',
@@ -122,6 +138,8 @@ export interface Notice {
   code: string
   area: Area
   level: Level
+  /** 只用于当前提示条，禁止写进日志。 */
+  message?: string
   visible?: boolean
   recovering?: boolean
   retry?: (() => Promise<void>) | undefined
@@ -136,6 +154,8 @@ function clean(row: Entry): Entry {
 }
 export function createDiagnostics(now = Date.now) {
   let events: Entry[] = []
+  // 多层处理同一个错误时，底层记录原因，界面仍可补上提示。
+  let seen = new WeakMap<object, { entry: Entry; notice?: Notice }>()
   let local: Local | undefined
   let name = ''
   let last: string | null = null
@@ -171,20 +191,43 @@ export function createDiagnostics(now = Date.now) {
     name = key
     events = []
     notices.setState([], true)
+    seen = new WeakMap()
     local = target
     last = null
     refresh()
     persist()
   }
-  const report = (event: Notice) => {
+  const report = (event: Notice, cause?: unknown) => {
     const entry = clean({ ...event, time: now() })
-    refresh()
-    events.push(entry)
-    persist()
-    if (entry.level === 'info' || event.visible || event.recovering) return
-    const pending = notices.getState()
-    if (pending.some((n) => n.area === entry.area && n.code === entry.code && n.level === entry.level && n.operation === entry.operation)) return
-    const next = { ...entry, retry: event.retry }
+    const key = cause !== null && typeof cause === 'object' ? cause : undefined
+    const previous = key && seen.get(key)
+    const upgrade = previous && previous.entry.level !== 'critical' && entry.level === 'critical'
+    const current: { entry: Entry; notice?: Notice } = previous ?? { entry }
+    if (!previous || upgrade) {
+      refresh()
+      const index = previous ? events.indexOf(previous.entry) : -1
+      if (index >= 0) events[index] = entry
+      else events.push(entry)
+      current.entry = entry
+      if (key) seen.set(key, current)
+      persist()
+    }
+    if (entry.level === 'info' || event.visible || (event.recovering && entry.level !== 'critical')) return
+    // 已消费的普通提示不因较晚结束的上层请求重现。再次主动补存仍能取回严重提示。
+    const retrying = event.retry && current.notice === event
+    if (current.notice && !upgrade && entry.level !== 'critical' && !retrying) return
+    let pending = notices.getState()
+    if (current.notice && pending.includes(current.notice)) {
+      if (!upgrade) return
+      pending = pending.filter((n) => n !== current.notice)
+    }
+    const duplicate = pending.find((n) => n.area === entry.area && n.code === entry.code && n.level === entry.level && n.operation === entry.operation && n.message === event.message)
+    if (duplicate) {
+      current.notice = duplicate
+      return
+    }
+    const next = { ...entry, retry: event.retry, ...(event.message && { message: event.message }) }
+    current.notice = next
     const before = entry.level === 'critical' ? pending.findIndex((n) => n.level !== 'critical') : -1
     notices.setState(before < 0 ? [...pending, next] : [...pending.slice(0, before), next, ...pending.slice(before)], true)
   }
@@ -192,6 +235,12 @@ export function createDiagnostics(now = Date.now) {
     open,
     report,
     notices,
+    /** 将本页已经记录过的原因关联到一次状态更新，原始异常不会进入状态、数据库或跨页消息。 */
+    relate(cause: unknown, state: object) {
+      if (!cause || typeof cause !== 'object') return
+      const recorded = seen.get(cause)
+      if (recorded) seen.set(state, recorded)
+    },
     dismiss: (notice = notices.getState()[0]) =>
       notices.setState(
         notices.getState().filter((n) => n !== notice),

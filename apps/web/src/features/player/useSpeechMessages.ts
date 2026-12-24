@@ -5,7 +5,7 @@ import { onSpeechTrouble } from '../../engine/speech/index.ts'
 import { toast } from '../../ui/index.ts'
 import { onStuck, player } from './player.ts'
 
-const WHY = { offline: 'offline', 'openrouter.key': 'key', 'openrouter.credit': 'credit', 'openrouter.busy': 'busy', 'openrouter.refused': 'refused', content: 'refused', 'speech.bad': 'bad' } as const
+const WHY = { offline: 'offline', 'openrouter.key': 'key', 'openrouter.credit': 'credit', 'openrouter.busy': 'busy', 'openrouter.refused': 'refused', content: 'refused', 'speech.bad': 'bad', 'ai.response': 'bad', 'storage.cache': 'read' } as const
 /** 为什么念不了 */
 export const whyNot = (code: string, t: TFunction<'player'>): string => t(`speech.why.${code in WHY ? WHY[code as keyof typeof WHY] : 'other'}`)
 

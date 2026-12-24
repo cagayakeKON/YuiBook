@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../diagnostics.ts'
 import { createVault } from '../platform/web/vault.ts'
-import { deepgram } from './deepgram/index.ts'
+import { deepgram, recognize } from './deepgram/index.ts'
 import { type Checked, keyed } from './keys.ts'
+import { decide } from './openrouter/decide.ts'
 import { openrouter } from './openrouter/index.ts'
 
 const KEY = 'sk-or-v1-abcdef123456'
@@ -18,6 +20,45 @@ function answer(status: number, body: unknown = {}) {
   return asked
 }
 afterEach(() => vi.unstubAllGlobals())
+test('引擎异常 收费的识别响应损坏不能误判为服务忙', async () => {
+  answer(400)
+  await deepgram.connect(KEY)
+  const asked = answer(200, { results: null })
+  const result = recognize(new Blob(['a']), 'model', { code: 'ja', tidy: false }, () => true)
+  await expect(result).rejects.toThrow('ai.response')
+  expect(asked).toHaveLength(1)
+  await deepgram.disconnect()
+})
+test('引擎异常 收费的裁决响应不可读不能误判为服务忙', async () => {
+  answer(200, { data: { usage: 0 } })
+  await openrouter.connect(KEY)
+  const request = vi.fn(async () => new Response('not JSON'))
+  vi.stubGlobal('fetch', request)
+  await expect(decide({ state: {}, instructions: '判定', choices: { yes: '是' } }, () => true)).rejects.toThrow('ai.response')
+  expect(request).toHaveBeenCalledOnce()
+  await openrouter.disconnect()
+})
+
+test('引擎异常 模型接口返回坏 JSON 只记响应错误不泄露正文或密钥', async () => {
+  diagnostics.open('')
+  vi.stubGlobal('fetch', async () => new Response('private-message'))
+  expect(await openrouter.connect(KEY)).toBe('busy')
+  expect(diagnostics.export().match(/ai\.response/g)).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain(KEY)
+  expect(diagnostics.export()).not.toContain('private-message')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
+test('引擎异常 密钥保存失败有原位反馈且日志不含密钥', async () => {
+  diagnostics.open('')
+  const vault = newVault()
+  vi.spyOn(vault, 'save').mockRejectedValueOnce(new Error(KEY))
+  const api = keyed('openrouter', async () => ({ usage: null }), vault)
+  expect(await api.connect(KEY)).toBe('storage')
+  expect(api.connection.getState().state).not.toBe('on')
+  expect(diagnostics.export().match(/keys\.failed/g)).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain(KEY)
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 
 describe('存密钥', () => {
   test('存进去能取回来，删掉就没有了', async () => {

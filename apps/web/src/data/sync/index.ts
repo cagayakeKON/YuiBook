@@ -1,10 +1,11 @@
 import { bookOf, type CloudSpace, cloudSpace, fileSaved, filesDropped, filesPulled, pulled, pushed, type Rung, rowsPulled, rowsPushed, rung, shelvesChanged } from '@yuibook/shared'
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
-import { report } from '../../diagnostics.ts'
+import { background, handleFailure } from '../../errors.ts'
 import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
+import { readLater, syncLater, watchFailed } from '../notices.ts'
 import { accountHere, nameHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
 import { createCloudTable, type Held } from './cloudTable.ts'
@@ -68,16 +69,18 @@ export const spaceLeft = (): Promise<CloudSpace> => askServer(cloudSpace, 'GET',
 
 function openBell(onRing: (now: Rung) => void, onEnd: () => void): () => void {
   const source = new EventSource('/api/sync/stream')
+  // 忽略格式错误的推送，后续有效推送或回到前台时再同步。
+  const invalid = (error: unknown) => handleFailure(error, { area: 'sync', level: 'warning', code: 'protocol', recovering: true })
   source.onmessage = (e) => {
     let message: unknown
     try {
       message = JSON.parse(e.data)
-    } catch {
-      // 忽略格式错误的推送，后续有效推送或回到前台时再同步。
+    } catch (error) {
+      return invalid(error)
     }
     const now = rung.safeParse(message)
     if (now.success) onRing(now.data)
-    else report({ area: 'sync', level: 'warning', code: 'protocol', recovering: true })
+    else invalid(now.error)
   }
   // 断一下的浏览器会自己接上。服务器说不行的，它就不再试了
   source.onerror = () => source.readyState === EventSource.CLOSED && onEnd()
@@ -88,10 +91,15 @@ const STUCK = 30_000
 async function alone(job: () => Promise<void>): Promise<void> {
   if (!navigator.locks) return job()
   const name = nameHere('yuibook.sync')
+  let started = false
   try {
-    await navigator.locks.request(name, { signal: AbortSignal.timeout(STUCK) }, job)
+    await navigator.locks.request(name, { signal: AbortSignal.timeout(STUCK) }, () => {
+      started = true
+      return job()
+    })
   } catch (e) {
-    if (!(e instanceof DOMException && e.name === 'TimeoutError')) throw e
+    // 只有等待锁超时才能重试。执行期间的超时可能发生在删除操作之后。
+    if (started || !(e instanceof DOMException && e.name === 'TimeoutError')) throw e
     await navigator.locks.request(name, { steal: true }, job)
   }
 }
@@ -150,6 +158,17 @@ function count(): void {
 
 /** 放不下的录音有多大。小的还放得下，不等于它也放得下 */
 let refused = 0
+async function upload<T>(work: () => Promise<T>, bookId?: string): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (troubleOf(error) === 'full') {
+      if (bookId) refused = useCloud.getState().big.get(bookId) ?? 0
+      useCloud.setState({ full: true })
+    }
+    throw error
+  }
+}
 async function fits(): Promise<boolean> {
   if (refused) {
     const { used, limit } = await spaceLeft()
@@ -201,7 +220,7 @@ function begin(): void {
       // 第一次放进这个账号：两边都有的书，先把正文对成一样，句子的编号才对得上
       if (!(await table.progress()).epoch) {
         await fileSync.run()
-        await fileSync.pushSmall((path) => text(path) && !!fileSync.find(path)?.file)
+        await upload(() => fileSync.pushSmall((path) => text(path) && !!fileSync.find(path)?.file))
       }
       await records.run(pull)
       await rows.run(pull)
@@ -210,13 +229,8 @@ function begin(): void {
       for (const f of [...ends]) f()
       if (reading) void fill(reading)
       // 同一轮已经拿着标签页之间的同步锁。等小文件交完，失败也走同一条重试路径。
-      try {
-        await fileSync.pushSmall()
-        if (useCloud.getState().full && (await fits())) useCloud.setState({ full: false })
-      } catch (e) {
-        if (troubleOf(e) === 'full') useCloud.setState({ full: true })
-        throw e
-      }
+      await upload(() => fileSync.pushSmall())
+      if (useCloud.getState().full && (await fits())) useCloud.setState({ full: false })
     },
     async waiting() {
       const counts = await Promise.all([records.waiting(), fileSync.waiting(), content.unsent.where('table').notEqual('files').count(), usage.unsent.count()])
@@ -235,7 +249,7 @@ function begin(): void {
               if (!first && (left || useSync.getState().waiting)) listener(true)
               first = false
             },
-            error: () => undefined,
+            error: watchFailed,
           })
           return unsubscribe
         }),
@@ -245,12 +259,14 @@ function begin(): void {
       }
     },
   }
-  void table.progress().then(({ syncedAt }) => useSync.setState((s) => ({ at: s.at ?? syncedAt })))
+  void background(async () => {
+    const { syncedAt } = await table.progress()
+    useSync.setState((s) => ({ at: s.at ?? syncedAt }))
+  }, readLater)
   // 没有网络时，也看得到哪些书在云端
-  const opened = fileSync.open().catch(() => undefined)
+  void background(fileSync.open, readLater)
   connectCloud({
-    // 刚打开应用时，先等本机记着的读好，不然会以为云端什么都没有
-    need: (paths) => opened.then(() => fileSync.need(paths)),
+    need: fileSync.need,
     under: (prefix) => fileSync.under(prefix),
     has: (path) => !!fileSync.find(path)?.file,
     freshen,
@@ -266,7 +282,7 @@ function begin(): void {
         await job()
       }),
     async listen(path) {
-      await opened
+      await fileSync.ready()
       const found = fileSync.find(path)
       return found?.file ? `/api/files/listen/${me.id}/${found.seq}` : null
     },
@@ -305,7 +321,7 @@ export const syncNow = (): Promise<void> => keeper?.now() ?? Promise.resolve()
 export const bringFiles = (paths: readonly string[]): Promise<void> => files?.need(paths) ?? Promise.resolve()
 /** 看看别的设备是不是已经做好了。连不上就按手上有的来 */
 export async function freshen(bookId: string): Promise<void> {
-  await rows?.watch(bookId).catch(() => undefined)
+  if (rows) await background(rows.watch(bookId), syncLater)
 }
 /** 正在读这一本：解释和朗读的说明先拿来，正文、插图在后面慢慢拿齐 */
 export function follow(bookId: string): void {
@@ -319,7 +335,7 @@ async function fill(bookId: string): Promise<void> {
     ?.under(`books/${bookId}/`)
     .filter(isForReading)
     .sort((a, b) => orderOf(a) - orderOf(b) || (a < b ? -1 : 1))
-  if (left?.length) await mine?.need(left).catch(() => undefined)
+  if (mine && left?.length) await background(mine.need(left), syncLater)
 }
 
 const mustSync = (): FileSync => {
@@ -328,20 +344,7 @@ const mustSync = (): FileSync => {
 }
 export function uploadBook(bookId: string): Transfer {
   const { step, close } = mustSync().upload(bookId)
-  return {
-    close,
-    async step() {
-      try {
-        return await step()
-      } catch (e) {
-        if (troubleOf(e) === 'full') {
-          refused = useCloud.getState().big.get(bookId) ?? 0
-          useCloud.setState({ full: true })
-        }
-        throw e
-      }
-    },
-  }
+  return { close, step: () => upload(step, bookId) }
 }
 export const downloadBook = (bookId: string): Transfer => mustSync().download(bookId)
 /** 从云端和本机彻底删掉一本书的文件 */

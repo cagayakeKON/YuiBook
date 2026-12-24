@@ -1,4 +1,5 @@
 import type { ExplainRow } from '../../data/index.ts'
+import { fallback } from '../../errors.ts'
 import { PER_LETTER } from '../models.ts'
 import type { Pace } from '../openrouter/chat.ts'
 import type { Answer, Ask } from './ask.ts'
@@ -65,6 +66,9 @@ export async function makeBatch({ ask, now }: Making, job: Job, pace: Pace, { on
 }
 
 /** 只补缺的那几个词，几句一起问。没有补到的就算了，不再问。返回变了的那几行 */
+export const optionalWords = (...args: Parameters<typeof fillWords>): Promise<ExplainRow[]> => fallback(() => fillWords(...args), [], { area: 'explain', code: 'ai.optional', level: 'warning' })
+
+/** 用户明确点了补词时，保留错误让画面显示。 */
 export async function fillWords({ ask }: Pick<Making, 'ask'>, job: Job, rows: readonly ExplainRow[], pace: Pace): Promise<ExplainRow[]> {
   const wanted = rows.flatMap((row) => {
     const line = job.lines.find((l) => job.keyOf(l) === row.key)

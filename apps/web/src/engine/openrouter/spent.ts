@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Real } from '../../data/usage/index.ts'
 import { knock } from '../keys.ts'
+import { responseJson } from '../send.ts'
 import { secret } from './key.ts'
 
 const count = z.number().nullish()
@@ -14,7 +15,7 @@ export async function spentOn(id: string): Promise<Real | null> {
   if (!key) return null
   const r = await knock(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${key}` } })
   if (typeof r === 'string' || !r.ok) return null
-  const found = answer.safeParse(await r.json().catch(() => null))
+  const found = answer.safeParse(await responseJson(r))
   if (!found.success) return null
   const d = found.data.data
   const [input, output] = [d.native_tokens_prompt ?? d.tokens_prompt, d.native_tokens_completion ?? d.tokens_completion]

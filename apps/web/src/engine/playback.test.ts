@@ -3,7 +3,7 @@ import { type Aloud, type Clip, createPlayback, type PlaybackOptions, type Sound
 
 /** 假的播放器：时间由测试推着走 */
 function fakeAudio() {
-  let broken: () => void = () => undefined
+  let broken: (cause?: unknown) => void = () => undefined
   const s = { url: '', at: 0, playing: false, rate: 1, ended: false, blocked: false, away: false, held: 0, plays: 0 }
   return {
     s,
@@ -28,10 +28,10 @@ function fakeAudio() {
     time: () => s.at,
     ended: () => s.ended,
     onTime: () => undefined,
-    onBroken(listener: () => void) {
+    onBroken(listener: (cause?: unknown) => void) {
       broken = listener
     },
-    break: () => broken(),
+    break: (cause?: unknown) => broken(cause),
   }
 }
 const silent: Track = { lang: 'ja', count: 3, text: (i) => ['一', '二', '三'][i] ?? null, starts: [0, 2, 5], duration: 9 }
@@ -59,6 +59,7 @@ function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => A
   const spoken: string[] = []
   const heard: number[] = []
   const errors: string[] = []
+  const causes: unknown[] = []
   const ahead: number[] = []
   const voice: { on: boolean; end(): void } = { on: true, end: () => undefined }
   const player = createPlayback({
@@ -76,7 +77,10 @@ function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => A
     aloud,
     ahead: (_, i) => void ahead.push(i),
     onSentence: (_, i) => heard.push(i),
-    onError: (code) => errors.push(code),
+    onError: (code, cause?: unknown) => {
+      errors.push(code)
+      causes.push(cause)
+    },
     onStuck: (_, i, code) => errors.push(`${i} ${code}`),
   })
   /** 录音走到第几秒 */
@@ -84,10 +88,32 @@ function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => A
     audio.s.at = at
     await vi.advanceTimersByTimeAsync(100)
   }
-  return { player, audio, options, spoken, heard, errors, voice, reach, ahead }
+  return { player, audio, options, spoken, heard, errors, voice, reach, ahead, causes }
 }
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
+test('引擎异常 朗读准备意外拒绝后清空等待状态并提示一次', async () => {
+  const { player, errors } = setup(silent, async () => {
+    throw new Error('private-detail')
+  })
+  player.playBook('book', 0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(errors).toEqual(['player.away'])
+  expect(player.getState()).toMatchObject({ making: false, playing: false })
+})
+test('引擎异常 读入下一章失败会停止并告知一次', async () => {
+  const { player, errors } = setup({
+    ...silent,
+    text: () => null,
+    load: async () => {
+      throw new Error('disk')
+    },
+  })
+  player.playBook('book', 0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(errors).toEqual(['player.away'])
+  expect(player.getState().playing).toBe(false)
+})
 
 describe('有录音', () => {
   test.each(['book', 'clip'])('取录音地址失败，%s 停下告知用户，不启动付费朗读', async (mode) => {
@@ -629,4 +655,27 @@ describe('AI 朗读', () => {
     expect(audio.s.url).toBe('/雨.mp3')
     expect(player.getState().clips).toBeNull()
   })
+})
+
+test('播放错误传递云端录音恢复失败的原始原因，权限拒绝不归为断网', async () => {
+  const { player, audio, errors, causes } = setup(withSounds([[0, 2, '/api/audio']]))
+  player.playBook('book', 0)
+  await vi.advanceTimersByTimeAsync(10)
+  const cause = new DOMException('private', 'NotAllowedError')
+  audio.break(cause)
+  expect(errors).toEqual(['player.blocked'])
+  expect(causes).toEqual([cause])
+})
+test('播放错误传递读章失败的原始原因给统一入口', async () => {
+  const cause = new Error('private')
+  const { player, causes } = setup({
+    ...silent,
+    text: () => null,
+    load: async () => {
+      throw cause
+    },
+  })
+  player.playBook('book', 0)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(causes).toEqual([cause])
 })

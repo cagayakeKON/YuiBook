@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, run, setCover, useData } from '../../data/index.ts'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { originalOf } from '../../data/start.ts'
+import { attempt, fallback } from '../../errors.ts'
 import { coverImage } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { lineClamp, radius, role, seedFromPixels } from '../../theme/index.ts'
@@ -27,7 +28,7 @@ function CoverOptions({ book }: { book: Book }) {
   const file = useRef<HTMLInputElement>(null)
   const [original, setOriginal] = useState<BookLook | null>(null)
   useEffect(() => {
-    if (book.record.sample) void originalOf(book.id).then((r) => setOriginal(r?.look ?? null))
+    if (book.record.sample) void fallback(() => originalOf(book.id), null, { area: 'shelf', code: 'reader.image', level: 'warning' }).then((r) => setOriginal(r?.look ?? null))
   }, [book.id, book.record.sample])
   const face = faceOf(book)
   const { cover, look } = book.record
@@ -39,12 +40,10 @@ function CoverOptions({ book }: { book: Book }) {
   }
   const upload = async (f: File | undefined) => {
     if (!f) return
-    try {
-      const { image, pixels } = await coverImage(f)
-      save({ kind: 'image', image }, { ...look, seed: seedFromPixels(pixels), focus: null })
-    } catch {
-      toast(t('common:message.badImage'))
-    }
+    const result = await attempt(() => coverImage(f), { area: 'shelf', level: 'error', code: 'reader.image', message: t('common:message.badImage') })
+    if (!result.ok) return
+    const { image, pixels } = result.value
+    save({ kind: 'image', image }, { ...look, seed: seedFromPixels(pixels), focus: null })
   }
   const option = (id: BookCover['kind'], label: string, on: boolean, picture: ReactNode, pick: () => void) => (
     <Option data-testid={ids.shelf.coverOption} data-id={id} aria-pressed={on} onClick={pick}>

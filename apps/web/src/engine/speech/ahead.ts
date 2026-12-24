@@ -1,3 +1,4 @@
+import { background } from '../../errors.ts'
 import { codeOf } from '../send.ts'
 import type { Wanted } from './key.ts'
 import { isOwnFault, type Sounds } from './sounds.ts'
@@ -31,7 +32,13 @@ export function createAhead({ sounds, next, allowed, going, rate }: AheadPorts):
       const it = next(bookId, i)
       if (it === 'end') return
       if ('wait' in it) {
-        void it.wait.then(() => at.bookId === bookId && at.index === index && pump()).catch(() => undefined)
+        void background(
+          async () => {
+            await it.wait
+            if (at.bookId === bookId && at.index === index) pump()
+          },
+          { area: 'speech', level: 'warning', code: 'storage.read', recovering: true },
+        )
         return
       }
       seconds += it.seconds

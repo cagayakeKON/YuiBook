@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Book, Chapter } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
+import { attempt } from '../../errors.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { motion } from '../../theme/index.ts'
 import { player, usePlayer } from '../player/index.ts'
@@ -279,7 +280,10 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
         root.scrollTop += top - back
         // 从刚才的高度滑回点开之前的地方
         const text = root.querySelector<HTMLElement>('article')
-        if (Math.abs(back - y) > 1 && !prefersReducedMotion()) text?.animate([{ translate: `0 ${y - back}px` }, { translate: '0 0' }], { duration: 220, easing: motion.page }).finished.then(remember, () => undefined)
+        if (text && Math.abs(back - y) > 1 && !prefersReducedMotion())
+          void attempt(() => text.animate([{ translate: `0 ${y - back}px` }, { translate: '0 0' }], { duration: 220, easing: motion.page }).finished, { area: 'reader', level: 'warning', code: 'app.transition', recovering: true }).then((result) => {
+            if (result.ok) remember()
+          })
       }
     }
     remember()

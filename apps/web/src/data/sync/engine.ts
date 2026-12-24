@@ -1,6 +1,6 @@
 import { bytesOf, type CollectionName, clashes, merge, PUSH_COUNT, type Pulled, type Pushed, RECORD_MAX, type RecordChange, type RecordOf, readRecord, recordSchemas, same, sameContent, type Version } from '@yuibook/shared'
 import type { Change, Database, Key, Write } from '../db/index.ts'
-import { ServerTrouble } from './server.ts'
+import { ServerTrouble, withRestart } from './server.ts'
 import type { Base, SyncTable } from './table.ts'
 
 export interface Remote {
@@ -178,19 +178,18 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
 
   return {
     /** 对一遍。pull 是 false 时只交本机的，服务器那边有变化会另外通知 */
-    async run(withPull = true): Promise<void> {
-      for (let again = false; ; again = true) {
-        try {
+    run(withPull = true): Promise<void> {
+      return withRestart(
+        async (again) => {
           const { epoch, format } = await table.progress()
           if (withPull || again || !epoch || format !== FORMAT) await pull()
           await push()
-          return
-        } catch (e) {
-          if (again || !(e instanceof ServerTrouble) || e.trouble !== 'restart') throw e
+        },
+        async () => {
           await table.restart()
           all = true
-        }
-      }
+        },
+      )
     },
     /** 还有几条没有交上去 */
     waiting: async (): Promise<number> => (await waiting(all ? null : [...touched.values()])).length,

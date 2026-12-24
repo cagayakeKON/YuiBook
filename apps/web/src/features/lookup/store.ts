@@ -1,9 +1,9 @@
 import type { LookupResult, ResultRef } from '@yuibook/shared'
 import { create } from 'zustand'
 import { findLocal, getData, loadChapters, rememberLookup, resolveResult, run, unread } from '../../data/index.ts'
-import { report } from '../../diagnostics.ts'
 import { askPicture, askText, type Picked, pictureKey, storedAnswer, textKey } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
+import { attempt, handleFailure } from '../../errors.ts'
 import { shrinkImage } from '../../platform/index.ts'
 import { loadExamples } from './examples.ts'
 
@@ -76,9 +76,9 @@ export const lookup = {
       // 那一章还没有读进来，读好以后再打开
       const far = unread(getData(), ref)
       if (far) {
-        const failed = () => {
+        const failed = (error?: unknown) => {
           if (mine !== job) return
-          report({ area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
+          handleFailure(error, { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
           pendingRef = { ref, job: mine }
           show({ status: 'error', error: 'content.missing', pile: push(), from: from ?? get().from })
         }
@@ -107,28 +107,24 @@ export const lookup = {
     if (!image && !fresh) {
       const local = findLocal(getData(), query)
       if (local && lookup.open(local)) return
-      const example = at ? undefined : (await loadExamples().catch(() => [])).find((e) => e.query === query)
+      const example = at ? undefined : (await loadExamples()).find((e) => e.query === query)
       if (mine !== job) return
-      let known: LookupResult | null | undefined
-      try {
-        known = example ?? (await storedAnswer(query, at))
-      } catch {
-        if (mine !== job) return
-        report({ level: 'error', area: 'lookup', code: 'storage.answer', visible: true })
+      const known = await attempt(() => example ?? storedAnswer(query, at), { area: 'lookup', code: 'storage.answer', level: 'error', visible: true })
+      if (mine !== job) return
+      if (!known.ok) {
         show({ status: 'error', query, at, error: 'storage.answer', pile: push(), from: get().from })
         return
       }
-      if (mine !== job) return
-      if (known) return void lookup.open({ type: 'free', result: known })
+      if (known.value) return void lookup.open({ type: 'free', result: known.value })
     }
     show({ status: 'waiting', query, image, at, key: image ? pictureKey(image) : textKey(query, at), pile: push(), from: get().from })
-    try {
-      const { result } = await (image ? askPicture(image, fresh) : askText(query, at, fresh))
-      if (mine === job) lookup.finish(result)
-    } catch (error) {
-      report({ area: 'lookup', level: 'error', code: codeOf(error), visible: true })
-      if (mine === job) set({ status: 'error', error: codeOf(error) })
-    }
+    const asked = await attempt(
+      () => (image ? askPicture(image, fresh) : askText(query, at, fresh)),
+      (error) => ({ area: 'lookup', level: 'error', code: codeOf(error), visible: true }),
+    )
+    if (mine !== job) return
+    if (asked.ok) lookup.finish(asked.value.result)
+    else set({ status: 'error', error: codeOf(asked.error) })
   },
   /** 查好了：就在原来的地方换成完整的 */
   finish(result: LookupResult) {
@@ -138,13 +134,9 @@ export const lookup = {
   },
   /** 看一张图片。打不开就返回 false */
   async askImage(file: Blob): Promise<boolean> {
-    try {
-      const image = await shrinkImage(file, IMAGE_SIZE)
-      void lookup.ask('', { image })
-      return true
-    } catch {
-      return false
-    }
+    const result = await attempt(() => shrinkImage(file, IMAGE_SIZE), { area: 'lookup', code: 'lookup.picture', level: 'error', visible: true })
+    if (result.ok) void lookup.ask('', { image: result.value })
+    return result.ok
   },
   retry() {
     if (pendingRef?.job === job) return void lookup.open(pendingRef.ref)

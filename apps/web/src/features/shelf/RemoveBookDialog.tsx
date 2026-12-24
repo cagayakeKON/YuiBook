@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, cleanup, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
+import { attempt, handleFailure } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { Button, createDialogStore, Dialog, RadioGroup, RadioOption, toast } from '../../ui/index.ts'
 
@@ -17,14 +18,12 @@ export function useRemoveBook(): (book: Book) => Promise<void> {
   const remove = useRemove()
   const { t } = useTranslation('common')
   return async (book) => {
-    try {
-      const [said, explained] = (await Promise.all([soundTable.sizes(), explainTable.sizes()])).map((all) => all.find((s) => s.bookId === book.id))
-      const kept = { speech: said?.count ?? 0, explain: explained?.count ?? 0, bytes: (said?.bytes ?? 0) + (explained?.bytes ?? 0), cost: (said?.cost ?? 0) + (explained?.cost ?? 0) }
-      if (kept.speech || kept.explain) dialog.open({ bookId: book.id, kept })
-      else remove(book)
-    } catch {
-      toast(t('error.storage'))
-    }
+    const result = await attempt(() => Promise.all([soundTable.sizes(), explainTable.sizes()]), { area: 'shelf', code: 'storage.read', level: 'error', message: t('error.storage') })
+    if (!result.ok) return
+    const [said, explained] = result.value.map((all) => all.find((s) => s.bookId === book.id))
+    const kept = { speech: said?.count ?? 0, explain: explained?.count ?? 0, bytes: (said?.bytes ?? 0) + (explained?.bytes ?? 0), cost: (said?.cost ?? 0) + (explained?.cost ?? 0) }
+    if (kept.speech || kept.explain) dialog.open({ bookId: book.id, kept })
+    else remove(book)
   }
 }
 function useRemove() {
@@ -33,7 +32,7 @@ function useRemove() {
   return ({ id, title }: Book, drop = false) => {
     const count = [...favorites.values()].filter((f) => f.source.from === 'book' && f.source.bookId === id).length
     const undo = run(removeBook({ bookId: id }))
-    const pending = drop ? cleanup.defer(id, () => toast(t('remove.failed'))) : null
+    const pending = drop ? cleanup.defer(id, (error) => handleFailure(error, { area: 'storage', code: 'storage.cleanup', level: 'error', message: t('remove.failed') })) : null
     toast(count ? t('removedKept', { title, count }) : t('removed', { title }), {
       label: t('common:action.undo'),
       run: () => {

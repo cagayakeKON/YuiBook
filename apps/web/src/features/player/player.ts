@@ -5,6 +5,7 @@ import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBo
 import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
+import { fallback } from '../../errors.ts'
 import { bindMediaSession, createAudio, deviceKind, silence, speak } from '../../platform/index.ts'
 import { createRecordingUrls } from './recordings.ts'
 
@@ -30,8 +31,8 @@ useCloud.subscribe(({ books }, old) => {
 /** 打开书时叫一次，点播放时就不用等 */
 export const prepareAudio = (book: Book): void => void recordingUrl(book)
 
-const errors = new Set<(code: PlaybackError) => void>()
-export const onPlaybackError = (listener: (code: PlaybackError) => void): (() => void) => {
+const errors = new Set<(code: PlaybackError, cause?: unknown) => void>()
+export const onPlaybackError = (listener: (code: PlaybackError, cause?: unknown) => void): (() => void) => {
   errors.add(listener)
   return () => void errors.delete(listener)
 }
@@ -81,8 +82,8 @@ export const player = createPlayback({
     const sentenceId = getData().library.book(bookId)?.ids[index]
     if (sentenceId) run(setProgress({ bookId, sentenceId, on: deviceKind() }))
   },
-  onError(code) {
-    for (const f of errors) f(code)
+  onError(code, cause) {
+    for (const f of errors) f(code, cause)
   },
   onStuck(bookId, index, code) {
     for (const f of stuck) f({ bookId, index, code })
@@ -139,10 +140,10 @@ export async function canRedo(clip: Clip): Promise<boolean> {
   const book = getData().library.book(clip.bookId)
   if (book && clip.index !== undefined && usesRecording(book) && book.recording?.heard[book.chapterAt(clip.index)?.index ?? -1]) return false
   const wanted = wantedOf(clip)
-  return wanted !== null && sounds.has(wanted).catch(() => false)
+  return wanted !== null && fallback(() => sounds.has(wanted), false, { area: 'player', level: 'warning', code: 'storage.cache' })
 }
 /** 再念一次，好了马上放。返回换回原来那一份的函数 */
-export async function redo(clip: Clip): Promise<() => void> {
+export async function redo(clip: Clip): Promise<() => void | Promise<void>> {
   const wanted = wantedOf(clip)
   if (!wanted) return () => undefined
   player.stop()
@@ -151,7 +152,7 @@ export async function redo(clip: Clip): Promise<() => void> {
   playClip(clip)
   return () => {
     player.stop()
-    void back()
+    return back()
   }
 }
 

@@ -1,11 +1,13 @@
 import { NATIVE } from '@yuibook/languages'
 import { type BookRecord, bookRecord, type DeviceKind, favoriteRecord } from '@yuibook/shared'
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
+import { background } from '../errors.ts'
 import { findCloudBooks, syncPorts } from './cloudBooks.ts'
 import type { SampleBook, SampleIndex } from './content/index.ts'
 import { type Database, type Key, openDatabase, type Records, type Write } from './db/index.ts'
 import { contentStore, dataStore, getData, loadAround } from './index.ts'
 import type { Library } from './library.ts'
+import { readLater, syncLater } from './notices.ts'
 import { grammarDraft, sentenceDraft, wordDraft } from './queries/favorites.ts'
 import { firstChapter, positionOf, recentBooks } from './queries/shelf.ts'
 import { screenOf, useSettings } from './settings.ts'
@@ -109,8 +111,8 @@ export async function startData(device: DeviceKind): Promise<void> {
   void rest.reduce((before, id) => before.then(() => loadPosition(id)), Promise.resolve())
   // 别的设备加的书，正文也在这台设备上的，马上能读
   onArrive(async (writes, already) => {
-    await dataStore.look(already).catch(() => undefined)
-    if ([...writes, ...already].some((w) => w.collection === 'books')) await findCloudBooks()
+    await background(dataStore.look(already), readLater)
+    if ([...writes, ...already].some((w) => w.collection === 'books')) await background(findCloudBooks, syncLater)
   })
   openSync(db, syncPorts)
 }
@@ -121,7 +123,7 @@ export async function loadPosition(bookId: string): Promise<void> {
   if (!book) return
   const at = positionOf(getData(), book)
   const chapter = at < 0 ? firstChapter(book) : book.chapterAt(at)
-  if (chapter) await loadAround(bookId, chapter.index).catch(() => undefined)
+  if (chapter) await background(loadAround(bookId, chapter.index), readLater)
 }
 /** 别的标签页加了书，把它的内容也读进来 */
 export const loadMissingContent = (): Promise<void> => dataStore.loadContent(contentStore)

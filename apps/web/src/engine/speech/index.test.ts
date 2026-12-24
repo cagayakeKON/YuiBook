@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { getData, loadAround, loadChapters, removeBook, run, setSpeaker, soundTable, useSettings } from '../../data/index.ts'
+import { dataStore, getData, loadAround, loadChapters, removeBook, run, setSpeaker, soundTable, useSettings } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { readSample } from '../../testing/shelf.ts'
@@ -48,6 +48,16 @@ beforeEach(() => {
   askWith(async () => null)
 })
 afterAll(() => vi.unstubAllGlobals())
+
+test('引擎异常 收藏句子章节读取失败不会按单词另行付费朗读', async () => {
+  const book = await add(false)
+  useSettings.setState({ speechAgreed: true })
+  const fail = vi.spyOn(dataStore, 'loadChapters').mockRejectedValueOnce(new Error('disk'))
+  const found = await aloud({ text: '雨が降る。', bookId: book.id, index: 0, lang: 'ja' }, true)
+  fail.mockRestore()
+  expect(requests).toHaveLength(0)
+  expect(found).toBe('system')
+})
 
 test('播放器保留当前和预读章节，换句和停止播放后，旧章可再次淘汰', async () => {
   const id = 'playing'

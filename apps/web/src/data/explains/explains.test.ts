@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { editSentence, mergeSentence, type Sentence } from '../index.ts'
 import { gather } from './gather.ts'
@@ -13,6 +14,24 @@ beforeEach(async () => {
   shelf = await openShelf({ favorites: false })
 })
 afterEach(() => void vi.useRealTimers())
+
+test('词条缓存订阅读取失败时提醒，不能以空表误触发付费查询', async () => {
+  diagnostics.open('answers')
+  const read = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementationOnce(() => {
+    throw new DOMException('private detail', 'SecurityError')
+  })
+  const got = vi.fn()
+  const stop = table.watchAnswers('word/', got)
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(diagnostics.notices.getState()).toMatchObject([{ area: 'storage', code: 'storage.read' }]))
+    expect(got).not.toHaveBeenCalled()
+    expect(diagnostics.export()).not.toContain('private detail')
+  } finally {
+    stop()
+    read.mockRestore()
+  }
+})
 /** 一句的解释：每个词的意思是“什么在第几句” */
 const rowOf = (s: Pick<Sentence, 'id' | 'text' | 'words'>, more: Partial<ExplainRow> = {}, bookId = 'yume'): ExplainRow => ({
   key: explainKey(bookId, 'zh-Hans', s),

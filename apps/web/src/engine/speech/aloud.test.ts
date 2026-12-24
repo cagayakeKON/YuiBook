@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { fakeVoice } from '../../testing/voice.ts'
 import type { Clip } from '../playback.ts'
 import { type AheadPorts, createAhead, type Next } from './ahead.ts'
@@ -14,6 +15,21 @@ function setup(more: Partial<AloudPorts> = {}) {
   const ports: AloudPorts = { sounds: v.sounds, wanted, bySystem: () => false, keyKnown: async () => true, agree: async () => 'ai', onFallback: (code) => told.push(code), ...more }
   return { v, told, aloud: createAloud(ports) }
 }
+test('引擎异常 无法读朗读缓存时停下且不把数据库错误当成服务错误', async () => {
+  const { v, aloud } = setup()
+  vi.spyOn(v.table, 'get').mockRejectedValueOnce(new Error('disk'))
+  expect(await aloud(clip('雨が降る'), false)).toEqual({ error: 'storage.cache' })
+  expect(v.asked).toHaveLength(0)
+})
+test('引擎异常 记播放次数失败只写日志且不打断播放', async () => {
+  diagnostics.open('')
+  const { v, aloud } = setup()
+  vi.spyOn(v.sounds, 'played').mockRejectedValueOnce(new Error('private-error'))
+  expect(await aloud(clip('風が吹く'), true)).toMatchObject({ from: 0 })
+  expect(diagnostics.export()).toContain('storage.usage')
+  expect(diagnostics.export()).not.toContain('private-error')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 
 describe('用什么声音念', () => {
   test('没有念过就去请求；念过的马上给，不隔一拍', async () => {

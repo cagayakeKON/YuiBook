@@ -29,27 +29,34 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
       packs.set(key, known)
       return known
     }
-    const found = files.loadFind({ id: bookId }, chapter).catch(() => null)
+    const found = Promise.resolve().then(() => files.loadFind({ id: bookId }, chapter))
     packs.set(key, found)
     if (packs.size > 64) {
       const first = packs.keys().next().value
       if (first) packs.delete(first)
     }
-    // 还在云端、这次没有拿到的，下次再找
-    void found.then((pack) => {
-      if (!pack && packs.get(key) === found) packs.delete(key)
-    })
     return found
   }
   const waiting = (book: Book) => book.chapters.filter((c) => !c.blocks && c.done && c.count)
   const numberOf = (id: string) => Number(id.slice(id.indexOf('-') + 1)) - 1
   /** 一章里还没有读进来的句子，交给 pick 挑 */
-  async function scan(book: Book, pick: (pack: FindPack, n: number) => boolean, failed?: () => void): Promise<Found[]> {
+  async function scan(book: Book, pick: (pack: FindPack, n: number) => boolean, failed?: (error?: unknown) => void): Promise<Found[]> {
     const found: Found[] = []
     for (const c of waiting(book)) {
-      const pack = await load(book.id, c.id)
+      const request = load(book.id, c.id)
+      let pack: FindPack | null
+      let error: unknown
+      try {
+        pack = await request
+      } catch (cause) {
+        pack = null
+        error = cause
+      }
       if (!pack) {
-        failed?.()
+        // 下次只重读失败的章；同一次查找的错误交给结果页汇总。
+        const key = `${book.id}/${c.id}`
+        if (packs.get(key) === request) packs.delete(key)
+        failed?.(error)
         continue
       }
       for (let index = c.from; index < c.from + c.count; index++) {
@@ -62,11 +69,11 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
     return found
   }
   return {
-    text(book: Book, query: string, failed?: () => void) {
+    text(book: Book, query: string, failed?: (error?: unknown) => void) {
       const q = query.trim().toLowerCase()
       return q ? scan(book, (p, n) => hit(p.texts[n] ?? '', q), failed) : Promise.resolve([])
     },
-    async word(book: Book, lemma: string, failed?: () => void) {
+    async word(book: Book, lemma: string, failed?: (error?: unknown) => void) {
       const seen = new WeakMap<FindPack, Set<number>>()
       return scan(
         book,

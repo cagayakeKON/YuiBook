@@ -1,13 +1,14 @@
 import { askedPack, type HeardPack, heardPack, type TimingPack, timingPack } from '@yuibook/shared'
 import { type Book, cloud, contentStore, dataStore, getData, ledger, run, type Spent, setAudio, timingOf } from '../../data/index.ts'
 import { outlineOf } from '../../data/library.ts'
+import { fallback } from '../../errors.ts'
 import { soundWave, stayAwake } from '../../platform/index.ts'
 import { type Recognized, recognize } from '../deepgram/index.ts'
 import { costOf, modelFor } from '../models.ts'
 import { type Answer, decide, type Question } from '../openrouter/decide.ts'
 import { hasKey } from '../openrouter/index.ts'
 import { isShared, type Progress, queue, type Runner } from '../queue/index.ts'
-import { paidWrites, saveLocally } from '../save.ts'
+import { paidWrites, readPaid, saveLocally } from '../save.ts'
 import { nearOf, nextChapter, orOffline } from '../text/importing.ts'
 import { YES } from './ask.ts'
 import { type Cutter, checkSound, openSound } from './cut/index.ts'
@@ -100,7 +101,8 @@ export async function planAlign(book: Book, tools: Pick<Tools, 'checkSound' | 'p
   if (!audio) throw new Error('align.sound')
   const pieces = piecesOf(audio.duration)
   // 别的设备识别过的，不再花钱
-  await bringHeard(book.id, audio.file).catch(() => undefined)
+  // 估价可以暂时按本机记录计算。开始付费前 openAlign 仍须先取齐缓存。
+  await fallback(bringHeard(book.id, audio.file), undefined, { area: 'align', level: 'warning', code: 'storage.cache' })
   const [file, done] = await Promise.all([contentStore.file(`books/${book.id}/${audio.file}`), contentStore.list(`${folderOf(book.id, 'heard', audio.file)}/`)])
   const left = pieces.filter((_, i) => !done.includes(pathOf(folderOf(book.id, 'heard', audio.file), i)))
   const seconds = left.reduce((sum, p) => sum + p.to - p.from, 0)
@@ -128,7 +130,8 @@ async function pausesIn(cutter: Cutter, from: number, to: number, wave: Tools['w
       const found = await wave(piece.sound)
       return found ? pausesOf(found.samples, found.rate, piece.at) : []
     })
-    waving = work.catch(() => undefined)
+    // 只恢复后续切片的串行队列。本次失败仍由下面的 await work 交给调用者处理。
+    waving = Promise.allSettled([work])
     for (const [a, b] of await work) {
       const last = out.at(-1)
       // 同一个停顿，在两小段里各有一半
@@ -154,7 +157,7 @@ function hearPiece(bookId: string, folder: string, index: number, { from, to }: 
         spent('hear', bookId, { seconds: b - at, cost: hearPrice(model, b - at) }, model)
         return found
       }),
-      pausesIn(cutter, a, b, wave).catch(() => []),
+      fallback(pausesIn(cutter, a, b, wave), [], { area: 'align', code: 'ai.optional', level: 'warning' }),
     ])
     const round = (n: number) => Math.round((n + at) * 1000) / 1000
     const piece: HeardPack = { version: 1, from, to, model, words: words.map((w) => [w.word, round(w.from), round(w.to)]), pauses }
@@ -271,7 +274,7 @@ async function openAlign(bookId: string, tools: Tools, running: () => boolean): 
       for (const r of results) {
         if (r.status === 'fulfilled') continue
         const code = r.reason instanceof Error ? r.reason.message : 'unknown'
-        if (code === 'storage.paid' || isShared(code)) throw r.reason
+        if (code === 'storage.paid' || code === 'ai.response' || isShared(code)) throw r.reason
         unasked = code
       }
     }
@@ -324,15 +327,18 @@ async function openAlign(bookId: string, tools: Tools, running: () => boolean): 
   try {
     await ear.open({ id: bookId, sample: record.sample, chapters: record.chapters }, book.lang.code, pieces.length)
     const answers: Record<string, boolean> = {}
-    for (const path of await contentStore.list(`${askedAt}/`)) {
-      const saved = askedPack.safeParse(await contentStore.read(path))
-      if (saved.success) answers[path.slice(askedAt.length + 1, -'.json'.length)] = saved.data.here
+    for (const path of await readPaid(() => contentStore.list(`${askedAt}/`))) {
+      const saved = await readPaid(async () => askedPack.parse(await contentStore.read(path)))
+      answers[path.slice(askedAt.length + 1, -'.json'.length)] = saved.here
     }
     await ear.answer(answers)
     for (const [i, p] of pieces.entries()) {
-      const saved = heardPack.safeParse(await contentStore.read(pathOf(heardAt, i)))
-      if (!saved.success || saved.data.from !== p.from || saved.data.to !== p.to) continue
-      await ear.hear(i, saved.data)
+      const saved = await readPaid(async () => {
+        const data = await contentStore.read(pathOf(heardAt, i))
+        return data == null ? null : heardPack.parse(data)
+      })
+      if (!saved || saved.from !== p.from || saved.to !== p.to) continue
+      await ear.hear(i, saved)
       heard[i] = true
     }
     // 连着的一串只要比一遍

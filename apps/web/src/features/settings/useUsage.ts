@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { firstDay, ledger, type ModelUse, monthOf, sumOf, type UsageRow } from '../../data/index.ts'
-import { report } from '../../diagnostics.ts'
 import { MODELS } from '../../engine/models.ts'
 import { catalog } from '../../engine/openrouter/index.ts'
+import { handleFailure } from '../../errors.ts'
 
 /** 摘要和详情共用一次订阅。读取失败后重新订阅，不能把失败显示成还没用过。 */
 export function useUsage(on = true) {
@@ -12,9 +12,9 @@ export function useUsage(on = true) {
   useEffect(() => {
     if (!on) return
     let active = true
-    const fail = () => {
+    const fail = (cause?: unknown) => {
       if (!active) return
-      report({ area: 'settings', level: 'warning', code: 'storage.read', visible: true })
+      handleFailure(cause, { area: 'settings', level: 'warning', code: 'storage.read', visible: true })
       set({ revision, rows: null, failed: true })
     }
     let stop: (() => void) | undefined
@@ -26,8 +26,8 @@ export function useUsage(on = true) {
         },
         fail,
       )
-    } catch {
-      fail()
+    } catch (error) {
+      fail(error)
     }
     return () => {
       active = false

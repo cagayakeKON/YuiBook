@@ -1,5 +1,6 @@
 import { type ChildNode, type Document, type Element, isTag, isText, type ParentNode } from 'domhandler'
 import { parseDocument } from 'htmlparser2'
+import { decodeAs } from './decode.ts'
 
 /** 按文件里写的编码读。没写就是 UTF-8 */
 export function decodeMarkup(bytes: Uint8Array): string {
@@ -7,11 +8,7 @@ export function decodeMarkup(bytes: Uint8Array): string {
   if (bom) return new TextDecoder(bom).decode(bytes)
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
   const said = /<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1] ?? /<meta[^>]*charset=["']?([\w-]+)/i.exec(head)?.[1] ?? 'utf-8'
-  try {
-    return new TextDecoder(said).decode(bytes)
-  } catch {
-    return new TextDecoder().decode(bytes)
-  }
+  return decodeAs(bytes, said, { fatal: false }) ?? new TextDecoder().decode(bytes)
 }
 /** 目录文件这类纯 XML */
 export const parseXml = (text: string): Document => parseDocument(text, { xmlMode: true, decodeEntities: true })

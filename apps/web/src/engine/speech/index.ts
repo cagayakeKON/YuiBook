@@ -1,4 +1,5 @@
 import { type Book, cleanup, dataStore, getData, ledger, loadAround, soundTable, useSettings } from '../../data/index.ts'
+import { attempt } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { costOf, modelFor, SYSTEM_VOICE } from '../models.ts'
 import { catalog, loadCatalog, openrouter, speak, spentOn } from '../openrouter/index.ts'
@@ -46,7 +47,6 @@ export const sounds = createSounds({
   press,
   model: speechModel,
   keep: keepStorage,
-  onFull: () => tell('space'),
   onGuess: () => void settle(),
 })
 cleanup.onSpeechCleared(sounds.forget)
@@ -137,8 +137,8 @@ const sayIt = createAloud({
 export function aloud(clip: Clip, alone: boolean): Aloud | Promise<Aloud> {
   const chapter = clip.index === undefined ? undefined : getData().library.book(clip.bookId)?.chapterAt(clip.index)
   if (!clip.bookId || !chapter?.done || chapter.blocks) return sayIt(clip, alone)
-  const say = () => sayIt(clip, alone)
-  return loadAround(clip.bookId, chapter.index).then(say, say)
+  // 章节读不到时不能把句子当作单词，再用另一个缓存编号付费。
+  return attempt(loadAround(clip.bookId, chapter.index), { area: 'speech', level: 'warning', code: 'storage.cache', visible: !alone }).then((read) => (read.ok ? sayIt(clip, alone) : alone ? 'system' : { error: 'storage.cache' }))
 }
 
 /** 连续播放会预读下一章，单独听一句或收藏时只保留当前章。 */

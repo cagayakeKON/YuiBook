@@ -85,6 +85,49 @@ const make = () => createQueue(table, name, async () => undefined)
 const align = (id: string): NewJob => ({ id, kind: 'align', bookId: id, done: 0, total: 3 })
 const load = (id: string): NewJob => ({ ...align(id), kind: 'import' })
 const stateOf = (q: Queue, id: string) => q.jobs.getState()[id]?.state
+test('引擎异常 暂停已写入任务表但运行许可撤销失败仍提示并可补存', async () => {
+  diagnostics.open('')
+  const q = make()
+  vi.spyOn(table, 'allow').mockReturnValue('permit')
+  vi.spyOn(table, 'check').mockReturnValue('run')
+  const revoke = vi
+    .spyOn(table, 'stop')
+    .mockImplementation(() => undefined)
+    .mockImplementationOnce(() => {
+      throw new Error('detail')
+    })
+  const work = vi.fn(async () => {
+    q.pause('a')
+    return null
+  })
+  q.register('align', { lane: 'paid', open: async () => ({ step: work, close: () => undefined }) })
+  await q.add(align('a'))
+  expect((await table.all())[0]?.state).toBe('paused')
+  expect(diagnostics.notices.getState()).toMatchObject([{ code: 'storage.pause', retry: expect.any(Function) }])
+  await diagnostics.notices.getState()[0]?.retry?.()
+  expect(revoke).toHaveBeenCalledTimes(2)
+  expect(work).toHaveBeenCalledOnce()
+})
+test('引擎异常 付费缓存读失败直接停止不按网络失败重做', async () => {
+  const q = make()
+  const open = vi.fn(async () => {
+    throw new Error('storage.cache')
+  })
+  q.register('align', { lane: 'paid', open })
+  await q.add(align('a'))
+  expect(open).toHaveBeenCalledOnce()
+  expect(q.jobs.getState().a).toMatchObject({ state: 'failed', error: 'storage.cache' })
+})
+test('引擎异常 清理已完成任务失败只写日志且不恢复旧任务', async () => {
+  diagnostics.open('')
+  await table.put(job('done', { state: 'done' }))
+  vi.spyOn(table, 'remove').mockRejectedValueOnce(new Error('private-error'))
+  const q = make()
+  await q.start()
+  expect(q.jobs.getState()).toEqual({})
+  expect(diagnostics.export()).toContain('storage.cleanup')
+  expect(diagnostics.notices.getState()).toEqual([])
+})
 
 test('花钱的一件一件做，记下花了多少，做完留在列表里；不花钱的做完就不列了', async () => {
   const q = make()

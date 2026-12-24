@@ -5,6 +5,22 @@ afterEach(() => vi.unstubAllGlobals())
 const how: Sending = { service: 'deepgram', secret: async () => 'made-up', authorize: (key) => `Token ${key}`, timeout: 1000 }
 const waits: number[] = []
 const wait = async (ms: number) => void waits.push(ms)
+test('引擎异常 流式消费回调出错时不能将已收到的结果按断网重发', async () => {
+  const request = vi.fn(async () => new Response('data: received\n'))
+  vi.stubGlobal('fetch', request)
+  await expect(
+    stream(
+      'https://x.test',
+      {},
+      how,
+      () => {
+        throw new Error('private-detail')
+      },
+      wait,
+    ),
+  ).rejects.toThrow('ai.response')
+  expect(request).toHaveBeenCalledOnce()
+})
 /** 对方依次这样回答。数字是状态，null 是连不上 */
 function answers(...list: (number | null)[]) {
   waits.length = 0

@@ -22,8 +22,12 @@ export async function checkSound(file: Blob): Promise<boolean> {
   const from = await tagLength(file)
   const head = nameAt(await read(file, 0, 12), 0)
   const framed = from > 0 || (head !== 'RIFF' && nameAt(await read(file, 0, 12), 4) !== 'ftyp')
-  return openSound(framed ? file.slice(0, from + (2 << 20)) : file).then(
-    () => true,
-    () => false,
-  )
+  try {
+    await openSound(framed ? file.slice(0, from + (2 << 20)) : file)
+    return true
+  } catch (error) {
+    // 损坏的目录可能让 DataView 越界。读取文件本身失败时保留原错误。
+    if (error instanceof RangeError || (error instanceof Error && error.message === 'align.format')) return false
+    throw error
+  }
 }

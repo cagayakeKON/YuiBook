@@ -82,7 +82,7 @@ export interface PlaybackPorts {
   /** 正在念这一句，后面的可以先做好 */
   ahead(bookId: string, index: number): void
   onSentence(bookId: string, index: number): void
-  onError(code: PlaybackError): void
+  onError(code: PlaybackError, cause?: unknown): void
   /** 连续播放时，这一句念不了，停下来了 */
   onStuck(bookId: string, index: number, code: string): void
 }
@@ -115,12 +115,12 @@ export function createPlayback(ports: PlaybackPorts) {
   let bySystem = false
   ports.audio.onTime(() => onTick?.())
   // 没有在放时出的错（例如换文件时），放的那一步自己会说
-  ports.audio.onBroken(() => onTick && broken())
+  ports.audio.onBroken((cause) => onTick && broken(cause))
   /** 放不出来，停下来说一声。浏览器不让出声的，再点一次就行；云端的录音是拿不到 */
   function broken(e?: unknown) {
     const isAway = playing?.startsWith('/api/') && !(e instanceof DOMException && e.name === 'NotAllowedError')
     stop()
-    ports.onError(isAway ? 'player.away' : 'player.blocked')
+    ports.onError(isAway ? 'player.away' : 'player.blocked', e)
   }
 
   function hush() {
@@ -215,60 +215,62 @@ export function createPlayback(ports: PlaybackPorts) {
     ports.audio.pause()
     ports.audio.hold()
     set({ making: true })
-    found.then((x) => {
-      if (me !== turn) return
+    whenReady(found, me, (x) => {
       set({ making: false })
       go(x)
     })
   }
+  /** 朗读、读章和取录音地址共用同一条等待规则。旧请求不会影响新播放。 */
+  function whenReady<T>(result: Promise<T>, me: number, next: (value: T) => void) {
+    void result.then(
+      (value) => {
+        if (me === turn) next(value)
+      },
+      (cause: unknown) => {
+        if (me !== turn) return
+        stop()
+        ports.onError('player.away', cause)
+      },
+    )
+  }
   function whenLoaded(t: Track, index: number, me: number) {
-    const again = () => {
-      if (me !== turn) return
+    ports.audio.hold()
+    whenReady(t.load?.(index) ?? Promise.resolve(), me, () => {
       const now = track()
       if (now && now.text(index) !== null) sayBook(now, index, me)
       else stop()
-    }
-    ports.audio.hold()
-    void (t.load?.(index) ?? Promise.resolve()).then(again, again)
+    })
   }
   /** 录音已经在手上就马上播，不隔一拍：iPad 上隔了一拍，浏览器就不认这次点击了 */
   function withUrl(url: Sound['url'], me: number, then: (url: string | null) => void) {
     if (url === null || typeof url === 'string') then(url)
-    else
-      url.then(
-        (found) => me === turn && then(found),
-        () => {
-          if (me !== turn) return
-          stop()
-          ports.onError('player.away')
-        },
-      )
+    else whenReady(url, me, then)
   }
   const reached = (at: number) => ports.audio.ended() || ports.audio.time() >= at - END_MARGIN
-  function record(url: string, from: number, me: number) {
+  function playFrom(url: string, from: number, me: number, onTime: () => void) {
     playing = url
     ports.audio.play(url, from, ports.options().rate).then(
-      () => {
-        if (me !== turn) return
-        watch(() => {
-          const { waiting, aside, index } = get()
-          const t = track()
-          if (me !== turn || waiting || !t) return
-          if (!aside) {
-            const now = piece ?? t.sound?.(index)
-            if (now && reached(now.to)) finished(me)
-            return
-          }
-          const next = after(t, index)
-          const sound = t.sound?.(next)
-          if (!sound || ports.audio.ended()) stop()
-          else if (reached(sound.from)) arrive(next)
-        })
-      },
+      () => me === turn && watch(onTime),
       (e: unknown) => {
         if (me === turn) broken(e)
       },
     )
+  }
+  function record(url: string, from: number, me: number) {
+    playFrom(url, from, me, () => {
+      const { waiting, aside, index } = get()
+      const t = track()
+      if (me !== turn || waiting || !t) return
+      if (!aside) {
+        const now = piece ?? t.sound?.(index)
+        if (now && reached(now.to)) finished(me)
+        return
+      }
+      const next = after(t, index)
+      const sound = t.sound?.(next)
+      if (!sound || ports.audio.ended()) stop()
+      else if (reached(sound.from)) arrive(next)
+    })
   }
   function read(t: Track, index: number, me: number) {
     const text = t.text(index) ?? ''
@@ -350,15 +352,7 @@ export function createPlayback(ports: PlaybackPorts) {
       set({ clip: n + 1 })
       timer = setTimeout(clip, BETWEEN_CLIPS)
     }
-    const play = ({ url, from, to }: Piece) => {
-      playing = url
-      ports.audio.play(url, from, ports.options().rate).then(
-        () => me === turn && watch(() => me === turn && reached(to) && end()),
-        (e: unknown) => {
-          if (me === turn) broken(e)
-        },
-      )
-    }
+    const play = ({ url, from, to }: Piece) => playFrom(url, from, me, () => me === turn && reached(to) && end())
     const aloud = () =>
       say(c, true, me, {
         piece: play,

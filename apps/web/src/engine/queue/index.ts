@@ -1,6 +1,8 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { type Job, type JobKind, type JobTable, jobTable, nameHere } from '../../data/index.ts'
-import { report } from '../../diagnostics.ts'
+import { diagnostics, report } from '../../diagnostics.ts'
+import { background, handleFailure } from '../../errors.ts'
+import { codeOf as serviceCode } from '../send.ts'
 import { isShared, type Lane, nextJobs, type Shared } from './order.ts'
 
 export * from './order.ts'
@@ -55,7 +57,7 @@ function codeOf(error: unknown): string {
   if (!(error instanceof Error)) return 'unknown'
   const inner = (error as { inner?: Error }).inner
   if (error.name === 'QuotaExceededError' || inner?.name === 'QuotaExceededError') return 'space'
-  return /^[a-z]+(\.[a-z]+)?$/i.test(error.message) ? error.message : 'unknown'
+  return serviceCode(error)
 }
 
 /** 告诉别的标签页 */
@@ -95,10 +97,14 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     }, true)
     settle(id)
   }
-  const publish = (data: News) => {
+  const publish = (data: News, cause?: unknown) => {
     const old = get(data.id)
     if ('job' in data) show(data.id, data.job)
-    else if (old) show(data.id, { ...old, ...data.part })
+    else if (old) {
+      const next = { ...old, ...data.part }
+      diagnostics.relate(cause, next)
+      show(data.id, next)
+    }
     others.postMessage(data)
   }
   /** 即使别页的广播还没到，下一次请求前也要服从用户已经按下的暂停或取消。 */
@@ -107,15 +113,15 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     let action: 'run' | 'pause' | 'cancel' = 'pause'
     try {
       action = table.check(row.permit)
-    } catch {
-      report({ area: 'jobs', level: 'critical', code: 'storage.pause', operation: operation(row.id) })
+    } catch (error) {
+      handleFailure(error, { area: 'jobs', level: 'critical', code: 'storage.pause', operation: operation(row.id) })
     }
     if (action === 'run') return true
     show(row.id, action === 'cancel' ? null : { ...row, state: 'paused', error: null })
     return false
   }
   /** 重试只修复本机记录，是否重新发请求由用户另行决定。 */
-  const failedWrite = (job: Job, stop: boolean, removed: boolean) => {
+  const failedWrite = (error: unknown, job: Job, stop: boolean, removed: boolean) => {
     const { id, permit } = job
     const current = get(id)
     if (removed ? !!current : !current || current.permit !== permit) return
@@ -130,7 +136,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         }
       }
     }
-    report({
+    handleFailure(error, {
       area: 'jobs',
       code,
       level: paid(job) ? 'critical' : 'warning',
@@ -140,12 +146,15 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         if (removed && !latest) {
           await table.remove(id)
           if (permit) table.stop(permit, false)
-        } else if (latest && latest.permit === permit && atRest(latest)) await table.put(latest)
+        } else if (latest && latest.permit === permit && atRest(latest)) {
+          await table.put(latest)
+          if (permit) table.stop(permit, false)
+        }
       },
     })
   }
   /** 暂停、取消先同步撤销运行许可。进度只改这几项，不能盖掉另一页刚按的暂停。 */
-  const save = (data: News): Promise<void> => {
+  const save = (data: News, cause?: unknown): Promise<void> => {
     const { id } = data
     const old = get(id)
     const row = 'job' in data ? data.job : old && { ...old, ...data.part }
@@ -154,7 +163,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     const state = 'job' in data ? data.job?.state : data.part.state
     const stop = !row || (state === 'paused' && !row.error)
     const store = async () => {
-      let markerFailed = false
+      let markerError: Error | undefined
       try {
         if (paid(job) && row && (state === 'waiting' || (state === 'running' && !row.permit))) {
           const next = table.allow()
@@ -165,19 +174,21 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           if (old?.permit && old.permit !== next) table.stop(old.permit, false)
         }
         if (job.permit && (stop || state === 'done' || state === 'failed')) table.stop(job.permit, !row)
-      } catch {
-        markerFailed = true
+      } catch (error) {
+        markerError = error instanceof Error ? error : new Error('storage.paid')
       }
-      publish(data)
-      if (markerFailed && !stop) throw new Error('storage.paid')
+      publish(data, cause)
+      // 运行许可写不了就不能开始。停止时仍先落任务表，防止重开后继续扣费。
+      if (markerError && !atRest(row ?? undefined)) throw markerError
       if (!row) {
         await table.remove(id)
-        if (job.permit && !markerFailed) table.stop(job.permit, false)
+        if (job.permit && !markerError) table.stop(job.permit, false)
       } else if ('job' in data || old?.error === 'storage.paid') await table.put(row)
       else await table.change(id, data.part)
+      if (markerError) throw markerError
     }
     const work = store()
-      .catch(() => failedWrite(job, stop, !row))
+      .catch((error) => failedWrite(error, job, stop, !row))
       .finally(() => {
         if (writing.get(id) === work) writing.delete(id)
       })
@@ -185,7 +196,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     return work
   }
   const write = (id: string, job: Job | null) => save({ id, job })
-  const change = (id: string, part: Partial<Job>) => save({ id, part })
+  const change = (id: string, part: Partial<Job>, cause?: unknown) => save({ id, part }, cause)
 
   const lockOf = (job: Job) => (kinds.get(job.kind)?.lane === 'paid' ? `${name}.paid` : `${name}.${job.id}`)
   /** 别的标签页在做。等它做完或者关掉了，再看要不要接过来 */
@@ -239,8 +250,9 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           const code = codeOf(error)
           // 刚好在这时暂停或取消了，就不用再说出错
           if (!going()) return
-          const pause = kind.lane !== 'local' && code !== 'space' && code !== 'storage' && code !== 'storage.paid' && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
-          if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code })
+          const localFailure = code === 'space' || code === 'storage' || code.startsWith('storage.') || code === 'ai.response'
+          const pause = kind.lane !== 'local' && !localFailure && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
+          if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code }, error)
           await wait(pause)
         }
       }
@@ -263,8 +275,8 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           return lock !== null
         })
     } catch (error) {
-      if (!atRest(get(id))) await change(id, { state: 'failed', error: codeOf(error) })
-      else report({ level: 'warning', area: 'jobs', code: 'task.failed', visible: true, operation: operation(id) })
+      if (!atRest(get(id))) await change(id, { state: 'failed', error: codeOf(error) }, error)
+      else handleFailure(error, { level: 'warning', area: 'jobs', code: 'task.failed', visible: true, operation: operation(id) })
     } finally {
       here.delete(id)
       if (!mine) watch(job)
@@ -307,7 +319,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         // 这时已经加进来的，以新的为准
         if (get(row.id)) continue
         if ((!atRest(row) || isShared(row.error)) && !allowed(row)) continue
-        if (row.state === 'done') void table.remove(row.id).catch(() => undefined)
+        if (row.state === 'done') void background(() => table.remove(row.id), { area: 'jobs', level: 'warning', code: 'storage.cleanup', recovering: true })
         // 自己暂停的不动。没有网、没有额度的再试一次；不花钱的没做成也再试一次
         else show(row.id, isShared(row.error) || (row.state === 'failed' && (kinds.get(row.kind)?.lane ?? 'paid') !== 'paid') ? { ...row, state: 'waiting', error: null } : row)
       }

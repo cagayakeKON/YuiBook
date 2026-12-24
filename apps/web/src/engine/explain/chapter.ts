@@ -1,11 +1,12 @@
 import { type Book, type Chapter, cloud, dataStore, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
+import { handleFailure } from '../../errors.ts'
 import { stayAwake } from '../../platform/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
-import { explanationWrites as writes } from '../save.ts'
+import { readPaid, explanationWrites as writes } from '../save.ts'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
-import { fillWords, makeBatch, refusedRow } from './make.ts'
+import { makeBatch, optionalWords, refusedRow } from './make.ts'
 import type { Names } from './names.ts'
 import { bare, jobIn, wholeText } from './near.ts'
 
@@ -100,7 +101,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   const all = start.sentences.slice(chapter.from, chapter.from + chapter.count).filter((s) => s !== undefined)
   const group = explainPrefix(bookId, native, chapter.id)
   writes.check(group)
-  const have = new Map((await table.under(group)).map((r) => [r.key, r]))
+  const have = new Map((await readPaid(() => table.under(group))).map((r) => [r.key, r]))
   const keyOf = (s: Sentence) => explainKey(bookId, native, s)
   const wanted = all.filter((s) => hasLetters(s.text))
   const isLeft = (s: Sentence) => (since ? (have.get(keyOf(s))?.madeAt ?? 0) < since : s.explained === 'no' && !have.has(keyOf(s)))
@@ -185,7 +186,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       cost += got.cost
       await Promise.all(saving)
       // 花了多少现在才知道，再存一次；缺了词的一起补
-      const fixed = new Map((writeError ? [] : await fillWords({ ask }, job, got.rows, pace).catch(() => [])).map((r) => [r.key, r]))
+      const fixed = new Map((writeError ? [] : await optionalWords({ ask }, job, got.rows, pace)).map((r) => [r.key, r]))
       for (const r of fixed.values()) cost += r.cost - (got.rows.find((x) => x.key === r.key)?.cost ?? 0)
       // 整批都已付费。一句没存下，也要收好其余句子；流式写入失败的补存时改用附有费用的完整结果。
       const streamed = saved.size
@@ -271,7 +272,9 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         return progress(
           book
             ? await names.prepare(book, active).catch((error) => {
-                if (codeOf(error) === 'storage.paid') throw error
+                const code = codeOf(error)
+                if (code.startsWith('storage.')) throw error
+                if (code !== 'stopped') handleFailure(error, { area: 'explain', code: 'ai.optional', level: 'warning', recovering: true })
                 return 0
               })
             : 0,

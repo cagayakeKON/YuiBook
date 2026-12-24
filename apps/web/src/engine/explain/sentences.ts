@@ -1,11 +1,11 @@
 import { chapterOf, type Explained } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
 import { type ExplainRow, type ExplainTable, explainPrefix, nameHere } from '../../data/index.ts'
-import { explanationWrites as writes } from '../save.ts'
+import { readPaid, explanationWrites as writes } from '../save.ts'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
 import { calm } from './calm.ts'
-import { fillWords, type Job, makeBatch, refusedRow } from './make.ts'
+import { fillWords, type Job, makeBatch, optionalWords, refusedRow } from './make.ts'
 import { bare } from './near.ts'
 import type { Read } from './read.ts'
 
@@ -129,7 +129,7 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
       })
       const [row] = rows
       // 补不到也不要紧，有的先给
-      if (row) return (await fillWords({ ask: askFor(job) }, job, [row], 'now').catch(() => []))[0] ?? row
+      if (row) return (await optionalWords({ ask: askFor(job) }, job, [row], 'now'))[0] ?? row
       code = failed.get(0) ?? code
       if (code !== 'explain.bad' && code !== 'content') break
     }
@@ -159,7 +159,7 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
     const work = new Promise<ExplainRow | null>((done) => {
       const go = () =>
         alone(key, async () => {
-          const have = fresh ? undefined : (pending.get(key) ?? (await table.get(key)))
+          const have = fresh ? undefined : (pending.get(key) ?? (await readPaid(() => table.get(key))))
           // 排队的时候，别的标签页或者整章的任务可能已经做好了
           if (have) {
             shown()

@@ -5,8 +5,9 @@ import { type Book, fill, type Sentence } from '../../data/index.ts'
 import { asking, closeSentence, completeSentence, keyFor, openSentence, redoSentence, retrySentence, watchExplained } from '../../engine/explain/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { codeOf } from '../../engine/send.ts'
+import { background } from '../../errors.ts'
 import { type Trouble, troubleOf, whyNot } from '../../i18n/trouble.ts'
-import { toast } from '../../ui/index.ts'
+import { toast, withUndo } from '../../ui/index.ts'
 
 /** 等了这么久还没有好，就说一声比平时慢 */
 const SLOW = 10_000
@@ -71,9 +72,11 @@ export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'stil
   const full = useMemo(() => (part && explained !== 'yes' ? { ...s, ...fill(s, part) } : s), [s, part, explained])
   const again = busy && explained !== 'yes'
   const retry = useCallback(() => {
-    if (explained === 'part') void completeSentence(book, s).catch((error) => toast(whyNot(codeOf(error), t)))
-    else if (explained === 'refused') void redoSentence(book, s).catch((error) => toast(whyNot(codeOf(error), t)))
-    else retrySentence(book, s)
+    if (explained !== 'part' && explained !== 'refused') return retrySentence(book, s)
+    void background(
+      () => (explained === 'part' ? completeSentence(book, s) : redoSentence(book, s)),
+      (error) => ({ area: 'explain', code: 'explain.redo', level: 'error', message: whyNot(codeOf(error), t) }),
+    )
   }, [book, s, explained, t])
   return {
     s: full,
@@ -91,9 +94,11 @@ export function useRedoExplain(): (book: Book, s: Sentence) => void {
   return useCallback(
     (book, s) => {
       toast(t('redoing'))
-      redoSentence(book, s).then(
-        (back) => toast(t('redone'), { label: t('common:action.undo'), run: () => void back() }),
-        (error) => toast(t('redoFailed', { why: whyNot(codeOf(error), t) })),
+      void withUndo(
+        () => redoSentence(book, s),
+        t('redone'),
+        t('common:action.undo'),
+        (error) => ({ area: 'explain', level: 'error', code: 'explain.redo', message: t('redoFailed', { why: whyNot(codeOf(error), t) }) }),
       )
     },
     [t],

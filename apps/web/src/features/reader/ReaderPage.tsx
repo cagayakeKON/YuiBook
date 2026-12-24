@@ -6,6 +6,7 @@ import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getDat
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
+import { background } from '../../errors.ts'
 import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
@@ -121,7 +122,15 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const synced = useSync((s) => (chapter.blocks ? null : s.at))
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只看是哪一章、做好了没有
   useEffect(() => {
-    if (chapter.done) loadAround(book.id, chapter.index).catch(() => toast(t(cloud.has(`books/${book.id}/text/${chapter.id}.json`) ? 'error.cloud' : 'error.chapter')))
+    if (!chapter.done) return
+    let active = true
+    void background(
+      () => loadAround(book.id, chapter.index),
+      () => ({ area: 'reader', level: 'error', code: 'reader.chapter', recovering: !active, message: t(cloud.has(`books/${book.id}/text/${chapter.id}.json`) ? 'error.cloud' : 'error.chapter') }),
+    )
+    return () => {
+      active = false
+    }
   }, [book.id, chapter.id, chapter.done, next?.done, synced])
   // 别的设备做好的解释、朗读，和还没有拿来的几章，在后面慢慢拿
   useEffect(() => follow(book.id), [book.id])

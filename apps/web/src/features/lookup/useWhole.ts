@@ -5,7 +5,8 @@ import { useStore } from 'zustand'
 import { type AnswerRow, cardIn, cardKey, cardOf, cardPrefix, contentStore, explainTable, needsCard, type ResultView, withCard } from '../../data/index.ts'
 import { answering, askCard, asking, askPicture, askText, forgetAnswer, keyFor, pictureIn } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
-import { toast } from '../../ui/index.ts'
+import { background } from '../../errors.ts'
+import { toast, withUndo } from '../../ui/index.ts'
 import { type Trouble, troubleOf, useConnected, useRedoExplain, useSlow, whyNot } from '../explain/index.ts'
 import { lookup } from './store.ts'
 
@@ -45,7 +46,7 @@ export function useCard(r: ResultView): Whole {
   const still = r.ref.type === 'favorite'
   const want = need && rows !== null && !row && !now && !still && connected === true
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次换了样子都是新的对象，只看是不是同一个词
-  const ask = useCallback(() => void askCard(r).catch(() => undefined), [key, r.place?.index])
+  const ask = useCallback(() => void background(() => askCard(r), { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true }), [key, r.place?.index])
   useEffect(() => {
     if (want) ask()
   }, [want, ask])
@@ -103,9 +104,6 @@ export function useRedoResult(r: ResultView): (() => void) | null {
   }
   return () => {
     toast(t('redoing'))
-    again().then(
-      (undo) => toast(t('redone'), { label: t('common:action.undo'), run: () => void undo() }),
-      (error) => toast(t('redoFailed', { why: whyNot(codeOf(error), t) })),
-    )
+    void withUndo(again, t('redone'), t('common:action.undo'), (error) => ({ area: 'explain', level: 'error', code: 'explain.redo', message: t('redoFailed', { why: whyNot(codeOf(error), t) }) }))
   }
 }

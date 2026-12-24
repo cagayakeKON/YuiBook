@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Book } from '../../data/index.ts'
 import { detachRecording, lrcName, lyricsFor } from '../../engine/align/index.ts'
+import { attempt, background } from '../../errors.ts'
 import { copyText, saveText } from '../../platform/index.ts'
 import { toast } from '../../ui/index.ts'
 import { isPlaying, player } from '../player/index.ts'
@@ -15,14 +16,10 @@ export function useRecording(book: Book) {
     undoable,
     async remove() {
       if (isPlaying(book.id)) player.stop()
-      try {
-        const undo = await detachRecording(book.id)
-        toast(t('removed'), undoable(undo))
-      } catch (error) {
-        if (!(error instanceof Error && error.message === 'storage.unsaved')) toast(t('common:error.storage'))
-      }
+      const result = await attempt(() => detachRecording(book.id), { area: 'player', code: 'storage.write', level: 'error', message: t('common:error.storage') })
+      if (result.ok) toast(t('removed'), undoable(result.value))
     },
-    copy: async () => toast((await copyText(await lyrics())) ? t('lrcCopied') : t('common:message.copyFailed')),
-    save: async () => saveText(lrcName(book.title), await lyrics()),
+    copy: () => background(async () => toast((await copyText(await lyrics())) ? t('lrcCopied') : t('common:message.copyFailed')), { area: 'player', level: 'error', code: 'storage.read', message: t('common:message.copyFailed') }),
+    save: () => background(async () => saveText(lrcName(book.title), await lyrics()), { area: 'player', level: 'error', code: 'storage.write', message: t('common:error.storage') }),
   }
 }

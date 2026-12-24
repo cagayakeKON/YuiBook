@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useParams } from 'react-router'
 import { dataStore } from '../data/index.ts'
-import { report } from '../diagnostics.ts'
+import { handleFailure } from '../errors.ts'
 import { openImport } from '../features/import/index.ts'
 import { lookup, useAskImage } from '../features/lookup/index.ts'
 import { onPlaybackError, useSpeechMessages } from '../features/player/index.ts'
 import { openLookupSheet } from '../features/reader/index.ts'
 import { isSound, openRecording } from '../features/sound/index.ts'
 import { isReading, paths, useGo } from '../navigation.ts'
-import { toast, undoToast } from '../ui/index.ts'
+import { undoToast } from '../ui/index.ts'
 
 const ERRORS = { 'player.blocked': 'blocked', 'player.noVoice': 'noVoice', 'player.away': 'away' } as const
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
@@ -80,16 +80,9 @@ export function useGlobalInput(): void {
       removeEventListener('keydown', key)
     }
   }, [])
-  useEffect(
-    () =>
-      onPlaybackError((code) => {
-        report({ area: 'player', level: 'error', code: 'playback.failed', visible: true })
-        toast(t(`error.${ERRORS[code]}`))
-      }),
-    [t],
-  )
+  useEffect(() => onPlaybackError((code, cause) => handleFailure(cause, { area: 'player', level: 'error', code: 'playback.failed', message: t(`error.${ERRORS[code]}`) })), [t])
   useEffect(() => {
-    const stop = dataStore.onSaveError(() => report({ code: 'storage.write', area: 'storage', level: 'critical', retry: () => dataStore.retrySave() }))
+    const stop = dataStore.onSaveError((error) => handleFailure(error, { code: 'storage.write', area: 'storage', level: 'critical', retry: () => dataStore.retrySave() }))
     return () => void stop()
   }, [])
 }

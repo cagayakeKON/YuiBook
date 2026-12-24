@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { handleFailure } from '../../errors.ts'
 import { again, no, stream } from '../send.ts'
 import { secret } from './key.ts'
 import { tokensIn, usage } from './tokens.ts'
@@ -68,10 +69,14 @@ export async function chat({ model, system, user, format, effort, most, pace, ru
   let finish: Told['finish'] | null = null
   let id: string | null = null
   let spent: Told['spent'] = null
+  let malformed: Error | undefined
   const whole = await stream('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { service: 'openrouter', secret, authorize: (key) => `Bearer ${key}`, running, ...HOW[pace] }, (data) => {
     if (data === '[DONE]') return text !== ''
     const found = chunk.safeParse(readJson(data))
-    if (!found.success) return text !== ''
+    if (!found.success) {
+      malformed ??= new Error('ai.response')
+      return text !== ''
+    }
     const { choices, usage: used, error, id: name } = found.data
     id = name ?? id
     if (used) spent = { ...tokensIn(used), cost: used.cost ?? 0 }
@@ -85,6 +90,10 @@ export async function chat({ model, system, user, format, effort, most, pace, ru
     if (error && !text) throw /prohibited|safety|blocked|filter|flagged|moderation/i.test(error.message ?? '') ? no('content') : again()
     return text !== ''
   })
+  if (malformed) {
+    if (!text && !finish) throw malformed
+    handleFailure(malformed, { area: 'network', level: 'warning', code: 'ai.response', recovering: true })
+  }
   return { text, finish: whole ? (finish ?? 'cut') : finish === 'done' ? 'done' : 'cut', id, spent }
 }
 const readJson = (text: string): unknown => {

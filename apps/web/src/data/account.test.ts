@@ -1,7 +1,29 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
-import { settle, startEmpty } from './account.ts'
+import { diagnostics } from '../diagnostics.ts'
+import { giveUp, settle, startEmpty } from './account.ts'
 import { dataStore } from './index.ts'
+
+test('取消登录未能退出时提醒一次，服务器确认已退出时保持安静', async () => {
+  diagnostics.open('account')
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{"problem":"signedOut"}', { status: 401 }))
+      .mockRejectedValueOnce(Error('private detail')),
+  )
+  try {
+    await giveUp()
+    expect(diagnostics.notices.getState()).toHaveLength(0)
+    await giveUp()
+    expect(diagnostics.notices.getState()).toMatchObject([{ area: 'account', code: 'account.signout' }])
+    expect(JSON.parse(diagnostics.export()).events).toEqual([expect.objectContaining({ area: 'network', code: 'offline' })])
+    expect(diagnostics.export()).not.toContain('private detail')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 test('访客仅查过一个词也要确认，不把查询静默交给账号', async () => {
   const setItem = vi.fn()

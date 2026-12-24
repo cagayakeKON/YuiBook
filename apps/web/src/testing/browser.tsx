@@ -3,17 +3,19 @@ import { Alerts } from '../app/Alerts.tsx'
 import { Problem } from '../app/Problem.tsx'
 import { Providers } from '../app/Providers.tsx'
 import { createContentStore } from '../data/content/index.ts'
-import { cleanup, explainTable, ledger, soundTable } from '../data/index.ts'
+import { cleanup, contentStore, explainTable, ledger, soundTable } from '../data/index.ts'
 import { useCloud } from '../data/sync/index.ts'
 import { diagnostics, report } from '../diagnostics.ts'
+import { queue } from '../engine/queue/index.ts'
 import { connect } from '../engine/worker.ts'
+import { useBookImage } from '../features/reader/images.ts'
 import { CloudSettings } from '../features/settings/CloudSettings.tsx'
 import { StoredCard, StoredContent } from '../features/settings/StoredContent.tsx'
 import { UsageSettings } from '../features/settings/UsageSettings.tsx'
 import { useUsage } from '../features/settings/useUsage.ts'
 import { startI18n } from '../i18n/index.ts'
 import { ids } from '../testids.ts'
-import { Toaster } from '../ui/Toast.tsx'
+import { closeToast, Toaster, toast } from '../ui/Toast.tsx'
 
 export async function workerFailure() {
   const url = URL.createObjectURL(new Blob(['onmessage = () => { throw Error("unexpected") }'], { type: 'text/javascript' }))
@@ -86,6 +88,7 @@ async function stored(target: 'summary' | 'list' | 'remove') {
   createRoot(root).render(
     <Providers>
       {target === 'summary' ? <StoredCard /> : <StoredContent />}
+      <Alerts />
       <Toaster testId={ids.app.toast} />
     </Providers>,
   )
@@ -161,4 +164,54 @@ export async function mountCloud() {
 }
 export function refreshCloud() {
   useCloud.setState({ books: new Map() })
+}
+
+export async function mountQueuedFailure() {
+  await startI18n('zh-Hans')
+  const root = document.getElementById('root')
+  if (!root) throw new Error('root')
+  toast('保留撤销', { label: '撤销', run: () => {} })
+  createRoot(root).render(
+    <Providers>
+      <Alerts />
+      <Toaster testId={ids.app.toast} />
+    </Providers>,
+  )
+  report({ area: 'account', level: 'error', code: 'account.failed', message: '这次操作没有完成' })
+}
+export const finishToast = () => closeToast()
+
+function Preview() {
+  const url = useBookImage('sample', 'preview')
+  return <span>{url}</span>
+}
+export function mountFailedImage() {
+  const root = document.getElementById('root')
+  if (!root) throw Error('root')
+  contentStore.imageUrl = async () => {
+    throw new Error('private path')
+  }
+
+  createRoot(root).render(<Preview />)
+}
+export function hideBehindUndo() {
+  toast('先撤销', { label: '撤销', run: () => {} })
+}
+
+export async function twoQuotaFailures() {
+  const paid = Object.assign(new Error('storage.paid'), { name: 'QuotaExceededError' })
+  diagnostics.report({ area: 'speech', code: 'storage.paid', level: 'critical' }, paid)
+  queue.register('import', {
+    lane: 'local',
+    async open(job) {
+      if (job.id === 'first') throw paid
+      throw new DOMException('private path', 'QuotaExceededError')
+    },
+  })
+  const add = (id: string) => queue.add({ id, kind: 'import', bookId: id, done: 0, total: 1 })
+  const notices = () => diagnostics.notices.getState().map((n) => n.code)
+  await add('first')
+  const first = notices()
+  await add('second')
+  return [first, notices()]
 }

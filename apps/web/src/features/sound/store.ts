@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { type Book, getData, type Undo } from '../../data/index.ts'
 import { attachRecording, compareLyrics, type LyricReport } from '../../engine/align/index.ts'
+import { fallback, handleFailure } from '../../errors.ts'
 import { audioDuration, shortOf } from '../../platform/index.ts'
 import { isPlaying, player, prepareAudio } from '../player/index.ts'
 
@@ -73,7 +74,7 @@ export async function compare(): Promise<void> {
   // 书还在后台一章一章地做，没有做完的原文没法比
   if (!isPrepared(book)) return set({ step: 'idle', message: { code: 'preparing' } })
   set({ step: 'checking' })
-  const report = await compareLyrics(book, lyrics, sound?.duration ?? book.recording?.duration ?? null).catch(() => null)
+  const report = await fallback(() => compareLyrics(book, lyrics, sound?.duration ?? book.recording?.duration ?? null), null, { area: 'align', code: 'storage.read', level: 'error', visible: true })
   if (mine === turn) set(report ? { step: 'idle', report } : { step: 'idle', message: { code: 'storage' } })
 }
 
@@ -103,6 +104,7 @@ export async function confirmRecording(): Promise<Undo | null> {
       set({ open: false, ...EMPTY })
       return null
     }
+    handleFailure(error, { area: 'align', level: 'error', code: 'storage.write', visible: true })
     return fail({ code: 'storage' })
   }
 }

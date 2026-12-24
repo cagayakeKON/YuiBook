@@ -7,10 +7,25 @@ import { rememberUnsent, type Unsent } from '../unsent.ts'
 /** 存内容的数据库。后台线程里也要打开同一个 */
 export const CONTENT_DB = nameHere('yuibook-content')
 
+/** WebKit 无痕窗口可能拒绝存 Blob。只有这种情况才改存字节，配额不足不能再把整份录音读进内存。 */
+export async function saveBlob<T>(blob: Blob, save: (data: Blob | ArrayBuffer, type: string) => PromiseLike<T>, bytes?: ArrayBuffer): Promise<T> {
+  try {
+    return await save(blob, blob.type)
+  } catch (error) {
+    const name = (error as Error)?.name
+    if (name !== 'DataCloneError' && name !== 'UnknownError') throw error
+    return save(bytes ?? (await blob.arrayBuffer()), blob.type)
+  }
+}
+
 export interface StoredFile {
   path: string
   data: unknown
   type?: string
+}
+export function asBlob({ data, type = '' }: Partial<StoredFile> = {}): Blob | null {
+  if (data instanceof Blob) return data
+  return data instanceof ArrayBuffer ? new Blob([data], { type }) : null
 }
 /** 下载了一半的大文件。都齐了再接成一个 */
 export interface Piece {
@@ -37,5 +52,15 @@ export class Files extends Dexie {
     this.version(4).stores({ files: 'path', sounds: 'key, file', explains: 'key, madeAt', answers: 'key', unsent: 'id, table', pieces: 'id, path' })
     this.version(5).stores({ cleanup: 'bookId' })
     if (!fromServer) rememberUnsent(this, ['files', 'sounds', 'explains', 'answers'])
+  }
+}
+
+/** 一次性读取或迁移内容，成功和失败都释放连接。 */
+export async function withFiles<T>(run: (db: Files) => Promise<T>): Promise<T> {
+  const db = new Files(CONTENT_DB)
+  try {
+    return await run(db)
+  } finally {
+    db.close()
   }
 }

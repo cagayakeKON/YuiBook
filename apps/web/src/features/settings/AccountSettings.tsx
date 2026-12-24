@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
-import { isNetwork, troubleOf } from '../../data/sync/server.ts'
+import { isNetwork } from '../../data/sync/server.ts'
 import { ids } from '../../testids.ts'
 import { typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Notice, toast } from '../../ui/index.ts'
-import { accountDialog, whyNot } from '../account/index.ts'
+import { accountDialog, accountRequest, whyNot } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
 
@@ -125,12 +125,8 @@ function DeviceLine({ device: { id, kind, current, seenAt } }: { device: Device 
   const { t } = useTranslation('account')
   const name = t(`devices.${kind}`)
   const remove = async () => {
-    try {
-      await signOutDevice(id)
-      toast(t('devices.removed', { device: name }))
-    } catch (e) {
-      toast(whyNot(troubleOf(e), t))
-    }
+    const result = await accountRequest(() => signOutDevice(id), t)
+    if (result.ok) toast(t('devices.removed', { device: name }))
   }
   return (
     <Line data-testid={ids.account.device} data-id={kind} title={name} hint={current ? t('devices.current') : Date.now() - seenAt < JUST ? t('devices.now') : t('devices.seen', { at: seenAt })}>

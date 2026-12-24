@@ -72,24 +72,29 @@ async function reopen(bookId: string, lang: string, open: OpenDesk): Promise<Ret
 
 /** 一章一章做，做完一章存一章。什么时候断都行，下次从没做的章接着 */
 async function openImport(bookId: string, open: OpenDesk): Promise<Runner | null> {
-  // addBook 先更新内存。书架记录确认存好以前，不要写章节或把任务当作完成。
-  // 失败由统一的保存提示处理，重试能从已存的原文件重新打开。
-  await dataStore.confirmed().catch((error) => {
-    forget(bookId)
-    throw error
-  })
-  const record = getData().records.books.get(bookId)
-  if (!record || !alive(bookId)) return null
-  // 可能是别的标签页做到一半的，以存好的为准
-  const { outline: saved } = await contentStore.load({ id: bookId, sample: false, explainLang: record.explainLang, chapters: record.chapters, audio: null })
-  if (!saved || saved.pictures) return null
-  if (getData().content.has(bookId)) updateContent(bookId, (old) => ({ ...old, outline: saved }))
-  else dataStore.setContent([[bookId, { outline: saved, text: [], explain: [], timing: {} }]])
-  const given = ready.get(bookId)
+  let desk = ready.get(bookId)
   ready.delete(bookId)
-  const desk = given ?? (await reopen(bookId, record.lang, open))
-  if (!desk) return null
+  try {
+    // 确认书架已存好，再看其他标签页有没有先做完。
+    await dataStore.confirmed()
+    const record = getData().records.books.get(bookId)
+    if (!record || !alive(bookId)) return null
+    const { outline: saved } = await contentStore.load({ id: bookId, sample: false, explainLang: record.explainLang, chapters: record.chapters, audio: null })
+    if (!saved || saved.pictures) return null
+    if (getData().content.has(bookId)) updateContent(bookId, (old) => ({ ...old, outline: saved }))
+    else dataStore.setContent([[bookId, { outline: saved, text: [], explain: [], timing: {} }]])
+    desk ??= (await reopen(bookId, record.lang, open)) ?? undefined
+    if (!desk) return null
+    const runner = await importRunner(bookId, desk)
+    desk = undefined
+    return runner
+  } finally {
+    // 交给任务以后由任务关闭。提前返回或读图片列表失败时仍归这里关闭。
+    desk?.close()
+  }
+}
 
+async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise<Runner> {
   const now = () => getData().content.get(bookId)?.outline
   const pictures = await desk.images()
   let first = true

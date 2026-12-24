@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type Book, type Found, finder, findSentences, useData } from '../../data/index.ts'
-import { report } from '../../diagnostics.ts'
+import { handleFailure } from '../../errors.ts'
 
 const PAUSE = 160
 const NOTHING: Found[] = []
 /** 没有读进来的章，一本一本地找。key 变了就重新找 */
-function useFar(key: string, books: readonly Book[], find: (book: Book, failed: () => void) => Promise<Found[]>) {
+function useFar(key: string, books: readonly Book[], find: (book: Book, failed: (error?: unknown) => void) => Promise<Found[]>) {
   const [attempt, retry] = useState(0)
   const [far, setFar] = useState({ key: '', list: NOTHING, incomplete: false, books, attempt: 0 })
   // biome-ignore lint/correctness/useExhaustiveDependencies: find 每次都是新的，由 key 决定要不要重新找
@@ -15,18 +15,21 @@ function useFar(key: string, books: readonly Book[], find: (book: Book, failed: 
     const timer = setTimeout(async () => {
       const list: Found[] = []
       let incomplete = false
-      const failed = () => {
+      let first: unknown
+      const failed = (error?: unknown) => {
+        first ??= error
         incomplete = true
       }
       for (const book of books) {
-        const more = await find(book, failed).catch(() => {
-          failed()
-          return NOTHING
-        })
+        try {
+          const more = await find(book, failed)
+          list.push(...more)
+        } catch (error) {
+          failed(error)
+        }
         if (!live) return
-        list.push(...more)
       }
-      if (incomplete) report({ area: 'search', level: 'error', code: 'search.failed', visible: true })
+      if (incomplete) handleFailure(first, { area: 'search', level: 'error', code: 'search.failed', visible: true })
       setFar({ key, list, incomplete, books, attempt })
     }, PAUSE)
     return () => {

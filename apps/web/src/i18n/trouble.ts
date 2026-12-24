@@ -4,6 +4,8 @@ import type { TFunction } from 'i18next'
 export type Trouble = 'key' | 'offline' | 'busy' | 'badKey' | 'credit' | 'model' | 'refused' | 'blind' | 'empty' | 'bad' | 'read'
 const WHY: Record<string, Trouble> = {
   'storage.answer': 'read',
+  'storage.cache': 'read',
+  'ai.response': 'bad',
   'content.missing': 'read',
   'explain.key': 'key',
   offline: 'offline',

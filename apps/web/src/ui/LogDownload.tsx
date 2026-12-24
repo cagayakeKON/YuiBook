@@ -1,21 +1,17 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { downloadLog, report } from '../diagnostics.ts'
+import { attempt } from '../errors.ts'
 import { ids } from '../testids.ts'
 import { Button } from './buttons.tsx'
 
 export function LogDownload() {
   const { t } = useTranslation()
   const [failed, setFailed] = useState(false)
-  const save = () => {
-    try {
-      report({ code: 'app.download', area: 'app', level: 'info' })
-      downloadLog()
-      setFailed(false)
-    } catch {
-      report({ code: 'app.download', area: 'app', level: 'error', visible: true })
-      setFailed(true)
-    }
+  const save = async () => {
+    report({ code: 'app.download', area: 'app', level: 'info' })
+    const result = await attempt(downloadLog, { code: 'app.download', area: 'app', level: 'error', visible: true })
+    setFailed(!result.ok)
   }
   return (
     <>

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import { createDataStore } from '../store.ts'
@@ -22,6 +23,53 @@ async function setup() {
   await db.explains.put({ key: 'a/en/1' } as never)
   return { db, store, clean, tell }
 }
+test('延后清理保留存盘重试提示，真正的清理错误只通知一次', async () => {
+  diagnostics.open('cleanup')
+  const { db, store, clean } = await setup()
+  store.write([{ collection: 'books', id: 'a', record: { id: 'a', removedAt: 22 } as never }])
+  vi.stubGlobal('navigator', {})
+  const failed = vi.fn()
+  const confirmed = vi.spyOn(store, 'confirmed').mockRejectedValueOnce(Error('storage.unsaved'))
+  const problem = Error('private detail')
+  const put = vi.spyOn(db.cleanup, 'put').mockImplementationOnce(() => {
+    throw problem
+  })
+  try {
+    diagnostics.report({ area: 'storage', code: 'storage.write', level: 'critical' })
+    clean.defer('a', failed).discard()
+    await vi.waitFor(() => expect(confirmed).toHaveBeenCalledOnce())
+    expect(failed).not.toHaveBeenCalled()
+    expect(diagnostics.notices.getState()).toMatchObject([{ code: 'storage.write' }])
+    clean.defer('a', failed).discard()
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith(problem))
+    expect(JSON.parse(diagnostics.export()).events).toEqual([expect.objectContaining({ code: 'storage.write' })])
+    expect(diagnostics.notices.getState()).toHaveLength(1)
+    expect(await db.sounds.count()).toBe(3)
+  } finally {
+    put.mockRestore()
+    confirmed.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+test('浏览器同步拒绝跨页锁也走同一清理失败回调', async () => {
+  const { store, clean } = await setup()
+  store.write([{ collection: 'books', id: 'a', record: { id: 'a', removedAt: 22 } as never }])
+  const reason = new DOMException('private detail', 'SecurityError')
+  const failed = vi.fn()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: () => {
+        throw reason
+      },
+    },
+  })
+  try {
+    clean.defer('a', failed).discard()
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith(reason))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 test('同一事务清理朗读和解释，保留其他书仍在引用的文件', async () => {
   const { db, clean, tell } = await setup()
   await clean.erase('a')

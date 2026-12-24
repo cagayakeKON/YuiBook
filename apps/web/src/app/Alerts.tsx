@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { diagnostics, type Notice, report } from '../diagnostics.ts'
 import { queue } from '../engine/queue/index.ts'
+import { attempt } from '../errors.ts'
 import { jobsVisible, openJobs } from '../features/jobs/index.ts'
 import { ids } from '../testids.ts'
 import { Button, Dialog, toast, toastOpen, useToastOpen } from '../ui/index.ts'
@@ -14,8 +15,20 @@ const reason = (n: Notice) => {
       return 'import'
     case 'sync.undo':
       return 'undoConflict'
+    case 'storage.cache':
+      return 'cache'
+    case 'storage.undo':
+      return 'undo'
+    case 'account.signout':
+      return 'signout'
     case 'storage.pause':
       return 'pause'
+    case 'storage.read':
+      return 'read'
+    case 'keys.failed':
+      return 'key'
+    case 'lookup.failed':
+      return 'lookup'
     case 'storage.write':
       return 'write'
     case 'storage.paid':
@@ -46,8 +59,8 @@ export function Alerts() {
           const before = old[job.id]
           if (!before || (before.state === job.state && before.error === job.error)) continue
           if (job.state === 'done') report({ code: 'task.done', area: 'jobs', level: 'info' })
-          if ((job.state !== 'failed' && job.state !== 'paused') || !job.error || job.error.startsWith('storage.')) continue
-          report({ area: 'jobs', level: 'error', code: job.error, visible: jobsVisible(), recovering: job.error === 'offline' })
+          if ((job.state !== 'failed' && job.state !== 'paused') || !job.error || ['storage.paid', 'storage.unsaved', 'storage.pause', 'storage.write'].includes(job.error)) continue
+          report({ area: 'jobs', level: 'error', code: job.error, visible: jobsVisible(), recovering: job.error === 'offline' }, job)
         }
       }),
     [],
@@ -56,14 +69,12 @@ export function Alerts() {
     if (!notice || notice.level === 'critical' || busy || toastOpen()) return
     const job = notice.area === 'jobs'
     const retry = notice.retry
-    const message = t(`diagnostics.${reason(notice)}`)
+    const message = notice.message ?? t(`diagnostics.${reason(notice)}`)
     if (retry) {
-      const run = () => {
+      const run = async () => {
         report({ area: notice.area, level: 'info', code: 'storage.retry' })
-        void retry().then(
-          () => toast(t('diagnostics.retried')),
-          () => report(notice),
-        )
+        const result = await attempt(retry, notice)
+        if (result.ok) toast(t('diagnostics.retried'))
       }
       toast(message, { label: t('diagnostics.retry'), run, passing: true, unasked: true })
     } else if (!job || !jobsVisible()) {
@@ -84,16 +95,13 @@ function Critical({ notice }: { notice: Notice }) {
     if (!notice.retry || saving) return
     setSaving(true)
     report({ area: notice.area, level: 'info', code: 'storage.retry' })
-    try {
-      await notice.retry()
+    const result = await attempt(notice.retry, { area: notice.area, code: 'app.retry', level: 'error', visible: true })
+    setSaving(false)
+    if (result.ok) {
       report({ area: notice.area, level: 'info', code: 'storage.saved' })
       diagnostics.dismiss(notice)
       toast(t('diagnostics.retried'))
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    } else setFailed(true)
   }
   return (
     <Dialog

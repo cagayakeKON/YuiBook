@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { changePassword, checkLink, codeIn, giveUp, keepHere, type Own, openLink, settle, signIn, signOut, startEmpty } from '../../data/account.ts'
 import type { Who } from '../../data/space.ts'
 import { troubleOf } from '../../data/sync/server.ts'
-import { report } from '../../diagnostics.ts'
+import { handleFailure } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, Field, toast } from '../../ui/index.ts'
@@ -49,7 +49,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
       if ((await work()) === 'moving') return
     } catch (e) {
       if (e instanceof Error && e.message.startsWith('space.')) {
-        report({ area: 'account', level: 'critical', code: 'storage.space' })
+        handleFailure(e, { area: 'account', level: 'critical', code: 'storage.space' })
         setBusy(false)
         return
       }
@@ -57,7 +57,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
         setBusy(false)
         return
       }
-      report({ area: 'account', level: 'error', code: 'account.failed', visible: true })
+      handleFailure(e, { area: 'account', level: 'error', code: 'account.failed', visible: true })
       const trouble = troubleOf(e)
       setWrong(trouble === 'wrong' && step.at === 'password' ? 'wrongNow' : trouble)
     }

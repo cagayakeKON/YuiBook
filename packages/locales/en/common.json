@@ -59,6 +59,11 @@
   "sentenceTotal_one": "{{count}} sentence",
   "sentenceTotal_other": "{{count}} sentences",
   "diagnostics": {
+    "read": "Unable to read data on this device. Try again later.",
+    "lookup": "Changes to this conversation could not be saved. Please try again.",
+    "cache": "Saved results are unavailable. The request was stopped to avoid a duplicate charge.",
+    "undo": "Undo failed. Check the current content.",
+    "signout": "Could not confirm sign-out on the server. Check your signed-in devices.",
     "undoConflict": "Later changes from another device were kept.",
     "title": "Diagnostics",
     "summary": "Stored on this device",

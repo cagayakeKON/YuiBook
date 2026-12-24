@@ -1,8 +1,10 @@
 import type { BookLook, ExplainPack, FindPack, Outline, TextPack, TimingPack } from '@yuibook/shared'
 import { bookOf, explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
+import { fallback } from '../../errors.ts'
 import { type ExplainRow, explainPrefix } from '../explains/row.ts'
+import { readLater } from '../notices.ts'
 import { cloud } from './cloud.ts'
-import { Files } from './files.ts'
+import { asBlob, Files, saveBlob } from './files.ts'
 
 export { CONTENT_DB } from './files.ts'
 
@@ -79,11 +81,7 @@ export const sampleCover = (bookId: string): string => `${SAMPLES}/${bookId}/cov
 
 export function createContentStore(name: string, readSample: (path: string) => Promise<unknown> = fetchSample): ContentStore {
   const db = new Files(name)
-  const blob = async (path: string): Promise<Blob | null> => {
-    const { data, type = '' } = (await db.files.get(path)) ?? {}
-    if (data instanceof Blob) return data
-    return data instanceof ArrayBuffer ? new Blob([data], { type }) : null
-  }
+  const blob = async (path: string): Promise<Blob | null> => asBlob(await db.files.get(path))
   /** 本机没有的，去云端拿来再看 */
   const wanted = async (path: string) => {
     const here = await db.files.get(path)
@@ -96,28 +94,40 @@ export function createContentStore(name: string, readSample: (path: string) => P
     const full = `books/${book.id}/${path}`
     return (await (onlyHere ? db.files.get(full) : wanted(full)))?.data ?? null
   }
-  const optional = async <T>(p: Promise<unknown>, parse: (v: unknown) => T): Promise<T | null> => {
-    const v = await p.catch(() => null)
-    return v ? parse(v) : null
+  const parsed = async <T>(p: Promise<unknown>, parse: (v: unknown) => T): Promise<T | null> => {
+    const v = await p
+    return v == null ? null : parse(v)
   }
   const timingOf = async (book: { id: string; sample: boolean; chapters: string[] }, audioId: string, onlyHere = false) => {
-    const packs = await Promise.all(book.chapters.map((c) => optional(read(book, `timing/${audioId}/${c}.json`, onlyHere), (v) => timingPack.parse(v))))
+    const packs = await Promise.all(
+      book.chapters.map((c) => {
+        const pack = parsed(read(book, `timing/${audioId}/${c}.json`, onlyHere), (v) => timingPack.parse(v))
+        return onlyHere ? fallback(pack, null, readLater) : pack
+      }),
+    )
     return packs.filter((p) => p !== null)
   }
-  /** 读不出来不要紧，当成还没有解释过 */
-  const rowsOf = async (book: StoredBook, chapter: string): Promise<ExplainRow[]> => {
-    try {
-      return await db.explains
-        .where('key')
-        .startsWith(explainPrefix(book.id, book.explainLang, chapter))
-        .toArray()
-    } catch {
-      return []
-    }
-  }
+  /** 这里仅供阅读时展示。付费请求前会单独查解释表，读取失败不能当成未解释。 */
+  const rowsOf = (book: StoredBook, chapter: string): Promise<ExplainRow[]> =>
+    fallback(
+      () =>
+        db.explains
+          .where('key')
+          .startsWith(explainPrefix(book.id, book.explainLang, chapter))
+          .toArray(),
+      [],
+      readLater,
+    )
   const loadText: ContentStore['loadText'] = (book, chapters) => Promise.all(chapters.map(async (c) => textPack.parse(await read(book, `text/${c}.json`))))
   const loadChapters: ContentStore['loadChapters'] = async (book, chapters) => {
-    const [text, explain] = await Promise.all([loadText(book, chapters), Promise.all(chapters.map((c) => optional(read(book, `explain/${book.explainLang}/${c}.json`), (v) => explainPack.parse(v))))])
+    const explanations = chapters.map((c) =>
+      fallback(
+        parsed(read(book, `explain/${book.explainLang}/${c}.json`), (v) => explainPack.parse(v)),
+        null,
+        readLater,
+      ),
+    )
+    const [text, explain] = await Promise.all([loadText(book, chapters), Promise.all(explanations)])
     const found = await Promise.all(chapters.map((c) => rowsOf(book, c)))
     return { text, explain: explain.filter((p) => p !== null), rows: Object.fromEntries(chapters.map((c, i) => [c, found[i] ?? []])) }
   }
@@ -125,14 +135,14 @@ export function createContentStore(name: string, readSample: (path: string) => P
     samples: () => readSample('index.json') as Promise<SampleIndex>,
     examples: (lang) => readSample(`lookup.${lang}.json`),
     async load(book) {
-      const [list, timing] = await Promise.all([book.sample ? null : optional(read(book, 'outline.json', true), (v) => outline.parse(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
+      const [list, timing] = await Promise.all([book.sample ? null : parsed(read(book, 'outline.json', true), (v) => outline.parse(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
       if (!book.sample && !list) throw new Error('content.missing')
       const chapters = list ? { text: [], explain: [], rows: {} } : await loadChapters(book, book.chapters)
       return { outline: list, ...chapters, timing: book.audio ? { [book.audio.id]: timing } : {} }
     },
     loadChapters,
     loadText,
-    loadFind: (book, chapter) => optional(read({ id: book.id, sample: false }, `find/${chapter}.json`), (v) => findPack.parse(v)),
+    loadFind: (book, chapter) => parsed(read({ id: book.id, sample: false }, `find/${chapter}.json`), (v) => findPack.parse(v)),
     loadTiming: timingOf,
     async put(path, data) {
       await db.files.put({ path, data })
@@ -149,13 +159,11 @@ export function createContentStore(name: string, readSample: (path: string) => P
     remove: (paths) => db.files.bulkDelete(paths),
     async imageUrl(bookId, file) {
       const path = `books/${bookId}/assets/${file}`
-      await wanted(path).catch(() => undefined)
-      const found = await blob(path)
+      const found = asBlob(await wanted(path))
       return found && URL.createObjectURL(found)
     },
     async putFile(path, file) {
-      // Safari 的无痕窗口存不了 Blob，只能存成一整块数据。平时用 Blob，几百 MB 的录音不用整个读进内存
-      await db.files.put({ path, data: file }).catch(async () => db.files.put({ path, data: await file.arrayBuffer(), type: file.type }))
+      await saveBlob(file, (data, type) => db.files.put({ path, data, type }))
     },
     async audioUrl(book, file) {
       if (file.startsWith('audio/')) {

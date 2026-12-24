@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cleanup, useData } from '../../data/index.ts'
 import { forgetBook, spaceLeft, useCloud } from '../../data/sync/index.ts'
-import { report } from '../../diagnostics.ts'
+import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { Bar, Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
 import { Block, Card, Group, Lead, Line } from './parts.tsx'
@@ -30,19 +30,11 @@ export function CloudSettings() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 书的变化和手动清理都会使原来的统计失效
   useEffect(() => {
     let active = true
-    void spaceLeft().then(
-      (value) => {
-        if (!active) return
-        setLost(false)
-        setSpace(value)
-      },
-      () => {
-        if (!active) return
-        setSpace(null)
-        setLost(true)
-        report({ area: 'sync', level: 'warning', code: 'sync.failed', visible: true })
-      },
-    )
+    void attempt(spaceLeft, { area: 'sync', level: 'warning', code: 'sync.failed', visible: true }).then((result) => {
+      if (!active) return
+      setLost(!result.ok)
+      setSpace(result.ok ? result.value : null)
+    })
     return () => {
       active = false
     }
@@ -109,17 +101,13 @@ function DeleteDialog() {
   const submit = async () => {
     if (busy) return
     setBusy(true)
-    try {
-      await deleteBook(id)
+    const result = await attempt(() => deleteBook(id), { area: 'sync', code: 'sync.failed', level: 'error', visible: true })
+    setBusy(false)
+    if (result.ok) {
       dialog.close()
       toast(t('cloud.deleted', { title }))
-    } catch {
-      report({ area: 'sync', code: 'sync.failed', level: 'error', visible: true })
-      setFailed(session)
-    } finally {
-      setBusy(false)
-      done()
-    }
+    } else setFailed(session)
+    done()
   }
   return (
     <Dialog

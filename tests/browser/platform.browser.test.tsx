@@ -107,3 +107,49 @@ test('刷新云端用量失败后不会继续显示旧数字，恢复连接后�
   await run(page, 'refreshCloud')
   await expect(used).toContainText('123')
 })
+
+test('操作失败排在撤销之后，保留页面文案且不会写入日志', async ({ page }) => {
+  await run(page, 'mountQueuedFailure')
+  const toast = page.getByTestId(ids.app.toast)
+  await expect(toast).toContainText('保留撤销')
+  await run(page, 'finishToast')
+  await expect(toast).toContainText('这次操作没有完成', { timeout: 2000 })
+  expect(await run(page, 'log')).not.toContain('这次操作没有完成')
+})
+
+test('分层处理云端空间读取失败，页面给出原因，日志只记一次', async ({ page }) => {
+  await page.route('**/api/files/space', (route) => route.abort())
+  await run(page, 'mountCloud')
+  await expect(page.getByTestId(ids.account.cloudUsed)).toContainText('连不上')
+  expect(JSON.parse(String(await run(page, 'log'))).events).toHaveLength(1)
+})
+test('分层处理插图读取失败，不产生未处理的拒绝', async ({ page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', (e) => errors.push(e))
+  await run(page, 'mountFailedImage')
+  await expect.poll(() => run(page, 'log'), { timeout: 2000 }).toContain('reader.image')
+  expect(errors).toEqual([])
+  expect(await run(page, 'log')).not.toContain('private path')
+})
+test('分层处理清理失败，当前撤销提示结束后再说明失败', async ({ page }) => {
+  await run(page, 'storedRemove')
+  await page.getByTestId(ids.settings.storedRemove).click()
+  await run(page, 'hideBehindUndo')
+  await page.getByTestId(ids.settings.storedSubmit).click()
+  const toast = page.getByTestId(ids.app.toast)
+  await expect.poll(() => run(page, 'log')).toContain('storage.cleanup')
+  await expect(toast).toContainText('先撤销', { timeout: 1000 })
+  await run(page, 'finishToast')
+  await expect(toast).toBeVisible()
+  await expect(toast).not.toContainText('先撤销')
+})
+
+test('补存弹窗只去重同一异常，另一个任务空间不足仍需排队提示', async ({ page }) => {
+  await run(page, 'mountAlert')
+  await expect(page.getByTestId(ids.app.critical)).toBeVisible()
+  expect(await run(page, 'twoQuotaFailures')).toEqual([
+    ['storage.write', 'storage.paid'],
+    ['storage.write', 'storage.paid', 'space'],
+  ])
+  expect(await run(page, 'log')).not.toContain('private path')
+})

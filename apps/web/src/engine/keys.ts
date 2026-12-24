@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nameHere } from '../data/space.ts'
-import { report } from '../diagnostics.ts'
+import { attempt, fallback } from '../errors.ts'
 import { createVault, type Vault } from '../platform/web/vault.ts'
 
 export type Service = 'openrouter' | 'deepgram'
@@ -46,14 +46,9 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
   // 测试时不要因为它一直不结束
   ;(others as { unref?(): void } | null)?.unref?.()
   const tell = () => others?.postMessage('changed')
-  const stored = () =>
-    vault.tails().then(
-      (all) => all[service],
-      () => {
-        report({ area: 'settings', level: 'warning', code: 'keys.failed', visible: true })
-        return null
-      },
-    )
+  const keyFailure = { area: 'settings', level: 'warning', code: 'keys.failed', visible: true } as const
+  const stored = () => fallback(async () => (await vault.tails())[service], null, keyFailure)
+  const read = () => fallback(() => vault.read(service), null, keyFailure)
   const refresh = async () => {
     const mine = ++turn
     const tail = await stored()
@@ -62,7 +57,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     if (tail === undefined) return connection.setState(NONE)
     const old = connection.getState()
     connection.setState({ state: 'on', tail, ...(old.tail === tail ? {} : { usage: null, problem: null }) })
-    const secret = await vault.read(service).catch(() => null)
+    const secret = await read()
     const found: Checked = secret ? await check(secret) : { problem: 'storage' }
     if (mine === turn) connection.setState('problem' in found ? { problem: found.problem } : { usage: found.usage, problem: null })
   }
@@ -82,11 +77,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
       if (!/^[\x21-\x7e]+$/.test(secret)) return 'unknown'
       const found = await check(secret)
       if ('problem' in found) return found.problem
-      try {
-        await vault.save(service, secret)
-      } catch {
-        return 'storage'
-      }
+      if (!(await attempt(() => vault.save(service, secret), keyFailure)).ok) return 'storage'
       if (mine === turn) {
         blocked = false
         connection.setState({ state: 'on', tail: secret.slice(-4), usage: found.usage, problem: null })
@@ -110,13 +101,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
         await refresh()
       }
     },
-    secret: async () =>
-      blocked
-        ? null
-        : vault.read(service).catch(() => {
-            report({ area: 'settings', level: 'warning', code: 'keys.failed', visible: true })
-            return null
-          }),
+    secret: async () => (blocked ? null : read()),
   }
 }
 const shared = createVault(nameHere('yuibook-vault'))

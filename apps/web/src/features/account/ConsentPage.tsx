@@ -4,11 +4,13 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { consent } from '../../data/apps.ts'
 import { isNetwork, type NetworkTrouble, type Trouble, troubleOf } from '../../data/sync/server.ts'
+import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, CheckRow, Field, Notice, Wordmark } from '../../ui/index.ts'
 import { whyNot } from './words.ts'
 
+const inlineFailure = { area: 'account', level: 'error', code: 'account.failed', visible: true } as const
 type View = { at: 'loading' } | { at: 'signIn' } | { at: 'ask'; asked: AppAsked } | { at: 'failed'; why: 'stale' | 'unknown' | NetworkTrouble }
 const NAMES = { 'records:read': 'read', 'records:add': 'add', 'records:edit': 'edit', 'text:read': 'text' } as const
 
@@ -48,13 +50,11 @@ export function ConsentPage({ search }: { search: string }) {
   const look = useCallback(async () => {
     const said = new URLSearchParams(query)
     if (said.has('error') || !said.has('client_id')) return setView({ at: 'failed', why: said.get('error') === 'unknown_app' ? 'unknown' : 'stale' })
-    try {
-      const asked = await consent.ask(query)
-      setScopes(usualScopes.filter((s) => asked.scopes.includes(s)))
-      setView({ at: 'ask', asked })
-    } catch (e) {
-      failed(troubleOf(e))
-    }
+    const result = await attempt(() => consent.ask(query), inlineFailure)
+    if (!result.ok) return failed(troubleOf(result.error))
+    const asked = result.value
+    setScopes(usualScopes.filter((s) => asked.scopes.includes(s)))
+    setView({ at: 'ask', asked })
   }, [query, failed])
   useEffect(() => void look(), [look])
 
@@ -63,10 +63,10 @@ export function ConsentPage({ search }: { search: string }) {
     if (busy) return
     setBusy(which)
     setWrong(null)
-    try {
-      if ((await work()) === 'leaving') return
-    } catch (e) {
-      const trouble = troubleOf(e)
+    const result = await attempt(work, inlineFailure)
+    if (result.ok && result.value === 'leaving') return
+    if (!result.ok) {
+      const trouble = troubleOf(result.error)
       if (view.at === 'signIn') setWrong(trouble)
       else failed(trouble)
     }

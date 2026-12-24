@@ -138,3 +138,13 @@ test.each([
 test('先看一眼切不切得开', async () => {
   for (const file of [mp4(), new Blob(Array.from({ length: 8000 }, (_, i) => frame(i))), wavOf(new Float32Array(8000))]) expect(await checkSound(file)).toBe(true)
 })
+test('引擎异常 探测音频时读取失败不能误报格式不支持', async () => {
+  const file = mp4()
+  const slice = file.slice.bind(file)
+  const error = new DOMException('detail', 'NotReadableError')
+  file.slice = (...args) => {
+    if ((args[0] ?? 0) > 0) throw error
+    return slice(...args)
+  }
+  await expect(checkSound(file)).rejects.toBe(error)
+})

@@ -1,3 +1,5 @@
+import { fallback } from '../errors.ts'
+
 /** 对方太忙时，每次多等一会儿再发 */
 const WAITS = [2_000, 6_000, 15_000, 40_000]
 /** 锁屏、合上电脑以后回来，时间一下子过去了这么久：路上的请求多半已经死了，重发 */
@@ -22,6 +24,19 @@ export const codeOf = (error: unknown): string => (error instanceof Error && /^[
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 type Wait = (ms: number) => Promise<unknown>
 
+/** 已经付费的响应不可读时停止，不让任务队列按服务忙重发。 */
+export async function paidJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json()
+  } catch {
+    throw new Error('ai.response')
+  }
+}
+/** 模型目录、密钥验证和对账可以降级。只记响应无法解析，不记响应内容。 */
+const unreadable = { area: 'network', level: 'warning', code: 'ai.response' } as const
+export const responseJson = (response: Response): Promise<unknown> => fallback(() => paidJson(response), null, unreadable)
+const reasonOf = (response: Response) => fallback(() => response.text(), '', unreadable)
+
 /** 对方不接受。code 是最后那一段代码 */
 class Refused extends Error {}
 /** 对方忙。过这么多毫秒再说 */
@@ -39,10 +54,10 @@ async function check(r: Response, service: Sending['service']): Promise<Response
   if (r.ok) return r
   const retryAfter = () => Math.min(60, Number(r.headers.get('retry-after')) || 0) * 1000
   if (service === 'openrouter' && r.status === 402) {
-    const reason = await r.text().catch(() => '')
+    const reason = await reasonOf(r)
     if (/\bopenrouter_in_flight_budget\b/.test(reason)) throw new Busy(retryAfter())
   }
-  if ((r.status === 400 || r.status === 403) && ABOUT_CONTENT.test(await r.text().catch(() => ''))) throw new Refused('content')
+  if ((r.status === 400 || r.status === 403) && ABOUT_CONTENT.test(await reasonOf(r))) throw new Refused('content')
   const shared = SHARED_STATUS[r.status]
   if (shared) throw new Refused(`${service}.${shared}`)
   if (r.status !== 408 && r.status !== 429 && r.status < 500) throw new Refused(`${service}.refused`)
@@ -114,6 +129,7 @@ export const stream = (url: string, init: RequestInit, how: Sending, onData: (da
   insist(
     async (headers) => {
       let begun = false
+      let receiving = false
       try {
         await within(how.timeout, async (signal) => {
           const r = await check(await fetch(url, quiet(init, headers, signal)), how.service)
@@ -125,12 +141,19 @@ export const stream = (url: string, init: RequestInit, how: Sending, onData: (da
             const lines = rest.split(/\r?\n/)
             rest = done ? '' : (lines.pop() ?? '')
             // 冒号开头的是“还在做”，只是为了不断开
-            for (const line of lines) if (line.startsWith('data:')) begun = onData(line.slice(5).trim()) || begun
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue
+              receiving = true
+              begun = onData(line.slice(5).trim()) || begun
+              receiving = false
+            }
             if (done) return
           }
         })
         return true
       } catch (error) {
+        // 本地消费回调已经拿到响应。意外异常不能当断网重发；服务明确要求的重试仍按原规则。
+        if (receiving && !(error instanceof Busy || error instanceof Refused)) throw no('ai.response')
         if (!begun) throw error
         return false
       }

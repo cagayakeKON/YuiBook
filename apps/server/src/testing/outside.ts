@@ -1,4 +1,4 @@
-import { Client, type OAuthClientProvider, type OAuthDiscoveryState, type OAuthTokens, type StoredOAuthClientInformation, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { Client, type OAuthClientProvider, type OAuthDiscoveryState, type OAuthTokens, type StoredOAuthClientInformation, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import type { AppScope } from '@yuibook/shared'
 import { type Device, type Server, URL_HERE } from './device.ts'
 
@@ -61,11 +61,19 @@ export class Outside implements OAuthClientProvider {
     if (answer.status !== 200) throw new Error(`没有同意成：${answer.body.problem}`)
     return new URL(answer.body.url)
   }
+  /** 只走到跳转授权这一步。网络、登记等故障必须让测试看到。 */
+  async begin(device: Device) {
+    await device.send('POST', '/api/apps/open', { open: true })
+    this.asking = null
+    const first = this.transport()
+    await new Client({ name: 'test', version: '1' }).connect(first).catch((error) => {
+      if (!(error instanceof UnauthorizedError) || !this.asking) throw error
+    })
+    return first
+  }
   /** 从头连上：被拒绝、看说明、登记、同意、换令牌 */
   async connect(device: Device, scopes: readonly AppScope[] = ['records:read', 'records:add']): Promise<Client> {
-    await device.send('POST', '/api/apps/open', { open: true })
-    const first = this.transport()
-    await new Client({ name: 'test', version: '1' }).connect(first).catch(() => {})
+    const first = await this.begin(device)
     const back = await this.allowedOn(device, scopes)
     await first.finishAuth(back.searchParams)
     return this.reconnect()

@@ -1,6 +1,6 @@
 import { type NamePack, namePack, type TextPack } from '@yuibook/shared'
 import { type Book, contentStore } from '../../data/index.ts'
-import { explanationWrites as writes } from '../save.ts'
+import { readPaid, explanationWrites as writes } from '../save.ts'
 import type { Ask } from './ask.ts'
 import { type Name, namesPrompt } from './prompt.ts'
 import { readNames } from './read.ts'
@@ -45,10 +45,13 @@ export function createNames(ask: Ask, files: Files = contentStore) {
     const path = pathOf(book.id, book.record.explainLang)
     const old = known.get(path)
     if (old) return old
-    const it = files.read(path).then(
-      (v) => namePack.safeParse(v).data ?? null,
-      () => null,
-    )
+    const it = readPaid(async () => {
+      const value = await files.read(path)
+      return value == null ? null : namePack.parse(value)
+    }).catch((error) => {
+      known.delete(path)
+      throw error
+    })
     known.set(path, it)
     return it
   }

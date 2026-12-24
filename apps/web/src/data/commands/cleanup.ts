@@ -72,31 +72,26 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
     async clear(bookId: string | null, kind: 'speech' | 'explain') {
       await whenReady(bookId, () => erase(bookId, kind))
     },
-    defer(bookId: string, failed: () => void) {
+    defer(bookId: string, failed: (error: unknown) => void) {
       const removedAt = store.getState().records.books.get(bookId)?.removedAt
       if (removedAt == null) throw new Error('book.present')
       const r = { bookId, removedAt }
       const { promise, resolve } = Promise.withResolvers<boolean>()
-      if (!navigator.locks) {
-        // 无法确认别页是否还有撤销机会，只处理本页明确放弃的那一次。
-        void promise
-          .then(async (discard) => {
-            if (!discard) return
-            await store.confirmed()
-            if (!current(r)) return
-            await db.cleanup.put(r)
-            await finish(r, true)
-          })
-          .catch(failed)
-      } else
-        void navigator.locks
-          .request(key(r), async () => {
-            await store.confirmed()
-            if (!current(r)) return
-            await db.cleanup.put(r)
-            await finish(r, await promise)
-          })
-          .catch(failed)
+      const register = async () => {
+        await store.confirmed()
+        if (!current(r)) return
+        await db.cleanup.put(r)
+        await finish(r, await promise)
+      }
+      // 没有跨页锁时，只处理本页明确放弃的那一次。
+      const defer = async () => {
+        if (navigator.locks) await navigator.locks.request(key(r), register)
+        else if (await promise) await register()
+      }
+      void defer().catch((error: unknown) => {
+        // 保存失败由保存队列提示和重试，不能再报一次清理失败。
+        if (!(error instanceof Error && error.message === 'storage.unsaved')) failed(error)
+      })
       return { cancel: () => resolve(false), discard: () => resolve(true) }
     },
     async resume() {

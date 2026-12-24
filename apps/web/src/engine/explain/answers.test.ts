@@ -32,6 +32,20 @@ function start() {
   const answers = createAnswerer({ ...text, keep: () => undefined, putPicture: async (image) => `answer:answers/${pictures.push(image)}` })
   return { ...text, answers, pictures }
 }
+test('引擎异常 已付费查询的词条索引读取失败可补存且不重问', async () => {
+  diagnostics.open('')
+  const { answers, asked, service, table } = start()
+  service.answer = async () => ({ text: JSON.stringify({ ...JSON.parse(card()), kind: 'word', text: 'かける', pos: 'VERB', parts: [], grammar: [] }) })
+  const ask = { text: 'かけて', native: 'zh-Hans', around: [] }
+  vi.spyOn(table, 'answers').mockRejectedValueOnce(new Error('disk'))
+  await answers.text(ask, 'word', { place: null, bookId: null })
+  expect((await answers.stored(ask, 'ja', null))?.query).toBe('かける')
+  const notices = diagnostics.notices.getState()
+  expect(notices).toMatchObject([{ code: 'storage.answer', level: 'critical', retry: expect.any(Function) }])
+  await notices[0]?.retry?.()
+  expect((await answers.stored({ ...ask, text: 'かける' }, 'ja', null))?.query).toBe('かける')
+  expect(asked).toHaveLength(1)
+})
 
 test('词条和用量写入失败各自提示，重看不再付费，连按重试也只保存一份', async () => {
   diagnostics.open('')

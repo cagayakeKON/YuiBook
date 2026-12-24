@@ -3,6 +3,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { ModelUse } from '../../data/settings.ts'
 import { type KeyProblem, knock } from '../keys.ts'
 import type { Price } from '../models.ts'
+import { responseJson } from '../send.ts'
 
 /** OpenRouter 现在有的一个模型 */
 export interface Listed {
@@ -104,6 +105,6 @@ async function load(use: Listable): Promise<void> {
   it.setState({ state: 'loading', problem: null })
   const r = await knock(`https://openrouter.ai/api/v1/models?output_modalities=${KIND[use]}`)
   if (typeof r === 'string') return it.setState({ state: 'failed', problem: r })
-  const found = readCatalog(use, await r.json().catch(() => null), new Date().toISOString().slice(0, 10))
+  const found = readCatalog(use, await responseJson(r), new Date().toISOString().slice(0, 10))
   it.setState(found ? { state: 'ready', ...found } : { state: 'failed', problem: 'busy' })
 }

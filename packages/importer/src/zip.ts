@@ -1,4 +1,5 @@
-import { inflateSync } from 'fflate'
+import { FlateErrorCode, inflateSync } from 'fflate'
+import { decodeAs } from './decode.ts'
 import { ImportProblem } from './types.ts'
 
 export interface Limits {
@@ -20,14 +21,11 @@ export interface Zip {
 const u16 = (b: Uint8Array, i: number) => (b[i] ?? 0) | ((b[i + 1] ?? 0) << 8)
 const u32 = (b: Uint8Array, i: number) => (u16(b, i) | (u16(b, i + 2) << 16)) >>> 0
 const loose = (name: string) => name.normalize('NFC').toLowerCase()
+const corrupt = new Set<number>([FlateErrorCode.UnexpectedEOF, FlateErrorCode.InvalidBlockType, FlateErrorCode.InvalidLengthLiteral, FlateErrorCode.InvalidDistance])
 
 /** 有的老工具不用 UTF-8 写文件名 */
 function nameOf(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('shift_jis').decode(bytes)
-  }
+  return decodeAs(bytes, 'utf-8') ?? new TextDecoder('shift_jis').decode(bytes)
 }
 
 /**
@@ -69,11 +67,13 @@ export function openZip(bytes: Uint8Array<ArrayBuffer>, limits: Limits = LIMITS)
       const packed = bytes.subarray(from, from + e.packed)
       if (e.method === 0) return packed.slice()
       if (e.method !== 8) return null
+      // 只给清单里写的大小，分配内存失败时要让调用方知道。
+      const out = new Uint8Array(e.size)
       try {
-        // 只给清单里写的大小，写了假的大小也撑不爆内存
-        return inflateSync(packed, { out: new Uint8Array(e.size) })
-      } catch {
-        return null
+        return inflateSync(packed, { out })
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && typeof error.code === 'number' && corrupt.has(error.code)) return null
+        throw error
       }
     },
   }
@@ -86,8 +86,9 @@ export function resolve(from: string, href: string): { path: string; id: string 
   const decode = (s: string) => {
     try {
       return decodeURIComponent(s)
-    } catch {
-      return s
+    } catch (error) {
+      if (error instanceof URIError) return s
+      throw error
     }
   }
   const target = decode(rest.split('?')[0] ?? '')

@@ -1,10 +1,11 @@
 import { language } from '@yuibook/languages'
 import { chapterOf } from '@yuibook/shared'
 import { BYTES_PER_SECOND, type Ledger, nameHere, type SoundRow, type SoundTable } from '../../data/index.ts'
+import { background } from '../../errors.ts'
 import { type Price, tokensOf } from '../models.ts'
 import type { Said } from '../openrouter/speak.ts'
 import type { Piece } from '../playback.ts'
-import { paidWrites, saveLocally } from '../save.ts'
+import { paidWrites, readPaid, saveLocally } from '../save.ts'
 import { codeOf } from '../send.ts'
 import { sentencePrefix, type Wanted } from './key.ts'
 import type { Press } from './press.ts'
@@ -29,7 +30,7 @@ export interface SoundTools {
   /** 存第一个以前，请浏览器不要自动清理 */
   keep(): void
   /** 存不下了 */
-  onFull(): void
+  onFull?(): void
   /** 记了一笔估的，可以去问实际的了 */
   onGuess(): void
   now?(): number
@@ -56,11 +57,12 @@ export function createSounds(tools: SoundTools) {
     const prefix = sentencePrefix(w.bookId, w.voice)
     return prefix + chapterOf(w.key.slice(prefix.length))
   }
-  void table.any().then(
-    (found) => {
+  void background(
+    async () => {
+      const found = await table.any()
       any ||= found
     },
-    () => undefined,
+    { area: 'speech', code: 'storage.read', level: 'warning', recovering: true },
   )
   const nameOf = (w: Wanted) => `${w.key}\n${w.strict ? w.text : ''}`
   const fits = (row: SoundRow | undefined, w: Wanted): row is SoundRow => !!row && (!w.strict || row.text === w.text)
@@ -91,7 +93,7 @@ export function createSounds(tools: SoundTools) {
   /** 拿到手上。文件不见了就是 null */
   const take = async (row: SoundRow): Promise<Piece | null> => {
     if (!urls.has(row.file)) {
-      const sound = await table.sound(row.file)
+      const sound = await readPaid(() => table.sound(row.file))
       if (!sound) return null
       if (!urls.has(row.file)) keepUrl(row.file, sound)
       // 一章接成一个文件的，里面每一句都拿到手上，一句接一句时不用停下来再查
@@ -106,7 +108,7 @@ export function createSounds(tools: SoundTools) {
   }
   /** 存着的，念的是现在的文字，也不比 since 旧 */
   const stored = async (w: Wanted, since = 0): Promise<SoundRow | null> => {
-    const row = await table.get(w.key)
+    const row = await readPaid(() => table.get(w.key))
     return fits(row, w) && row.madeAt >= since ? row : null
   }
 
@@ -164,7 +166,7 @@ export function createSounds(tools: SoundTools) {
       })
     } catch (error) {
       if (patient) throw error
-      tools.onFull()
+      tools.onFull?.()
     }
     if (!patient) hold()
     return async () => {

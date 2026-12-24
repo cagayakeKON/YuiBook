@@ -11,13 +11,24 @@ const OPEN = ['/api/auth/sign-in/email', '/api/auth/sign-out', '/api/auth/change
 
 /** 把 Better Auth 的说法换成我们的，应用只认一种 */
 async function whyNot(reply: Response): Promise<Problem> {
-  const { code } = (await reply.json().catch(() => ({}))) as { code?: string }
+  const { code } = (await reply.json()) as { code?: string }
   if (code === 'INVALID_EMAIL_OR_PASSWORD' || code === 'INVALID_PASSWORD') return 'wrong'
   return reply.status === 401 ? 'signedOut' : 'badRequest'
 }
 
+/** 只有 JSON 语法错误由各接口按协议拒绝。读取请求本身出错时交给应用处理。 */
+export async function requestJson(c: Context): Promise<unknown> {
+  const text = await c.req.text()
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
+
 export async function read<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
-  const body = schema.safeParse(await c.req.json().catch(() => null))
+  const body = schema.safeParse(await requestJson(c))
   if (!body.success) throw new Refused('badRequest')
   return body.data
 }

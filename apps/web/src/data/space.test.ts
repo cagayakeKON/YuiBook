@@ -46,6 +46,15 @@ describe('名字', () => {
     vi.resetModules()
   })
   const nameIn = async () => (await import('./space.ts')).nameHere('yuibook-content')
+  test('页面没有可用的归属存储时不采用窗口名指定的账号库', async () => {
+    vi.resetModules()
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('localStorage', undefined)
+    vi.stubGlobal('name', 's1')
+    const { SPACE, movedElsewhere } = await import('./space.ts')
+    expect(SPACE).toBe('blocked')
+    expect(movedElsewhere()).toBe(true)
+  })
   test('没有换过账号的，名字不变，以前的数据都在', async () => {
     vi.stubGlobal('localStorage', { getItem: () => null })
     expect(await nameIn()).toBe('yuibook-content')

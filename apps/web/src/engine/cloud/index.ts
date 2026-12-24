@@ -1,5 +1,6 @@
 import { type Book, clearPieces } from '../../data/index.ts'
 import { type BookInCloud, downloadBook, onSynced, type Transfer, transferCode, uploadBook, useCloud, useSync } from '../../data/sync/index.ts'
+import { background } from '../../errors.ts'
 import { stayAwake } from '../../platform/index.ts'
 import { cleanCloud, cleanRecordings } from '../align/recording.ts'
 import { queue, type Runner } from '../queue/index.ts'
@@ -83,12 +84,14 @@ export function startCloudWork(): void {
     queue.recovered('offline')
   })
   // 取消了的下载，拿到一半的不再留着
-  void clearPieces((bookId) => queue.jobs.getState()[downloadJob(bookId)] !== undefined).catch(() => undefined)
+  const cleanup = { area: 'sync', code: 'storage.cleanup', level: 'warning', recovering: true } as const
+  void background(() => clearPieces((bookId) => queue.jobs.getState()[downloadJob(bookId)] !== undefined), cleanup)
   // 记录是新的了，才知道云端哪些录音没有用了
   const off = onSynced(() => {
     off()
-    void cleanRecordings()
-      .then(() => cleanCloud())
-      .catch(() => undefined)
+    void background(async () => {
+      await cleanRecordings()
+      await cleanCloud()
+    }, cleanup)
   })
 }

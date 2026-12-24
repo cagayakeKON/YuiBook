@@ -1,4 +1,4 @@
-import { report } from '../diagnostics.ts'
+import { handleFailure } from '../errors.ts'
 
 type Tools<T> = { [K in keyof T]: (...args: never[]) => Promise<unknown> }
 interface Ask {
@@ -16,8 +16,9 @@ function codeOf(error: unknown): string {
   return typeof code === 'string' && KNOWN.has(code) ? code : 'worker.failed'
 }
 function failure(code: string) {
-  report({ area: 'worker', code, level: 'error', visible: true })
-  return new Error(code)
+  const error = new Error(code)
+  handleFailure(error, { area: 'worker', code, level: 'error', visible: true })
+  return error
 }
 
 /** 后台线程那边：收到一句话，叫对应的函数，再把结果送回去 */
@@ -73,7 +74,8 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
     (name: string) =>
     (...args: unknown[]) =>
       new Promise((done, fail) => {
-        if (closed) return fail(failure('worker.closed'))
+        // 关闭原因已在 finish 统一交给所有等待者，迟到的调用不再逐个记错。
+        if (closed) return fail(new Error('worker.closed'))
         const id = ++last
         waiting.set(id, { done, fail })
         try {

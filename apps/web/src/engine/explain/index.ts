@@ -1,6 +1,7 @@
 import { detectLanguage, NATIVE } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
 import { askKey, type Book, cardOf, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { fallback } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
 import { catalog, chat, loadCatalog, openrouter } from '../openrouter/index.ts'
@@ -35,7 +36,7 @@ export const { trials } = trier
 export const trySentence = trier.run
 /** 大约每个字多少美元，按原价算，不知道是 null。flex 是能不能省一半 */
 export async function explainCost(): Promise<{ letter: number | null; flex: boolean }> {
-  const [rows, model] = await Promise.all([explainTable.recent(300).catch(() => []), textModel()])
+  const [rows, model] = await Promise.all([fallback(() => explainTable.recent(300), [], { area: 'explain', level: 'warning', code: 'storage.read' }), textModel()])
   return { letter: costPerLetter(rows, model), flex: model.flex }
 }
 
@@ -182,11 +183,9 @@ type Subject = Pick<ResultView, 'lang' | 'kind' | 'query' | 'reading' | 'meaning
 /** 接着问。回答从 answering 里看，写完存在这条内容下面 */
 export async function askMore(r: Subject, question: string): Promise<void> {
   const key = talkIn(r, question)
-  try {
-    mustConnect()
-  } catch (error) {
+  if (isConnected() === false) {
     answering.setState({ [key]: { since: Date.now(), code: 'explain.key' } })
-    throw error
+    throw new Error('explain.key')
   }
   await answerer.talk(r, question, { native: nativeOf(r), bookId: r.place?.book.id ?? null, around: r.here ? aroundOf(r.place, 3, 1) : [] })
 }

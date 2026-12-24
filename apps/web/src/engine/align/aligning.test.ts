@@ -105,6 +105,13 @@ test('先说清楚要识别多久、花多少', async () => {
   expect(plan.dollars).toBeCloseTo(((spoken.end + 3) / 3600) * 0.26)
   expect((await planAlign(book(), { checkSound: async () => false, parallel: 4 })).problem).toBe('format')
 })
+test('引擎异常 已缓存识别文件损坏时停下且不产生识别费用', async () => {
+  const file = book().recording?.audio.file.replace('audio/', '')
+  await contentStore.put(`books/${BOOK}/heard/${file}/0001.json`, { version: 999 })
+  await startAlign(BOOK)
+  expect(heard).toHaveLength(0)
+  expect(job()).toMatchObject({ state: 'failed', error: 'storage.cache' })
+})
 test('从头做到尾：每一句都有准的时间，记下花了多少，重新打开也还在', async () => {
   await startAlign(BOOK)
   expect(job()).toMatchObject({ state: 'done', error: null })

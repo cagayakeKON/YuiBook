@@ -1,5 +1,7 @@
 import { liveQuery } from 'dexie'
+import { handleFailure } from '../../errors.ts'
 import { Files } from '../content/files.ts'
+import { watchFailed } from '../notices.ts'
 import type { AnswerRow, ExplainRow } from './row.ts'
 
 export * from './row.ts'
@@ -68,7 +70,7 @@ export function createExplainTable(name: string): ExplainTable {
     get: (key) => db.explains.get(key),
     under: (prefix) => db.explains.where('key').startsWith(prefix).toArray(),
     watch(prefix, listener) {
-      const { unsubscribe } = liveQuery(() => db.explains.where('key').startsWith(prefix).primaryKeys()).subscribe({ next: listener, error: () => undefined })
+      const { unsubscribe } = liveQuery(() => db.explains.where('key').startsWith(prefix).primaryKeys()).subscribe({ next: listener, error: watchFailed })
       return unsubscribe
     },
     async put(rows) {
@@ -102,7 +104,11 @@ export function createExplainTable(name: string): ExplainTable {
     answer: (key) => db.answers.get(key),
     answers: (prefix) => db.answers.where('key').startsWith(prefix).toArray(),
     watchAnswers(prefix, listener) {
-      const { unsubscribe } = liveQuery(() => db.answers.where('key').startsWith(prefix).toArray()).subscribe({ next: listener, error: () => undefined })
+      // 空数组会触发付费查询。失败时保留原状态并提示。
+      const { unsubscribe } = liveQuery(() => db.answers.where('key').startsWith(prefix).toArray()).subscribe({
+        next: listener,
+        error: (error) => handleFailure(error, { area: 'storage', code: 'storage.read', level: 'error' }),
+      })
       return unsubscribe
     },
     putAnswers: (rows) =>

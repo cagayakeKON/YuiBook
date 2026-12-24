@@ -2,11 +2,10 @@ import type { AppChange, AppsView, ConnectedApp } from '@yuibook/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { connected } from '../../data/apps.ts'
-import { troubleOf } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, FootNote, Switch, toast } from '../../ui/index.ts'
-import { whyNot } from '../account/index.ts'
+import { accountRequest } from '../account/index.ts'
 import { Block, Card, Lead, Line } from './parts.tsx'
 import { RegisterDialog, registerDialog } from './RegisterDialog.tsx'
 
@@ -25,12 +24,10 @@ export function AppSettings() {
   /** 做一件事，再看现在是什么样 */
   const doing = useCallback(
     async (work: () => Promise<AppsView>) => {
-      try {
-        setView(await work())
+      const result = await accountRequest(work, account, setWhy)
+      if (result.ok) {
+        setView(result.value)
         setWhy('')
-      } catch (e) {
-        const text = whyNot(troubleOf(e), account)
-        setWhy(text)
       }
     },
     [account],

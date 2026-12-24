@@ -87,10 +87,10 @@ export const epochOf = (db: Db): string => (db.prepare("SELECT value FROM facts 
 /** file 可以是 :memory:，测试用 */
 export function openDb(file: string): Db {
   const db = new Database(file)
-  db.pragma('journal_mode = WAL')
-  db.pragma('foreign_keys = ON')
-  db.pragma('busy_timeout = 5000')
   try {
+    db.pragma('journal_mode = WAL')
+    db.pragma('foreign_keys = ON')
+    db.pragma('busy_timeout = 5000')
     db.transaction(() => {
       const done = db.pragma('user_version', { simple: true }) as number
       if (done > STEPS.length) throw new Error('数据库是更新的版本建的，请先更新服务器')

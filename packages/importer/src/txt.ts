@@ -1,3 +1,4 @@
+import { decodeAs } from './decode.ts'
 import type { Block, Chapter, Manuscript, Mark } from './types.ts'
 import { ImportProblem } from './types.ts'
 
@@ -7,17 +8,11 @@ const ENCODINGS = ['shift_jis', 'euc-jp', 'windows-1252'] as const
 export function decodeText(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    // 只有 UTF-8 解不开时才需要比较旧编码。
-  }
+  const utf8 = decodeAs(bytes, 'utf-8')
+  if (utf8 !== undefined) return utf8
   const tries = ENCODINGS.flatMap((name) => {
-    try {
-      return [{ name, text: new TextDecoder(name, { fatal: true }).decode(bytes) }]
-    } catch {
-      return []
-    }
+    const text = decodeAs(bytes, name)
+    return text === undefined ? [] : [{ name, text }]
   })
   const kana = (s: string) => (s.slice(0, 20_000).match(/[\u3040-\u30fe]/g)?.length ?? 0) / Math.min(s.length || 1, 20_000)
   const japanese = tries.filter((t) => kana(t.text) > 0.1).sort((a, b) => kana(b.text) - kana(a.text))[0]

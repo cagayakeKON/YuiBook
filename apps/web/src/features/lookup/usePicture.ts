@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { contentStore } from '../../data/index.ts'
 import { pictureIn } from '../../engine/explain/index.ts'
+import { fallback } from '../../errors.ts'
 
 /** 结果里的图片怎么显示。用户放进来的存在本机，先读出来；清理掉了是 null，正在读是空的 */
 export function usePicture(image: string | undefined): { src: string | null; own: boolean } {
@@ -10,7 +11,7 @@ export function usePicture(image: string | undefined): { src: string | null; own
     if (!path) return
     let gone = false
     const set = (v: unknown) => gone || setFound({ path, src: typeof v === 'string' ? v : null })
-    void contentStore.read(path).then(set, () => set(null))
+    void fallback(() => contentStore.read(path), null, { area: 'lookup', level: 'warning', code: 'lookup.picture' }).then(set)
     return () => {
       gone = true
     }

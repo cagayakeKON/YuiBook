@@ -1,6 +1,8 @@
 import { liveQuery } from 'dexie'
+import { background } from '../../errors.ts'
 import { cloud } from '../content/cloud.ts'
 import { Files } from '../content/files.ts'
+import { syncLater, watchFailed } from '../notices.ts'
 import { BYTES_PER_SECOND, type SoundRow } from './row.ts'
 
 export { BYTES_PER_SECOND, type SoundRow } from './row.ts'
@@ -57,7 +59,7 @@ export function createSoundTable(name: string): SoundTable {
     under: (prefix) => db.sounds.where('key').startsWith(prefix).toArray(),
     inFile: (file) => db.sounds.where('file').equals(file).toArray(),
     watch(prefix, listener) {
-      const { unsubscribe } = liveQuery(() => db.sounds.where('key').startsWith(prefix).primaryKeys()).subscribe({ next: listener, error: () => undefined })
+      const { unsubscribe } = liveQuery(() => db.sounds.where('key').startsWith(prefix).primaryKeys()).subscribe({ next: listener, error: watchFailed })
       return unsubscribe
     },
     any: async () => (await db.sounds.limit(1).count()) > 0,
@@ -97,7 +99,8 @@ export function createSoundTable(name: string): SoundTable {
     },
     async join(keys, file) {
       const all = (await db.sounds.bulkGet([...keys])).flatMap((r) => (r?.file ? [r.file] : []))
-      await cloud.need([...new Set(all)]).catch(() => undefined)
+      // 下载失败时只能拼接本机有的句子，未拿到的仍保留原文件引用。
+      await background(() => cloud.need([...new Set(all)]), syncLater)
       await db.transaction('rw', db.files, db.sounds, async () => {
         const rows = (await db.sounds.bulkGet([...keys])).filter((r) => r !== undefined).filter((r) => r.file)
         // 已经在同一个文件里了

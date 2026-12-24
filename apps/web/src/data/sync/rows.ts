@@ -2,7 +2,7 @@ import { bytesOf, type CloudRow, cloudRow, explainsOf, fingerprint, PUSH_MAX, RO
 import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
 import type { CloudTable } from './cloudTable.ts'
 import type { RowKind } from './kinds.ts'
-import { ServerTrouble } from './server.ts'
+import { ServerTrouble, withRestart } from './server.ts'
 
 export interface RowsRemote {
   changed(epoch: string | null, after: number): Promise<ShelvesChanged>
@@ -163,25 +163,20 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
   }
 
   return {
-    async run(withPull = true): Promise<void> {
-      for (let again = false; ; again = true) {
-        try {
-          const now = await table.place('rows')
-          seen = now.seq
-          let { epoch } = now
-          if (!epoch || withPull) {
-            const got = await remote.changed(epoch, now.seq)
-            if (!epoch) await all()
-            epoch = got.epoch
-            for (const shelf of got.shelves) if (watched.has(shelf)) await pull(shelf, epoch)
-            await moved(got.seq, epoch)
-          }
-          return await push(epoch)
-        } catch (e) {
-          if (again || !(e instanceof ServerTrouble) || e.trouble !== 'restart') throw e
-          await table.clearRows()
+    run(withPull = true): Promise<void> {
+      return withRestart(async () => {
+        const now = await table.place('rows')
+        seen = now.seq
+        let { epoch } = now
+        if (!epoch || withPull) {
+          const got = await remote.changed(epoch, now.seq)
+          if (!epoch) await all()
+          epoch = got.epoch
+          for (const shelf of got.shelves) if (watched.has(shelf)) await pull(shelf, epoch)
+          await moved(got.seq, epoch)
         }
-      }
+        await push(epoch)
+      }, table.clearRows)
     },
     /** 打开了一本书：拉它的解释和朗读，以后一直跟着 */
     async watch(bookId: string): Promise<void> {

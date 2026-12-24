@@ -42,6 +42,11 @@ export function scheduleSweeps(sweep: () => void): () => void {
   return () => clearTimeout(timer)
 }
 const unpack = promisify(gunzip)
+/** 限制解压后的体积。只把损坏的内容和超限算作上传格式不对。 */
+function invalidPart(error: NodeJS.ErrnoException): never {
+  if (['Z_DATA_ERROR', 'Z_BUF_ERROR', 'Z_NEED_DICT', 'ERR_BUFFER_TOO_LARGE'].includes(error.code ?? '')) throw new Refused('badRequest')
+  throw error
+}
 const fileOf = ({ path, seq, size, type, parts }: Row): CloudFile => ({ path, seq, file: parts === null ? null : { size, type, parts: JSON.parse(parts) } })
 /** 第几段有多大：都是一整段，除了最后一段 */
 const sizeOf = (size: number, n: number): number => Math.min(PART, size - n * PART)
@@ -212,8 +217,8 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     /** 收一段。内容和指纹对不上的不要 */
     async putPart(account: string, hash: string, bytes: Uint8Array<ArrayBuffer>, packed: boolean): Promise<void> {
       if (has(account, hash)) return
-      const raw = packed ? await unpack(bytes, { maxOutputLength: PART }).catch(() => null) : bytes
-      if (!raw?.byteLength || raw.byteLength > PART || createHash('sha256').update(raw).digest('hex') !== hash) throw new Refused('badRequest')
+      const raw = packed ? await unpack(bytes, { maxOutputLength: PART }).catch(invalidPart) : bytes
+      if (!raw.byteLength || raw.byteLength > PART || createHash('sha256').update(raw).digest('hex') !== hash) throw new Refused('badRequest')
       // 压了反而更大的，存原来的
       const kept = bytes.byteLength < raw.byteLength ? bytes : raw
       const place = placeOf(account, hash)
@@ -255,10 +260,16 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
               const n = Math.floor(at / PART)
               const start = n * PART
               const end = Math.min(to, start + PART, at + 256 * 1024)
-              const piece = await slice(account, file.parts[n] ?? '', at - start, end - start)
-              if (!piece.byteLength) throw new Error('这一段比说好的短')
-              at += piece.byteLength
-              out.enqueue(piece)
+              try {
+                const piece = await slice(account, file.parts[n] ?? '', at - start, end - start)
+                if (!piece.byteLength) throw new Error('这一段比说好的短')
+                at += piece.byteLength
+                if (out.desiredSize) out.enqueue(piece)
+              } catch (error) {
+                // 响应已经发出，不能再交给 HTTP 错误处理，也不能把磁盘路径带出去。
+                report('files.listen', error)
+                out.error(new Error('broken'))
+              }
             },
           })
         },

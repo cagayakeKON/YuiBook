@@ -102,3 +102,13 @@ test('剪贴板被禁用时记录操作失败，画面会提示，不在日志�
     vi.unstubAllGlobals()
   }
 })
+
+test('同一异常在网络层与操作层只记一次，具体提示只给当前页面', () => {
+  const { d } = make()
+  const cause = new Error('private')
+  d.report({ area: 'network', level: 'error', code: 'offline', visible: true }, cause)
+  d.report({ area: 'account', level: 'error', code: 'account.failed', message: 'localized message' }, cause)
+  expect(JSON.parse(d.export()).events).toHaveLength(1)
+  expect(d.notices.getState()).toMatchObject([{ message: 'localized message' }])
+  expect(d.export()).not.toMatch(/private|localized message/)
+})

@@ -27,13 +27,20 @@ const refresh = async (app: Outside, token = app.saved?.refresh_token ?? '') => 
 const call = (token: string) => server.app.request(`${URL_HERE}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' })
 /** 走到问用户的那一步 */
 async function asked(app: Outside, device = yui, change: (q: URLSearchParams) => void = () => {}) {
-  await app.connect(device).catch(() => {})
-  const url = new URL(app.asking as URL)
+  if (!app.asking) await app.begin(device)
+  if (!app.asking) throw new Error('没有收到授权地址')
+  const url = new URL(app.asking)
   change(url.searchParams)
   const page = await device.send('GET', url.pathname + url.search)
   const to = new URL(page.headers.get('location') ?? '', URL_HERE)
   return { to, query: to.search.slice(1) }
 }
+
+test('模拟客户端只接受跳转授权，登记之前的网络错误原样报告', async () => {
+  const app = new Outside(server, 'Claude', CLAUDE)
+  vi.spyOn(app, 'fetch').mockRejectedValue(new Error('network unavailable'))
+  await expect(asked(app)).rejects.toThrow('network unavailable')
+})
 
 describe('连上', () => {
   test('自己来登记（Claude、ChatGPT、Gemini），用户点允许，就能用；只看得到允许了的工具', async () => {
