@@ -26,7 +26,7 @@ test('数据库关了再打开，东西还在；比程序还新的不动它', ()
     expect(again.prepare('SELECT id FROM links').all()).toEqual([{ id: '1' }])
     again.pragma('user_version = 999')
     again.close()
-    expect(() => openDb(file)).toThrow('更新的版本')
+    expect(() => openDb(file)).toThrow('更高版本')
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

@@ -38,7 +38,7 @@
     "polite": "礼貌形",
     "seeming": "样态",
     "negative": "否定",
-    "nagara": "ながら",
+    "nagara": "ながら形",
     "passive": "被动",
     "adverbial": "副词形",
     "tara": "たら形",
@@ -54,7 +54,7 @@
     "imperative": "命令形",
     "en_progressive": "进行"
   },
-  "formSeparator": "",
+  "formSeparator": "·",
   "withForm": "{{tag}}·{{form}}",
   "lemma": "，原形 <word>{{lemma}}</word>"
 }

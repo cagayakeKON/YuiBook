@@ -44,5 +44,5 @@
   "redo": "重新解释",
   "redoing": "正在重新解释…",
   "redone": "已换成新的",
-  "redoFailed": "{{why}}，还是原来的"
+  "redoFailed": "{{why}}，保留原解释"
 }

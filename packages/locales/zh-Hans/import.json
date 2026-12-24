@@ -14,12 +14,12 @@
     "title": "这本书是什么语言",
     "guessed": "看起来是{{language}}。",
     "unknown": "看不出来是什么语言，请选一个。",
-    "unlikely": "里面的文字不太像{{language}}，请再看一眼。"
+    "unlikely": "里面的文字不太像{{language}}，请确认是否选对了语言。"
   },
   "stats": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图",
   "characters": "{{count}} 字",
   "chapter": "第 {{n}} 部分",
-  "lost": "。有些内容没有读出来：{{characters}} 个字，{{ruby}} 处注音，{{images}} 张图",
+  "statsLost": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图。有部分内容未能读出：{{lostCharacters}} 个字，{{ruby}} 处注音，{{lostImages}} 张插图",
   "reading": "正在读这个文件",
   "starting": "正在分句，马上就好",
   "existing": {

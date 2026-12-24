@@ -11,7 +11,7 @@ const db = openDb(join(config.data, 'yuibook.db'))
 const { app, files } = await createApp(db, config)
 files.sweep()
 setInterval(files.sweep, 24 * 3600_000).unref()
-const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务在 ${config.port} 端口，应用的网址是 ${config.url}`))
+const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务已启动，监听端口 ${config.port}，应用地址：${config.url}`))
 
 const stop = () => {
   server.close(() => {

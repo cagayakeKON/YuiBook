@@ -36,9 +36,9 @@
   },
   "speed": {
     "title": "快慢",
-    "flex": "省一半",
+    "flex": "省钱（半价）",
     "flexDetail": "一章几分钟到一个多小时，忙的时候会没有空位",
-    "fast": "快一点",
+    "fast": "快速（标准）",
     "fastDetail_other": "大约 {{count}} 分钟",
     "fastPlain": "一章几分钟"
   },
@@ -51,7 +51,7 @@
   "note": "从你的 OpenRouter 账号扣，原文会发给 OpenRouter。存过的不再花钱。可以随时暂停，做好一句能用一句；锁屏或关掉应用时会停下，回来自动接着做。",
   "again": {
     "explain": "整章重新解释",
-    "speech": "整章重新念",
+    "speech": "整章重新朗读",
     "detail": "新的做好一句换一句，做好以前还是原来的。"
   },
   "chapter": {

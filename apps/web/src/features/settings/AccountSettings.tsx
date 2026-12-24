@@ -84,7 +84,10 @@ function SyncLine({ expired }: { expired: boolean }) {
   const status = () => {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
     if (working || (at === null && !trouble)) return t('sync.working')
-    if (trouble) return `${t(trouble !== 'offline' ? 'sync.failed' : navigator.onLine ? 'sync.unreachable' : 'sync.offline')}${waiting ? t('sync.waiting', { count: waiting }) : t('sync.later')}`
+    if (trouble) {
+      const kind = trouble !== 'offline' ? 'failed' : navigator.onLine ? 'unreachable' : 'offline'
+      return waiting ? t(`sync.${kind}Waiting`, { count: waiting }) : t(`sync.${kind}`)
+    }
     return Date.now() - (at ?? 0) < 60_000 ? t('sync.now') : t('sync.at', { at })
   }
   return (

@@ -2,7 +2,7 @@
   "title": "连接的应用",
   "hint": "让 Claude、ChatGPT、Gemini 存单词、查收藏",
   "door": {
-    "title": "让外面的 AI 连接",
+    "title": "允许外部 AI 连接",
     "hint": "Claude、ChatGPT、Gemini 能存单词、查收藏",
     "off": "关着的时候，连过的也用不了。"
   },
@@ -17,7 +17,7 @@
     "now": "刚刚用过",
     "at": "{{at, ago}}用过",
     "never": "还没有用过",
-    "waiting": "登记好了，还没有连上",
+    "waiting": "已创建，尚未连接",
     "none": "还没有存过",
     "words": "存了 {{count, number}} 个单词",
     "add": "存了 {{count, number}} 条",
@@ -41,14 +41,14 @@
     "see": "查看"
   },
   "manual": {
-    "open": "应用要填编号和密钥",
+    "open": "手动创建客户端 ID 和密钥",
     "title": "手动登记",
     "lead": "有的应用要你填“客户端 ID”和“密钥”。把它给你的回调地址贴进来，这两样就做好了。",
     "name": "应用的名字",
     "redirect": "回调地址",
     "wrong": "回调地址写得不对，要以 https:// 开头。",
-    "submit": "做好",
-    "made": "填进应用里",
+    "submit": "生成",
+    "made": "已生成，请填入应用",
     "madeLead": "密钥只在这里显示一次，关掉就看不到了。",
     "id": "客户端 ID",
     "secret": "密钥",
@@ -59,7 +59,7 @@
   },
   "ask": {
     "title": "让 {{name, before}}使用你的 YuiBook？",
-    "who": "{{site}}　登录的是 {{email}}",
+    "who": "{{site}} · 当前账号 {{email}}",
     "here": "这台设备上的程序",
     "read": "看记录",
     "readHint": "书架、进度、收藏、笔记、查过的",
@@ -70,16 +70,16 @@
     "text": "看正文",
     "textHint": "只到你读过的地方",
     "sent": "它看到的内容会发给 {{company}}。",
-    "leaves": "它看到的内容会离开 YuiBook。",
+    "leaves": "它看到的内容会传出 YuiBook（发往外部应用）。",
     "safe": "它看不到密码，也不能删东西。随时能在设置里断开。",
-    "local": "允许以后会跳到这台设备上的一个程序。不是你自己刚刚在那个程序里点了连接，就不要允许。",
+    "local": "点击允许后将跳转到本机的某个程序。如果不是你刚刚在该程序中发起的连接，请勿允许。",
     "no": "不允许",
     "yes": "允许",
     "going": "正在回到 {{name}}…"
   },
   "closed": {
-    "title": "先打开外面的连接",
-    "lead": "{{name, before}}想连接你的 YuiBook。设置里的“让外面的 AI 连接”现在关着，打开以后再选给它看什么。",
+    "title": "先开启外部 AI 连接",
+    "lead": "{{name, before}}想连接你的 YuiBook。设置里的“允许外部 AI 连接”目前处于关闭状态，开启后再选择授权范围。",
     "no": "不打开",
     "yes": "打开"
   },
@@ -90,7 +90,7 @@
   "failed": {
     "title": "没有连上",
     "stale": "这次连接不完整，或者已经过期。回到刚才的应用，再连一次。",
-    "unknown": "YuiBook 不认识这个应用的网站，没有让它连。",
+    "unknown": "YuiBook 不认识这个应用的网站，已拒绝连接。",
     "again": "再试一次"
   }
 }

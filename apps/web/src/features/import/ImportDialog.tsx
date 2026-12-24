@@ -171,7 +171,9 @@ export function ImportDialog() {
           : step !== 'idle'
             ? dots && t(step === 'reading' ? 'reading' : 'starting')
             : preview
-              ? `${t('stats', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images })}${lost ? t('lost', preview.lost) : ''}`
+              ? lost
+                ? t('statsLost', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images, lostCharacters: preview.lost.characters, ruby: preview.lost.ruby, lostImages: preview.lost.images })
+                : t('stats', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images })
               : body.trim()
                 ? t('characters', { count: body.replace(/\s/g, '').length })
                 : t('noCover')}

@@ -5,14 +5,14 @@
   "previousPage": "上一页",
   "nextPage": "下一页",
   "find": "在这本书里找",
-  "findHint": "在这本书里找，看收藏　Ctrl F",
+  "findHint": "在这本书里找，看收藏　Ctrl+F",
   "lookUp": "查询",
   "lookUpHint": "查询　/",
   "settings": "阅读设置",
   "contents": "目录",
   "contentsTabs": "目录和书签",
   "elsewhere": {
-    "chapter": "{{device, before}}上读到了「{{title}}」",
+    "chapter": "{{device, before}}上读到了“{{title}}”",
     "percent": "{{device, before}}上读到了 {{percent}}%",
     "go": "跳过去"
   },
@@ -66,7 +66,7 @@
   "favoriteGrammar": "收藏语法",
   "closeAnalysis": "关闭解析",
   "collapse": "收起",
-  "resize": "拖动调整解析大小，双击还原",
+  "resize": "拖动调整解析面板宽度，双击还原",
   "structure": "句子结构",
   "structureShort": "结构",
   "grammar": "语法",
@@ -94,7 +94,7 @@
     "meaning": "意思",
     "readingOf": "{{word}}的读音",
     "meaningOf": "{{word}}的意思",
-    "empty": "原文不能空着。不要这一句，可以点“删除这一句”。"
+    "empty": "原文不能为空。如果不需要这一句，可以点“删除这一句”。"
   },
-  "inBook": { "found": "有 {{count}} 句", "none": "这本书里没有「{{query}}」", "saved": "收藏了 {{count}} 条", "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。" }
+  "inBook": { "found": "有 {{count}} 句", "none": "这本书里没有“{{query}}”", "saved": "收藏了 {{count}} 条", "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。" }
 }
