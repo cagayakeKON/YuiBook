@@ -12,7 +12,7 @@ const db = openDb(join(config.data, 'yuibook.db'))
 const { app, files } = await createApp(db, config)
 files.sweep()
 const stopSweeps = scheduleSweeps(files.sweep)
-const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务在 ${config.port} 端口，应用的网址是 ${config.url}`))
+const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务已启动，监听端口 ${config.port}，应用地址：${config.url}`))
 
 const stop = () => {
   stopSweeps()

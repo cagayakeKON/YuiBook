@@ -262,7 +262,7 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
               const end = Math.min(to, start + PART, at + 256 * 1024)
               try {
                 const piece = await slice(account, file.parts[n] ?? '', at - start, end - start)
-                if (!piece.byteLength) throw new Error('这一段比说好的短')
+                if (!piece.byteLength) throw new Error('读取的分片长度小于预期')
                 at += piece.byteLength
                 if (out.desiredSize) out.enqueue(piece)
               } catch (error) {

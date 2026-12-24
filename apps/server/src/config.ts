@@ -38,7 +38,7 @@ export interface Config {
 /** 缺一个或者不对，就说清楚是哪个，不启动。只说名字，不把填的内容打印出来 */
 export function readConfig(from: Record<string, string | undefined>): Config {
   const read = env.safeParse(from)
-  if (!read.success) throw new Error(`环境变量不对：${[...new Set(read.error.issues.map((i) => i.path.join('.')))].join('、')}。要填什么看 .env.example`)
+  if (!read.success) throw new Error(`环境变量配置有误或缺失：${[...new Set(read.error.issues.map((i) => i.path.join('.')))].join('、')}。请参考 .env.example`)
   const { YUIBOOK_URL: url, YUIBOOK_SECRET: secret, YUIBOOK_DATA: data, YUIBOOK_PORT: port, YUIBOOK_BEHIND_PROXY: proxy, YUIBOOK_SPACE_GB: gigabytes, YUIBOOK_APP_SITES: appSites } = read.data
   return { url, secret, data, port, behindProxy: proxy === '1', space: Math.round(gigabytes * 1024 ** 3), appSites }
 }

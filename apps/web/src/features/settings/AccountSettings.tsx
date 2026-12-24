@@ -86,7 +86,10 @@ function SyncLine({ expired }: { expired: boolean }) {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
     if (working || (at === null && !trouble && !waiting && !held)) return t('sync.working')
     if (trouble && isNetwork(trouble) && trouble !== 'offline') return [whyNot(trouble, t), waiting ? t('sync.pending', { count: waiting }) : t('sync.later')].join(' ')
-    if (trouble) return `${t(trouble !== 'offline' ? 'sync.failed' : navigator.onLine ? 'sync.unreachable' : 'sync.offline')}${waiting ? t('sync.waiting', { count: waiting }) : t('sync.later')}`
+    if (trouble) {
+      const kind = trouble !== 'offline' ? 'failed' : navigator.onLine ? 'unreachable' : 'offline'
+      return waiting ? t(`sync.${kind}Waiting`, { count: waiting }) : t(`sync.${kind}`)
+    }
     if (held && !waiting) return t('sync.held', { count: held })
     if (waiting) return t('sync.pending', { count: waiting })
     return Date.now() - (at ?? 0) < 60_000 ? t('sync.now') : t('sync.at', { at })

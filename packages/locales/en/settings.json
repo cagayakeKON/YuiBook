@@ -95,7 +95,7 @@
     }
   },
   "language": "App language",
-  "languageHint": "Translations and explanations in books stay in Chinese.",
+  "languageHint": "Doesn’t change the language of translations and explanations in books.",
   "followSystem": "Follow system",
   "theme": "Appearance",
   "light": "Light",

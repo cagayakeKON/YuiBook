@@ -14,11 +14,11 @@
   "fromApp": "{{by, before}}存的",
   "apps": "谁存的",
   "detail": "详情",
-  "notFound": "收藏里没有「{{query}}」",
+  "notFound": "收藏里没有“{{query}}”",
   "none": {
     "any": { "all": "还没有收藏的内容", "word": "还没有收藏的单词", "sentence": "还没有收藏的句子", "grammar": "还没有收藏的语法" },
     "book": { "all": "这本书还没有收藏的内容", "word": "这本书还没有收藏的单词", "sentence": "这本书还没有收藏的句子", "grammar": "这本书还没有收藏的语法" },
-    "tag": { "all": "标签「{{tag}}」里还没有内容", "word": "标签「{{tag}}」里还没有单词", "sentence": "标签「{{tag}}」里还没有句子", "grammar": "标签「{{tag}}」里还没有语法" }
+    "tag": { "all": "标签“{{tag}}”里还没有内容", "word": "标签“{{tag}}”里还没有单词", "sentence": "标签“{{tag}}”里还没有句子", "grammar": "标签“{{tag}}”里还没有语法" }
   },
   "samples": "其中 {{count}} 条是示例，用来看效果。",
   "clearSamples": "清空示例",
@@ -26,11 +26,11 @@
   "menu": { "select": "选择多条", "copyAll": "复制这些收藏", "manageTags": "管理标签", "recent": "最近收藏的在前", "book": "按书里的顺序", "edit": "编辑", "editSentence": "改这一句", "tag": "标签", "copy": "复制", "goToBook": "回到书里", "remove": "取消收藏" },
   "copied": "已复制 {{count}} 条，可以粘贴到表格里",
   "pick": { "label": "选择多条", "exit": "退出选择", "count": "选了 {{count}} 条", "none": "点一条选中", "all": "全选", "nothing": "全不选", "tag": "加标签", "copy": "复制", "remove": "取消收藏", "removed": "已取消 {{count}} 条收藏" },
-  "empty": { "title": "还没有收藏", "text": "读到不懂的词，点一下，再点收藏。它会带着原来的那句话留在这里。", "shelf": "去书架", "add": "自己加一条", "try": "点一个词试试，它就是你的第一条收藏。", "save": "收藏{{word}}" },
+  "empty": { "title": "还没有收藏", "text": "读到不懂的词，点一下，再点收藏。它会带着原来的那句话留在这里。", "shelf": "去书架", "add": "自己加一条", "try": "点一个词试试，它就是你的第一条收藏。", "save": "收藏“{{word}}”" },
   "edit": {
     "titleNew": "新增收藏",
     "titleEdit": "编辑收藏",
-    "titleChange": "改了再收藏",
+    "titleChange": "修改后收藏",
     "content": "内容",
     "contentHint": "日语或英语",
     "word": "单词或短语",
@@ -56,7 +56,7 @@
     "done": "已加标签",
     "manage": "管理标签",
     "manageHint": "删掉标签，不会删掉收藏。",
-    "delete": "删除标签{{name}}",
+    "delete": "删除标签“{{name}}”",
     "count": "{{count}} 条",
     "saved": "已保存标签"
   },

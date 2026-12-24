@@ -11,7 +11,7 @@
     "toDark": "切换到深色",
     "expand": "展开导航栏",
     "collapse": "收起导航栏",
-    "continue": "继续读{{title}}"
+    "continue": "继续读《{{title}}》"
   },
   "action": {
     "save": "保存",
@@ -39,7 +39,7 @@
     "favorited": "已收藏",
     "unfavorited": "已取消收藏",
     "copied": "已复制",
-    "copyFailed": "浏览器没有允许复制",
+    "copyFailed": "复制失败，浏览器未允许访问剪贴板",
     "badImage": "打不开这张图片，请换成 JPG 或 PNG"
   },
   "kind": {
@@ -96,6 +96,6 @@
     "storage": "没能存到这台设备上。请看看存储空间是不是满了。",
     "start": "打不开这台设备上的数据",
     "startText": "可能是浏览器在无痕模式下，或者存储空间满了。换个窗口再试一次。",
-    "cloud": "这一章还在云端，连上网就会拿来"
+    "cloud": "这一章还在云端，联网后会自动下载"
   }
 }

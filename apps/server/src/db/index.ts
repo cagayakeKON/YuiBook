@@ -93,7 +93,7 @@ export function openDb(file: string): Db {
     db.pragma('busy_timeout = 5000')
     db.transaction(() => {
       const done = db.pragma('user_version', { simple: true }) as number
-      if (done > STEPS.length) throw new Error('数据库是更新的版本建的，请先更新服务器')
+      if (done > STEPS.length) throw new Error('数据库由更高版本创建，请先升级服务端')
       for (const step of STEPS.slice(done)) db.exec(step)
       db.pragma(`user_version = ${STEPS.length}`)
     }).immediate()

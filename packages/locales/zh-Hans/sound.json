@@ -70,8 +70,8 @@
     "checking": "正在和原文比对…",
     "saving": "正在保存…",
     "guess": "没有歌词也能听。每句的时间先按长短估计，点一句不一定正好从那句开始。配好以后可以用 AI 对齐，也可以再补上歌词。",
-    "matched": "歌词和原文对上了，{{total}} 句里有 {{count}} 句知道时间。",
-    "pictures": "另外有 {{places}} 处、一共 {{count}} 行，是印在插图里的字，原文里没有。录音照常播放，只是不标出来。",
+    "matched": "歌词和原文对上了，{{total}} 句里已有 {{count}} 句匹配了时间。",
+    "pictures": "另外有 {{places}} 处、一共 {{count}} 行，是印在插图里的字，原文里没有。录音照常播放，只是不会高亮显示。",
     "why": {
       "missing": "第 {{n}} 行，原文里没有",
       "order": "第 {{n}} 行，顺序和原文不一样",
@@ -121,11 +121,11 @@
     "missing": "还没有 Deepgram 的密钥",
     "missingDetail": "识别录音要用它。填好以后会回到这里。",
     "noAsk": "没有 OpenRouter 的密钥也能对齐",
-    "noAskDetail": "只是拿不准的少数句子会没有时间。先填上密钥，就能多对好这几句。",
+    "noAskDetail": "只是拿不准的少数句子不会标上时间轴。先填上密钥，就能多对齐这几句。",
     "preparing": "这本书还在准备",
     "preparingDetail": "整本准备好以后才能开始，到时候这里会自己变。",
     "format": "这种录音没有办法对齐",
-    "formatDetail": "识别时要把录音切成一段一段，这个文件切不开。换成 M4B、M4A、MP3 或 WAV 再试。",
+    "formatDetail": "识别时需要将录音分段，无法分割此格式的音频。请换成 M4B、M4A、MP3 或 WAV 再试。",
     "goKey": "去填密钥",
     "start": "开始对齐",
     "started": "开始对齐了",
@@ -150,7 +150,7 @@
   "chapter": {
     "title": "用 AI 朗读这一章",
     "readyDetail": "没有网也能听，锁屏也能一直放下去。",
-    "ahead": "先做好存着，没有网、锁了屏也能一直听"
+    "ahead": "提前生成并缓存，没有网或锁屏时也能连续播放"
   },
   "download": "下载录音，{{size, megabytes}} MB",
   "downloadHint": "没有网络时也能听"
