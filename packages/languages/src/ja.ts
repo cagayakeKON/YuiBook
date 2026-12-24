@@ -67,6 +67,18 @@ export const ja: Language = {
         .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)),
     sayable: true,
   },
+  explain: {
+    name: 'Japanese',
+    notes: 'When the subject is left out, say in "structure" who it is, if the context tells. For a verb or adjective, explain the word itself, not its ending. Titles of grammar points use the usual form learners know, such as 〜ている, 〜てしまう, 〜わけではない.',
+    reading: 'in hiragana',
+    trial: 'そんなつもりで言ったわけではないのに、彼女は口をきいてくれなくなった。',
+    // 引号里的可能是故意留着的原文。人名留着片假名不要紧，连着一整段才算
+    leaks(translation) {
+      const text = translation.replace(/[「『“"][^」』”"]*[」』”"]/g, '')
+      const kana = text.match(/[ぁ-ゖァ-ヺ]/g)?.length ?? 0
+      return kana >= 4 && kana / (text.match(/\p{L}/gu)?.length ?? 1) > 0.3
+    },
+  },
   width: (text) => text.length,
   tail(text) {
     if (text.length < 16) return text

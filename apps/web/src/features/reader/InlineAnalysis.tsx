@@ -1,14 +1,15 @@
 import { type CSSObject, styled } from '@mui/material/styles'
 import { isFunctionWord, wordClass } from '@yuibook/shared'
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, brief, glosses, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { fonts, radius, role, wordColors } from '../../theme/index.ts'
-import { BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
+import { Bone, BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
+import { type Explaining, useExplain } from '../explain/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { GrammarCard, NoteField, placeOf, readingOf, SaveSentence, Translation, useWord, WordLink, WordTags } from './parts.tsx'
+import { canSave, GrammarCard, LookUpWord, NoteField, Phrase, placeOf, readingOf, SaveSentence, Translation, useWord, WordLink, WordMeaning, WordTags } from './parts.tsx'
 import { reader, useReader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
@@ -35,9 +36,19 @@ const cell: CSSObject = {
   '--gloss-meaning': 'max(14px,calc(var(--panel-font) * .86))',
   '& > i': { maxWidth: '6.2em' },
   '&:not([data-function]) > i': { color: role('on-surface') },
+  // 正在查时先留一点宽，意思填上以后不容易换行
+  '&[data-roomy]': { minWidth: 'calc(var(--panel-font) * 3.4)' },
 }
 const Word = styled(Gloss)(cell)
 const Still = styled(GlossText)(cell)
+/** 词组：几个词下面画一条线，合起来写一个意思 */
+const Together = styled('span')({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  '& > span': { display: 'flex', flexWrap: 'wrap' },
+  '& > i': { alignSelf: 'stretch', margin: '-5px 7px 7px', paddingTop: 1, borderTop: `2px solid ${role('outline-variant')}`, textAlign: 'center', fontSize: 'max(14px,calc(var(--panel-font) * .86))', lineHeight: 1.36 },
+})
 const Detail = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr) auto',
@@ -54,8 +65,9 @@ const Detail = styled('div')({
   '& small': { fontSize: '.9em', lineHeight: 1.5 },
   '& p > small': { display: 'block' },
   '& > span': { display: 'flex' },
+  '& > .phrase-row': { gridColumn: '1/-1', marginTop: 10, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, currentColor 22%, transparent)' },
 })
-const Line = styled('p')({ fontSize: '1.12em', lineHeight: 1.65, fontWeight: 500, marginTop: 12 })
+const Line = styled('div')({ fontSize: '1.12em', lineHeight: 1.65, fontWeight: 500, marginTop: 12 })
 const Row = styled('div')({
   display: 'flex',
   flexWrap: 'wrap',
@@ -82,12 +94,14 @@ const More = styled('div')({
   '& > .MuiInputBase-root, & > [data-bare]': { padding: 0, '& .MuiInputBase-root': { background: 'none', padding: '12px 16px', fontSize: '1em', lineHeight: 1.8 } },
 })
 
-function GlossDetail({ book, s, index }: { book: Book; s: Sentence; index: number }) {
+function GlossDetail({ book, ex, index }: { book: Book; ex: Explaining; index: number }) {
   const { t } = useTranslation(['reader', 'common'])
+  const { s } = ex
   const word = s.words[index] as Sentence['words'][number]
   const text = s.text.slice(...word.at)
   const { draft, meaning } = useWord(book, s, word)
   const reading = readingOf(word, text)
+  const phrase = phraseOf(s, word)
   return (
     <Detail data-testid={ids.reader.glossDetail} data-id={index} data-class={wordClass(word)}>
       <div>
@@ -98,14 +112,16 @@ function GlossDetail({ book, s, index }: { book: Book; s: Sentence; index: numbe
           </BookText>
         )}
         <p>
-          {meaning || t('unknownWord')}
+          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
           <WordTags book={book} word={word} text={text} />
         </p>
+        <LookUpWord book={book} s={s} word={word} />
       </div>
       <span>
         <SpeakButton testId={ids.reader.speakWord} clip={{ text, lang: book.lang.code, reading, unusual: !!word.dictionaryReading }} />
-        {word.meaning && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+        {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
       </span>
+      {phrase && <Phrase className="phrase-row" book={book} s={s} phrase={phrase} />}
     </Detail>
   )
 }
@@ -118,11 +134,16 @@ interface InlineProps {
   onListen(): void
   onListenOnce(): void
   onEdit(): void
+  /** 正在查的时候放在右边的 */
+  extra?: ReactNode
   onGrow(): void
 }
-export function InlineAnalysis({ book, s, word, onListen, onListenOnce, onEdit, onGrow }: InlineProps) {
+export function InlineAnalysis({ book, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow }: InlineProps) {
   const { t, i18n } = useTranslation(['reader', 'common'])
   const { showStructure, showGrammar, tap } = useSettings()
+  const ex = useExplain(book, stored)
+  const { s, asking } = ex
+  const [waited] = useState(asking)
   const [picked, setPicked] = useState({ n: word, detail: false })
   const note = useRef<HTMLTextAreaElement>(null)
   const draft = sentenceDraft(placeOf(book, s))
@@ -130,6 +151,17 @@ export function InlineAnalysis({ book, s, word, onListen, onListenOnce, onEdit, 
   const [had] = useState(hasNote)
   const noting = useReader((x) => x.noting > 0)
   useNoteFocus(note, onGrow)
+  /** 同一个词组里的放在一起 */
+  const grouped: { phrase: ReturnType<typeof phraseOf>; list: ReturnType<typeof glosses> }[] = []
+  const all = glosses(s)
+  const phrases = all.map((g) => (g.word ? phraseOf(s, g.word) : undefined))
+  all.forEach((g, i) => {
+    // 没有解释的字夹在词组中间，也算在词组里
+    const phrase = phrases[i] ?? (!g.word && phrases[i - 1] === phrases[i + 1] ? phrases[i - 1] : undefined)
+    const last = grouped.at(-1)
+    if (phrase && last?.phrase === phrase) last.list.push(g)
+    else grouped.push({ phrase, list: [g] })
+  })
   const grow = (change: Parameters<typeof setSettings>[0], opened: boolean) => {
     setSettings(change)
     if (opened) requestAnimationFrame(onGrow)
@@ -137,57 +169,66 @@ export function InlineAnalysis({ book, s, word, onListen, onListenOnce, onEdit, 
   return (
     <Root data-inline="" data-testid={ids.reader.analysis} data-id={s.id} role="region" aria-label={t('analysis')} lang={i18n.language}>
       <Words lang={book.lang.code}>
-        {glosses(s).map(({ word: w, n, text, before, after }) => {
-          if (!w)
-            return (
-              <Still key={n}>
-                <BookText as="small" lang={book.lang} />
-                <BookText as="b" lang={book.lang}>
-                  {before}
-                  {text}
-                  {after}
-                </BookText>
-              </Still>
-            )
-          const meaning = brief(w.meaning)
-          const small = isFunctionWord(w)
-          return (
-            <Word
-              key={n}
-              data-testid={ids.reader.gloss}
-              data-id={n}
-              data-gloss={n}
-              data-class={wordClass(w)}
-              data-function={small || undefined}
-              data-on={picked.n === n || undefined}
-              aria-expanded={picked.n === n && picked.detail}
-              onClick={() => setPicked(picked.n === n && picked.detail ? { n: null, detail: false } : { n, detail: true })}
-            >
-              <BookText as="small" lang={book.lang}>
-                {readingOf(w, text)}
-              </BookText>
+        {grouped.map(({ phrase, list }) => {
+          const cells = list.map(({ word: w, n, text, before, after }) => {
+            const whole = (
               <BookText as="b" lang={book.lang}>
                 {before}
                 {text}
                 {after}
               </BookText>
-              <i>{small && meaning.length > 3 ? '' : meaning}</i>
-            </Word>
+            )
+            if (!w)
+              return (
+                <Still key={n}>
+                  <BookText as="small" lang={book.lang} />
+                  {whole}
+                </Still>
+              )
+            const meaning = brief(w.meaning)
+            const small = isFunctionWord(w)
+            const empty = !meaning && !small && hasLetters(text)
+            return (
+              <Word
+                key={n}
+                data-testid={ids.reader.gloss}
+                data-id={n}
+                data-gloss={n}
+                data-class={wordClass(w)}
+                data-function={small || undefined}
+                data-roomy={(waited && !small && !phrase) || undefined}
+                data-on={picked.n === n || undefined}
+                aria-expanded={picked.n === n && picked.detail}
+                onClick={() => setPicked(picked.n === n && picked.detail ? { n: null, detail: false } : { n, detail: true })}
+              >
+                <BookText as="small" lang={book.lang}>
+                  {readingOf(w, text)}
+                </BookText>
+                {whole}
+                {!phrase && <i>{empty && asking ? <Bone width={2.6} /> : small && meaning.length > 3 ? '' : meaning}</i>}
+              </Word>
+            )
+          })
+          return phrase ? (
+            <Together key={phrase.at[0]}>
+              <span>{cells}</span>
+              <i>{brief(phrase.meaning)}</i>
+            </Together>
+          ) : (
+            cells
           )
         })}
       </Words>
-      {picked.detail && picked.n !== null && <GlossDetail book={book} s={s} index={picked.n} />}
-      <Translation s={s} onAdd={onEdit}>
-        {(text) => <Line data-testid={ids.reader.translation}>{text}</Line>}
-      </Translation>
+      {picked.detail && picked.n !== null && <GlossDetail book={book} ex={ex} index={picked.n} />}
+      <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
       <Row>
-        {s.structure && (
-          <Toggle testId={ids.reader.toggleStructure} icon="chevronRight" aria-expanded={showStructure} onClick={() => grow({ showStructure: !showStructure }, !showStructure)}>
+        {(s.structure || asking) && (
+          <Toggle testId={ids.reader.toggleStructure} disabled={!s.structure} icon="chevronRight" aria-expanded={showStructure && !!s.structure} onClick={() => grow({ showStructure: !showStructure }, !showStructure)}>
             {t('structureShort')}
           </Toggle>
         )}
-        {s.grammar.length > 0 && (
-          <Toggle testId={ids.reader.toggleGrammar} icon="chevronRight" aria-expanded={showGrammar} onClick={() => grow({ showGrammar: !showGrammar }, !showGrammar)}>
+        {(s.grammar.length > 0 || asking) && (
+          <Toggle testId={ids.reader.toggleGrammar} disabled={!s.grammar.length} icon="chevronRight" aria-expanded={showGrammar && s.grammar.length > 0} onClick={() => grow({ showGrammar: !showGrammar }, !showGrammar)}>
             {t('grammar')}
           </Toggle>
         )}

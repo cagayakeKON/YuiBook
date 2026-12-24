@@ -78,7 +78,10 @@ describe('自己加的收藏', () => {
     save({ text: '瓜実顔', meaning: '鹅蛋脸' })
     const v = find('瓜実顔')
     expect(v.meaning).toBe('鹅蛋脸')
-    expect(ownMeaning(shelf.get(), v.id, '书里的')).toBe('鹅蛋脸')
+    const { id = '' } = v.place?.book.sentences[v.place.index] ?? {}
+    expect(ownMeaning(shelf.get(), v.id, { id, meaning: '书里的' })).toBe('鹅蛋脸')
+    // 别的句子里意思可能不同，还是那一句自己的
+    expect(ownMeaning(shelf.get(), v.id, { id: '别的句子', meaning: '书里的' })).toBe('书里的')
     expect(knownWord(shelf.get(), '瓜実顔')?.meaning).not.toBe('鹅蛋脸')
   })
   test('书里没有的词，带着自己写的例句', () => {

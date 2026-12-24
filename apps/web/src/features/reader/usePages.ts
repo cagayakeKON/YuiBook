@@ -105,13 +105,9 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   useLayoutEffect(
     () =>
       useReader.subscribe((s, old) => {
-        if (!side || !paged || !!s.open === !!old.open) return
-        const spot = firstRect(anchor() ?? track.current?.querySelector('[data-sentence]'))
-        before.current = spot
-        // 点右边那一页，解析就放到左边，点的词留在手指下面
-        if (s.open) reader.mirror(two && !!spot && spot.left >= innerWidth / 2 && spot.left < innerWidth)
+        if (side && paged && !!s.open !== !!old.open) before.current = firstRect(anchor() ?? track.current?.querySelector('[data-sentence]'))
       }),
-    [anchor, track, side, paged, two],
+    [anchor, track, side, paged],
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: layout、正文、字体变了都要重新量
   useLayoutEffect(() => {

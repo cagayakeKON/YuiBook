@@ -1,0 +1,63 @@
+{
+  "title": "提前准备",
+  "whole": "准备整章",
+  "which": "哪几章",
+  "start": "开始",
+  "see": "看进度",
+  "goKey": "去填密钥",
+  "started": "开始准备 {{count}} 章了",
+  "sum": "{{chapters}} 章，{{count}} 句",
+  "pick": "选要准备的章",
+  "pickKind": "选要准备什么",
+  "nothing": "都准备好了",
+  "noKey": "还没有接上 AI",
+  "noKeyDetail": "解释和朗读都要用 OpenRouter 的密钥。填好以后会回到这里。",
+  "kind": {
+    "explain": "解释",
+    "speech": "朗读"
+  },
+  "explainDetail": "译文、每个词的意思、语法。用 {{model}}",
+  "speechDetail": "有录音的章不用。声音是 {{voice}}",
+  "speechSystem": "现在选的是系统的声音，不用准备",
+  "quick": {
+    "here": "这一章",
+    "onward": "这章往后",
+    "all": "全部"
+  },
+  "row": {
+    "left": "{{kind}}还差 {{count}} 句",
+    "again": "{{kind}} {{count}} 句",
+    "ready": "{{kind}}好了",
+    "busy": "正在准备{{kind}}，{{percent, percent}}",
+    "stopped": "{{kind}}停在 {{percent, percent}}，在后台任务里继续",
+    "recording": "有录音",
+    "preparing": "这一章还在导入",
+    "and": "，"
+  },
+  "speed": {
+    "title": "快慢",
+    "flex": "省一半",
+    "flexDetail": "一章几分钟到一个多小时，忙的时候会没有空位",
+    "fast": "快一点",
+    "fastDetail_other": "大约 {{count}} 分钟",
+    "fastPlain": "一章几分钟"
+  },
+  "cost": {
+    "about": "大约 {{cost, about}} 美元",
+    "unknown": "看 OpenRouter 的价格",
+    "asking": "正在算多少钱…"
+  },
+  "speechLength": "念出来大约 {{duration}}。",
+  "note": "从你的 OpenRouter 账号扣，原文会发给 OpenRouter。存过的不再花钱。可以随时暂停，做好一句能用一句；锁屏或关掉应用时会停下，回来自动接着做。",
+  "again": {
+    "explain": "整章重新解释",
+    "speech": "整章重新念",
+    "detail": "新的做好一句换一句，做好以前还是原来的。"
+  },
+  "chapter": {
+    "none": "准备《{{title}}》的解释",
+    "some": "《{{title}}》解释好了 {{count}} / {{total}} 句",
+    "busy": "正在准备《{{title}}》的解释",
+    "all": "《{{title}}》的解释都有了"
+  }
+}

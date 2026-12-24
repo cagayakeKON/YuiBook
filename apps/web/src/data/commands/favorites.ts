@@ -42,6 +42,16 @@ export const setNote = defineCommand({
   input: z.object({ favorite: favoriteDraft, text: z.string() }),
   plan: (c, x) => [...(c.records.favorites.has(x.favorite.id) ? patch(c, 'favorites', x.favorite.id, { sample: false }) : x.text.trim() ? [put('favorites', newest(c, x.favorite))] : []), ...noteWrite(c, x.favorite.id, x.text)],
 })
+export const fillFavorites = defineCommand({
+  name: 'favorite.fill',
+  description: '收藏时还没有解释的，解释到了补上意思和译文。用户自己写的不动',
+  input: z.object({ list: z.array(z.object({ id: z.string(), meaning: z.string(), detail: z.string(), translation: z.string() })) }),
+  plan: (c, x) =>
+    x.list.flatMap(({ id, translation, ...rest }) => {
+      const old = c.records.favorites.get(id)
+      return old ? patch(c, 'favorites', id, { ...rest, sentence: old.sentence && { ...old.sentence, translation } }) : []
+    }),
+})
 export const clearSampleFavorites = defineCommand({
   name: 'favorite.clearSamples',
   description: '清空示例收藏',

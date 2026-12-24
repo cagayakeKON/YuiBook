@@ -1,0 +1,58 @@
+import { beforeAll, expect, test } from 'vitest'
+import type { Book, Chapter, Job } from '../../data/index.ts'
+import { explainJob } from '../../engine/explain/index.ts'
+import { openShelf } from '../../testing/shelf.ts'
+import { addUp, isWorth, rowsOf, secondsOf, stateOf, todoIn } from './plan.ts'
+
+const NONE = { explained: new Set<string>(), spoken: new Set<string>() }
+let book: Book
+let first: Chapter
+beforeAll(async () => {
+  book = (await openShelf({ favorites: false })).get().library.book('rasho') as Book
+  first = book.chapters[0] as Chapter
+})
+const job = (aim: { speed: 'flex' | 'fast' }, state: Job['state']): Job => ({ id: explainJob({ bookId: book.id, chapterId: first.id, native: 'zh-Hans', since: 0, ...aim }), kind: 'explain', bookId: book.id, state, done: 1, total: 4, error: null }) as Job
+
+test('还差几句：存过的不算，整章重新做时都算', () => {
+  const [row] = rowsOf(book, { ...NONE, spoken: new Set(book.ids.slice(0, 2)) }, {})
+  expect(row?.speech).toMatchObject({ left: first.count - 2, total: first.count })
+  const [again] = rowsOf(book, { ...NONE, spoken: new Set(book.ids) }, {}, 'speech')
+  expect(again?.speech?.left).toBe(first.count)
+  // 示例书的解释是带着的，不用准备
+  expect(row?.explain.left).toBe(0)
+  expect(row && todoIn(row, ['explain', 'speech'])).toEqual(['speech'])
+})
+test('正在做、停着的不能再选；做完的不算', () => {
+  for (const state of ['running', 'waiting', 'paused', 'failed'] as const) {
+    const j = job({ speed: 'flex' }, state)
+    const [row] = rowsOf(book, NONE, { [j.id]: j }, 'explain')
+    expect(row?.jobs.explain).toBe(j)
+    expect(row && todoIn(row, ['explain'])).toEqual([])
+  }
+  const done = job({ speed: 'fast' }, 'done')
+  const [row] = rowsOf(book, NONE, { [done.id]: done }, 'explain')
+  expect(row && todoIn(row, ['explain'])).toEqual(['explain'])
+})
+test('还没有导入好的一章不能选；只有几句的附页不列', () => {
+  const [row] = rowsOf({ ...book, chapters: [{ ...first, done: false }] }, NONE, {}, 'speech')
+  expect(row && todoIn(row, ['speech'])).toEqual([])
+  expect(
+    [
+      { kind: 'body', count: 3 },
+      { kind: 'back', count: 3 },
+      { kind: 'back', count: 60 },
+      { kind: 'body', count: 0 },
+    ].map((c) => isWorth({ ...first, ...c } as Chapter)),
+  ).toEqual([true, false, true, false])
+})
+test('目录里的四种样子', () => {
+  const bare = { ...first, blocks: null }
+  const at = (n: number, busy = false) => stateOf(book, bare as Chapter, new Set(book.ids.slice(first.from, first.from + n)), busy).state
+  expect([at(0), at(1), at(first.count), at(1, true)]).toEqual(['none', 'some', 'all', 'busy'])
+})
+test('念出来多久按平均一句多长算；几章合起来', () => {
+  const one = { left: 10, total: 20, letters: 200 }
+  expect(secondsOf(book, one)).toBeCloseTo(10 * book.lang.seconds('x'.repeat(20)))
+  expect(secondsOf(book, { left: 0, total: 3, letters: 0 })).toBe(0)
+  expect(addUp([one, null, one])).toEqual({ left: 20, total: 40, letters: 400 })
+})

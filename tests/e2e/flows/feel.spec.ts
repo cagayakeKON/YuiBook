@@ -99,28 +99,20 @@ test('PageDown 往后翻，PageUp 翻回来', async ({ app, page }) => {
   await expect(reader.plate).toBeInViewport()
 })
 
-test('横屏点右边那一页的句子，解析放到左边，点的词不动', async ({ app, page }) => {
+test('横屏点右边那一页的句子，解析也在右侧，点的词看得见；关掉就回到原处', async ({ app, page }) => {
   const reader = await app.openBook('yume')
   if ((await reader.root.getAttribute('data-layout')) === 'scroll') return
   await page.keyboard.press('ArrowRight')
   const { width } = page.viewportSize() ?? { width: 0 }
-  // 找眼前右边那一页的第一句
-  const id = await reader.root.evaluate((root, half) => {
-    const all = [...root.querySelectorAll('[data-sentence]')]
-    // 第一个词没有断在两行上的
-    const right = (e: Element) => {
-      const rects = e.querySelector('[data-word="0"]')?.getClientRects()
-      return rects?.length === 1 && (rects[0]?.left ?? 0) > half && (rects[0]?.left ?? 0) < half * 2
-    }
-    return all.find(right)?.getAttribute('data-id') ?? null
-  }, width / 2)
-  if (!id) throw new Error('右边没有句子')
+  const id = await reader.onRight()
   const at = await box(reader.word(id, 0))
   const before = at.x
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
   await expect(reader.analysis).toHaveAttribute('data-id', id)
-  expect((await box(reader.analysis)).x).toBeLessThan(width / 4)
-  await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(90)
+  const panel = await box(reader.analysis)
+  expect(panel.x + panel.width).toBeGreaterThan(width - 40)
+  await expect.poll(async () => (await box(reader.word(id, 0))).x).toBeLessThan(panel.x)
+  expect((await box(reader.word(id, 0))).x).toBeGreaterThan(0)
   await reader.close.click()
   await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(2)
 })

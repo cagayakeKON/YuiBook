@@ -4,6 +4,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { ActionMenu, type MenuControl, toast } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
+import { openPrepare } from '../prepare/index.ts'
 import { bookActions, bookMenu, changeCover, editBook } from './actions.ts'
 import { useRemoveBook } from './RemoveBookDialog.tsx'
 
@@ -33,6 +34,7 @@ export function BookMenu() {
           { testId: ids.shelf.menuEdit, icon: 'edit', label: t('menu.edit'), onSelect: () => editBook.open(book.id) },
           { testId: ids.shelf.menuCover, icon: 'image', label: t('menu.cover'), onSelect: () => changeCover.open(book.id) },
           { testId: ids.shelf.menuAudio, icon: 'audio', label: book.recording ? t('menu.audioSettings') : t('menu.uploadAudio'), onSelect: () => go(paths.read(book.id), { state: { sound: true } }) },
+          { testId: ids.shelf.menuPrepare, icon: 'spark', label: t('menu.prepare'), onSelect: () => openPrepare({ bookId: book.id }) },
           saved > 0 && { testId: ids.shelf.menuFavorites, icon: 'bookmark', label: t('menu.favorites', { count: saved }), onSelect: () => go(`${paths.favorites}?book=${encodeURIComponent(book.id)}`) },
         ],
         [

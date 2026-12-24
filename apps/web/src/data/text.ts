@@ -2,19 +2,19 @@ import type { Language } from '@yuibook/languages'
 import type { Piece, Word } from '@yuibook/shared'
 import type { Library } from './library.ts'
 
-/** 分词，书里已经有解释的词把解释也带上 */
+/** 分词。书里别处有这个词的，读音、原形、词性跟着它；意思不带，换一句就可能不一样 */
 export function tokenize(text: string, lang: Language, library: Library): Word[] {
   return lang.words(text).map(([from, to]) => {
     const surface = text.slice(from, to)
     const known = library.find(lang.code, surface)?.places[0]?.word
     const plain: Word = { at: [from, to], lemma: surface, pos: 'X', meaning: '', note: '' }
     if (!known || known.pos === 'PART' || known.pos === 'AUX') return plain
-    const { at: _at, note: _note, reading, ...rest } = known
-    return { ...rest, at: [from, to], note: '', ...(surface.length === known.at[1] - known.at[0] && reading ? { reading } : {}) }
+    const { at: _at, meaning: _meaning, note: _note, reading, ...rest } = known
+    return { ...rest, at: [from, to], meaning: '', note: '', ...(surface.length === known.at[1] - known.at[0] && reading ? { reading } : {}) }
   })
 }
 
-/** 只改了几个字时，没改到的词保留原来的解释 */
+/** 只改了几个字时，没改到的词照旧，用户写的意思也还在 */
 export function retokenize(old: Piece, text: string, lang: Language, library: Library): Word[] {
   if (text === old.text) return old.words
   const a = old.text

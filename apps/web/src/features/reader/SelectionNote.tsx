@@ -1,15 +1,16 @@
 import { styled } from '@mui/material/styles'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
-import { useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, wordText } from '../../data/index.ts'
+import { type Book, hasLetters, phraseOf, type Sentence, wordText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { hideScrollbar, radius, role, wordColors } from '../../theme/index.ts'
 import { BookText, Button, Floating } from '../../ui/index.ts'
+import { type Explaining, TroubleButtons, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { readingOf, useWord, WordLink } from './parts.tsx'
+import { canSave, LookUpWord, Phrase, readingOf, useWord, WordLink, WordMeaning } from './parts.tsx'
 import { reader, type Selection } from './store.ts'
 
 const Root = styled(Floating)({
@@ -35,8 +36,9 @@ const Item = styled('li')({
 })
 const Foot = styled('div')({ display: 'flex', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: `1px solid ${role('outline-variant')}`, '& > .MuiButton-root': { height: 44, fontSize: 15 } })
 
-function SelectedWord({ book, s, word }: { book: Book; s: Sentence; word: Word }) {
+function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Word }) {
   const { t } = useTranslation('reader')
+  const { s } = ex
   const text = wordText(s, word)
   const { draft, meaning } = useWord(book, s, word)
   const reading = readingOf(word, text)
@@ -49,13 +51,52 @@ function SelectedWord({ book, s, word }: { book: Book; s: Sentence; word: Word }
             {reading}
           </BookText>
         )}
-        <p>{meaning || t('unknownWord')}</p>
+        <p>
+          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
+        </p>
+        <LookUpWord book={book} s={s} word={word} />
       </div>
-      {word.meaning && !isFunctionWord(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+      {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
     </Item>
   )
 }
+/** 选中的字在这一句里的那几个词。用的是整句的解释，没有就去问整句 */
+function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence; picked: readonly number[]; near: boolean }) {
+  const { t } = useTranslation('explain')
+  const ex = useExplain(book, stored, near ? 'look' : 'still')
+  const { s, trouble } = ex
+  return (
+    <>
+      {picked.map((n, i) => {
+        const word = s.words[n]
+        if (!word) return null
+        const phrase = phraseOf(s, word)
+        const before = s.words[picked[i - 1] ?? -1]
+        return (
+          <Fragment key={n}>
+            {phrase && (!before || phraseOf(s, before) !== phrase) && (
+              <Item>
+                <Phrase book={book} s={s} phrase={phrase} />
+              </Item>
+            )}
+            <SelectedWord book={book} ex={ex} word={word} />
+          </Fragment>
+        )
+      })}
+      {trouble && (
+        <Item data-trouble="" data-testid={ids.explain.trouble} data-id={trouble}>
+          <div>
+            <p>{t(`trouble.${trouble}`)}</p>
+            <TroubleButtons trouble={trouble} onRetry={ex.retry} />
+          </div>
+        </Item>
+      )}
+    </>
+  )
+}
 
+/** 选的跨了好几句时，只去问开头这么多句 */
+const NEAR = 2
 /** 选中一段文字：每个词都能当场收藏，也可以去问整段的意思 */
 export function SelectionNote({ book, selection, onSentence }: { book: Book; selection: Selection; onSentence(): void }) {
   const { t } = useTranslation(['reader', 'common'])
@@ -67,34 +108,42 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
     const first = rects[0]
     const last = rects.at(-1)
     if (!el || !first || !last) return
-    const { offsetWidth: w, offsetHeight: h } = el
-    const x = rects.length > 1 ? Math.min(...rects.map((r) => r.left)) : (first.left + first.right - w) / 2
-    el.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, x))}px`
-    el.style.top = `${last.bottom + h + 14 < innerHeight - 8 ? last.bottom + 8 : Math.max(10, first.top - h - 10)}px`
+    const place = () => {
+      const { offsetWidth: w, offsetHeight: h } = el
+      const x = rects.length > 1 ? Math.min(...rects.map((r) => r.left)) : (first.left + first.right - w) / 2
+      el.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, x))}px`
+      el.style.top = `${last.bottom + h + 14 < innerHeight - 8 ? last.bottom + 8 : Math.max(10, first.top - h - 10)}px`
+    }
+    place()
+    // 意思填上以后会变大
+    const watch = new ResizeObserver(place)
+    watch.observe(el)
+    return () => watch.disconnect()
   }, [selection])
   const all = selection.words.flatMap(({ sentence, n }) => {
     const s = book.sentences[sentence]
     const word = s?.words[n]
-    return s && word ? [{ s, word, text: wordText(s, word) }] : []
+    return s && word ? [{ s, n, word, text: wordText(s, word) }] : []
   })
-  const content = all.filter((x) => !isFunctionWord(x.word))
+  const content = all.filter((x) => !isFunctionWord(x.word) && hasLetters(x.text))
   const seen = new Set<string>()
   const list = (content.length ? content : all).filter((x) => !seen.has(x.text) && seen.add(x.text))
+  const sentences = [...new Set(list.map((x) => x.s))]
   const many = all.length > 1
   /** 正好选了一个词：和点开这个词时念的是同一个 */
   const one = !many && all[0]?.text === selection.text ? all[0] : null
   return (
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
       <ul>
-        {list.map((x) => (
-          <SelectedWord key={x.text} book={book} s={x.s} word={x.word} />
+        {sentences.map((s, i) => (
+          <SelectedIn key={s.id} book={book} s={s} near={i < NEAR} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
         ))}
       </ul>
       <Foot>
         <SpeakButton testId={ids.reader.selectionSpeak} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />
-        {(many || !all[0]?.word.meaning) && (
-          <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text)}>
-            {many ? t('explainPart') : t('explainWord')}
+        {many && (
+          <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
+            {t('explainPart')}
           </Button>
         )}
         <Button testId={ids.reader.selectionSentence} onClick={onSentence}>

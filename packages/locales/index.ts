@@ -1,21 +1,25 @@
 import enCommon from './en/common.json' with { type: 'json' }
+import enExplain from './en/explain.json' with { type: 'json' }
 import enFavorites from './en/favorites.json' with { type: 'json' }
 import enImport from './en/import.json' with { type: 'json' }
 import enJobs from './en/jobs.json' with { type: 'json' }
 import enLookup from './en/lookup.json' with { type: 'json' }
 import enPlayer from './en/player.json' with { type: 'json' }
 import enPos from './en/pos.json' with { type: 'json' }
+import enPrepare from './en/prepare.json' with { type: 'json' }
 import enReader from './en/reader.json' with { type: 'json' }
 import enSettings from './en/settings.json' with { type: 'json' }
 import enShelf from './en/shelf.json' with { type: 'json' }
 import enSound from './en/sound.json' with { type: 'json' }
 import zhCommon from './zh-Hans/common.json' with { type: 'json' }
+import zhExplain from './zh-Hans/explain.json' with { type: 'json' }
 import zhFavorites from './zh-Hans/favorites.json' with { type: 'json' }
 import zhImport from './zh-Hans/import.json' with { type: 'json' }
 import zhJobs from './zh-Hans/jobs.json' with { type: 'json' }
 import zhLookup from './zh-Hans/lookup.json' with { type: 'json' }
 import zhPlayer from './zh-Hans/player.json' with { type: 'json' }
 import zhPos from './zh-Hans/pos.json' with { type: 'json' }
+import zhPrepare from './zh-Hans/prepare.json' with { type: 'json' }
 import zhReader from './zh-Hans/reader.json' with { type: 'json' }
 import zhSettings from './zh-Hans/settings.json' with { type: 'json' }
 import zhShelf from './zh-Hans/shelf.json' with { type: 'json' }
@@ -23,8 +27,8 @@ import zhSound from './zh-Hans/sound.json' with { type: 'json' }
 
 /** zh-Hans 是底稿，其他语言照它翻译 */
 export const resources = {
-  'zh-Hans': { common: zhCommon, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, pos: zhPos, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
-  en: { common: enCommon, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, pos: enPos, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
+  'zh-Hans': { common: zhCommon, explain: zhExplain, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, pos: zhPos, prepare: zhPrepare, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
+  en: { common: enCommon, explain: enExplain, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, pos: enPos, prepare: enPrepare, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
 }
 export type UiLanguage = keyof typeof resources
 export type Messages = (typeof resources)['zh-Hans']

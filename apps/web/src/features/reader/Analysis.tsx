@@ -1,13 +1,14 @@
 import { styled } from '@mui/material/styles'
 import { type Word, wordClass } from '@yuibook/shared'
-import { Fragment, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, useSettings, wordText } from '../../data/index.ts'
+import { type Book, phraseOf, type Sentence, useSettings, wordText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { hideScrollbar, motion, radius, role, wordColors } from '../../theme/index.ts'
-import { BookText, Button, IconButton, Surface } from '../../ui/index.ts'
+import { BookText, Button, IconButton, SkeletonLines, Surface } from '../../ui/index.ts'
+import { type Explaining, useExplain } from '../explain/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { explained, GrammarCard, NoteField, readingOf, SaveSentence, Translation, useWord, WordLink, WordTags } from './parts.tsx'
+import { canSave, GrammarCard, LookUpWord, listed, NoteField, Phrase, readingOf, SaveSentence, Translation, useWord, WordLink, WordMeaning, WordTags } from './parts.tsx'
 import { reader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
@@ -25,8 +26,6 @@ const Root = styled(Surface)({
   lineHeight: 1.65,
   animation: `slide-in .28s ${motion.page}`,
   '[data-leaving] > &': { animation: `slide-out .2s ${motion.page} forwards` },
-  // 点的是右边那一页：解析在左边
-  '&[data-mirrored]': { right: 'auto', left: 12, '--from': '-60px' },
   '@media (max-height:500px)': { top: 6, bottom: 6, padding: '54px 16px 0' },
 })
 const Top = styled('div')({
@@ -79,16 +78,18 @@ const Card = styled('div')(({ theme }) => ({
   // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
   '[data-many] > &': { padding: '4px 2px 4px 14px', '& > button': { marginTop: 0 }, '& > div': { alignSelf: 'center' }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
 }))
-const Particles = styled('p')({
+/** 词组占满一行，放在它的几个词前面 */
+const PhraseCard = styled(Phrase)({ gridColumn: '1/-1', padding: '12px 4px 12px 18px', borderRadius: radius.joint, background: role('secondary-container'), color: role('on-secondary-container') })
+const Particles = styled('div')({
   margin: '14px 6px 0',
   fontSize: '.95em',
   lineHeight: 2,
   color: role('on-surface-variant'),
   '& b': { fontSize: '1.15em', lineHeight: 1, fontWeight: 500, color: role('on-surface') },
-  '& > span': { whiteSpace: 'nowrap', marginRight: 16, display: 'inline-block' },
+  '& > span': { whiteSpace: 'nowrap', marginRight: 16, display: 'inline-block', '& > button': { marginLeft: 2 } },
   '& > span[data-on]': { borderRadius: 6, background: role('primary-container'), boxShadow: `0 0 0 4px ${role('primary-container')}` },
 })
-const Structure = styled('p')({ background: role('paper'), borderRadius: radius.inner, padding: '16px 20px', lineHeight: 1.8 })
+const Structure = styled('div')({ background: role('paper'), borderRadius: radius.inner, padding: '16px 20px', lineHeight: 1.8 })
 const GrammarList = styled('div')({
   display: 'grid',
   gap: 2,
@@ -98,8 +99,9 @@ const GrammarList = styled('div')({
 })
 const Note = styled('div')({ '& .MuiInputBase-root': { background: role('paper'), borderRadius: radius.inner, minHeight: 72, padding: '14px 20px', fontSize: '1em', lineHeight: 1.8 } })
 
-function WordCard({ book, s, word, text, on }: { book: Book; s: Sentence; word: Word; text: string; on: boolean }) {
+function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; word: Word; text: string; on: boolean }) {
   const { t } = useTranslation(['reader', 'common'])
+  const { s } = ex
   const { draft, meaning } = useWord(book, s, word)
   const reading = readingOf(word, text)
   return (
@@ -112,11 +114,11 @@ function WordCard({ book, s, word, text, on }: { book: Book; s: Sentence; word: 
           </BookText>
         )}
         <p>
-          {meaning}
+          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
           <WordTags book={book} word={word} text={text} />
         </p>
       </div>
-      {word.meaning && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+      {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
     </Card>
   )
 }
@@ -127,20 +129,22 @@ interface AnalysisProps {
   book: Book
   s: Sentence
   word: number | null
-  /** 放在左边 */
-  mirrored: boolean
   onListen(): void
   onListenOnce(): void
   onEdit(): void
+  /** 正在查的时候放在右边的 */
+  extra?: ReactNode
   onResize(ratio: number): void
   onResized(ratio: number): void
 }
 /** 横屏：右侧直接给出译文、每个单词、结构和语法 */
-export function Analysis({ book, s, word, mirrored, onListen, onListenOnce, onEdit, onResize, onResized }: AnalysisProps) {
+export function Analysis({ book, s: stored, word, onListen, onListenOnce, onEdit, extra, onResize, onResized }: AnalysisProps) {
   const { t } = useTranslation(['reader', 'common'])
   const body = useRef<HTMLDivElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
-  const { main, particles } = explained(s)
+  const ex = useExplain(book, stored)
+  const { s } = ex
+  const { main, particles } = listed(s, word)
   // 大的按钮是点一句时没有做的那一种
   const once = useSettings((x) => x.tap) !== 'once'
   const picked = word === null ? null : s.words[word]
@@ -158,8 +162,8 @@ export function Analysis({ book, s, word, mirrored, onListen, onListenOnce, onEd
   }, [on])
   useNoteFocus(note)
   return (
-    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id} data-mirrored={mirrored ? '' : undefined}>
-      <Grip mirrored={mirrored} onResize={onResize} onResized={onResized} />
+    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
+      <Grip onResize={onResize} onResized={onResized} />
       <Top>
         <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant="accent" icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: 15 }}>
           {t(once ? 'listenOnce' : 'listenFromHere')}
@@ -171,13 +175,19 @@ export function Analysis({ book, s, word, mirrored, onListen, onListenOnce, onEd
         <IconButton testId={ids.reader.close} size="medium" icon="close" label={t('closeAnalysis')} onClick={reader.close} />
       </Top>
       <Body ref={body} key={s.id}>
-        <Translation s={s} onAdd={onEdit}>
-          {(text) => <Big data-testid={ids.reader.translation}>{text}</Big>}
-        </Translation>
+        <Translation ex={ex} lang={book.lang} Line={Big} onWrite={onEdit} extra={extra} />
         <Words data-many={main.length > MANY || innerHeight < 500 ? '' : undefined}>
-          {main.map((w) => (
-            <WordCard key={w.text} book={book} s={s} {...w} on={w.text === on} />
-          ))}
+          {main.map((w, i) => {
+            const phrase = phraseOf(s, w.word)
+            const before = main[i - 1]
+            const first = phrase && (!before || phraseOf(s, before.word) !== phrase)
+            return (
+              <Fragment key={w.text}>
+                {first && <PhraseCard book={book} s={s} phrase={phrase} />}
+                <WordCard book={book} ex={ex} {...w} on={w.text === on} />
+              </Fragment>
+            )
+          })}
         </Words>
         {particles.length > 0 && (
           <Particles>
@@ -187,16 +197,17 @@ export function Analysis({ book, s, word, mirrored, onListen, onListenOnce, onEd
                   <BookText as="b" lang={book.lang}>
                     {w.text}
                   </BookText>{' '}
-                  {w.word.meaning}
+                  {w.word.meaning || <WordTags book={book} word={w.word} text={w.text} />}
+                  <LookUpWord book={book} s={s} word={w.word} />
                 </span>
               </Fragment>
             ))}
           </Particles>
         )}
-        {s.structure && (
+        {(s.structure || ex.asking) && (
           <>
             <h2>{t('structure')}</h2>
-            <Structure data-testid={ids.reader.structure}>{s.structure}</Structure>
+            <Structure data-testid={ids.reader.structure}>{s.structure || <SkeletonLines widths={[88, 54]} />}</Structure>
           </>
         )}
         {s.grammar.length > 0 && (
@@ -229,18 +240,17 @@ const GripRoot = styled('div')({
   placeItems: 'center',
   touchAction: 'none',
   cursor: 'col-resize',
-  '&[data-mirrored]': { left: 'auto', right: -20 },
   '&::after': { content: '""', width: 4, height: 48, borderRadius: 3, background: role('outline-variant'), transition: 'height .2s, background .2s' },
   '&:hover::after, &[data-held]::after': { height: 72, background: role('on-surface-variant') },
 })
 const STEP = 0.03
 /** 正文和解析之间的分界，可以拖 */
-function Grip({ mirrored, onResize, onResized }: Pick<AnalysisProps, 'mirrored' | 'onResize' | 'onResized'>) {
+function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResized'>) {
   const { t } = useTranslation(['reader', 'common'])
   const [held, setHeld] = useState(false)
   const frame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  const ratio = (x: number) => (mirrored ? x : innerWidth - x) / innerWidth
+  const ratio = (x: number) => (innerWidth - x) / innerWidth
   const end = (e: PointerEvent) => {
     if (!held) return
     cancelAnimationFrame(frame.current)
@@ -248,12 +258,11 @@ function Grip({ mirrored, onResize, onResized }: Pick<AnalysisProps, 'mirrored' 
     onResized(ratio(e.clientX))
   }
   const key = (e: KeyboardEvent<HTMLElement>) => {
-    const wider = mirrored ? -STEP : STEP
-    const d = { ArrowLeft: wider, ArrowUp: STEP, ArrowRight: -wider, ArrowDown: -STEP }[e.key]
+    const d = { ArrowLeft: STEP, ArrowUp: STEP, ArrowRight: -STEP, ArrowDown: -STEP }[e.key]
     if (!d) return
     e.preventDefault()
     e.stopPropagation()
-    onResized(ratio(e.currentTarget.parentElement?.getBoundingClientRect()[mirrored ? 'right' : 'left'] ?? 0) + 12 / innerWidth + d)
+    onResized(ratio(e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0) + 12 / innerWidth + d)
   }
   return (
     <GripRoot
@@ -263,7 +272,6 @@ function Grip({ mirrored, onResize, onResized }: Pick<AnalysisProps, 'mirrored' 
       aria-label={t('resize')}
       aria-valuenow={50}
       data-testid={ids.reader.grip}
-      data-mirrored={mirrored ? '' : undefined}
       data-held={held ? '' : undefined}
       onPointerDown={(e) => {
         e.preventDefault()

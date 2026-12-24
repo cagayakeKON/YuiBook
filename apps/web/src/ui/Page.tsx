@@ -78,6 +78,17 @@ export function SkeletonLines({ widths, className }: { widths: number[]; classNa
   )
 }
 
+/** 夹在字里的一小条：这里的字还没出来。宽度用字的大小来算 */
+export const Bone = ({ width }: { width: number }) => <Skeleton component="span" variant="rounded" width={`${width}em`} height=".9em" sx={{ display: 'inline-block', verticalAlign: '-.1em', maxWidth: '100%' }} />
+
+/** 字还没出来，先按大约多少个全角字占好位置，出来以后下面的东西不跳 */
+export const Reserved = ({ letters, children, ...rest }: { letters: number; children: ReactNode; 'data-testid'?: string }) => (
+  <ReservedRoot data-room={'\u5b57'.repeat(letters)}>
+    <span {...rest}>{children}</span>
+  </ReservedRoot>
+)
+const ReservedRoot = styled('span')({ display: 'grid', '&::before': { content: 'attr(data-room)', visibility: 'hidden' }, '&::before, & > span': { gridArea: '1/1', overflowWrap: 'anywhere' } })
+
 export const Section = styled('section')({ marginTop: 'var(--section)' })
 /** 一段的标题行，右边放筛选和按钮 */
 export const SectionHead = styled('div')(({ theme }) => ({

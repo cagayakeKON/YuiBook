@@ -43,7 +43,7 @@ export const FieldRow = styled('div', { shouldForwardProp: (p) => p !== 'reverse
   variants: [{ props: { reverse: true }, style: { [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.5fr)' } } }],
 }))
 const Space = styled('span')({ flex: 1 })
-const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), marginTop: 8 })
+const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), marginTop: 8, '& + [role="radiogroup"]': { marginTop: 16 } })
 
 interface DialogProps {
   testId: string

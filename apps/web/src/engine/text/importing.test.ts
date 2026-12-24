@@ -8,7 +8,7 @@ import { readSample } from '../../testing/shelf.ts'
 import { queue } from '../queue/index.ts'
 import { createDesk, type Desk } from './desk.ts'
 import { guess, likenessOf } from './guess.ts'
-import { bookIdOf, freeId, importBook, importJob, knownWords, nextChapter, registerImport, resumeImports } from './importing.ts'
+import { bookIdOf, freeId, importBook, importJob, nextChapter, registerImport, resumeImports } from './importing.ts'
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -93,18 +93,13 @@ describe('导入一本书', () => {
     expect((await finder.word(b, '猫')).map((f) => f.id)).toEqual([cat[0]?.id])
     expect(await finder.word(b, 'constructor')).toEqual([])
   })
-  test('示例书里解释过的词，意思也带上', async () => {
+  test('别的书里解释过的词，意思不带过来：换一句就可能不一样', async () => {
     const { id, finished } = await start(epub('小'))
     await finished
     await loadChapters(id, ['c001'])
     const words = book(id).sentences.flatMap((s) => s?.words ?? [])
-    expect(words.find((w) => w.lemma === '私')?.meaning).toBeTruthy()
-    expect(words.find((w) => w.lemma === '窓')?.meaning).toBe('')
-    // 助词换一句话意思就不一样，不带
-    expect(words.filter((w) => w.pos === 'ADP').every((w) => w.meaning === '')).toBe(true)
-    const text = getData().content.get(id)?.text[0]
-    if (!text) throw new Error('第一章应该读进来了')
-    expect(knownWords(text, 'en').sentences).toEqual([])
+    expect(words.some((w) => w.lemma === '私')).toBe(true)
+    expect(words.every((w) => w.meaning === '')).toBe(true)
   })
   test('没有正文就报错，不放上空的书', async () => {
     const { size } = getData().records.books

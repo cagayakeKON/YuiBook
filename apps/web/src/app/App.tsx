@@ -7,11 +7,12 @@ import { ImportDialog } from '../features/import/index.ts'
 import { JobsDialog } from '../features/jobs/index.ts'
 import { LookupPage } from '../features/lookup/index.ts'
 import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
+import { PrepareDialog } from '../features/prepare/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
 import { EditFavoriteDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
 import { SettingsDialog } from '../features/settings/index.ts'
 import { BookMenu, CoverDialog, EditBookDialog, RemoveBookDialog, ShelfPage } from '../features/shelf/index.ts'
-import { AlignDialog, RecordingDialog, SpeakChapterDialog } from '../features/sound/index.ts'
+import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
 import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { theme } from '../theme/index.ts'
@@ -39,7 +40,7 @@ function Root() {
       <ImportDialog />
       <RecordingDialog />
       <AlignDialog />
-      <SpeakChapterDialog />
+      <PrepareDialog />
       <JobsDialog />
       <SettingsDialog />
       <VoiceDialog />

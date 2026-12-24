@@ -1,0 +1,60 @@
+import type { Ledger } from '../../data/index.ts'
+import { type Price, tokensOf } from '../models.ts'
+import type { Chat, Pace, Part, Told } from '../openrouter/chat.ts'
+import type { Prompt } from './prompt.ts'
+
+/** 现在用的文本模型。列表还没有取到时，只知道编号 */
+export interface TextModel {
+  id: string
+  /** 思考最少是哪一档 */
+  least: string | null
+  capped: boolean
+  sees: boolean
+  /** 有半价的弹性档 */
+  flex: boolean
+  price: Price | null
+}
+export interface AskTools {
+  chat(ask: Chat, onText?: (text: string) => void): Promise<Told>
+  ledger: Ledger
+  model(): Promise<TextModel>
+  /** 记了一笔估的，可以去问实际的了 */
+  onGuess(): void
+}
+export interface How {
+  pace: Pace
+  bookId: string | null
+  /** 回答大约写多少 token。思考的另外加 */
+  about: number
+  images?: readonly string[]
+}
+export interface Answer extends Pick<Told, 'text' | 'finish'> {
+  model: string
+  cost: number
+}
+export type Ask = (prompt: Prompt, how: How, onText?: (text: string) => void) => Promise<Answer>
+
+/** 思考算在写的里面，要给它留地方，不然写到一半就停了 */
+const THINKING = 6_000
+/** 问一次，花了多少都记下来，不管回答能不能用 */
+export const createAsk =
+  ({ chat, ledger, model: modelNow, onGuess }: AskTools): Ask =>
+  async (prompt, { pace, bookId, about, images = [] }, onText) => {
+    const model = await modelNow()
+    if (images.length && !model.sees) throw new Error('explain.blind')
+    const user: Part[] = [...images.map((image) => ({ image })), { text: prompt.user }]
+    const most = model.capped ? THINKING + Math.ceil(about * 3) : null
+    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace }, onText)
+    const input = tokensOf(prompt.system + prompt.user)
+    const output = tokensOf(told.text)
+    const half = pace === 'flex' && model.flex ? 0.5 : 1
+    const spent = told.spent ?? { input, output, cached: 0, reasoning: 0, cost: model.price ? (input * model.price.input + output * model.price.output) * half : 0, guessed: 1 }
+    // 断掉的不知道花了多少，先估一个，过一会儿拿编号去问。记不下来也不要紧，回答照样能用
+    const later = told.spent || !told.id ? undefined : { id: told.id, sound: '' }
+    await ledger.add({ use: 'text', model: model.id, bookId }, { requests: 1, ...spent }, later).then(
+      () => later && onGuess(),
+      () => undefined,
+    )
+    if (!told.text) throw new Error(told.finish === 'content' ? 'content' : 'openrouter.busy')
+    return { text: told.text, finish: told.finish, model: model.id, cost: spent.cost }
+  }

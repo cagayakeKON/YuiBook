@@ -69,9 +69,13 @@ export interface Price {
   input: number
   output: number
 }
+/** 文字大约几个 token：英文四个字母算一个，别的一个字算一个 */
+export const tokensOf = (text: string): number => Math.ceil([...text].reduce((n, c) => n + (c < '\u0080' ? 0.25 : 1), 0))
 export type Cost = { per: 'book' | 'hour' | 'million'; dollars: number }
-/** 十万字的日语小说，每个字配约 29 个字的解析，按 1 个字 1 个 token 粗算 */
-const BOOK_TOKENS = 2_900_000
+/** 解释一个字大约要送去几个 token、写回来几个。2026-12-23 用示例书量的，没有算思考 */
+export const PER_LETTER = { input: 7, output: 7.1 }
+/** 一本十万字的小说 */
+const BOOK_LETTERS = 100_000
 /** Gemini 的声音，1 秒 25 个 token */
 const HOUR_TOKENS = 90_000
 /** 大约多少钱。算不出来的不写，不猜 */
@@ -79,7 +83,7 @@ export function costOf(use: ModelUse, id: string, price: Price | null): Cost | n
   const known = MODELS[use].suggested.find((m) => m.id === id)
   if (known?.perHour !== undefined) return { per: 'hour', dollars: known.perHour }
   if (!price) return null
-  if (use === 'text') return { per: 'book', dollars: price.output * BOOK_TOKENS * (known?.flex ? 0.5 : 1) }
+  if (use === 'text') return { per: 'book', dollars: (price.input * PER_LETTER.input + price.output * PER_LETTER.output) * BOOK_LETTERS * (known?.flex ? 0.5 : 1) }
   if (use === 'decide') return { per: 'million', dollars: price.input * 1_000_000 }
   return use === 'speech' && id.startsWith('google/') && price.output > 0 ? { per: 'hour', dollars: price.output * HOUR_TOKENS } : null
 }

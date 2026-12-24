@@ -87,7 +87,8 @@ export const tagRecord = z.looseObject({ ...base, name: z.string(), order: z.num
 
 /** 一个结果是从哪里来的。书里的词和句子只记位置，打开时重新取 */
 export const resultRef = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('word'), lang: z.string(), lemma: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
+  /** loose 是另外查的，那一句只是书里的一处，不是从那里点进来的 */
+  z.object({ type: z.literal('word'), lang: z.string(), lemma: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional(), loose: z.boolean().optional() }),
   z.object({ type: z.literal('sentence'), bookId: z.string(), sentenceId: z.string() }),
   z.object({ type: z.literal('grammar'), id: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
   z.object({ type: z.literal('favorite'), id: z.string() }),

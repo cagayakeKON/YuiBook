@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import type { AnswerRow, ExplainRow } from '../explains/row.ts'
 import type { SoundRow } from '../sounds/row.ts'
 
 /** 存内容的数据库。后台线程里也要打开同一个 */
@@ -13,9 +14,12 @@ export interface StoredFile {
 export class Files extends Dexie {
   files!: Table<StoredFile, string>
   sounds!: Table<SoundRow, string>
+  explains!: Table<ExplainRow, string>
+  answers!: Table<AnswerRow, string>
   constructor(name: string) {
     super(name)
     this.version(1).stores({ files: 'path' })
     this.version(2).stores({ files: 'path', sounds: 'key, file' })
+    this.version(3).stores({ files: 'path', sounds: 'key, file', explains: 'key, madeAt', answers: 'key' })
   }
 }

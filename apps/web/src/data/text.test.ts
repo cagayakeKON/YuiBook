@@ -37,10 +37,11 @@ describe('读入文字', () => {
 })
 
 describe('分词', () => {
-  test('书里有过的词，把意思也带上', () => {
+  test('书里有过的词，读音和词性带上，意思不带：换一句就可能不一样', () => {
     const words = tokenize('女と猫', ja, shelf.get().library)
     expect(words[0]).toMatchObject({ at: [0, 1], lemma: '女' })
-    expect(words[0]?.meaning).not.toBe('')
+    expect(words[0]?.pos).toBe('NOUN')
+    expect(words[0]?.meaning).toBe('')
   })
   test('没见过的词只有写法，不乱猜意思', () => {
     const text = '蜻蛉'

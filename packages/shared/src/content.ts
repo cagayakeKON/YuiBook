@@ -77,6 +77,7 @@ export const grammarPoint = z.object({
   detail: z.string().default(''),
   example: z.string().default(''),
 })
+/** 一个词，或者连在一起的几个词（词组）在这一句里的意思 */
 export const explainWord = z.object({ at: range, meaning: z.string(), note: z.string().optional() })
 export const explainSentence = z.object({
   id: z.string(),
@@ -85,8 +86,12 @@ export const explainSentence = z.object({
   translation: z.string().default(''),
   structure: z.string().default(''),
   words: z.array(explainWord),
+  /** 拆开看意思就不对的几个词，例如 気が利く、give up */
+  phrases: z.array(explainWord).default([]),
   grammar: z.array(grammarPoint),
 })
+/** 一句的解释：译文、每个词在这一句里的意思、词组、结构、语法 */
+export const explained = explainSentence.pick({ translation: true, structure: true, words: true, phrases: true, grammar: true })
 export const explainPack = z.object({ version: z.number(), chapter: z.string(), sentences: z.array(explainSentence) })
 
 export const timingPack = z.object({
@@ -125,7 +130,10 @@ export const piece = z.object({
   translation: z.string(),
   structure: z.string(),
   words: z.array(word),
+  phrases: z.array(explainWord).optional(),
   grammar: z.array(grammarPoint),
+  /** 合并时从原来几句接过来的解释。不是用户写的，重新解释时换掉 */
+  joined: explained.optional(),
 })
 
 export type PosCode = (typeof posCodes)[number]
@@ -140,6 +148,15 @@ export type FindPack = z.infer<typeof findPack>
 export type TextPack = z.infer<typeof textPack>
 export type ExplainPack = z.infer<typeof explainPack>
 export type ExplainSentence = z.infer<typeof explainSentence>
+/** 一本书里的人名地名怎么翻 */
+export const namePack = z.object({
+  version: z.number(),
+  /** 数的时候有几章做好了 */
+  chapters: z.number(),
+  names: z.array(z.object({ text: z.string(), translation: z.string() })),
+})
+export type NamePack = z.infer<typeof namePack>
+export type Explained = z.infer<typeof explained>
 export type TimingPack = z.infer<typeof timingPack>
 export type HeardPack = z.infer<typeof heardPack>
 export type GrammarPoint = z.infer<typeof grammarPoint>

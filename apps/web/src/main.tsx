@@ -12,6 +12,7 @@ import { Problem } from './app/Problem.tsx'
 import { useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
 import { cleanRecordings, openEar, registerAlign } from './engine/align/index.ts'
+import { startExplainWork } from './engine/explain/index.ts'
 import { queue } from './engine/queue/index.ts'
 import { watchServices } from './engine/queue/recover.ts'
 import { startSpeechWork } from './engine/speech/index.ts'
@@ -30,6 +31,7 @@ startData().then(
     registerImport(openDesk)
     registerAlign(openEar)
     startSpeechWork()
+    startExplainWork()
     watchServices()
     void queue.start().then(resumeImports)
     void cleanRecordings().catch(() => undefined)

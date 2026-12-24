@@ -13,6 +13,11 @@ const edit = (n: number, texts: string[], translations: string[] = [], bookId = 
   const s = shelf.sentence(n, bookId)
   return editSentence({ ...at(n, bookId), texts, translations, structure: s.structure, words: s.words })
 }
+/** 自己写一个词的意思 */
+const write = (n: number, lemma: string, meaning: string) => {
+  const s = shelf.sentence(n)
+  return shelf.run(editSentence({ ...at(n), texts: [s.text], translations: [s.translation], structure: s.structure, words: s.words.map((w) => (w.lemma === lemma ? { ...w, meaning } : w)) }))
+}
 const words = (n: number, bookId = 'yume') => shelf.sentence(n, bookId).words.map((w) => wordText(shelf.sentence(n, bookId), w))
 /** 每个词的位置都要落在这一句里，不重叠 */
 const wellFormed = (bookId = 'yume') => {
@@ -30,27 +35,50 @@ const wellFormed = (bookId = 'yume') => {
 }
 
 describe('改一句', () => {
-  test('只改了一个字时，别的词还留着原来的意思', () => {
+  test('改了原文，没有改译文：旧的解释对不上了，等着重新查；自己写过的意思还在', () => {
+    const word = (lemma: string) => shelf.sentence(2).words.find((w) => w.lemma === lemma)
+    write(2, '瓜実顔', '我写的')
     const before = shelf.sentence(2)
-    shelf.run(edit(2, [before.text.replace('長い', '短い')], [before.translation]))
+    expect(before.translation).not.toBe('')
+    const undo = shelf.run(edit(2, [before.text.replace('長い', '短い')], [before.translation]))
 
     const after = shelf.sentence(2)
     expect(after.text).toContain('短い髪')
-    expect(after.words.find((w) => w.lemma === '瓜実顔')?.meaning).toBe(before.words.find((w) => w.lemma === '瓜実顔')?.meaning)
-    expect(after.grammar).toEqual(before.grammar)
+    expect(after).toMatchObject({ translation: '', structure: '', grammar: [], explained: 'no' })
+    expect(word('瓜実顔')).toMatchObject({ meaning: '我写的', pos: 'NOUN' })
+    expect(word('女')?.meaning).toBe('')
     wellFormed()
+    undo()
+    expect(shelf.sentence(2)).toEqual(before)
   })
   test('分成两行，就拆成两句，第一句沿用原来的编号', () => {
-    const { id, text, translation } = shelf.sentence(2)
+    const { id, text } = shelf.sentence(2)
     const comma = text.indexOf('、') + 1
-    shelf.run(edit(2, [text.slice(0, comma), text.slice(comma)], [translation]))
+    shelf.run(edit(2, [text], ['我的译文']))
+    shelf.run(edit(2, [text.slice(0, comma), text.slice(comma)], ['我的译文']))
 
     expect(shelf.texts().slice(2, 4)).toEqual([text.slice(0, comma), text.slice(comma)])
     expect(shelf.sentence(2).id).toBe(id)
     expect(shelf.sentence(3).id).toBe(`${id}.2`)
-    // 译文没有跟着分行，就全部留在第一句上，不会丢
-    expect([shelf.sentence(2).translation, shelf.sentence(3).translation]).toEqual([translation, ''])
+    // 自己写的译文没有跟着分行，就全部留在第一句上，不会丢
+    expect([shelf.sentence(2).translation, shelf.sentence(3).translation]).toEqual(['我的译文', ''])
     wellFormed()
+  })
+  test('拆开以后，AI 写的整句译文两边都对不上，都等着重新查', () => {
+    const { text, translation } = shelf.sentence(2)
+    shelf.run(edit(2, [text.slice(0, 5), text.slice(5)], [translation]))
+    expect([2, 3].map((n) => [shelf.sentence(n).translation, shelf.sentence(n).explained])).toEqual([
+      ['', 'no'],
+      ['', 'no'],
+    ])
+  })
+  test('只改了译文，别的不算自己写的，以后还能重新解释', () => {
+    const before = shelf.sentence(2)
+    shelf.run(edit(2, [before.text], ['我的译文']))
+    expect(shelf.sentence(2)).toMatchObject({ translation: '我的译文', structure: before.structure, words: before.words, explained: 'yes' })
+    const [record] = shelf.get().records.edits.values()
+    expect(record?.pieces[0]).toMatchObject({ translation: '我的译文', structure: '', grammar: [] })
+    expect(record?.pieces[0]?.words.every((w) => w.meaning === '')).toBe(true)
   })
   test('译文也分成同样多行，就一句配一行', () => {
     const { text } = shelf.sentence(2)

@@ -136,6 +136,8 @@ iPad 上有一条躲不过：没有添加到主屏幕的网页，一段时间不
 
 ### 生成一章
 
+> 2026-12-24 起和解释共用一个窗口，见 [AI解释和查询.md](AI解释和查询.md) 的“提前准备几章”。下面说的费用、进度、同时发几句不变。
+
 在目录里每章右边加一个按钮，三种样子：还没有、做了一部分、都有了。只有一章的书没有目录，从声音面板里进。点开先写明还差多少、大约多长、多少钱，**已经念过的不算钱**，同意才做。进度在后台任务里，可以暂停，中断后接着做。同时发 4 句。
 
 ### 选声音
@@ -242,9 +244,9 @@ apps/web/src/
 ├─ platform/web/encode.ts    压成 MP3（wasm-media-encoders）
 ├─ workers/voice.ts          后台线程的入口
 ├─ features/player/          第一次的询问、选声音、单词的喇叭按钮、重新念。阅读、查询、收藏都用它
-├─ features/sound/SpeakChapter.tsx        生成一章的窗口
-├─ features/settings/UsageSettings.tsx、StoredSpeech.tsx、useUsage.ts   用量，整理存下来的朗读
-├─ features/shelf/RemoveBookDialog.tsx    移除书时问朗读留不留
+├─ features/prepare/         生成一章的窗口，和解释共用
+├─ features/settings/UsageSettings.tsx、StoredContent.tsx、useUsage.ts   用量，整理存下来的朗读和解释
+├─ features/shelf/RemoveBookDialog.tsx    移除书时问朗读和解释留不留
 └─ ui/Chart.tsx              图表的样子，只有这里引用 x-charts，打开“用量”时才下载
 ```
 
@@ -257,7 +259,7 @@ apps/web/src/
 写的时候定下来的：
 
 - **不到 0.1 美元的钱写三位小数，** 例如 $0.059，不然一句话永远是 $0.00。
-- **生成一章有两个入口：** 目录里每章右边的按钮，和声音面板里的“用 AI 朗读这一章”。只有一章的书没有目录，所以声音面板里一定要有。
+- **生成一章有几个入口：** 目录里每章右边的按钮、声音面板里的“用 AI 朗读这一章”、书架上这本书的“更多”（2026-12-24 加）。只有一章的书没有目录，所以声音面板里一定要有。
 - **移除一本书时，只有它有存下来的朗读才问，** 默认留着。没有朗读的书和以前一样，直接移除，可以撤销。
 - **单句循环时，同一句连着放不重复算省下的，** 不然数字会虚高。
 - 连着 3 句都被 Google 拒绝，就提醒一次：多半是模型不能用了，不是哪一句的毛病。

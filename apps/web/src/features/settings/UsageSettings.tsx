@@ -9,7 +9,7 @@ import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Button, FootNote, IconButton, Pressable, Segmented } from '../../ui/index.ts'
 import { Card, Group } from './parts.tsx'
-import { StoredCard } from './StoredSpeech.tsx'
+import { StoredCard } from './StoredContent.tsx'
 import { useModelName, useNumbers, useUsage } from './useUsage.ts'
 
 const StackedBars = lazy(() => import('../../ui/Chart.tsx'))

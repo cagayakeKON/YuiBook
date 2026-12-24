@@ -149,6 +149,9 @@ export const buttons: Components<Theme> = {
       track: { height: 32, borderRadius: 16, opacity: 1, backgroundColor: role('surface-container-highest'), boxShadow: `inset 0 0 0 2px ${role('outline')}`, transition: 'background-color .2s, box-shadow .2s' },
     },
   },
+  MuiCheckbox: {
+    styleOverrides: { root: { padding: 0, marginLeft: -1, color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 26, height: 26, '&.Mui-checked': { color: role('primary') }, '&.Mui-disabled': { opacity: 0.5 }, '&:hover': { backgroundColor: 'transparent' } } },
+  },
   MuiRadio: {
     styleOverrides: { root: { padding: 0, marginLeft: -1, color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&:hover': { backgroundColor: 'transparent' } } },
   },

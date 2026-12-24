@@ -1,0 +1,216 @@
+import { detectLanguage, NATIVE } from '@yuibook/languages'
+import type { LookupResult } from '@yuibook/shared'
+import { askKey, type Book, cardOf, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { keepStorage } from '../../platform/index.ts'
+import { MODELS, modelFor } from '../models.ts'
+import { catalog, chat, loadCatalog, openrouter } from '../openrouter/index.ts'
+import { resumeSettling } from '../speech/index.ts'
+import { type Answerer, createAnswerer } from './answers.ts'
+import { createAsk, type TextModel } from './ask.ts'
+import { costPerLetter, registerExplain } from './chapter.ts'
+import { createNames } from './names.ts'
+import { jobIn, wholeText } from './near.ts'
+import { createExplainer, type Prepare } from './sentences.ts'
+import { createTrier } from './trial.ts'
+
+export type { Answering, Got } from './answers.ts'
+export { type ExplainAim, type ExplainPlan, explainedIn, explainJob, hurry, planExplain, priceOf, readExplainJob, type Speed, secondsFor, startExplain } from './chapter.ts'
+export type { Asking } from './sentences.ts'
+
+/** 列表取不到也照样问，最多等这么久 */
+const PATIENCE = 2_500
+/** 用哪个文本模型，它会什么、多少钱。推荐的几个，取不到列表也知道大概 */
+export async function textModel(): Promise<TextModel> {
+  await Promise.race([loadCatalog('text'), new Promise((go) => setTimeout(go, PATIENCE))])
+  const { id } = modelFor('text')
+  const listed = catalog.text.getState().models.find((m) => m.id === id)
+  const known = MODELS.text.suggested.find((m) => m.id === id)
+  return { id, least: listed ? listed.least : known ? 'low' : null, capped: listed?.capped ?? !!known, sees: listed?.sees ?? !!known, flex: !!known?.flex, price: listed?.price ?? null }
+}
+export const ask = createAsk({ chat, ledger, model: textModel, onGuess: resumeSettling })
+export const names = createNames(ask)
+const trier = createTrier(ask)
+/** 选模型时试一句 */
+export const { trials } = trier
+export const trySentence = trier.run
+/** 大约每个字多少美元，按原价算，不知道是 null。flex 是能不能省一半 */
+export async function explainCost(): Promise<{ letter: number | null; flex: boolean }> {
+  const [rows, model] = await Promise.all([explainTable.recent(300).catch(() => []), textModel()])
+  return { letter: costPerLetter(rows, model), flex: model.flex }
+}
+
+const explainer = createExplainer({
+  table: explainTable,
+  ask,
+  keep: keepStorage,
+  shown: showExplains,
+  hold: (row) => dataStore.applyExplains({ put: [row], gone: [] }),
+})
+/** 正在做的、没有做成的，画面从这里看 */
+export const { asking } = explainer
+export const keyFor = (book: Book, s: { id: string; text: string }): string => explainKey(book.id, book.record.explainLang, s)
+/** 有没有连上 AI。刚打开、还不知道的是 null */
+export const isConnected = (): boolean | null => {
+  const { state } = openrouter.connection.getState()
+  return state === 'loading' ? null : state === 'on'
+}
+/** 原因没有了，可以再问 */
+const forgive = (which: (code: string) => boolean) => {
+  explainer.forgive(which)
+  answerer.forgive(which)
+}
+
+/** 真的要问的时候才看现在的书：排队的时候可能改过 */
+const prepareFor =
+  (bookId: string, sentenceId: string): Prepare =>
+  async () => {
+    const book = getData().library.book(bookId)
+    const s = book?.sentences[book.indexOf(sentenceId)]
+    if (!book || !s) return null
+    const job = jobIn(book, [s], [])
+    return { ...job, names: await names.of(book, wholeText(job)) }
+  }
+const askFor = (book: Book, s: Sentence) => explainer.get(keyFor(book, s), prepareFor(book.id, s.id))
+
+/** 往后多准备几句 */
+const AHEAD = 3
+let last = { bookId: '', index: -9 }
+/**
+ * 点到了一句，或者连续朗读走到了一句。没有解释过就去问。
+ * 连着两句相邻的，多半是在一句句往下读，就往后多准备几句；只点一句时不多做，不多花钱。
+ * quiet 是没有在读它，只是选了里面的几个词。
+ */
+export function openSentence(book: Book, s: Sentence, quiet = false): void {
+  if (!isConnected()) return
+  const failed = asking.getState()[keyFor(book, s)]?.state === 'failed'
+  if (s.explained === 'no' && !failed) void askFor(book, s).then((row) => row && stuck(book.id, s))
+  if (quiet) return
+  const onward = last.bookId === book.id && s.index === last.index + 1
+  const same = last.bookId === book.id && s.index === last.index
+  last = { bookId: book.id, index: s.index }
+  if (same) return
+  if (!onward) {
+    explainer.dropEarly()
+    return
+  }
+  for (let i = s.index + 1; i <= s.index + AHEAD; i++) {
+    const next = book.sentences[i]
+    if (!next || next.chapter !== s.chapter) return
+    if (next.explained === 'no') explainer.prepare(keyFor(book, next), prepareFor(book.id, next.id))
+  }
+}
+/** 做好了却还是对不上（不该有的事）：说没做成，不要一直问下去 */
+function stuck(bookId: string, { id, text }: Sentence): void {
+  const book = getData().library.book(bookId)
+  const s = book?.sentences[book.indexOf(id)]
+  if (book && s?.text === text && s.explained === 'no') explainer.fail(keyFor(book, s), 'explain.bad')
+}
+/** 收起来了。没做成的不再记着，下次点到时重新问 */
+export const closeSentence = (key: string): void => explainer.forgive((_, k) => k === key)
+/** 再查一次 */
+export const retrySentence = (book: Book, s: Sentence): void => void askFor(book, s)
+/** 重新解释。没做成就抛出原因，还看旧的 */
+export const redoSentence = (book: Book, s: Sentence): Promise<() => Promise<void>> => explainer.redo(keyFor(book, s), prepareFor(book.id, s.id))
+/** 补查缺的词 */
+export async function completeSentence(book: Book, s: Sentence): Promise<void> {
+  const key = keyFor(book, s)
+  await explainer.complete(key, prepareFor(book.id, s.id), await explainTable.get(key))
+}
+/** 这本书里有解释的句子有哪些。没有读进来的章也数得清 */
+export const watchExplained = (bookId: string, native: string, listener: (ids: ReadonlySet<string>) => void): (() => void) => {
+  const prefix = explainPrefix(bookId, native)
+  return explainTable.watch(prefix, (keys) => listener(new Set(keys.map((k) => k.slice(prefix.length).split('/')[0] ?? ''))))
+}
+
+/** 图片单独存，结果里只写它在哪里，这样“查过的”和收藏不会很大 */
+const PICTURE = 'answers/'
+export const pictureIn = (image: string): string | null => (image.startsWith(`answer:${PICTURE}`) ? image.slice('answer:'.length) : null)
+const answerer: Answerer = createAnswerer({
+  table: explainTable,
+  ask,
+  keep: keepStorage,
+  async putPicture(image) {
+    const path = `${PICTURE}${crypto.randomUUID?.() ?? `${Date.now()}`}`
+    await contentStore.put(path, image)
+    return `answer:${path}`
+  },
+})
+/** 词条、查询和问答全部删掉，放进来的图片也一起 */
+export async function removeAnswers(): Promise<void> {
+  await explainTable.removeAnswers()
+  await contentStore.remove(await contentStore.list(PICTURE))
+}
+/** 正在查的、没有查到的词条、查询和问答 */
+export const { answering } = answerer
+export const forgetAnswer = answerer.forget
+/** 还没有接上 AI，不用去试 */
+const mustConnect = () => {
+  if (isConnected() === false) throw new Error('explain.key')
+}
+/** 书里的一句，和它前后几句 */
+const aroundOf = (place: Place | null, before: number, after: number): string[] => place?.book.sentences.slice(Math.max(0, place.index - before), place.index + after + 1).flatMap((s) => (s ? [s.text] : [])) ?? []
+
+/** 要这个结果的词条。fresh 是重新解释 */
+export async function askCard(r: ResultView, fresh = false): ReturnType<Answerer['card']> {
+  const name = cardOf(r)
+  if (!name) throw new Error('explain.bad')
+  mustConnect()
+  const seen = r.place?.book.sentences[r.place.index]?.text ?? r.senses[0]?.text ?? ''
+  return answerer.card({ ...name, pos: r.pos, type: r.type, seen }, { bookId: r.place?.book.id ?? null, fresh })
+}
+export type Picked = { bookId: string; sentenceId: string }
+const placeAt = (at: Picked | null): Place | null => {
+  const book = getData().library.book(at?.bookId)
+  const index = book && at ? book.indexOf(at.sentenceId) : -1
+  return book && index >= 0 ? { book, index } : null
+}
+export const storedAnswer = (text: string, at: Picked | null): Promise<LookupResult | null> => answerer.stored({ text, native: nativeOf({ place: placeAt(at) }) }, detectLanguage(text).code, at)
+/** 去哪里看写出来的 */
+export const textKey = (text: string, at: Picked | null): string => askKey(nativeOf({ place: placeAt(at) }), text, at)
+export const pictureKey = (image: string): string => imageKey(NATIVE, image)
+/** 打字、选字问的 */
+export async function askText(text: string, at: Picked | null, fresh = false): ReturnType<Answerer['text']> {
+  mustConnect()
+  const place = placeAt(at)
+  return answerer.text({ text, native: nativeOf({ place }), around: aroundOf(place, 4, 2) }, detectLanguage(text).looksLikeSentence(text) ? 'sentence' : 'word', { place: at, bookId: at?.bookId ?? null, fresh })
+}
+export async function askPicture(image: string, fresh = false): ReturnType<Answerer['picture']> {
+  mustConnect()
+  return answerer.picture(image, NATIVE, fresh)
+}
+type Subject = Pick<ResultView, 'lang' | 'kind' | 'query' | 'reading' | 'meaning' | 'note' | 'place' | 'here'>
+/** 接着问。回答从 answering 里看，写完存在这条内容下面 */
+export async function askMore(r: Subject, question: string): Promise<void> {
+  const key = talkIn(r, question)
+  try {
+    mustConnect()
+  } catch (error) {
+    answering.setState({ [key]: { since: Date.now(), code: 'explain.key' } })
+    throw error
+  }
+  await answerer.talk(r, question, { native: nativeOf(r), bookId: r.place?.book.id ?? null, around: r.here ? aroundOf(r.place, 3, 1) : [] })
+}
+export const talkIn = (r: Subject, question: string): string => answerer.talkOf(nativeOf(r), r, question)
+export const keepTalk = (r: Subject, question: string, answer: string): Promise<void> => answerer.keepTalk(nativeOf(r), r, { question, answer })
+export const dropTalk = (r: Subject, question: string): Promise<() => Promise<void>> => answerer.dropTalk(nativeOf(r), r, question)
+
+/** 打开应用时叫一次，要在 queue.start() 以前 */
+export function startExplainWork(): void {
+  registerExplain({ ask, table: explainTable, names, keep: keepStorage })
+  let tail = openrouter.connection.getState().tail
+  openrouter.connection.subscribe((now) => {
+    // 换了密钥、加了额度，因为它没做成的可以再问了
+    if (now.state !== 'on') return
+    if (now.tail !== tail) void loadCatalog('text')
+    if (now.tail !== tail || (now.usage && (now.usage.limit === null || now.usage.used < now.usage.limit))) forgive((code) => code === 'explain.key' || code === 'openrouter.key' || code === 'openrouter.credit')
+    tail = now.tail
+  })
+  globalThis.addEventListener?.('online', () => forgive((code) => code === 'offline'))
+  // 换了模型，以前写错的、不接受的可以再试
+  let model = modelFor('text').id
+  useSettings.subscribe(() => {
+    const now = modelFor('text').id
+    if (now !== model) forgive((code) => code !== 'openrouter.key' && code !== 'openrouter.credit')
+    model = now
+  })
+}

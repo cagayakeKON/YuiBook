@@ -57,8 +57,8 @@ export const globalStyles: CSSObject = {
   '@keyframes pop': { from: { opacity: 0, transform: 'scale(.94)' } },
   '@keyframes lift': { from: { transform: 'translateY(5px)' } },
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
-  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(var(--from,60px))' } },
-  '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(var(--from,60px))' } },
+  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' } },
+  '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(60px)' } },
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {
     '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' },

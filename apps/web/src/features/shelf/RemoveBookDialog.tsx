@@ -1,18 +1,26 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, removeBook, run, type Stored, soundTable, useData } from '../../data/index.ts'
+import { type Book, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
 import { sentencePrefix } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, createDialogStore, Dialog, RadioGroup, RadioOption, toast } from '../../ui/index.ts'
 
-const dialog = createDialogStore<{ bookId: string; kept: Stored }>()
+/** 这本书花钱做好、存着的 */
+interface Kept {
+  speech: number
+  explain: number
+  bytes: number
+  cost: number
+}
+const dialog = createDialogStore<{ bookId: string; kept: Kept }>()
 
-/** 移除一本书，可以撤销。用 AI 念过的先问一声朗读要不要留着，因为那是花钱买的 */
+/** 移除一本书，可以撤销。做过朗读、解释的先问一声要不要留着，因为那是花钱买的 */
 export function useRemoveBook(): (book: Book) => Promise<void> {
   const remove = useRemove()
   return async (book) => {
-    const kept = (await soundTable.sizes().catch(() => [])).find((s) => s.bookId === book.id)
-    if (kept) dialog.open({ bookId: book.id, kept })
+    const [said, explained] = (await Promise.all([soundTable.sizes().catch(() => []), explainTable.sizes().catch(() => [])])).map((all) => all.find((s) => s.bookId === book.id))
+    const kept = { speech: said?.count ?? 0, explain: explained?.count ?? 0, bytes: (said?.bytes ?? 0) + (explained?.bytes ?? 0), cost: (said?.cost ?? 0) + (explained?.cost ?? 0) }
+    if (kept.speech || kept.explain) dialog.open({ bookId: book.id, kept })
     else remove(book)
   }
 }
@@ -31,22 +39,22 @@ export function RemoveBookDialog() {
   const book = useData((s) => s.library.book(value?.bookId))
   return book && value ? <Form key={session} book={book} kept={value.kept} /> : null
 }
-function Form({ book, kept }: { book: Book; kept: Stored }) {
+function Form({ book, kept }: { book: Book; kept: Kept }) {
   const { t } = useTranslation(['shelf', 'common'])
   const { open } = dialog.use()
-  const [speech, setSpeech] = useState<'keep' | 'drop'>('keep')
+  const [then, setThen] = useState<'keep' | 'drop'>('keep')
   const remove = useRemove()
   const submit = () => {
     dialog.close()
     remove(book)
-    if (speech === 'drop') void soundTable.remove(sentencePrefix(book.id)).catch(() => undefined)
+    if (then === 'drop') void Promise.all([soundTable.remove(sentencePrefix(book.id)), explainTable.removeBook(book.id)]).catch(() => undefined)
   }
   return (
     <Dialog
       testId={ids.shelf.removeDialog}
       open={open}
       title={t('remove.title', { title: book.title })}
-      description={t('remove.about')}
+      description={t(kept.speech && kept.explain ? 'remove.both' : kept.speech ? 'remove.speech' : 'remove.explain', { speech: kept.speech, explain: kept.explain })}
       onClose={dialog.close}
       onSubmit={submit}
       actions={
@@ -60,9 +68,9 @@ function Form({ book, kept }: { book: Book; kept: Stored }) {
         </>
       }
     >
-      <RadioGroup<'keep' | 'drop'> label={t('remove.speech')} value={speech} onChange={setSpeech}>
-        <RadioOption testId={ids.shelf.removeSpeech} value="keep" title={t('remove.keep')} detail={t('remove.keepHint', { size: Math.max(1, Math.round(kept.bytes / 1e6)) })} />
-        <RadioOption testId={ids.shelf.removeSpeech} value="drop" title={t('remove.drop')} detail={t('remove.dropHint', { cost: kept.cost })} />
+      <RadioGroup<'keep' | 'drop'> label={t('remove.what')} value={then} onChange={setThen}>
+        <RadioOption testId={ids.shelf.removeStored} value="keep" title={t('remove.keep')} detail={t('remove.keepHint', { size: kept.bytes })} />
+        <RadioOption testId={ids.shelf.removeStored} value="drop" title={t('remove.drop')} detail={t('remove.dropHint', { cost: kept.cost })} />
       </RadioGroup>
     </Dialog>
   )

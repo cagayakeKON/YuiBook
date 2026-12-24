@@ -30,7 +30,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--ruby-color': `color-mix(in srgb, ${role('on-hero')} 90%, transparent)`,
   // 大印记：窄的时候贴在右上角，宽的时候占一栏
   '& > i': { position: 'absolute', right: -20, top: -20, width: 'min(40cqi,180px) !important' },
-  '& > p': { fontSize: 17, lineHeight: '30px', textWrap: 'pretty', alignSelf: 'end' },
+  '& > p': { fontSize: 17, lineHeight: '30px', textWrap: 'pretty', whiteSpace: 'pre-line', alignSelf: 'end' },
   ...wide(theme, {
     gridTemplateColumns: 'minmax(0,1fr) auto',
     alignItems: 'center',
@@ -69,15 +69,18 @@ export const PictureCard = styled('div')(({ theme }) => ({
   '& > :last-child': { padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 20 },
   [theme.containerQueries('page').up(860)]: { gridTemplateColumns: 'minmax(0,1.15fr) minmax(0,1fr)', '& > :last-child': { padding: 40 } },
 }))
+/** 用户自己的图片整张都看得见，不裁掉 */
+export const OwnPicture = styled('div')({ position: 'relative', width: 'fit-content', margin: 'auto', '& > img': { display: 'block', maxWidth: '100%', maxHeight: 'min(68vh,720px)' } })
 export const Picture = styled('div')(({ theme }) => ({
   position: 'relative',
   overflow: 'hidden',
   minHeight: 240,
   background: role('surface-container'),
+  '&[data-own]': { display: 'grid', alignItems: 'center' },
   '& > img': { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
   // 图上的一行字，指着右边那一行时亮起来
-  '& > u': { position: 'absolute', borderRadius: 6, transition: 'background .2s, box-shadow .2s' },
-  '& > u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
+  '& u': { position: 'absolute', borderRadius: 6, transition: 'background .2s, box-shadow .2s' },
+  '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
   [theme.containerQueries('page').up(860)]: { minHeight: '100%', '& > img': { aspectRatio: '4/3', height: 'auto' } },
 }))
 

@@ -3,6 +3,7 @@ import { keyed, knock } from '../keys.ts'
 
 export type { KeyProblem } from '../keys.ts'
 export * from './catalog.ts'
+export { type Chat, chat, type Pace, type Part, type Told } from './chat.ts'
 export { type Said, speak } from './speak.ts'
 export { spentOn } from './spent.ts'
 

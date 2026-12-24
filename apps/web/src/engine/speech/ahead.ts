@@ -1,5 +1,6 @@
+import { codeOf } from '../send.ts'
 import type { Wanted } from './key.ts'
-import { codeOf, isOwnFault, type Sounds } from './sounds.ts'
+import { isOwnFault, type Sounds } from './sounds.ts'
 
 /** 前面总要有这么多秒做好的 */
 const SECONDS = 20

@@ -1,0 +1,249 @@
+import { styled } from '@mui/material/styles'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { type Book, firstChapter, getData, loadAround, positionOf, type Settings, setSettings, useData, useSettings } from '../../data/index.ts'
+import { explainCost, priceOf, secondsFor, startExplain } from '../../engine/explain/index.ts'
+import { modelFor } from '../../engine/models.ts'
+import { percentDone, queue } from '../../engine/queue/index.ts'
+import { hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
+import { clock } from '../../engine/time.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
+import { ids } from '../../testids.ts'
+import { radius, role } from '../../theme/index.ts'
+import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
+import { useConnected, useExplained } from '../explain/index.ts'
+import { openJobs } from '../jobs/index.ts'
+import { useMannerOf, useSpeechOn, useSpoken } from '../player/index.ts'
+import { openSettings } from '../settings/index.ts'
+import { addUp, type Kind, type Row, rowsOf, secondsOf, todoIn } from './plan.ts'
+import { dialog, type Prepare } from './store.ts'
+
+const Section = styled('section')(({ theme }) => ({
+  marginTop: 24,
+  '& > header': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 4, '& > h3': { flex: '1 0 auto', fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') } },
+  '& .quick': { display: 'flex', flexWrap: 'wrap', gap: 8, [theme.breakpoints.down('sm')]: { order: 1, width: '100%', marginBottom: 6 } },
+}))
+/** 章多的时候只在这里面滚，上下的都还看得见 */
+const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', padding: 4, borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` } })
+const Sum = styled('p')({ flex: '1000 1 0', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, color: role('on-surface') } })
+
+/** 提前准备几章：解释、朗读，哪几章，快还是省，一共多少钱。点了开始才花钱 */
+export function PrepareDialog() {
+  const { value, session } = dialog.use()
+  const book = useData((s) => s.library.book(value?.bookId))
+  return book && value ? <Form key={session} book={book} value={value} /> : null
+}
+/** 每个字、每小时多少美元。取到以前是空的 */
+function usePrices() {
+  const [now, set] = useState<{ explain: Awaited<ReturnType<typeof explainCost>>; hour: number | null } | null>(null)
+  useEffect(() => {
+    let here = true
+    const none = { letter: null, flex: false }
+    void Promise.all([explainCost().catch(() => none), hourCost().catch(() => null)]).then(([explain, hour]) => here && set({ explain, hour }))
+    return () => {
+      here = false
+    }
+  }, [])
+  return now
+}
+
+function Form({ book, value }: { book: Book; value: Prepare }) {
+  const { t } = useTranslation(['prepare', 'common'])
+  const { open } = dialog.use()
+  const titleOf = useChapterTitle()
+  const connected = useConnected()
+  const speechOn = useSpeechOn()
+  const mannerOf = useMannerOf()
+  const menu = useMenu()
+  const speed = useSettings((s) => s.prepareSpeed)
+  const voice = voiceOf(book)
+  const explained = useExplained(book)
+  const spoken = useSpoken(book.id, voice)
+  const jobs = useStore(queue.jobs)
+  const prices = usePrices()
+  const [want, setWant] = useState<Record<Kind, boolean>>({ explain: value.kind !== 'speech', speech: value.kind === 'speech' })
+  /** 整章重新做哪一样，从什么时候起的才算新的 */
+  const [again, setAgain] = useState<{ kind: Kind; since: number } | null>(null)
+  const [anchor] = useState(() => book.chapters.find((c) => c.id === value.chapterId) ?? book.chapters[book.sentences[Math.max(0, positionOf(getData(), book))]?.chapter ?? -1] ?? firstChapter(book))
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(anchor ? [anchor.id] : []))
+  // 从书架打开时，正文还没有读进来，数不准
+  useEffect(() => {
+    if (anchor) void loadAround(book.id, anchor.index).catch(() => undefined)
+  }, [book.id, anchor])
+
+  const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k] && (k === 'explain' || speechOn !== 'system'))
+  const rows = useMemo(() => rowsOf(book, { explained, spoken }, jobs, again?.kind), [book, explained, spoken, jobs, again])
+  const can = (r: Row) => todoIn(r, kinds).length > 0
+  const picked = rows.filter((r) => chosen.has(r.chapter.id) && can(r))
+  const need = (kind: Kind) => addUp(picked.map((r) => (todoIn(r, kinds).includes(kind) ? r[kind] : null)))
+  const [explain, speech] = [need('explain'), need('speech')]
+  const flex = prices?.explain.flex ?? true
+  const pace: Settings['prepareSpeed'] = flex ? speed : 'fast'
+  const cost = (at: Settings['prepareSpeed']) => prices && priceOf(explain.letters, prices.explain.letter, at)
+  const minutes = Math.ceil(picked.reduce((n, r) => n + (todoIn(r, kinds).includes('explain') ? secondsFor(r.explain.left) : 0), 0) / 60)
+  const seconds = secondsOf(book, speech)
+  const costs = [explain.left ? cost(pace) : 0, speech.left ? prices && prices.hour !== null && (prices.hour * seconds) / 3600 : 0]
+  const total = costs.some((c) => c === null || c === false) ? null : costs.reduce<number>((sum, c) => sum + Number(c), 0)
+  const money = (dollars: number | null) => (dollars === null ? t(prices ? 'cost.unknown' : 'cost.asking') : t('cost.about', { cost: Math.max(0.001, dollars) }))
+
+  const listed = rows.map((r) => r.chapter)
+  const quick = [
+    { id: 'here', list: listed.filter((c) => c.id === anchor?.id) },
+    { id: 'onward', list: listed.filter((c) => c.index >= (anchor?.index ?? 0)) },
+    { id: 'all', list: listed },
+  ].filter(({ id, list }) => id !== 'onward' || list.length < listed.length) as { id: 'here' | 'onward' | 'all'; list: typeof listed }[]
+  const toggle = (id: string, on: boolean) => setChosen((old) => new Set(on ? [...old, id] : [...old].filter((x) => x !== id)))
+  const says = (r: Row): string => {
+    if (!r.chapter.done) return t('row.preparing')
+    return kinds
+      .map((k) => {
+        const job = r.jobs[k]
+        if (job) return t(job.state === 'paused' || job.state === 'failed' || job.error ? 'row.stopped' : 'row.busy', { kind: t(`kind.${k}`), percent: percentDone(job) })
+        const n = r[k]
+        if (!n) return t('row.recording')
+        return n.left ? t(again ? 'row.again' : 'row.left', { kind: t(`kind.${k}`), count: n.left }) : t('row.ready', { kind: t(`kind.${k}`) })
+      })
+      .join(t('row.and'))
+  }
+  const start = () => {
+    dialog.close()
+    const since = again?.since ?? 0
+    for (const r of picked) {
+      const aim = { bookId: book.id, chapterId: r.chapter.id, since }
+      const todo = todoIn(r, kinds)
+      if (todo.includes('explain')) void startExplain({ ...aim, native: book.record.explainLang, speed: pace }, r.explain)
+      if (todo.includes('speech') && r.speech) void startSpeech({ ...aim, voice }, r.speech)
+    }
+    if (speech.left) setSettings({ speechAgreed: true })
+    toast(t('started', { count: picked.length }), { label: t('see'), passing: true, run: openJobs })
+  }
+  const redo = (kind: Kind) => () => {
+    setAgain({ kind, since: Date.now() })
+    setChosen(new Set(anchor ? [anchor.id] : []))
+  }
+  const keyless = connected === false
+  const some = (kind: Kind) => rows.some((r) => (r[kind]?.left ?? 0) < (r[kind]?.total ?? 0))
+  return (
+    <Dialog
+      testId={ids.prepare.dialog}
+      size="form"
+      open={open}
+      title={t(again ? `again.${again.kind}` : 'title')}
+      description={<BookText lang={book.lang}>{book.title}</BookText>}
+      onClose={dialog.close}
+      extra={
+        !keyless && (
+          <Sum data-testid={ids.prepare.sum} data-id={explain.left + speech.left} aria-live="polite">
+            {picked.length > 0 ? (
+              <>
+                <b>{money(total)}</b>
+                {t('sum', { chapters: picked.length, count: explain.left + speech.left })}
+              </>
+            ) : kinds.length ? (
+              t(rows.some(can) ? 'pick' : 'nothing')
+            ) : (
+              t('pickKind')
+            )}
+          </Sum>
+        )
+      }
+      actions={
+        <>
+          <Button testId={ids.prepare.cancel} onClick={dialog.close}>
+            {t('common:action.cancel')}
+          </Button>
+          {keyless ? (
+            <Button testId={ids.prepare.setup} variant="filled" onClick={() => openSettings('keys')}>
+              {t('goKey')}
+            </Button>
+          ) : (
+            <Button testId={ids.prepare.start} variant="filled" disabled={!picked.length} onClick={start}>
+              {t('start')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {keyless && (
+        <Notice testId={ids.prepare.notice} title={t('noKey')}>
+          {t('noKeyDetail')}
+        </Notice>
+      )}
+      {!again && (
+        <Section>
+          <CheckRow testId={ids.prepare.kind} id="explain" title={t('kind.explain')} detail={t('explainDetail', { model: modelFor('text').name })} checked={want.explain} onChange={(on) => setWant({ ...want, explain: on })} />
+          <CheckRow
+            testId={ids.prepare.kind}
+            id="speech"
+            title={t('kind.speech')}
+            detail={speechOn === 'system' ? t('speechSystem') : t('speechDetail', { voice: [voice, mannerOf(voice)].filter(Boolean).join(' · ') })}
+            checked={want.speech && speechOn !== 'system'}
+            disabled={speechOn === 'system'}
+            onChange={(on) => setWant({ ...want, speech: on })}
+          />
+        </Section>
+      )}
+      <Section>
+        <header>
+          <h3>{t('which')}</h3>
+          {rows.length > 1 && (
+            <div className="quick">
+              {quick.map(({ id, list }) => (
+                <ToggleChip key={id} testId={ids.prepare.quick} id={id} label={t(`quick.${id}`)} pressed={list.length === chosen.size && list.every((c) => chosen.has(c.id))} onClick={() => setChosen(new Set(list.map((c) => c.id)))} />
+              ))}
+            </div>
+          )}
+          {!again && (some('explain') || some('speech')) && !keyless && (
+            <>
+              <IconButton testId={ids.prepare.more} icon="more" size="medium" label={t('common:action.more')} onClick={menu.open} />
+              <ActionMenu
+                control={menu}
+                label={t('common:action.more')}
+                groups={[[some('explain') && { testId: ids.prepare.againExplain, icon: 'spark', label: t('again.explain'), onSelect: redo('explain') }, some('speech') && speechOn !== 'system' && { testId: ids.prepare.againSpeech, icon: 'speak', label: t('again.speech'), onSelect: redo('speech') }]]}
+              />
+            </>
+          )}
+        </header>
+        <Chapters>
+          {rows.map((r) => {
+            const { chapter } = r
+            const job = kinds.map((k) => r.jobs[k]).find(Boolean)
+            const ready = chapter.done && kinds.length > 0 && !can(r)
+            return (
+              <li key={chapter.id}>
+                <CheckRow
+                  testId={ids.prepare.chapter}
+                  id={chapter.id}
+                  title={<BookText lang={book.lang}>{book.chapters.length > 1 ? titleOf(chapter) : book.title}</BookText>}
+                  detail={says(r)}
+                  checked={chosen.has(chapter.id) && can(r)}
+                  disabled={!can(r)}
+                  mark={ready ? job ? <Ring icon={job.kind === 'speech' ? 'speak' : 'spark'} percent={percentDone(job)} size={28} bad={!!job.error} /> : <Icon name="check" size={24} /> : undefined}
+                  onChange={(on) => toggle(chapter.id, on)}
+                />
+              </li>
+            )
+          })}
+        </Chapters>
+      </Section>
+      {kinds.includes('explain') && flex && !keyless && (
+        <Section>
+          <header>
+            <h3>{t('speed.title')}</h3>
+          </header>
+          <RadioGroup label={t('speed.title')} value={speed} onChange={(prepareSpeed) => setSettings({ prepareSpeed })}>
+            {(['flex', 'fast'] as const).map((s) => (
+              <RadioOption key={s} testId={ids.prepare.speed} value={s} title={t(`speed.${s}`)} detail={`${explain.left ? `${money(cost(s))}${t('row.and')}` : ''}${s === 'flex' ? t('speed.flexDetail') : explain.left ? t('speed.fastDetail', { count: minutes }) : t('speed.fastPlain')}`} />
+            ))}
+          </RadioGroup>
+        </Section>
+      )}
+      <FootNote sx={{ mt: 3 }}>
+        {again ? t('again.detail') : ''}
+        {speech.left > 0 && t('speechLength', { duration: clock(seconds) })}
+        {t('note')}
+      </FootNote>
+    </Dialog>
+  )
+}

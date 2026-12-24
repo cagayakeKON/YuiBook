@@ -29,18 +29,18 @@ export function useOpenResult(): (ref: ResultRef) => boolean {
     [place, pathname, go],
   )
 }
-/** 去查一段文字 */
-export function useAsk(): (text: string) => void {
+/** 去查一段文字。at 是从书里的哪一句选的 */
+export function useAsk(): (text: string, at?: { bookId: string; sentenceId: string }) => void {
   const place = useContext(ResultPlace)
   const go = useGo()
   return useCallback(
-    (text) => {
+    (text, at) => {
       if (place !== 'here') {
         lookup.home()
         if (place === 'page') go(paths.lookup)
         else place()
       }
-      void lookup.ask(text)
+      void lookup.ask(text, at ? { at } : {})
     },
     [place, go],
   )

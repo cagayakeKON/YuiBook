@@ -83,7 +83,16 @@
       "older": "Previous generation",
       "device": "Your device’s own voice, less natural than AI"
     },
-    "system": "System voice"
+    "system": "System voice",
+    "try": {
+      "title": "Try one sentence",
+      "hint": "See how fast it is, what it costs and how well it writes. This asks for real, so it costs a little.",
+      "run": "Try it",
+      "again": "Try again",
+      "running": "Asking…",
+      "took": "Started after {{first, number}} s, finished in {{total, number}} s, cost about ${{cost, fine}}",
+      "tried": "Just now: {{total, number}} s, about ${{cost, fine}}"
+    }
   },
   "language": "App language",
   "languageHint": "Translations and explanations in books stay in Chinese.",
@@ -180,25 +189,35 @@
     "from": "Counted since {{date, datetime(dateStyle: long)}}, on this device only.",
     "own": "OpenRouter’s own count for this key this month is ${{cost, fine}}.",
     "stored": {
-      "title": "Saved AI audio",
+      "title": "Saved AI content",
       "reused_one": "Replayed {{count, number}} time for free",
       "reused_other": "Replayed {{count, number}} times for free",
       "saved": "Saved about ${{cost, fine}} and {{tokens, number}} tokens",
-      "size": "Takes {{size, number}} MB on this device",
-      "hint": "Everything read so far is kept, so replaying is free",
+      "size": "Takes {{size, megabytes}} MB on this device",
+      "hint": "Explanations and audio are kept, so using them again is free",
       "tidy": "Manage",
-      "lead": "Everything read so far is kept on this device, so replaying is free. If you delete it, listening again costs money.",
-      "words": "Words and examples",
-      "row_one": "{{count, number}} sentence, {{size, number}} MB, cost about ${{cost, fine}}",
-      "row_other": "{{count, number}} sentences, {{size, number}} MB, cost about ${{cost, fine}}",
-      "wordRow_one": "{{count, number}} item, {{size, number}} MB, cost about ${{cost, fine}}",
-      "wordRow_other": "{{count, number}} items, {{size, number}} MB, cost about ${{cost, fine}}",
+      "lead": "Explanations and audio are kept on this device, so using them again is free. If you delete them, making them again costs money.",
+      "row_one": "{{count, number}} sentence, {{size, megabytes}} MB, cost about ${{cost, fine}}",
+      "row_other": "{{count, number}} sentences, {{size, megabytes}} MB, cost about ${{cost, fine}}",
       "remove": "Delete",
-      "askTitle": "Delete the audio for “{{title}}”",
-      "ask": "It cost about ${{cost, fine}}. It can’t be brought back, and listening again costs money.",
       "removed": "Deleted",
       "failed": "Couldn’t delete it. Please try again.",
-      "none": "No saved audio left."
+      "none": "Nothing is saved any more.",
+      "restRow_one": "{{count, number}} item, {{size, megabytes}} MB, cost about ${{cost, fine}}",
+      "restRow_other": "{{count, number}} items, {{size, megabytes}} MB, cost about ${{cost, fine}}",
+      "explain": {
+        "title": "Explanations",
+        "rest": "Words and lookups",
+        "askTitle": "Delete the explanations for “{{title}}”",
+        "ask": "They cost about ${{cost, fine}}. They can’t be brought back, and seeing them again costs money. Your own translations and saved items are kept.",
+        "askRest": "They cost about ${{cost, fine}}. Every word, sentence, picture and question you looked up will be deleted for good, and looking them up again costs money. Saved items are kept, without their examples and pictures."
+      },
+      "speech": {
+        "title": "Audio",
+        "rest": "Words and examples",
+        "askTitle": "Delete the audio for “{{title}}”",
+        "ask": "It cost about ${{cost, fine}}. It can’t be brought back, and listening again costs money."
+      }
     }
   }
 }

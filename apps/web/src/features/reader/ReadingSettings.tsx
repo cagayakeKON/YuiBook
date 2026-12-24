@@ -9,7 +9,7 @@ import { Floating, Icon, IconButton, Switch, Tiles } from '../../ui/index.ts'
 import { setDark, useDark } from '../settings/index.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--right) + max(14px,1.8vw))',
+  right: 'calc(var(--panel) + max(14px,1.8vw))',
   top: 72,
   width: 320,
   padding: 12,

@@ -1,10 +1,10 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Bookmark, percentOf } from '../../data/index.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, lineClamp, role } from '../../theme/index.ts'
 import { BookText, Icon, IconButton, Pressable } from '../../ui/index.ts'
-import { useChapterTitle } from './chapterTitle.ts'
 
 const Item = styled('li')({ display: 'flex', alignItems: 'center', gap: 2 })
 const Row = styled(Pressable)({

@@ -30,7 +30,7 @@ export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
 /** 书里有没有这个词。有就用它的原句、读音和意思 */
 export function knownWord(state: State, text: string): FavoriteDraft | null {
   const entry = text.trim() ? state.library.find(null, text.trim()) : undefined
-  const at = entry?.places[0]
+  const at = entry?.places.find((p) => p.word.meaning) ?? entry?.places[0]
   return at ? wordDraft(state.library, { book: at.book, index: at.index }, at.word) : null
 }
 

@@ -5,10 +5,10 @@
   "history": { "title": "查过的", "matching": "以前查过", "clear": "清空", "cleared": "已清空 {{count}} 条", "remove": "从查过的里删掉「{{query}}」", "removeShort": "删掉", "removed": "已删掉「{{query}}」", "all": "看全部 {{count}} 条" },
   "examples": { "first": "这些都可以查", "more": "这些也可以查" },
   "waiting": { "text": "AI 正在查", "image": "AI 正在看这张图片" },
-  "error": { "title": "没有查到", "retry": "再查一次", "write": "自己写一条", "notConnected": "还没有接上 AI，现在只能查书里的词、收藏过的内容和下面的例子。", "failed": "这次没有查到，请再试一次。", "busy": "查得太快了，过一会儿再试。" },
+  "error": { "title": "没有查到", "retry": "再查一次", "write": "自己写一条", "notConnected": "还没有接上 AI，现在只能查书里的词、收藏过的内容和下面的例子。", "askKey": "接上 AI 才能接着问。" },
   "back": "返回",
   "close": "关闭，回到书里",
-  "image": { "yours": "你放进来的图片", "notice": "贴在卷帘门上的停业告示" },
+  "image": { "yours": "你放进来的图片", "gone": "图片已经清理掉了", "notice": "贴在卷帘门上的停业告示" },
   "action": {
     "toBook": "回到书里",
     "copy": "复制",
@@ -24,17 +24,36 @@
     "goTo": "去《{{title}}》第 {{n}} 句"
   },
   "copyWithReading": "{{text}}（{{reading}}）",
-  "noTranslation": "这是你导入的书，还没有译文。",
-  "unknown": "书里没有这个词的意思",
+  "noTranslation": "还没有译文。",
+  "here": "在这一句里",
+  "unknown": "还没有这个词的意思",
   "wordForm": "{{pos}}，这里是「{{text}}」",
-  "section": { "source": "原文", "places": "{{count}} 处", "senses": "意思和例句", "parts": "拆开看", "words": "逐词", "wordsHint": "点一个词看解释", "context": "前后文", "grammar": "语法", "structure": "句子结构", "usage": "用法", "note": "说明", "picture": "这是什么", "related": "相近的词", "followUp": "接着问" },
+  "section": {
+    "source": "原文",
+    "places": "{{count}} 处",
+    "senses": "意思和例句",
+    "examples": "例句",
+    "parts": "拆开看",
+    "words": "逐词",
+    "wordsHint": "点一个词看解释",
+    "context": "前后文",
+    "grammar": "语法",
+    "structure": "句子结构",
+    "usage": "用法",
+    "note": "说明",
+    "picture": "这是什么",
+    "related": "相近的词",
+    "followUp": "接着问"
+  },
   "followUp": {
     "label": "接着问",
     "hint": "关于它，还想知道什么",
     "submit": "提问",
-    "thinking": "正在想……",
     "save": "存进笔记",
     "saved": "已存进笔记",
+    "remove": "删掉「{{question}}」",
+    "removeShort": "删掉",
+    "removed": "已删掉这条问答",
     "suggest": { "casual": "「{{text}}」平时说话会用吗？", "similar": "有哪些意思相近的词？", "compare": "「{{text}}」和相近的说法有什么区别？", "tone": "这句话的语气是怎样的？", "spoken": "换一种更口语的说法？" }
   }
 }

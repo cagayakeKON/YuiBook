@@ -2,12 +2,15 @@ import { styled } from '@mui/material/styles'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { faceOf, type Job, useData } from '../../data/index.ts'
+import { hurry, readExplainJob } from '../../engine/explain/index.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
+import { readSpeechJob } from '../../engine/speech/index.ts'
 import { chaptersOf } from '../../engine/text/index.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, radius, role } from '../../theme/index.ts'
-import { ActionMenu, Bar, BookText, IconButton, Seal, toast, useMenu } from '../../ui/index.ts'
+import { ActionMenu, Bar, BookText, Button, IconButton, Seal, toast, useMenu } from '../../ui/index.ts'
 import { serviceNames } from '../settings/index.ts'
 
 const Root = styled('li')({
@@ -37,6 +40,8 @@ function whyFailed(code: string, t: TFunction<'jobs'>): string {
   const [who = '', what = ''] = code.split('.')
   if (code === 'space') return t('failed.space')
   if (code === 'speech.bad') return t('failed.voice')
+  if (code === 'content') return t('failed.content')
+  if (who === 'explain' && (what === 'full' || what === 'bad')) return t(`failed.${what}`)
   if (who === 'align' && (what === 'nothing' || what === 'format' || what === 'sound')) return t(`failed.${what}`)
   if ((who === 'openrouter' || who === 'deepgram') && (what === 'refused' || what === 'busy')) return t(`failed.${what}`, { service: serviceNames[who] })
   return t('failed.other')
@@ -59,6 +64,10 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
   const go = useGo()
   const menu = useMenu()
   const book = useData((s) => s.library.book(job.bookId))
+  // 一章一个任务，不写是哪一章就分不清
+  const aim = job.kind === 'explain' ? readExplainJob(job.id) : job.kind === 'speech' ? readSpeechJob(job.id) : null
+  const chapter = aim && book && book.chapters.length > 1 ? book.chapters.find((c) => c.id === aim.chapterId) : undefined
+  const chapterTitle = useChapterTitle()
   const { id, kind, state, cost } = job
   const cancel = () => {
     const undo = queue.cancel(id)
@@ -71,7 +80,7 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
         <b>{t(`kind.${kind}`)}</b>
         {book && (
           <BookText as="small" className="title" lang={book.lang}>
-            {book.title}
+            {chapter ? chapterTitle(chapter) : book.title}
           </BookText>
         )}
       </div>
@@ -87,6 +96,11 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
           <span className="state">{detailOf(job, t as unknown as TFunction<'jobs'>)}</span>
           {cost > 0 && <span>{t('spent', { cost })}</span>}
         </small>
+        {job.error === 'explain.full' && (
+          <Button testId={ids.jobs.hurry} variant="tonal" onClick={() => hurry(id)} sx={{ justifySelf: 'start' }}>
+            {t('hurry')}
+          </Button>
+        )}
       </div>
       <ActionMenu
         control={menu}

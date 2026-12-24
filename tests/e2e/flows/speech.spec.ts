@@ -98,18 +98,22 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   services.pace = 0.08
   await reader.sound.open.click()
   await reader.sound.chapter.click()
-  await expect(app.speech.state).not.toHaveAttribute('data-id', '0')
-  const left = Number(await app.speech.state.getAttribute('data-id'))
-  await expect(app.speech.dialog).toContainText(text('sound', 'chapter.left', { count: String(left), total: String(left) }))
-  await app.speech.start.click()
+  await expect(app.prepare.kind('speech')).toHaveAttribute('data-state', 'on')
+  await expect(app.prepare.sum).toContainText('美元')
+  const left = Number(await app.prepare.sum.getAttribute('data-id'))
+  expect(left).toBeGreaterThan(0)
+  await app.prepare.start.click()
   await reader.openSound()
   await expect(reader.sound.panel).toContainText(text('sound', 'spoken', { count: String(left), total: String(left) }), { timeout: 40_000 })
   await expect(reader.sound.chapter).toContainText(text('sound', 'chapter.readyDetail'))
   expect(services.count.said).toBe(left)
   await reader.sound.chapter.click()
-  await expect(app.speech.state).toHaveAttribute('data-id', '0')
-  await expect(app.speech.again).toBeVisible()
-  await app.speech.cancel.click()
+  await expect(app.prepare.sum).toHaveAttribute('data-id', '0')
+  await expect(app.prepare.start).toBeDisabled()
+  await app.prepare.more.click()
+  await app.prepare.againSpeech.click()
+  await expect(app.prepare.sum).toHaveAttribute('data-id', String(left))
+  await app.prepare.cancel.click()
 
   // 整章在一个文件里，断网也能一句接一句
   services.down = true
@@ -121,11 +125,11 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   await expect(reader.sound.bar).toHaveAttribute('data-state', 'playing')
   await reader.sound.toggle.click()
 
-  // 移除书时问朗读要不要留着
+  // 移除书时问存着的要不要留着
   await app.start()
   await app.shelf.menu('rasho', 'Remove')
   await expect(app.removing.dialog).toBeVisible()
-  await app.removing.speech('drop').click()
+  await app.removing.stored('drop').click()
   await app.removing.submit.click()
   await expect(app.shelf.book('rasho')).toHaveCount(0)
   await app.undo.click()

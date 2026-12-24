@@ -1,4 +1,4 @@
-import type { SoundRow, UsageRow } from '@yuibook/web/src/data/index.ts'
+import type { AnswerRow, ExplainRow, SoundRow, UsageRow } from '@yuibook/web/src/data/index.ts'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
@@ -24,9 +24,10 @@ export class Usage extends Base {
   model = (id: string) => this.get(ids.settings.usageModel, id)
   book = (id: string) => this.get(ids.settings.usageBook, id)
   day = (id: string) => this.get(ids.settings.usageDay, id)
-  discard = (book: string) => this.get(ids.settings.storedRemove, book)
+  /** 删掉一本书的解释或朗读。不属于哪本书的，不写是哪本 */
+  discard = (kind: 'explain' | 'speech', book = '') => this.get(ids.settings.storedRemove, `${kind}/${book}`)
 
-  /** 放进一年的用量和几本书的朗读，不用真的去念。要在打开应用以后 */
+  /** 放进一年的用量、几本书的朗读和解释，不用真的去做。要在打开应用以后 */
   pretend = () =>
     this.page.evaluate(async () => {
       const open = (name: string) =>
@@ -63,5 +64,13 @@ export class Usage extends Base {
       await put('yuibook-usage', 'days', rows)
       const said = (key: string, seconds: number, cost: number): SoundRow => ({ key, lang: 'ja', voice: 'Sulafat', model: '', text: '', file: key, from: 0, to: seconds, input: 1, output: 1, cost, uses: 0, madeAt: 1 })
       await put('yuibook-content', 'sounds', [...Array.from({ length: 60 }, (_, i) => said(`s/yume/Sulafat/x${i}`, 900, 0.03)), ...Array.from({ length: 9 }, (_, i) => said(`s/oz/Sulafat/x${i}`, 400, 0.01)), said('w/ja/Sulafat/雨/', 1, 0.0002)])
+      const explained = (n: number): ExplainRow => ({ key: `yume/zh-Hans/x${n}`, bookId: 'yume', native: 'zh-Hans', sentenceId: `c009-${n}`, text: '雨が降る。', translation: '下雨了。', structure: '', words: [], phrases: [], grammar: [], model: 'm', prompt: 1, flex: false, cost: 0.002, madeAt: 1 })
+      await put(
+        'yuibook-content',
+        'explains',
+        Array.from({ length: 120 }, (_, n) => explained(n)),
+      )
+      const card: AnswerRow = { key: 'c/zh-Hans/ja/x//', result: null, talks: [], model: 'm', cost: 0.005, madeAt: 1 }
+      await put('yuibook-content', 'answers', [card])
     })
 }

@@ -2,18 +2,18 @@ import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
-import { useChapterTitle } from './chapterTitle.ts'
 import { reader, useReader } from './store.ts'
 
 const Root = styled('header')({
   position: 'absolute',
   zIndex: 3,
   top: 8,
-  left: 'var(--left)',
-  right: 'var(--right)',
+  left: 0,
+  right: 'var(--panel)',
   height: 64,
   padding: '0 20px',
   display: 'flex',
@@ -144,8 +144,8 @@ const Edge = styled('div')({
   top: '18%',
   bottom: '18%',
   width: 'max(44px,3.6vw)',
-  '&[data-side=previous]': { left: 'var(--left)' },
-  '&[data-side=next]': { right: 'var(--right)' },
+  '&[data-side=previous]': { left: 0 },
+  '&[data-side=next]': { right: 'var(--panel)' },
   '& > button': { width: '100%', height: '100%', opacity: 0.6, borderRadius: 0, backgroundImage: 'none', '&:hover, &.Mui-focusVisible': { opacity: 1 }, '&.Mui-disabled': { visibility: 'hidden' } },
 })
 /** 页边两条长长的按钮，用来翻页 */

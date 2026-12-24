@@ -11,7 +11,7 @@ import { useAsk } from '../lookup/index.ts'
 import { SaveButton } from '../saving/index.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--right) + max(14px,1.8vw))',
+  right: 'calc(var(--panel) + max(14px,1.8vw))',
   top: 72,
   width: 'min(420px,calc(100vw - 24px))',
   maxHeight: 'min(640px,calc(100dvh - 180px))',

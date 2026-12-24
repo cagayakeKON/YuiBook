@@ -8,6 +8,7 @@ import { ids } from '../../testids.ts'
 import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag } from '../../ui/index.ts'
 import { openVoices, useMannerOf } from '../player/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
+import { TryModel, useTried } from './TryModel.tsx'
 
 /** 一次最多列这么多，再多就让人搜 */
 const MOST = 20
@@ -16,9 +17,14 @@ const MOST = 20
 function Option({ use, model, listed }: { use: ModelUse; model: ModelChoice & Partial<Suggested>; listed: Listed | undefined }) {
   const { t } = useTranslation('settings')
   const cost = costOf(use, model.id, listed?.price ?? null)
-  const about = [model.note && t(`models.note.${model.note}`), cost && (cost.dollars === 0 ? t('models.free') : t(`models.cost.${cost.per}`, { dollars: cost.dollars })), use === 'text' && listed && !listed.sees && t('models.blind'), listed?.ends && t('models.ends', { date: new Date(`${listed.ends}T00:00`) })].filter(
-    (x) => !!x,
-  )
+  const tried = useTried(model.id)
+  const about = [
+    model.note && t(`models.note.${model.note}`),
+    cost && (cost.dollars === 0 ? t('models.free') : t(`models.cost.${cost.per}`, { dollars: cost.dollars })),
+    use === 'text' && listed && !listed.sees && t('models.blind'),
+    listed?.ends && t('models.ends', { date: new Date(`${listed.ends}T00:00`) }),
+    use === 'text' && tried,
+  ].filter((x) => !!x)
   return (
     <RadioOption
       testId={ids.settings.modelOption}
@@ -101,6 +107,7 @@ export function ModelPicker({ use }: { use: ModelUse }) {
           </Line>
         </Card>
       )}
+      {use === 'text' && <TryModel model={now.id} />}
       <RadioGroup label={t(`models.${use}.name`)} value={now.id} onChange={choose}>
         {mine && (
           <>

@@ -40,6 +40,19 @@ export interface Language {
     /** 读音能不能直接送去念。假名能，音标不能 */
     sayable: boolean
   }
+  /** 请 AI 解释这种语言的书时的差别 */
+  explain: {
+    /** 英语里叫什么，写在提示词里 */
+    name: string
+    /** 这种语言才有的要求，英语写 */
+    notes: string
+    /** 读音怎么写，英语写 */
+    reading: string
+    /** 选模型时拿来试的一句 */
+    trial: string
+    /** 译文里混着一整段没有翻译的原文 */
+    leaks(translation: string): boolean
+  }
   /** 折算成多少个全角字，用来排版和画句子条 */
   width(text: string): number
   /** 句子太长时只取最后一小段 */

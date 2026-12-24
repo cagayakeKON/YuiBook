@@ -1,13 +1,16 @@
 import { styled } from '@mui/material/styles'
 import { detectLanguage } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 import { type Book, faceOf } from '../../data/index.ts'
 import { editFavoriteDialog } from '../../dialogs.tsx'
+import { answering } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
 import { BookText, Button, Seal, SkeletonLines } from '../../ui/index.ts'
-import { Actions, HeroCard, Label, lengthStyle, Meaning, Picture, PictureCard, SentenceCard, Sheet, TwoColumns } from './Cards.tsx'
+import { inSettings, troubleOf, useSlow } from '../explain/index.ts'
+import { openSettings } from '../settings/index.ts'
+import { Actions, HeroCard, Label, lengthStyle, Meaning, OwnPicture, Picture, PictureCard, SentenceCard, Sheet, TwoColumns } from './Cards.tsx'
 import { Examples } from './Examples.tsx'
-import { useErrorText } from './FollowUps.tsx'
 import { lookup, useLookup } from './store.ts'
 
 const Turning = styled('span')({
@@ -19,10 +22,11 @@ const Lines = styled(SkeletonLines)({ 'p + &, h1 + &': { margin: '18px 0 12px', 
 
 /** 正在查和没查到，都用结果的版面 */
 export function Waiting({ book }: { book: Book | undefined }) {
-  const { t } = useTranslation('lookup')
-  const { query, image, status, error } = useLookup()
-  const errorText = useErrorText()
-  const failed = status === 'error' && error
+  const { t } = useTranslation(['lookup', 'explain'])
+  const { query, image, status, error, key } = useLookup()
+  const since = useStore(answering, (all) => (key ? (all[key]?.since ?? null) : null))
+  const slow = useSlow(status === 'waiting' ? since : null)
+  const failed = status === 'error' && error ? troubleOf(error) : null
   const lang = detectLanguage(query)
   const sentence = !image && lang.looksLikeSentence(query)
   const label = failed ? (
@@ -34,22 +38,26 @@ export function Waiting({ book }: { book: Book | undefined }) {
           <Seal face={faceOf(book)} size={32} />
         </Turning>
       )}
-      {image ? t('waiting.image') : t('waiting.text')}
+      {slow ? t('explain:slow') : image ? t('waiting.image') : t('waiting.text')}
     </Label>
   )
   const write = () => editFavoriteDialog.open({ text: query, kind: sentence ? 'sentence' : 'word', onSaved: (id) => lookup.replace({ type: 'favorite', id }) })
-  const connected = error !== 'explain.notConnected'
+  const section = failed && inSettings(failed)
   const body = failed ? (
     <>
-      <Meaning sx={{ maxWidth: '30em' }}>{errorText(failed)}</Meaning>
+      <Meaning sx={{ maxWidth: '30em' }}>{failed === 'key' ? t('error.notConnected') : t(`explain:trouble.${failed}`)}</Meaning>
       <Actions>
-        {connected && (
+        {section ? (
+          <Button testId={ids.explain.settings} variant="accent" size="large" onClick={() => openSettings(section)}>
+            {t('explain:goSettings')}
+          </Button>
+        ) : (
           <Button testId={ids.lookup.retry} variant="accent" size="large" icon="loop" onClick={lookup.retry}>
             {t('error.retry')}
           </Button>
         )}
         {!image && (
-          <Button testId={ids.lookup.write} variant={connected ? 'tonal' : 'accent'} size="large" icon="plus" onClick={write}>
+          <Button testId={ids.lookup.write} variant="tonal" size="large" icon="plus" onClick={write}>
             {t('error.write')}
           </Button>
         )}
@@ -67,7 +75,11 @@ export function Waiting({ book }: { book: Book | undefined }) {
     <div data-testid={failed ? ids.lookup.error : ids.lookup.waiting} role={failed ? 'alert' : 'status'}>
       {image !== null ? (
         <PictureCard>
-          <Picture>{image && <img src={image} alt={t('image.yours')} />}</Picture>
+          <Picture data-own="">
+            <OwnPicture>
+              <img src={image} alt={t('image.yours')} />
+            </OwnPicture>
+          </Picture>
           <div>
             {label}
             {body}

@@ -41,6 +41,10 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'favorite.add': { call: () => commands.addFavorite(ownFavorite()) },
   'favorite.remove': { call: () => commands.removeFavorites({ ids: [firstNoted()] }) },
   'favorite.save': { before: () => [commands.setNote({ favorite: wordOf(), text: '旧笔记' })], call: () => commands.saveFavorite({ favorite: ownFavorite(), note: '新笔记', replaces: wordOf().id }) },
+  'favorite.fill': {
+    before: () => [commands.addFavorite({ ...wordOf(), meaning: '', detail: '' })],
+    call: () => commands.fillFavorites({ list: [{ id: wordOf().id, meaning: '补上的意思', detail: '补上的说明', translation: '补上的译文' }] }),
+  },
   'note.set': { call: () => commands.setNote({ favorite: commands.sentenceDraft(place(9)), text: '写点什么' }) },
   'favorite.clearSamples': { call: () => commands.clearSampleFavorites({}) },
   'tag.create': { call: () => commands.createTag({ id: 'new', name: '天气', favorites: [firstNoted()] }) },

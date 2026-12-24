@@ -71,8 +71,10 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) 40vh', '& > .lead': { display: 'none' } },
 })
 
+/** 不传整本书：书里每做好一句解释就换一份，那样每一句都要重画 */
 interface SentenceProps {
-  book: Book
+  bookId: string
+  lang: Book['lang']
   s: Sentence
   ruby: boolean
   on: boolean
@@ -84,11 +86,11 @@ interface SentenceProps {
   last: boolean
 }
 /** 一截字照书上印的样子画：注音、强调、字里的小图。glued：最后两个字连着走 */
-function Text({ book, s, at, text, reading, ruby, glued = false }: { book: Book; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean; glued?: boolean }) {
-  const list = printed(text, at, s.marks, { show: ruby, reading: book.lang.readingAbove ? reading : undefined, lang: book.lang })
+function Text({ bookId, lang, s, at, text, reading, ruby, glued = false }: { bookId: string; lang: Book['lang']; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean; glued?: boolean }) {
+  const list = printed(text, at, s.marks, { show: ruby, reading: lang.readingAbove ? reading : undefined, lang })
   return list.map((p, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
-    <Bit key={i} bookId={book.id} p={p} glued={glued && i === list.length - 1} />
+    <Bit key={i} bookId={bookId} p={p} glued={glued && i === list.length - 1} />
   ))
 }
 function Bit({ bookId, p, glued }: { bookId: string; p: Printed; glued: boolean }) {
@@ -103,24 +105,24 @@ function Bit({ bookId, p, glued }: { bookId: string; p: Printed; glued: boolean 
   const inner = p.em ? <em>{plain}</em> : plain
   return p.ruby ? <Annotated ruby={p.ruby}>{inner}</Annotated> : inner
 }
-const SentenceText = memo(function SentenceText({ book, s, ruby, on, open, word, noted, saved, last }: SentenceProps) {
+const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, word, noted, saved, last }: SentenceProps) {
   let at = 0
   const all = pieces(s)
   const texts = all.map((p) => p.text)
-  const cut = last && book.lang.justify ? tailFrom(texts) : all.length
+  const cut = last && lang.justify ? tailFrom(texts) : all.length
   // 最后一个词太长，不能整个连着走，就只连它最后两个字
-  const glued = last && book.lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
+  const glued = last && lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
   const parts = all.map((p, i) => {
     const from = at
     at += p.text.length
     return p.word ? (
       <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={saved.has(p.word.lemma) || undefined} data-on={(open && word === p.n) || undefined}>
-        <Text book={book} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
+        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
       </span>
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
       <span key={`gap-${i}`}>
-        <Text book={book} s={s} at={from} text={p.text} ruby={ruby} />
+        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} ruby={ruby} />
       </span>
     )
   })
@@ -130,7 +132,7 @@ const SentenceText = memo(function SentenceText({ book, s, ruby, on, open, word,
         {parts.slice(0, cut)}
         {cut < all.length && <span className="tail">{parts.slice(cut)}</span>}
       </span>
-      {book.lang.space}
+      {lang.space}
     </>
   )
 })
@@ -168,7 +170,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
           {inline}
         </div>
       )
-    return <SentenceText key={s.id} book={book} s={s} ruby={ruby} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
+    return <SentenceText key={s.id} bookId={book.id} lang={book.lang} s={s} ruby={ruby} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>

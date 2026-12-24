@@ -49,13 +49,17 @@ export class Reader extends Base {
   /** 手指在正文上横着划一下。release 是 false 时手指还按着，画面停在跟手的位置 */
   async swipe(to: 'left' | 'right', { by = 90, release = true } = {}) {
     await this.scroller.evaluate(
-      (el, { by, release }) => {
+      async (el, { by, release }) => {
         const send = (type: string, clientX: number) => {
           const finger = [{ identifier: 1, clientX, clientY: 500 }]
           el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === 'touchend' ? [] : finger, changedTouches: finger }))
         }
         send('touchstart', 300)
-        for (const part of [0.2, 0.5, 1]) send('touchmove', 300 + by * part)
+        // 每一下隔开一点，像真的手指。挤在同一毫秒里就量不出有多快，会当成没有甩
+        for (const part of [0.2, 0.5, 1]) {
+          await new Promise((done) => setTimeout(done, 12))
+          send('touchmove', 300 + by * part)
+        }
         if (release) send('touchend', 300 + by)
       },
       { by: to === 'left' ? -by : by, release },
@@ -92,6 +96,19 @@ export class Reader extends Base {
       )
     }
   }
+  /** 眼前右边那一页的第一句。只算第一个词没有断在两行上的 */
+  async onRight(): Promise<string> {
+    const id = await this.root.evaluate((root) => {
+      const half = innerWidth / 2
+      const right = (e: Element) => {
+        const rects = e.querySelector('[data-word="0"]')?.getClientRects()
+        return rects?.length === 1 && (rects[0]?.left ?? 0) > half && (rects[0]?.left ?? 0) < half * 2
+      }
+      return [...root.querySelectorAll('[data-sentence]')].find(right)?.getAttribute('data-id') ?? null
+    })
+    if (!id) throw new Error('右边没有句子')
+    return id
+  }
   /** 点开一句，再停掉声音，画面就不会再变 */
   async openQuietly(sentence: string) {
     await this.turnTo(sentence)
@@ -106,12 +123,21 @@ export class Reader extends Base {
   /** 点开着的那一句里的一个词。竖屏时原句的地方换成了解释，词在解释里 */
   openWord = (sentence: string, n: number) => this.get(ids.reader.gloss, String(n)).or(this.word(sentence, n))
   readonly note = this.get(ids.reader.note)
+  /** 正在查、没有查到，和能按的按钮 */
+  readonly explain = {
+    asking: this.analysis.getByTestId(ids.explain.asking),
+    trouble: (kind: string) => this.analysis.getByTestId(ids.explain.trouble).and(this.page.locator(`[data-id="${kind}"]`)),
+    retry: this.analysis.getByTestId(ids.explain.retry),
+    settings: this.analysis.getByTestId(ids.explain.settings),
+  }
+  /** 解释里的一个词，点了去看词条 */
+  wordLink = (lemma: string) => this.get(ids.reader.wordLink, lemma).filter({ visible: true }).first()
   readonly close = this.get(ids.reader.close)
   readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).last()
   readonly speakWord = this.get(ids.reader.speakWord)
   readonly listen = this.get(ids.reader.listen)
   readonly listenOnce = this.get(ids.reader.listenOnce)
-  async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {
+  async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Explain' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {
     await this.get(ids.reader.more).click()
     await this.get(ids.reader[`menu${item}`]).click()
   }
@@ -185,7 +211,7 @@ export class Reader extends Base {
     open: this.get(ids.reader.contents),
     panel: this.get(ids.reader.contentsPanel),
     item: (chapter: string) => this.get(ids.reader.contentsItem, chapter),
-    speech: (chapter: string) => this.get(ids.reader.contentsSpeech, chapter),
+    prepare: (chapter: string) => this.get(ids.reader.contentsPrepare, chapter),
   }
   /** 顶上的书签按钮，和目录旁边的那一页 */
   readonly bookmarks = {

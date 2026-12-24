@@ -4,14 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, grammarIn, markText, type ResultView, relatedRef, stripLengths, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, role } from '../../theme/index.ts'
-import { BookText, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, Strip } from '../../ui/index.ts'
+import { role } from '../../theme/index.ts'
+import { BookText, Button, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, SkeletonLines, Strip } from '../../ui/index.ts'
+import { Asking, TroubleButtons } from '../explain/index.ts'
 import { useFarPlaces } from '../finding/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { Part, Sheet } from './Cards.tsx'
 import { PartDetail, PartGlosses } from './PartGlosses.tsx'
 import { useOpenResult } from './useOpenResult.ts'
+import type { Whole } from './useWhole.ts'
 
 const Entry = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -21,7 +23,8 @@ const Entry = styled('div')(({ theme }) => ({
   '& mark': { background: role('primary-container'), borderRadius: 4, boxShadow: `0 0 0 3px ${role('primary-container')}` },
   '& > p': { fontSize: 16, lineHeight: '28px', marginTop: 8, color: role('on-surface-variant') },
   // 例句：意思在上，右上角能听
-  '&[data-sense]': { paddingRight: 52, '& > p': { marginTop: 2 }, '& > h3': { fontSize: 16, lineHeight: '26px', fontWeight: 500, marginBottom: 4 }, '& > button': { position: 'absolute', right: 0, top: 0 }, '& + & > button': { top: 28 } },
+  '& > h3': { fontSize: 16, lineHeight: '26px', fontWeight: 500, marginBottom: 4 },
+  '&[data-sense]': { paddingRight: 52, '& > p': { marginTop: 2 }, '& > button': { position: 'absolute', right: 0, top: 0 }, '& + & > button': { top: 28 } },
   [theme.containerQueries('page').up(620)]: { '& > q': { fontSize: 22 } },
 }))
 const Place = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 })
@@ -72,15 +75,18 @@ export function Sources({ r }: { r: ResultView }) {
   const far = useFarPlaces(r.lang, r.kind === 'word' ? r.query : null)
   if (!r.occurrences.length) return null
   const total = r.total + far.length
+  // 每一处的意思都和最上面写的一样时，不再重复
+  const varied = r.kind === 'word' && r.occurrences.some((o) => o.meaning && o.meaning !== r.meaning)
   return (
     <Part title={t('section.source')} hint={total > 1 ? t('section.places', { count: total }) : undefined}>
       <Sheet>
-        {r.occurrences.map(({ place: { book, index }, line }) => {
+        {r.occurrences.map(({ place: { book, index }, line, meaning }) => {
           const s = book.sentences[index]
           if (!s) return null
           const id = `${book.id}/${s.id}`
           return (
             <Entry key={id} data-testid={ids.lookup.place} data-id={id}>
+              {meaning && varied && <h3>{meaning}</h3>}
               <InContext book={book} index={index} line={line} around={1} />
               {s.translation && <p>{s.translation}</p>}
               <Where look="places" lengths={stripLengths(book)} at={-1} marks={new Set([index])} />
@@ -117,13 +123,21 @@ export function Sources({ r }: { r: ResultView }) {
     </Part>
   )
 }
-/** 不是从书里来的：意思和例句 */
-export function Senses({ r }: { r: ResultView }) {
-  const { t } = useTranslation('lookup')
-  if (r.place || !r.senses.length) return null
+const Lines = styled(SkeletonLines)({ '& + &': { marginTop: 4 } })
+/** 各种意思，各配一个例句。正在查时先说一声，写出来一条放一条 */
+export function Senses({ whole }: { whole: Whole }) {
+  const { t } = useTranslation(['lookup', 'explain'])
+  const { r, asking, slow, trouble, offer, ask } = whole
   const lang = language(r.lang)
+  if (offer)
+    return (
+      <Button testId={ids.lookup.detail} variant="tonal" icon="spark" onClick={ask} sx={{ justifySelf: 'start' }}>
+        {t('explain:detail')}
+      </Button>
+    )
+  if (!r.senses.length && !asking && !trouble) return null
   return (
-    <Part title={t('section.senses')}>
+    <Part title={!asking && r.senses.length && !r.senses.some((s) => s.meaning) ? t('section.examples') : t('section.senses')}>
       <Sheet>
         {r.senses.map((s) => (
           <Entry key={s.text} data-sense="" data-testid={ids.lookup.sense}>
@@ -135,6 +149,19 @@ export function Senses({ r }: { r: ResultView }) {
             <IconButton testId={ids.lookup.sensePlay} icon="play" tone="tonal" label={t('action.listen')} onClick={() => playClip({ text: s.text, lang: r.lang })} />
           </Entry>
         ))}
+        {asking && !r.senses.some((s) => s.meaning) && (
+          <>
+            <Asking slow={slow} what={r.kind === 'word' ? 'askingWord' : 'askingAnswer'} />
+            <Lines widths={[34, 88, 61]} />
+            <Lines widths={[28, 79, 54]} />
+          </>
+        )}
+        {trouble && !asking && (
+          <div data-testid={ids.explain.trouble} data-id={trouble}>
+            <p>{trouble === 'key' ? t('explain:more') : t(`explain:trouble.${trouble}`)}</p>
+            <TroubleButtons trouble={trouble} onRetry={ask} />
+          </div>
+        )}
       </Sheet>
     </Part>
   )
@@ -203,19 +230,15 @@ export function GrammarSection({ r }: { r: ResultView }) {
 const Text = styled('p')({ fontSize: 16, lineHeight: '29px', textWrap: 'pretty', '& + &': { color: role('on-surface-variant'), marginTop: 8 } })
 export function Explanation({ r }: { r: ResultView }) {
   const { t } = useTranslation('lookup')
-  const example = r.place && r.kind === 'grammar' ? r.senses[0]?.text : undefined
   // 自由查的词，说明已经写在最上面那一块里了
   const above = !r.place && r.kind !== 'sentence' && r.kind !== 'image'
-  if (above || !(r.note || example)) return null
+  if (above || !r.note) return null
   const title = r.kind === 'image' ? t('section.picture') : r.kind === 'sentence' ? t('section.structure') : r.kind === 'grammar' ? t('section.usage') : t('section.note')
   return (
     <Part title={title}>
-      {r.note && <Text>{r.note}</Text>}
-      {example && (
-        <Text lang={r.lang} style={{ fontFamily: bookFont(language(r.lang)) }}>
-          {example}
-        </Text>
-      )}
+      {r.note.split('\n').map((x) => (
+        <Text key={x}>{x}</Text>
+      ))}
     </Part>
   )
 }

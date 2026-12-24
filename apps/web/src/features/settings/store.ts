@@ -10,7 +10,7 @@ interface State {
   section: Section | null
   /** 正在给哪件事选模型 */
   picking: ModelUse | null
-  /** 在用量里，正在整理存下来的朗读 */
+  /** 在用量里，正在整理存下来的内容 */
   tidying: boolean
 }
 export const useSettingsView = create<State>(() => ({ open: false, section: null, picking: null, tidying: false }))
@@ -19,4 +19,4 @@ export const openSettings = (section: Section | null = null): void => useSetting
 export const closeSettings = (): void => useSettingsView.setState({ open: false })
 export const showSection = (section: Section | null): void => useSettingsView.setState({ section, picking: null, tidying: false })
 export const pickModel = (picking: ModelUse | null): void => useSettingsView.setState({ picking })
-export const tidySpeech = (tidying: boolean): void => useSettingsView.setState({ tidying })
+export const tidyStored = (tidying: boolean): void => useSettingsView.setState({ tidying })
