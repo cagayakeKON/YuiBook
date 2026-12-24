@@ -13,6 +13,11 @@ interface Snapshot {
   scroll: number
   from: string | null
 }
+interface OpenOptions {
+  direct?: boolean
+  from?: string
+  history?: LookupRecord
+}
 export interface LookupState {
   status: 'home' | 'waiting' | 'result' | 'error'
   query: string
@@ -33,19 +38,21 @@ export interface LookupState {
   error: string | null
   /** 一层层点进去，返回时一层层退出来 */
   pile: Snapshot[]
-  /** 从哪个画面来的，退到头时回到那里 */
+  /** 是从别处直接点进来的，不是在查询里打字查的。退到头就回到那里，不去查询的首页 */
+  direct: boolean
+  /** 独立详情页所属的栏目。阅读面板直达时没有栏目。 */
   from: string | null
   /** 换一次内容加一。查好了接着显示，不算换 */
   turn: number
 }
-const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], from: null, turn: 0 }
+const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], direct: false, from: null, turn: 0 }
 export const useLookup = create<LookupState>(() => HOME)
 const { getState: get, setState: set } = useLookup
 
 /** 送去看的图片最长的一边 */
 const IMAGE_SIZE = 1568
 let job = 0
-let pendingRef: { ref: ResultRef; job: number } | null = null
+let pendingRef: { ref: ResultRef; options: OpenOptions; job: number } | null = null
 /** 显示结果的那一块，返回时要回到原来的位置。同一时间只有一块 */
 export const lookupScroll: { current: HTMLElement | null } = { current: null }
 const scroller = () => lookupScroll.current
@@ -77,8 +84,19 @@ export const lookup = {
     job++
     show({ query: keepQuery })
   },
-  /** 打开一个结果。书里已经没有它了就返回 false */
-  open(ref: ResultRef, { fresh = false, from, history }: { fresh?: boolean; from?: string; history?: LookupRecord } = {}): boolean {
+  /** 从别处拿一段字来查，先清干净 */
+  enter() {
+    job++
+    show({ direct: true })
+  },
+  /** 自己打开查询。上次是从别处直接点进来的，就从首页开始，不然接着看上次的 */
+  visit() {
+    if (get().direct) lookup.home()
+  },
+  /** 打开一个结果。direct 是从别处直接点进来的。书里已经没有它了就返回 false */
+  open(ref: ResultRef, options: OpenOptions = {}): boolean {
+    const { direct = false, history } = options
+    const origin = { direct: direct || get().direct, from: direct ? (options.from ?? null) : get().from }
     const mine = ++job
     const found = resolveResult(getData(), ref)
     if (!found) {
@@ -88,19 +106,18 @@ export const lookup = {
         const failed = (error?: unknown) => {
           if (mine !== job) return
           handleFailure(error, { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
-          pendingRef = { ref, job: mine }
-          show({ status: 'error', error: 'content.missing', pile: push(), from: from ?? get().from })
+          pendingRef = { ref, options, job: mine }
+          show({ status: 'error', error: 'content.missing', pile: direct ? [] : push(), ...origin })
         }
         void loadChapters(far.bookId, [far.chapter]).then(() => {
           if (mine !== job) return
           if (unread(getData(), ref) || !resolveResult(getData(), ref)) return failed()
-          lookup.open(ref, { fresh, ...(history && { history }), ...(from === undefined ? {} : { from }) })
+          lookup.open(ref, options)
         }, failed)
       }
       return far !== null
     }
-    const before = get()
-    show({ status: 'result', ref: found.ref, pile: fresh ? [] : push(), from: fresh ? (from ?? null) : before.from })
+    show({ status: 'result', ref: found.ref, pile: direct ? [] : push(), ...origin })
     // 换了语言时重看的是快照。保留原位置，切回来仍可回到原书。
     if (history && found.ref.type === 'free' && found.ref.saved) run(rememberLookup(history))
     else remember(found.ref)
@@ -116,7 +133,7 @@ export const lookup = {
     if (!query && !image) return
     const mine = ++job
     const native = requested ?? languageFor(bookId)
-    const request = { query, image, native, bookId, at, pile: push(), from: get().from === paths.favorites ? null : get().from }
+    const request = { query, image, native, bookId, at, pile: push(), direct: get().direct, from: get().from === paths.favorites ? null : get().from }
     if (!image && !fresh) {
       const book = bookId ? getData().library.book(bookId) : undefined
       if (book?.explanationState && book.record.explainLang === native) {
@@ -172,7 +189,7 @@ export const lookup = {
     return result.ok
   },
   async retry() {
-    if (pendingRef?.job === job) return void lookup.open(pendingRef.ref)
+    if (pendingRef?.job === job) return void lookup.open(pendingRef.ref, pendingRef.options)
     const { query, image, at, native, bookId } = get()
     const mine = job
     if (bookId && getData().library.book(bookId)?.explanationState === 'failed') await dataStore.retryExplanations(bookId)
@@ -193,14 +210,14 @@ export const lookup = {
   /** 退一层。退到头了返回 false */
   back(): boolean {
     job++
-    const { pile, error, query, from, turn } = get()
+    const { pile, error, query, direct, turn } = get()
     const last = pile.at(-1)
     if (last) {
-      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), from: last.from, turn: turn + 1 })
+      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), direct, from: last.from, turn: turn + 1 })
       requestAnimationFrame(() => scroller()?.scrollTo({ top: last.scroll }))
       return true
     }
-    if (from) return false
+    if (direct) return false
     show({ query: error ? query : '' })
     return true
   },

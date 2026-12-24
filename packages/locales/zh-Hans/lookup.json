@@ -65,7 +65,6 @@
   "noTranslation": "还没有译文。",
   "here": "在这一句里",
   "unknown": "还没有这个词的意思",
-  "wordForm": "{{pos}}，这里是“{{text}}”",
   "section": {
     "source": "原文",
     "places": "{{count}} 处",

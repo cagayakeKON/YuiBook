@@ -1,6 +1,8 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
 import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, restartBook, run, setProgress, useSettings } from '../../data/index.ts'
+import { loadWordTable } from '../../engine/text/facts.ts'
 import { deviceKind } from '../../platform/index.ts'
+import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { clearSelection, readSelection } from './SelectionNote.tsx'
 import { reader, useReader } from './store.ts'
@@ -13,6 +15,8 @@ export function useProgress(book: Book): void {
   useEffect(() => {
     prepareAudio(book)
   }, [book])
+  // 点一句的时候，词性和重音已经查得到
+  useEffect(() => void loadWordTable(book.lang.code), [book.lang.code])
   useEffect(() => {
     run(openBook({ bookId: id }))
     const s = player.getState()
@@ -163,6 +167,7 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
       if (typing(e.target) || s.correcting) return
       if (e.key === '/' || (command && e.key.toLowerCase() === 'k')) {
         e.preventDefault()
+        lookup.visit()
         return reader.lookUp(true)
       }
       if (command || e.altKey) return

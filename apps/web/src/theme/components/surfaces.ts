@@ -26,10 +26,12 @@ export const surfaces: Components<Theme> = {
           { props: { size: 'small' }, style: { width: 'min(460px, calc(100vw - 32px))' } },
           { props: { size: 'form' }, style: { width: 'min(600px, calc(100vw - 32px))' } },
           { props: { size: 'wide' }, style: { [theme.breakpoints.up(800)]: { width: 760 } } },
-          // 分类的弹窗：换一类时大小不变；窄的时候占满屏幕
+          // 分类的弹窗：换一类时大小不变；窄的时候占满屏幕。
+          // 分类和内容各滚各的，外框不滚。不然内容从下面滑进来时，外框会闪一下滚动条
           {
             props: { size: 'panes' },
             style: {
+              overflow: 'hidden',
               width: 'min(960px, calc(100vw - 48px))',
               height: 'min(900px, calc(100dvh - 32px))',
               [theme.breakpoints.down(720)]: { width: '100%', height: '100%', maxHeight: 'none', margin: 0, borderRadius: 0 },

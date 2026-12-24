@@ -1,3 +1,5 @@
+import { hasKanji, isKana, toHiragana } from './analyze/kana.ts'
+import { japaneseFacts } from './facts/ja.ts'
 import { splitSentences, splitWords } from './segment.ts'
 import type { Language } from './types.ts'
 
@@ -7,6 +9,8 @@ const KANJI = /[\u4e00-\u9fff々]/
 /** 引号后面的“と云った”。とうとう、ところが这些是新的一句 */
 const AFTER_QUOTE = /^(?:と(?!うとう|ころ|にかく|りあえず|っさ|ても|きどき|きに|きおり|もかく|もだち|たん|なり|ある|んで|んだ|おく)|って|などと|なんて|、)/
 
+/** 变形以后第一个字也不一样的 */
+const IRREGULAR = /^(?:する|為る|くる|来る|いい|良い|よい|善い|いう|言う|ゆう)$/
 const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').length
 /** 对话里四个字以内的碎片，和同一段引号里相邻的一句合起来：「比企谷。この舐めた作文は何だ？ */
 function joinTiny(paragraph: string, sentences: string[]): string[] {
@@ -78,7 +82,18 @@ export const ja: Language = {
       const kana = text.match(/[ぁ-ゖァ-ヺ]/g)?.length ?? 0
       return kana >= 4 && kana / (text.match(/\p{L}/gu)?.length ?? 1) > 0.3
     },
+    correct({ text, reading }, right, loose) {
+      const { lemma } = right
+      if (!(isKana(lemma) || hasKanji(lemma)) || /[\s、。「」]/.test(lemma) || lemma.length > text.length + 6) return null
+      const said = isKana(right.reading) ? toHiragana(right.reading) : ''
+      const written = toHiragana(text)
+      const fits = lemma[0] === text[0] || toHiragana(lemma)[0] === written[0] || (!!said && toHiragana(reading || written)[0] === said[0]) || (IRREGULAR.test(lemma) && /^[しさせすきこくよいゆ来良言]/.test(written))
+      return fits || loose ? { lemma, ...(said && said !== lemma && { reading: said }) } : null
+    },
+    uses: { codes: ['intransitive', 'transitive'], note: 'for a verb, or a noun used with する, "intransitive" (自動詞) or "transitive" (他動詞) as it is in this meaning, both only when both are normal' },
+    spell: (reading) => reading,
   },
+  facts: { file: 'words/ja.bin', of: japaneseFacts },
   width: (text) => text.length,
   tail(text) {
     if (text.length < 16) return text

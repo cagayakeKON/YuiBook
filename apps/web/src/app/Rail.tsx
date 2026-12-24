@@ -22,23 +22,25 @@ const Root = styled('nav')(({ theme }) => ({
   display: 'none',
   flex: 'none',
   flexDirection: 'column',
-  padding: '20px 12px 12px',
+  // 没有标志那一行时，第一个图标和旁边画面的上边对齐
+  padding: '24px 12px 12px',
   overflow: 'hidden auto',
   color: role('on-surface-variant'),
   background: role('surface'),
   [theme.breakpoints.up('sm')]: { display: 'flex', width: rail.narrow },
-  [theme.breakpoints.up('lg')]: { width: rail.slim, '&[data-wide]': { width: rail.wide } },
+  [theme.breakpoints.up('lg')]: { width: rail.slim, paddingTop: 20, '&[data-wide]': { width: rail.wide } },
   '@media (max-height:560px)': { paddingTop: 10 },
 }))
+/** 标志和收窄的按钮。只有宽屏上有，别的时候整行都不占地方 */
 const Head = styled('div')(({ theme }) => ({
-  display: 'flex',
+  display: 'none',
   flex: 'none',
   alignItems: 'center',
   justifyContent: 'center',
   height: 40,
-  marginBottom: 12,
-  '& > [role=img], & > button': { display: 'none' },
-  [theme.breakpoints.up('lg')]: { marginBottom: 24, '& > button': { display: 'inline-flex' } },
+  marginBottom: 24,
+  '& > [role=img]': { display: 'none' },
+  [theme.breakpoints.up('lg')]: { display: 'flex' },
   '@media (max-height:560px)': { display: 'none' },
   ...wide(theme, { justifyContent: 'space-between', paddingLeft: 14, marginBottom: 28, '& > [role=img]': { display: 'revert' } }),
 }))

@@ -3,26 +3,17 @@ import type { Language } from '@yuibook/languages'
 import type { GrammarPoint, Word } from '@yuibook/shared'
 import { isFunctionWord } from '@yuibook/shared'
 import { type ElementType, type ReactNode, useState } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
-import { type Book, elsewhere, grammarDraft, hasLetters, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, sentenceDraft, useData, wordDraft, wordText } from '../../data/index.ts'
-import { usePosLabel } from '../../i18n/pos.ts'
+import { useTranslation } from 'react-i18next'
+import { type Book, elsewhere, grammarDraft, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, type Spot, sentenceDraft, useData, wordDraft } from '../../data/index.ts'
+import { termsOf } from '../../i18n/terms.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Bone, BookText, Button, Field, Pressable, Reserved } from '../../ui/index.ts'
 import { Asking, type Explaining, Spoken, type Trouble, TroubleButtons } from '../explain/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { SaveButton, useNote } from '../saving/index.ts'
+import { SpeakWord, WordFace } from '../word/index.ts'
 
-/**
- * 一个词可在同一句里反复出现，保留各自词位。点中的功能词有释义时也用完整词卡。
- * 词组单独列，放在它的第一个词前面。
- */
-export function listed(s: Sentence, picked: number | null): { main: { word: Word; text: string }[]; particles: { word: Word; text: string }[] } {
-  const on = picked === null ? undefined : s.words[picked]
-  const all = s.words.map((word) => ({ word, text: wordText(s, word) })).filter(({ text, word }) => hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on))
-  const compact = (w: Word) => isFunctionWord(w) && !(w === on && w.meaning)
-  return { main: all.filter((x) => !compact(x.word)), particles: all.filter((x) => compact(x.word)) }
-}
 export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.index })
 
 /** 书里的词的收藏内容，和它在这一句里的意思。用户给它写过自己的意思，就用自己的 */
@@ -55,16 +46,24 @@ const useOpenWord = (book: Book, s: Sentence, word: Word) => {
   const open = useOpenResult()
   return () => void open({ type: 'word', lang: book.lang.code, lemma: word.lemma, reading: word.lemmaReading, bookId: book.id, sentenceId: s.id })
 }
-/** 解析里的词，点了去看这个词的全部内容 */
-export function WordLink({ book, s, word, text, className }: { book: Book; s: Sentence; word: Word; text: string; className?: string }) {
+/** 解析里的词，写原形，点了去看这个词的全部内容 */
+export function WordLink({ book, s, word }: { book: Book; s: Sentence; word: Word }) {
   const { t } = useTranslation('explain')
   const open = useOpenWord(book, s, word)
   return (
-    <Link className={className ?? ''} data-testid={ids.reader.wordLink} data-id={word.lemma} title={t('lookUp')} onClick={open}>
+    <Link className="word" data-testid={ids.reader.wordLink} data-id={word.lemma} title={t('lookUp')} onClick={open}>
       <BookText as="b" lang={book.lang}>
-        {text}
+        {word.lemma}
       </BookText>
     </Link>
+  )
+}
+/** 一句里的一个词：原形、朗读、书里的写法、词性、重音和意思 */
+export function WordInSentence({ book, ex, word, meaning, spots, action, children }: { book: Book; ex: Explaining; word: Word; meaning: string; spots: Spot[]; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <WordFace lang={book.lang} native={book.record.explainLang} word={word} name={<WordLink book={book} s={ex.s} word={word} />} meaning={<WordMeaning ex={ex} book={book} word={word} meaning={meaning} />} spots={spots} speakId={ids.reader.speakWord} action={action}>
+      {children}
+    </WordFace>
   )
 }
 /** 助词这类平时不解释。想知道的可以单独查 */
@@ -81,7 +80,8 @@ export function LookUpWord({ book, s, word }: { book: Book; s: Sentence; word: W
 
 const PhraseRoot = styled('div')({
   display: 'grid',
-  gridTemplateColumns: 'minmax(0,1fr) 44px',
+  gridTemplateColumns: 'minmax(0,1fr) auto 44px',
+  overflowWrap: 'anywhere',
   alignItems: 'start',
   '& .phrase': { fontSize: '1.25em', lineHeight: 1.4, fontWeight: 600, marginRight: 8 },
   '& small': { fontSize: '.9em', lineHeight: 1.5 },
@@ -101,34 +101,15 @@ export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence
         <small>{t('phrase')}</small>
         <p>{meaning}</p>
       </div>
+      <SpeakWord testId={ids.reader.speakWord} lang={book.lang.code} word={{ lemma: draft.text, pos: 'X', type: 'phrase' }} />
       <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('reader:favoriteWord')} />
     </PhraseRoot>
   )
 }
-/** 原形和读音不从中间断开 */
-const Whole = styled('span')({ display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere' })
-/** 词性、原形和补充说明 */
-export function WordTags({ book, word, text }: { book: Book; word: Word; text: string }) {
-  const { t } = useTranslation(['pos', 'reader'])
-  const label = usePosLabel()
-  return (
-    <small>
-      {label(word, book.lang.code)}
-      {word.lemma !== text && <Trans t={t} i18nKey="lemma" values={{ lemma: word.lemma }} components={{ word: <span lang={book.lang.code} />, whole: <Whole /> }} />}
-      {word.dictionaryReading && (
-        <>
-          <br />
-          <Whole>{t('reader:dictionaryReading', { reading: word.dictionaryReading })}</Whole>
-        </>
-      )}
-      {word.note && (
-        <>
-          <br />
-          {word.note}
-        </>
-      )}
-    </small>
-  )
+/** 助词没有解释时，写它是什么 */
+export function ParticleName({ book, word }: { book: Book; word: Word }) {
+  const terms = termsOf(book.lang.code, book.record.explainLang)
+  return <small lang={terms.lang}>{terms.word(word)}</small>
 }
 export const readingOf = (word: Word, text: string): string => (word.reading && word.reading !== text ? word.reading : '')
 

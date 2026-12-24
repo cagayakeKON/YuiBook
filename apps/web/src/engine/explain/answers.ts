@@ -1,4 +1,4 @@
-import { wrongTarget } from '@yuibook/languages'
+import { language, wrongTarget } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
 import { wordClass } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
@@ -145,7 +145,8 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
       await back()
     }
   }
-  const readingFor = (kind: string, r: Pick<LookupResult, 'reading' | 'query'>) => (kind === 'grammar' || r.reading === r.query ? '' : r.reading)
+  /** 和 cardOf 一样：音标不放进钥匙，里面的斜线会把钥匙拆错 */
+  const readingFor = (kind: string, r: Pick<LookupResult, 'reading' | 'query' | 'lang'>) => (kind === 'grammar' || r.reading === r.query || !language(r.lang).readingAbove ? '' : r.reading)
 
   return {
     answering,
@@ -155,7 +156,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
       return once(key, fresh, async (show) => {
         const have = await findCard(want)
         if (have?.result && !fresh) return { result: have.result, undo: nothing }
-        const known: Known = { kind: want.kind, query: want.text, lang: want.lang, native: want.native, reading: want.reading, pos: want.pos, type: want.type }
+        const known: Known = { kind: want.kind, query: want.text, lang: want.lang, native: want.native, reading: want.reading || (want.said ?? ''), pos: want.pos, type: want.type }
         const { result, answer } = await request(cardPrompt(want), known, ABOUT.card, bookId, (part) => show({ part }))
         // 问的时候不知道读音的，按回答里的读音存
         const at = have?.key ?? cardKey({ ...want, reading: want.reading || readingFor(want.kind, result) })

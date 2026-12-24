@@ -42,6 +42,20 @@ describe('合成一个能点的词', () => {
   ])('%s', async (_name, source, expected) => {
     expect(show(await wordsOf(source))).toBe(expected)
   })
+  test.each([
+    ['見てる', '見る', 'みる', ['progressive']],
+    ['してる', 'する', undefined, ['progressive']],
+    ['覚えてた', '覚える', 'おぼえる', ['progressive', 'past']],
+    ['飲んでる', '飲む', 'のむ', ['progressive']],
+    ['食べちゃった', '食べる', 'たべる', ['past']],
+    ['書いとく', '書く', 'かく', undefined],
+    ['読んどいて', '読む', 'よむ', ['te']],
+  ])('说话时缩短的 %s 是一个词，原形是 %s', async (source, lemma, lemmaReading, form) => {
+    const { words } = await wordsOf(source)
+    expect(words).toHaveLength(1)
+    expect(words[0]).toMatchObject({ lemma, ...(lemmaReading && { lemmaReading }) })
+    expect(words[0]?.form).toEqual(form)
+  })
   test('原形、原形的读音、词性和变形', async () => {
     expect(await only('走っていなかった')).toEqual({ at: [0, 8], lemma: '走る', reading: 'はしっていなかった', lemmaReading: 'はしる', pos: 'VERB', form: ['progressive', 'negative', 'past'] })
     expect(await only('来なかった')).toMatchObject({ lemma: '来る', lemmaReading: 'くる', form: ['negative', 'past'] })

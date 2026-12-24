@@ -11,6 +11,12 @@ export const wordsOf = (asked: Asked): string => asked.messages.flatMap((m) => (
 export const sentencesIn = (asked: Asked): string[] => [...explained(wordsOf(asked)).matchAll(/^\[\d+\] (.*)\n/gm)].map((m) => m[1] ?? '')
 const explained = (text: string) => text.split('\n\nAfter:')[0]?.split('Explain:\n')[1] ?? ''
 
+/** 假装这几个词分词认错了：放进书里就能试 */
+export const WRONG: Record<string, { why: string; l: string; r: string; p: string }> = {
+  はらいたい: { why: 'spoken', l: 'だいたい', r: 'だいたい', p: 'ADV' },
+  ゅか: { why: 'none', l: '', r: '', p: 'X' },
+}
+
 /** 假的文本模型：照请求里的编号写一份格式对的回答 */
 export function write(asked: Asked): string {
   const text = wordsOf(asked)
@@ -24,7 +30,8 @@ export function write(asked: Asked): string {
     const sentences = [...explained(text).matchAll(/^\[(\d+)\] (.*)\n(.*)$/gm)].map(([, n, line = '', list = '']) => ({
       id: Number(n),
       translation: say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
-      words: [...list.matchAll(/(\d+)\*([^\s(]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
+      words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
+      fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
       phrases: [],
       structure: say('先说在哪里，再说做什么。', 'The place comes before the action.', '場所の後に動作を述べます。'),
       grammar: [{ title: '〜た', m: say('说的是过去的事', 'Past tense', '過去の出来事') }],
@@ -32,12 +39,14 @@ export function write(asked: Asked): string {
     return JSON.stringify({ sentences })
   }
   if (kind === 'entry') {
-    const name = text.match(/^\w+: (\S+)/m)?.[1] ?? ''
+    const word = text.match(/^\w+: (\S+?),?(?:\s|$)/m)?.[1] ?? ''
+    // 全是假名的写在引号里，不然会当成没有翻译
+    const name = /^[ぁ-ゖ]+$/.test(word) ? `「${word}」` : word
     return JSON.stringify({
       reading: '',
       meaning: say(`${name}的一般意思`, `Meaning of ${name}`, `${name}の意味`),
       parts: [],
-      senses: [{ m: say(`${name}的第一种意思`, 'First meaning', '最初の意味'), e: `これは${name}の例です。`, t: say('这是例句的译文。', 'This is an example.', 'これは例です。') }],
+      senses: [{ m: say(`${name}的第一种意思`, 'First meaning', '最初の意味'), u: / VERB$/m.test(text) ? ['transitive'] : [], e: `これは${name}の例です。`, t: say('这是例句的译文。', 'This is an example.', 'これは例です。') }],
       note: say(`${name}的用法说明。`, 'Usage notes.', '使い方の説明です。'),
       related: [{ t: '似た言葉', r: 'にたことば', m: say('相近的词', 'Similar word', '似ている言葉') }],
     })

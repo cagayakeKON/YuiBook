@@ -12,7 +12,7 @@ const BEFORE = 900
 const AFTER = 1500
 const PICTURE = 400
 
-const sizeOf = (b: ChapterBlock): number => (b.type === 'text' ? b.sentences.reduce((n, s) => n + s.text.length, 0) : b.type === 'image' ? PICTURE : 0)
+export const sizeOf = (b: ChapterBlock): number => (b.type === 'text' ? b.sentences.reduce((n, s) => n + s.text.length, 0) : b.type === 'image' ? PICTURE : 0)
 export const blockOf = (blocks: readonly ChapterBlock[], sentence: number): number => blocks.findIndex((b) => b.type === 'text' && b.sentences.some((s) => s.index === sentence))
 /** 从 [from, to) 再往前、往后伸出这么多字 */
 export function reach(blocks: readonly ChapterBlock[], { chapter, from, to }: Range, before = BEFORE, after = AFTER): Range {

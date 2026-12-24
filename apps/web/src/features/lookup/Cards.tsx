@@ -15,6 +15,12 @@ export const lengthStyle = (width: number): CSSProperties => ({ '--len': Math.ma
 /** 单词和短语：深色的一整块 */
 export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' })<{ side: 'seal' | 'none' }>(({ theme }) => ({
   ...heroSurface,
+  // 深色块上的标签、剪下来的原文，都用这一块自己的字色
+  '--tag-fg': 'currentColor',
+  '--tag-bg': `color-mix(in srgb, ${role('on-hero')} 18%, transparent)`,
+  '--word': role('on-hero'),
+  '--mark-bg': `color-mix(in srgb, ${role('on-hero')} 22%, transparent)`,
+  '--cut-fg': `color-mix(in srgb, ${role('on-hero')} 84%, transparent)`,
   '--saved-bg': role('on-hero'),
   '--saved-fg': role('hero'),
   position: 'relative',

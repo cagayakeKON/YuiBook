@@ -115,6 +115,32 @@ test('匹配数、全选范围、示例总数独立，详情保留收藏导航',
   await f.reset.click()
   await expect(f.items).toHaveCount(25)
 })
+test('窄栏没有读音时原句仍在词义下方，列表末尾的清空按钮可点', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const f = app.favorites
+  const item = f.item('peep into')
+  await item.scrollIntoViewIfNeeded()
+  await expect
+    .poll(() =>
+      item.evaluate((row) => {
+        const word = row.querySelector('.word')?.getBoundingClientRect()
+        const meaning = row.querySelector('.meaning')?.getBoundingClientRect()
+        const line = row.querySelector('.line')?.getBoundingClientRect()
+        return !!word && !!meaning && !!line && word.bottom <= meaning.top && meaning.bottom <= line.top
+      }),
+    )
+    .toBe(true)
+  await f.clearSamples.evaluate((button) => button.scrollIntoView({ block: 'end' }))
+  await expect
+    .poll(() =>
+      f.clearSamples.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        return [box.top + 2, box.bottom - 2].every((y) => button.contains(document.elementFromPoint(box.left + box.width / 2, y)))
+      }),
+    )
+    .toBe(true)
+})
+
 test('只看我的可以恢复，清空示例保留新收藏和笔记', async ({ app }) => {
   const f = app.favorites
   await f.mine.click()

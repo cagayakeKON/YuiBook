@@ -10,7 +10,8 @@ test.describe('查书里有的', () => {
     await app.lookup.save.click()
     await expect(app.lookup.save).toHaveAttribute('aria-pressed', 'true')
     await app.lookup.toBook()
-    await expect(app.reader.root).toHaveAttribute('data-id', 'rasho')
+    // 阅读画面准备时去改查询的画面，会互相打断，等满 5 秒才出来
+    await expect(app.reader.root).toHaveAttribute('data-id', 'rasho', { timeout: 3000 })
 
     await app.start('/favorites')
     await expect(app.favorites.item('羅生門')).toBeVisible()
@@ -122,4 +123,71 @@ test('读书的时候查，开在旁边，关掉还在原来那一句', async ({
   await app.lookup.close.click()
   await expect(app.lookup.sheet).toBeHidden()
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0001')
+})
+
+/** 退一步。左上角的箭头和浏览器的返回，结果要一样 */
+for (const way of ['箭头', '浏览器的返回'] as const) {
+  test.describe(`用${way}，从哪里点进来就退回哪里`, () => {
+    test('阅读时点一个词，退回刚才那一句，解释还开着', async ({ app, page }) => {
+      const reader = await app.openBook('yume')
+      await reader.word('c001-0003', 0).click()
+      await reader.openWord('c001-0003', 0).click()
+      await reader.wordLink('女').click()
+      await expect(app.lookup.result).toHaveAttribute('data-id', '女')
+
+      await (way === '箭头' ? app.lookup.back.click() : page.goBack())
+
+      await expect(app.lookup.sheet).toBeHidden()
+      await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+    })
+    test('选中一段去问，退回书里', async ({ app, page }) => {
+      const reader = await app.openBook('yume')
+      await reader.select('c001-0003', 0, 2)
+      await reader.selection.ask.click()
+      await expect(app.lookup.error).toBeVisible()
+      // 选区还留着的话，过一会儿又会当成刚选中，在面板后面多开一层
+      await expect.poll(() => page.evaluate(() => getSelection()?.isCollapsed)).toBe(true)
+
+      await (way === '箭头' ? app.lookup.back.click() : page.goBack())
+
+      await expect(app.lookup.sheet).toBeHidden()
+      await expect(reader.root).toBeVisible()
+    })
+    test('收藏里没有，去查一下，退回收藏，要找的字还在', async ({ app, page }) => {
+      await app.start('/favorites')
+      await app.favorites.search.fill('蜻蛉')
+      await app.favorites.lookUp.click()
+      await expect(app.lookup.error).toBeVisible()
+
+      await (way === '箭头' ? app.lookup.back.click() : page.goBack())
+
+      await expect(app.favorites.none).toBeVisible()
+      await expect(app.favorites.search).toHaveValue('蜻蛉')
+    })
+    test('读书时自己打开查询打的字，先退回查询首页，不会一下子关掉', async ({ app, page }) => {
+      const reader = await app.openBook('yume')
+      await reader.showHeader()
+      await reader.openLookUp()
+      await app.lookup.ask('瓜実顔')
+      await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+
+      await (way === '箭头' ? app.lookup.back.click() : page.goBack())
+
+      await expect(app.lookup.sheet).toBeVisible()
+      await expect(app.lookup.home).toBeVisible()
+    })
+  })
+}
+test('点词看过以后，再自己打开查询，是从首页开始的', async ({ app }) => {
+  const reader = await app.openBook('yume')
+  await reader.word('c001-0003', 0).click()
+  await reader.openWord('c001-0003', 0).click()
+  await reader.wordLink('女').click()
+  await app.lookup.close.click()
+  await expect(app.lookup.sheet).toBeHidden()
+
+  await reader.showHeader()
+  await reader.openLookUp()
+
+  await expect(app.lookup.home).toBeVisible()
 })

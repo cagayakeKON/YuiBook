@@ -153,3 +153,27 @@ test('补存弹窗只去重同一异常，另一个任务空间不足仍需排�
   ])
   expect(await run(page, 'log')).not.toContain('private path')
 })
+
+test('设置里换一类，内容滑进来的时候，弹窗外框不会多出滚动条', async ({ page }) => {
+  await run(page, 'mountSettings')
+  const sections = page.getByTestId(ids.settings.section)
+  await expect(sections).toHaveCount(6)
+  // 打开时就在第一类，所以从最后一类往回点，每一下都真的换了
+  for (const section of (await sections.all()).reverse()) {
+    // 动画只有 0.24 秒，停在刚开始、内容最靠下的那一刻再看
+    const frame = await section.evaluate((button: HTMLElement) => {
+      button.click()
+      const moving = document.getAnimations()
+      for (const animation of moving) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      const paper = button.closest('.MuiDialog-paper')
+      if (!paper) throw Error('paper')
+      const scrolls = ['auto', 'scroll'].includes(getComputedStyle(paper).overflowY) && paper.scrollHeight > paper.clientHeight
+      for (const animation of moving) animation.finish()
+      return { slides: moving.some((a) => a instanceof CSSAnimation && a.animationName === 'enter'), scrolls }
+    })
+    expect(frame).toEqual({ slides: true, scrolls: false })
+  }
+})

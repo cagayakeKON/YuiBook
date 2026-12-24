@@ -158,8 +158,10 @@ function group(tokens: Token[]): Token[][] {
   }
   return out
 }
+/** 見｜てる、読ん｜どく、食べ｜ちゃう：说话时把 ている、ておく、てしまう 缩短了，是前面那个动词的变化 */
+const shortened = (t: Token) => t.pos[0] === '動詞' && t.pos[1] === '非自立' && /^(?:[てで]る|[とど][くる]|ちゃう|じゃう|ちまう|じまう)$/.test(t.base)
 /** 覗き｜込む、読み｜始める：两个动词接在一起 */
-const compound = (last: Token, t: Token) => t.pos[0] === '動詞' && t.pos[1] !== '接尾' && last.pos[0] === '動詞' && last.form === '連用形' && last.surface !== 'し' && hasKanji(last.surface)
+const compound = (last: Token, t: Token) => t.pos[0] === '動詞' && t.pos[1] !== '接尾' && !shortened(t) && last.pos[0] === '動詞' && last.form === '連用形' && last.surface !== 'し' && hasKanji(last.surface)
 function follows(g: Token[], t: Token): boolean {
   const head = (g[0]?.pos[0] === '接頭詞' ? g[1] : g[0]) as Token | undefined
   const last = g.at(-1) as Token
@@ -169,6 +171,7 @@ function follows(g: Token[], t: Token): boolean {
   if (isVerbal(head)) {
     if (pos === '助動詞') return !/^(?:でしょ|だろ|なら|らし|べ|です|だ)/.test(t.surface) || (t.type === '特殊・タ' && last.form !== '基本形') || (t.surface.startsWith('です') && last.pos[0] === '助動詞')
     if (pos === '動詞' && kind === '接尾') return true
+    if (shortened(t)) return last.pos[0] === '動詞'
     if (compound(last, t) && last === head) return true
     if (pos === '動詞' && kind === '非自立') return /[てで]$/.test(last.surface) && last.pos[0] === '助詞' && !/^(?:下さ|くださ|見せ|みせ)/.test(t.surface)
     if (pos === '形容詞' && kind === '非自立') return true

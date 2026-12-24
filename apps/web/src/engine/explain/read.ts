@@ -1,7 +1,7 @@
 import { language, wrongTarget } from '@yuibook/languages'
-import type { Explained, GrammarPoint } from '@yuibook/shared'
+import { type Explained, type GrammarPoint, type PosCode, posCodes, type WordFix } from '@yuibook/shared'
 import { readPartly } from './json.ts'
-import { type Line, mustExplain, type Name } from './prompt.ts'
+import { type Line, mustExplain, type Name, WHY } from './prompt.ts'
 
 /** 读出来的一句 */
 export interface Read {
@@ -20,6 +20,21 @@ export const wordsIn = (v: unknown): string => (typeof v === 'string' ? v.trim()
 
 export const grammarId = (lang: string, title: string): string => `${lang}:${title.replace(/\s+/g, ' ').trim()}`
 export const grammarOf = (lang: string, title: string, meaning: string, more: Partial<GrammarPoint> = {}): GrammarPoint => ({ id: grammarId(lang, title), title, meaning, detail: '', example: '', ...more })
+
+export const posIn = (v: unknown): PosCode => posCodes.find((p) => p === v) ?? 'X'
+/** 说原形错了的一条。和现在一样的、对不上又没有说明原因的，不信 */
+function fixIn(line: Line, n: unknown, { why, l, r, p }: Record<string, unknown>, lang: string): WordFix[] {
+  const word = typeof n === 'number' ? line.words[n - 1] : undefined
+  const surface = word && line.text.slice(...word.at)
+  if (!word || !surface || !mustExplain(line.text, word)) return []
+  if (why === WHY.none) return [{ at: word.at, lemma: '', pos: 'X' }]
+  const right = language(lang).explain.correct({ text: surface, reading: word.reading }, { lemma: wordsIn(l), reading: wordsIn(r) }, why === WHY.spoken)
+  if (!right?.lemma || posIn(p) === 'PUNCT') return []
+  const known = word.lemmaReading ?? (surface === word.lemma ? word.reading : undefined)
+  // 原形没有错、也没有说清是哪种读音的，不用改
+  if (right.lemma === word.lemma && (!right.reading || right.reading === known)) return []
+  return [{ at: word.at, ...right, pos: posIn(p) }]
+}
 
 /** 一边收一边读：收到哪里给到哪里。编号换成在句子里的位置，对不上的不要 */
 export function readExplained(text: string, lines: readonly Line[], lang: string): Read[] {
@@ -42,6 +57,7 @@ export function readExplained(text: string, lines: readonly Line[], lang: string
       got.add(w.n as number)
       return [{ at: word.at, meaning }]
     })
+    const fixes = finished(it.fixes).flatMap((f) => fixIn(line, f.n, f, lang))
     const phrases = finished(it.phrases).flatMap((p) => {
       const [first, last] = [wordAt(p.from), wordAt(p.to)]
       const meaning = wordsIn(p.m)
@@ -54,7 +70,7 @@ export function readExplained(text: string, lines: readonly Line[], lang: string
     return [
       {
         index,
-        explained: { translation: wordsIn(it.translation), words, phrases, structure: wordsIn(it.structure), grammar: grammar.filter((g, i) => grammar.findIndex((x) => x.id === g.id) === i) },
+        explained: { translation: wordsIn(it.translation), words, phrases, structure: wordsIn(it.structure), grammar: grammar.filter((g, i) => grammar.findIndex((x) => x.id === g.id) === i), ...(fixes.length && { fixes: fixes.filter((f, i) => fixes.findIndex((x) => x.at === f.at) === i) }) },
         whole: done(it),
         translated: done(it) || 'words' in it,
       },

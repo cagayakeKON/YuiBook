@@ -1,12 +1,13 @@
 import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
-import { type ComponentProps, memo, type ReactNode, useState } from 'react'
+import { type ComponentProps, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, typeSize, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
 import { Figure, InlineImage } from './Figure.tsx'
+import type { Slice } from './opening.ts'
 import { reader } from './store.ts'
 
 /**
@@ -45,7 +46,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '&:not([data-justify]) em': { fontStyle: 'italic', textEmphasis: 'none' },
   '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { justifyContent: 'start', padding: '1.2em 0 .35em', '--text-fg': role('on-surface-variant') }, '&:not([data-start])': { breakInside: 'avoid' } },
   '& > [data-style=heading]:has(+ figure)': { marginBottom: '.25em', textWrap: 'balance' },
-  '& > .lead': { height: 'var(--height)', breakAfter: 'column' },
+  '& > .lead:not([data-part])': { height: 'var(--height)', breakAfter: 'column' },
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
   '& .tail': { whiteSpace: 'nowrap' },
@@ -145,6 +146,7 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
 
 interface FlowProps {
   highlight: string | null
+  /** 首次点句提示。false 时留出原位，未传时不占行。 */
   tip?: boolean
   book: Book
   /** 一次只画一章 */
@@ -158,6 +160,8 @@ interface FlowProps {
   /** 只画第几块到第几块（不含） */
   from?: number
   to?: number
+  /** 前面的没有画，第一块从哪一栏、多高的地方开始 */
+  start?: Slice['start']
   ruby: boolean
   /** 正在读的一句 */
   on: number
@@ -166,10 +170,8 @@ interface FlowProps {
   /** 竖屏时，解析放在原句的位置。横屏是空的 */
   inline: ReactNode
 }
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, ruby, on, open, word, inline, highlight, tip }: FlowProps) {
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, start = null, ruby, on, open, word, inline, highlight, tip }: FlowProps) {
   const { t } = useTranslation('reader')
-  // 提示消失时不把正文往上提；下次进书不再占这一行。
-  const [reserve] = useState(!!tip)
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
   const sentence = (s: Sentence, i: number, block: readonly Sentence[]) => {
@@ -184,8 +186,9 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
-      {plate && <div className="lead" />}
-      {plate && (reserve || tip) && (
+      {(start ? start.column > 0 : plate) && <div className="lead" />}
+      {start && <div className="lead" data-part="" style={{ height: start.top }} />}
+      {plate && !start && from === 0 && tip !== undefined && (
         <aside data-testid={ids.reader.readingTip} style={{ visibility: tip ? 'visible' : 'hidden' }}>
           {t('tapTip')}
         </aside>

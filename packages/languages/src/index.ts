@@ -2,9 +2,10 @@ import { en } from './en.ts'
 import { ja } from './ja.ts'
 import type { Language } from './types.ts'
 
+export { openTable, type WordTable } from './facts/table.ts'
 export { isNativeLang, matchNativeLanguage, NATIVE, type Native, type NativeCode, native, nativeLanguages, readingPreview } from './native.ts'
 export { wrongTarget } from './target.ts'
-export type { Language } from './types.ts'
+export type { Language, WordFacts, WordInBook } from './types.ts'
 
 /** 加一种语言：写一个文件，加进这里 */
 export const languages = [ja, en] as const

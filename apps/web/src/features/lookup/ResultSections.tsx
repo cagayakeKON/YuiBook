@@ -2,10 +2,11 @@ import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, grammarIn, markText, nativeOf, type ResultView, relatedRef, stripLengths, useData } from '../../data/index.ts'
+import { termsOf } from '../../i18n/terms.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, SkeletonLines, Strip } from '../../ui/index.ts'
+import { BookText, Button, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, SkeletonLines, Strip, Term, TermRow } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
@@ -23,7 +24,7 @@ const Entry = styled('div')(({ theme }) => ({
   '& mark': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `0 0 0 3px ${role('primary-container')}` },
   '& > p': { fontSize: typeSize.body, lineHeight: '28px', marginTop: 8, color: role('on-surface-variant') },
   // 例句：意思在上，右上角能听
-  '& > h3': { fontSize: typeSize.body, lineHeight: '26px', fontWeight: 500, marginBottom: 4 },
+  '& > h3': { fontSize: typeSize.body, lineHeight: '26px', fontWeight: 500, marginBottom: 4, '& > span': { marginLeft: 8, verticalAlign: 1 } },
   '&[data-sense]': { paddingRight: 52, '& > p': { marginTop: 2 }, '& > button': { position: 'absolute', right: 0, top: 0 }, '& + & > button': { top: 28 } },
   [theme.containerQueries('page').up(620)]: { '& > q': { fontSize: typeSize.title } },
 }))
@@ -130,6 +131,7 @@ export function Senses({ whole }: { whole: Whole }) {
   const { t } = useTranslation(['lookup', 'explain'])
   const { r, asking, slow, trouble, offer, ask } = whole
   const lang = language(r.lang)
+  const terms = termsOf(r.lang, nativeOf(r))
   if (offer)
     return (
       <Part title={t('section.senses')}>
@@ -149,7 +151,16 @@ export function Senses({ whole }: { whole: Whole }) {
       <Sheet>
         {r.senses.map((s) => (
           <Entry key={s.text} data-sense="" data-testid={ids.lookup.sense}>
-            {s.meaning && <h3>{s.meaning}</h3>}
+            {s.meaning && (
+              <h3>
+                {s.meaning}
+                {!!s.uses?.length && (
+                  <TermRow lang={terms.lang} data-testid={ids.lookup.senseUse}>
+                    <Term id="use">{terms.use(s.uses)}</Term>
+                  </TermRow>
+                )}
+              </h3>
+            )}
             <BookText as="q" lang={lang} data-loose={lang.justify ? undefined : ''}>
               {s.text}
             </BookText>

@@ -27,7 +27,7 @@ export function SpeakButton({ testId, clip, large }: SpeakButtonProps) {
     if (await canRedo(clip)) menu.openAt(place)
   }
   const label = t('common:action.speak')
-  const shared = { testId, busy, onClick: () => playClip(clip) }
+  const shared = { testId, 'data-id': clip.text, busy, onClick: () => playClip(clip) }
   return (
     <>
       <Hold {...hold((place) => void ask(place))}>

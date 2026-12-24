@@ -1,5 +1,6 @@
 export { formatOf } from '@yuibook/importer'
 export type { Desk, Preview } from './desk.ts'
+export { loadWordTable } from './facts.ts'
 export * from './guess.ts'
 export * from './importing.ts'
 export { openDesk } from './worker.ts'

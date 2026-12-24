@@ -1,8 +1,8 @@
 import { language, native } from '@yuibook/languages'
-import { isFunctionWord, type Word } from '@yuibook/shared'
+import { isFunctionWord, posCodes, type Word } from '@yuibook/shared'
 
 /** 提示词第几版。改了要求就加一，存着的还能用，只是知道是照哪一版写的 */
-export const PROMPT = 2
+export const PROMPT = 3
 
 /** 要解释的一句 */
 export interface Line {
@@ -46,6 +46,9 @@ export const shape = (properties: Record<string, object>): object => ({ type: 'o
 export const text = { type: 'string' }
 export const number = { type: 'integer' }
 export const listOf = (items: object): object => ({ type: 'array', items })
+export const choice = (values: readonly string[]): object => ({ type: 'string', enum: values })
+/** 原形为什么错：认成了别的词；书里写的是口误、方言、故意写歪的；根本不是一个词 */
+export const WHY = { wrong: 'wrong', spoken: 'spoken', none: 'none' } as const
 
 const SENTENCES = shape({
   sentences: listOf(
@@ -53,6 +56,7 @@ const SENTENCES = shape({
       id: number,
       translation: text,
       words: listOf(shape({ n: number, m: text })),
+      fixes: listOf(shape({ n: number, why: choice(Object.values(WHY)), l: text, r: text, p: choice(posCodes) })),
       phrases: listOf(shape({ from: number, to: number, m: text })),
       structure: text,
       grammar: listOf(shape({ title: text, m: text })),
@@ -83,19 +87,20 @@ Return one item for every numbered sentence, in the same order:
 - id: the number of the sentence.
 - translation: convey the whole sentence in the voice the scene calls for. Keep the names as given under "Names".
 - words: for every word marked with *, m is a short gloss for this very sentence: one meaning, no alternatives, no notes. For a name, m is how the translation writes it. Give a word without * only when it is used in an unusual way that changes the meaning.
+- fixes: a program cut the words and guessed their dictionary forms, written after "=" (without "=", the word is its own dictionary form). List a word marked with * only when that guess is certainly a different word from the one in this sentence, or its reading is wrong. why is "wrong" when the program took it for another word; "spoken" when the text is slurred, childish, dialectal or deliberately misspelled speech for l; "none" when the marked letters are not a word at all, because the text was cut in the wrong place. l is the right dictionary form, in the same script as the text, r its reading ${book.reading}, p its part of speech; for "none", l and r are empty and p is X. Never list a word for its ending, its spelling or a nuance. Almost always empty.
 - phrases: only idioms and fixed expressions whose meaning is more than the sum of their words. from and to are the numbers of the first and the last word. Mostly empty.
 - structure: at most two short sentences on how the sentence is put together. Empty when it is obvious.
 - grammar: at most three patterns worth noticing. title is the usual name of the pattern, m is what it does here, in one short line. Mostly empty.
 ${book.notes}`
 }
 
-/** 一句：[3] 原文，下面一行是编了号的词，要解释的带星号，有读音的写在括号里 */
+/** 一句：[3] 原文，下面一行是编了号的词，要解释的带星号，有读音的写在括号里，原形不一样的写在等号后面 */
 function lineOf({ text: whole, words }: Line, n: number, only: ReadonlySet<number> | undefined): string {
   const list = words.flatMap((w, i) => {
     const surface = whole.slice(...w.at)
     if (isWordless(surface)) return []
     const star = only ? only.has(i) : mustExplain(whole, w)
-    return [`${i + 1}${star ? '*' : ':'}${surface}${w.reading && w.reading !== surface ? `(${w.reading})` : ''}`]
+    return [`${i + 1}${star ? '*' : ':'}${surface}${w.reading && w.reading !== surface ? `(${w.reading})` : ''}${star && !only && w.lemma !== surface ? `=${w.lemma}` : ''}`]
   })
   return `[${n}] ${oneLine(whole)}\n${list.join(' ')}`
 }
@@ -117,7 +122,7 @@ export function explainPrompt(b: Batch): Prompt {
       b.lines.map((l, i) => lineOf(l, i + 1, b.only?.[i])),
     ),
     ...part('After', b.after.map(oneLine)),
-    ...(b.only ? ['Only the words marked with * are missing. Leave translation, phrases, structure and grammar empty.'] : []),
+    ...(b.only ? ['Only the words marked with * are missing. Leave translation, fixes, phrases, structure and grammar empty.'] : []),
   ]
   return { system: systemFor(b.lang, b.native), user: user.join('\n\n'), format: { name: 'explanations', schema: SENTENCES } }
 }

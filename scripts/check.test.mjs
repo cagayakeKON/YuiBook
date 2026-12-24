@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { checkImports } from './imports.mjs'
-import { checkTranslations } from './translations.mjs'
+import { checkTerms, checkTranslations } from './translations.mjs'
 
 const engine = 'apps/web/src/engine/'
 const check = (files) => checkImports(new Map(Object.entries(files).map(([name, text]) => [engine + name, text])))
@@ -83,4 +83,29 @@ test('参数传入的翻译函数、条件表达式和复数可核对', () => {
 test('Trans 和组件属性里的动态翻译遵守所在组件的命名空间和联合类型', () => {
   const text = "function Label({kind}: {kind: 'a'|'b'}) { const {t} = useTranslation('reader'); return <Trans t={t} i18nKey=\"title\">{t(kind)}</Trans> }"
   assert.deepEqual(messages(text, ['reader:title', 'reader:a', 'reader:b', 'common:a']), ['common:a 没有地方用到'])
+})
+
+test('词性的叫法，每种母语都要写全，要填的地方也一样，英语里不能混进汉字', () => {
+  const holes = (text) => (text.includes('{{n}}') ? 'n' : '')
+  const base = [
+    ['word.NOUN', '名词'],
+    ['accent', '重音 {{n}}'],
+  ]
+  const check = (en) => checkTerms({ 'zh-Hans': base, en }, holes)
+  assert.deepEqual(
+    check([
+      ['word.NOUN', 'noun'],
+      ['accent', 'accent {{n}}'],
+    ]),
+    [],
+  )
+  assert.equal(check([['accent', 'accent']]).length, 2)
+  assert.equal(
+    check([
+      ['word.NOUN', '名词'],
+      ['accent', 'accent {{n}}'],
+      ['word.VERB', 'verb'],
+    ]).length,
+    2,
+  )
 })

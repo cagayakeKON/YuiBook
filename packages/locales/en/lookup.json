@@ -66,7 +66,6 @@
   "noTranslation": "No translation yet.",
   "here": "In this sentence",
   "unknown": "This word has no meaning yet",
-  "wordForm": "{{pos}}, here “{{text}}”",
   "section": {
     "source": "In your books",
     "places_one": "{{count}} place",

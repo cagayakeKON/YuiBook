@@ -104,6 +104,8 @@
   "note": "Note",
   "notePlaceholder": "Write a note. It’s saved together with this sentence.",
   "dictionaryReading": "Dictionary reading {{reading}}",
+  "written": "In the book: {{text}}",
+  "writtenForm": "In the book: {{text}}, {{form}}",
   "selection": "Explanation",
   "explainPart": "Explain this",
   "wholeSentence": "Whole sentence",

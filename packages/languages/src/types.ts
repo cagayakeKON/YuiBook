@@ -1,3 +1,5 @@
+import type { WordTable } from './facts/table.ts'
+
 /** 书的一种语言。所有和语言有关的差别都在这里，别处不判断是哪种语言 */
 export interface Language {
   code: string
@@ -52,6 +54,22 @@ export interface Language {
     trial: string
     /** 译文里混着一整段没有翻译的原文 */
     leaks(translation: string): boolean
+    /**
+     * AI 说一个词的原形错了，能不能信。写法、读音要和书里的对得上；
+     * loose 是它说明了这是口误、方言、故意写歪的，那时对不上也可以。不能信就是 null。
+     */
+    correct(word: { text: string; reading?: string | undefined }, right: { lemma: string; reading: string }, loose: boolean): { lemma: string; reading?: string } | null
+    /** 词条里跟着每个意思写的：自动词他动词、可数不可数。note 是告诉 AI 什么时候写，英语写 */
+    uses: { codes: readonly string[]; note: string }
+    /** 把 AI 写的读音统一成书里的写法：音标两边加斜线 */
+    spell(reading: string): string
+  }
+  /** 词表里查得到的：是哪一类词、重音。没有写的语言没有词表 */
+  facts?: {
+    /** 词表和应用放在一起，写在 public 下面的位置 */
+    file: string
+    /** 还没有读到词表时 table 是 null，看原形也能说出一些 */
+    of(word: WordInBook, table: WordTable | null): WordFacts
   }
   /** 折算成多少个全角字，用来排版和画句子条 */
   width(text: string): number
@@ -61,4 +79,26 @@ export interface Language {
   startsFlush(text: string): boolean
   /** 查的是一整句，还是单词、短语 */
   looksLikeSentence(text: string): boolean
+}
+/** 书里的一个词，用来查它本身的事 */
+export interface WordInBook {
+  /** 原形，和原形的读音 */
+  lemma: string
+  reading?: string | undefined
+  pos: string
+  type?: string | undefined
+  form?: readonly string[] | undefined
+}
+/** 一个词本身的事，和它出现在哪一句没有关系。查不到的不写 */
+export interface WordFacts {
+  /** 肯定不是一个词，是分词切错的，不写标签 */
+  broken?: true
+  /** 更细的种类，例如五段动词。代码的叫法在 packages/locales/terms */
+  type?: string
+  /** 重音在第几拍后面降下来，0 是不降。有几种说法的，常用的在前 */
+  accent?: number[]
+  /** 书里没有写原形的读音时才有 */
+  reading?: string
+  /** 换掉说得不准的变形 */
+  form?: string[]
 }

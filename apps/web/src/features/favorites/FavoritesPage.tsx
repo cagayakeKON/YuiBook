@@ -376,7 +376,7 @@ export function FavoritesPage() {
           none={split ? null : none}
         />
         {samples > 0 && !picking && !filter.mine && (
-          <FootNote sx={{ mt: 6, mb: picking ? 6 : 0 }}>
+          <FootNote sx={{ mt: 6, pb: 16, '& > button': { scrollMarginBottom: 'calc(var(--toast-base, 84px) + 72px + env(safe-area-inset-bottom, 0px))' } }}>
             <Button testId={ids.favorites.clearSamples} onClick={clearSamples}>
               {t('clearSamples', { count: samples })}
             </Button>

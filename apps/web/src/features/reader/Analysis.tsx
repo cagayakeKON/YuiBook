@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { type Word, wordClass } from '@yuibook/shared'
+import { wordClass } from '@yuibook/shared'
 import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, phraseOf, type Sentence, useSettings } from '../../data/index.ts'
@@ -9,7 +9,8 @@ import { corner, hideScrollbar, motion, radius, role, typeSize, wordColors } fro
 import { BookText, Button, IconButton, SkeletonLines, Surface } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { canSave, GrammarCard, LookUpWord, listed, NoteField, Phrase, readingOf, SaveSentence, Translation, useWord, WordLink, WordMeaning, WordTags } from './parts.tsx'
+import { type Listed, listed } from './listed.ts'
+import { canSave, GrammarCard, LookUpWord, NoteField, ParticleName, Phrase, SaveSentence, Translation, useWord, WordInSentence } from './parts.tsx'
 import { reader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
@@ -77,32 +78,29 @@ const Words = styled('div')(({ theme }) => ({
   borderRadius: radius.inner,
   overflow: 'hidden',
   gridTemplateColumns: 'minmax(0,1fr)',
-  [theme.containerQueries('analysis').up(470)]: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gridAutoFlow: 'dense' },
+  [theme.containerQueries('analysis').up(470)]: {
+    gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+    gridAutoFlow: 'dense',
+    '--reading-room': '18px',
+    // 词组和长释义本来就独占一行。只数半宽词卡，让落单的最后一张铺满。
+    '& > :last-child:nth-child(odd of [data-at]:not([data-wide]))': { gridColumn: '1/-1' },
+  },
 }))
-const Card = styled('div')(({ theme }) => ({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0,1fr) 44px',
-  alignItems: 'start',
-  padding: '12px 4px 12px 18px',
+const Card = styled('div')({
+  padding: '8px 14px 12px 16px',
   borderRadius: radius.joint,
   background: role('paper'),
   transition: 'background-color .2s',
   ...wordColors(),
   overflowWrap: 'anywhere',
-  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})`, boxShadow: `inset 4px 0 ${role('primary')}` },
   '&[data-wide]': { gridColumn: '1/-1' },
-  '& > button': { marginTop: -4 },
-  '& > div': { display: 'grid', gridTemplateColumns: 'minmax(0,5fr) minmax(0,7fr)', gridTemplateRows: 'auto 1fr', columnGap: 14 },
-  '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: '1.4em', lineHeight: 1.35, justifySelf: 'start', '& > b': { fontWeight: 600 } },
-  '& small': { fontSize: '.9em', lineHeight: 1.5, color: role('on-surface-variant') },
-  // 读音不从中间断开
-  '& > div > small': { display: 'inline-block' },
-  '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
-  [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
-  [theme.containerQueries('analysis').down(360)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
-  // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
-  '[data-many] > &': { padding: '6px 2px 6px 14px', '& > button': { marginBlock: -6 }, '& > div': { paddingTop: 3 }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
-}))
+  // 点中的卡片自己有底色，剪下来的那个词换成纸的颜色，才看得出来
+  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})`, boxShadow: `inset 4px 0 ${role('primary')}`, '--mark-bg': role('paper') },
+  // 收藏的图标和卡片的右边对齐
+  '& > div > div:first-of-type > button': { margin: '-2px -12px 0 0' },
+  // 词多，或者画面矮：排得紧一点，一屏放得下更多
+  '[data-many] > &': { padding: '5px 12px 8px 14px', '--word-size': '1.25em' },
+})
 /** 词组占满一行，放在它的几个词前面 */
 const PhraseCard = styled(Phrase)({ gridColumn: '1/-1', padding: '12px 4px 12px 18px', borderRadius: radius.joint, background: role('secondary-container'), color: role('on-secondary-container') })
 const Particles = styled('div')({
@@ -124,26 +122,12 @@ const GrammarList = styled('div')({
 })
 const Note = styled('div')({ '& .MuiInputBase-root': { background: role('paper'), borderRadius: radius.inner, minHeight: 72, padding: '14px 20px', fontSize: '1em', lineHeight: 1.8 } })
 
-function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; word: Word; text: string; on: boolean }) {
+function WordCard({ book, ex, word, text, on, spots }: { book: Book; ex: Explaining } & Listed) {
   const { t } = useTranslation(['reader', 'common'])
-  const { s } = ex
-  const { draft, meaning } = useWord(book, s, word)
-  const reading = readingOf(word, text)
+  const { draft, meaning } = useWord(book, ex.s, word)
   return (
-    <Card data-testid={ids.reader.wordItem} data-id={text} data-at={word.at[0]} data-class={wordClass(word)} data-on={on || undefined} data-wide={meaning.length > 26 || text.length > 14 || !!word.note || undefined}>
-      <div>
-        <WordLink className="word" book={book} s={s} word={word} text={text} />
-        {reading && (
-          <BookText as="small" lang={book.lang}>
-            {reading}
-          </BookText>
-        )}
-        <p>
-          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
-          <WordTags book={book} word={word} text={text} />
-        </p>
-      </div>
-      {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+    <Card data-testid={ids.reader.wordItem} data-id={text} data-at={word.at[0]} data-wide={meaning.length > 26 || text.length > 14 || word.lemma.length > 14 || !!word.note || undefined} data-class={wordClass(word)} data-on={on || undefined}>
+      <WordInSentence book={book} ex={ex} word={word} meaning={meaning} spots={spots} action={canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />} />
     </Card>
   )
 }
@@ -224,7 +208,7 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
             return (
               <Fragment key={w.word.at[0]}>
                 {first && <PhraseCard book={book} s={s} phrase={phrase} />}
-                <WordCard book={book} ex={ex} {...w} on={w.word.at[0] === on} />
+                <WordCard book={book} ex={ex} {...w} />
               </Fragment>
             )
           })}
@@ -233,11 +217,11 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
           <Particles>
             {particles.map((w) => (
               <Fragment key={w.word.at[0]}>
-                <span data-testid={ids.reader.particle} data-id={w.text} data-at={w.word.at[0]} data-on={w.word.at[0] === on || undefined}>
+                <span data-testid={ids.reader.particle} data-id={w.text} data-at={w.word.at[0]} data-on={w.on || undefined}>
                   <BookText as="b" lang={book.lang}>
                     {w.text}
                   </BookText>{' '}
-                  {w.word.meaning || <WordTags book={book} word={w.word} text={w.text} />}
+                  {w.word.meaning || <ParticleName book={book} word={w.word} />}
                   <LookUpWord book={book} s={s} word={w.word} />
                 </span>
               </Fragment>

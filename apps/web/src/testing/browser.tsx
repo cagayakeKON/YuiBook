@@ -10,6 +10,7 @@ import { queue } from '../engine/queue/index.ts'
 import { connect } from '../engine/worker.ts'
 import { useBookImage } from '../features/reader/images.ts'
 import { CloudSettings } from '../features/settings/CloudSettings.tsx'
+import { openSettings, SettingsDialog } from '../features/settings/index.ts'
 import { StoredCard, StoredContent } from '../features/settings/StoredContent.tsx'
 import { UsageSettings } from '../features/settings/UsageSettings.tsx'
 import { useUsage } from '../features/settings/useUsage.ts'
@@ -165,6 +166,18 @@ export async function mountCloud() {
 }
 export function refreshCloud() {
   useCloud.setState({ books: new Map() })
+}
+
+export async function mountSettings() {
+  await startI18n('zh-Hans')
+  const root = document.getElementById('root')
+  if (!root) throw Error('root')
+  createRoot(root).render(
+    <Providers>
+      <SettingsDialog />
+    </Providers>,
+  )
+  openSettings()
 }
 
 export async function mountQueuedFailure() {

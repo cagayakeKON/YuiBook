@@ -1,12 +1,14 @@
 import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
+import { wordClass } from '@yuibook/shared'
 import { type KeyboardEvent, type MouseEvent, memo, type ReactNode, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { around, type FavoriteView, faceOf, favoriteMatch } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor } from '../../theme/index.ts'
+import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor, wordColors } from '../../theme/index.ts'
 import { BookText, faceStyle, holdable, Icon, IconButton, Marked, type Point, Pressable, Seal, useLongPress } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
+import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
 import { useFavorites } from './store.ts'
 
@@ -22,27 +24,32 @@ const Title = styled('h2')(({ theme }) => ({
   '& > small': { ...theme.typography.button, flex: 'none', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '& > svg': { width: 36, height: 36, padding: 7, borderRadius: corner.panel, background: role('surface-container-high'), color: role('on-surface-variant') },
 }))
-const Row = styled('li')({
+const Row = styled('li')(({ theme }) => ({
   ...holdable,
+  position: 'relative',
+  '--first': '11.5em',
+  '--word-size': `${typeSize.titleSmall}px`,
+  [theme.containerQueries('page').down(620)]: { '--first': '100%' },
   display: 'flex',
   alignItems: 'center',
   background: role('paper'),
   borderRadius: radius.joint,
   paddingRight: 8,
   transition: 'background-color .2s',
-  // 很长的列表里，看不见的行先不画
-  contentVisibility: 'auto',
-  containIntrinsicSize: 'auto 88px',
+  '&[data-lazy]': { contentVisibility: 'auto', containIntrinsicSize: 'auto 100px' },
   '@media (hover: hover)': { '&:hover': { background: `color-mix(in srgb, ${role('primary-container')} 40%, ${role('paper')})` } },
   // 选中的一行整行换颜色，里面的小字跟着变
-  '&[data-on]': { background: role('primary-container'), color: role('on-primary-container'), '--icon-fg': 'currentColor', '--quiet': 'currentColor', '--tag': 'color-mix(in srgb, currentColor 12%, transparent)' },
-})
+  '&[data-on]': { background: role('primary-container'), color: role('on-primary-container'), '--icon-fg': 'currentColor', '--quiet': 'currentColor', '--tag': 'color-mix(in srgb, currentColor 12%, transparent)', '--mark-bg': role('paper') },
+}))
+/** 读音一行的高 */
+const ABOVE = 18
 const Body = styled(Pressable)(({ theme }) => ({
   position: 'relative',
   flex: 1,
+  minWidth: 0,
   display: 'grid',
-  gridTemplateColumns: 'minmax(0,9.5em) minmax(0,1fr)',
-  gridTemplateRows: 'auto 1fr',
+  gridTemplateColumns: 'minmax(0,var(--first)) minmax(0,1fr)',
+  gridTemplateRows: 'auto auto auto 1fr',
   gap: '0 16px',
   padding: '14px 8px 14px 20px',
   borderRadius: radius.joint,
@@ -52,9 +59,13 @@ const Body = styled(Pressable)(({ theme }) => ({
   scrollMargin: '132px 0 24px',
   overflowWrap: 'anywhere',
   '--quiet-color': `var(--quiet, ${role('on-surface-variant')})`,
-  '& > .word': { gridRow: '1/3', '& > b': { fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600 }, '& > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '24px', color: 'var(--quiet-color)' } },
-  '& > .meaning': { lineHeight: '28px', ...lineClamp(2) },
-  '& > .line': { gridColumn: 2, fontSize: typeSize.bodySmall, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { color: role('primary'), fontWeight: 600 } },
+  ...wordColors(),
+  '& > .reading': { gridRow: 1, gridColumn: 1, fontSize: typeSize.captionSmall, lineHeight: `${ABOVE}px`, color: 'var(--quiet-color)' },
+  '& > .word': { gridRow: '2/5', gridColumn: 1, fontSize: 'var(--word-size)', lineHeight: '28px', fontWeight: 600 },
+  // 右边给朗读按钮留着位置，它另外放在 Beside 里
+  '&[data-kind=word]:not([aria-pressed]) > .word': { paddingRight: 46 },
+  '& > .meaning': { gridRow: 2, gridColumn: 2, lineHeight: '28px', ...lineClamp(2), '& > span': { verticalAlign: 2, marginRight: 8 } },
+  '& > .line': { gridColumn: 2, fontSize: typeSize.bodySmall, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { padding: '1px 3px', borderRadius: corner.joint, color: `var(--word, ${role('primary')})`, background: `var(--mark-bg, ${role('secondary-container')})`, fontWeight: 600 } },
   '& > .extra': { gridColumn: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4, fontSize: typeSize.caption, lineHeight: '22px', color: 'var(--quiet-color)' },
   '& > .extra > i': { flex: 'none', maxWidth: '100%', ...ellipsis, padding: '0 9px', borderRadius: corner.pillSmall, background: `var(--tag, ${wellColor})` },
   '& > .extra > span': { ...ellipsis, '& > svg': { display: 'inline', verticalAlign: -2, marginRight: 5 } },
@@ -62,15 +73,14 @@ const Body = styled(Pressable)(({ theme }) => ({
   // 句子和语法比较长，一栏排下来
   '&[data-long]': {
     gridTemplateColumns: 'minmax(0,1fr)',
-    '& > span': { gridColumn: '1 !important', gridRow: 'auto !important' },
-    '&[data-kind=sentence] > .word > b': { fontSize: typeSize.subtitle, lineHeight: '30px', fontWeight: 500 },
+    '& > :is(.reading,.word,.meaning,.line,.extra)': { gridColumn: 1, gridRow: 'auto' },
+    '&[data-kind=sentence] > .word': { fontSize: typeSize.subtitle, lineHeight: '30px', fontWeight: 500 },
     '&[data-kind=sentence] > .meaning': { color: 'var(--quiet-color)' },
   },
-  [theme.containerQueries('page').down(390)]: { '&&:not([data-long])': { gridTemplateColumns: 'minmax(0,1fr)', gap: 2, '& > span': { gridColumn: '1 !important', gridRow: 'auto !important' }, '& > .word > small': { display: 'inline', marginLeft: 6 } } },
   '&[aria-pressed]': { paddingLeft: 58, borderRadius: 0 },
-  // 手机上原句自己占一整行，收藏的词才看得到
+  // 窄栏按内容顺序排。没有读音时不留空行，避免例句或标签补到词头上方。
   [theme.containerQueries('page').down(620)]: {
-    '&:not([data-long])': { gridTemplateRows: 'auto', '& > .word': { gridRow: 1 }, '& > .line, & > .extra': { gridColumn: '1/-1' }, '& > .line': { marginTop: 2 } },
+    '&:not([data-long])': { gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: 'auto', '& > :is(.reading,.word,.meaning,.line,.extra)': { gridColumn: 1, gridRow: 'auto' }, '& > .line': { marginTop: 2 } },
   },
 }))
 const Check = styled('i')({
@@ -88,8 +98,28 @@ const Check = styled('i')({
   '[aria-pressed=true] > &': { background: role('primary'), color: role('on-primary'), boxShadow: 'none', '& > svg': { opacity: 1 } },
 })
 
+/**
+ * 单词旁边的朗读按钮。整行是一个按钮，里面不能再放按钮，所以盖在上面：
+ * 看不见的那份字和下面的一样宽，朗读按钮就正好接在单词后面。
+ */
+const Beside = styled('span')({
+  position: 'absolute',
+  left: 20,
+  top: 14,
+  width: 'min(var(--first) * 1, 100% - 84px)',
+  fontSize: typeSize.body,
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 2,
+  pointerEvents: 'none',
+  '&[data-below]': { top: 14 + ABOVE },
+  '& > b': { visibility: 'hidden', minWidth: 0, fontSize: 'var(--word-size)', lineHeight: '28px', fontWeight: 600, overflowWrap: 'anywhere' },
+  '& > span > button': { flex: 'none', margin: '-8px 0', pointerEvents: 'auto' },
+})
+
 interface ItemProps {
   v: FavoriteView
+  lazy: boolean
   /** 宽屏右边正在看它 */
   current: boolean
   /** 正在选多条时，这一条选中了没有 */
@@ -97,36 +127,43 @@ interface ItemProps {
   onOpen(v: FavoriteView, event: MouseEvent): void
   onMenu(v: FavoriteView, place: Point): void
 }
-const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProps) {
+const Item = memo(function Item({ v, lazy, current, picked, onOpen, onMenu }: ItemProps) {
   const { t } = useTranslation(['common', 'favorites'])
   const match = useFavorites((s) => favoriteMatch(v, s.filter.query))
   const lang = language(v.lang)
   const hold = useLongPress()
+  const { record, kind } = v
+  const isWord = kind === 'word'
+  // 收藏时不知道读音的，用词表里的，和阅读时的卡片一样
+  const facts = useWordFacts(v.lang, { lemma: v.text, reading: v.reading, pos: record.pos, type: record.type })
+  const said = v.reading || (isWord && facts.reading) || ''
+  const reading = said !== v.text ? said : ''
   return (
-    <Row data-on={current || picked || undefined} {...(picked === null && hold((place) => onMenu(v, place)))}>
-      <Body data-testid={ids.favorites.item} data-id={v.text} data-key={v.id} data-kind={v.kind} data-long={v.kind === 'word' ? undefined : ''} aria-pressed={picked ?? undefined} aria-current={current || undefined} onClick={(e) => onOpen(v, e)}>
+    <Row data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(picked === null && hold((place) => onMenu(v, place)))}>
+      <Body data-testid={ids.favorites.item} data-id={v.text} data-key={v.id} data-kind={v.kind} data-class={isWord ? wordClass(record) : undefined} data-long={isWord ? undefined : ''} aria-pressed={picked ?? undefined} aria-current={current || undefined} onClick={(e) => onOpen(v, e)}>
         {picked !== null && (
           <Check>
             <Icon name="check" size={16} />
           </Check>
         )}
-        <span className="word">
-          <BookText as="b" lang={lang}>
-            {v.text}
+        {reading && (
+          <BookText as="small" className="reading" lang={lang}>
+            {reading}
           </BookText>
-          {v.reading && v.reading !== v.text && (
-            <BookText as="small" lang={lang}>
-              {v.reading}
-            </BookText>
-          )}
+        )}
+        <BookText as="b" className="word" lang={lang}>
+          {v.text}
+        </BookText>
+        <span className="meaning">
+          {isWord && <WordTags lang={v.lang} native={record.explainLang} word={{ lemma: v.text, reading: v.reading, pos: record.pos, type: record.type }} />}
+          {v.meaning}
         </span>
-        <span className="meaning">{v.meaning}</span>
         {v.kind !== 'sentence' && v.line.length > 0 && (
           <BookText className="line" lang={lang}>
             <Marked parts={around(v.line, lang.space)} />
           </BookText>
         )}
-        {(match || v.record.sample || v.note || v.tags.length > 0) && (
+        {(match || v.record.sample || v.note || v.notesDiffer || v.tags.length > 0) && (
           <span className="extra">
             {match && <i>{t(`favorites:match.${match}`)}</i>}
             {v.record.sample && <i>{t('favorites:sample')}</i>}
@@ -143,6 +180,14 @@ const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProp
           </span>
         )}
       </Body>
+      {picked === null && isWord && (
+        <Beside data-below={reading ? '' : undefined}>
+          <BookText as="b" lang={lang} aria-hidden>
+            {v.text}
+          </BookText>
+          <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={{ lemma: v.text, reading: v.reading, pos: record.pos, type: record.type }} unusual={v.unusual} />
+        </Beside>
+      )}
       {picked === null && <IconButton testId={ids.favorites.itemPlay} data-id={v.text} icon="play" iconSize={20} label={t('action.listen')} onClick={() => player.playClips([clipFor(v)])} />}
     </Row>
   )
@@ -151,7 +196,10 @@ const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProp
 interface GroupView {
   key: string
   list: FavoriteView[]
+  start: number
 }
+// 列表末尾提前排好约两屏。直接滚到清空示例按钮时，避免 WebKit 补画词卡后又把按钮推到屏幕外。
+const EAGER_TAIL = 24
 function groupsOf(list: FavoriteView[]): GroupView[] {
   const groups = new Map<string, FavoriteView[]>()
   for (const v of list) {
@@ -160,7 +208,12 @@ function groupsOf(list: FavoriteView[]): GroupView[] {
     if (group) group.push(v)
     else groups.set(key, [v])
   }
-  return [...groups].map(([key, g]) => ({ key, list: g }))
+  let start = 0
+  return [...groups].map(([key, items]) => {
+    const group = { key, list: items, start }
+    start += items.length
+    return group
+  })
 }
 
 interface FavoriteListProps {
@@ -204,7 +257,7 @@ export function FavoriteList({ list, current, picked, onOpen, onMenu, onWalk, on
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 键盘从里面的按钮冒上来，这里只是统一处理
     <div onKeyDown={onKeyDown}>
-      {groups.map(({ key, list: g }) => {
+      {groups.map(({ key, list: g, start }) => {
         const first = g[0] as FavoriteView
         const book = first.book
         return (
@@ -215,8 +268,8 @@ export function FavoriteList({ list, current, picked, onOpen, onMenu, onWalk, on
               <small>{g.length}</small>
             </Title>
             <ul>
-              {g.map((v) => (
-                <Item key={v.id} v={v} current={picked === null && current === v.id} picked={picked ? picked.has(v.id) : null} onOpen={onOpen} onMenu={onMenu} />
+              {g.map((v, i) => (
+                <Item key={v.id} v={v} lazy={start + i < list.length - EAGER_TAIL} current={picked === null && current === v.id} picked={picked ? picked.has(v.id) : null} onOpen={onOpen} onMenu={onMenu} />
               ))}
             </ul>
           </Group>

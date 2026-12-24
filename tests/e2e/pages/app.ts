@@ -238,8 +238,10 @@ export class App extends Base {
   }
 
   offline = false
+  /** 打开时要先取好的（字体、词表）都到了再断网 */
   async goOffline() {
     await this.page.evaluate(() => document.fonts.ready)
+    await this.page.waitForLoadState('networkidle')
     this.offline = true
     await this.page.context().setOffline(true)
   }

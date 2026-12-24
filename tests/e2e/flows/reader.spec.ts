@@ -560,8 +560,8 @@ test('手机和右栏都能看见 Their 的完整英语释义，many 也不截�
   await expect.poll(() => shareLine(reader)).toBe(true)
   await expect(reader.folio).toHaveText('67%')
   await page.setViewportSize({ width: 1024, height: 768 })
-  await expect(reader.wordCard('Their')).toBeInViewport()
-  await expect(reader.wordCard('Their')).toContainText('belonging to them')
+  await expect(reader.wordCardForText('Their')).toBeInViewport()
+  await expect(reader.wordCardForText('Their')).toContainText('belonging to them')
   expect(services.chats).toHaveLength(0)
 })
 

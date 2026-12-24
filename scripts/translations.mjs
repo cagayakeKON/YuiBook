@@ -82,3 +82,21 @@ export function checkTranslations(files, keys) {
   for (const key of available) if (!used.has(key) && !/^pos:(tag|form)\./.test(key)) problems.push(`${key} 没有地方用到`)
   return problems
 }
+
+/** 词性、变形、重音的叫法，每种母语一份，要一样全 */
+export function checkTerms({ 'zh-Hans': base, ...others }, holes) {
+  const problems = []
+  for (const [lang, entries] of Object.entries(others)) {
+    const mine = new Map(entries)
+    for (const [key, text] of base) {
+      const other = mine.get(key)
+      if (!other) problems.push(`terms/${lang}.json 少了 ${key}`)
+      else if (holes(other) !== holes(text)) problems.push(`terms/${lang}.json 的 ${key} 占位符和中文不一样`)
+      mine.delete(key)
+    }
+    for (const key of mine.keys()) problems.push(`terms/${lang}.json 多了 ${key}`)
+    if (lang === 'en')
+      for (const [key, text] of entries) if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) problems.push(`terms/en.json 的 ${key} 不是英语：${text}`)
+  }
+  return problems
+}

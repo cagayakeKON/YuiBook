@@ -2,14 +2,13 @@ import { type CSSObject, styled } from '@mui/material/styles'
 import { isFunctionWord, wordClass } from '@yuibook/shared'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, spotsOf, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, radius, role, wordColors } from '../../theme/index.ts'
 import { Bone, BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
-import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { canSave, GrammarCard, LookUpWord, NoteField, Phrase, placeOf, readingOf, SaveSentence, Translation, useWord, WordLink, WordMeaning, WordTags } from './parts.tsx'
+import { canSave, GrammarCard, LookUpWord, NoteField, Phrase, placeOf, readingOf, SaveSentence, Translation, useWord, WordInSentence } from './parts.tsx'
 import { reader, useReader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
@@ -74,22 +73,19 @@ const Together = styled('span')({
   '& > i': { alignSelf: 'stretch', margin: '-5px 7px 7px', paddingTop: 1, borderTop: `2px solid ${role('outline-variant')}`, textAlign: 'center', fontSize: 'max(14px,calc(var(--panel-font) * .86))', lineHeight: 1.36 },
 })
 const Detail = styled('div')({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0,1fr) auto',
-  alignItems: 'start',
   marginTop: 10,
-  padding: '14px 6px 14px 18px',
+  padding: '10px 14px 14px 18px',
   borderRadius: radius.field,
   background: role('primary-container'),
   color: role('on-primary-container'),
   '--icon-fg': 'currentColor',
   '--pressed-fg': 'currentColor',
   ...wordColors(),
-  '& .word': { fontSize: '1.25em', lineHeight: 1.4, marginRight: 8, color: 'var(--word, inherit)', '& > b': { fontWeight: 600 } },
-  '& small': { fontSize: '.9em', lineHeight: 1.5 },
-  '& p > small': { display: 'block' },
-  '& > span': { display: 'flex' },
-  '& > .phrase-row': { gridColumn: '1/-1', marginTop: 10, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, currentColor 22%, transparent)' },
+  // 这一块自己有底色，剪下来的词用纸的颜色垫着
+  '--mark-bg': role('paper'),
+  '--cut-fg': 'color-mix(in srgb, currentColor 82%, transparent)',
+  '& > div:first-of-type > div:first-of-type > button': { margin: '-2px -10px 0 0' },
+  '& > .phrase-row': { marginTop: 10, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, currentColor 22%, transparent)' },
 })
 const Line = styled('div')({ fontSize: '1.08em', lineHeight: 1.55, fontWeight: 500, marginTop: 8, '@media (max-height:640px)': { marginTop: 4, lineHeight: 1.48 } })
 const Row = styled('div')({
@@ -125,29 +121,13 @@ function GlossDetail({ book, ex, index }: { book: Book; ex: Explaining; index: n
   const { t } = useTranslation(['reader', 'common'])
   const { s } = ex
   const word = s.words[index] as Sentence['words'][number]
-  const text = s.text.slice(...word.at)
   const { draft, meaning } = useWord(book, s, word)
-  const reading = readingOf(word, text)
   const phrase = phraseOf(s, word)
   return (
     <Detail data-testid={ids.reader.glossDetail} data-id={index} data-class={wordClass(word)}>
-      <div>
-        <WordLink className="word" book={book} s={s} word={word} text={text} />
-        {reading && (
-          <BookText as="small" lang={book.lang}>
-            {reading}
-          </BookText>
-        )}
-        <p>
-          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
-          <WordTags book={book} word={word} text={text} />
-        </p>
+      <WordInSentence book={book} ex={ex} word={word} meaning={meaning} spots={spotsOf(s, [word])} action={canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}>
         <LookUpWord book={book} s={s} word={word} />
-      </div>
-      <span>
-        <SpeakButton testId={ids.reader.speakWord} clip={{ text, lang: book.lang.code, reading, unusual: !!word.dictionaryReading }} />
-        {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
-      </span>
+      </WordInSentence>
       {phrase && <Phrase className="phrase-row" book={book} s={s} phrase={phrase} />}
     </Detail>
   )

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
+import { paths } from '../../navigation.ts'
 import { lookup, useLookup } from './store.ts'
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), read: vi.fn(), unread: vi.fn(), stored: vi.fn(), paid: vi.fn(), examples: vi.fn(async () => []), shrink: vi.fn(), picture: vi.fn(), language: vi.fn(() => 'en'), book: vi.fn(), retry: vi.fn() }))
@@ -17,6 +18,8 @@ vi.mock('../../data/index.ts', () => ({
 vi.mock('./examples.ts', () => ({ loadExamples: mocks.examples }))
 vi.mock('../../engine/explain/index.ts', () => ({ storedAnswer: mocks.stored, askText: mocks.paid, askPicture: mocks.picture, textKey: (_text: string, _at: unknown, native: string) => native, pictureKey: (_image: string, native: string) => native }))
 vi.mock('../../platform/index.ts', () => ({ shrinkImage: mocks.shrink }))
+// 退回时等下一帧才滚动，Node 里没有这个
+vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
 const old = { type: 'favorite', id: 'first' } as const
 const current = { type: 'favorite', id: 'second' } as const
 test('打开另一条查询后旧章节才返回，不得替换当前结果', async () => {
@@ -119,4 +122,47 @@ test('旧解释读取失败和示例读取失败都不能当成未命中付费',
   await lookup.ask('印')
   expect(useLookup.getState().error).toBe('storage.answer')
   expect(mocks.paid).toHaveBeenCalledTimes(before)
+})
+test('从别处直接点进来的，一层层退，退到头交给外面；自己打开查询时从首页开始', () => {
+  mocks.unread.mockReturnValue(null)
+  mocks.read.mockImplementation((_state: unknown, ref: unknown) => ({ ref }))
+  lookup.open(old, { direct: true })
+  lookup.open(current)
+  expect(lookup.back()).toBe(true)
+  expect(useLookup.getState().ref).toBe(old)
+  expect(lookup.back()).toBe(false)
+  lookup.visit()
+  expect(useLookup.getState()).toMatchObject({ status: 'home', direct: false })
+})
+test('在查询里打开的，退到头是查询的首页；再打开时接着看上次的', () => {
+  lookup.home()
+  lookup.open(old)
+  lookup.visit()
+  expect(useLookup.getState().ref).toBe(old)
+  expect(lookup.back()).toBe(true)
+  expect(useLookup.getState().status).toBe('home')
+})
+test('从别处拿一段字去问，没有查到也退回原来的地方', async () => {
+  mocks.stored.mockResolvedValueOnce(null)
+  mocks.paid.mockRejectedValueOnce(Error('offline'))
+  lookup.enter()
+  await lookup.ask('印')
+  expect(useLookup.getState().status).toBe('error')
+  expect(lookup.back()).toBe(false)
+})
+test('收藏详情读取失败后重试，逐层返回仍归收藏；再从阅读面板直达不沿用收藏栏目', async () => {
+  lookup.home()
+  mocks.read.mockReturnValueOnce(null).mockImplementation((_state: unknown, ref: unknown) => ({ ref }))
+  mocks.unread.mockReturnValueOnce({ bookId: 'one', chapter: 'first' })
+  mocks.load.mockRejectedValueOnce(Error('content.missing'))
+  lookup.open(old, { direct: true, from: paths.favorites })
+  await vi.waitFor(() => expect(useLookup.getState()).toMatchObject({ status: 'error', direct: true, from: paths.favorites }))
+  await lookup.retry()
+  lookup.open(current)
+  expect(lookup.back()).toBe(true)
+  expect(useLookup.getState()).toMatchObject({ ref: old, direct: true, from: paths.favorites })
+  expect(lookup.back()).toBe(false)
+  lookup.open(current, { direct: true })
+  expect(useLookup.getState()).toMatchObject({ direct: true, from: null, pile: [] })
+  expect(lookup.back()).toBe(false)
 })

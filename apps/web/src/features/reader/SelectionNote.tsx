@@ -2,15 +2,15 @@ import { styled } from '@mui/material/styles'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, hasLetters, phraseOf, type Sentence, wordText } from '../../data/index.ts'
+import { type Book, hasLetters, phraseOf, type Sentence, spotsOf, wordText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { hideScrollbar, radius, role, typeSize, wordColors } from '../../theme/index.ts'
-import { BookText, Button, Floating } from '../../ui/index.ts'
+import { Button, Floating } from '../../ui/index.ts'
 import { type Explaining, TroubleButtons, useAutoAsk, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { canSave, LookUpWord, Phrase, readingOf, useWord, WordLink, WordMeaning } from './parts.tsx'
+import { canSave, LookUpWord, Phrase, readingOf, useWord, WordInSentence } from './parts.tsx'
 import { reader, type Selection } from './store.ts'
 import { readingArea } from './visible.ts'
 
@@ -27,16 +27,14 @@ const Root = styled(Floating)({
   '&[data-side=above]::before': { bottom: -6 },
 })
 const Item = styled('li')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '8px 2px 8px 14px',
+  padding: '8px 14px 10px',
+  fontSize: typeSize.body,
+  '--word-size': `${typeSize.titleMedium}px`,
   ...wordColors(),
   '& + li': { borderTop: `1px solid ${role('outline-variant')}` },
-  '& > div': { flex: 1, minWidth: 0, overflowWrap: 'anywhere' },
-  '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: typeSize.titleMedium, lineHeight: '30px', '& > b': { fontWeight: 600 } },
-  '& small': { marginLeft: 10, fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
-  '& p': { fontSize: typeSize.body, lineHeight: '24px' },
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  '& > div > div:first-of-type > button': { marginRight: -12 },
 })
 const Foot = styled('div')({
   display: 'flex',
@@ -53,22 +51,11 @@ function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Wo
   const { s } = ex
   const text = wordText(s, word)
   const { draft, meaning } = useWord(book, s, word)
-  const reading = readingOf(word, text)
   return (
-    <Item data-testid={ids.reader.selectionWord} data-id={text} data-class={wordClass(word)}>
-      <div>
-        <WordLink className="word" book={book} s={s} word={word} text={text} />
-        {reading && (
-          <BookText as="small" lang={book.lang}>
-            {reading}
-          </BookText>
-        )}
-        <p>
-          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
-        </p>
+    <Item data-testid={ids.reader.selectionWord} data-id={text} data-at={word.at[0]} data-class={wordClass(word)}>
+      <WordInSentence book={book} ex={ex} word={word} meaning={meaning} spots={spotsOf(s, [word])} action={canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}>
         <LookUpWord book={book} s={s} word={word} />
-      </div>
-      {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+      </WordInSentence>
     </Item>
   )
 }
@@ -155,10 +142,15 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   })
   const content = all.filter((x) => !isFunctionWord(x.word) && hasLetters(x.text))
   const seen = new Set<string>()
-  const list = (content.length ? content : all).filter((x) => !seen.has(x.text) && seen.add(x.text))
+  const list = (content.length ? content : all).filter(({ s, word, text }) => {
+    const key = JSON.stringify([s.id, text, word.lemma, word.lemmaReading, word.pos, word.meaning, word.note])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   const sentences = [...new Set(list.map((x) => x.s))]
   const many = all.length > 1
-  /** 正好选了一个词：和点开这个词时念的是同一个 */
+  /** 正好选了一个词。这里念选中的写法，词旁边的按钮念原形，两样一样时只留一个 */
   const one = !many && all[0]?.text === selection.text ? all[0] : null
   return (
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
@@ -168,7 +160,7 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
         ))}
       </ul>
       <Foot>
-        <SpeakButton testId={ids.reader.selectionSpeak} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />
+        {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
         {many && (
           <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
             {t('explainPart')}
