@@ -4,6 +4,7 @@ import { type Book, faceOf, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, radius, role, SAFE_BOTTOM, shapeMask, typeSize } from '../../theme/index.ts'
+import { Cover } from '../../ui/index.ts'
 
 const TEXT_SHADOW = '0 2px 18px #0008'
 const Root = styled('div')({
@@ -29,10 +30,17 @@ const Root = styled('div')({
   // 竖屏：下面留出播放条
   '&[data-tall], &[data-scroll]': { left: 8, top: 8, width: 'calc(var(--plate) - 16px)', height: `calc(100svh - ${PLAYER + FOOT + 8}px - ${SAFE_BOTTOM})`, '& > p': { bottom: 'max(7%,28px)' } },
   '&[data-scroll]': { position: 'relative', left: 0, top: 0, margin: '8px 8px 0' },
-  // 用户的图片上通常已经印着书名，只留给读屏
-  '&[data-image]': { backgroundPosition: '50% 30%', '&::after': { display: 'none' }, '& > h1, & > p': { opacity: 0 } },
-  // 横屏往下滚时扉页是横的，封面是竖的，铺满会又大又糊，所以整张放在中间
-  '&[data-image][data-scroll]:not([data-tall])': { backgroundSize: 'auto calc(100% - 48px)', backgroundPosition: '50% 50%' },
+  // 用户的封面整张放在中间，不裁，也不被书眉的按钮压住。上面通常已经印着书名，字只留给读屏
+  '&[data-image]': {
+    display: 'grid',
+    placeItems: 'center',
+    containerType: 'size',
+    padding: `64px 32px ${PLAYER + FOOT + 12}px`,
+    background: role('hero'),
+    '&::after': { display: 'none' },
+    '& > h1, & > p': { opacity: 0 },
+  },
+  '&[data-image][data-tall], &[data-image][data-scroll]': { padding: '72px 32px 48px' },
   // 没有画的书：大形状加书名
   '&[data-plain]': {
     background: role('hero'),
@@ -60,8 +68,9 @@ export function Plate({ book, layout }: { book: Book; layout: ReaderLayout }) {
       data-image={face.cover === 'image' ? '' : undefined}
       data-vertical={book.lang.verticalTitle ? '' : undefined}
       data-long={title.length > 5 ? '' : undefined}
-      style={{ fontFamily: bookFont(book.lang), ...(face.cover === 'title' ? {} : { backgroundImage: `url("${face.image}")` }) } as CSSProperties}
+      style={{ fontFamily: bookFont(book.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}) } as CSSProperties}
     >
+      {face.cover === 'image' && <Cover face={face} style={{ width: 'min(100cqw,calc(100cqh*2/3))' }} />}
       <h1>{title}</h1>
       <p>{joinTitle(book.section && book.title, book.author)}</p>
     </Root>

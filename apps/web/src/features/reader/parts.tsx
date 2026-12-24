@@ -110,6 +110,8 @@ export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence
     </PhraseRoot>
   )
 }
+/** 原形和读音不从中间断开 */
+const Whole = styled('span')({ display: 'inline-block' })
 /** 词性、原形和补充说明 */
 export function WordTags({ book, word, text }: { book: Book; word: Word; text: string }) {
   const { t } = useTranslation(['pos', 'reader'])
@@ -117,11 +119,11 @@ export function WordTags({ book, word, text }: { book: Book; word: Word; text: s
   return (
     <small>
       {label(word, book.lang.code)}
-      {word.lemma !== text && <Trans t={t} i18nKey="lemma" values={{ lemma: word.lemma }} components={{ word: <span lang={book.lang.code} /> }} />}
+      {word.lemma !== text && <Trans t={t} i18nKey="lemma" values={{ lemma: word.lemma }} components={{ word: <span lang={book.lang.code} />, whole: <Whole /> }} />}
       {word.dictionaryReading && (
         <>
           <br />
-          {t('reader:dictionaryReading', { reading: word.dictionaryReading })}
+          <Whole>{t('reader:dictionaryReading', { reading: word.dictionaryReading })}</Whole>
         </>
       )}
       {word.note && (

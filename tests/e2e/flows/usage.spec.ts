@@ -1,7 +1,7 @@
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
-const money = (cost: number) => `$${cost.toFixed(cost < 0.095 ? 3 : 2)}`
+const money = (cost: number) => text('settings', 'usage.dollars', { cost: cost.toFixed(cost < 0.095 ? 3 : 2) })
 
 test('念了几句以后，次数、token、金额和对方收到的对得上；再听一遍算省下的', async ({ app, services }) => {
   test.slow()

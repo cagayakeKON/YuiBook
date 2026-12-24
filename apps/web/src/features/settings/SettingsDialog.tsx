@@ -43,17 +43,17 @@ export function SettingsDialog() {
   const on = (['openrouter', 'deepgram'] as const).filter((s) => keys[s] === 'on').map((s) => NAMES[s])
   const changed = USES.filter((u) => models[u]).length
   const panes: Pane<Section>[] = [
-    { id: 'account', icon: 'user', title: t('account:title'), summary: !here ? t('account:none') : needsSignIn(trouble) ? t('account:expired') : here.email },
     {
       id: 'look',
       icon: 'sun',
       title: t('section.look'),
       summary: t(`summary.look.${theme}`, { language: uiLanguages.find((l) => l.code === i18n.language)?.name ?? i18n.language }),
     },
+    { id: 'account', icon: 'user', title: t('account:title'), summary: !here ? t('account:none') : needsSignIn(trouble) ? t('account:expired') : here.email },
     { id: 'models', icon: 'spark', title: t('section.models'), summary: changed ? t('summary.changed', { count: changed }) : t('summary.defaults') },
     { id: 'keys', icon: 'key', title: t('section.keys'), summary: on.length ? t('summary.connected', { list: on }) : t('summary.noKeys') },
     { id: 'usage', icon: 'chart', title: t('section.usage'), summary },
-    { id: 'diagnostics', icon: 'download', title: t('common:diagnostics.title'), summary: t('common:diagnostics.summary') },
+    { id: 'diagnostics', icon: 'save', title: t('common:diagnostics.title'), summary: t('common:diagnostics.summary') },
   ]
   const subpage = () => {
     if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} /> }

@@ -13,7 +13,7 @@ const fit = (min: number, max: number, percent: number) => `max(${min}px,min(${m
 export const lengthStyle = (width: number): CSSProperties => ({ '--len': Math.max(2, width).toFixed(1) }) as CSSProperties
 
 /** 单词和短语：深色的一整块 */
-export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' })<{ side: 'seal' | 'note' | 'none' }>(({ theme }) => ({
+export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' })<{ side: 'seal' | 'none' }>(({ theme }) => ({
   ...heroSurface,
   '--saved-bg': role('on-hero'),
   '--saved-fg': role('hero'),
@@ -30,7 +30,6 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--ruby-color': `color-mix(in srgb, ${role('on-hero')} 90%, transparent)`,
   // 大印记：窄的时候贴在右上角，宽的时候占一栏
   '& > i': { position: 'absolute', right: -20, top: -20, width: 'min(40cqi,180px) !important' },
-  '& > p': { fontSize: typeSize.bodyLarge, lineHeight: '30px', textWrap: 'pretty', whiteSpace: 'pre-line', alignSelf: 'end' },
   ...wide(theme, {
     gridTemplateColumns: 'minmax(0,1fr) auto',
     alignItems: 'center',
@@ -44,7 +43,6 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
       props: { side: 'seal' },
       style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'calc(min(40cqi,180px) - 52px)' } }, ...wide(theme, { '& h1': { fontSize: fit(28, 128, 46) } }) },
     },
-    { props: { side: 'note' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)', alignItems: 'end', '& h1': { fontSize: fit(28, 128, 41) } }) },
     { props: { side: 'none' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1fr)', '& h1': { fontSize: fit(28, 112, 70) } }) },
   ],
 }))
@@ -81,7 +79,8 @@ export const Picture = styled('div')(({ theme }) => ({
   // 图上的一行字，指着右边那一行时亮起来
   '& u': { position: 'absolute', borderRadius: radius.book, transition: 'background .2s, box-shadow .2s' },
   '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
-  [theme.containerQueries('page').up(860)]: { minHeight: '100%', '& > img': { aspectRatio: '4/3', height: 'auto' } },
+  // 右边的字比图长时，图靠上，下面就是纸
+  [theme.containerQueries('page').up(860)]: { minHeight: 0, alignSelf: 'start', background: 'none', '& > img': { aspectRatio: '4/3', height: 'auto' } },
 }))
 
 /** 标题上面的一小行：词性，或者出自哪本书 */
@@ -109,9 +108,10 @@ export const Actions = styled('div')(({ theme }) => ({
   display: 'flex',
   flexWrap: 'wrap',
   gap: 8,
-  '& > .MuiButton-root': { paddingInline: 'var(--action-pad,24px)' },
+  '& > .MuiButton-root, & > span > .MuiButton-root': { paddingInline: 'var(--action-pad,18px)' },
   // 够宽时，更多放在右上角，主要的按钮不会被挤成两行
   ...wide(theme, { '& > .more': { position: 'absolute', top: 12, right: 12 } }),
+  [theme.containerQueries('page').up(900)]: { '& > .MuiButton-root, & > span > .MuiButton-root': { paddingInline: 'var(--action-pad,24px)' } },
 }))
 
 const Columns = styled('div')(({ theme }) => ({

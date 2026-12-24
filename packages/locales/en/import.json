@@ -1,9 +1,10 @@
 {
   "title": "Import a novel",
-  "text": "Choose an EPUB or TXT file, or paste the text.",
   "file": "Choose EPUB or TXT",
   "otherFile": "Choose another file",
   "paste": "Paste text instead",
+  "noFile": "No file? Paste the text",
+  "dropHere": "Or drop a file here",
   "name": "Title",
   "author": "Author",
   "optional": "Optional",

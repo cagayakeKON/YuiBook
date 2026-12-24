@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
@@ -14,7 +15,15 @@ export class Lookup extends Base {
   readonly retry = this.get(ids.lookup.retry)
   readonly write = this.get(ids.lookup.write)
   readonly save = this.get(ids.lookup.save)
-  readonly toBook = this.get(ids.lookup.toBook)
+  /** 回到书里那一句。手机上在“更多”里 */
+  async toBook() {
+    const button = this.get(ids.lookup.toBook)
+    const menu = this.get(ids.lookup.more)
+    await expect(menu).toBeEnabled()
+    if (await button.isVisible()) return button.click()
+    await menu.click()
+    await this.get(ids.lookup.menuToBook).click()
+  }
   readonly back = this.get(ids.lookup.back)
   readonly close = this.get(ids.lookup.close)
   readonly places = this.get(ids.lookup.place)

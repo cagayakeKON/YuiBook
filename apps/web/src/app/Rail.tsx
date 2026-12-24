@@ -10,7 +10,7 @@ import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { ellipsis, hideScrollbar, rail, role } from '../theme/index.ts'
-import { BookText, Icon, IconButton, Ring, Seal, Wordmark } from '../ui/index.ts'
+import { BookText, holdable, Icon, IconButton, Ring, Seal, useLongPress, Wordmark } from '../ui/index.ts'
 import { NAV } from './navigation.ts'
 import { useNav } from './useNav.ts'
 
@@ -88,6 +88,7 @@ const Recent = styled('div')(({ theme }) => ({
   ...wide(theme, { alignItems: 'stretch', marginTop: 32, gap: 2, '& > h3': { display: 'block' } }),
 }))
 const RecentItem = styled(ButtonBase)(({ theme }) => ({
+  ...holdable,
   gap: 12,
   width: 48,
   minHeight: 48,
@@ -113,16 +114,18 @@ const StateButton = styled(ButtonBase)(({ theme }) => ({
   '&[data-state=stopped] small, &[data-state=expired], &[data-state=full]': { color: role('error') },
   ...wide(theme, { width: '100%', padding: '0 16px 0 12px', marginBottom: 4, '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
 }))
+/** 窄的时候和上面的导航一样，字写在图标下面 */
 const ImportButton = styled(ButtonBase)(({ theme }) => ({
-  ...theme.typography.subtitle1,
-  lineHeight: '20px',
-  gap: 15,
-  width: 48,
-  height: 48,
-  borderRadius: 24,
-  '& > span': { display: 'none' },
+  ...theme.typography.caption,
+  lineHeight: '16px',
+  flexDirection: 'column',
+  gap: 4,
+  width: 56,
+  height: 56,
+  borderRadius: 16,
+  '& > .long': { display: 'none' },
   '@media (max-height:560px)': { display: 'none' },
-  ...wide(theme, { width: 'auto', padding: '0 18px 0 17px', marginRight: 'auto', '& > span': { display: 'inline' } }),
+  ...wide(theme, { ...theme.typography.subtitle1, lineHeight: '20px', flexDirection: 'row', gap: 15, width: 'auto', height: 48, borderRadius: 24, padding: '0 18px 0 17px', marginRight: 'auto', '& > .long': { display: 'inline' }, '& > .short': { display: 'none' } }),
 }))
 
 /** iPad 和电脑左边的导航栏 */
@@ -137,6 +140,7 @@ export function Rail() {
   const saved = useData((s) => allFavorites(s).length)
   const recent = useDataShallow((s) => recentBooks(s).slice(0, 4))
   const percent = useDataShallow((s) => recent.map((b) => percentOf(b, positionOf(s, b))))
+  const hold = useLongPress()
   return (
     <Root data-testid={ids.app.rail} data-wide={slim ? undefined : ''} aria-label={t('nav.label')}>
       <Head>
@@ -167,7 +171,7 @@ export function Rail() {
         <Recent>
           <h3>{t('nav.recent')}</h3>
           {recent.map((b, i) => (
-            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${t('nav.continue', { title: b.title })} ${percent[i]}%`} onClick={() => go(paths.read(b.id))} onContextMenu={bookActions.onContextMenu(b.id)}>
+            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${t('nav.continue', { title: b.title })} ${percent[i]}%`} onClick={() => go(paths.read(b.id))} {...hold(bookActions.at(b.id))}>
               <Seal face={faceOf(b)} size="var(--seal)" />
               <span>
                 <BookText as="b" lang={b.lang}>
@@ -197,7 +201,8 @@ export function Rail() {
         )}
         <ImportButton data-testid={ids.app.import} aria-label={t('nav.import')} onClick={() => openImport()}>
           <Icon name="plus" />
-          <span>{t('nav.import')}</span>
+          <span className="short">{t('nav.importShort')}</span>
+          <span className="long">{t('nav.import')}</span>
         </ImportButton>
         <IconButton testId={ids.app.settings} icon="settings" label={t('nav.settings')} onClick={() => openSettings()} />
         <IconButton testId={ids.app.theme} icon={isDark ? 'sun' : 'moon'} label={isDark ? t('nav.toLight') : t('nav.toDark')} onClick={() => setDark(!isDark)} />

@@ -51,7 +51,9 @@ export const buttons: Components<Theme> = {
           { props: { variant: 'filled' }, style: { backgroundColor: role('primary'), color: role('on-primary'), ...disabledFill } },
           { props: { variant: 'tonal' }, style: { backgroundColor: tonalBg, color: tonalFg, ...disabledFill } },
           { props: { variant: 'text' }, style: { color: `var(--text-fg, ${role('primary')})`, padding: '0 12px', backgroundColor: 'transparent' } },
+          // 红字：会删东西。红底：删了找不回来，只用在最后确认的那个按钮上
           { props: { variant: 'text', color: 'error' }, style: { color: role('error') } },
+          { props: { variant: 'filled', color: 'error' }, style: { backgroundColor: role('error'), color: role('on-error') } },
         ],
       }),
       startIcon: { margin: '0 0 0 -4px', '& > svg': { width: 22, height: 22 } },

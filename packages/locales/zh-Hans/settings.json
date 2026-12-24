@@ -16,7 +16,7 @@
     "changed": "换过 {{count}} 个",
     "connected": "{{list, names}} 已连接",
     "noKeys": "还没有填",
-    "month": "本月 ${{cost, fine}}",
+    "month": "本月 {{cost, fine}} 美元",
     "unused": "还没有用过"
   },
   "models": {
@@ -33,13 +33,13 @@
     "ends": "{{date, datetime(dateStyle: medium)}}停用",
     "text": {
       "name": "主力文本模型",
-      "does": "解释句子和单词，解析整章，回答查询",
-      "about": "点开句子、查单词、解析整章都用它，用得最多，花的钱也主要在这里。"
+      "does": "解释句子和单词，提前准备整章，回答查询",
+      "about": "点开句子、查单词、准备整章都用它，用得最多，花的钱也主要在这里。"
     },
     "speech": {
       "name": "朗读模型",
-      "does": "没有录音的书和单词，用它念出来",
-      "about": "没有录音的书、单词和例句，用它念出来。念过的存在这台设备上，换了模型也不重念。"
+      "does": "没有录音的书和单词，用它朗读",
+      "about": "没有录音的书、单词和例句，用它朗读。朗读过的存在这台设备上，换了模型也不重做。"
     },
     "hear": {
       "name": "语音识别模型",
@@ -65,11 +65,11 @@
     "free": "免费",
     "blind": "不能看图片",
     "cost": {
-      "book": "整本解析约 {{dollars, about}} 美元",
+      "book": "整本解释约 {{dollars, about}} 美元",
       "hour": "每小时约 {{dollars, about}} 美元",
       "million": "每百万 token {{dollars, about}} 美元"
     },
-    "bookNote": "整本按十万字的日语小说粗算，实际可能差不少。只解析读到的部分，花得更少。",
+    "bookNote": "整本按十万字的日语小说粗算，实际可能差不少。只解释读到的部分，花得更少。",
     "note": {
       "balanced": "质量和价钱折中",
       "cheap": "推荐里最省钱",
@@ -153,7 +153,7 @@
     },
     "only": "{{what}}，{{part}}",
     "all": "看全部",
-    "dollars": "${{cost, fine}}",
+    "dollars": "{{cost, fine}} 美元",
     "dollarsShort": "${{cost, number}}",
     "count": "{{count, number}}",
     "about": "约 {{value}}",
@@ -163,7 +163,7 @@
     "part": {
       "speech": "朗读",
       "hear": "语音识别",
-      "text": "解析和查询",
+      "text": "解释和查询",
       "decide": "对齐判断"
     },
     "chart": "{{what}}的用量，分成{{list, list}}。每天的数字可以换成表格看",
@@ -189,9 +189,9 @@
       "reused": "再听了 {{count, number}} 次，没有花钱",
       "saved": "省了约 {{cost, fine}} 美元，{{tokens, number}} token",
       "size": "占这台设备 {{size, megabytes}} MB",
-      "hint": "解释过、念过的都存着，再看再听不花钱",
+      "hint": "解释过、朗读过的都存着，再看再听不花钱",
       "tidy": "整理",
-      "lead": "解释过、念过的都存在这台设备上，再看再听不花钱。删掉以后，要重新花钱做。",
+      "lead": "解释过、朗读过的都存在这台设备上，再看再听不花钱。删掉以后，要重新花钱做。",
       "row": "{{count, number}} 句，{{size, megabytes}} MB，做的时候花了约 {{cost, fine}} 美元",
       "remove": "删掉",
       "removed": "已删掉",

@@ -17,7 +17,7 @@ import { useConnected, useExplained } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
-import { addUp, type Kind, type Row, rowsOf, secondsOf, todoIn } from './plan.ts'
+import { addUp, costOf, type Kind, type Row, rowsOf, secondsOf, todoIn } from './plan.ts'
 import { dialog, type Prepare } from './store.ts'
 
 const Section = styled('section')(({ theme }) => ({
@@ -27,7 +27,15 @@ const Section = styled('section')(({ theme }) => ({
 }))
 /** 章多的时候只在这里面滚，上下的都还看得见 */
 const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` }, '& > li > label': { borderRadius: 0 } })
-const Sum = styled('p')({ flex: '1000 1 0', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') } })
+const Sum = styled('p')({
+  flex: '1000 1 0',
+  fontSize: typeSize.caption,
+  lineHeight: '20px',
+  color: role('on-surface-variant'),
+  fontVariantNumeric: 'tabular-nums',
+  '& > span': { display: 'block', textWrap: 'balance' },
+  '& > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') },
+})
 
 /** 提前准备几章：解释、朗读，哪几章，快还是省，一共多少钱。点了开始才花钱 */
 export function PrepareDialog() {
@@ -86,8 +94,10 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const cost = (at: Settings['prepareSpeed']) => prices && priceOf(explain.letters, prices.explain.letter, at)
   const minutes = Math.ceil(picked.reduce((n, r) => n + (todoIn(r, kinds).includes('explain') ? secondsFor(r.explain.left) : 0), 0) / 60)
   const seconds = secondsOf(book, speech)
-  const costs = [explain.left ? cost(pace) : 0, speech.left ? prices && prices.hour !== null && (prices.hour * seconds) / 3600 : 0]
-  const total = costs.some((c) => c === null || c === false) ? null : costs.reduce<number>((sum, c) => sum + Number(c), 0)
+  const { total, parts } = costOf({
+    explain: explain.left ? cost(pace) : 0,
+    speech: !speech.left ? 0 : prices && prices.hour !== null ? (prices.hour * seconds) / 3600 : null,
+  })
   const money = (dollars: number | null) => (dollars === null ? t(prices ? 'cost.unknown' : 'cost.asking') : t('cost.about', { cost: Math.max(0.001, dollars) }))
 
   const listed = rows.map((r) => r.chapter)
@@ -141,6 +151,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
             {picked.length > 0 ? (
               <>
                 <b>{money(total)}</b>
+                {parts && <span>{t('cost.parts', parts)}</span>}
                 {t('sum', { chapters: picked.length, count: explain.left + speech.left })}
               </>
             ) : kinds.length ? (

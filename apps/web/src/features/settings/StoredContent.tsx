@@ -115,7 +115,7 @@ export function StoredContent() {
                     <b>{titleOf(s)}</b>
                     <small>{t(s.bookId === null ? 'usage.stored.restRow' : 'usage.stored.row', { count: s.count, size: s.bytes, cost: s.cost })}</small>
                   </div>
-                  <Button testId={ids.settings.storedRemove} data-id={idOf(s)} onClick={() => dialog.open({ ...s, title: titleOf(s), done: look })}>
+                  <Button testId={ids.settings.storedRemove} color="error" data-id={idOf(s)} onClick={() => dialog.open({ ...s, title: titleOf(s), done: look })}>
                     {t('usage.stored.remove')}
                   </Button>
                 </Row>
@@ -152,7 +152,7 @@ function RemoveDialog() {
           <Button testId={ids.settings.storedCancel} onClick={dialog.close}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.settings.storedSubmit} variant="filled" type="submit">
+          <Button testId={ids.settings.storedSubmit} variant="filled" color="error" type="submit">
             {t('usage.stored.remove')}
           </Button>
         </>

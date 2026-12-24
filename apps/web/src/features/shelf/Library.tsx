@@ -7,7 +7,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { elevation, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Cover, FootNote, faceStyle, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useWidth } from '../../ui/index.ts'
+import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useLongPress, useWidth } from '../../ui/index.ts'
 import { CloudBadge, CloudText } from '../cloud/index.ts'
 import { Incomplete, useFound } from '../finding/index.ts'
 import { useAsk } from '../lookup/index.ts'
@@ -36,6 +36,7 @@ const Head = styled(SectionHead)(({ theme }) => ({
 }))
 const Grid = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '32px var(--gap)' })
 const Item = styled('article')(({ theme }) => ({
+  ...holdable,
   width: 'calc((100% - var(--gap)*(var(--columns) - 1))/var(--columns) - .1px)',
   position: 'relative',
   '& > [data-strip]': { marginTop: 12 },
@@ -65,8 +66,9 @@ function BookItem({ book }: { book: Book }) {
   const go = useGo()
   const face = faceOf(book)
   const at = useData((s) => positionOf(s, book))
+  const hold = useLongPress()
   return (
-    <Item data-testid={ids.shelf.book} data-id={book.id} style={faceStyle(face)} onContextMenu={bookActions.onContextMenu(book.id)}>
+    <Item data-testid={ids.shelf.book} data-id={book.id} style={faceStyle(face)} {...hold(bookActions.at(book.id))}>
       <Front>
         <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { morph: true, from: e.currentTarget.querySelector('span') })}>
           <Cover face={face} />

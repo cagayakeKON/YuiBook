@@ -1,4 +1,5 @@
-import { styled } from '@mui/material/styles'
+import { styled, type Theme } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { language } from '@yuibook/languages'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +25,8 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
   const { t } = useTranslation(['lookup', 'explain', 'common'])
   const go = useGo()
   const menu = useMenu()
+  // 手机上一行放不下，“回到书里”收进“更多”
+  const narrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true })
   const saved = useIsSaved(r.draft.id)
   const redo = useRedoResult(r)
   const toggle = useToggleSaved()
@@ -31,6 +34,7 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
   const remembered = useData((s) => s.records.lookups.has(history))
   const { place } = r
   const sentence = place?.book.sentences[place.index]
+  const toBook = () => place && sentence && go(paths.read(place.book.id), { state: { sentenceId: sentence.id } })
   const copy = async () => {
     const head = r.reading ? t('copyWithReading', { text: r.query, reading: r.reading }) : r.query
     toast((await copyText([head, r.meaning, r.note].filter(Boolean).join('\n'))) ? t('common:message.copied') : t('common:message.copyFailed'))
@@ -41,8 +45,8 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
         {saved ? t('common:action.saved') : t('common:action.favorite')}
       </Button>
       <SpeakButton large testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
-      {place && sentence && (
-        <Button testId={ids.lookup.toBook} variant="tonal" size="large" icon="book" onClick={() => go(paths.read(place.book.id), { state: { sentenceId: sentence.id } })}>
+      {place && sentence && !narrow && (
+        <Button className="to-book" testId={ids.lookup.toBook} variant="tonal" size="large" icon="book" onClick={toBook}>
           {t('action.toBook')}
         </Button>
       )}
@@ -52,6 +56,7 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
         label={t('common:action.more')}
         groups={[
           [
+            narrow && place && sentence && { testId: ids.lookup.menuToBook, icon: 'book', label: t('action.toBook'), onSelect: () => void toBook() },
             place && sentence && r.kind === 'sentence'
               ? { testId: ids.lookup.menuEdit, icon: 'edit', label: t('action.editSentence'), onSelect: () => editSentenceDialog.open({ bookId: place.book.id, sentenceId: sentence.id }) }
               : {
@@ -89,7 +94,7 @@ function WordHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
   // 短语拆开了的，读音标在每个词自己的上面
   const joined = !r.parts.length || !lang.readingAbove
   return (
-    <HeroCard data-hero="" side={r.place ? 'seal' : r.note ? 'note' : 'none'}>
+    <HeroCard data-hero="" side={r.place ? 'seal' : 'none'}>
       <div>
         <Label>{pos}</Label>
         <BookText as="h1" lang={lang} data-testid={ids.lookup.query} data-tight={lang.readingAbove ? undefined : ''} style={lengthStyle(lang.width(r.query))}>
@@ -102,7 +107,7 @@ function WordHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
         </Meaning>
         <ResultActions r={r} writing={writing} />
       </div>
-      {r.place ? <Seal face={faceOf(r.place.book)} size="100%" reach={1.55} /> : r.note && <p>{r.note}</p>}
+      {r.place && <Seal face={faceOf(r.place.book)} size="100%" reach={1.55} />}
     </HeroCard>
   )
 }

@@ -132,7 +132,7 @@ function What({ plan: { seconds, dollars, minutes }, duration, asks }: { plan: P
           {t(asks ? 'align.costAskDetail' : 'align.costDetail')}
         </Fact>
       )}
-      <Fact icon="loop" title={t('align.time', { count: minutes })}>
+      <Fact icon="clock" title={t('align.time', { count: minutes })}>
         {seconds > 0 && seconds < duration ? t('align.timeLeftDetail', { duration: left }) : t('align.timeDetail', { duration: clock(duration) })}
       </Fact>
       {/* 识别过的录音不会再发 */}

@@ -93,7 +93,7 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
       <div className="buttons">
         {state === 'running' && <IconButton testId={ids.jobs.pause} size="medium" icon="pause" label={t('pause')} onClick={() => queue.pause(id)} />}
         {state === 'paused' && <IconButton testId={ids.jobs.resume} size="medium" icon="play" label={t('resume')} onClick={() => queue.resume(id)} />}
-        {state === 'failed' && <IconButton testId={ids.jobs.retry} size="medium" icon="loop" label={t('retry')} onClick={() => queue.resume(id)} />}
+        {state === 'failed' && <IconButton testId={ids.jobs.retry} size="medium" icon="retry" label={t('retry')} onClick={() => queue.resume(id)} />}
         {state === 'done' ? <IconButton testId={ids.jobs.clear} size="medium" icon="close" label={t('clear')} onClick={() => queue.drop(id)} /> : <IconButton testId={ids.jobs.more} size="medium" icon="more" label={t('common:action.moreOf', { title: t(`kind.${kind}`) })} onClick={menu.open} />}
       </div>
       <div className="detail">

@@ -1,7 +1,7 @@
 import { LIMITS } from '@yuibook/importer'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
-import { chooseFile, clearFile, confirmImport, setImport, useImport } from './store.ts'
+import { chooseFile, confirmImport, pasteText, setImport, useImport } from './store.ts'
 
 const mock = vi.hoisted(() => ({
   shortOf: vi.fn(async (_: number) => 0),
@@ -20,7 +20,7 @@ vi.mock('../../engine/text/index.ts', async (original) => ({
   importBook: mock.imported,
 }))
 afterEach(() => {
-  clearFile()
+  pasteText()
   vi.resetAllMocks()
 })
 const choice = { lang: 'en', title: 'Book', again: false }

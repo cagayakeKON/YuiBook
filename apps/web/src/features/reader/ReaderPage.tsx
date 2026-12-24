@@ -2,10 +2,10 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getData, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
-import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
+import { canPage, clampRatio, computeLayout, isBarFull, isSide } from '../../engine/layout.ts'
 import { background } from '../../errors.ts'
 import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
@@ -26,6 +26,7 @@ import { releaseImages } from './images.ts'
 import { useNear } from './near.ts'
 import { Plate } from './Plate.tsx'
 import { PlayerBar } from './PlayerBar.tsx'
+import { percentShown } from './percent.ts'
 import { ReadingSettings } from './ReadingSettings.tsx'
 import { closeSelection, SelectionNote } from './SelectionNote.tsx'
 import { SentenceMenu } from './SentenceMenu.tsx'
@@ -68,6 +69,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const correcting = useReader((s) => s.correcting)
   const lookingUp = useReader((s) => s.lookingUp)
   const at = book.indexOf(useReader((s) => s.at))
+  const ended = useReader((s) => s.ended)
   const openIndex = open ? book.indexOf(open.id) : -1
   const isOpen = openIndex >= 0
   const side = isSide(viewport.width, viewport.height)
@@ -248,7 +250,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             calm={scroll.calm}
             page={pages.page}
             pages={pages.pages}
-            percent={book.chapters.length > 1 ? percentOf(book, now) : scroll.percent}
+            percent={percentShown(book, now, { onPlate, ended })}
             hasPrevious={!!previous}
             hasNext={!!next}
             marked={canMark ? marked : null}
@@ -299,7 +301,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             ) : pop === 'settings' ? (
               <ReadingSettings lang={book.lang} tall={!side} />
             ) : pop === 'sound' ? (
-              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onCorrect={() => reader.correct(true)} />
+              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} brief={isBarFull(layout)} onCorrect={() => reader.correct(true)} />
             ) : pop === 'find' ? (
               <FindInBook
                 book={book}

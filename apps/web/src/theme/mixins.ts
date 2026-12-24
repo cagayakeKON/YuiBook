@@ -53,6 +53,8 @@ export const heroSurface: CSSObject = {
   '--text-fg': role('on-hero'),
   '--tonal-bg': role('hero-2'),
   '--tonal-fg': role('on-hero'),
+  // 用字做的印记平时是深底亮字，放在深色块上看不出形状，所以反过来
+  '& [data-seal]': { backgroundColor: role('accent'), color: role('on-accent') },
 }
 /** 词性的颜色。写了 data-class 的元素里，用 --word 和 --word-container */
 export const wordColors = (selector = '&'): CSSObject => Object.fromEntries((['noun', 'verb', 'adjective', 'adverb'] as const).map((c) => [`${selector}[data-class=${c}]`, { '--word': role(c), '--word-container': role(`${c}-container`) }]))

@@ -71,7 +71,7 @@ export function CloudSettings() {
                 {mine.map(({ id, title, size }) => (
                   <Line key={id} data-testid={ids.account.cloudBook} data-id={id} title={title} hint={t('cloud.size', { size })}>
                     {removed && (
-                      <Button testId={ids.account.cloudDelete} data-id={id} onClick={() => dialog.open({ id, title, done: look })}>
+                      <Button testId={ids.account.cloudDelete} color="error" data-id={id} onClick={() => dialog.open({ id, title, done: look })}>
                         {t('cloud.delete')}
                       </Button>
                     )}
@@ -122,7 +122,7 @@ function DeleteDialog() {
           <Button testId={ids.account.cloudCancel} disabled={busy} onClick={dialog.close}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.account.cloudSubmit} variant="filled" type="submit" busy={busy}>
+          <Button testId={ids.account.cloudSubmit} variant="filled" color="error" type="submit" busy={busy}>
             {t('cloud.delete')}
           </Button>
         </>

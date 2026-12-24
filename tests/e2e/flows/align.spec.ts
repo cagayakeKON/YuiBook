@@ -98,7 +98,7 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
 })
 test('切不开的录音，在花钱以前就说', async ({ app, services }) => {
   await ready(app, services)
-  await app.reader.manageSound()
+  await app.reader.openSound()
   await app.reader.sound.replace.click()
   await app.recording.sound.setInputFiles(recording('my.ogg', 'OggS'))
   await app.recording.submit.click()

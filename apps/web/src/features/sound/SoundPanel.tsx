@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, RATES, type Recording, run, setSettings, setVoice, type Tap, useSettings, usesRecording } from '../../data/index.ts'
+import { type Book, type Chapter, RATES, type Recording, run, setVoice, useSettings, usesRecording } from '../../data/index.ts'
 import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { onVoices, voiceName } from '../../platform/index.ts'
@@ -43,19 +43,13 @@ const Row = styled(Pressable)({
   fontSize: 'inherit',
   // 图标连边占 24，和单选的圆圈一样宽，字都从同一条线开始
   '& > svg': { width: 22, height: 22, margin: '0 1px', color: role('on-surface-variant') },
-  '& > svg:last-child:not(:first-child)': { width: 20, height: 20, margin: '0 0 0 auto', transition: 'transform .15s' },
-  '&[aria-expanded=true] > svg:last-child': { transform: 'rotate(180deg)' },
+  '&[data-danger], &[data-danger] > svg': { color: role('error') },
 })
-const Managing = styled('div')({})
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 11px' } })
 
-/** 几个选项放不进一行：名字、选项、说明各占一行 */
-const Choice = styled('div')({ padding: '8px 12px 10px', '& > .MuiToggleButtonGroup-root': { display: 'flex', margin: '8px 0 6px', '& > .MuiToggleButton-root': { flex: '1 1 auto', padding: '0 8px' } } })
-const TAPS: readonly Tap[] = ['onward', 'once', 'quiet']
-
-function Action({ testId, icon, label, hint, onClick }: { testId: string; icon: IconName; label: string; hint?: string; onClick(): void }) {
+function Action({ testId, icon, label, hint, danger, onClick }: { testId: string; icon: IconName; label: string; hint?: string; danger?: boolean; onClick(): void }) {
   return (
-    <Row data-testid={testId} onClick={onClick}>
+    <Row data-testid={testId} data-danger={danger ? '' : undefined} onClick={onClick}>
       <Icon name={icon} />
       <span>
         {label}
@@ -65,10 +59,10 @@ function Action({ testId, icon, label, hint, onClick }: { testId: string; icon: 
   )
 }
 
-/** 听哪种声音、多快、要不要重复。有录音时还能校对每句的时间。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; onLeave(): void; onCorrect(): void }) {
+/** 听哪种声音，管理录音。brief：播放条上已经有速度、循环、跟读，这里就不再写。校对画面由阅读页打开 */
+export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; brief: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
-  const { rate, loop, gap, tap } = useSettings()
+  const { rate, loop, gap } = useSettings()
   const [, refresh] = useState(0)
   useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
   const { remove, copy, save } = useRecording(book)
@@ -79,7 +73,6 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
   const voiceLabel = useVoiceLabel()
   const said = spokenIn(book, chapter, useSpoken(book.id, voice))
   const aloud = !usesRecording(book)
-  const [managing, setManaging] = useState(false)
   /** 要打开别的窗口：先把这一块收起来，不留在后面 */
   const leaving = (open: () => void) => () => {
     onLeave()
@@ -132,42 +125,32 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
           </>
         )
       )}
-      <hr />
-      <Choice>
-        {t('tap.label')}
-        <Segmented testId={ids.sound.tap} label={t('tap.label')} value={tap} options={TAPS.map((value) => ({ value, label: t(`tap.${value}`) }))} onChange={(value) => setSettings({ tap: value })} />
-        <small>{t(`tap.${tap}Hint`)}</small>
-      </Choice>
-      <Line>
-        {t('rate')}
-        <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
-      </Line>
-      <Line>
-        {t('loop')}
-        <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
-      </Line>
-      <Line>
-        {t('gap')}
-        <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
-      </Line>
+      {!brief && (
+        <>
+          <hr />
+          <Line>
+            {t('rate')}
+            <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
+          </Line>
+          <Line>
+            {t('loop')}
+            <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
+          </Line>
+          <Line>
+            {t('gap')}
+            <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
+          </Line>
+        </>
+      )}
       {recording && (
         <>
           <hr />
           <AlignRow book={book} recording={recording} onOpen={onLeave} />
           <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
-          <Row data-testid={ids.sound.manage} aria-expanded={managing} onClick={() => setManaging(!managing)}>
-            <Icon name="more" />
-            <span>{t('manage')}</span>
-            <Icon name="chevronDown" size={20} />
-          </Row>
-          {managing && (
-            <Managing ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
-              <Action testId={ids.sound.save} icon="note" label={t('saveLrc')} onClick={save} />
-              <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
-              <Action testId={ids.sound.replace} icon="plus" label={t('replace')} onClick={pick} />
-              <Action testId={ids.sound.remove} icon="close" label={t('remove')} onClick={remove} />
-            </Managing>
-          )}
+          <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
+          <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
+          <Action testId={ids.sound.replace} icon="swap" label={t('replace')} onClick={pick} />
+          <Action testId={ids.sound.remove} icon="delete" danger label={t('remove')} onClick={remove} />
         </>
       )}
     </Root>

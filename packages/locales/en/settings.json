@@ -34,8 +34,8 @@
     "ends": "Shuts down {{date, datetime(dateStyle: medium)}}",
     "text": {
       "name": "Main text model",
-      "does": "Explains sentences and words, analyzes chapters, answers lookups",
-      "about": "Used when you open a sentence, look up a word or analyze a chapter. It does the most work, so most of the cost is here."
+      "does": "Explains sentences and words, prepares chapters, answers lookups",
+      "about": "Used when you open a sentence, look up a word or prepare a chapter. It does the most work, so most of the cost is here."
     },
     "speech": {
       "name": "Read-aloud model",

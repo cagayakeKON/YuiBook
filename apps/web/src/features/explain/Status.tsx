@@ -50,7 +50,7 @@ export function TroubleButtons({ trouble, onRetry, children }: { trouble: Troubl
         </Button>
       )}
       {canRetry(trouble) && (
-        <Button testId={ids.explain.retry} variant="tonal" icon="loop" onClick={onRetry}>
+        <Button testId={ids.explain.retry} variant="tonal" icon="retry" onClick={onRetry}>
           {t('retry')}
         </Button>
       )}

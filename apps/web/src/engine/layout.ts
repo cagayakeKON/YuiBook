@@ -47,6 +47,11 @@ export const isSide = (width: number, height: number): boolean => width > height
 /** 竖着又很矮的窗口，去掉播放条放不下一页，只能往下滚 */
 export const canPage = (width: number, height: number): boolean => isSide(width, height) || height >= 480
 
+/** 播放条放不放得下循环、跟读和声音的名字。放不下的在声音面板里 */
+export const isBarFull = ({ side, tight, pad, width }: Pick<ReaderLayout, 'side' | 'tight' | 'pad' | 'width'>): boolean => width - 2 * barMargin({ side, tight, pad }) >= 760
+/** 播放条离两边多远 */
+export const barMargin = ({ side, tight, pad }: Pick<ReaderLayout, 'side' | 'tight' | 'pad'>): number => (!side ? 8 : tight ? 18 : pad)
+
 /** 每种屏幕单独定字号、行宽和行距；版心一行约 17 到 30 个字 */
 export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ...input }: LayoutInput): ReaderLayout {
   const side = isSide(W, H)

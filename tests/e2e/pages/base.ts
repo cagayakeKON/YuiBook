@@ -12,6 +12,20 @@ export class Base {
     const all = this.page.getByTestId(id)
     return (item === undefined ? all : all.and(this.page.locator(`[data-id="${item}"]`))).filter({ visible: true })
   }
+  /** 手指按住 0.6 秒再松开。moved 是按住以后又挪开了多远，像在滚动 */
+  async hold(target: Locator, { moved = 0 } = {}) {
+    await target.scrollIntoViewIfNeeded()
+    await target.evaluate(async (el, moved) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const at = { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: x + width / 2, clientY: y + height / 2 }
+      el.dispatchEvent(new PointerEvent('pointerdown', at))
+      if (moved) el.dispatchEvent(new PointerEvent('pointermove', { ...at, clientY: at.clientY + moved }))
+      await new Promise((done) => setTimeout(done, 600))
+      el.dispatchEvent(new PointerEvent('pointerup', at))
+      // 没有滚动时，浏览器会在松手的地方补一下点击
+      if (!moved) el.dispatchEvent(new MouseEvent('click', at))
+    }, moved)
+  }
   /** 选文件的输入框一直是看不见的 */
   file(id: string): Locator {
     return this.page.getByTestId(id)

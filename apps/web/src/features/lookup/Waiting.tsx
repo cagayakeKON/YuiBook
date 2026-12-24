@@ -52,7 +52,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
             {t('explain:goSettings')}
           </Button>
         ) : (
-          <Button testId={ids.lookup.retry} variant="accent" size="large" icon="loop" onClick={lookup.retry}>
+          <Button testId={ids.lookup.retry} variant="accent" size="large" icon="retry" onClick={lookup.retry}>
             {t('error.retry')}
           </Button>
         )}

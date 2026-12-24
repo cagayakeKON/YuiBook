@@ -6,12 +6,13 @@
     "lookup": "查询",
     "recent": "最近在读",
     "import": "导入小说",
+    "importShort": "导入",
     "settings": "设置",
     "toLight": "切换到浅色",
     "toDark": "切换到深色",
     "expand": "展开导航栏",
     "collapse": "收起导航栏",
-    "continue": "继续读《{{title}}》"
+    "continue": "接着读《{{title}}》"
   },
   "action": {
     "save": "保存",
@@ -29,8 +30,7 @@
     "continueEditing": "接着改",
     "listen": "听原句",
     "back": "返回",
-    "retry": "再试一次",
-    "done": "完成"
+    "retry": "再试一次"
   },
   "message": {
     "saved": "已保存",

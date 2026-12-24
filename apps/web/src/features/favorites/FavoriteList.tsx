@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { around, type FavoriteView, faceOf } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor } from '../../theme/index.ts'
-import { BookText, faceStyle, Icon, IconButton, Marked, Pressable, Seal } from '../../ui/index.ts'
+import { BookText, faceStyle, holdable, Icon, IconButton, Marked, type Point, Pressable, Seal, useLongPress } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 import { clipFor } from './actions.ts'
 
@@ -22,6 +22,7 @@ const Title = styled('h2')(({ theme }) => ({
   '& > svg': { width: 36, height: 36, padding: 7, borderRadius: corner.panel, background: role('surface-container-high'), color: role('on-surface-variant') },
 }))
 const Row = styled('li')({
+  ...holdable,
   display: 'flex',
   alignItems: 'center',
   background: role('paper'),
@@ -92,13 +93,14 @@ interface ItemProps {
   /** 正在选多条时，这一条选中了没有 */
   picked: boolean | null
   onOpen(v: FavoriteView, event: MouseEvent): void
-  onMenu(v: FavoriteView, event: MouseEvent<HTMLElement>): void
+  onMenu(v: FavoriteView, place: Point): void
 }
 const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProps) {
   const { t } = useTranslation(['common', 'favorites'])
   const lang = language(v.lang)
+  const hold = useLongPress()
   return (
-    <Row data-on={current || picked || undefined} onContextMenu={(e) => picked === null && onMenu(v, e)}>
+    <Row data-on={current || picked || undefined} {...(picked === null && hold((place) => onMenu(v, place)))}>
       <Body data-testid={ids.favorites.item} data-id={v.text} data-key={v.id} data-kind={v.kind} data-long={v.kind === 'word' ? undefined : ''} aria-pressed={picked ?? undefined} aria-current={current || undefined} onClick={(e) => onOpen(v, e)}>
         {picked !== null && (
           <Check>

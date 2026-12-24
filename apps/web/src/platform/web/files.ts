@@ -81,6 +81,8 @@ export async function coverImage(file: Blob): Promise<{ image: string; pixels: U
   }
 }
 export const prefersReducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** 有鼠标才拖得了文件 */
+export const canDrop = (): boolean => matchMedia('(hover: hover)').matches
 let lastKey = 0
 if (typeof addEventListener === 'function') addEventListener('keydown', () => (lastKey = performance.now()), true)
 /** 打开输入框时要不要直接放上光标。平板和手机会弹出键盘，所以只在有鼠标，或者刚按过实体键盘时放 */

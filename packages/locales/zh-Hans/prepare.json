@@ -35,7 +35,7 @@
     "and": "，"
   },
   "speed": {
-    "title": "快慢",
+    "title": "解释的快慢",
     "flex": "省钱（半价）",
     "flexDetail": "一章几分钟到一个多小时，忙的时候会没有空位",
     "fast": "快速（标准）",
@@ -44,10 +44,11 @@
   },
   "cost": {
     "about": "大约 {{cost, about}} 美元",
+    "parts": "解释 {{explain, about}}，朗读 {{speech, about}}",
     "unknown": "看 OpenRouter 的价格",
     "asking": "正在算多少钱…"
   },
-  "speechLength": "念出来大约 {{duration}}。",
+  "speechLength": "朗读出来大约 {{duration}}。",
   "note": "从你的 OpenRouter 账号扣，原文会发给 OpenRouter。存过的不再花钱。可以随时暂停，做好一句能用一句；锁屏或关掉应用时会停下，回来自动接着做。",
   "again": {
     "explain": "整章重新解释",

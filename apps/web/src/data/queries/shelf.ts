@@ -75,11 +75,22 @@ function opening(book: Book): number {
   const first = book.chapterAt(from)?.blocks?.find((b) => b.type === 'text' && b.style !== 'heading')
   return first?.type === 'text' ? (first.sentences[0]?.index ?? from) : from
 }
+/** 停在章名上时，从它后面的第一句开始。前面那一小截只从同一章里取，也不取章名 */
+function around(book: Book, position: number): { at: number; from: number } {
+  const chapter = book.chapterAt(position)
+  const headings = new Set(chapter?.blocks?.flatMap((b) => (b.type === 'text' && b.style === 'heading' ? b.sentences.map((s) => s.index) : [])))
+  const end = chapter ? chapter.from + chapter.count : 0
+  let at = position
+  while (headings.has(at) && at < end) at++
+  if (at >= end) at = position
+  return { at, from: at > (chapter?.from ?? 0) && !headings.has(at - 1) ? at - 1 : at }
+}
 /** 摊开的书右页上的那一段：停下来的那句，前面带一小截，后面接着往下 */
 export function excerpt(book: Book, position: number): ExcerptParagraph[] {
-  const at = position < 0 ? opening(book) : position
+  const start = opening(book)
+  const { at, from } = position < 0 ? { at: start, from: start } : around(book, position)
   const out: ExcerptParagraph[] = []
-  for (const s of book.sentences.slice(position < 0 ? at : Math.max(0, at - 1), at + 10)) {
+  for (const s of book.sentences.slice(from, at + 10)) {
     if (!s) continue
     if (!out.length || s.opens) out.push({ key: s.index, flush: book.lang.startsFlush(s.text) || (!out.length && position > 0 && (s.index < at || !s.opens)), parts: [] })
     out.at(-1)?.parts.push({

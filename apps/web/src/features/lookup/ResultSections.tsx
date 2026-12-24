@@ -132,9 +132,16 @@ export function Senses({ whole }: { whole: Whole }) {
   const lang = language(r.lang)
   if (offer)
     return (
-      <Button testId={ids.lookup.detail} variant="tonal" icon="spark" onClick={ask} sx={{ justifySelf: 'start' }}>
-        {t('explain:detail')}
-      </Button>
+      <Part title={t('section.senses')}>
+        <Sheet>
+          <div>
+            <Text>{t('explain:offer')}</Text>
+            <Button testId={ids.lookup.detail} variant="tonal" icon="spark" onClick={ask} sx={{ mt: 1.5 }}>
+              {t('explain:detail')}
+            </Button>
+          </div>
+        </Sheet>
+      </Part>
     )
   if (!r.senses.length && !asking && !trouble) return null
   return (
@@ -231,9 +238,7 @@ export function GrammarSection({ r }: { r: ResultView }) {
 const Text = styled('p')({ fontSize: typeSize.body, lineHeight: '29px', textWrap: 'pretty', '& + &': { color: role('on-surface-variant'), marginTop: 8 } })
 export function Explanation({ r }: { r: ResultView }) {
   const { t } = useTranslation('lookup')
-  // 自由查的词，说明已经写在最上面那一块里了
-  const above = !r.place && r.kind !== 'sentence' && r.kind !== 'image'
-  if (above || !r.note) return null
+  if (!r.note) return null
   const title = r.kind === 'image' ? t('section.picture') : r.kind === 'sentence' ? t('section.structure') : r.kind === 'grammar' ? t('section.usage') : t('section.note')
   return (
     <Part title={title}>

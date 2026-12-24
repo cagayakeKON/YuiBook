@@ -5,7 +5,7 @@ import { elevation, hitArea, role, typeSize } from '../../theme/index.ts'
 import { Icon, type IconName, Pressable, Ring } from '../../ui/index.ts'
 import { type CloudBook, useCloudBook } from './useCloudBook.ts'
 
-const ICONS: Record<CloudBook['state'], IconName> = { away: 'download', going: 'pause', paused: 'loop', bad: 'loop' }
+const ICONS: Record<CloudBook['state'], IconName> = { away: 'download', going: 'pause', paused: 'retry', bad: 'retry' }
 
 const Badge = styled(Pressable)({
   display: 'grid',

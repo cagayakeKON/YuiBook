@@ -183,3 +183,20 @@ test.describe('声音', () => {
     await expect(line).toContainText('0:00.0')
   })
 })
+
+test('长按书和收藏，打开的菜单和“更多”一样；松手不会点进去，滚动时不会弹出来', async ({ app }) => {
+  await app.start()
+  const cover = app.shelf.cover('rasho')
+  await app.shelf.hold(cover, { moved: 40 })
+  await expect(app.shelf.menuItem('Edit')).toBeHidden()
+  await app.shelf.hold(cover)
+  await expect(app.shelf.menuItem('Edit')).toBeVisible()
+  await expect(app.shelf.root).toBeVisible()
+  await app.shelf.menuItem('Edit').click()
+  await expect(app.shelf.edit.dialog).toBeVisible()
+
+  await app.start('/favorites')
+  await app.favorites.hold(app.favorites.item('瓜実顔'))
+  await expect(app.favorites.menuItem('Copy')).toBeVisible()
+  await expect(app.favorites.root).toBeVisible()
+})

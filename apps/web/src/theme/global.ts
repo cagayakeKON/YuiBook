@@ -22,8 +22,11 @@ export const globalStyles: CSSObject = {
   ':root[data-toast=page-bar]': { '--toast-base': '112px' },
   ':root[data-toast=reader]': { '--toast-base': '104px' },
   ':root[data-toast=reader-panel]': { '--toast-base': '24px', '--toast-lift': '0px' },
+  // 设置这类大的弹窗：放在弹窗里面的下边，不压在它的边上
+  ':root[data-toast=dialog]': { '--toast-base': 'calc((100dvh - min(720px,100dvh - 32px))/2 + 20px)', '--toast-lift': '0px' },
   ':root[data-toast=reader-top]': { '--toast-top': '16px', '--toast-bottom': 'auto' },
   '@media (max-width:599.95px)': { ':root[data-toast=page]': { '--toast-base': '84px' }, ':root[data-toast=page-bar]': { '--toast-base': '156px' } },
+  '@media (max-width:719.95px)': { ':root[data-toast=dialog]': { '--toast-base': '20px' } },
   ':root[data-toast-lift]': { '--toast-lift': '76px' },
   '*, *::before, *::after': { boxSizing: 'border-box', minWidth: 0 },
   'html, body, #root': { height: '100%', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' },

@@ -6,7 +6,7 @@ import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripL
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { corner, heroSurface, hideScrollbar, joinedRows, radius, role, typeSize, wellColor } from '../../theme/index.ts'
+import { corner, ellipsis, heroSurface, hideScrollbar, joinedRows, radius, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
@@ -40,12 +40,12 @@ const Now = styled('aside')({
     overflow: 'hidden auto',
     ...hideScrollbar,
   },
-  '& > .where': { display: 'flex', alignItems: 'center', gap: 10, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500 },
+  '& > .where': { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, '& > [lang]': ellipsis, '& > span:last-of-type': { flex: 'none' }, '& > button': { margin: '0 -10px 0 auto' } },
   '& > .text': { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 24 },
   '& > .text > :first-of-type': { fontSize: 'clamp(24px,2.15vw,46px)', lineHeight: 1.85, fontWeight: 500, lineBreak: 'strict', '&:lang(en)': { lineHeight: 1.5 } },
   '& > .text > :not(:first-of-type)': { fontSize: 'clamp(17px,1.1vw,22px)', lineHeight: 1.75, opacity: 0.86 },
   '& > .strip': { '--strip-done': role('on-hero'), '--strip-rest': `color-mix(in srgb, ${role('on-hero')} 26%, transparent)` },
-  '& > .actions': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, '& > .MuiIconButton-root': { backgroundColor: role('hero-2') } },
+  '& > .actions': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
 })
 const List = styled('ul')({ overflow: 'hidden auto', scrollbarWidth: 'thin', padding: '0 12px 96px', alignContent: 'start', ...joinedRows(radius.inner, radius.joint), [WIDE]: { padding: '0 0 96px' } })
 const Row = styled('li')({
@@ -137,7 +137,7 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
           <small>{t(chapter && time.rough[chapter.index] ? 'correctHintEstimated' : time.timed.every(Boolean) ? 'correctHint' : 'correctHintPartly')}</small>
         </h2>
         {time.edited && (
-          <Button testId={ids.sound.correctionReset} variant="tonal" icon="loop" aria-label={t('resetHint')} onClick={() => toast(t('resetDone'), { label: t('common:action.undo'), run: run(resetTiming({ bookId: book.id })) })}>
+          <Button testId={ids.sound.correctionReset} variant="tonal" icon="restore" aria-label={t('resetHint')} onClick={() => toast(t('resetDone'), { label: t('common:action.undo'), run: run(resetTiming({ bookId: book.id })) })}>
             {t('reset')}
           </Button>
         )}
@@ -147,11 +147,12 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
       </Head>
       <Body>
         <Now>
-          <p className="where">
+          <div className="where">
             <Seal face={faceOf(book)} size={32} />
             <BookText lang={book.lang}>{book.title}</BookText>
-            {t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}
-          </p>
+            <span>{t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}</span>
+            {edit(now, s.id)}
+          </div>
           <div className="text">
             <BookText as="p" lang={book.lang}>
               {s.text}
@@ -164,7 +165,6 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
               {trying ? t('stop') : t('try')}
             </Button>
             {stepper(now, true)}
-            <IconButton testId={ids.sound.lineEdit} size="large" icon="edit" label={t('editSentence', { n: now + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: s.id })} />
           </div>
         </Now>
         <List ref={list}>

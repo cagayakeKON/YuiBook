@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Book, Chapter, Job } from '../../data/index.ts'
 import { explainJob } from '../../engine/explain/index.ts'
 import { openShelf } from '../../testing/shelf.ts'
-import { addUp, isWorth, rowsOf, secondsOf, stateOf, todoIn } from './plan.ts'
+import { addUp, costOf, isWorth, rowsOf, secondsOf, stateOf, todoIn } from './plan.ts'
 
 const NONE = { explained: new Set<string>(), spoken: new Set<string>() }
 let book: Book
@@ -55,4 +55,10 @@ test('念出来多久按平均一句多长算；几章合起来', () => {
   expect(secondsOf(book, one)).toBeCloseTo(10 * book.lang.seconds('x'.repeat(20)))
   expect(secondsOf(book, { left: 0, total: 3, letters: 0 })).toBe(0)
   expect(addUp([one, null, one])).toEqual({ left: 20, total: 40, letters: 400 })
+})
+test('价钱：两样都要做时分开写，合起来是总数；有一样不知道，总数也不知道', () => {
+  expect(costOf({ explain: 0.09, speech: 0.1 })).toEqual({ total: 0.19, parts: { explain: 0.09, speech: 0.1 } })
+  expect(costOf({ explain: 0.09, speech: 0 })).toEqual({ total: 0.09, parts: null })
+  expect(costOf({ explain: 0, speech: 0.1 })).toEqual({ total: 0.1, parts: null })
+  expect(costOf({ explain: null, speech: 0.1 })).toEqual({ total: null, parts: null })
 })

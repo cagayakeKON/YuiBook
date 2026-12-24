@@ -6,7 +6,7 @@ import { run, setSettings, setSpeaker, useCurrentBook, useData, useSettings } fr
 import { catalog, loadCatalog } from '../../engine/openrouter/index.ts'
 import { speechModel, voicesOf } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
-import { Button, closeToast, createDialogStore, Dialog, FootNote, RadioGroup, RadioOption, Spin } from '../../ui/index.ts'
+import { closeToast, createDialogStore, Dialog, FootNote, RadioGroup, RadioOption, Spin } from '../../ui/index.ts'
 import { playClip, player, useIsMaking } from './player.ts'
 import { useMannerOf, useSpeechOn, useVoiceLabel } from './speech.ts'
 
@@ -68,19 +68,7 @@ export function VoiceDialog() {
     dialog.close()
   }
   return (
-    <Dialog
-      testId={ids.player.voiceDialog}
-      open={open}
-      size="form"
-      title={book ? t('voices.bookTitle') : t('voices.title')}
-      description={on ? t('voices.hint') : t('voices.silent')}
-      onClose={close}
-      actions={
-        <Button testId={ids.player.voiceClose} variant="filled" onClick={close}>
-          {t('common:action.done')}
-        </Button>
-      }
-    >
+    <Dialog testId={ids.player.voiceDialog} open={open} size="form" title={book ? t('voices.bookTitle') : t('voices.title')} description={on ? t('voices.hint') : t('voices.silent')} onClose={close} closeId={ids.player.voiceClose}>
       <List>
         <RadioGroup label={t('voices.title')} value={now} onChange={choose}>
           {book && <Voice value={DEFAULT} voice={voice} lang={lang} title={t('voices.default')} />}

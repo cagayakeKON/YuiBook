@@ -43,7 +43,7 @@ export function BookMenu() {
         [
           at >= 0 && {
             testId: ids.shelf.menuRestart,
-            icon: 'loop',
+            icon: 'restore',
             label: t('menu.restart'),
             onSelect: () => {
               quiet()

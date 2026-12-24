@@ -31,7 +31,7 @@ interface TilesProps<V extends string> {
 }
 export function Tiles<V extends string>({ testId, label, value, options, onChange }: TilesProps<V>) {
   return (
-    <TileGroup exclusive value={value} aria-label={label} onChange={(_, v: V | null) => v !== null && onChange(v)}>
+    <TileGroup data-tiles="" exclusive value={value} aria-label={label} onChange={(_, v: V | null) => v !== null && onChange(v)}>
       {options.map((o) => (
         <Tile key={o.value} value={o.value} data-testid={testId} data-id={o.value} data-look={o.look}>
           {o.sample}

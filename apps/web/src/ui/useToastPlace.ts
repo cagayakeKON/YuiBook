@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 
 /** 提示要躲开下面的导航和播放条。middle 是放在离左边多远，不写就在正中间 */
-export function useToastPlace(name: 'page' | 'page-bar' | 'reader' | 'reader-top' | 'reader-panel', middle?: number): void {
+export function useToastPlace(name: 'page' | 'page-bar' | 'reader' | 'reader-top' | 'reader-panel' | 'dialog', middle?: number): void {
   useLayoutEffect(() => {
     const root = document.documentElement
     const before = [root.dataset.toast, root.style.getPropertyValue('--toast-middle')] as const

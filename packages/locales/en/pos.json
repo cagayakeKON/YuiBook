@@ -56,5 +56,5 @@
   },
   "formSeparator": " ",
   "withForm": "{{tag}}, {{form}}",
-  "lemma": ", from <word>{{lemma}}</word>"
+  "lemma": ", <whole>from <word>{{lemma}}</word></whole>"
 }

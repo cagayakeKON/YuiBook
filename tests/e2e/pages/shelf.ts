@@ -25,8 +25,9 @@ export class Shelf extends Base {
   openMenu = (id: string) => this.get(ids.shelf.bookMenu, id).click()
   async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Download' | 'Remove') {
     await this.openMenu(id)
-    await this.get(ids.shelf[`menu${item}`]).click()
+    await this.menuItem(item).click()
   }
+  menuItem = (item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Download' | 'Remove') => this.get(ids.shelf[`menu${item}`])
   async find(query: string) {
     // 手机上要先点放大镜，搜索框才出来
     if (!(await this.search.isVisible())) await this.get(ids.shelf.searchToggle).click()

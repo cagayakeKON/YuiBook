@@ -6,6 +6,7 @@
     "lookup": "Look up",
     "recent": "Reading now",
     "import": "Import a novel",
+    "importShort": "Import",
     "settings": "Settings",
     "toLight": "Switch to light",
     "toDark": "Switch to dark",
@@ -29,8 +30,7 @@
     "continueEditing": "Keep editing",
     "listen": "Hear the sentence",
     "back": "Back",
-    "retry": "Try again",
-    "done": "Done"
+    "retry": "Try again"
   },
   "message": {
     "saved": "Saved",

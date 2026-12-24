@@ -32,7 +32,7 @@ const Hero = styled('div')(({ theme }) => ({
     ...mask('linear-gradient(90deg,transparent,#000 30px calc(50% - 430px),transparent calc(50% - 386px) calc(50% + 386px),#000 calc(50% + 430px))'),
   },
   [theme.containerQueries('page').up(620)]: { '& > h1': { fontSize: typeSize.displayLarge, lineHeight: '52px' } },
-  [theme.containerQueries('page').between(620, 1041)]: {
+  [theme.containerQueries('page').between(620, 1300)]: {
     justifyContent: 'flex-end',
     paddingBottom: 36,
     gap: 22,

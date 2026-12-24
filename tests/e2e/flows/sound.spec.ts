@@ -1,7 +1,7 @@
 import { file } from '../../files/rain.ts'
 import { lyrics, partly, recording, wrong } from '../../files/recording.ts'
 import type { App } from '../pages/app.ts'
-import { expect, test } from '../test.ts'
+import { expect, test, text } from '../test.ts'
 
 const last = async (app: App) => (await app.heard()).at(-1)
 async function openForm(app: App, id = 'rasho') {
@@ -53,7 +53,7 @@ test.describe('配上录音', () => {
     const reader = await openForm(app)
     await app.recording.sound.setInputFiles(recording())
     await app.recording.submit.click()
-    await reader.manageSound()
+    await reader.openSound()
     await reader.sound.replace.click()
     await expect(app.recording.dialog).toContainText('my.m4b')
     await expect(app.recording.submit).toBeDisabled()
@@ -98,15 +98,15 @@ test.describe('配上录音', () => {
     await app.recording.lyrics.setInputFiles(partly())
     await app.recording.submit.click()
     const download = page.waitForEvent('download')
-    await reader.manageSound()
+    await reader.openSound()
     await reader.sound.save.click()
     const saved = await download
     expect(saved.suggestedFilename()).toBe('羅生門.lrc')
     const path = await saved.path()
-    await reader.manageSound()
+    await reader.openSound()
     await reader.sound.replace.click()
     await app.recording.lyrics.setInputFiles(path)
-    await expect(app.recording.status).toContainText('6 句里有 5 句')
+    await expect(app.recording.status).toContainText(text('sound', 'form.matched', { total: 6, count: 5 }))
   })
 })
 

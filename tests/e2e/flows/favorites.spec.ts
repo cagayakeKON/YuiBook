@@ -78,7 +78,7 @@ test.describe('找', () => {
 test('点一条，看到它的解释，再到书里的那一句', async ({ app }) => {
   await app.favorites.item('瓜実顔').click()
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
-  await app.lookup.toBook.click()
+  await app.lookup.toBook()
   await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0003')
 })
 

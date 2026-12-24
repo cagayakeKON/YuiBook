@@ -127,6 +127,8 @@ export const useSettings = create<Settings>()(
     },
   ),
 )
+/** 切到和系统一样的深浅，就是又跟着系统走了 */
+export const themeFor = (dark: boolean, systemDark: boolean): Settings['theme'] => (dark === systemDark ? 'system' : dark ? 'dark' : 'light')
 export function setSettings(change: Partial<Settings>): void {
   useSettings.setState(change)
 }

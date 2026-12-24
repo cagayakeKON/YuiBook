@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { canPage, clampRatio, computeLayout, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
+import { canPage, clampRatio, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
 
 const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => computeLayout({ width, height, open: false, paged: isSide(width, height), zoom: 0, ruby: false, ratio: 0.5, ...more })
 
@@ -48,6 +48,12 @@ describe('哪种排法', () => {
   })
   test('打开解析以后，两页变成一页加右边的解析', () => {
     expect(at(1180, 820, { open: true })).toMatchObject({ two: false, panel: 590, width: 590 })
+  })
+  test('播放条放得下循环和跟读时，声音面板就不再写一遍；打开解释、正文变窄以后又放不下了', () => {
+    expect(isBarFull(at(1180, 820))).toBe(true)
+    expect(isBarFull(at(1180, 820, { open: true }))).toBe(false)
+    expect(isBarFull(at(820, 1180))).toBe(true)
+    expect(isBarFull(at(390, 844))).toBe(false)
   })
   test('竖屏打开解析，正文宽度不变，因为解析在原句处展开', () => {
     expect(at(820, 1180, { open: true })).toMatchObject({ panel: 0, width: 820 })

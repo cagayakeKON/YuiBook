@@ -4,7 +4,9 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import { styled } from '@mui/material/styles'
 import { type FormEvent, type ReactNode, useId } from 'react'
+import { useTranslation } from 'react-i18next'
 import { role } from '../theme/index.ts'
+import { IconButton } from './buttons.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
 const Form = styled('form')(({ theme }) => ({
@@ -51,9 +53,22 @@ export const FieldRow = styled('div', { shouldForwardProp: (p) => p !== 'reverse
   variants: [{ props: { reverse: true }, style: { [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.5fr)' } } }],
 }))
 const Space = styled('span')({ flex: 1 })
+/** 没有按钮的弹窗，下面留一点空 */
+const Foot = styled('div')({ flex: 'none', height: 12 })
 const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), marginTop: 8, '& + [role="radiogroup"]': { marginTop: 16 } })
 
-interface DialogProps {
+type DialogProps = Common & (Ends | Closes)
+/** 有东西要确定的：取消和主要按钮在底边 */
+interface Ends {
+  actions: ReactNode
+  closeId?: undefined
+}
+/** 只是看看、点了就生效的：右上角一个叉，没有主要按钮 */
+interface Closes {
+  actions?: undefined
+  closeId: string
+}
+interface Common {
   testId: string
   open: boolean
   title: string
@@ -64,13 +79,13 @@ interface DialogProps {
   size?: 'small' | 'medium' | 'form' | 'wide'
   /** 左边的次要操作 */
   extra?: ReactNode
-  actions: ReactNode
   /** 左上角的一块，放封面 */
   aside?: ReactNode
   children: ReactNode
 }
-export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, children }: DialogProps) {
+export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
   const id = useId()
+  const { t } = useTranslation()
   useBackLayer(open, onClose)
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -82,16 +97,23 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
     <MuiDialog open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} transitionDuration={{ enter: 0, exit: 120 }}>
       <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
         {aside && <div className="aside">{aside}</div>}
-        <DialogTitle id={id}>{title}</DialogTitle>
+        <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>
+          {title}
+        </DialogTitle>
         <DialogContent>
           {description && <Hint>{description}</Hint>}
           {children}
         </DialogContent>
-        <DialogActions>
-          {extra}
-          <Space />
-          {actions}
-        </DialogActions>
+        {actions || extra ? (
+          <DialogActions>
+            {actions && extra}
+            <Space />
+            {actions ?? extra}
+          </DialogActions>
+        ) : (
+          <Foot />
+        )}
+        {closeId && <IconButton testId={closeId} icon="close" size="medium" label={t('action.close')} onClick={onClose} sx={{ position: 'absolute', top: 22, right: 18 }} />}
       </Form>
     </MuiDialog>
   )

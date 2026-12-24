@@ -8,7 +8,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
-import { artStyle, BookText, Button, Pressable, Strip, titleLength, titleStyle } from '../../ui/index.ts'
+import { artStyle, BookText, Button, Cover, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { listen, useIsPlaying } from '../player/index.ts'
 import { bookActions } from './actions.ts'
@@ -16,6 +16,7 @@ import { ImportState } from './ImportState.tsx'
 import { Actions, RightPage, Spread } from './spread.ts'
 
 const Art = styled(Pressable)(({ theme }) => ({
+  ...holdable,
   position: 'relative',
   overflow: 'hidden',
   containerType: 'size',
@@ -38,7 +39,8 @@ const Art = styled(Pressable)(({ theme }) => ({
   },
   '&[data-title=level] > b': { right: 24, fontSize: 'min(15cqh,9.5cqw)', lineHeight: 1.08, letterSpacing: '-.018em', textWrap: 'balance' },
   '&[data-title=level] > i': { letterSpacing: 0 },
-  '&[data-title=none]::before': { display: 'none' },
+  // 用户自己的封面整张放在中间，不裁
+  '&[data-title=none]': { display: 'grid', placeItems: 'center', padding: 24, '&::before': { display: 'none' } },
   '&[data-title=plain]': {
     color: role('on-hero'),
     '&::before': { inset: 'auto 9% 12% auto', width: 'min(66%,50cqh)', aspectRatio: '1', background: role('accent'), ...shapeMask('inherit') },
@@ -54,6 +56,8 @@ const Art = styled(Pressable)(({ theme }) => ({
     '&::after': { content: '""', position: 'absolute', inset: '0 0 0 auto', width: 28, background: 'linear-gradient(90deg,transparent,#0000003d)' },
   },
 }))
+/** 整张封面最大能放多大 */
+const WHOLE = 'min(100cqw,calc(100cqh*2/3))'
 const Where = styled('p')(({ theme }) => ({
   display: 'flex',
   justifyContent: 'space-between',
@@ -115,13 +119,15 @@ export function OpenBook({ book }: { book: Book }) {
     last.current = at
   }, [at, playing])
   const open = () => go(paths.read(book.id), { morph: true })
-  const menu = bookActions.onContextMenu(book.id)
+  const hold = useLongPress()
   const time = timelineOf(book)
   const length = book.recording ? clock(time.duration - (time.starts[Math.max(0, at)] ?? 0)) : t('listenAloud')
   return (
     <Spread data-testid={ids.shelf.openBook} data-id={book.id}>
-      <Art data-testid={ids.shelf.art} data-morph="" data-title={titleStyle(face)} aria-label={t('open', { title: book.title })} style={{ ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties} onClick={open} onContextMenu={menu}>
-        {face.cover !== 'image' && (
+      <Art data-testid={ids.shelf.art} data-morph="" data-title={titleStyle(face)} aria-label={t('open', { title: book.title })} style={{ ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties} onClick={open} {...hold(bookActions.at(book.id))}>
+        {face.cover === 'image' ? (
+          <Cover face={face} style={{ width: WHOLE }} />
+        ) : (
           <>
             <b lang={lang.code}>{book.title}</b>
             <i lang={lang.code}>{book.author}</i>

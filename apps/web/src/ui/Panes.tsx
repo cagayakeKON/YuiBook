@@ -7,6 +7,7 @@ import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
 import { useBackLayers } from './useBackLayer.ts'
+import { useToastPlace } from './useToastPlace.ts'
 
 export interface Pane<K extends string> {
   id: K
@@ -66,6 +67,7 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
   return (
     <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog} transitionDuration={{ enter: 0, exit: 120 }}>
       <Root>
+        <ToastPlace />
         {wide && (
           <aside>
             <h2 id={id}>{title}</h2>
@@ -85,6 +87,12 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
       </Root>
     </MuiDialog>
   )
+}
+
+/** 打开着的时候，提示放在弹窗里面的下边 */
+function ToastPlace() {
+  useToastPlace('dialog')
+  return null
 }
 
 const TWO = '(min-width:720px)'
@@ -115,10 +123,11 @@ const Body = styled('div')({
   overflow: 'hidden auto',
   outline: 'none',
   scrollbarWidth: 'thin',
-  padding: '12px 16px calc(24px + env(safe-area-inset-bottom,0px))',
+  // 最下面留出提示的位置，盖不住按钮
+  padding: '12px 16px calc(88px + env(safe-area-inset-bottom,0px))',
   container: 'pane / inline-size',
   animation: `enter .24s ${motion.ease}`,
-  [`@media ${TWO}`]: { padding: '12px 28px 28px' },
+  [`@media ${TWO}`]: { padding: '12px 28px 88px' },
 })
 const Nav = styled('nav')({
   display: 'grid',

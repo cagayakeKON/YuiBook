@@ -13,6 +13,8 @@ export class Favorites extends Base {
   readonly empty = this.get(ids.favorites.empty)
   readonly clearSamples = this.get(ids.favorites.clearSamples)
   kind = (v: 'all' | 'word' | 'sentence' | 'grammar') => this.get(ids.favorites.kind, v)
+  /** 右键或长按一条时的菜单 */
+  menuItem = (item: 'Copy' | 'Edit' | 'Remove') => this.get(ids.favorites[`menu${item}`])
   async menu(item: 'Select' | 'CopyAll' | 'Tags') {
     await this.get(ids.favorites.more).click()
     await this.get(ids.favorites[`menu${item}`]).click()

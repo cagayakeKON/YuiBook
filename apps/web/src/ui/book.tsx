@@ -14,12 +14,14 @@ const SealRoot = styled('i')({
   background: `center/cover no-repeat ${role('hero')}`,
   color: role('accent'),
   ...shapeMask('inherit'),
-  '& > b': { font: `600 50cqw/1 ${fonts.mincho}` },
+  // 印记常常放在一行字里，不跟着那一行的粗体走
+  '&& > b': { flex: 'none', overflow: 'visible', font: `600 50cqw/1 ${fonts.mincho}`, letterSpacing: 0, color: 'inherit' },
 })
 export function Seal({ face, size = 28, reach = 1, className }: { face: BookFace; size?: number | string; reach?: number; className?: string }) {
-  const plain = face.cover === 'title'
+  // 用户的封面是竖的，裁成这么小一块看不出是哪本，也用书名的第一个字
+  const plain = face.cover !== 'art'
   return (
-    <SealRoot aria-hidden="true" className={className} style={{ ...faceStyle(face), width: size, ...(plain ? {} : focusStyle(face, 1.6, reach)) }}>
+    <SealRoot aria-hidden="true" data-seal={plain ? '' : undefined} className={className} style={{ ...faceStyle(face), width: size, ...(plain ? {} : focusStyle(face, 1.6, reach)) }}>
       {plain && <b>{initial(face.title)}</b>}
     </SealRoot>
   )
@@ -160,7 +162,7 @@ export function Cover({ face, className, style }: { face: BookFace; className?: 
 }
 
 /* ---------- 摊开的书的左页，和阅读时的扉页用同一张画 ---------- */
-export const artStyle = (face: BookFace): CSSProperties => (face.cover === 'title' ? {} : { backgroundImage: `url("${face.image}")`, backgroundPosition: cropAt(face) })
+export const artStyle = (face: BookFace): CSSProperties => (face.cover === 'art' ? { backgroundImage: `url("${face.image}")`, backgroundPosition: cropAt(face) } : {})
 
 /* ---------- 名字：i 上面的点是现在这本书的形状 ---------- */
 const Name = styled('span')({

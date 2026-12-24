@@ -153,6 +153,7 @@ test.describe('导入文字', () => {
   test('粘贴一段文字，马上能读，回到书架也在', async ({ app }) => {
     await app.start()
     await app.openImport.click()
+    await app.importing.paste.click()
     // 什么都没填时按不了
     await expect(app.importing.submit).toBeDisabled()
 
@@ -180,6 +181,7 @@ test.describe('导入文字', () => {
   test('看不出语言时要自己选', async ({ app }) => {
     await app.start()
     await app.openImport.click()
+    await app.importing.paste.click()
     await app.importing.text.fill('2026')
     await app.importing.submit.click()
     await expect(app.importing.dialog).toContainText(text('import', 'problem.language'))

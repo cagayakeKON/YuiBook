@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { setSettings, useSettings } from '../../data/index.ts'
+import { setSettings, themeFor, useSettings } from '../../data/index.ts'
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
 const watch = (f: () => void) => {
@@ -12,4 +12,4 @@ export function useDark(): boolean {
   const theme = useSettings((s) => s.theme)
   return theme === 'system' ? system : theme === 'dark'
 }
-export const setDark = (on: boolean): void => setSettings({ theme: on ? 'dark' : 'light' })
+export const setDark = (on: boolean): void => setSettings({ theme: themeFor(on, dark.matches) })

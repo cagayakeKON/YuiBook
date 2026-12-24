@@ -172,6 +172,7 @@ export class Reader extends Base {
     paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
+    tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.reader.tap, v),
   }
   /** 在阅读设置里选翻页或滚动，选完关上设置 */
   async turnBy(v: 'pages' | 'scroll') {
@@ -251,7 +252,6 @@ export class Reader extends Base {
     panel: this.get(ids.sound.panel),
     voice: (v: 'recording' | 'ai') => this.get(ids.sound.voice, v),
     pickVoice: this.get(ids.sound.voicePick),
-    tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.sound.tap, v),
     setup: this.get(ids.sound.speechSetup),
     chapter: this.get(ids.sound.speechChapter),
     upload: this.get(ids.sound.upload),
@@ -259,25 +259,20 @@ export class Reader extends Base {
     save: this.get(ids.sound.save),
     remove: this.get(ids.sound.remove),
     correct: this.get(ids.sound.correct),
-    manage: this.get(ids.sound.manage),
   }
   /** 从声音面板打开别的窗口时，面板会先收起来，要看结果就再打开 */
   async openSound() {
     if (!(await this.sound.panel.isVisible())) await this.sound.open.click()
     await expect(this.sound.panel).toBeVisible()
   }
-  /** 存、复制、换、移除收在声音面板的“更多操作”里 */
-  async manageSound() {
-    await this.openSound()
-    if ((await this.sound.manage.getAttribute('aria-expanded')) !== 'true') await this.sound.manage.click()
-  }
-  /** 在声音面板里选点一句时怎么读，选完关上 */
+  /** 在阅读设置里选点一句时怎么读，选完关上 */
   async tapTo(v: 'onward' | 'once' | 'quiet') {
-    await this.sound.open.click()
-    await this.sound.tap(v).click()
-    await expect(this.sound.tap(v)).toHaveAttribute('aria-pressed', 'true')
-    await this.sound.open.click()
-    await expect(this.sound.panel).toBeHidden()
+    await this.showHeader()
+    await this.openSettings()
+    await this.settings.tap(v).click()
+    await expect(this.settings.tap(v)).toHaveAttribute('aria-pressed', 'true')
+    await this.openSettings()
+    await expect(this.settings.panel).toBeHidden()
   }
   readonly correction = {
     root: this.get(ids.sound.correction),

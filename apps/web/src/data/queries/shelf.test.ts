@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { setVoice } from '../commands/books.ts'
 import { findSentences } from '../find.ts'
+import type { Book, Chapter, ChapterBlock } from '../library.ts'
 import { faceOf, stripLengths } from './face.ts'
 import { endOf, excerpt, findBooks, savedSentences, timelineOf, usesRecording } from './shelf.ts'
 
@@ -44,6 +45,18 @@ describe('时间轴', () => {
   })
 })
 
+/** 两章的书，第二章开头是章名 */
+function manyChapters(): Book {
+  const base = shelf.book()
+  const [only] = base.chapters as [Chapter]
+  const text = (from: number, to: number, style: 'body' | 'heading') => ({ key: `text-${from}`, type: 'text', style, sentences: shelf.all().slice(from, to) }) as ChapterBlock
+  const chapters: Chapter[] = [
+    { ...only, id: 'c001', index: 0, from: 0, count: 10, blocks: [text(0, 10, 'body')] },
+    { ...only, id: 'c002', index: 1, from: 10, count: 28, blocks: [text(10, 11, 'heading'), text(11, 38, 'body')] },
+  ]
+  return { ...base, chapters, chapterAt: (i) => chapters[i < 10 ? 0 : 1] }
+}
+
 describe('摊开的书上的那一段', () => {
   const all = (position: number) => excerpt(shelf.book(), position).flatMap((p) => p.parts)
   test('没读过的从头开始，不标出哪一句', () => {
@@ -59,6 +72,15 @@ describe('摊开的书上的那一段', () => {
   test('从段落中间开始的，段首不空格', () => {
     const middle = shelf.all().findIndex((s) => s.index > 2 && !s.opens && !shelf.sentence(s.index - 1).opens)
     expect(excerpt(shelf.book(), middle)[0]?.flush).toBe(true)
+  })
+  test('停在一章的开头：不重复章名，也不带出上一章的字', () => {
+    const book = manyChapters()
+    const second = book.chapters[1] as Chapter
+    const parts = excerpt(book, second.from).flatMap((p) => p.parts)
+    expect(parts.some((p) => p.text.includes(book.sentences[second.from]?.text ?? '-'))).toBe(false)
+    expect(parts[0]).toMatchObject({ index: second.from + 1, when: 'here' })
+    // 停在正文的第一句，前面只有章名，也不带
+    expect(excerpt(book, second.from + 1)[0]?.parts[0]).toMatchObject({ index: second.from + 1, when: 'here' })
   })
   test('停在最后一句也不出错', () => {
     expect(all(shelf.book().sentences.length - 1).at(-1)?.when).toBe('here')

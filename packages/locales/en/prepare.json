@@ -36,7 +36,7 @@
     "and": " · "
   },
   "speed": {
-    "title": "Speed",
+    "title": "Speed of explanations",
     "flex": "Half price",
     "flexDetail": "A few minutes to over an hour per chapter. It may have no room at busy times",
     "fast": "Faster",
@@ -46,6 +46,7 @@
   },
   "cost": {
     "about": "About {{cost, about}} US dollars",
+    "parts": "Explanations {{explain, about}}, reading aloud {{speech, about}}",
     "unknown": "See OpenRouter’s prices",
     "asking": "Working out the cost…"
   },

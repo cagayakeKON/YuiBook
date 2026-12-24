@@ -25,7 +25,7 @@ export const wornStyle = (look: BookFace['look']): CSSProperties => ({ ...colorV
 /** 图片放大到 1/zoom 倍，让 (x, y) 落在正中间。reach 大于 1 就多取一圈，放得很大的时候用 */
 export function focusStyle(face: BookFace, aspect = 1.6, reach = 1): CSSProperties {
   const image = `url("${face.image}")`
-  if (face.cover === 'image' || !face.look.focus) return { backgroundImage: image }
+  if (!face.look.focus) return { backgroundImage: image }
   const [x, y, size] = face.look.focus
   const zoom = Math.min(1, size * reach)
   const place = (at: number, scale: number) => (scale <= 1.001 ? 50 : Math.max(0, Math.min(100, ((at * scale - 0.5) / (scale - 1)) * 100)))
@@ -38,7 +38,7 @@ export function focusStyle(face: BookFace, aspect = 1.6, reach = 1): CSSProperti
 /** 宽的画竖着裁时，对准画里的主角 */
 export const cropAt = (face: BookFace): string => {
   const x = face.look.focus?.[0]
-  return x === undefined || face.cover === 'image' ? '50% 30%' : `${Math.max(50, Math.min(100, 74 + (x - 0.666) * 103)).toFixed(0)}% 50%`
+  return x === undefined ? '50% 30%' : `${Math.max(50, Math.min(100, 74 + (x - 0.666) * 103)).toFixed(0)}% 50%`
 }
-/** 书名里的第一个字，没有封面时放在印记里 */
+/** 书名里的第一个字，没有自带的画时放在印记里 */
 export const initial = (title: string): string => title.match(/\p{Script=Han}/u)?.[0] ?? title.match(/\p{L}/u)?.[0] ?? title.slice(0, 1)

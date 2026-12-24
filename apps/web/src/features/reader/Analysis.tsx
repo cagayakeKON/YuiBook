@@ -75,10 +75,12 @@ const Card = styled('div')(({ theme }) => ({
   '& > div': { display: 'grid', gridTemplateColumns: 'minmax(0,5fr) minmax(0,7fr)', gridTemplateRows: 'auto 1fr', columnGap: 14 },
   '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: '1.4em', lineHeight: 1.35, justifySelf: 'start', '& > b': { fontWeight: 600 } },
   '& small': { fontSize: '.9em', lineHeight: 1.5, color: role('on-surface-variant') },
+  // 读音不从中间断开
+  '& > div > small': { display: 'inline-block' },
   '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
   [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
   // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
-  '[data-many] > &': { padding: '4px 2px 4px 14px', '& > button': { marginTop: 0 }, '& > div': { alignSelf: 'center' }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
+  '[data-many] > &': { padding: '6px 2px 6px 14px', '& > button': { marginBlock: -6 }, '& > div': { paddingTop: 3 }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
 }))
 /** 词组占满一行，放在它的几个词前面 */
 const PhraseCard = styled(Phrase)({ gridColumn: '1/-1', padding: '12px 4px 12px 18px', borderRadius: radius.joint, background: role('secondary-container'), color: role('on-secondary-container') })
@@ -147,8 +149,9 @@ export function Analysis({ book, s: stored, word, onListen, onListenOnce, onEdit
   const ex = useExplain(book, stored)
   const { s } = ex
   const { main, particles } = listed(s, word)
-  // 大的按钮是点一句时没有做的那一种
-  const once = useSettings((x) => x.tap) !== 'once'
+  // 大的按钮是点一句时没有做的那一种。点了不朗读时，朗读才是这里最要紧的
+  const tap = useSettings((x) => x.tap)
+  const once = tap !== 'once'
   const picked = word === null ? null : s.words[word]
   const on = picked ? wordText(s, picked) : null
   // 点到的词滚到看得见的地方
@@ -167,7 +170,7 @@ export function Analysis({ book, s: stored, word, onListen, onListenOnce, onEdit
     <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
       <Grip onResize={onResize} onResized={onResized} />
       <Top>
-        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant="accent" icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: typeSize.bodySmall }}>
+        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant={tap === 'quiet' ? 'accent' : 'tonal'} icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: typeSize.bodySmall }}>
           {t(once ? 'listenOnce' : 'listenFromHere')}
         </Button>
         {once ? <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} /> : <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} onClick={onListenOnce} />}
@@ -246,7 +249,7 @@ const GripRoot = styled('div')({
   '&:hover::after, &[data-held]::after': { height: 72, background: role('on-surface-variant') },
 })
 const STEP = 0.03
-/** 正文和解析之间的分界，可以拖 */
+/** 正文和解释之间的分界，可以拖 */
 function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResized'>) {
   const { t } = useTranslation(['reader', 'common'])
   const [held, setHeld] = useState(false)

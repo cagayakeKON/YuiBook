@@ -103,6 +103,7 @@ export function JobsDialog() {
       size="form"
       title={t('title')}
       onClose={close}
+      closeId={ids.jobs.close}
       extra={
         going > 1 ? (
           <Button testId={ids.jobs.pauseAll} onClick={queue.pauseAll}>
@@ -115,11 +116,6 @@ export function JobsDialog() {
             </Button>
           )
         )
-      }
-      actions={
-        <Button testId={ids.jobs.close} variant="filled" onClick={close}>
-          {t('common:action.close')}
-        </Button>
       }
     >
       {reasons.map((r) => (

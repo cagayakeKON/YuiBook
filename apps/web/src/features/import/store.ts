@@ -14,8 +14,10 @@ interface ImportState {
   open: boolean
   /** 正在读选好的文件，或者正在放上书架 */
   step: 'idle' | 'reading' | 'starting'
-  /** 选好的文件。没有的话就是粘贴正文 */
+  /** 选好的文件 */
   file: { name: string; blob: Blob; id?: string } | null
+  /** 没有文件，粘贴正文。两样都不是，就还在选 */
+  pasting: boolean
   preview: Preview | null
   cover: { image: string; pixels: Uint8ClampedArray } | null
   title: string
@@ -27,7 +29,7 @@ interface ImportState {
   /** 书架上已经有同一个文件的书 */
   existing: string | null
 }
-const EMPTY = { step: 'idle', file: null, preview: null, cover: null, title: '', author: '', text: '', picked: null, message: null, existing: null } as const
+const EMPTY = { step: 'idle', file: null, pasting: false, preview: null, cover: null, title: '', author: '', text: '', picked: null, message: null, existing: null } as const
 /** 写到一半关掉，再打开时还在 */
 export const useImport = create<ImportState>(() => ({ open: false, ...EMPTY }))
 export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'message'>>): void => useImport.setState(change)
@@ -78,10 +80,11 @@ export async function chooseFile(file: File): Promise<void> {
     useImport.setState({ ...EMPTY, message: code.code === 'storage' ? { code: 'broken' } : code })
   }
 }
-export function clearFile(): void {
+/** 不要文件，改成粘贴正文 */
+export function pasteText(): void {
   turn++
   closeDesk()
-  useImport.setState(EMPTY)
+  useImport.setState({ ...EMPTY, pasting: true })
 }
 export function openImport(file?: File): void {
   useImport.setState({ open: true })

@@ -132,7 +132,7 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
                 [
                   { testId: ids.reader.find, icon: 'search', label: t('find'), onSelect: () => reader.toggle('find') },
                   { testId: ids.reader.lookUp, icon: 'ask', label: t('lookUp'), onSelect: () => reader.lookUp(true) },
-                  { testId: ids.reader.settings, icon: 'settings', label: t('settings'), onSelect: () => reader.toggle('settings') },
+                  { testId: ids.reader.settings, icon: 'letters', label: t('settings'), onSelect: () => reader.toggle('settings') },
                 ],
               ]}
             />

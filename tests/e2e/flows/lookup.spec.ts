@@ -9,7 +9,7 @@ test.describe('查书里有的', () => {
     await expect(app.lookup.places.first()).toBeVisible()
     await app.lookup.save.click()
     await expect(app.lookup.save).toHaveAttribute('aria-pressed', 'true')
-    await app.lookup.toBook.click()
+    await app.lookup.toBook()
     await expect(app.reader.root).toHaveAttribute('data-id', 'rasho')
 
     await app.start('/favorites')

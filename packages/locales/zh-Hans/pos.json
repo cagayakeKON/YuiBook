@@ -56,5 +56,5 @@
   },
   "formSeparator": "·",
   "withForm": "{{tag}}·{{form}}",
-  "lemma": "，原形 <word>{{lemma}}</word>"
+  "lemma": "，<whole>原形 <word>{{lemma}}</word></whole>"
 }

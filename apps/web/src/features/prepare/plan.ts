@@ -53,6 +53,13 @@ export const secondsOf = ({ lang }: Pick<Book, 'lang'>, { left, letters }: Need)
 /** 合起来 */
 export const addUp = (needs: readonly (Need | null)[]): Need => needs.reduce<Need>((sum, n) => ({ left: sum.left + (n?.left ?? 0), total: sum.total + (n?.total ?? 0), letters: sum.letters + (n?.letters ?? 0) }), { left: 0, total: 0, letters: 0 })
 
+type Costs = Record<Kind, number | null>
+/** 一共多少美元。两样都要做时分开的也给出来。有一样不知道，总数也不知道 */
+export function costOf({ explain, speech }: Costs): { total: number | null; parts: Record<Kind, number> | null } {
+  if (explain === null || speech === null) return { total: null, parts: null }
+  return { total: explain + speech, parts: explain && speech ? { explain, speech } : null }
+}
+
 /** 目录里的按钮是哪种样子。看的是解释 */
 export function stateOf(book: Book, chapter: Chapter, have: ReadonlySet<string>, busy: boolean): { state: 'none' | 'some' | 'busy' | 'all'; done: number; total: number } {
   const { done, total } = explainedIn(book, chapter, have)

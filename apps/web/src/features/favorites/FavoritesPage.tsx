@@ -19,6 +19,7 @@ import {
   Page,
   Panel,
   Pick,
+  type Point,
   SearchField,
   Segmented,
   useKeepScroll,
@@ -270,13 +271,13 @@ export function FavoritesPage() {
     },
     [shown, split, open],
   )
-  const { open: openMenu } = menu
+  const { openAt } = menu
   const onMenu = useCallback(
-    (v: FavoriteView, e: MouseEvent<HTMLElement>) => {
+    (v: FavoriteView, place: Point) => {
       setTarget(v)
-      openMenu(e)
+      openAt(place)
     },
-    [openMenu],
+    [openAt],
   )
   const samples = all.filter((v) => v.record.sample).length
   const tag = allTags(records).find((x) => x.id === real.tagId)

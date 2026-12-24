@@ -1,14 +1,15 @@
 import { styled } from '@mui/material/styles'
 import { defaultLanguage, language, languages } from '@yuibook/languages'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { type DragEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { guess, likenessOf, unlikely } from '../../engine/text/index.ts'
 import { paths, useGo } from '../../navigation.ts'
+import { canDrop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Segmented } from '../../ui/index.ts'
-import { chooseFile, clearFile, closeImport, confirmImport, type Message, setImport, useImport } from './store.ts'
+import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Icon, Segmented } from '../../ui/index.ts'
+import { chooseFile, closeImport, confirmImport, type Message, pasteText, setImport, useImport } from './store.ts'
 
 const Status = styled('p')({
   marginTop: 10,
@@ -57,12 +58,27 @@ const Existing = styled('div')({
   '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 },
 })
 
+/** 第一步：选文件是大多数人要做的，只给它一个大按钮 */
+const Choose = styled('div')({
+  display: 'grid',
+  justifyItems: 'center',
+  marginTop: 8,
+  padding: '40px 20px 24px',
+  borderRadius: radius.outer,
+  background: role('paper'),
+  '& > svg': { width: 32, height: 32, marginBottom: 20, color: role('primary') },
+  '& > p': { margin: '10px 0 0', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
+  '& > button:last-child': { marginTop: 24 },
+  '&[data-over]': { boxShadow: `inset 0 0 0 2px ${role('primary')}` },
+})
+
 export function ImportDialog() {
   const { t } = useTranslation(['import', 'common'])
   const go = useGo()
-  const { open, step, file, preview, cover, title, author, text, picked, message, existing } = useImport()
+  const { open, step, file, pasting, preview, cover, title, author, text, picked, message, existing } = useImport()
   const picker = useRef<HTMLInputElement>(null)
   const [dots, setDots] = useState(false)
+  const [over, setOver] = useState(false)
   const body = useDeferredValue(text)
   const likeness = useMemo(() => preview?.likeness ?? likenessOf(body), [preview, body])
   const guessed = preview ? preview.language : guess(likeness)
@@ -84,6 +100,13 @@ export function ImportDialog() {
     cover: cover ? 'image' : 'title',
     image: cover?.image ?? '',
   }
+  const dropped = (e: DragEvent) => {
+    // 弹窗开着时，整个窗口不收文件，这一块自己收
+    e.preventDefault()
+    setOver(false)
+    const [chosen] = e.dataTransfer.files
+    if (chosen) void chooseFile(chosen)
+  }
   const submit = async (again = false) => {
     const id = await confirmImport({ lang, title: name || t('unnamed'), again })
     if (id) go(paths.read(id))
@@ -102,23 +125,60 @@ export function ImportDialog() {
     return !lang && hasText ? t('language.unknown') : ''
   }
   const hint = languageHint()
+  const wrong = message && message.code !== 'language' ? say(message) : null
+  const input = (
+    <input
+      ref={picker}
+      hidden
+      type="file"
+      accept=".epub,.txt,application/epub+zip,text/plain"
+      data-testid={ids.import.file}
+      onChange={(e) => {
+        const chosen = e.target.files?.[0]
+        if (chosen) void chooseFile(chosen)
+        e.target.value = ''
+      }}
+    />
+  )
+  const pick = () => picker.current?.click()
+  if (!file && !pasting)
+    return (
+      <Dialog testId={ids.import.dialog} open={open} title={t('title')} onClose={closeImport} closeId={ids.import.cancel}>
+        <Choose data-over={over ? '' : undefined} onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={dropped}>
+          <Icon name="book" />
+          <Button testId={ids.import.pickFile} variant="filled" size="large" onClick={pick}>
+            {t('file')}
+          </Button>
+          {canDrop() && <p>{t('dropHere')}</p>}
+          <Button testId={ids.import.clearFile} onClick={pasteText}>
+            {t('noFile')}
+          </Button>
+        </Choose>
+        {wrong && (
+          <Status role="alert" data-testid={ids.import.status} data-state="error" data-look="error">
+            {wrong}
+          </Status>
+        )}
+        {input}
+      </Dialog>
+    )
   return (
     <Dialog
       testId={ids.import.dialog}
       open={open}
       size="wide"
       title={t('title')}
-      description={file ? file.name : t('text')}
+      description={file ? file.name : t('noCover')}
       onClose={closeImport}
       onSubmit={() => void submit()}
       aside={<Cover face={face} />}
       extra={
         <>
-          <Button testId={ids.import.pickFile} variant="tonal" sx={{ flex: { xs: '1 0 100%', sm: 'none' } }} onClick={() => picker.current?.click()}>
+          <Button testId={ids.import.pickFile} variant="tonal" sx={{ flex: { xs: '1 0 100%', sm: 'none' } }} onClick={pick}>
             {file ? t('otherFile') : t('file')}
           </Button>
           {file && (
-            <Button testId={ids.import.clearFile} onClick={clearFile}>
+            <Button testId={ids.import.clearFile} onClick={pasteText}>
               {t('paste')}
             </Button>
           )}
@@ -218,11 +278,11 @@ export function ImportDialog() {
       <Status
         role="status"
         data-testid={ids.import.status}
-        data-state={message && message.code !== 'language' ? 'error' : step === 'idle' ? 'ready' : 'loading'}
-        data-look={message && message.code !== 'language' ? 'error' : undefined}
+        data-state={wrong ? 'error' : step === 'idle' ? 'ready' : 'loading'}
+        data-look={wrong ? 'error' : undefined}
       >
-        {message && message.code !== 'language'
-          ? say(message)
+        {wrong
+          ? wrong
           : step !== 'idle'
             ? dots && t(step === 'reading' ? 'reading' : 'starting')
             : preview
@@ -236,22 +296,9 @@ export function ImportDialog() {
                     lostImages: preview.lost.images,
                   })
                 : t('stats', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images })
-              : body.trim()
-                ? t('characters', { count: body.replace(/\s/g, '').length })
-                : t('noCover')}
+              : body.trim() && t('characters', { count: body.replace(/\s/g, '').length })}
       </Status>
-      <input
-        ref={picker}
-        hidden
-        type="file"
-        accept=".epub,.txt,application/epub+zip,text/plain"
-        data-testid={ids.import.file}
-        onChange={(e) => {
-          const chosen = e.target.files?.[0]
-          if (chosen) void chooseFile(chosen)
-          e.target.value = ''
-        }}
-      />
+      {input}
     </Dialog>
   )
 }

@@ -17,8 +17,9 @@ export type ActionGroups = (Action | false | null | undefined)[][]
 type Place = { el: HTMLElement } | { x: number; y: number }
 export interface MenuControl {
   place: Place | null
-  /** 点按钮打开；右键或长按时在手指的位置打开 */
+  /** 点按钮打开 */
   open(event: MouseEvent<HTMLElement>): void
+  /** 右键或长按时，在手指的位置打开。和 useLongPress 一起用 */
   openAt(place: Place): void
   close(): void
 }
@@ -26,12 +27,7 @@ export function useMenu(): MenuControl {
   const [place, setPlace] = useState<Place | null>(null)
   return {
     place,
-    open(event) {
-      if (event.type === 'contextmenu') {
-        event.preventDefault()
-        setPlace({ x: event.clientX, y: event.clientY })
-      } else setPlace({ el: event.currentTarget })
-    },
+    open: (event) => setPlace({ el: event.currentTarget }),
     openAt: setPlace,
     close: () => setPlace(null),
   }

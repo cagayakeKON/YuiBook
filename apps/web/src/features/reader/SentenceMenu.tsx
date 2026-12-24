@@ -39,7 +39,7 @@ export function SentenceMenu({ book, onListen, onListenOnce }: { book: Book; onL
               [
                 { testId: ids.reader.menuListen, icon: 'speak', label: t('listenOnce'), onSelect: () => onListenOnce(s.index) },
                 { testId: ids.reader.menuListenOn, icon: 'play', label: t('listenFromHere'), onSelect: () => onListen(s.index) },
-                said && { testId: ids.reader.menuRedo, icon: 'loop', label: t('player:speech.redo'), onSelect: () => redo(clipOf(book, s.index)) },
+                said && { testId: ids.reader.menuRedo, icon: 'retry', label: t('player:speech.redo'), onSelect: () => redo(clipOf(book, s.index)) },
                 connected && s.explained !== 'no' && hasLetters(s.text) && { testId: ids.reader.menuExplain, icon: 'spark', label: t('explain:redo'), onSelect: () => explain(book, s) },
                 {
                   testId: ids.reader.menuNote,

@@ -61,7 +61,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
       extra={
         original &&
         canReset && (
-          <Button testId={ids.shelf.editReset} icon="loop" onClick={reset}>
+          <Button testId={ids.shelf.editReset} icon="restore" onClick={reset}>
             {t('edit.reset')}
           </Button>
         )

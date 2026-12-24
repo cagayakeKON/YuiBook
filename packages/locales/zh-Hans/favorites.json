@@ -25,7 +25,7 @@
   "samplesCleared": "已清空示例",
   "menu": { "select": "选择多条", "copyAll": "复制这些收藏", "manageTags": "管理标签", "recent": "最近收藏的在前", "book": "按书里的顺序", "edit": "编辑", "editSentence": "改这一句", "tag": "标签", "copy": "复制", "goToBook": "回到书里", "remove": "取消收藏" },
   "copied": "已复制 {{count}} 条，可以粘贴到表格里",
-  "pick": { "label": "选择多条", "exit": "退出选择", "count": "选了 {{count}} 条", "none": "点一条选中", "all": "全选", "nothing": "全不选", "tag": "加标签", "copy": "复制", "remove": "取消收藏", "removed": "已取消 {{count}} 条收藏" },
+  "pick": { "label": "选择多条", "exit": "退出选择", "count": "选了 {{count}} 条", "none": "点一条选中", "all": "全选", "nothing": "全不选", "tag": "加标签", "tagShort": "标签", "copy": "复制", "copyShort": "复制", "remove": "取消收藏", "removeShort": "取消收藏", "removed": "已取消 {{count}} 条收藏" },
   "empty": { "title": "还没有收藏", "text": "读到不懂的词，点一下，再点收藏。它会带着原来的那句话留在这里。", "shelf": "去书架", "add": "自己加一条", "try": "点一个词试试，它就是你的第一条收藏。", "save": "收藏“{{word}}”" },
   "edit": {
     "titleNew": "新增收藏",

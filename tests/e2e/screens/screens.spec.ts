@@ -22,11 +22,8 @@ async function openRain(app: App) {
 /** 打开配录音的窗口。给了歌词就把录音和歌词都选上 */
 async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
   await app.reader.openSound()
-  // 第二次来时已经配上了，换录音在“更多操作”里
-  if (await app.reader.sound.manage.isVisible()) {
-    await app.reader.manageSound()
-    await app.reader.sound.replace.click()
-  } else await app.reader.sound.upload.click()
+  // 第二次来时已经配上了，就换一份
+  await app.reader.sound.replace.or(app.reader.sound.upload).click()
   if (!words) return
   await app.recording.sound.setInputFiles(recording())
   await app.recording.lyrics.setInputFiles(words)
@@ -735,6 +732,7 @@ test('很长的书名和作者', async ({ app }) => {
   const title = 'むかしむかしあるところにおじいさんとおばあさんがいました、という話のとても長い題名。その一。'
   await app.start()
   await app.openImport.click()
+  await app.importing.paste.click()
   await app.importing.title.fill(title)
   await app.importing.text.fill('雨が降っている。\n「傘はある？」と母が聞いた。')
   await app.importing.submit.click()

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, percentOf, positionOf, useDataShallow } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, faceStyle, Pressable } from '../../ui/index.ts'
+import { type BookFace, faceStyle, holdable, Pressable, useLongPress } from '../../ui/index.ts'
 import { bookActions } from './actions.ts'
 
 /** 立着书脊的一排 */
@@ -18,6 +18,7 @@ export const SpineRow = styled('div')(({ theme }) => ({
   [theme.containerQueries('page').up(940)]: { height: 'var(--book-height)' },
 }))
 const Spine = styled(Pressable)(({ theme }) => ({
+  ...holdable,
   position: 'relative',
   flex: '1 1 0',
   height: 'calc(100% - var(--short)*7px)',
@@ -84,6 +85,7 @@ const spineArt = (face: BookFace): CSSProperties => (face.cover === 'title' ? fa
 export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): void }) {
   const { t } = useTranslation('shelf')
   const at = useDataShallow((s) => books.map((b) => positionOf(s, b)))
+  const hold = useLongPress()
   return (
     <SpineRow role="group" aria-label={t('others')}>
       {books.map((b, n) => {
@@ -101,7 +103,7 @@ export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): v
             aria-label={position < 0 ? t('spine', { title: b.title }) : t('spineAt', { title: b.title, percent })}
             style={{ ...spineArt(face), '--order': n, '--swap-name': `book-${b.id}`, '--short': hash(b.title) % 4 } as CSSProperties}
             onClick={() => onPick(b)}
-            onContextMenu={bookActions.onContextMenu(b.id)}
+            {...hold(bookActions.at(b.id))}
           >
             <b lang={b.lang.code} style={{ fontFamily: bookFont(b.lang) }}>
               {b.title}
