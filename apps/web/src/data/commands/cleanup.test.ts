@@ -167,6 +167,32 @@ test('任务离开撤销历史后清理，撤销或在另一页重新放回的�
     vi.unstubAllGlobals()
   }
 })
+test('清理范围在确认时扩大时不写入，再次确认只清理这一类和关联图片', async () => {
+  const { db, clean } = await setup()
+  await db.answers.put({ key: 'one', cost: 1, madeAt: 10 } as never)
+  const scope = await clean.preview(null, 'explain')
+  expect(scope).toMatchObject({ count: 1, cost: 1, pictures: 0 })
+  await db.answers.put({ key: 'two', cost: 2, madeAt: 12 } as never)
+  await db.files.put({ path: 'answers/two', data: 'image' })
+  const changed = await clean.clear(null, 'explain', scope)
+  expect(changed).toMatchObject({ count: 2, cost: 3, pictures: 1 })
+  expect(await db.answers.count()).toBe(2)
+  await clean.clear(null, 'explain', changed)
+  expect(await db.answers.count()).toBe(0)
+  expect(await db.files.get('answers/two')).toBeUndefined()
+  expect(await db.explains.count()).toBe(1)
+  expect(await db.sounds.count()).toBe(3)
+})
+test('确认期间同一条换了新的版本，即使数量不变也不清理', async () => {
+  const { db, clean } = await setup()
+  await db.explains.put({ key: 'a/en/1', madeAt: 1, cost: 1 } as never)
+  const scope = await clean.preview('a', 'explain')
+  await db.explains.put({ key: 'a/en/1', madeAt: 2, cost: 1 } as never)
+  const changed = await clean.clear('a', 'explain', scope)
+  expect(changed?.stamp).not.toBe(scope.stamp)
+  expect(await db.explains.count()).toBe(1)
+})
+
 test('按类别清理时其他类别、其它书和未关联文件不受影响', async () => {
   const { db, clean } = await setup()
   await db.answers.put({ key: 'q' } as never)

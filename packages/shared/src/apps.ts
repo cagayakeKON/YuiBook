@@ -5,8 +5,8 @@ import { z } from 'zod'
 /** 用户能分别允许的几件事 */
 export const appScopes = ['records:read', 'records:add', 'records:edit', 'text:read'] as const
 export type AppScope = (typeof appScopes)[number]
-/** 一开始就勾上的。改已有的、看正文要用户自己勾 */
-export const usualScopes: readonly AppScope[] = ['records:read', 'records:add']
+/** 仅在应用申请了添加收藏时预选这一项。 */
+export const usualScopes: readonly AppScope[] = ['records:add']
 
 /** 授权画面的网址里带着的那一串，原样交回去，服务器看签名对不对 */
 export const appAsk = z.object({ query: z.string().min(1).max(8000) })
@@ -21,9 +21,15 @@ export const appAsked = z.object({
   email: z.string(),
   /** 设置里的总开关开着没有 */
   open: z.boolean(),
+  /** 授权页显示的账号、申请和已有连接快照。 */
+  revision: z.string(),
+  existing: z.array(z.object({ name: z.string(), scopes: z.array(z.enum(appScopes)) })),
+  previous: z.array(z.enum(appScopes)),
+  status: z.enum(['new', 'working', 'approved', 'denied']),
 })
 export type AppAsked = z.infer<typeof appAsked>
-export const appAnswer = appAsk.extend({ allow: z.boolean(), scopes: z.array(z.enum(appScopes)) })
+export const appAnswer = appAsk.extend({ allow: z.boolean(), scopes: z.array(z.enum(appScopes)), enable: z.boolean(), revision: z.string().min(1).max(128) })
+export type AppAnswer = z.infer<typeof appAnswer>
 /** 接着跳到哪里 */
 export const appGoTo = z.object({ url: z.string() })
 
@@ -43,7 +49,7 @@ export const connectedApp = z.object({
 })
 export type ConnectedApp = z.infer<typeof connectedApp>
 /** 外面的 AI 改过的一次，能一起撤销 */
-export const appChange = z.object({ id: z.string(), by: z.string(), kind: z.enum(appChangeKinds), count: z.number(), at: z.number() })
+export const appChange = z.object({ id: z.string(), by: z.string(), kind: z.enum(appChangeKinds), count: z.number(), at: z.number(), items: z.array(z.string().nullable()) })
 export type AppChange = z.infer<typeof appChange>
 export const appsView = z.object({
   open: z.boolean(),

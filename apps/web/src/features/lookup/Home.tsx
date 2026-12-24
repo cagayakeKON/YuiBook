@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import { nativeLanguages } from '@yuibook/languages'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, useData, useNativeLang } from '../../data/index.ts'
@@ -70,6 +71,7 @@ export function Home({ book, sheet }: { book: Book | undefined; sheet: boolean }
       <Hero data-sheet={sheet ? '' : undefined}>
         <BookBackdrop book={book} className="text" />
         <h1>{t('home')}</h1>
+        <small data-testid={ids.lookup.language}>{t(reading ? 'bookLanguage' : 'defaultLanguage', { language: nativeLanguages.find((x) => x.code === (reading?.record.explainLang ?? native))?.label })}</small>
         <AskForm hero bookId={reading?.id ?? null} value={text} onChange={setText} inputRef={input} />
       </Hero>
       <History query={text} few={sheet ? 5 : 12} />

@@ -8,7 +8,7 @@ import { modelFor } from '../../engine/models.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { BookText, Button, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
+import { BookText, Button, CheckRow, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
 import { useCloudBook } from '../cloud/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { openSettings } from '../settings/index.ts'
@@ -32,6 +32,8 @@ function Form({ book }: { book: Book }) {
   const { open } = dialog.use()
   const key = useStore(deepgram.connection, (c) => c.state)
   const askKey = useStore(openrouter.connection, (c) => c.state)
+  const [assist, setAssist] = useState(false)
+  const asks = askKey === 'on' && assist
   const [plan, setPlan] = useState<Plan | null>(null)
   const prepared = isPrepared(book)
   const away = useCloudBook(book)
@@ -50,7 +52,7 @@ function Form({ book }: { book: Book }) {
   const missing = key === 'none' && !problem
   const start = () => {
     dialog.close()
-    void startAlign(book.id)
+    void startAlign(book.id, asks)
     toast(t('align.started'), { label: t('align.see'), passing: true, run: openJobs })
   }
   const goKey = (variant: 'filled' | 'tonal') => (
@@ -74,7 +76,7 @@ function Form({ book }: { book: Book }) {
             goKey('filled')
           ) : (
             <Button testId={ids.sound.alignStart} variant="filled" disabled={!plan || !!problem || key !== 'on'} onClick={start}>
-              {t('align.start')}
+              {t(asks ? 'align.startAssisted' : 'align.start')}
             </Button>
           )}
         </>
@@ -107,7 +109,8 @@ function Form({ book }: { book: Book }) {
       ) : null}
       {plan && problem !== 'format' && problem !== 'cloud' && (
         <>
-          <What plan={plan} duration={book.record.audio?.duration ?? 0} asks={askKey !== 'none'} />
+          <What plan={plan} duration={book.record.audio?.duration ?? 0} asks={asks} />
+          <CheckRow testId={ids.sound.alignAssist} id="assist" title={t('align.assist')} detail={t('align.assistDetail', { model: modelFor('decide').name })} disabled={askKey !== 'on'} checked={asks} onChange={setAssist} />
           <FootNote sx={{ mt: 4 }}>{t('align.resume')}</FootNote>
         </>
       )}

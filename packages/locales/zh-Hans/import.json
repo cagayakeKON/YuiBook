@@ -10,11 +10,9 @@
   "optional": "可以不填",
   "body": "正文",
   "submit": "导入并打开",
-  "noCover": "没有封面也没关系，会用书名做一个。",
   "language": {
-    "title": "这本书是什么语言",
+    "title": "原文语言",
     "guessed": "看起来是{{language}}。",
-    "unknown": "看不出来是什么语言，请选一个。",
     "unlikely": "里面的文字不太像{{language}}，请确认是否选对了语言。"
   },
   "stats": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图",
@@ -42,5 +40,9 @@
     "space": "存储空间不够，还差大约 {{size}} MB。"
   },
   "unnamed": "未命名",
-  "titlePreview": "书名"
+  "titlePreview": "书名",
+  "nameHint": "书名可留空，会用正文开头命名。",
+  "readAsText": "文件名是 .epub，内容已按纯文本读取。",
+  "collapse": "收起章节",
+  "showChapters": "展开全部 {{count}} 章"
 }

@@ -1,6 +1,31 @@
 import { useEffect, useState } from 'react'
 
 const size = () => ({ width: innerWidth, height: innerHeight })
+/** 软键盘遮掉的高度。正文仍按打开键盘前的版心排，输入中的控件在可视区域里避让。 */
+export function useKeyboardInset(height: number): number {
+  const [inset, setInset] = useState(0)
+  useEffect(() => {
+    const screen = window.visualViewport
+    const measure = () => {
+      const covered = height - (screen ? screen.height + screen.offsetTop : innerHeight)
+      setInset(document.activeElement?.matches('input,textarea') && covered > 100 && (!screen || screen.scale === 1) ? Math.round(covered) : 0)
+    }
+    measure()
+    screen?.addEventListener('resize', measure)
+    screen?.addEventListener('scroll', measure)
+    window.addEventListener('resize', measure)
+    document.addEventListener('focusin', measure)
+    document.addEventListener('focusout', measure)
+    return () => {
+      screen?.removeEventListener('resize', measure)
+      screen?.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+      document.removeEventListener('focusin', measure)
+      document.removeEventListener('focusout', measure)
+    }
+  }, [height])
+  return inset
+}
 /** 窗口大小。手机上弹出键盘、收起地址栏时不算变，免得正在看的字跳走 */
 export function useViewport(): { width: number; height: number } {
   const [view, setView] = useState(size)

@@ -23,7 +23,7 @@ const Root = styled(Pressable)({
   fontSize: 'inherit',
   backgroundColor: wellColor,
   '& > svg:first-child': { color: role('primary') },
-  '& small': { fontVariantNumeric: 'tabular-nums' },
+  '& small': { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' },
 })
 /** 有几章，对好了几章 */
 export const chaptersAligned = ({ rough }: Recording, { chapters }: Book): { count: number; total: number } => {
@@ -35,7 +35,6 @@ export const chaptersAligned = ({ rough }: Recording, { chapters }: Book): { cou
 export function AlignRow({ book, recording, onOpen }: { book: Book; recording: Recording; onOpen(): void }) {
   const { t } = useTranslation('sound')
   const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
-  if (!alignable(book)) return null
   const go = (open: () => void) => () => {
     onOpen()
     open()
@@ -43,18 +42,21 @@ export function AlignRow({ book, recording, onOpen }: { book: Book; recording: R
   const { count, total } = chaptersAligned(recording, book)
   if (job && job.state !== 'done') {
     const percent = percentDone(job)
+    const pieces = Math.max(0, job.total - total)
+    const heard = Math.min(pieces, Math.max(0, job.done - count))
     const state = job.state === 'running' || job.state === 'waiting' ? job.state : 'stopped'
     return (
       <Root data-testid={ids.sound.align} data-state={state} onClick={go(openJobs)}>
         <Ring percent={percent} icon="audio" size={24} bad={job.error !== null} />
         <span>
           {t(`align.${state}`)}
-          <small>{state === 'stopped' ? t('align.stoppedHint', { percent }) : count ? t('align.runningHint', { percent, count }) : t('align.runningFirst')}</small>
+          <small>{t('align.progress', { percent, count, total, heard, pieces })}</small>
         </span>
         <Icon name="chevronRight" size={20} />
       </Root>
     )
   }
+  if (!alignable(book)) return null
   const cost = hearCost(recording.duration)
   return (
     <Root data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book.id))}>

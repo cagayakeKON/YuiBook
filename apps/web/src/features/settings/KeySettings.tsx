@@ -1,15 +1,15 @@
 import { styled } from '@mui/material/styles'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { deepgram } from '../../engine/deepgram/index.ts'
-import { type KeyProblem, openrouter } from '../../engine/openrouter/index.ts'
+import { type KeyProblem, keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { attempt, background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Bar, Button, Field, FootNote, LinkButton, toast } from '../../ui/index.ts'
 import { Card, Lead } from './parts.tsx'
-import { NAMES } from './store.ts'
+import { NAMES, useSettingsView } from './store.ts'
 
 const Row = styled('div')({
   padding: '14px 12px 14px 18px',
@@ -41,13 +41,32 @@ function KeyRow({ id }: { id: Id }) {
   const { t } = useTranslation(['settings', 'common'])
   const { keys, it } = SERVICES[id]
   const service = NAMES[id]
-  const { state, tail, usage, problem } = useStore(it.connection)
+  const connection = useStore(it.connection)
+  const { state, tail, usage, problem } = connection
+  const status = keyStatus(connection)
+  const request = useRef<AbortController | null>(null)
+  const [saving, setSaving] = useState(false)
+  useLayoutEffect(() => {
+    const stop = () => request.current?.abort()
+    const unsubscribe = useSettingsView.subscribe((s) => {
+      if (!s.open || s.section !== 'keys') stop()
+    })
+    window.addEventListener('pagehide', stop)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('pagehide', stop)
+      stop()
+    }
+  }, [])
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [asking, setAsking] = useState(false)
   const [wrong, setWrong] = useState<KeyProblem | null>(null)
 
   const forget = () => {
+    request.current?.abort()
+    request.current = null
+    setAsking(false)
     setOpen(false)
     setTyped('')
     setWrong(null)
@@ -56,7 +75,12 @@ function KeyRow({ id }: { id: Id }) {
     if (!typed.trim() || asking) return
     setAsking(true)
     setWrong(null)
-    const found = await it.connect(typed)
+    const current = new AbortController()
+    request.current = current
+    const found = await it.connect(typed, { signal: current.signal, saving: () => setSaving(true) })
+    if (current.signal.aborted || current !== request.current) return
+    request.current = null
+    setSaving(false)
     setAsking(false)
     if (found) setWrong(found)
     else forget()
@@ -80,9 +104,15 @@ function KeyRow({ id }: { id: Id }) {
       <div className="head">
         <div>
           <b>{service}</b>
-          <small>{on ? t('keys.connected', { tail }) : t(`keys.${id}.use`)}</small>
+          <small>{t(`keys.${id}.use`)}</small>
+          <small>
+            {t(`keys.state.${status}`)}
+            {on && ` · ${t('keys.tail', { tail })}`}
+          </small>
         </div>
-        {on ? (
+        {saving ? (
+          <small role="status">{t('keys.saving')}</small>
+        ) : on && !open ? (
           <Button testId={ids.settings.keyDisconnect} data-id={id} onClick={() => void disconnect()}>
             {t('keys.disconnect')}
           </Button>
@@ -92,18 +122,28 @@ function KeyRow({ id }: { id: Id }) {
           </Button>
         )}
       </div>
-      {problem && (
+      {on && !open && problem === 'unknown' && (
+        <Button testId={ids.settings.keyEnter} data-id={id} variant="tonal" onClick={() => setOpen(true)}>
+          {t('keys.replace')}
+        </Button>
+      )}
+      {problem && !open && (
         <div className="used">
           <small className={problem === 'unknown' ? 'wrong' : ''}>{t(`keys.later.${problem}`, { service })}</small>
+          {problem !== 'unknown' && (
+            <Button testId={ids.settings.retryKey} data-id={id} onClick={() => void it.refresh()}>
+              {t('common:action.retry')}
+            </Button>
+          )}
         </div>
       )}
-      {on && !problem && usage && (
+      {status === 'ready' && usage && (
         <div className="used">
           {limit !== null && <Bar percent={limit > 0 ? (usage.used / limit) * 100 : 100} />}
           <small>{limit === null ? t('keys.noLimit', { used: usage.used, service }) : t('keys.used', { used: usage.used, limit })}</small>
         </div>
       )}
-      {!on && open && (
+      {open && (
         <Entry>
           <Field
             testId={ids.settings.keyInput}
@@ -112,7 +152,14 @@ function KeyRow({ id }: { id: Id }) {
             autoFocus
             type="password"
             value={typed}
-            onChange={setTyped}
+            disabled={saving}
+            onChange={(text) => {
+              request.current?.abort()
+              request.current = null
+              setAsking(false)
+              setWrong(null)
+              setTyped(text)
+            }}
             placeholder={t(`keys.${id}.placeholder`)}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
@@ -121,7 +168,7 @@ function KeyRow({ id }: { id: Id }) {
             }}
           />
           <Button testId={ids.settings.keyConnect} variant="filled" disabled={!typed.trim() || asking} onClick={() => void connect()}>
-            {asking ? t('keys.asking') : t('keys.connect')}
+            {saving ? t('keys.saving') : asking ? t('keys.asking') : t('keys.connect')}
           </Button>
           <small className={`wide${wrong ? ' wrong' : ''}`} role={wrong ? 'alert' : undefined} data-testid={ids.settings.keyStatus} data-state={wrong ?? 'idle'}>
             {wrong ? t(`keys.problem.${wrong}`, { service }) : t(`keys.${id}.hint`)}

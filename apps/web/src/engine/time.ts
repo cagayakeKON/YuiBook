@@ -9,15 +9,16 @@ export const clockTenths = (s: number): string => {
 /** 时间轴最多画这么多段，再多就细得看不见、点不到 */
 const MOST = 240
 /** 从第 first 句开始的 count 句，画成一段一段。句子太多时，相邻的几句合成差不多一样长的一段 */
-export function barsOf({ starts, duration }: { starts: readonly number[]; duration: number }, first: number, count: number): { from: number; to: number }[] {
+export function barsOf({ starts, duration }: { starts: readonly number[]; duration: number }, first: number, count: number, width = Infinity): { from: number; to: number }[] {
   const end = first + count
   const single = Array.from({ length: count }, (_, i) => ({ from: first + i, to: first + i + 1 }))
-  if (count <= MOST) return single
-  const length = ((starts[end] ?? duration) - (starts[first] ?? 0)) / (MOST / 2)
+  const limit = Math.min(MOST, Math.max(1, Math.floor(width / 4)))
+  if (count <= limit) return single
+  const length = ((starts[end] ?? duration) - (starts[first] ?? 0)) / Math.max(1, limit - 1)
   const out: { from: number; to: number }[] = []
   let from = first
   for (const { to } of single) {
-    if (to < end && (starts[to] ?? 0) - (starts[from] ?? 0) < length) continue
+    if (to < end && (out.length + 1 >= limit || (starts[to] ?? 0) - (starts[from] ?? 0) < length)) continue
     out.push({ from, to })
     from = to
   }

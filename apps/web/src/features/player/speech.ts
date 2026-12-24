@@ -27,11 +27,12 @@ export function useVoiceLabel(): (voice: string) => string {
 }
 const NONE: ReadonlySet<string> = new Set()
 /** 一本书用这种声音念过、存着的句子。会跟着变 */
+export function useSpokenProgress(bookId: string, voice: string): ReadonlySet<string> | null {
+  const prefix = sentencePrefix(bookId, voice)
+  const [found, setFound] = useState<{ prefix: string; ids: ReadonlySet<string> } | null>(null)
+  useEffect(() => soundTable.watch(prefix, (keys) => setFound({ prefix, ids: new Set(keys.map((k) => k.slice(prefix.length))) })), [prefix])
+  return found?.prefix === prefix ? found.ids : null
+}
 export function useSpoken(bookId: string, voice: string): ReadonlySet<string> {
-  const [found, setFound] = useState(NONE)
-  useEffect(() => {
-    const prefix = sentencePrefix(bookId, voice)
-    return soundTable.watch(prefix, (keys) => setFound(new Set(keys.map((k) => k.slice(prefix.length)))))
-  }, [bookId, voice])
-  return found
+  return useSpokenProgress(bookId, voice) ?? NONE
 }

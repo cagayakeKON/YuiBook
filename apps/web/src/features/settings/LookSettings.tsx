@@ -1,3 +1,4 @@
+import { readingPreview } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
 import { useTranslation } from 'react-i18next'
 import { type Settings, setSettings, useNativeLang, useSettings } from '../../data/index.ts'
@@ -31,6 +32,12 @@ export function LookSettings() {
             { value: 'dark', label: t('dark') },
           ]}
         />
+      </Line>
+      <Line data-testid={ids.settings.preview} title={t('preview.title')} hint={t('preview.hint')}>
+        <div aria-live="polite">
+          <p lang="ja">{readingPreview.original}</p>
+          <p lang={native}>{readingPreview.meanings[native]}</p>
+        </div>
       </Line>
     </Card>
   )

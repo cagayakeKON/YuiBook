@@ -106,15 +106,32 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
   app.all('/mcp', (c) => guarded(c.req.raw))
 
   // 下面是应用自己的画面用的
-  app.post('/api/apps/ask', mine, async (c) => c.json(apps.asked(c.get('me'), (await read(c, appAsk)).query)))
+  app.post('/api/apps/ask', mine, async (c) => {
+    const { query } = await read(c, appAsk)
+    const asked = apps.asked(c.get('me'), query)
+    // 只把通过 Better Auth 签名检查、且和登记的回调相符的网站给授权页。
+    await auth.api.getOAuthClientPublicPrelogin({ headers: c.req.raw.headers, body: { client_id: new URLSearchParams(query).get('client_id') ?? '', oauth_query: query } }).catch((error: unknown) => {
+      if (isAPIError(error) && error.statusCode === 401) throw new Refused('badRequest')
+      return denied(error)
+    })
+    return c.json(asked)
+  })
   app.post('/api/apps/answer', mine, async (c) => {
-    const { query, allow, scopes } = await read(c, appAnswer)
-    const { open } = apps.asked(c.get('me'), query)
-    if (allow && (!open || !scopes.length)) throw new Refused('badRequest')
-    const wanted = new URLSearchParams(query).get('scope')?.split(' ') ?? []
-    const reply = await auth.api.oauth2Consent({ headers: c.req.raw.headers, body: { accept: allow, oauth_query: query, ...(allow && { scope: [...scopes, ...wanted.filter((s) => s === 'offline_access')].join(' ') }) } }).catch(denied)
-    if (!reply || !('url' in reply)) throw new Refused('badRequest')
-    return c.json({ url: reply.url })
+    const input = await read(c, appAnswer)
+    const { query, allow, scopes } = input
+    const me = c.get('me')
+    const url = await apps.answer(
+      me.id,
+      input,
+      () => apps.asked(me, query),
+      async () => {
+        const wanted = new URLSearchParams(query).get('scope')?.split(' ') ?? []
+        const reply = await auth.api.oauth2Consent({ headers: c.req.raw.headers, body: { accept: allow, oauth_query: query, ...(allow && { scope: [...scopes, ...wanted.filter((s) => s === 'offline_access')].join(' ') }) } }).catch(denied)
+        if (!reply || !('url' in reply) || typeof reply.url !== 'string') throw new Refused('badRequest')
+        return reply.url
+      },
+    )
+    return c.json({ url })
   })
   const view = (c: Context<Env>) => c.json(apps.view(c.get('me').id))
   app.get('/api/apps', mine, view)

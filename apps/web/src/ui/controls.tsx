@@ -26,11 +26,31 @@ interface SegmentedProps<V extends string | number> {
 /** 几个里选一个。每一段用 data-id 区分 */
 export function Segmented<V extends string | number>({ testId, label, value, options, onChange, className }: SegmentedProps<V>) {
   return (
-    <ToggleButtonGroup exclusive aria-label={label} value={value} className={className} onChange={(_, v: V | null) => v !== null && onChange(v)}>
+    <ToggleButtonGroup
+      sx={
+        options.some((o) => o.count !== undefined)
+          ? { '@media (max-width:420px)': { '&.MuiToggleButtonGroup-root': { scrollbarWidth: 'thin', '&::-webkit-scrollbar': { display: 'block', height: 3 }, '&::-webkit-scrollbar-thumb': { background: role('outline-variant'), borderRadius: '4px' } }, '& > .MuiToggleButton-root': { paddingInline: '8px' } } }
+          : undefined
+      }
+      exclusive
+      aria-label={label}
+      value={value}
+      className={className}
+      onChange={(_, v: V | null) => v !== null && onChange(v)}
+    >
       {options.map((o) => (
-        <ToggleButton key={o.value} value={o.value} data-testid={testId} data-id={o.value}>
+        <ToggleButton
+          key={o.value}
+          value={o.value}
+          data-testid={testId}
+          data-id={o.value}
+          onFocus={(event) => {
+            const group = event.currentTarget.parentElement
+            if (group && group.scrollWidth > group.clientWidth) event.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+          }}
+        >
           {o.label}
-          {o.count !== undefined && <Count>{o.count}</Count>}
+          {o.count !== undefined && <Count sx={{ '@media (max-width:420px)': { display: o.value === value ? 'inline' : 'none' } }}>{o.count}</Count>}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>
@@ -45,12 +65,15 @@ export interface PickGroup {
   label?: string
   options: { value: string; label: string }[]
 }
+// Select 会给所有子项注入 option 和点击行为。分组标题只读，不参加选择或键盘移动。
+const GroupTitle = Object.assign(({ children }: { children: ReactNode }) => <ListSubheader role="presentation">{children}</ListSubheader>, { muiSkipListHighlight: true })
+
 /** 下拉选择。选项多，或者不常改的时候用 */
 export function Pick({ testId, label, value, groups, onChange, className }: { testId: string; label: string; value: string; groups: PickGroup[]; onChange(value: string): void; className?: string }) {
   return (
     <Select value={value} className={className} onChange={(e) => onChange(e.target.value)} IconComponent={DropIcon} SelectDisplayProps={{ 'aria-label': label, 'data-testid': testId } as React.HTMLAttributes<HTMLDivElement>}>
       {groups.flatMap((g) => [
-        ...(g.label ? [<ListSubheader key={`group-${g.label}`}>{g.label}</ListSubheader>] : []),
+        ...(g.label ? [<GroupTitle key={`group-${g.label}`}>{g.label}</GroupTitle>] : []),
         ...g.options.map((o) => (
           <MenuItem key={o.value} value={o.value} data-testid={partOf.option(testId)} data-id={o.value}>
             {o.label}
@@ -91,6 +114,7 @@ export function TextInput({ testId, label, onChange, input, ...rest }: TextInput
 }
 
 interface SearchFieldProps {
+  onEscape?(): void
   testId: string
   label: string
   placeholder: string
@@ -101,12 +125,18 @@ interface SearchFieldProps {
   className?: string
   inputRef?: Ref<HTMLInputElement>
 }
-export function SearchField({ testId, label, placeholder, value, onChange, size = 'medium', clearLabel, className, inputRef }: SearchFieldProps) {
+export function SearchField({ testId, label, placeholder, value, onChange, size = 'medium', clearLabel, className, inputRef, onEscape }: SearchFieldProps) {
   return (
     <TextInput
       testId={testId}
       label={label}
       look="search"
+      onKeyDown={(e) => {
+        if (onEscape && e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.preventDefault()
+          onEscape()
+        }
+      }}
       type="search"
       size={size}
       className={className ?? ''}

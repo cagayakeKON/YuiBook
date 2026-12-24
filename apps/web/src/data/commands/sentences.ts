@@ -298,9 +298,16 @@ export const setTiming = defineCommand({
     return [put('timing_edits', { id: timingEditId(x.bookId, audioId, x.sentenceId), v: 1, updatedAt: c.now, bookId: x.bookId, audioId, sentenceId: x.sentenceId, start: x.start })]
   },
 })
+/** 与恢复按钮共用同一范围。换录音后不能删掉其他版本的校对。 */
+export const timingChanges = (records: PlanContext['records'], bookId: string, audioId: string, sentenceId?: string) => [...records.timing_edits.values()].filter((t) => t.bookId === bookId && t.audioId === audioId && (sentenceId === undefined || t.sentenceId === sentenceId))
+
 export const resetTiming = defineCommand({
   name: 'timing.reset',
-  description: '把这本书每句的时间恢复成自动对齐的结果',
-  input: z.object({ bookId: z.string() }),
-  plan: (c, x) => [...c.records.timing_edits.values()].filter((t) => t.bookId === x.bookId).map((t) => drop('timing_edits', t.id)),
+  description: '恢复当前录音的本句或全书时间',
+  input: z.object({ bookId: z.string(), audioId: z.string().optional(), sentenceId: z.string().optional() }),
+  plan(c, x) {
+    const audioId = bookOf(c, x.bookId).recording?.audio.id
+    if (!audioId || (x.audioId !== undefined && x.audioId !== audioId)) return []
+    return timingChanges(c.records, x.bookId, audioId, x.sentenceId).map((t) => drop('timing_edits', t.id))
+  },
 })

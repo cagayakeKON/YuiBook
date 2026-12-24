@@ -4,7 +4,7 @@ import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
+import { bookFont, corner, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
 import { reader, useReader } from './store.ts'
 
@@ -28,10 +28,11 @@ const Root = styled('header')({
   '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
   '& > .end': { flex: 'none' },
+  '&[data-compact]': { paddingInline: 8, '& > .start': { marginRight: 4 }, '& > div': { gap: 2 } },
   '& button': { backgroundColor: 'var(--button-bg)' },
   '& button:hover': { backgroundColor: 'var(--button-bg)' },
   // 盖在画上面时，按钮垫一块深色才看得清
-  '&[data-over]:not([data-over=beside]) > .start, &[data-over=all] > .end': { color: '#fff', textShadow: '0 1px 6px #000c', '--icon-fg': '#fff', '--pressed-fg': '#fff', '--button-bg': '#0000004d' },
+  '&[data-over]:not([data-over=beside]) > .start, &[data-over=all] > .end': { color: '#fff', textShadow: '0 1px 6px #000c', '--icon-fg': '#fff', '--pressed-fg': '#fff', '--button-bg': '#000000a8' },
   '&[data-over][data-plain] > .start, &[data-over=all][data-plain] > .end': { color: role('on-hero'), textShadow: 'none', '--icon-fg': role('on-hero'), '--pressed-fg': role('on-hero'), '--button-bg': 'transparent' },
   '&[data-over][data-image] > .start, &[data-over=all][data-image] > .end': { '--button-bg': '#000000b3' },
   // 封面整张放在中间，按钮在它两边的浅底上
@@ -39,12 +40,11 @@ const Root = styled('header')({
   '&[data-scroll]': { top: 0, padding: '0 14px 0 8px', background: role('surface'), '&[data-over]': { background: 'none' } },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
 })
-const Title = styled('span')({ fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, paddingRight: 12, transition: 'opacity .2s', ...ellipsis, '[data-over] &': { opacity: 0 } })
 /** 写着现在这一章，点开是目录和书签。只有一章的书写着书名，点开是书签 */
 const ChapterButton = styled(Button)({
   flex: '0 1 auto',
   height: 44,
-  minWidth: 0,
+  minWidth: 44,
   padding: '0 6px 0 10px',
   fontSize: typeSize.bodySmall,
   fontWeight: 500,
@@ -52,7 +52,18 @@ const ChapterButton = styled(Button)({
   '& > span:first-of-type:not(.MuiButton-endIcon)': ellipsis,
   '& > .MuiButton-endIcon': { flex: 'none', marginLeft: 2, '& > svg': { width: 18, height: 18 } },
 })
-const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:339px)': { display: 'none' } } })
+const Folio = styled('span')({
+  display: 'flex',
+  alignItems: 'center',
+  marginRight: 6,
+  fontSize: typeSize.caption,
+  fontVariantNumeric: 'tabular-nums',
+  whiteSpace: 'nowrap',
+  '& small': { fontSize: typeSize.captionSmall, marginLeft: 6 },
+  '& > span[data-narrow]': { display: 'grid', justifyItems: 'center', lineHeight: '17px', '& small': { marginLeft: 0, textAlign: 'center', whiteSpace: 'normal', maxWidth: 54 } },
+  '[data-over=all]:not([data-plain]) &': { padding: '5px 8px', background: '#000000a8', borderRadius: corner.surface },
+})
+const Badge = styled('b')({ position: 'absolute', top: 2, right: 2, minWidth: 17, fontSize: typeSize.captionSmall, lineHeight: '17px', fontVariantNumeric: 'tabular-nums', background: role('primary'), color: role('on-primary'), borderRadius: corner.chip, pointerEvents: 'none' })
 const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
 
 /** 比这窄就是手机，或者手机横着、旁边开着解析 */
@@ -70,15 +81,13 @@ interface HeaderProps {
   /** 翻过头还有没有别的章 */
   hasPrevious: boolean
   hasNext: boolean
-  /** 眼前有没有书签。这里没有句子，夹不了书签时是 null */
-  marked: boolean | null
-  /** 这本书里有没有书签 */
-  anyMark: boolean
+  /** 眼前有几条书签。这里没有句子，夹不了书签时是 null */
+  marked: number | null
   onBack(): void
   onMark(): void
   onTurn(delta: number): void
 }
-export function Header({ book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, anyMark, onBack, onMark, onTurn }: HeaderProps) {
+export function Header({ book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, onBack, onMark, onTurn }: HeaderProps) {
   const { t } = useTranslation(['reader', 'common'])
   const titleOf = useChapterTitle()
   const listing = useReader((s) => (s.pop === 'contents' || s.pop === 'bookmarks' ? s.pop : null))
@@ -90,38 +99,51 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
   const more = useMenu()
   const name = several ? titleOf(chapter) : compact && book.section ? book.section : joinTitle(book.title, book.section)
   const arrows = side && paged && tight
+  const summary = t('bookProgress', { n: chapter.index + 1, total: book.chapters.length, progress: percent })
+  const bookmark = marked && marked > 1 ? t('bookmark.multiple', { count: marked }) : null
   const cover = book.record.cover.kind
   const over = !onPlate ? undefined : side && !paged && cover === 'image' ? 'beside' : two ? 'start' : 'all'
   return (
-    <Root data-over={over} data-plain={cover === 'title' ? '' : undefined} data-image={cover === 'image' && over !== 'beside' ? '' : undefined} data-scroll={side && paged ? undefined : ''} data-calm={calm ? '' : undefined}>
+    <Root data-reader-header="" data-compact={compact || undefined} data-over={over} data-plain={cover === 'title' ? '' : undefined} data-image={cover === 'image' && over !== 'beside' ? '' : undefined} data-scroll={side && paged ? undefined : ''} data-calm={calm ? '' : undefined}>
       <div className="start">
         <IconButton testId={ids.reader.back} size="medium" icon="back" label={t('backToShelf')} onClick={onBack} />
-        {several || !onPlate || anyMark ? (
-          <ChapterButton testId={ids.reader.contents} variant="text" iconEnd="chevronDown" title={t(several ? 'contentsTabs' : 'bookmark.title')} aria-expanded={!!listing} onClick={() => reader.toggle(listing ?? list)}>
-            {several || !onPlate ? (
-              <span lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
-                {name}
-              </span>
-            ) : (
-              <span>{t('bookmark.title')}</span>
-            )}
-          </ChapterButton>
-        ) : (
-          <Title lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }} aria-hidden>
-            {name}
-          </Title>
-        )}
+        <ChapterButton testId={ids.reader.contents} variant="text" iconEnd="chevronDown" title={`${name} · ${summary}`} aria-label={`${t(several ? 'contentsTabs' : 'bookmark.title')} · ${name} · ${summary}`} aria-expanded={!!listing} onClick={() => reader.toggle(listing ?? list)}>
+          {several || !onPlate ? (
+            <span lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
+              {name}
+            </span>
+          ) : (
+            <span>{t('bookmark.title')}</span>
+          )}
+        </ChapterButton>
       </div>
       <div className="end">
         {!hasFoot(layout) && (
           // 很窄的手机上留地方给章名。读到哪里，目录和播放条里都有
-          <Folio data-testid={ids.reader.folio} data-percent={paged ? undefined : ''}>
+          <Folio data-testid={ids.reader.folio} title={paged ? t('layoutPages') : summary} data-percent={paged ? undefined : ''}>
             {arrows && <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={page === 0 && !hasPrevious} onClick={() => onTurn(-1)} />}
-            {paged ? t('page', { n: page + 1, total: pages }) : t('percent', { n: percent })}
+            {paged ? (
+              <span data-narrow={arrows || undefined}>
+                {t('page', { n: page + 1, total: pages })}
+                <small>{t(arrows ? 'chapterPagesShort' : 'chapterPages')}</small>
+              </span>
+            ) : (
+              t('percent', { n: percent })
+            )}
             {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={page === pages - 1 && !hasNext} onClick={() => onTurn(1)} />}
           </Folio>
         )}
-        <IconButton testId={ids.reader.bookmark} size="medium" icon="ribbon" disabled={marked === null} pressed={!!marked} label={t(marked ? 'bookmark.remove' : 'bookmark.add')} hint={t(marked ? 'bookmark.removeHint' : 'bookmark.addHint')} onClick={onMark} />
+        <IconButton
+          testId={ids.reader.bookmark}
+          size="medium"
+          icon="ribbon"
+          disabled={marked === null}
+          pressed={!!marked}
+          label={bookmark ?? t(marked ? 'bookmark.remove' : 'bookmark.add')}
+          hint={bookmark ?? t(marked ? 'bookmark.removeHint' : 'bookmark.addHint')}
+          glyph={bookmark && <Badge aria-hidden="true">{marked}</Badge>}
+          onClick={onMark}
+        />
         {compact ? (
           <>
             <IconButton testId={ids.reader.tools} size="medium" icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
@@ -157,7 +179,7 @@ const Edge = styled('div')({
   width: 'max(44px,3.6vw)',
   '&[data-side=previous]': { left: 0 },
   '&[data-side=next]': { right: 'var(--panel)' },
-  '& > button': { width: '100%', height: '100%', opacity: 0.6, borderRadius: 0, backgroundImage: 'none', '&:hover, &.Mui-focusVisible': { opacity: 1 }, '&.Mui-disabled': { visibility: 'hidden' } },
+  '& > button': { width: '100%', height: '100%', opacity: 0.6, borderRadius: 0, backgroundImage: 'none', '&::after': { inset: 0 }, '&:hover, &.Mui-focusVisible': { opacity: 1 }, '&.Mui-disabled': { visibility: 'hidden' } },
 })
 /** 页边两条长长的按钮，用来翻页 */
 export function PageEdges({ first, last, onTurn }: { first: boolean; last: boolean; onTurn(delta: number): void }) {
@@ -196,7 +218,10 @@ export function PageFoot({ page, pages, first, last, onTurn }: { page: number; p
   return (
     <Foot>
       <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={first} onClick={() => onTurn(-1)} />
-      <Folio data-testid={ids.reader.folio}>{t('page', { n: page + 1, total: pages })}</Folio>
+      <Folio data-testid={ids.reader.folio} title={t('layoutPages')}>
+        {t('page', { n: page + 1, total: pages })}
+        <small>{t('chapterPages')}</small>
+      </Folio>
       <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={last} onClick={() => onTurn(1)} />
     </Foot>
   )

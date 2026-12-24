@@ -1,15 +1,16 @@
+import { nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
-import { useSettings } from '../../data/index.ts'
+import { useNativeLang, useSettings } from '../../data/index.ts'
 import { needsSignIn } from '../../data/sync/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { USES } from '../../engine/models.ts'
-import { openrouter } from '../../engine/openrouter/index.ts'
+import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { type Pane, PaneDialog } from '../../ui/index.ts'
+import { type Pane, PaneDialog, toast } from '../../ui/index.ts'
 import { LogDownload } from '../../ui/LogDownload.tsx'
 import { AccountSettings } from './AccountSettings.tsx'
 import { AppSettings } from './AppSettings.tsx'
@@ -32,26 +33,47 @@ export function SettingsDialog() {
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
   const { open, section, picking, tidying, managing } = useSettingsView()
   const { here, trouble } = useAccount()
+  const expired = !!here && needsSignIn(trouble)
+  const warned = useRef(false)
+  useEffect(() => {
+    if (!expired) warned.current = false
+    else if (!warned.current) {
+      warned.current = true
+      if (!open || section !== 'account')
+        toast(t('account:paused'), {
+          label: t('account:title'),
+          run: () => useSettingsView.setState({ open: true, section: 'account', managing: null, tidying: false, picking: null }),
+          passing: true,
+        })
+    }
+  }, [expired, open, section, t])
   const usage = useUsage(open)
   const summary = usage.failed ? t('usage.readFailed') : usage.spent === null ? t('summary.unused') : t('summary.month', { cost: usage.spent })
+  const native = useNativeLang()
+  const explanation = nativeLanguages.find((l) => l.code === native)?.label ?? native
   const { theme, models } = useSettings()
-  const keys = { openrouter: useStore(openrouter.connection, (c) => c.state), deepgram: useStore(deepgram.connection, (c) => c.state) }
+  const keys = { openrouter: useStore(openrouter.connection, keyStatus), deepgram: useStore(deepgram.connection, keyStatus) } as const
   useEffect(() => {
     if (open) for (const it of [openrouter, deepgram]) void it.refresh()
   }, [open])
 
-  const on = (['openrouter', 'deepgram'] as const).filter((s) => keys[s] === 'on').map((s) => NAMES[s])
+  const on = (['openrouter', 'deepgram'] as const).map((s) => `${NAMES[s]} · ${t(`keys.state.${keys[s]}`)}`)
   const changed = USES.filter((u) => models[u]).length
   const panes: Pane<Section>[] = [
     {
       id: 'look',
       icon: 'sun',
       title: t('section.look'),
-      summary: t(`summary.look.${theme}`, { language: uiLanguages.find((l) => l.code === i18n.language)?.name ?? i18n.language }),
+      summary: t(`summary.look.${theme}`, { explanation, language: uiLanguages.find((l) => l.code === i18n.language)?.name ?? i18n.language }),
     },
-    { id: 'account', icon: 'user', title: t('account:title'), summary: !here ? t('account:none') : needsSignIn(trouble) ? t('account:expired') : here.email },
+    {
+      id: 'account',
+      icon: 'user',
+      title: t('account:title'),
+      summary: !here ? t('account:none') : needsSignIn(trouble) ? t('account:expired') : here.email.replace(/^([^@]{3})[^@]{3,}(@.*)$/, '$1…$2'),
+    },
     { id: 'models', icon: 'spark', title: t('section.models'), summary: changed ? t('summary.changed', { count: changed }) : t('summary.defaults') },
-    { id: 'keys', icon: 'key', title: t('section.keys'), summary: on.length ? t('summary.connected', { list: on }) : t('summary.noKeys') },
+    { id: 'keys', icon: 'key', title: t('section.keys'), summary: on.join(' · ') },
     { id: 'usage', icon: 'chart', title: t('section.usage'), summary },
     { id: 'diagnostics', icon: 'save', title: t('common:diagnostics.title'), summary: t('common:diagnostics.summary') },
   ]
@@ -73,7 +95,8 @@ export function SettingsDialog() {
     diagnostics: (
       <>
         <Lead>{t('common:diagnostics.detail')}</Lead>
-        <LogDownload />
+        {here && <Lead sx={{ overflowWrap: 'anywhere' }}>{here.email}</Lead>}
+        <LogDownload summary />
       </>
     ),
   }

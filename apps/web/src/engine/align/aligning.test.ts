@@ -233,13 +233,13 @@ describe('本机没把握的句子', () => {
       return { choice: 'here', cost: 0.001 }
     }
 
-    await startAlign(id)
+    await startAlign(id, true)
     expect(asked).toHaveLength(8)
     expect(await contentStore.list(`books/${id}/asked/`)).toHaveLength(8)
     expect(queue.jobs.getState()[jobId]?.state).toBe(action === 'pause' ? 'paused' : undefined)
     expect(getData().library.book(id)?.recording?.audio.timing).toBe('estimate')
 
-    await startAlign(id)
+    await startAlign(id, true)
     expect(asked.length).toBeGreaterThan(8)
     expect(new Set(asked.map((q) => q.state.target)).size).toBe(asked.length)
     expect(queue.jobs.getState()[jobId]?.state).toBe('done')
@@ -262,7 +262,7 @@ describe('本机没把握的句子', () => {
       return put(path, value)
     })
     try {
-      await startAlign(BOOK)
+      await startAlign(BOOK, true)
       expect(job()?.state).toBe('failed')
       if (kind === 'heard') expect(heard.length).toBeLessThanOrEqual(3)
       else expect(asked).toHaveLength(1)
@@ -273,7 +273,7 @@ describe('本机没把握的句子', () => {
       await retry?.()
       expect([heard.length, asked.length]).toEqual(counts)
       expect(await files(kind)).toBe(kind === 'heard' ? heard.length : asked.length)
-      await startAlign(BOOK)
+      await startAlign(BOOK, true)
       expect(job()?.state).toBe('done')
       expect(asked).toHaveLength(1)
       expect(new Set(heard).size).toBe(heard.length)
@@ -281,10 +281,31 @@ describe('本机没把握的句子', () => {
       broken.mockRestore()
     }
   })
+  test('即使已有两把密钥，默认只识别录音，不把正文发给判断模型', async () => {
+    const n = garble()
+    hasKey = true
+    await startAlign(BOOK)
+    expect(job()).toMatchObject({ state: 'done', alignAssist: false })
+    expect(asked).toHaveLength(0)
+    expect(book().recording?.timed[n]).toBe(false)
+  })
+  test('旧任务没有辅助判断标记，恢复时即使已有密钥也不补发正文', async () => {
+    garble()
+    hasKey = true
+    await queue.add({ id: alignJob(BOOK), kind: 'align', bookId: BOOK, done: 0, total: 1 })
+    expect(job()?.state).toBe('done')
+    expect(asked).toHaveLength(0)
+  })
+  test('重开任务时录音已经更换，旧授权不能发出新请求', async () => {
+    await queue.add({ id: alignJob(BOOK), kind: 'align', bookId: BOOK, done: 0, total: 1, alignAssist: true, alignAudioId: 'previous' })
+    expect(heard).toHaveLength(0)
+    expect(asked).toHaveLength(0)
+  })
   test('问决策模型，说是就用', async () => {
     const n = garble()
-    await startAlign(BOOK)
+    await startAlign(BOOK, true)
     expect(job()?.state).toBe('done')
+    expect(job()?.alignAssist).toBe(true)
     expect(asked).toHaveLength(1)
     expect(asked[0]?.state).toMatchObject({ language: 'Japanese', target: book().sentences[n]?.text ?? expect.any(String) })
     expect(book().recording?.timed[n]).toBe(true)
@@ -293,14 +314,14 @@ describe('本机没把握的句子', () => {
   test('说不准就不给时间，不硬配', async () => {
     const n = garble()
     decide = async () => ({ choice: 'unsure', cost: 0 })
-    await startAlign(BOOK)
+    await startAlign(BOOK, true)
     expect(book().recording?.timed[n]).toBe(false)
     expect(book().recording?.timed.filter((t) => !t)).toHaveLength(1)
   })
   test('没有那把密钥也能对齐，只是这几句没有时间', async () => {
     const n = garble()
     hasKey = false
-    await startAlign(BOOK)
+    await startAlign(BOOK, true)
     expect(job()?.state).toBe('done')
     expect(asked).toHaveLength(0)
     expect(book().recording?.timed[n]).toBe(false)
@@ -308,7 +329,7 @@ describe('本机没把握的句子', () => {
   test('对方不接受请求：别的都做好，最后才说没做完', async () => {
     garble()
     decide = async () => Promise.reject(new Error('openrouter.refused'))
-    await startAlign(BOOK)
+    await startAlign(BOOK, true)
     expect(job()).toMatchObject({ state: 'failed', error: 'openrouter.refused' })
     expect(book().recording?.rough.some(Boolean)).toBe(false)
   })

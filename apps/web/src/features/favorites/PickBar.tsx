@@ -30,14 +30,14 @@ const Bar = styled('div')(({ theme }) => ({
   [theme.breakpoints.down('sm')]: { bottom: `calc(80px + ${SAFE_BOTTOM} + var(--bar-space,0px))` },
 }))
 
-const Tools = styled('div')({ display: 'flex', marginLeft: 'auto' })
+const Tools = styled('div')({ display: 'flex', width: '100%', justifyContent: 'space-around' })
 /** 图标下面写着做什么。这几样都会改很多条，不能只靠猜 */
 const Tool = styled(Pressable)({
   flex: 'none',
   display: 'grid',
   justifyItems: 'center',
   gap: 2,
-  minWidth: 48,
+  minWidth: 60,
   padding: '6px 6px 4px',
   borderRadius: corner.panel,
   fontSize: typeSize.captionSmall,
@@ -46,22 +46,32 @@ const Tool = styled(Pressable)({
   '&.Mui-disabled': { opacity: 0.42 },
 })
 
-/** 选择多条时，下面的操作栏 */
-export function PickBar({ shown, picked }: { shown: FavoriteView[]; picked: FavoriteView[] }) {
+const Header = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, position: 'sticky', top: 0, zIndex: 5, background: 'var(--ground)', minHeight: 60, '& h1': { flex: 1, fontSize: typeSize.body, margin: 0 } })
+export function PickHead({ shown, picked }: { shown: FavoriteView[]; picked: FavoriteView[] }) {
   const { t } = useTranslation('favorites')
-  const { copyTable, removeAll } = useFavoriteActions()
   const count = picked.length
-  const every = shown.length > 0 && shown.every((v) => picked.includes(v))
-  const keys = picked.map((v) => v.id)
+  const every = shown.length > 0 && count === shown.length
   return (
-    <Bar role="toolbar" aria-label={t('pick.label')} data-testid={ids.favorites.pickBar}>
+    <Header>
       <IconButton testId={ids.favorites.pickExit} icon="close" label={t('pick.exit')} onClick={favorites.stopPicking} />
-      <b role="status" data-testid={ids.favorites.pickCount}>
+      <h1 aria-live="polite" aria-atomic="true" data-testid={ids.favorites.pickCount}>
         {count ? t('pick.count', { count }) : t('pick.none')}
-      </b>
+      </h1>
       <Button className="all" testId={ids.favorites.pickAll} onClick={() => favorites.pickAll(every ? [] : shown.map((v) => v.id))}>
         {every ? t('pick.nothing') : t('pick.all')}
       </Button>
+    </Header>
+  )
+}
+/** 选择多条时，下面的操作栏 */
+export function PickBar({ picked }: { picked: FavoriteView[] }) {
+  const { t } = useTranslation('favorites')
+  const { copyTable, removeAll } = useFavoriteActions()
+  const count = picked.length
+  const keys = picked.map((v) => v.id)
+  return (
+    <Bar role="toolbar" aria-label={t('pick.label')} data-testid={ids.favorites.pickBar}>
+      {' '}
       <Tools>
         <Tool data-testid={ids.favorites.pickTag} aria-label={t('pick.tag')} disabled={!count} onClick={() => tagDialog.open({ ids: keys, onSaved: favorites.stopPicking })}>
           <Icon name="tag" />

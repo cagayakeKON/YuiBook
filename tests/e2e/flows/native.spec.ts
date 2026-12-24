@@ -93,6 +93,35 @@ test('书内与独立查询同一个词分开回答，历史和追问保留语�
   expect(services.chats).toHaveLength(3)
 })
 
+test('英文原文保存为英语解释，关闭后立刻重新加载仍然一致', async ({ app, services }) => {
+  await app.start()
+  await change(app, 'oz', 'en')
+  await app.start('/read/oz')
+  await app.reader.openQuietly('c001-0002')
+  await expect(app.reader.translation).toHaveText(/[A-Za-z]{3}/)
+  await app.start()
+  await app.shelf.menu('oz', 'Edit')
+  await expect(app.shelf.edit.explanation).toHaveText('English')
+  await app.shelf.edit.cancel.click()
+  await app.shelf.menu('yume', 'Edit')
+  await expect(app.shelf.edit.explanation).toHaveText('简体中文')
+  expect(services.chats).toHaveLength(0)
+})
+
+test('默认英语找不到时只读原书中文，不写查询历史和语言偏好', async ({ app, services }) => {
+  await app.start()
+  await native(app, 'en')
+  await app.nav.lookup.click()
+  await app.lookup.ask('瓜実顔')
+  await expect(app.lookup.error).toBeVisible()
+  await app.lookup.alternate('zh-Hans').click()
+  await expect(app.lookup.error).toContainText('瓜子')
+  await expect(app.lookup.language).toContainText('English')
+  await app.lookup.back.click()
+  await expect(app.lookup.historyItems).toHaveCount(0)
+  expect(services.chats).toHaveLength(0)
+})
+
 test('阅读中的图片也跟随书的解释语言', async ({ app, services, page }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
@@ -146,9 +175,8 @@ test('正在看的句子换语言后等待点击，切回时复用已经付费�
   test.slow()
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
-  await addBook(app)
-  await app.shelf.read.waitFor()
-  const id = (await app.shelf.openBook.getAttribute('data-id')) ?? ''
+  const id = await addBook(app)
+  await expect(app.shelf.book(id)).toBeVisible()
   const other = new App(await context.newPage())
   try {
     await other.start()
@@ -174,9 +202,8 @@ test('另一标签页改语言时，在途请求按原价收尾，旧任务暂�
   test.slow()
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
-  await addBook(app)
-  await app.shelf.read.waitFor()
-  const id = (await app.shelf.openBook.getAttribute('data-id')) ?? ''
+  const id = await addBook(app)
+  await expect(app.shelf.book(id)).toBeVisible()
   // 第一句能读时其余章节可能还在导入，等三章都能选，以免把导入任务算进解释任务。
   await expect(app.jobs.entry).toHaveCount(0)
   const send = Promise.withResolvers<void>()
@@ -189,7 +216,7 @@ test('另一标签页改语言时，在途请求按原价收尾，旧任务暂�
     await route.fallback()
   })
   await app.shelf.menu(id, 'Prepare')
-  await expect(app.prepare.chapter('c004')).toBeEnabled()
+  await expect(app.prepare.chapter('c004').getByRole('checkbox')).toBeEnabled()
   await app.prepare.quick('all').click()
   await app.prepare.speed('fast').click()
   await app.prepare.start.click()

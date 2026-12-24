@@ -9,11 +9,21 @@ interface ShelfState {
   sort: 'recent' | 'title'
   query: string
   searching: boolean
-  allFound: boolean
+  limit: number
+  beforeSearch: number
   quote: number
 }
-export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', query: '', searching: false, allFound: false, quote: 0 }))
+export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
 export const setShelf = (change: Partial<ShelfState>): void => useShelf.setState(change)
+
+/** 书架先展示八条摘要，展开后按两百句追加，保留后面的命中。 */
+export function shelfResults<T>(hits: readonly T[], limit: number) {
+  const batch = 200
+  return { rows: hits.slice(0, limit), next: limit < hits.length ? (limit < batch ? batch : limit + batch) : null }
+}
+
+export const endShelfSearch = () => setShelf({ searching: false, query: '', limit: 8 })
+export const startShelfSearch = () => setShelf({ searching: true, beforeSearch: document.querySelector('main')?.scrollTop ?? 0 })
 
 /** 新来的书放最前面，移除了的去掉 */
 export const spineOrder = (order: string[], books: Book[], recent: Book[]): string[] => {

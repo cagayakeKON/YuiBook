@@ -1,11 +1,11 @@
 import { styled } from '@mui/material/styles'
-import { defaultLanguage, language } from '@yuibook/languages'
+import { defaultLanguage, language, nativeLanguages } from '@yuibook/languages'
 import { isFunctionWord } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { getData, recentBooks, useNativeLang } from '../../data/index.ts'
 import { trials, trySentence } from '../../engine/explain/index.ts'
-import { openrouter } from '../../engine/openrouter/index.ts'
+import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { troubleOf } from '../../i18n/trouble.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
@@ -30,9 +30,9 @@ const Words = styled('ul')({
 const tenths = (ms: number) => Math.round(ms / 100) / 10
 
 /** 用现在选的模型真的问一句，看多快、多少钱、写得怎样。换一个再试，可以比着看 */
-export function TryModel({ model }: { model: string }) {
+export function TryModel({ model, name }: { model: string; name: string }) {
   const { t } = useTranslation(['settings', 'explain'])
-  const connected = useStore(openrouter.connection, (c) => c.state === 'on')
+  const connected = useStore(openrouter.connection, keyStatus) === 'ready'
   const native = useNativeLang()
   const trial = useStore(trials, (all) => (all[model]?.native === native ? all[model] : undefined))
   const [book] = recentBooks(getData())
@@ -46,6 +46,7 @@ export function TryModel({ model }: { model: string }) {
       <div>
         <p>
           {t('models.try.title')}
+          <small style={{ overflowWrap: 'anywhere' }}>{t('models.try.paid', { model: name, language: nativeLanguages.find((l) => l.code === native)?.label ?? native })}</small>
           <small>{state === 'done' ? t('models.try.took', { first: tenths(trial?.first ?? 0), total: tenths(trial?.total ?? 0), cost: trial?.cost ?? 0 }) : t(state === 'running' ? 'models.try.running' : 'models.try.hint')}</small>
         </p>
         <Button testId={ids.settings.trialRun} variant="tonal" busy={state === 'running'} disabled={state === 'running'} onClick={() => void trySentence(model, lang, native)}>
@@ -80,6 +81,7 @@ export function TryModel({ model }: { model: string }) {
 /** 这个模型刚才试的结果，写在它的名字下面 */
 export function useTried(model: string): string {
   const { t } = useTranslation('settings')
-  const trial = useStore(trials, (all) => all[model])
+  const native = useNativeLang()
+  const trial = useStore(trials, (all) => (all[model]?.native === native ? all[model] : undefined))
   return trial?.state === 'done' ? t('models.try.tried', { total: tenths(trial.total ?? 0), cost: trial.cost ?? 0 }) : ''
 }

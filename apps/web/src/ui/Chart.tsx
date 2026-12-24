@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { BarChart, type BarProps } from '@mui/x-charts/BarChart'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useRef } from 'react'
 import { elevation, fonts, radius, role } from '../theme/index.ts'
 
 /** 图里的一种。颜色固定跟着它走，少了别的也不换 */
@@ -23,6 +23,7 @@ interface StackedBarsProps {
   /** 选中的那一根。别的变淡 */
   chosen: string | null
   onChoose(id: string): void
+  onSlide?(id: string): void
 }
 
 const Chosen = createContext<number | null>(null)
@@ -35,14 +36,35 @@ function Block({ seriesId: _s, dataIndex, ownerState: _o, xOrigin: _x, yOrigin, 
 }
 
 /** 叠起来的柱子。只有打开用量时才取这个文件，所以不从 ui/index.ts 出去 */
-export default function StackedBars({ testId, label, parts, slots, tick, format, chosen, onChoose }: StackedBarsProps) {
+export default function StackedBars({ testId, label, parts, slots, tick, format, chosen, onChoose, onSlide }: StackedBarsProps) {
+  const drag = useRef<{ x: number; moved: boolean } | null>(null)
   const at = slots.findIndex((s) => s.id === chosen)
   const titles = new Map(slots.map((s) => [s.id, s]))
   const sum = (i: number) => parts.reduce((n, p) => n + (p.values[i] ?? 0), 0)
   const few = slots.length < 10
   return (
     <Chosen value={at < 0 ? null : at}>
-      <Root role="img" aria-label={label} data-testid={testId}>
+      <Root
+        role="img"
+        aria-label={label}
+        data-testid={testId}
+        onPointerDown={(e) => {
+          if (onSlide && e.isPrimary) drag.current = { x: e.clientX, moved: false }
+        }}
+        onPointerMove={(e) => {
+          const start = drag.current
+          if (!start || !e.buttons || !e.isPrimary || (!start.moved && Math.abs(start.x - e.clientX) < 5)) return
+          start.moved = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          const bounds = e.currentTarget.getBoundingClientRect()
+          const x = (e.clientX - bounds.left - AXIS) / Math.max(1, bounds.width - AXIS - 20)
+          const id = slots[Math.max(0, Math.min(slots.length - 1, Math.floor(x * slots.length)))]?.id
+          if (id) onSlide?.(id)
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+      >
         <BarChart
           height={HEIGHT}
           margin={{ top: 12, right: 20, bottom: 0, left: 0 }}
@@ -65,7 +87,7 @@ export default function StackedBars({ testId, label, parts, slots, tick, format,
               },
             },
           ]}
-          yAxis={[{ width: 'auto', tickLabelStyle: TICK, tickNumber: 4, disableLine: true, disableTicks: true, valueFormatter: (v: number) => tick(v) }]}
+          yAxis={[{ width: AXIS, tickLabelStyle: TICK, tickNumber: 4, disableLine: true, disableTicks: true, valueFormatter: (v: number) => tick(v) }]}
           grid={{ horizontal: true }}
           borderRadius={4}
           hideLegend
@@ -75,13 +97,14 @@ export default function StackedBars({ testId, label, parts, slots, tick, format,
           slotProps={{ tooltip: { trigger: 'axis', position: 'top', sx: TIP } }}
           onAxisClick={(_, data) => {
             const id = data && slots[data.dataIndex]?.id
-            if (id) onChoose(id)
+            if (id && !drag.current?.moved) onChoose(id)
           }}
         />
       </Root>
     </Chosen>
   )
 }
+const AXIS = 60
 const HEIGHT = 220
 /** 要写在这里，图才知道一个日期有多宽，挤的时候少写几个 */
 const TICK = { fontFamily: fonts.ui, fontSize: 12, fontWeight: 400 }
@@ -96,6 +119,7 @@ const TIP = {
 const Root = styled('div')({
   height: HEIGHT,
   cursor: 'pointer',
+  touchAction: 'pan-y',
   '& .MuiChartsAxis-tickLabel': { fill: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '& .MuiChartsGrid-line': { stroke: role('outline-variant'), strokeWidth: 1, strokeDasharray: 'none' },
   '& .MuiChartsAxisHighlight-root': { fill: role('on-surface'), fillOpacity: 0.06, rx: radius.small },

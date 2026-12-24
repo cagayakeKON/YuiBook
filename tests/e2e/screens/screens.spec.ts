@@ -1,3 +1,4 @@
+import { join as pathOf } from 'node:path'
 import { serverLink, someone } from '../../fakes/links.ts'
 import { FakeServices, GOOD } from '../../fakes/services.ts'
 import { file } from '../../files/rain.ts'
@@ -373,7 +374,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.settings.go('account')
       await app.account.signIn.click()
       await app.account.submit.click()
-      await expect(app.account.status).toHaveAttribute('data-state', 'email')
+      await expect(app.account.status).toHaveAttribute('data-state', 'emailRequired')
     },
   },
   accountForgot: {
@@ -494,7 +495,17 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await expect(app.reader.listenOnce).toBeVisible()
     },
   },
-  readerEnglish: { path: '/read/oz', go: (app) => app.reader.openQuietly('c001-0002'), shot: true, fill: true },
+  readerEnglish: {
+    path: '/read/oz',
+    go: async (app) => {
+      // 解释会固定点按时的词位置。先排好正文，避免回退字体与书籍字体的字形高度差进入截图。
+      await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+      await app.reader.sentence('c001-0002').evaluate(() => document.fonts.ready.then(() => undefined))
+      await app.reader.openQuietly('c001-0002')
+    },
+    shot: true,
+    fill: true,
+  },
   // 换成平时不用的那一种：横屏滚动，竖屏翻页
   turned: { path: '/read/yume', go: (app) => app.reader.turnOver({ leavePlate: true }) },
   turnedPlate: { path: '/read/rasho', go: (app) => app.reader.turnOver() },
@@ -671,6 +682,13 @@ for (const [name, screen] of Object.entries(SCREENS))
     await open('')
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
+      // 按需保存同一场景的多端对照图。测试凭据与邀请链接不进截图。
+      const folder = process.env.YUIBOOK_REVIEW
+      if (folder) {
+        const mask = name === 'accountAppsNew' ? [app.apps.secret, app.apps.id] : name === 'accountPeople' ? [app.account.link] : []
+        const device = info.project.name === 'screen-ipad-portrait' ? 'portrait' : info.project.name.replace('screen-', '')
+        await page.screenshot({ path: pathOf(folder, device, `${name}-${colorScheme}.png`), scale: 'css', animations: 'disabled', mask, maskColor: '#959594' })
+      }
       expect.soft(await axeProblems(page), `${colorScheme}：无障碍`).toEqual([])
       if (screen.shot && info.project.use.browserName === 'chromium') await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`)
     }
@@ -748,6 +766,8 @@ test('很长的书名和作者', async ({ app }) => {
   await app.importing.title.fill(title)
   await app.importing.text.fill('雨が降っている。\n「傘はある？」と母が聞いた。')
   await app.importing.submit.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await expect(app.reader.plateTitle).toHaveText(title)
   await app.reader.word('c001-0001', 0).click()
   expect.soft(await layoutProblems(app.page), '阅读').toEqual([])
   await app.start()

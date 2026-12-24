@@ -138,7 +138,12 @@ export function Rail() {
   const jobs = useJobsEntry()
   const attention = useAttention()
   const saved = useData((s) => allFavorites(s).length)
-  const recent = useDataShallow((s) => recentBooks(s).slice(0, 4))
+  const hideSamples = useSettings((s) => s.hideSampleBooks)
+  const recent = useDataShallow((s) =>
+    recentBooks(s)
+      .filter((b) => !hideSamples || !b.record.sample)
+      .slice(0, 4),
+  )
   const percent = useDataShallow((s) => recent.map((b) => percentOf(b, positionOf(s, b))))
   const hold = useLongPress()
   return (
@@ -171,12 +176,12 @@ export function Rail() {
         <Recent>
           <h3>{t('nav.recent')}</h3>
           {recent.map((b, i) => (
-            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${t('nav.continue', { title: b.title })} ${percent[i]}%`} onClick={() => go(paths.read(b.id))} {...hold(bookActions.at(b.id))}>
+            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id))} {...hold(bookActions.at(b.id))}>
               <Seal face={faceOf(b)} size="var(--seal)" />
               <span>
                 <BookText as="b" lang={b.lang}>
                   {b.title}
-                </BookText>
+                </BookText>{' '}
                 <small>{percent[i]}%</small>
               </span>
             </RecentItem>

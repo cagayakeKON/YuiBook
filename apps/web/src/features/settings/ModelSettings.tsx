@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type ModelUse, setSettings, useSettings } from '../../data/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
-import { chosenModel, defaultModel, MODELS, modelName, SYSTEM_VOICE, USES } from '../../engine/models.ts'
-import { catalog, loadCatalog, openrouter } from '../../engine/openrouter/index.ts'
+import { chosenModel, defaultModel, modelName, SYSTEM_VOICE, USES } from '../../engine/models.ts'
+import { catalog, keyStatus, loadCatalog, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, Tag, toast } from '../../ui/index.ts'
-import { Card, Lead } from './parts.tsx'
+import { Card, Group, Lead } from './parts.tsx'
 import { NAMES, pickModel, showSection } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
@@ -69,13 +69,13 @@ function UseRow({ use }: { use: ModelUse }) {
 export function ModelSettings() {
   const { t } = useTranslation(['settings', 'common'])
   const { models } = useSettings()
-  const connected = { openrouter: useStore(openrouter.connection, (c) => c.state), deepgram: useStore(deepgram.connection, (c) => c.state) }
-  const on = connected.openrouter === 'on'
+  const connected = { openrouter: useStore(openrouter.connection, keyStatus), deepgram: useStore(deepgram.connection, keyStatus) } as const
+  const on = connected.openrouter === 'ready'
   // 连上了才顺便看一眼选了的还在不在；没连上的，点进去选时才取
   useEffect(() => {
     if (on) for (const use of LISTED) void loadCatalog(use)
   }, [on])
-  const missing = (['openrouter', 'deepgram'] as const).filter((s) => connected[s] === 'none')
+  const missing = (['openrouter', 'deepgram'] as const).filter((s) => connected[s] !== 'ready')
   const [first] = missing
   const changed = USES.some((u) => models[u])
   const reset = () => {
@@ -85,10 +85,18 @@ export function ModelSettings() {
   return (
     <>
       <Lead>{t('models.lead')}</Lead>
+      <Group>{t('models.forReading')}</Group>
       <Card>
-        {USES.map((u) => (
-          <UseRow key={u} use={u} />
-        ))}
+        <UseRow use="text" />
+      </Card>
+      <Group>{t('models.forSpeech')}</Group>
+      <Card>
+        <UseRow use="speech" />
+      </Card>
+      <Group>{t('models.forAudio')}</Group>
+      <Card>
+        <UseRow use="hear" />
+        <UseRow use="decide" />
       </Card>
       {first && (
         <Notice
@@ -100,7 +108,7 @@ export function ModelSettings() {
             </Button>
           }
         >
-          {missing.length > 1 ? t('models.noKeysDetail') : t('models.noKeyDetail', { list: USES.filter((u) => MODELS[u].service === first).map((u) => t(`models.${u}.name`)) })}
+          {missing.map((s) => `${NAMES[s]} · ${t(`keys.state.${connected[s]}`)} · ${t(`keys.${s}.use`)}`).join(' · ')}
         </Notice>
       )}
       <FootNote sx={{ mt: 4 }}>

@@ -1,5 +1,5 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
-import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, run, setProgress, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, restartBook, run, setProgress, useSettings } from '../../data/index.ts'
 import { deviceKind } from '../../platform/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { clearSelection, readSelection } from './SelectionNote.tsx'
@@ -22,14 +22,17 @@ export function useProgress(book: Book): void {
       const now = getData().library.book(id)
       if (!now) return
       // 回到扉页等于从头读；只是在看彩页、版权页，就不改进度
-      const start = bodyOf(now).from
       const onPlate = !useReader.getState().chapter || useReader.getState().chapter === firstChapter(now)?.id
       // 看完了最后一句，就算读完；不然只有一两页的书永远停在这一页的第一句
-      const sentenceId = useReader.getState().ended ? now.ids[bodyOf(now).to - 1] : (at ?? (onPlate && positionOf(getData(), now) > start ? now.ids[start] : undefined))
+      const sentenceId = useReader.getState().ended ? now.ids[bodyOf(now).to - 1] : at
       if (sentenceId) run(setProgress({ bookId: id, sentenceId, on: deviceKind() }))
+      else if (onPlate && !useReader.getState().edge && positionOf(getData(), now) >= 0) run(restartBook({ bookId: id }))
       player.place(id, Math.max(0, now.indexOf(at)))
     }
     player.place(id, Math.max(0, getData().library.book(id)?.indexOf(useReader.getState().at) ?? 0))
+    // 从书架点正文命中时，第一次订阅之前就已经定位好了。
+    const initial = useReader.getState().at
+    if (initial && getData().records.progress.get(id)?.sentenceId !== initial) timer = setTimeout(save, SAVE_PAUSE, initial)
     const stop = useReader.subscribe((s2, old) => {
       if (s2.at === old.at && s2.ended === old.ended) return
       clearTimeout(timer)
@@ -104,7 +107,7 @@ interface Input {
   onEscape(): void
   onPlain(): void
 }
-const typing = (el: EventTarget | null) => el instanceof Element && el.closest('input, textarea, select, [role=dialog], [role=menu]') !== null
+const typing = (el: EventTarget | null) => el instanceof Element && el.closest('input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]') !== null
 const SWIPE = 48
 /** 拖过屏幕的这么多，或者甩得够快（每毫秒几像素），松手就翻过去 */
 const FAR = 0.22
@@ -121,8 +124,8 @@ interface Finger {
 
 /** 在正文上点、选字、翻页，和键盘上的操作 */
 export function useReadingInput({ track, book, paged, swipes, position, drag, onToggle, onMark, onEscape, onPlain }: Input) {
-  const latest = useRef({ book, paged, position, onToggle, onMark, onEscape })
-  latest.current = { book, paged, position, onToggle, onMark, onEscape }
+  const latest = useRef({ track, book, paged, position, onToggle, onMark, onEscape, onPlain })
+  latest.current = { track, book, paged, position, onToggle, onMark, onEscape, onPlain }
   const touch = useRef<Finger | null>(null)
   const pointer = useRef('')
 
@@ -146,6 +149,7 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
   }, [grab])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
       const { book: b, paged: still, position: p } = latest.current
       const s = useReader.getState()
       const command = e.ctrlKey || e.metaKey
@@ -162,6 +166,23 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
         return reader.lookUp(true)
       }
       if (command || e.altKey) return
+      // 正文只有一个 Tab 停靠点。移动时完全不解释，Enter 才授权查看这一句。
+      if (e.target === latest.current.track.current && !s.pop && !s.selection && !e.shiftKey && ['j', 'k', 'Enter'].includes(e.key)) {
+        e.preventDefault()
+        const here = s.at ? b.indexOf(s.at) : p.visible()
+        const index = here + (e.key === 'j' ? 1 : e.key === 'k' ? -1 : 0)
+        const id = b.ids[index]
+        if (!id) return
+        if (player.getState().playing) player.stop()
+        latest.current.onPlain()
+        if (e.key === 'Enter') reader.open(id)
+        else reader.goTo(id, true)
+        requestAnimationFrame(() => {
+          latest.current.position.show(index)
+          latest.current.track.current?.focus({ preventScroll: true })
+        })
+        return
+      }
       if (e.key === ' ' && e.target instanceof Element && e.target.closest('button')) return
       const step = (d: number) => {
         const { playing, index } = player.getState()

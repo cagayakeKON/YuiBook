@@ -6,9 +6,10 @@ import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
+import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { typeSize } from '../../theme/index.ts'
-import { Button, FootNote, Notice, toast } from '../../ui/index.ts'
+import { Button, dismissNotice, FootNote, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, whyNot } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
@@ -19,28 +20,37 @@ const JUST = 6 * 60_000
 
 /** 设置里的“账号”：没有登录时说清楚有什么用；登录以后看设备、改密码、退出 */
 export function AccountSettings() {
-  const { t } = useTranslation(['account', 'apps'])
+  const { t } = useTranslation(['account', 'apps', 'common'])
   const { here, account, trouble } = useAccount()
   const full = useCloud((s) => s.full)
   useEffect(() => void refreshAccount(), [])
+  useEffect(() => {
+    if (here) dismissNotice(t('signIn.done', { email: here.email }))
+  }, [here, t])
   if (!here)
     return (
       <>
         <Title>{t('out.title')}</Title>
         <Lead>{t('out.lead')}</Lead>
-        <Button testId={ids.account.signIn} variant="filled" onClick={() => accountDialog.open({ at: 'signIn' })}>
-          {t('signIn.title')}
-        </Button>
-        <Button testId={ids.account.haveCode} variant="tonal" sx={{ ml: 2 }} onClick={() => accountDialog.open({ at: 'code' })}>
-          {t('out.code')}
-        </Button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Button testId={ids.account.signIn} variant="filled" onClick={() => accountDialog.open({ at: 'signIn', inline: true })}>
+            {t('signIn.title')}
+          </Button>
+          <Button testId={ids.account.haveCode} variant="tonal" onClick={() => accountDialog.open({ at: 'code', inline: true })}>
+            {t('out.code')}
+          </Button>
+        </div>
       </>
     )
   const expired = needsSignIn(trouble)
   return (
     <>
       <Card data-testid={ids.account.email} data-id={here.email}>
-        <Line title={here.email} {...(account?.admin && { hint: t('admin') })} />
+        <Line title={here.email} {...(account?.admin && { hint: t('admin') })}>
+          <Button testId={ids.account.copyEmail} icon="copy" onClick={async () => toast((await copyText(here.email)) ? t('common:message.copied') : t('common:message.copyFailed'))}>
+            {t('copyEmail')}
+          </Button>
+        </Line>
         <SyncLine expired={expired} />
       </Card>
       <Elsewhere />
@@ -50,7 +60,7 @@ export function AccountSettings() {
           title={t('expired')}
           bad
           action={
-            <Button testId={ids.account.again} variant="tonal" onClick={() => accountDialog.open({ at: 'signIn', email: here.email })}>
+            <Button testId={ids.account.again} variant="tonal" onClick={() => accountDialog.open({ at: 'signIn', email: here.email, inline: true })}>
               {t('signIn.title')}
             </Button>
           }
@@ -62,8 +72,8 @@ export function AccountSettings() {
         <Block>
           <Group>{t('devices.title')}</Group>
           <Card>
-            {account.devices.map((d) => (
-              <DeviceLine key={d.id} device={d} />
+            {account.devices.map((d, index) => (
+              <DeviceLine key={d.id} device={d} index={index + 1} />
             ))}
           </Card>
         </Block>
@@ -124,18 +134,19 @@ function Elsewhere() {
     </>
   )
 }
-function DeviceLine({ device: { id, kind, current, seenAt } }: { device: Device }) {
+function DeviceLine({ device: { id, kind, current, seenAt }, index }: { device: Device; index: number }) {
   const { t } = useTranslation('account')
-  const name = t(`devices.${kind}`)
+  const name = t('devices.number', { device: t(`devices.${kind}`), index })
+  const hint = [current ? t('devices.current') : Date.now() - seenAt < JUST ? t('devices.now') : '', t('devices.activity', { at: seenAt })].filter(Boolean).join(' · ')
   const remove = async () => {
     const result = await accountRequest(() => signOutDevice(id), t)
     if (result.ok) toast(t('devices.removed', { device: name }))
   }
   return (
-    <Line data-testid={ids.account.device} data-id={kind} title={name} hint={current ? t('devices.current') : Date.now() - seenAt < JUST ? t('devices.now') : t('devices.seen', { at: seenAt })}>
+    <Line data-testid={ids.account.device} data-id={kind} title={name} hint={hint}>
       {!current && (
         <Button testId={ids.account.deviceRemove} variant="tonal" onClick={() => void remove()}>
-          {t('devices.remove')}
+          {t('devices.leave', { name })}
         </Button>
       )}
     </Line>

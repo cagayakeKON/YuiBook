@@ -8,17 +8,15 @@
   },
   "summary": {
     "look": {
-      "system": "{{language}}, system appearance",
-      "light": "{{language}}, light",
-      "dark": "{{language}}, dark"
+      "system": "UI {{language}} · Explain in {{explanation}} · System",
+      "light": "UI {{language}} · Explain in {{explanation}} · Light",
+      "dark": "UI {{language}} · Explain in {{explanation}} · Dark"
     },
     "defaults": "All defaults",
     "changed_one": "{{count}} changed",
     "changed_other": "{{count}} changed",
-    "connected": "{{list, names}} connected",
-    "noKeys": "No keys yet",
-    "month": "${{cost, fine}} this month",
-    "unused": "Nothing used yet"
+    "month": "Last 30 days · ${{cost, fine}}",
+    "unused": "Last 30 days · $0"
   },
   "models": {
     "lead": "Each job uses its own model. All of them have a default, so you don’t have to change anything.",
@@ -26,10 +24,8 @@
     "fresh": "Changes apply to new work only. Finished explanations and audio are kept.",
     "reset": "Reset all to default",
     "wasReset": "All four models are back to default",
-    "noKey": "No {{service}} key yet",
-    "noKeys": "No keys yet",
-    "noKeyDetail": "Add one to use the {{list, list}}.",
-    "noKeysDetail": "Your models are already picked. Add your keys to use them.",
+    "noKey": "Check your {{service}} key",
+    "noKeys": "Check AI service keys",
     "gone": "OpenRouter no longer has this model. Pick another one.",
     "ends": "Shuts down {{date, datetime(dateStyle: medium)}}",
     "text": {
@@ -39,23 +35,23 @@
     },
     "speech": {
       "name": "Read-aloud model",
-      "does": "Reads books without a recording, and words",
+      "does": "Use OpenRouter or choose a system voice without a key",
       "about": "Reads aloud books without a recording, words and examples. Audio is kept on this device and stays when you change the model."
     },
     "hear": {
       "name": "Speech recognition model",
-      "does": "Turns recordings into text when aligning",
+      "does": "Required · Deepgram transcribes speech with timestamps",
       "about": "Finds each word in a recording and when it is spoken. Only models that give word timings are listed."
     },
     "decide": {
       "name": "Decision model",
-      "does": "Settles unclear sentences when aligning",
+      "does": "Optional · OpenRouter checks ambiguous matches",
       "about": "When the recognized words don’t match the text, it decides whether this is the right sentence. It only chooses and never writes, so it costs very little."
     },
     "mine": "In use",
     "suggested": "Recommended",
     "more": "More, newest first",
-    "search": "Search by name",
+    "search": "Search by model name or ID",
     "between": ". ",
     "loading": "Loading the list…",
     "offline": "Can’t reach OpenRouter. Pick a recommended one for now.",
@@ -86,17 +82,21 @@
     "system": "System voice",
     "try": {
       "title": "Try one sentence",
-      "hint": "See how fast it is, what it costs and how well it writes. This asks for real, so it costs a little.",
+      "hint": "Compare speed and explanations with the same sentence.",
       "run": "Try it",
       "again": "Try again",
       "running": "Asking…",
-      "took": "Started after {{first, number}} s, finished in {{total, number}} s, cost about ${{cost, fine}}",
-      "tried": "Just now: {{total, number}} s, about ${{cost, fine}}"
-    }
+      "took": "Last trial · First response in {{first, number}} s, finished in {{total, number}} s, about ${{cost, fine}}",
+      "tried": "Just now: {{total, number}} s, about ${{cost, fine}}",
+      "paid": "{{model}} · Explain in {{language}}. Each trial calls the model and may cost money."
+    },
+    "forReading": "Explanations and lookups",
+    "forSpeech": "Reading aloud",
+    "forAudio": "Recording alignment"
   },
   "language": "App language",
-  "nativeLanguage": "Native language",
-  "nativeHint": "Used for new books and standalone lookups. Existing books keep their explanation language.",
+  "nativeLanguage": "Default explanation language (native language)",
+  "nativeHint": "For new books, standalone lookups and model trials. To change an existing book, choose Edit on the book.",
   "languageHint": "Doesn’t change the language of translations and explanations in books.",
   "followSystem": "Follow system",
   "theme": "Appearance",
@@ -105,7 +105,6 @@
   "system": "System",
   "keys": {
     "lead": "Connect with your own accounts. You pay each service yourself. Reading and listening work without keys.",
-    "connected": "Connected. Key ends in {{tail}}",
     "enter": "Add key",
     "connect": "Connect",
     "asking": "Checking",
@@ -123,21 +122,32 @@
       "storage": "This device can’t save the key. This can happen in a private window."
     },
     "later": {
-      "unknown": "{{service}} no longer accepts this key. Disconnect it and add another.",
+      "unknown": "{{service}} no longer accepts this key. Please replace it.",
       "offline": "Can’t reach {{service}} right now. Usage will show when you’re online.",
       "busy": "{{service}} isn’t responding properly. Usage will show later.",
       "storage": "The key saved on this device can’t be opened. Disconnect it and add it again."
     },
     "openrouter": {
-      "use": "Runs the main, read-aloud and decision models",
+      "use": "Needed for AI explanations, lookups and reading aloud. Optional for alignment decisions.",
       "placeholder": "Paste the key that starts with sk-or-",
       "hint": "We suggest setting a spending limit for this key on OpenRouter."
     },
     "deepgram": {
-      "use": "Runs the speech recognition model",
+      "use": "Only needed to transcribe recordings for AI alignment.",
       "placeholder": "Paste the key",
       "hint": "New accounts get $200 of free credit. We suggest setting an expiry date for this key."
-    }
+    },
+    "saving": "Saving…",
+    "tail": "Ends in {{tail}}",
+    "state": {
+      "none": "Not set",
+      "checking": "Loading",
+      "pending": "Saved, awaiting verification",
+      "ready": "Ready",
+      "replace": "Replace key",
+      "storage": "Cannot read key"
+    },
+    "replace": "Replace key"
   },
   "voice": "Voice",
   "voicePick": "Change",
@@ -196,10 +206,10 @@
       "reused_one": "Replayed {{count, number}} time for free",
       "reused_other": "Replayed {{count, number}} times for free",
       "saved": "Saved about ${{cost, fine}} and {{tokens, number}} tokens",
-      "size": "Takes {{size, megabytes}} MB on this device",
+      "size": "About {{size, megabytes}} MB",
       "hint": "Explanations and audio are kept, so using them again is free",
       "tidy": "Manage",
-      "lead": "Explanations and audio are kept on this device, so using them again is free. If you delete them, making them again costs money.",
+      "lead": "Sizes are estimates. The space you free may differ. Keeping explanations and audio avoids paying for them again.",
       "row_one": "{{count, number}} sentence, {{size, megabytes}} MB, cost about ${{cost, fine}}",
       "row_other": "{{count, number}} sentences, {{size, megabytes}} MB, cost about ${{cost, fine}}",
       "remove": "Delete",
@@ -212,16 +222,58 @@
       "explain": {
         "title": "Explanations",
         "rest": "Words and lookups",
-        "askTitle": "Delete the explanations for “{{title}}”",
-        "ask": "They cost about ${{cost, fine}}. They can’t be brought back, and seeing them again costs money. Your own translations and saved items are kept.",
-        "askRest": "They cost about ${{cost, fine}}. Every word, sentence, picture and question you looked up will be deleted for good, and looking them up again costs money. Saved items are kept, without their examples and pictures."
+        "askTitle": "Delete the explanations for “{{title}}”"
       },
       "speech": {
         "title": "Audio",
         "rest": "Words and examples",
-        "askTitle": "Delete the audio for “{{title}}”",
-        "ask": "It cost about ${{cost, fine}}. It can’t be brought back, and listening again costs money."
-      }
-    }
+        "askTitle": "Delete the audio for “{{title}}”"
+      },
+      "book": "Filter by book",
+      "order": "Sort each category by size",
+      "large": "Largest first",
+      "small": "Smallest first",
+      "row": "About {{size, megabytes}} MB · {{count, number}} sentences · Previous cost ≈ ${{cost, fine}}",
+      "restRow": "About {{size, megabytes}} MB · {{count, number}} items · Previous cost ≈ ${{cost, fine}}",
+      "scope": "{{count, number}} items. Previous cost ≈ ${{cost, fine}}.",
+      "related": "This also removes lookup results, follow-ups and {{count, number}} related query images.",
+      "keep": "This cannot be undone. Regenerating may cost money. Favorites, notes, your translations and usage records will remain.",
+      "guest": "Guest · Deletes only from this device.",
+      "signed": "{{email}} · Deletion will sync to all devices on this account.",
+      "pending": "Removed from this device. Other devices will remove it when they sync.",
+      "changed": "The selection has changed. Review the updated total and confirm again.",
+      "checking": "Checking for changes…",
+      "unchecked": "Could not verify or finish deletion. Check your connection and device storage, then retry."
+    },
+    "local": "Guest · This device only",
+    "sync": "Synced devices and this device. Last synced {{date, datetime(dateStyle: short; timeStyle: short)}}. {{count, number}} local records pending.",
+    "syncPending": "Initial sync is incomplete. Only records available on this device are shown.",
+    "offline": "Sync paused. Usage from other devices may be out of date.",
+    "duration": "Duration",
+    "chartHelp": "Tap or slide to select a date. Choose a category below to filter.",
+    "tableHelp": "Select a date to view details. Choose a category below to filter."
+  },
+  "preview": {
+    "title": "Reading preview",
+    "hint": "Built-in example. No AI request."
+  },
+  "logs": {
+    "scope": "Current profile · {{count, number}} entries on this device",
+    "recent": "Latest error · {{when}} · {{code}}",
+    "none": "No errors recorded",
+    "refresh": "Refresh summary",
+    "temporary": "Local logging is unavailable. New entries may be lost when you close this page.",
+    "retry": "Retry download",
+    "started": "Download started",
+    "back": "Go back and check",
+    "help": "If this continues, download the log and contact your administrator.",
+    "save": "Couldn’t save changes",
+    "action": "The last action was interrupted",
+    "job": "Background task interrupted",
+    "account": "Account action interrupted",
+    "key": "Key update interrupted",
+    "import": "Import interrupted",
+    "tasks": "Background tasks couldn’t start",
+    "render": "This page couldn’t be displayed"
   }
 }

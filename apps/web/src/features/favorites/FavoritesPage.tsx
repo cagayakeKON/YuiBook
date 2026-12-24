@@ -22,16 +22,17 @@ import {
   type Point,
   SearchField,
   Segmented,
+  useBackLayer,
   useKeepScroll,
   useMenu,
   usePageColors,
   useToastLift,
 } from '../../ui/index.ts'
 import { LookupView, lookup, lookupScroll, ResultPlace, useAsk, useLookup, useOpenResult, useShownResult } from '../lookup/index.ts'
-import { useFavoriteActions } from './actions.ts'
+import { useFavoriteActions, usePlayingList } from './actions.ts'
 import { EmptyFavorites } from './EmptyFavorites.tsx'
 import { FavoriteList } from './FavoriteList.tsx'
-import { PickBar } from './PickBar.tsx'
+import { PickBar, PickHead } from './PickBar.tsx'
 import { favorites, useFavorites } from './store.ts'
 
 /** 宽屏左边列表、右边详情；窄的时候先列表后详情 */
@@ -40,7 +41,10 @@ const ListPage = styled(Page)(({ theme }) => ({
   flex: 1,
   '&[data-split]': { flex: 'none', width: 392, '& > .page-inner': { paddingRight: 20 } },
   [theme.breakpoints.up('lg')]: { '&[data-split]': { width: 'clamp(400px,34vw,760px)' } },
-  '&[data-picking] > .page-inner': { display: 'flex', flexDirection: 'column' },
+  '&[data-picking]': {
+    scrollPaddingBlock: '72px calc(170px + var(--bar-space,0px))',
+    '& > .page-inner': { display: 'flex', flexDirection: 'column', gap: 14, '& > *': { flexShrink: 0 } },
+  },
 }))
 const Detail = styled(Panel)({
   flex: 1,
@@ -122,13 +126,15 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
   const tags = useData((s) => s.records.tags)
   const menu = useMenu()
   const { playAll, copyTable } = useFavoriteActions()
+  const playingList = usePlayingList(shown)
   const books = useMemo(() => [...new Set(all.map((v) => v.book).filter((b): b is Book => b !== null))], [all])
   const tagList = useMemo(() => [...tags.values()].sort((a, b) => a.order - b.order), [tags])
   const apps = useMemo(() => [...new Set(all.flatMap((v) => v.record.by ?? []))], [all])
   const only = filter.bookId ? `book:${filter.bookId}` : filter.tagId ? `tag:${filter.tagId}` : filter.by ? `by:${filter.by}` : 'all'
   const sorted = (order: 'recent' | 'book') => (filter.order === order ? { icon: 'check' as const } : {})
+  const matches = useMemo(() => filterFavorites(all, { ...filter, kind: 'all' }), [all, filter])
   const kinds = (['all', ...favoriteKinds] as const).map((kind) => {
-    const count = kind === 'all' ? all.length : all.filter((v) => v.kind === kind).length
+    const count = kind === 'all' ? matches.length : matches.filter((v) => v.kind === kind).length
     return { value: kind, label: t(`common:kind.${kind}`), count }
   })
   return (
@@ -150,7 +156,14 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
             ...(apps.length ? [{ label: t('apps'), options: apps.map((by) => ({ value: `by:${by}`, label: t('fromApp', { by }) })) }] : []),
           ]}
         />
-        <IconButton testId={ids.favorites.playAll} icon="play" tone="tonal" label={t('playAll')} disabled={!shown.length} onClick={() => playAll(shown)} />
+        <IconButton
+          testId={ids.favorites.playAll}
+          icon={playingList ? 'pause' : 'play'}
+          tone="tonal"
+          label={playingList ? t('pauseAll') : t('playAll')}
+          disabled={!shown.length}
+          onClick={() => playAll(shown)}
+        />
         <IconButton testId={ids.favorites.more} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={menu.open} />
         <IconButton
           testId={ids.favorites.add}
@@ -231,7 +244,7 @@ export function FavoritesPage() {
     [filter, all, records],
   )
   const shown = useMemo(() => filterFavorites(all, real), [all, real])
-  const chosen = useMemo(() => all.filter((v) => picked?.has(v.id)), [all, picked])
+  const chosen = useMemo(() => shown.filter((v) => picked?.has(v.id)), [shown, picked])
   const wide = useMediaQuery((theme) => theme.breakpoints.up('md'))
   const split = wide && all.length > 0
   // 正在看的那一条不在列表里了，就看第一条
@@ -245,6 +258,7 @@ export function FavoritesPage() {
   usePageColors(worn && faceOf(worn).look)
 
   const picking = picked !== null
+  useBackLayer(picking, favorites.stopPicking)
   useToastLift(picking)
   useEffect(() => favorites.stopPicking, [])
   useEffect(() => {
@@ -267,7 +281,10 @@ export function FavoritesPage() {
       else if (split) {
         favorites.select(v.id)
         lookup.show({ type: 'favorite', id: v.id })
-      } else open({ type: 'favorite', id: v.id })
+      } else {
+        favorites.select(v.id)
+        open({ type: 'favorite', id: v.id })
+      }
     },
     [shown, split, open],
   )
@@ -281,16 +298,43 @@ export function FavoritesPage() {
   )
   const samples = all.filter((v) => v.record.sample).length
   const tag = allTags(records).find((x) => x.id === real.tagId)
-  const none = real.query.trim() ? (
+  const reset = () => favorites.filter({ query: '', bookId: '', by: '', tagId: '', mine: false, kind: 'all' })
+  const none = (
     <Nothing data-testid={ids.favorites.none}>
-      <p>{t('notFound', { query: real.query.trim() })}</p>
-      <Button testId={ids.favorites.lookUp} variant="tonal" size="large" icon="ask" onClick={() => ask(real.query)}>
-        {t('common:action.lookUp')}
+      <p>
+        {real.query.trim()
+          ? t('notFound', { query: real.query.trim() })
+          : real.mine
+            ? t('nothingMine')
+            : tag
+              ? t(`none.tag.${real.kind}`, { tag: tag.name })
+              : real.bookId
+                ? t(`none.book.${real.kind}`)
+                : t(`none.any.${real.kind}`)}
+      </p>
+      <p>{t('searchScope')}</p>
+      <Button testId={ids.favorites.reset} variant="tonal" onClick={reset}>
+        {t('reset')}
       </Button>
-    </Nothing>
-  ) : (
-    <Nothing data-testid={ids.favorites.none}>
-      <p>{tag ? t(`none.tag.${real.kind}`, { tag: tag.name }) : real.bookId ? t(`none.book.${real.kind}`) : t(`none.any.${real.kind}`)}</p>
+      <Button
+        testId={ids.favorites.write}
+        onClick={() =>
+          editFavoriteDialog.open({
+            text: real.query.trim(),
+            onSaved(id) {
+              reset()
+              favorites.select(id)
+            },
+          })
+        }
+      >
+        {t('empty.add')}
+      </Button>
+      {real.query.trim() && (
+        <Button testId={ids.favorites.lookUp} icon="ask" onClick={() => ask(real.query)}>
+          {t('common:action.lookUp')}
+        </Button>
+      )}
     </Nothing>
   )
   if (!all.length)
@@ -302,10 +346,25 @@ export function FavoritesPage() {
   return (
     <Split>
       <ListPage testId={ids.favorites.page} scrollRef={keep} data-split={split ? '' : undefined} data-picking={picking ? '' : undefined}>
-        <Toolbar all={all} shown={shown} />
+        {picking ? (
+          <PickHead shown={shown} picked={chosen} />
+        ) : (
+          <>
+            <Toolbar all={all} shown={shown} />
+            <FootNote data-testid={ids.favorites.scope} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+              {t('scope', { count: shown.length, total: all.length })}
+              {samples > 0 && t('samples', { count: samples })}
+              {(samples > 0 || filter.mine) && (
+                <Button testId={ids.favorites.mine} onClick={() => favorites.filter({ mine: !filter.mine })}>
+                  {filter.mine ? t('showAll') : t('mine')}
+                </Button>
+              )}
+            </FootNote>
+          </>
+        )}
         <FavoriteList
           list={shown}
-          current={current}
+          current={picking ? null : current}
           picked={picked}
           onOpen={onOpen}
           onMenu={onMenu}
@@ -314,24 +373,35 @@ export function FavoritesPage() {
             favorites.select(v.id)
           }}
           onRemove={remove}
-          none={none}
+          none={split ? null : none}
         />
-        {samples > 0 && shown.length > 0 && (
+        {samples > 0 && !picking && !filter.mine && (
           <FootNote sx={{ mt: 6, mb: picking ? 6 : 0 }}>
-            {t('samples', { count: samples })}
             <Button testId={ids.favorites.clearSamples} onClick={clearSamples}>
-              {t('clearSamples')}
+              {t('clearSamples', { count: samples })}
             </Button>
           </FootNote>
         )}
-        {picking && <PickBar shown={shown} picked={chosen} />}
+        {picking && <PickBar picked={chosen} />}
         <RowMenu v={target} control={menu} />
       </ListPage>
-      {split && showing && (current !== null || shown.length > 0) && (
+      {split && (
         <ResultPlace value="here">
           <Detail testId={ids.favorites.detail} label={t('detail')} scrollRef={lookupScroll}>
             <DetailBody>
-              <LookupView r={result} place="pane" book={book} />
+              {picking ? (
+                <Nothing>
+                  <h2>{chosen.length ? t('pick.count', { count: chosen.length }) : t('pick.none')}</h2>
+                  {chosen.slice(0, 6).map((v) => (
+                    <p key={v.id}>{v.text}</p>
+                  ))}
+                  {chosen.length > 6 && <p>…</p>}
+                </Nothing>
+              ) : !shown.length ? (
+                none
+              ) : (
+                showing && <LookupView r={result} place="pane" book={book} />
+              )}
             </DetailBody>
           </Detail>
         </ResultPlace>

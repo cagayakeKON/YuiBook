@@ -3,7 +3,7 @@ import { isNativeLang } from '@yuibook/languages'
 import type { BookRecord } from '@yuibook/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, fullText, isChanged, resetBook, rewriteBook, run, type Undo, updateBook, useData } from '../../data/index.ts'
+import { type Book, dataStore, faceOf, fullText, isChanged, resetBook, rewriteBook, run, type Undo, updateBook, useData } from '../../data/index.ts'
 import { originalOf } from '../../data/start.ts'
 import { SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
@@ -31,9 +31,12 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
   const changed = (Object.keys(form) as (keyof typeof form)[]).some((k) => form[k] !== start[k])
   const undoable = (text: string, undo: () => void) => toast(text, { label: t('common:action.undo'), run: undo })
   const close = useCloseDraft(editBook, changed)
-  const save = () => {
-    editBook.close()
-    if (!changed) return
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (saving) return
+    if (!changed) return editBook.close()
+    setSaving(true)
+    const session = editBook.use.getState().session
     // 先在原语言下改正文，换编号时还能带走界面上已有的解释。
     const undos: Undo[] = []
     if (form.text.trim() && form.text !== start.text) undos.push(run(rewriteBook({ bookId: book.id, text: form.text })))
@@ -48,6 +51,17 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
         }),
       ),
     )
+    try {
+      await dataStore.confirmed()
+    } catch (error) {
+      // 写入失败由数据层统一提醒，保留表单供重试。
+      if (!(error instanceof Error && error.message === 'storage.unsaved')) throw error
+      return
+    } finally {
+      setSaving(false)
+    }
+    if (editBook.use.getState().session !== session) return
+    editBook.close()
     undoable(t('common:message.saved'), () => {
       for (const undo of undos) undo()
     })
@@ -64,7 +78,9 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
       open={open}
       size="wide"
       title={t('edit.title')}
-      onClose={close}
+      onClose={() => {
+        if (!saving) close()
+      }}
       onSubmit={save}
       aside={
         <CoverPick data-testid={ids.shelf.editCover} onClick={() => changeCover.open(book.id)}>
@@ -80,12 +96,24 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
           </Button>
         )
       }
-      actions={<SaveActions cancelId={ids.shelf.editCancel} saveId={ids.shelf.editSave} onCancel={close} />}
+      actions={
+        <SaveActions
+          cancelId={ids.shelf.editCancel}
+          saveId={ids.shelf.editSave}
+          onCancel={() => {
+            if (!saving) close()
+          }}
+        />
+      }
     >
       <FieldRow>
         <Field testId={ids.shelf.editTitle} label={t('edit.name')} value={form.title} onChange={set('title')} lang={lang} book maxLength={80} />
         <Field testId={ids.shelf.editAuthor} label={t('edit.author')} value={form.author} onChange={set('author')} lang={lang} book placeholder={t('edit.optional')} />
       </FieldRow>
+      <ExplainLine>
+        <span>{t('common:originalLanguage')}</span>
+        <b>{t(`common:language.${lang as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)}</b>
+      </ExplainLine>
       <ExplainLine>
         <span>{t('common:explainLanguage')}</span>
         <NativePick testId={ids.shelf.editExplainLanguage} label={t('common:explainLanguage')} value={form.explainLang} onChange={set('explainLang')} />
@@ -100,6 +128,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
       ) : (
         <Field testId={ids.shelf.editText} label={t('edit.text')} value={form.text} onChange={set('text')} lang={lang} book area="min(34vh,320px)" />
       )}
+      {!whole && <FootNote>{t('edit.sectionHint')}</FootNote>}
       <FootNote sx={{ mt: 2 }}>{whole ? t('edit.ownHint') : t('edit.sampleHint')}</FootNote>
     </Dialog>
   )

@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { type AppAsked, type AppScope, appScopes, usualScopes } from '@yuibook/shared'
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { consent } from '../../data/apps.ts'
 import { isNetwork, type NetworkTrouble, type Trouble, troubleOf } from '../../data/sync/server.ts'
@@ -11,13 +11,15 @@ import { Button, CheckRow, Field, Notice, Wordmark } from '../../ui/index.ts'
 import { whyNot } from './words.ts'
 
 const inlineFailure = { area: 'account', level: 'error', code: 'account.failed', visible: true } as const
-type View = { at: 'loading' } | { at: 'signIn' } | { at: 'ask'; asked: AppAsked } | { at: 'failed'; why: 'stale' | 'unknown' | NetworkTrouble }
+type View = { at: 'loading' } | { at: 'signIn' } | { at: 'checked'; asked: AppAsked } | { at: 'ask'; asked: AppAsked } | { at: 'failed'; why: 'stale' | 'unknown' | NetworkTrouble }
 const NAMES = { 'records:read': 'read', 'records:add': 'add', 'records:edit': 'edit', 'text:read': 'text' } as const
 
 const Root = styled('main')({ height: '100%', overflow: 'auto', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom))' })
 const Sheet = styled('form')({
   width: 'min(100%, 460px)',
-  padding: 28,
+  padding: 'clamp(16px,5vw,28px)',
+  minWidth: 0,
+  overflowWrap: 'anywhere',
   borderRadius: radius.outer,
   background: role('surface-container-low'),
   '--field-ground': role('paper'),
@@ -44,6 +46,9 @@ export function ConsentPage({ search }: { search: string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [wrong, setWrong] = useState<Trouble | null>(null)
+  const [help, showHelp] = useState(false)
+  const checking = useRef(false)
+  const sending = useRef(false)
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null)
 
   const failed = useCallback((trouble: Trouble) => setView(trouble === 'signedOut' ? { at: 'signIn' } : { at: 'failed', why: isNetwork(trouble) ? trouble : 'stale' }), [])
@@ -54,13 +59,14 @@ export function ConsentPage({ search }: { search: string }) {
     if (!result.ok) return failed(troubleOf(result.error))
     const asked = result.value
     setScopes(usualScopes.filter((s) => asked.scopes.includes(s)))
-    setView({ at: 'ask', asked })
+    setView({ at: checking.current || asked.status !== 'new' ? 'checked' : 'ask', asked })
   }, [query, failed])
   useEffect(() => void look(), [look])
 
   /** 做的时候按钮转圈。跳走的一直转着 */
   const doing = async (which: 'yes' | 'no', work: () => Promise<unknown>) => {
-    if (busy) return
+    if (busy || sending.current) return
+    sending.current = true
     setBusy(which)
     setWrong(null)
     const result = await attempt(work, inlineFailure)
@@ -68,13 +74,18 @@ export function ConsentPage({ search }: { search: string }) {
     if (!result.ok) {
       const trouble = troubleOf(result.error)
       if (view.at === 'signIn') setWrong(trouble)
-      else failed(trouble)
+      else if (view.at === 'ask') {
+        checking.current = true
+        await look()
+      } else failed(trouble)
     }
+    sending.current = false
     setBusy(null)
   }
   const answer = (allow: boolean) =>
     doing(allow ? 'yes' : 'no', async () => {
-      location.assign(await consent.answer(query, allow, allow ? scopes : []))
+      if (view.at !== 'ask') return
+      location.assign(await consent.answer(query, allow, allow ? scopes : [], view.asked))
       return 'leaving'
     })
   const closed = view.at === 'ask' && !view.asked.open
@@ -82,8 +93,7 @@ export function ConsentPage({ search }: { search: string }) {
     e.preventDefault()
     if (view.at === 'signIn') void doing('yes', () => consent.signIn(email.trim(), password).then(look))
     else if (view.at === 'failed') void doing('yes', look)
-    else if (closed) void doing('yes', () => consent.open().then(look))
-    else if (scopes.length) void answer(true)
+    else if (view.at === 'ask' && scopes.length) void answer(true)
   }
   const deny = (label: string) => (
     <Button testId={ids.consent.no} busy={busy === 'no'} disabled={busy === 'yes'} onClick={() => void answer(false)}>
@@ -91,14 +101,20 @@ export function ConsentPage({ search }: { search: string }) {
     </Button>
   )
   const go = (label: string, off = false) => (
-    <Button testId={view.at === 'ask' && !closed ? ids.consent.yes : ids.consent.submit} variant="filled" type="submit" busy={busy === 'yes'} disabled={off || busy === 'no'}>
+    <Button testId={view.at === 'ask' ? ids.consent.yes : ids.consent.submit} variant="filled" type="submit" busy={busy === 'yes'} disabled={off || busy === 'no'}>
       {label}
     </Button>
   )
 
+  const leave = (
+    <Button testId={ids.consent.leave} disabled={!!busy} onClick={() => location.assign('/')}>
+      {t('ask.leave')}
+    </Button>
+  )
+  const permissions = (chosen: AppScope[]) => chosen.map((s) => t(`ask.${NAMES[s]}`)).join(' · ')
   if (view.at === 'loading') return <Root data-testid={ids.consent.page} data-state="loading" />
   return (
-    <Root data-testid={ids.consent.page} data-state={closed ? 'closed' : view.at}>
+    <Root data-testid={ids.consent.page} data-state={view.at}>
       <Sheet noValidate onSubmit={submit}>
         <Wordmark />
         {view.at === 'signIn' && (
@@ -110,7 +126,14 @@ export function ConsentPage({ search }: { search: string }) {
             <Wrong role="alert" data-testid={ids.consent.status} data-state={wrong ?? 'idle'}>
               {wrong && whyNot(wrong, account)}
             </Wrong>
-            <Actions>{go(account('signIn.submit'), !email.trim() || !password)}</Actions>
+            <Button testId={ids.consent.help} aria-expanded={help} onClick={() => showHelp(!help)}>
+              {account('signIn.forgot')}
+            </Button>
+            {help && <p>{t('signIn.help')}</p>}
+            <Actions>
+              {leave}
+              {go(account('signIn.submit'), !email.trim() || !password)}
+            </Actions>
           </>
         )}
         {view.at === 'failed' && (
@@ -119,44 +142,86 @@ export function ConsentPage({ search }: { search: string }) {
             <p data-testid={ids.consent.status} data-state={view.why}>
               {view.why === 'unknown' || view.why === 'stale' ? t(`failed.${view.why}`) : whyNot(view.why, account)}
             </p>
-            {view.why !== 'unknown' && view.why !== 'stale' && <Actions>{go(t('failed.again'))}</Actions>}
-          </>
-        )}
-        {view.at === 'ask' && closed && (
-          <>
-            <h1>{t('closed.title')}</h1>
-            <p>{t('closed.lead', { name: view.asked.name })}</p>
+            {checking.current && <p>{t('failed.uncertain')}</p>}
             <Actions>
-              {deny(t('closed.no'))}
-              {go(t('closed.yes'))}
+              {leave}
+              {view.why !== 'unknown' && view.why !== 'stale' && go(t(checking.current ? 'failed.check' : 'failed.again'))}
             </Actions>
           </>
         )}
-        {view.at === 'ask' && !closed && (
+        {view.at === 'checked' && (
+          <>
+            <h1>{t('result.title')}</h1>
+            <p data-testid={ids.consent.status} data-state={view.asked.status}>
+              {t(`result.${view.asked.status}`)}
+            </p>
+            {view.asked.status !== 'working' && (
+              <>
+                <p>
+                  {view.asked.email} · {t(view.asked.open ? 'result.on' : 'result.off')}
+                </p>
+                <p>
+                  {view.asked.name} · {permissions(view.asked.previous) || t('result.none')}
+                </p>
+                {view.asked.existing.map((old, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 同名应用允许重复，本次确认的快照不重排。
+                  <p key={`${old.name}/${index}`}>
+                    {old.name} · {permissions(old.scopes)}
+                  </p>
+                ))}
+              </>
+            )}
+            <Actions>
+              {leave}
+              <Button testId={ids.consent.recheck} disabled={!!busy} onClick={() => void doing('yes', look)}>
+                {t('failed.check')}
+              </Button>
+            </Actions>
+          </>
+        )}
+        {view.at === 'ask' && (
           <>
             <h1>{t('ask.title', { name: view.asked.name })}</h1>
             <p data-testid={ids.consent.who} data-id={view.asked.site ?? 'here'}>
               {t('ask.who', { site: view.asked.site ?? t('ask.here'), email: view.asked.email })}
             </p>
-            <Scopes>
-              {appScopes
-                .filter((s) => view.asked.scopes.includes(s))
-                .map((s) => (
-                  <CheckRow key={s} testId={ids.consent.scope} id={s} title={t(`ask.${NAMES[s]}`)} detail={t(`ask.${NAMES[s]}Hint`)} checked={scopes.includes(s)} onChange={(on) => setScopes((all) => appScopes.filter((x) => (x === s ? on : all.includes(x))))} />
-                ))}
-            </Scopes>
             {view.asked.site === null && (
               <Notice testId={ids.consent.local} title={t('ask.here')}>
                 {t('ask.local')}
               </Notice>
             )}
-            <Terms>
-              {view.asked.company ? t('ask.sent', { company: view.asked.company }) : t('ask.leaves')}
-              {t('ask.safe')}
-            </Terms>
+            <p>{view.asked.company ? t('ask.sent', { company: view.asked.company }) : t('ask.leaves')}</p>
+            {closed && (
+              <div data-testid={ids.consent.restore} style={{ marginBlock: 14 }}>
+                <strong>{t('closed.title')}</strong>
+                <p>{t(view.asked.existing.length ? 'closed.restore' : 'closed.none')}</p>
+                {view.asked.existing.map((old, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 同名应用允许重复，本次确认的快照不重排。
+                  <p key={`${old.name}/${index}`}>
+                    {old.name} · {permissions(old.scopes)}
+                  </p>
+                ))}
+              </div>
+            )}
+            {!!view.asked.previous.length && <p>{t('ask.replace', { permissions: permissions(view.asked.previous) })}</p>}
+            <p>{t('ask.choose')}</p>
+            {view.asked.scopes.includes('records:add') && (
+              <Button testId={ids.consent.addOnly} disabled={!!busy} onClick={() => setScopes(['records:add'])}>
+                {t('ask.only')}
+              </Button>
+            )}
+            <Scopes>
+              {appScopes
+                .filter((s) => view.asked.scopes.includes(s))
+                .map((s) => (
+                  <CheckRow key={s} testId={ids.consent.scope} id={s} title={t(`ask.${NAMES[s]}`)} detail={t(`ask.${NAMES[s]}Hint`)} checked={scopes.includes(s)} onChange={(on) => !busy && setScopes((all) => appScopes.filter((x) => (x === s ? on : all.includes(x))))} />
+                ))}
+            </Scopes>
+            <Terms>{t('ask.safe')}</Terms>
             <Actions>
+              {leave}
               {deny(t('ask.no'))}
-              {go(busy === 'yes' ? t('ask.going', { name: view.asked.name }) : t('ask.yes'), !scopes.length)}
+              {go(busy === 'yes' ? t('ask.going', { name: view.asked.name }) : t(closed ? 'closed.yes' : 'ask.yes'), !scopes.length)}
             </Actions>
           </>
         )}

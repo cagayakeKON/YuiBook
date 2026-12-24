@@ -3,6 +3,7 @@ import { type Me, Refused } from '../auth/accounts.ts'
 import { mcpAddress, tokenHash } from '../auth/index.ts'
 import type { Db } from '../db/index.ts'
 import type { Changes } from '../mcp/changes.ts'
+import { approvalsIn } from './approval.ts'
 import { companyOf, keepsToken, siteOf } from './sites.ts'
 
 interface Client {
@@ -32,6 +33,7 @@ export interface Caller {
 
 /** 哪个账号连着哪些应用。登记、同意、令牌这几张表是 Better Auth 建的，这里只读和删 */
 export function appsIn(db: Db, url: string, changes: Changes) {
+  const approvals = approvalsIn(db)
   const client = db.prepare<[string], Client>('SELECT clientId, name, redirectUris, userId FROM oauthClient WHERE clientId = ? AND coalesce(disabled, 0) = 0')
   const consent = db.prepare<[string, string], { scopes: string }>('SELECT scopes FROM oauthConsent WHERE userId = ? AND clientId = ?')
   const isOpen = db.prepare<[string]>('SELECT 1 FROM app_doors WHERE account = ?')
@@ -48,7 +50,11 @@ export function appsIn(db: Db, url: string, changes: Changes) {
 
   return {
     open,
-    setOpen: (account: string, on: boolean): void => void db.prepare(on ? 'INSERT OR IGNORE INTO app_doors (account) VALUES (?)' : 'DELETE FROM app_doors WHERE account = ?').run(account),
+    answer: approvals.answer,
+    setOpen: db.transaction((account: string, on: boolean): void => {
+      approvals.invalidate(account)
+      db.prepare(on ? 'INSERT OR IGNORE INTO app_doors (account) VALUES (?)' : 'DELETE FROM app_doors WHERE account = ?').run(account)
+    }).immediate,
 
     /** 授权画面上写什么。query 是跳过来时网址里的那一串 */
     asked(me: Me, query: string): AppAsked {
@@ -57,14 +63,29 @@ export function appsIn(db: Db, url: string, changes: Changes) {
       const redirect = params.get('redirect_uri') ?? ''
       // 画面上写的网站一定要是真的会跳过去的。手动登记的只给登记的那个人用
       if (!app || (app.userId && app.userId !== me.id) || !list(app.redirectUris).some((r) => r === redirect || (isLocalAddress(r) && isLocalAddress(redirect)))) throw new Refused('notFound')
-      return { name: nameOf(app), site: isLocalAddress(redirect) ? null : siteOf(redirect), company: companyOf(redirect, app.clientId), scopes: scopesIn(params.get('scope')?.split(' ') ?? []), email: me.email, open: open(me.id) }
+      const existing = db
+        .prepare<[string, string], Client & { scopes: string }>(
+          `SELECT c.clientId, c.name, o.scopes FROM oauthConsent o JOIN oauthClient c ON o.clientId = c.clientId
+        WHERE o.userId = ? AND o.clientId <> ? AND coalesce(c.disabled, 0) = 0
+          AND (EXISTS (SELECT 1 FROM oauthRefreshToken r WHERE r.userId = o.userId AND r.clientId = o.clientId AND r.revoked IS NULL AND datetime(r.expiresAt) > datetime('now'))
+            OR EXISTS (SELECT 1 FROM oauthAccessToken a WHERE a.userId = o.userId AND a.clientId = o.clientId AND datetime(a.expiresAt) > datetime('now'))
+            OR datetime(o.updatedAt) >= datetime('now', '-1 hour'))
+        ORDER BY c.clientId`,
+        )
+        .all(me.id, app.clientId)
+        .map((c) => ({ name: nameOf(c), scopes: scopesIn(list(c.scopes)) }))
+        .filter((entry) => entry.scopes.length)
+      const previous = scopesIn(list(consent.get(me.id, app.clientId)?.scopes ?? null))
+      const snapshot = { name: nameOf(app), site: isLocalAddress(redirect) ? null : siteOf(redirect), company: companyOf(redirect, app.clientId), scopes: scopesIn(params.get('scope')?.split(' ') ?? []), email: me.email, open: open(me.id), previous, existing }
+      const revision = tokenHash(JSON.stringify([me.id, query, snapshot, approvals.version(me.id)]))
+      return { ...snapshot, revision, status: approvals.status(me.id, query) }
     },
 
     /** 每个请求都查一遍：断开、关掉总开关以后，已经发出去的令牌马上没有用 */
     caller(account: string, app: string, scopes: readonly string[], now = Date.now()): Caller | null {
       const allowed = consent.get(account, app)
       const found = client.get(app)
-      if (!allowed || !found || !open(account)) return null
+      if (!allowed || !found || !open(account) || approvals.pending(account, app)) return null
       used.run(account, app, now)
       const granted = list(allowed.scopes)
       return { account, app, name: nameOf(found), scopes: scopesIn(scopes.filter((s) => granted.includes(s))) }
@@ -80,16 +101,18 @@ export function appsIn(db: Db, url: string, changes: Changes) {
         )
         .all({ account })
       const saved = changes.saved(account)
-      const apps = rows.map((r): ConnectedApp => ({ id: r.clientId, name: nameOf(r), scopes: scopesIn(list(r.scopes)), usedAt: r.usedAt, ...(saved.get(r.clientId) ?? { saved: 0, onlyWords: true }), waiting: r.scopes === null }))
+      const apps = rows.filter((r) => !approvals.pending(account, r.clientId)).map((r): ConnectedApp => ({ id: r.clientId, name: nameOf(r), scopes: scopesIn(list(r.scopes)), usedAt: r.usedAt, ...(saved.get(r.clientId) ?? { saved: 0, onlyWords: true }), waiting: r.scopes === null }))
       return { open: open(account), address: mcpAddress(url), apps, changes: changes.recent(account) }
     },
 
     disconnect(account: string, app: string): void {
       if (!consent.get(account, app) && client.get(app)?.userId !== account) throw new Refused('notFound')
+      approvals.invalidate(account, app)
       forget(account, app)
     },
     /** 重设了密码：可能有别人进来过，连着的应用也全部断开 */
     disconnectAll(account: string): void {
+      approvals.invalidate(account, true)
       for (const { clientId } of db.prepare<[string], { clientId: string }>('SELECT clientId FROM oauthConsent WHERE userId = ?').all(account)) forget(account, clientId)
     },
 

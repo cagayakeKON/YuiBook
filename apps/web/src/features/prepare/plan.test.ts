@@ -1,8 +1,9 @@
 import { beforeAll, expect, test } from 'vitest'
 import type { Book, Chapter, Job } from '../../data/index.ts'
 import { explainJob } from '../../engine/explain/index.ts'
+import { speechJob, voiceOf } from '../../engine/speech/index.ts'
 import { openShelf } from '../../testing/shelf.ts'
-import { addUp, costOf, isWorth, rowsOf, secondsOf, stateOf, todoIn } from './plan.ts'
+import { addUp, costOf, isWorth, rowsOf, secondsOf, stateOf, todoIn, workOf } from './plan.ts'
 
 const NONE = { explained: new Set<string>(), spoken: new Set<string>() }
 let book: Book
@@ -13,6 +14,16 @@ beforeAll(async () => {
 })
 const job = (aim: { speed: 'flex' | 'fast' }, state: Job['state']): Job => ({ id: explainJob({ bookId: book.id, chapterId: first.id, native: 'zh-Hans', since: 0, ...aim }), kind: 'explain', bookId: book.id, state, done: 1, total: 4, error: null }) as Job
 
+test('同时做解释和朗读，原文只计一次，各自减掉缓存和已有任务', () => {
+  const rows = [82, 81, 82].map((total, i) => ({
+    chapter: { ...first, count: total },
+    explain: { total, left: total - 2, letters: total * 10 },
+    speech: { total, left: total - 4, letters: total * 10 },
+    jobs: i === 1 ? { explain: job({ speed: 'flex' }, 'paused') } : {},
+  }))
+  expect(workOf(rows, ['explain', 'speech'])).toMatchObject({ count: 245, explain: { left: 160 }, speech: { left: 233 } })
+  expect(workOf(rows, ['speech'])).toMatchObject({ count: 245, explain: { left: 0 }, speech: { left: 233 } })
+})
 test('还差几句：存过的不算，整章重新做时都算', () => {
   const [row] = rowsOf(book, { ...NONE, spoken: new Set(book.ids.slice(0, 2)) }, {})
   expect(row?.speech).toMatchObject({ left: first.count - 2, total: first.count })
@@ -32,6 +43,13 @@ test('正在做、停着的不能再选；做完的不算', () => {
   const done = job({ speed: 'fast' }, 'done')
   const [row] = rowsOf(book, NONE, { [done.id]: done }, 'explain')
   expect(row && todoIn(row, ['explain'])).toEqual(['explain'])
+})
+test('只扣除当前声音的朗读任务', () => {
+  const pending = (voice: string): Job => ({ ...job({ speed: 'fast' }, 'waiting'), kind: 'speech', id: speechJob({ bookId: book.id, chapterId: first.id, voice, since: 0 }) })
+  const active = pending(voiceOf(book))
+  const old = pending('another')
+  expect(rowsOf(book, NONE, { [old.id]: old })[0]?.jobs.speech).toBeUndefined()
+  expect(rowsOf(book, NONE, { [active.id]: active })[0]?.jobs.speech).toBe(active)
 })
 test('同章旧语言暂停时新语言仍可准备，朗读部分不变', () => {
   const paused = job({ speed: 'flex' }, 'paused')

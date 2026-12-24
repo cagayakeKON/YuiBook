@@ -30,6 +30,12 @@ test.describe('增删改', () => {
       await expect(app.shelf.book(id)).toHaveCount(0)
     }
     await expect(app.shelf.empty).toBeVisible()
+    await app.shelf.paste.click()
+    await app.importing.text.fill('雨が降った。')
+    await app.importing.cancel.click()
+    await app.shelf.paste.click()
+    await expect(app.importing.text).toHaveValue('雨が降った。')
+    await app.importing.cancel.click()
     await app.shelf.restore.click()
     await expect(app.shelf.openBook).toBeVisible()
     await expect(app.shelf.book('alice')).toBeVisible()
@@ -79,6 +85,95 @@ test.describe('增删改', () => {
     await app.undo.click()
     await expect(app.shelf.read).toHaveText(text('shelf', 'resume'))
   })
+})
+
+test('示例可收起和恢复，找书时聚焦，结束时回原位置', async ({ app }) => {
+  await app.start()
+  const s = app.shelf
+  if (await s.phoneSearch.isVisible()) {
+    await s.phoneSearch.click()
+    await expect(s.search).toBeFocused()
+    await s.search.fill('找不到的书')
+    await expect(s.lookUp).toBeVisible()
+    await s.toggleSearch.click()
+    await expect(s.search).toHaveCount(0)
+    await expect(s.phoneSearch).toBeInViewport()
+  }
+  await s.samples.click()
+  await expect(s.books).toHaveCount(0)
+  await app.reopen()
+  await expect(s.openBook).toHaveCount(0)
+  await s.samples.click()
+  await expect(s.books).toHaveCount(6)
+})
+
+test('书架空间紧时阅读和播放同排，触控区域彼此独立', async ({ app, page }, info) => {
+  await app.start()
+  const { shelf } = app
+  const sizes =
+    info.project.name === 'ipad'
+      ? ([
+          [1024, 768],
+          [1080, 800],
+          [1180, 820],
+          [820, 1180],
+        ] as const)
+      : ([
+          [320, 568],
+          [360, 800],
+          [390, 844],
+        ] as const)
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await expect(shelf.read).toBeInViewport()
+    await expect(shelf.playPreview).toBeInViewport()
+    await expect
+      .poll(async () => {
+        const a = await shelf.read.boundingBox(),
+          b = await shelf.playPreview.boundingBox()
+        return !!a && !!b && Math.abs(a.y - b.y) < 1 && a.height === b.height && a.width >= 44 && b.width >= 44 && a.x + a.width + 8 <= b.x
+      })
+      .toBe(true)
+  }
+})
+
+test('215 句查找到末句，换词后重新分批', async ({ app }) => {
+  // 导入临时书后分别进入两次阅读器，书架上还要换词重查。
+  test.slow()
+  await app.start()
+  await app.openImport.click()
+  await app.importing.paste.click()
+  await app.importing.title.fill('同词检索')
+  await app.importing.text.fill('雨が降っている。\n'.repeat(215))
+  await app.importing.submit.click()
+  const { reader, shelf } = app
+  await expect(reader.root).toHaveAttribute('data-state', 'ready')
+  await reader.openFind()
+  await reader.find.input.fill('雨')
+  await expect(reader.find.items).toHaveCount(100)
+  await reader.find.more.click()
+  await expect(reader.find.items).toHaveCount(200)
+  await reader.find.more.click()
+  await expect(reader.find.items).toHaveCount(215)
+  await expect(reader.find.items.last()).toHaveAttribute('data-id', 'c001-0215')
+  await reader.find.items.last().click()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0215')
+  await app.start()
+  await shelf.find('雨')
+  await expect(shelf.foundItems).toHaveCount(8)
+  await shelf.moreResults.click()
+  await expect(shelf.foundItems).toHaveCount(200)
+  await shelf.moreResults.click()
+  await expect(shelf.foundItems).toHaveCount(217)
+  expect(new Set(await shelf.foundItems.evaluateAll((list) => list.map((x) => x.getAttribute('data-id')))).size).toBe(217)
+  await expect(shelf.moreResults).toHaveCount(0)
+  await shelf.find('雨が降っている')
+  await expect(shelf.foundItems).toHaveCount(8)
+  await shelf.moreResults.click()
+  await shelf.moreResults.click()
+  await expect(shelf.foundItems).toHaveCount(215)
+  await shelf.foundItems.last().click()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0215')
 })
 
 test.describe('找', () => {

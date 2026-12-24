@@ -5,6 +5,7 @@ import { radius, role } from '../../theme/index.ts'
 export const Top = styled('section')(({ theme }) => ({
   display: 'grid',
   gap: 12,
+  gridTemplateColumns: 'minmax(0,1fr)',
   '--book-height': 'clamp(400px,60vh,640px)',
   [theme.containerQueries('page').up(620)]: { gap: 24 },
   [theme.containerQueries('page').up(940)]: { gridTemplateColumns: 'minmax(0,1fr) auto' },
@@ -28,11 +29,12 @@ export const RightPage = styled('div')(({ theme }) => ({
   flexDirection: 'column',
   position: 'relative',
   ':root[data-swap] &': { viewTransitionName: 'book-page' },
-  '& > [data-strip]': { margin: '14px 0 18px' },
+
+  '@media (max-height:660px) and (max-width:599px)': { padding: '10px 14px 12px' },
   [theme.containerQueries('page').up(620)]: {
     borderRadius: `0 ${radius.outer}px ${radius.outer}px 0`,
     padding: '28px 36px 32px',
-    '& > [data-strip]': { margin: '22px 0 24px' },
+
     '&::before': {
       content: '""',
       position: 'absolute',
@@ -43,14 +45,13 @@ export const RightPage = styled('div')(({ theme }) => ({
     },
   },
   [theme.containerQueries('page').up(1500)]: { padding: '36px 56px 40px' },
-  '@media (max-height:560px) and (min-width:600px)': { padding: '16px 24px 18px', '& > [data-strip]': { margin: '10px 0 12px' } },
+  '@media (max-height:560px) and (min-width:600px)': { padding: '16px 24px 18px' },
 }))
-/** 纸的最下面一排按钮 */
+/** 空书架上的导入和恢复动作 */
 export const Actions = styled('div')(({ theme }) => ({
   display: 'flex',
   flexWrap: 'wrap',
   gap: 8,
-  '& > :first-of-type': { flex: 1 },
-  '& > :last-of-type': { minWidth: 112 },
-  [theme.containerQueries('page').up(620)]: { '& > :first-of-type': { flex: 'none', minWidth: 136 } },
+  '& > button': { flex: '1 1 auto', minWidth: 0, paddingInline: 12 },
+  [theme.containerQueries('page').up(620)]: { '& > button': { maxWidth: 280 } },
 }))

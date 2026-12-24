@@ -40,9 +40,12 @@ export interface Track {
 export interface Clip extends ShortText {
   /** 试听声音时，指定用哪一种 */
   voice?: string
+  /** 试听按钮的标记，同一声音可以是默认项或指定项。 */
+  sampleId?: string
   bookId?: string
   index?: number
 }
+type ClipKind = 'list' | 'sample' | 'single'
 export interface PlaybackState {
   bookId: string | null
   /** 正在读第几句，停下来时是停在第几句 */
@@ -60,6 +63,8 @@ export interface PlaybackState {
   bar: boolean
   clips: Clip[] | null
   clip: number
+  clipKind: ClipKind | null
+  clipPaused: boolean
 }
 export interface PlaybackOptions {
   rate: number
@@ -95,7 +100,7 @@ const QUIET = 700
 /** 两句在同一个文件里挨着，差这么多秒以内就不用停下来 */
 const FLOWING = 0.3
 const REST = { waiting: false, aside: false, making: false } as const
-const idle: PlaybackState = { bookId: null, index: 0, playing: false, one: false, ...REST, bar: false, clips: null, clip: 0 }
+const idle: PlaybackState = { bookId: null, index: 0, playing: false, one: false, ...REST, bar: false, clips: null, clip: 0, clipKind: null, clipPaused: false }
 
 export type Playback = ReturnType<typeof createPlayback>
 export function createPlayback(ports: PlaybackPorts) {
@@ -113,6 +118,10 @@ export function createPlayback(ports: PlaybackPorts) {
   let piece: Piece | null = null
   /** 这次一直用系统的声音 */
   let bySystem = false
+  // 队列只属于这次播放。临时试听借用音频设备，不覆盖原列表与句内位置。
+  let parked: { clips: Clip[]; clip: number; offset: number } | null = null
+  let clipFrom: number | null = null
+  let offset = 0
   ports.audio.onTime(() => onTick?.())
   // 没有在放时出的错（例如换文件时），放的那一步自己会说
   ports.audio.onBroken((cause) => onTick && broken(cause))
@@ -154,12 +163,13 @@ export function createPlayback(ports: PlaybackPorts) {
   function playBook(bookId: string, at: number, { one = false, system = false } = {}) {
     const me = ++turn
     hush()
+    parked = null
     bySystem = system
     const t = ports.track(bookId)
     if (!t?.count) return
     const asked = Math.max(0, Math.min(t.count - 1, at))
     const index = one ? asked : (t.from?.(asked) ?? asked)
-    set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: s.bar || !one, clips: null }))
+    set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: s.bar || !one, clips: null, clipKind: null, clipPaused: false }))
     if (!one) ports.onSentence(bookId, index)
     begin(t, index, me)
   }
@@ -329,30 +339,61 @@ export function createPlayback(ports: PlaybackPorts) {
     turn++
     hush()
     bySystem = false
-    set({ playing: false, one: false, ...REST, clips: null })
+    clipFrom = null
+    if (parked) {
+      const saved = parked
+      parked = null
+      offset = saved.offset
+      set({ playing: false, one: false, ...REST, clips: saved.clips, clip: saved.clip, clipKind: 'list', clipPaused: true })
+    } else set({ playing: false, one: false, ...REST, clips: null, clipKind: null, clipPaused: false })
   }
 
-  function playClips(clips: Clip[], n = 0) {
-    if (!clips.length) return
+  function pause() {
+    const s = get()
+    if (s.clipKind !== 'list') return stop()
+    if (s.clipPaused) return
+    if (clipFrom !== null && onTick) offset = Math.max(0, ports.audio.time() - clipFrom)
     turn++
     hush()
-    set({ playing: false, one: false, ...REST, clips, clip: n })
+    clipFrom = null
+    set({ ...REST, clipPaused: true })
+  }
+
+  function playClips(clips: Clip[], n = 0, kind: ClipKind = clips.length > 1 ? 'list' : 'single') {
+    if (!clips.length) return
+    const old = get()
+    if (kind === 'list') parked = null
+    else if (old.clips && old.clipKind === 'list') {
+      pause()
+      parked = { clips: old.clips, clip: old.clip, offset }
+    }
+    turn++
+    hush()
+    offset = 0
+    set({ playing: false, one: false, ...REST, clips, clip: n, clipKind: kind, clipPaused: false })
     clip()
   }
   function clip() {
     const me = ++turn
     hush()
     const { clips, clip: n } = get()
+    clipFrom = null
     const c = clips?.[n]
     if (!clips || !c) return stop()
     const end = () => {
       if (me !== turn) return
       hush()
       if (n + 1 >= clips.length) return stop()
+      offset = 0
+      clipFrom = null
       set({ clip: n + 1 })
       timer = setTimeout(clip, BETWEEN_CLIPS)
     }
-    const play = ({ url, from, to }: Piece) => playFrom(url, from, me, () => me === turn && reached(to) && end())
+    const play = ({ url, from, to }: Piece) => {
+      clipFrom = from
+      const at = from + offset
+      playFrom(url, at < to ? at : from, me, () => me === turn && reached(to) && end())
+    }
     const aloud = () =>
       say(c, true, me, {
         piece: play,
@@ -364,7 +405,7 @@ export function createPlayback(ports: PlaybackPorts) {
         quiet: end,
         stuck: stop,
       })
-    set({ making: false })
+    set({ making: false, clipPaused: false })
     const sound = c.bookId !== undefined && c.index !== undefined ? ports.track(c.bookId)?.sound?.(c.index) : null
     if (!sound) return aloud()
     withUrl(sound.url, me, (url) => (url ? play({ url, from: sound.from, to: sound.to }) : aloud()))
@@ -388,10 +429,17 @@ export function createPlayback(ports: PlaybackPorts) {
     playBook,
     playBeside,
     playClips,
+    pause,
     stop,
+    resume() {
+      const s = get()
+      if (s.clips && s.clipPaused) clip()
+      else if (!s.clips && !s.playing && s.bookId) playBook(s.bookId, s.index)
+    },
     step(delta: number) {
       const { clips, clip: n, bookId, index } = get()
       if (clips) {
+        offset = 0
         set({ clip: Math.max(0, Math.min(clips.length - 1, n + delta)) })
         clip()
       } else if (bookId) playBeside(bookId, index, delta)
@@ -399,7 +447,8 @@ export function createPlayback(ports: PlaybackPorts) {
     /** 播放条上的大按钮 */
     toggle() {
       const { clips, playing, bookId, index } = get()
-      if (clips || playing) stop()
+      if (clips && get().clipPaused) clip()
+      else if (clips || playing) pause()
       else if (bookId) playBook(bookId, index)
     },
     /** 停在哪一句，由阅读画面告诉它 */
@@ -430,6 +479,7 @@ export function createPlayback(ports: PlaybackPorts) {
     },
     /** 关掉播放条 */
     dismiss() {
+      parked = null
       stop()
       set({ bar: false })
     },

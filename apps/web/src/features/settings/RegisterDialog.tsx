@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { type AppKeys, appManual } from '@yuibook/shared'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { connected } from '../../data/apps.ts'
 import { copyText } from '../../platform/index.ts'
@@ -25,8 +25,12 @@ function Form({ open, done }: { open: boolean; done(): void }) {
   const [redirect, setRedirect] = useState('')
   const [keys, setKeys] = useState<AppKeys | null>(null)
   const [wrong, setWrong] = useState('')
+  const nameInput = useRef<HTMLInputElement>(null)
+  const redirectInput = useRef<HTMLInputElement>(null)
+  const [copied, mark] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const close = () => {
+    if (busy) return
     registerDialog.close()
     if (keys) done()
   }
@@ -34,7 +38,11 @@ function Form({ open, done }: { open: boolean; done(): void }) {
     if (keys) return close()
     if (busy) return
     const asked = appManual.safeParse({ name, redirect: redirect.trim() })
-    if (!asked.success) return setWrong(name.trim() ? t('manual.wrong') : '')
+    if (!asked.success) {
+      if (!name.trim()) nameInput.current?.focus()
+      else redirectInput.current?.focus()
+      return setWrong(name.trim() ? t('manual.wrong') : t('manual.wrongName'))
+    }
     setBusy(true)
     const result = await accountRequest(() => connected.register(asked.data.name, asked.data.redirect), account, setWrong)
     if (result.ok) {
@@ -43,7 +51,11 @@ function Form({ open, done }: { open: boolean; done(): void }) {
     }
     setBusy(false)
   }
-  const copy = async (text: string) => toast((await copyText(text)) ? t('manual.copied') : t('common:message.copyFailed'))
+  const copy = async (kind: 'id' | 'secret', text: string) => {
+    const ok = await copyText(text)
+    mark((state) => ({ ...state, [kind]: ok }))
+    if (!ok) toast(t('common:message.copyFailed'))
+  }
   return (
     <Dialog
       testId={ids.apps.dialog}
@@ -60,7 +72,7 @@ function Form({ open, done }: { open: boolean; done(): void }) {
               {t('common:action.cancel')}
             </Button>
           )}
-          <Button testId={ids.apps.submit} variant="filled" type="submit" busy={busy}>
+          <Button testId={ids.apps.submit} disabled={!keys && (!name.trim() || !redirect.trim())} variant="filled" type="submit" busy={busy}>
             {keys ? t('manual.done') : t('manual.submit')}
           </Button>
         </>
@@ -69,23 +81,57 @@ function Form({ open, done }: { open: boolean; done(): void }) {
       {keys ? (
         <Card sx={{ mt: 2 }}>
           <Line data-testid={ids.apps.id} title={t('manual.id')} hint={keys.id}>
-            <Button testId={ids.apps.copyKey} data-id="id" variant="tonal" aria-label={t('manual.copyId')} onClick={() => void copy(keys.id)}>
-              {t('address.copy')}
+            <Button testId={ids.apps.copyKey} data-id="id" variant="tonal" aria-label={t('manual.copyId')} onClick={() => void copy('id', keys.id)}>
+              {t(copied.id ? 'manual.copiedId' : 'manual.copyId')}
             </Button>
           </Line>
           <Line data-testid={ids.apps.secret} title={t('manual.secret')} hint={keys.secret}>
-            <Button testId={ids.apps.copyKey} data-id="secret" variant="tonal" aria-label={t('manual.copySecret')} onClick={() => void copy(keys.secret)}>
-              {t('address.copy')}
+            <Button testId={ids.apps.copyKey} data-id="secret" variant="tonal" aria-label={t('manual.copySecret')} onClick={() => void copy('secret', keys.secret)}>
+              {t(copied.secret ? 'manual.copiedSecret' : 'manual.copySecret')}
             </Button>
           </Line>
         </Card>
       ) : (
         <>
-          <Field testId={ids.apps.name} label={t('manual.name')} autoFocus maxLength={40} value={name} onChange={setName} />
-          <Field testId={ids.apps.redirect} label={t('manual.redirect')} type="url" value={redirect} onChange={setRedirect} />
-          <Status role="alert" data-testid={ids.apps.status}>
-            {wrong}
-          </Status>
+          <Field
+            inputRef={nameInput}
+            testId={ids.apps.name}
+            label={t('manual.name')}
+            autoFocus
+            maxLength={40}
+            value={name}
+            onChange={(s) => {
+              setName(s)
+              setWrong('')
+            }}
+            onBlur={() => {
+              if (!name.trim()) setWrong(t('manual.wrongName'))
+            }}
+          />
+          {wrong === t('manual.wrongName') && (
+            <Status role="alert" data-testid={ids.apps.status}>
+              {wrong}
+            </Status>
+          )}
+          <Field
+            inputRef={redirectInput}
+            testId={ids.apps.redirect}
+            label={t('manual.redirect')}
+            type="url"
+            value={redirect}
+            onChange={(s) => {
+              setRedirect(s)
+              setWrong('')
+            }}
+            onBlur={() => {
+              if (name.trim() && !appManual.safeParse({ name, redirect: redirect.trim() }).success) setWrong(t('manual.wrong'))
+            }}
+          />
+          {wrong !== t('manual.wrongName') && (
+            <Status role="alert" data-testid={ids.apps.status}>
+              {wrong}
+            </Status>
+          )}
         </>
       )}
     </Dialog>

@@ -1,8 +1,9 @@
 import Divider from '@mui/material/Divider'
+import ListSubheader from '@mui/material/ListSubheader'
 import MuiMenu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import { styled } from '@mui/material/styles'
-import { type MouseEvent, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
@@ -37,7 +38,7 @@ const Blank = styled('i')({ width: 20, flex: 'none' })
 const Line = styled(Divider)({ '&&': { margin: '6px 10px' } })
 
 /** 一组操作。同一种样子，按钮、右键、长按都打开它 */
-export function ActionMenu({ control, groups, label }: { control: MenuControl; groups: ActionGroups; label: string }) {
+export function ActionMenu({ control, groups, label, heading }: { control: MenuControl; groups: ActionGroups; label: string; heading?: ReactNode }) {
   useBackLayer(control.place !== null, control.close)
   // 关掉时有一小段动画，这时内容不能变
   const last = useRef(groups)
@@ -51,6 +52,8 @@ export function ActionMenu({ control, groups, label }: { control: MenuControl; g
     <MuiMenu
       open={control.place !== null}
       onClose={control.close}
+      // 上次操作的撤销提示可能还在，不能盖住新打开的菜单或截获点击。
+      sx={{ zIndex: (theme) => theme.zIndex.snackbar + 1 }}
       transitionDuration={150}
       slotProps={{ list: { 'aria-label': label } }}
       {...(point
@@ -61,6 +64,11 @@ export function ActionMenu({ control, groups, label }: { control: MenuControl; g
             transformOrigin: { vertical: 'top' as const, horizontal: 'right' as const },
           })}
     >
+      {heading && (
+        <ListSubheader role="presentation" aria-hidden="true" disableSticky sx={{ display: 'flex', gap: 1.5, alignItems: 'center', lineHeight: '20px', py: 1, maxWidth: 'min(300px,80vw)', overflowWrap: 'anywhere' }}>
+          {heading}
+        </ListSubheader>
+      )}
       {shown.flatMap((group, i) => [
         ...(i ? [<Line key={`line-${group[0]?.testId}`} />] : []),
         ...group.map((a) => (

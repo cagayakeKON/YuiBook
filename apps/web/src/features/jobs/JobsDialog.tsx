@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { create, useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
 import { type Job, useData } from '../../data/index.ts'
-import { readExplainJob } from '../../engine/explain/index.ts'
 import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
@@ -26,8 +25,8 @@ const Heading = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', f
 const None = styled('p')({ padding: '28px 0 12px', fontSize: typeSize.body, lineHeight: '24px', color: role('on-surface-variant') })
 
 const GROUPS: { name: 'running' | 'stopped' | 'waiting' | 'done'; has(job: Job): boolean }[] = [
-  { name: 'running', has: (j) => j.state === 'running' },
   { name: 'stopped', has: (j) => j.state === 'paused' || j.state === 'failed' },
+  { name: 'running', has: (j) => j.state === 'running' },
   { name: 'waiting', has: (j) => j.state === 'waiting' },
   { name: 'done', has: (j) => j.state === 'done' },
 ]
@@ -96,8 +95,9 @@ export function JobsDialog() {
   const all = Object.values(useStore(queue.jobs)).sort((a, b) => a.order - b.order)
   const reasons = [...new Set(all.map((j) => j.error).filter(isShared))]
   const going = all.filter((j) => j.state === 'running' || j.state === 'waiting').length
-  const books = useData((s) => s.records.books)
-  const paused = all.filter((j) => j.state === 'paused' && !j.error && (j.kind !== 'explain' || readExplainJob(j.id)?.native === books.get(j.bookId)?.explainLang)).length
+  // 改了解释语言后，能继续的集合也会改变；和实际执行共用同一个筛选条件。
+  useData((s) => s.records.books)
+  const paused = all.filter((j) => queue.canResume(j)).length
   return (
     <Dialog
       testId={ids.jobs.dialog}
@@ -107,22 +107,35 @@ export function JobsDialog() {
       onClose={close}
       closeId={ids.jobs.close}
       extra={
-        going > 1 ? (
-          <Button testId={ids.jobs.pauseAll} onClick={queue.pauseAll}>
-            {t('pauseAll')}
-          </Button>
-        ) : (
-          paused > 1 && (
-            <Button testId={ids.jobs.resumeAll} onClick={queue.resumeAll}>
-              {t('resumeAll')}
-            </Button>
-          )
-        )
+        going > 1 || paused > 1 ? (
+          <>
+            {going > 1 && (
+              <Button testId={ids.jobs.pauseAll} onClick={queue.pauseAll}>
+                {t('pauseAll')}
+              </Button>
+            )}
+            {paused > 1 && (
+              <Button testId={ids.jobs.resumeAll} onClick={queue.resumeAll}>
+                {t('resumeAll', { count: paused })}
+              </Button>
+            )}
+          </>
+        ) : null
       }
     >
-      {reasons.map((r) => (
-        <Stopped key={r} reason={r} />
-      ))}
+      {reasons.map((reason) => {
+        const count = all.filter((j) => queue.canResume(j, reason)).length
+        return (
+          <section key={reason}>
+            <Stopped reason={reason} />
+            {count > 0 && (
+              <Button testId={ids.jobs.recover} data-id={reason} variant="tonal" onClick={() => queue.recovered(reason)} sx={{ mt: 1 }}>
+                {t('recover', { count })}
+              </Button>
+            )}
+          </section>
+        )
+      })}
       {GROUPS.map(({ name, has }) => {
         const jobs = all.filter(has)
         return (

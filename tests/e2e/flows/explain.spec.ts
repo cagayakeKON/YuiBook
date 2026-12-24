@@ -19,6 +19,28 @@ async function start(app: App, { key = true } = {}) {
 }
 const LINE = '平塚先生が雪を見た。'
 
+test('仅定位在书内及书架都不产生解释请求，点原文后才查', async ({ app, services }) => {
+  const reader = await start(app)
+  await reader.openSettings()
+  await reader.settings.search('locate').click()
+  await reader.settings.close.click()
+  await reader.openFind()
+  await reader.find.input.fill(LINE)
+  await reader.find.item('c002-0002').click()
+  await expect(reader.sentence('c002-0002')).toHaveAttribute('data-located', 'true')
+  await expect(reader.analysis).toBeHidden()
+  expect(askedIn(services)).toEqual([])
+  await reader.back.click()
+  await app.shelf.find(LINE)
+  await app.shelf.foundItems.first().click()
+  await expect(reader.sentence('c002-0002')).toHaveAttribute('data-located', 'true')
+  await expect(reader.analysis).toBeHidden()
+  expect(askedIn(services)).toEqual([])
+  await reader.word('c002-0002', 0).click()
+  await expect(reader.translation).toContainText('的译文。')
+  expect(askedIn(services)).toEqual([[LINE]])
+})
+
 test('点一句：先说正在查，查好了就显示；关掉再打开、断网都还在，不再请求', async ({ app, services }) => {
   const reader = await start(app)
   services.thinking = 900
@@ -141,11 +163,14 @@ test('准备一章：说清楚多少句、多少钱；做完以后点哪句都�
 
 test('从书架准备几章：选过的快慢记得住，任务一章一个', async ({ app, services }) => {
   test.slow()
-  await start(app)
+  const reader = await start(app)
+  const id = await reader.root.getAttribute('data-id')
+  if (!id) throw new Error('导入后缺少书号')
   await app.start()
-  await app.shelf.read.waitFor()
-  const id = (await app.shelf.openBook.getAttribute('data-id')) ?? ''
+  await expect(app.shelf.book(id)).toBeVisible()
+  await expect(app.jobs.entry).toHaveCount(0)
   await app.shelf.menu(id, 'Prepare')
+  await expect(app.prepare.chapter('c004').getByRole('checkbox')).toBeEnabled()
   await app.prepare.quick('all').click()
   await app.prepare.speed('fast').click()
   services.thinking = 1500

@@ -2,7 +2,8 @@ import { styled } from '@mui/material/styles'
 import { type Word, wordClass } from '@yuibook/shared'
 import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, phraseOf, type Sentence, useSettings, wordText } from '../../data/index.ts'
+import { type Book, phraseOf, type Sentence, useSettings } from '../../data/index.ts'
+import { clampRatio } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
 import { corner, hideScrollbar, motion, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { BookText, Button, IconButton, SkeletonLines, Surface } from '../../ui/index.ts'
@@ -16,7 +17,7 @@ const Root = styled(Surface)({
   position: 'absolute',
   zIndex: 4,
   top: 12,
-  bottom: 12,
+  bottom: 'calc(12px + var(--keyboard,0px))',
   right: 12,
   width: 'calc(var(--panel) - 24px)',
   borderRadius: radius.outer,
@@ -37,6 +38,8 @@ const Top = styled('div')({
   alignItems: 'center',
   gap: 4,
   '& > u': { flex: 1 },
+  '& > .MuiButton-root': { minWidth: 44, flex: '0 1 auto', whiteSpace: 'normal', lineHeight: '18px', padding: '0 10px' },
+  '@container reader-panel (max-width: 356px)': { left: 12, right: 8, '& > .MuiButton-root': { padding: 0, width: 44, '& > .MuiButton-startIcon': { margin: 0 }, '& > .label': { display: 'none' } } },
   '@media (max-height:500px)': { top: 5, left: 14, right: 8 },
 })
 const Body = styled('div')({
@@ -53,13 +56,28 @@ const Body = styled('div')({
   '@media (max-height:500px)': { paddingBottom: 40, mask: 'linear-gradient(#000 calc(100% - 28px),transparent)' },
 })
 /** 译文一直留在上面，单词往下滚时还看得到 */
-const Big = styled('p')({ position: 'sticky', top: 0, zIndex: 1, margin: '0 -12px', padding: '6px 18px 20px', fontSize: '1.35em', lineHeight: 1.6, fontWeight: 500, textWrap: 'pretty', background: role('surface-container'), '@media (max-height:500px)': { padding: '2px 18px 8px', fontSize: '1.15em', lineHeight: 1.45 } })
+const Big = styled('p')({
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+  margin: '0 -12px',
+  padding: '6px 18px 16px',
+  fontSize: '1.3em',
+  lineHeight: 1.55,
+  fontWeight: 500,
+  textWrap: 'pretty',
+  overflowWrap: 'anywhere',
+  background: role('surface-container'),
+  '&[data-long]': { position: 'static' },
+  '@media (max-height:500px)': { padding: '2px 18px 8px', fontSize: '1.15em', lineHeight: 1.45 },
+})
 const Words = styled('div')(({ theme }) => ({
   display: 'grid',
   gap: 2,
   borderRadius: radius.inner,
   overflow: 'hidden',
-  [theme.containerQueries('analysis').up(470)]: { gridTemplateColumns: '1fr 1fr', '& > :last-child:nth-of-type(odd)': { gridColumn: '1/-1' } },
+  gridTemplateColumns: 'minmax(0,1fr)',
+  [theme.containerQueries('analysis').up(470)]: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gridAutoFlow: 'dense' },
 }))
 const Card = styled('div')(({ theme }) => ({
   display: 'grid',
@@ -70,7 +88,9 @@ const Card = styled('div')(({ theme }) => ({
   background: role('paper'),
   transition: 'background-color .2s',
   ...wordColors(),
-  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})` },
+  overflowWrap: 'anywhere',
+  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})`, boxShadow: `inset 4px 0 ${role('primary')}` },
+  '&[data-wide]': { gridColumn: '1/-1' },
   '& > button': { marginTop: -4 },
   '& > div': { display: 'grid', gridTemplateColumns: 'minmax(0,5fr) minmax(0,7fr)', gridTemplateRows: 'auto 1fr', columnGap: 14 },
   '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: '1.4em', lineHeight: 1.35, justifySelf: 'start', '& > b': { fontWeight: 600 } },
@@ -79,6 +99,7 @@ const Card = styled('div')(({ theme }) => ({
   '& > div > small': { display: 'inline-block' },
   '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
   [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
+  [theme.containerQueries('analysis').down(360)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
   // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
   '[data-many] > &': { padding: '6px 2px 6px 14px', '& > button': { marginBlock: -6 }, '& > div': { paddingTop: 3 }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
 }))
@@ -90,7 +111,7 @@ const Particles = styled('div')({
   lineHeight: 2,
   color: role('on-surface-variant'),
   '& b': { fontSize: '1.15em', lineHeight: 1, fontWeight: 500, color: role('on-surface') },
-  '& > span': { whiteSpace: 'nowrap', marginRight: 16, display: 'inline-block', '& > button': { marginLeft: 2 } },
+  '& > span': { maxWidth: '100%', overflowWrap: 'anywhere', marginRight: 16, display: 'inline-block', '& > button': { marginLeft: 2 } },
   '& > span[data-on]': { borderRadius: corner.book, background: role('primary-container'), boxShadow: `0 0 0 4px ${role('primary-container')}` },
 })
 const Structure = styled('div')({ background: role('paper'), borderRadius: radius.inner, padding: '16px 20px', lineHeight: 1.8 })
@@ -109,7 +130,7 @@ function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; wo
   const { draft, meaning } = useWord(book, s, word)
   const reading = readingOf(word, text)
   return (
-    <Card data-testid={ids.reader.wordItem} data-id={text} data-class={wordClass(word)} data-on={on || undefined}>
+    <Card data-testid={ids.reader.wordItem} data-id={text} data-at={word.at[0]} data-class={wordClass(word)} data-on={on || undefined} data-wide={meaning.length > 26 || text.length > 14 || !!word.note || undefined}>
       <div>
         <WordLink className="word" book={book} s={s} word={word} text={text} />
         {reading && (
@@ -130,6 +151,7 @@ function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; wo
 /** 超过这么多个词，就排得紧一点 */
 const MANY = 6
 interface AnalysisProps {
+  ratio: number
   book: Book
   auto: boolean
   s: Sentence
@@ -143,7 +165,7 @@ interface AnalysisProps {
   onResized(ratio: number): void
 }
 /** 横屏：右侧直接给出译文、每个单词、结构和语法 */
-export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onResize, onResized }: AnalysisProps) {
+export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, ratio, onResize, onResized }: AnalysisProps) {
   const { t } = useTranslation(['reader', 'common'])
   const body = useRef<HTMLDivElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
@@ -154,25 +176,37 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
   const tap = useSettings((x) => x.tap)
   const once = tap !== 'once'
   const picked = word === null ? null : s.words[word]
-  const on = picked ? wordText(s, picked) : null
-  // 点到的词滚到看得见的地方
+  const on = picked?.at[0] ?? null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 同一词位换句或流式补词后还要重新找到节点
   useLayoutEffect(() => {
     const box = body.current
-    const hit = box?.querySelector<HTMLElement>('[data-on][data-class]')
-    if (!box || !hit || on === null) return
-    const r = hit.getBoundingClientRect()
-    const q = box.getBoundingClientRect()
-    const top = q.top + (box.firstElementChild as HTMLElement).offsetHeight + 4
-    if (r.bottom > q.bottom - 60) box.scrollTop += r.bottom - q.bottom + 60
-    else if (r.top < top) box.scrollTop -= top - r.top
-  }, [on])
+    if (!box) return
+    const line = box.querySelector(':scope > p')
+    const hit = box.querySelector<HTMLElement>(`[data-at="${on}"]`)
+    const move = () => {
+      const q = box.getBoundingClientRect()
+      const height = line?.getBoundingClientRect().height ?? 0
+      const long = height > q.height * 0.4
+      line?.toggleAttribute('data-long', long)
+      if (!hit || on === null || box.contains(document.activeElement)) return
+      const r = hit.getBoundingClientRect()
+      const top = q.top + (long ? 0 : height) + 4
+      if (r.top < top || r.bottom > q.bottom - 56) box.scrollTop += r.top - top
+    }
+    move()
+    const observer = new ResizeObserver(move)
+    observer.observe(box)
+    if (line) observer.observe(line)
+    if (hit) observer.observe(hit)
+    return () => observer.disconnect()
+  }, [on, s.id, s.words])
   useNoteFocus(note)
   return (
-    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
-      <Grip onResize={onResize} onResized={onResized} />
+    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id} sx={{ container: 'reader-panel / inline-size' }}>
+      <Grip ratio={ratio} onResize={onResize} onResized={onResized} />
       <Top>
-        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant={tap === 'quiet' ? 'accent' : 'tonal'} icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: typeSize.bodySmall }}>
-          {t(once ? 'listenOnce' : 'listenFromHere')}
+        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} aria-label={t(once ? 'listenOnce' : 'listenFromHere')} variant={tap === 'quiet' ? 'accent' : 'tonal'} icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, fontSize: typeSize.bodySmall }}>
+          <span className="label">{t(once ? 'listenOnce' : 'listenFromHere')}</span>
         </Button>
         {once ? <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} /> : <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} onClick={onListenOnce} />}
         <SaveSentence book={book} s={s} />
@@ -188,9 +222,9 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
             const before = main[i - 1]
             const first = phrase && (!before || phraseOf(s, before.word) !== phrase)
             return (
-              <Fragment key={w.text}>
+              <Fragment key={w.word.at[0]}>
                 {first && <PhraseCard book={book} s={s} phrase={phrase} />}
-                <WordCard book={book} ex={ex} {...w} on={w.text === on} />
+                <WordCard book={book} ex={ex} {...w} on={w.word.at[0] === on} />
               </Fragment>
             )
           })}
@@ -198,8 +232,8 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
         {particles.length > 0 && (
           <Particles>
             {particles.map((w) => (
-              <Fragment key={w.text}>
-                <span data-testid={ids.reader.particle} data-id={w.text} data-on={w.text === on || undefined}>
+              <Fragment key={w.word.at[0]}>
+                <span data-testid={ids.reader.particle} data-id={w.text} data-at={w.word.at[0]} data-on={w.word.at[0] === on || undefined}>
                   <BookText as="b" lang={book.lang}>
                     {w.text}
                   </BookText>{' '}
@@ -240,8 +274,8 @@ const GripRoot = styled('div')({
   zIndex: 3,
   top: 0,
   bottom: 0,
-  left: -20,
-  width: 28,
+  left: -12,
+  width: 24,
   display: 'grid',
   placeItems: 'center',
   touchAction: 'none',
@@ -251,7 +285,7 @@ const GripRoot = styled('div')({
 })
 const STEP = 0.03
 /** 正文和解释之间的分界，可以拖 */
-function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResized'>) {
+function Grip({ ratio: current, onResize, onResized }: Pick<AnalysisProps, 'ratio' | 'onResize' | 'onResized'>) {
   const { t } = useTranslation(['reader', 'common'])
   const [held, setHeld] = useState(false)
   const frame = useRef(0)
@@ -268,7 +302,7 @@ function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResiz
     if (!d) return
     e.preventDefault()
     e.stopPropagation()
-    onResized(ratio(e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0) + 12 / innerWidth + d)
+    onResized(current + d)
   }
   return (
     <GripRoot
@@ -276,7 +310,10 @@ function Grip({ onResize, onResized }: Pick<AnalysisProps, 'onResize' | 'onResiz
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={t('resize')}
-      aria-valuenow={50}
+      aria-valuemin={Math.round(clampRatio(0, innerWidth) * 100)}
+      aria-valuemax={Math.round(clampRatio(1, innerWidth) * 100)}
+      aria-valuenow={Math.round(current * 100)}
+      aria-valuetext={t('percent', { n: Math.round(current * 100) })}
       data-testid={ids.reader.grip}
       data-held={held ? '' : undefined}
       onPointerDown={(e) => {

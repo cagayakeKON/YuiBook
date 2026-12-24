@@ -24,9 +24,12 @@ export function useBookmarks(book: Book) {
 }
 
 /** 眼前有没有书签。字号、方向一变，同一句会到别的页上，所以每次都从画面上量。画面变了就换一个 layout */
-export function useMarked(all: Bookmark[], inView: Position['inView'], layout: DependencyList): boolean {
-  const [marked, setMarked] = useState(false)
+export function useMarked(all: Bookmark[], inView: Position['inView'], layout: DependencyList): Bookmark[] {
+  const [marked, setMarked] = useState<Bookmark[]>([])
   // biome-ignore lint/correctness/useExhaustiveDependencies: 画面变了才重新量
-  useLayoutEffect(() => setMarked(all.some((m) => inView(m.index))), [all, ...layout])
+  useLayoutEffect(() => {
+    const here = all.filter((m) => inView(m.index))
+    setMarked((old) => (old.length === here.length && old.every((m, i) => m === here[i]) ? old : here))
+  }, [all, ...layout])
   return marked
 }

@@ -8,16 +8,14 @@
   },
   "summary": {
     "look": {
-      "system": "{{language}}，外观跟随系统",
-      "light": "{{language}}，浅色",
-      "dark": "{{language}}，深色"
+      "system": "界面 {{language}} · 解释 {{explanation}} · 跟随系统",
+      "light": "界面 {{language}} · 解释 {{explanation}} · 浅色",
+      "dark": "界面 {{language}} · 解释 {{explanation}} · 深色"
     },
     "defaults": "都用默认的",
     "changed": "换过 {{count}} 个",
-    "connected": "{{list, names}} 已连接",
-    "noKeys": "还没有填",
-    "month": "本月 {{cost, fine}} 美元",
-    "unused": "还没有用过"
+    "month": "最近 30 天 {{cost, fine}} 美元",
+    "unused": "最近 30 天 0 美元"
   },
   "models": {
     "lead": "每件事各用一个模型，都有默认的，不改也能用。",
@@ -25,10 +23,8 @@
     "fresh": "换了以后只影响新做的，已经做好的解释和朗读不会重做。",
     "reset": "全部换回默认",
     "wasReset": "四个都换回默认的了",
-    "noKey": "还没有 {{service}} 的密钥",
-    "noKeys": "还没有填密钥",
-    "noKeyDetail": "填了才能用{{list, list}}。",
-    "noKeysDetail": "模型都选好了，填了密钥就能用。",
+    "noKey": "检查 {{service}} 密钥",
+    "noKeys": "检查 AI 服务密钥",
     "gone": "OpenRouter 上已经没有这个模型了，请换一个。",
     "ends": "{{date, datetime(dateStyle: medium)}}停用",
     "text": {
@@ -38,23 +34,23 @@
     },
     "speech": {
       "name": "朗读模型",
-      "does": "没有录音的书和单词，用它朗读",
+      "does": "可用 OpenRouter，也可选系统的声音，无需密钥",
       "about": "没有录音的书、单词和例句，用它朗读。朗读过的存在这台设备上，换了模型也不重做。"
     },
     "hear": {
       "name": "语音识别模型",
-      "does": "对齐时，把录音里的话变成文字",
+      "does": "必需 · Deepgram 识别录音里的话和时间",
       "about": "对齐录音时，用它听出每个词和说出来的时间。只列出能给每个词时间的。"
     },
     "decide": {
       "name": "决策模型",
-      "does": "对齐时，拿不准是哪一句就问它",
+      "does": "可选 · 拿不准是哪一句时再问 OpenRouter",
       "about": "听出来的字和原文对不上时，由它判断是不是这一句。它只选，不写字，所以很便宜。"
     },
     "mine": "现在用的",
     "suggested": "推荐",
     "more": "更多，新的在前",
-    "search": "用名字找",
+    "search": "搜索模型名称或 ID",
     "between": "。",
     "loading": "正在取列表…",
     "offline": "连不上 OpenRouter，先从推荐的里面选。",
@@ -84,17 +80,21 @@
     "system": "系统的声音",
     "try": {
       "title": "试一句",
-      "hint": "用同一句话试，看多快、多少钱、写得怎样。会真的去问，要花一点钱。",
+      "hint": "用同一句话比较响应速度和解释。",
       "run": "试一下",
       "again": "再试一次",
       "running": "正在问…",
-      "took": "{{first, number}} 秒开始输出，{{total, number}} 秒完成，花了约 {{cost, fine}} 美元",
-      "tried": "刚才 {{total, number}} 秒，约 {{cost, fine}} 美元"
-    }
+      "took": "上次试句 · {{first, number}} 秒开始，{{total, number}} 秒完成，约 {{cost, fine}} 美元",
+      "tried": "刚才 {{total, number}} 秒，约 {{cost, fine}} 美元",
+      "paid": "{{model}} · 用{{language}}解释。每次试句都会请求模型，可能收费。"
+    },
+    "forReading": "解释和查询",
+    "forSpeech": "朗读",
+    "forAudio": "录音对齐"
   },
   "language": "界面语言",
-  "nativeLanguage": "母语",
-  "nativeHint": "用于新导入的书和单独查询。已有的书保留原来的解释语言。",
+  "nativeLanguage": "默认解释语言（母语）",
+  "nativeHint": "用于新导入的书、独立查询和模型试句。旧书沿用原设置，可在书的“编辑”中修改。",
   "languageHint": "不影响书里的译文和解释语言。",
   "followSystem": "跟随系统",
   "theme": "外观",
@@ -103,7 +103,6 @@
   "system": "系统",
   "keys": {
     "lead": "用你自己的账号连接，费用由你自己付。不填也能读书、听录音。",
-    "connected": "已连接，密钥结尾是 {{tail}}",
     "enter": "填密钥",
     "connect": "连接",
     "asking": "正在确认",
@@ -121,21 +120,32 @@
       "storage": "这台设备存不了密钥。无痕窗口里可能会这样。"
     },
     "later": {
-      "unknown": "{{service}} 不再接受这把密钥，请断开后换一把。",
+      "unknown": "{{service}} 不再接受这把密钥，请换一把。",
       "offline": "现在连不上 {{service}}，有网络时再查用了多少。",
       "busy": "{{service}} 现在没有正常回应，过一会儿再查用了多少。",
       "storage": "存在这台设备上的密钥打不开，请断开后重新填。"
     },
     "openrouter": {
-      "use": "主力、朗读、决策三种模型都用它",
+      "use": "AI 解释、查询和朗读需要它。对齐录音时的判断也可用它。",
       "placeholder": "粘贴 sk-or- 开头的密钥",
       "hint": "建议在 OpenRouter 给这把密钥设一个上限。"
     },
     "deepgram": {
-      "use": "语音识别模型用它",
+      "use": "只在用 AI 对齐录音时需要，用来识别语音。",
       "placeholder": "粘贴密钥",
       "hint": "新账号送 200 美元额度。建议给这把密钥设一个到期日。"
-    }
+    },
+    "saving": "正在保存…",
+    "tail": "尾号 {{tail}}",
+    "state": {
+      "none": "未填写",
+      "checking": "正在读取",
+      "pending": "已保存，待验证",
+      "ready": "可用",
+      "replace": "需更换",
+      "storage": "无法读取"
+    },
+    "replace": "换密钥"
   },
   "voice": "声音",
   "voicePick": "换声音",
@@ -155,7 +165,7 @@
     },
     "only": "{{what}}，{{part}}",
     "all": "看全部",
-    "dollars": "{{cost, fine}} 美元",
+    "dollars": "{{cost, fine}} 美元",
     "dollarsShort": "${{cost, number}}",
     "count": "{{count, number}}",
     "about": "约 {{value}}",
@@ -190,30 +200,70 @@
       "title": "存下来的内容",
       "reused": "再听了 {{count, number}} 次，没有花钱",
       "saved": "省了约 {{cost, fine}} 美元，{{tokens, number}} token",
-      "size": "占这台设备 {{size, megabytes}} MB",
+      "size": "约 {{size, megabytes}} MB",
       "hint": "解释过、朗读过的都存着，再看再听不花钱",
       "tidy": "整理",
-      "lead": "解释过、朗读过的都存在这台设备上，再看再听不花钱。删掉以后，要重新花钱做。",
-      "row": "{{count, number}} 句，{{size, megabytes}} MB，做的时候花了约 {{cost, fine}} 美元",
+      "lead": "占用按已记录的内容估算，实际可释放空间会有差异。保留解释和朗读可以避免重复付费。",
+      "row": "约 {{size, megabytes}} MB · {{count, number}} 句 · 历史花费约 {{cost, fine}} 美元",
       "remove": "删掉",
       "removed": "已删掉",
       "failed": "没能删掉，请再试一次",
       "readFailed": "没能读取已存的解释和朗读占用的空间，请再试一次。",
       "none": "没有存着的内容了。",
-      "restRow": "{{count, number}} 个，{{size, megabytes}} MB，做的时候花了约 {{cost, fine}} 美元",
+      "restRow": "约 {{size, megabytes}} MB · {{count, number}} 项 · 历史花费约 {{cost, fine}} 美元",
       "explain": {
         "title": "解释",
         "rest": "单词和查询",
-        "askTitle": "删掉“{{title}}”的解释",
-        "ask": "做的时候花了约 {{cost, fine}} 美元。删掉以后找不回来，再看要重新花钱做。你自己写的译文和收藏都还在。",
-        "askRest": "做的时候花了约 {{cost, fine}} 美元。查过的单词、句子、图片和问答都会删掉，找不回来，再查要重新花钱。收藏还在，只是没有例句和图片了。"
+        "askTitle": "删掉“{{title}}”的解释"
       },
       "speech": {
         "title": "朗读",
         "rest": "单词和例句",
-        "askTitle": "删掉“{{title}}”的朗读",
-        "ask": "朗读时花了约 {{cost, fine}} 美元。删掉以后找不回来，再听要重新花钱生成。"
-      }
-    }
+        "askTitle": "删掉“{{title}}”的朗读"
+      },
+      "book": "按书筛选",
+      "order": "每类按占用排序",
+      "large": "从大到小",
+      "small": "从小到大",
+      "scope": "共 {{count, number}} 项，历史花费约 {{cost, fine}} 美元。",
+      "related": "查询结果、追问和 {{count, number}} 张关联查询图片也会删除。",
+      "keep": "删除后无法恢复，重新生成可能收费。收藏、笔记、手写译文和用量记录保留。",
+      "guest": "访客 · 仅删除本机内容。",
+      "signed": "{{email}} · 删除会同步到此账号的所有设备。",
+      "pending": "本机已删除，其他设备将在同步后删除",
+      "changed": "范围已变化，请按最新数量重新确认。",
+      "checking": "正在核实最新内容…",
+      "unchecked": "无法核实或完成删除。请检查网络和本机存储后重试。"
+    },
+    "local": "访客 · 仅统计本机",
+    "sync": "包括已同步设备和本机。上次同步 {{date, datetime(dateStyle: short; timeStyle: short)}}，本机还有 {{count, number}} 条待同步记录。",
+    "syncPending": "账号尚未完成同步，目前只显示本机已有记录。",
+    "offline": "同步暂停，其他设备的用量可能尚未更新。",
+    "duration": "时长",
+    "chartHelp": "点按或左右滑动选日期，点下方用途筛选。",
+    "tableHelp": "点日期看当天明细，点下方用途筛选。"
+  },
+  "preview": {
+    "title": "阅读预览",
+    "hint": "预置示例，不调用 AI"
+  },
+  "logs": {
+    "scope": "当前身份 · 本机共 {{count, number}} 条",
+    "recent": "最近错误 · {{when}} · {{code}}",
+    "none": "暂无错误记录",
+    "refresh": "刷新摘要",
+    "temporary": "无法写入本机日志，当前页面关闭后新记录可能丢失。",
+    "retry": "重新下载",
+    "started": "已发起下载",
+    "back": "返回检查",
+    "help": "如果问题持续，请下载日志，联系管理员。",
+    "save": "未能保存更改",
+    "action": "刚才的操作未完成",
+    "job": "后台任务中断",
+    "account": "账号操作中断",
+    "key": "密钥操作中断",
+    "import": "导入中断",
+    "tasks": "未能启动后台任务",
+    "render": "当前页面无法显示"
   }
 }

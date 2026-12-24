@@ -14,19 +14,14 @@ import { useOpenResult } from '../lookup/index.ts'
 import { SaveButton, useNote } from '../saving/index.ts'
 
 /**
- * 一句里要列出来的词：写法和读音都一样的只列一次。没有意思的助词不列，除非点的就是它。
+ * 一个词可在同一句里反复出现，保留各自词位。点中的功能词有释义时也用完整词卡。
  * 词组单独列，放在它的第一个词前面。
  */
 export function listed(s: Sentence, picked: number | null): { main: { word: Word; text: string }[]; particles: { word: Word; text: string }[] } {
-  const seen = new Set<string>()
   const on = picked === null ? undefined : s.words[picked]
-  const all = s.words
-    .map((word) => ({ word, text: wordText(s, word) }))
-    .filter(({ text, word }) => {
-      const key = `${text}\0${word.lemmaReading ?? ''}`
-      return hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on) && !seen.has(key) && seen.add(key)
-    })
-  return { main: all.filter((x) => !isFunctionWord(x.word)), particles: all.filter((x) => isFunctionWord(x.word)) }
+  const all = s.words.map((word) => ({ word, text: wordText(s, word) })).filter(({ text, word }) => hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on))
+  const compact = (w: Word) => isFunctionWord(w) && !(w === on && w.meaning)
+  return { main: all.filter((x) => !compact(x.word)), particles: all.filter((x) => compact(x.word)) }
 }
 export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.index })
 
@@ -111,7 +106,7 @@ export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence
   )
 }
 /** 原形和读音不从中间断开 */
-const Whole = styled('span')({ display: 'inline-block' })
+const Whole = styled('span')({ display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere' })
 /** 词性、原形和补充说明 */
 export function WordTags({ book, word, text }: { book: Book; word: Word; text: string }) {
   const { t } = useTranslation(['pos', 'reader'])
@@ -169,7 +164,7 @@ export function SaveSentence({ book, s }: { book: Book; s: Sentence }) {
 const ROOM = 0.75
 const Under = styled('div')({ fontSize: '.95em', lineHeight: 1.6, color: role('on-surface-variant'), padding: '4px 0', '& > button': { marginLeft: 4 } })
 /** 能自己写译文的几种没做成 */
-const CAN_WRITE: Trouble[] = ['key', 'refused', 'bad']
+const CAN_WRITE: Trouble[] = ['key', 'refused', 'bad', 'offline', 'credit', 'badKey', 'model', 'busy']
 interface TranslationProps {
   ex: Explaining
   lang: Language
@@ -181,7 +176,7 @@ interface TranslationProps {
 }
 /** 译文的位置：正在查时写“正在查”，没有做成时写原因。位置事先留好，写出来以后下面不跳 */
 export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps) {
-  const { t } = useTranslation('explain')
+  const { t } = useTranslation(['explain', 'reader'])
   const { s, asking, slow, trouble, gaps, retry } = ex
   const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
   if (ex.offer)
@@ -192,7 +187,12 @@ export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps
     )
   // 只有标点的句子，没有要翻的
   if (!s.translation && !asking && !trouble) return null
-  const wait = <Asking slow={slow} extra={extra} />
+  const wait = (
+    <>
+      <Asking slow={slow} extra={extra} />
+      <Missing>{t('reader:canLeave')}</Missing>
+    </>
+  )
   const why = trouble && (
     <Missing data-testid={ids.explain.trouble} data-id={trouble}>
       {t(`trouble.${trouble}`)}
@@ -240,5 +240,5 @@ const Missing = styled('span')({ fontSize: '1rem', lineHeight: '26px', fontWeigh
 export function NoteField({ book, s, inputRef }: { book: Book; s: Sentence; inputRef?: React.Ref<HTMLTextAreaElement> }) {
   const { t } = useTranslation('reader')
   const [text, setText] = useNote(sentenceDraft(placeOf(book, s)))
-  return <Field testId={ids.reader.note} label={t('note')} hideLabel look="note" multiline minRows={2} value={text} onChange={setText} placeholder={t('notePlaceholder')} {...(inputRef ? { inputRef } : {})} />
+  return <Field testId={ids.reader.note} label={t('note')} hideLabel look="note" multiline minRows={2} maxRows={5} value={text} onChange={setText} placeholder={t('notePlaceholder')} {...(inputRef ? { inputRef } : {})} />
 }

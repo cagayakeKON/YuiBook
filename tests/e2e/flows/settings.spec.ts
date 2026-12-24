@@ -1,3 +1,4 @@
+import { readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
@@ -18,6 +19,17 @@ test('换成英语，整个界面都换；关掉再打开还是英语，再换�
   await app.settings.language.click()
   await app.settings.languageOption('zh-Hans').click()
   await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf'))
+})
+
+test('解释语言预览随母语变化，不请求 AI', async ({ app, services }) => {
+  await app.start()
+  await app.settings.go('look')
+  for (const code of ['en', 'ja', 'zh-Hans'] as const) {
+    await app.settings.native.click()
+    await app.settings.nativeOption(code).click()
+    await expect(app.settings.preview).toContainText(readingPreview.meanings[code])
+  }
+  expect(services.urls).toEqual([])
 })
 
 test('选深色，关掉再打开还是深色；跟随系统时听系统的', async ({ app, page }) => {
@@ -53,7 +65,7 @@ test.describe('密钥', () => {
     await app.settings.typeKey.fill(` ${GOOD.openrouter} `)
     await app.settings.typeKey.press('Enter')
     await expect(key.row).toHaveAttribute('data-state', 'on')
-    await expect(key.row).toContainText(text('settings', 'keys.connected', { tail: '3f9a' }))
+    await expect(key.row).toContainText(text('settings', 'keys.tail', { tail: '3f9a' }))
     await expect(key.row).toContainText(text('settings', 'keys.used', { used: '1.32', limit: '10.00' }))
 
     services.limit = null
@@ -82,7 +94,7 @@ test.describe('密钥', () => {
     await key.enter.click()
     await app.settings.typeKey.fill(GOOD.deepgram)
     await app.settings.connect.click()
-    await expect(key.row).toContainText(text('settings', 'keys.connected', { tail: '71c0' }))
+    await expect(key.row).toContainText(text('settings', 'keys.tail', { tail: '71c0' }))
     await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'none')
     expect(services.urls.every((u) => u.startsWith('https://api.deepgram.com/v1/listen'))).toBe(true)
   })
@@ -128,13 +140,17 @@ test.describe('模型', () => {
     await model('text').click()
     await expect(modelRetry).toBeVisible()
     await expect(modelOptions).toHaveCount(3)
+    await modelSearch.fill('google/gemini-4-hydrogen')
+    await expect(modelOptions).toHaveCount(1)
+    await expect(modelOption('google/gemini-4-hydrogen').getByRole('radio')).toBeChecked()
+    await modelSearch.clear()
     services.down = false
     await modelRetry.click()
     await expect(modelCount).toBeVisible()
     await expect(modelOption('maker/no-format')).toHaveCount(0)
     await expect(modelOption('maker/writer-1:batch')).toHaveCount(0)
     await modelSearch.fill('writer')
-    await expect(modelOptions).toHaveCount(3 + 2)
+    await expect(modelOptions).toHaveCount(2)
     await expect(modelOption('maker/writer-1')).toContainText(text('settings', 'models.blind'))
     await modelOption('maker/writer-1').click()
     await modelSearch.fill('nothing like this')

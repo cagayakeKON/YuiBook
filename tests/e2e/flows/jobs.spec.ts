@@ -61,7 +61,8 @@ test('取消导入，书也从书架上拿掉；撤销就回来', async ({ app, 
   await expect(app.shelf.openBook).toContainText('平塚先生が雪を見た')
 })
 
-test('几件事因为同一个原因停下，只说一次，能直接去设置', async ({ app }) => {
+test('几件事因为同一个原因停下，只说一次，能直接去设置', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
   await app.start()
   await app.jobs.pretend([
     { id: 'align/yume', kind: 'align', bookId: 'yume', state: 'paused', done: 56, total: 100, cost: 2.31, error: 'openrouter.credit' },
@@ -70,8 +71,18 @@ test('几件事因为同一个原因停下，只说一次，能直接去设置',
   await expect(app.jobs.entry).toHaveAttribute('data-state', 'stopped')
   await app.jobs.entry.click()
   await expect(app.jobs.notice).toHaveCount(1)
+  await expect(app.jobs.recover('openrouter.credit')).toContainText(text('jobs', 'recover', { count: 2 }))
+  await expect(app.jobs.resumeAll).toHaveCount(0)
   await expect(app.jobs.notice).toContainText(text('jobs', 'stop.credit', { service: 'OpenRouter' }))
-  await expect(app.jobs.rows.first()).toContainText(text('jobs', 'spent', { cost: '2.31' }))
+  const row = app.jobs.item('align/yume')
+  await expect(row).toContainText(text('jobs', 'spent', { cost: '2.31' }))
+  // 窄屏的菜单和任务名同排，不在书名下为一个按钮单独空出一行。
+  await expect
+    .poll(async () => {
+      const [card, more] = await Promise.all([row.boundingBox(), app.jobs.more('align/yume').boundingBox()])
+      return !!card && !!more && more.y - card.y < 36 && more.x + more.width <= card.x + card.width
+    })
+    .toBe(true)
   await app.jobs.openSettings.click()
   await expect(app.settings.key('openrouter').row).toBeVisible()
 })

@@ -2,15 +2,19 @@ import 'fake-indexeddb/auto'
 import { fileSaved, filesDropped, filesPulled, PART, rowsPulled, rowsPushed, shelvesChanged } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Device, joined, type Server, startServer } from '../../apps/server/src/testing/device.ts'
+import { createCleanup } from '../../apps/web/src/data/commands/cleanup.ts'
+import { connectCloud } from '../../apps/web/src/data/content/cloud.ts'
 import { Files } from '../../apps/web/src/data/content/files.ts'
 import { type AnswerRow, createExplainTable, type ExplainRow, explainKey } from '../../apps/web/src/data/explains/index.ts'
 import { createSoundTable, type SoundRow } from '../../apps/web/src/data/sounds/index.ts'
+import { createDataStore } from '../../apps/web/src/data/store.ts'
 import { createCloudTable } from '../../apps/web/src/data/sync/cloudTable.ts'
 import { createFileSync, type FilesPorts, type FilesRemote, type Transfer } from '../../apps/web/src/data/sync/files.ts'
 import { rowKinds } from '../../apps/web/src/data/sync/kinds.ts'
 import { createRowSync } from '../../apps/web/src/data/sync/rows.ts'
 import { ServerTrouble } from '../../apps/web/src/data/sync/server.ts'
 import { createLedger, Usage } from '../../apps/web/src/data/usage/index.ts'
+import { reportOf } from '../../apps/web/src/data/usage/report.ts'
 import { wordWanted } from '../../apps/web/src/engine/speech/key.ts'
 
 /** 真的服务器、真的接口、真的本机数据库：解释、问答、朗读、用量和文件在两台设备之间 */
@@ -114,6 +118,52 @@ const mp3 = (fill: number, seconds = 1) => new Uint8Array(8000 * seconds).fill(f
 const words = (d: App) => d.explains.under('')
 
 describe('解释、问答、朗读、用量', () => {
+  test('先读齐本书，离线或新增时保留，确认后同步删除，跨月用量仍可查', async () => {
+    const [ipad, phone] = await two()
+    const cleanup = createCleanup(createDataStore(), () => undefined, phone.app)
+    const earlier = createLedger(`${ipad.name}-usage`, () => new Date(2026, 10, 30).getTime())
+    const what = { use: 'text', model: 'm', bookId: BOOK } as const
+    await earlier.add(what, { requests: 1, cost: 0.5 })
+    await phone.ledger.add(what, { requests: 1, cost: 0.25 })
+    await ipad.explains.put([explain(1)])
+    await ipad.meet()
+    await phone.meet()
+    expect(await words(phone)).toEqual([])
+    connectCloud({
+      need: async () => {},
+      under: () => [],
+      has: () => false,
+      freshen: async () => {},
+      listen: async () => null,
+      async forCleanup(bookId, work) {
+        await phone.rows.run()
+        if (bookId) await phone.rows.watch(bookId)
+        await work()
+      },
+    })
+    try {
+      const first = await cleanup.preview(BOOK, 'explain')
+      expect(first.count).toBe(1)
+      await ipad.explains.put([explain(2)])
+      await ipad.meet()
+      phone.offline(true)
+      await expect(cleanup.clear(BOOK, 'explain', first)).rejects.toThrow()
+      expect(await words(phone)).toEqual([explain(1)])
+      phone.offline(false)
+      const updated = await cleanup.clear(BOOK, 'explain', first)
+      expect(updated?.count).toBe(2)
+      expect(await words(phone)).toHaveLength(2)
+      await cleanup.clear(BOOK, 'explain', updated)
+      for (const d of [phone, ipad, phone, ipad]) await d.meet()
+      for (const d of [phone, ipad]) {
+        await d.rows.watch(BOOK)
+        expect(await words(d)).toEqual([])
+        expect(reportOf(await d.ledger.since('2026-11-01'), { now: new Date(2026, 11, 24).getTime(), span: 'month', by: 'money', use: null, slot: null }).total.cost).toBe(0.75)
+      }
+    } finally {
+      connectCloud(null)
+    }
+  })
   test('没登录时做的，第一次同步全部交上去；别的设备打开那本书时才拿解释和朗读', async () => {
     const [ipad, phone] = await two()
     await ipad.explains.put([explain(1), explain(2)])

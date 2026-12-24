@@ -1,9 +1,23 @@
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import { type Book, getData, type Undo } from '../../data/index.ts'
 import { attachRecording, compareLyrics, type LyricReport } from '../../engine/align/index.ts'
 import { fallback, handleFailure } from '../../errors.ts'
 import { audioDuration, shortOf } from '../../platform/index.ts'
 import { isPlaying, player, prepareAudio } from '../player/index.ts'
+
+/** 从全局配录音窗口回到仍在阅读的同一本书；切书后不沿用请求。 */
+const correction = create<{ bookId: string; index: number } | null>(() => null)
+export const requestCorrection = (bookId: string, index: number): void => correction.setState({ bookId, index }, true)
+export function useCorrectionRequest(bookId: string, correct: (open: boolean, index: number) => void): void {
+  useEffect(
+    () =>
+      correction.subscribe((request) => {
+        if (request?.bookId === bookId) correct(true, request.index)
+      }),
+    [bookId, correct],
+  )
+}
 
 type Message = { code: 'badAudio' | 'preparing' | 'storage' } | { code: 'space'; size: number }
 interface RecordingForm {

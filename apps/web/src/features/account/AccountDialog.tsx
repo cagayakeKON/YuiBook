@@ -29,16 +29,26 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
   const [code, setCode] = useState(start.at === 'code' ? (start.code ?? '') : '')
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState<Wrong | null>(null)
+  const [visible, show] = useState(false)
+  const [help, expand] = useState(false)
+  const fields = { email: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null), now: useRef<HTMLInputElement>(null), code: useRef<HTMLInputElement>(null) }
+  const field = wrong === 'emailRequired' || wrong === 'email' || wrong === 'taken' ? 'email' : wrong === 'wrongNow' || wrong === 'nowRequired' ? 'now' : wrong === 'link' ? 'code' : wrong === 'passwordRequired' || wrong === 'wrong' || wrong === 'short' ? 'password' : null
+  const control = field ? fields[field] : null
+  useEffect(() => {
+    if (wrong) control?.current?.focus()
+  }, [control, wrong])
   const min = PASSWORD_MIN
 
   const go = (next: Step) => {
     setWrong(null)
     setPassword('')
+    show(false)
+    expand(false)
     setStep(next)
   }
   const done = (text: string) => {
     accountDialog.close()
-    toast(text)
+    if (!('inline' in start && start.inline)) toast(text)
   }
   /** 做的时候按钮转圈，不行就说为什么。还在重新打开页面的，一直转着 */
   const doing = async (work: () => Promise<'moving' | undefined>) => {
@@ -85,9 +95,12 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
   })
 
   const submit = () => {
-    if ((step.at === 'signIn' || step.at === 'join') && !emailFormat.safeParse(email).success) return setWrong('email')
+    if ((step.at === 'signIn' || step.at === 'join') && !email.trim()) return setWrong('emailRequired')
+    if ((step.at === 'signIn' || step.at === 'join') && !emailFormat.safeParse(email.trim()).success) return setWrong('email')
+    if (step.at === 'password' && !now) return setWrong('nowRequired')
+    if ((step.at === 'signIn' || step.at === 'join' || step.at === 'reset' || step.at === 'password') && !password) return setWrong('passwordRequired')
     if ((step.at === 'join' || step.at === 'reset' || step.at === 'password') && password.length < min) return setWrong('short')
-    if (step.at === 'code') return void (code.trim() && check())
+    if (step.at === 'code') return void (codeIn(code).trim() && check())
     void doing(async () => {
       if (step.at === 'signIn') return arrive(await signIn(email.trim(), password))
       if (step.at === 'join') return arrive(await openLink(step.code, password, email.trim()))
@@ -119,6 +132,11 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
     password: { title: t('change.title'), lead: t('change.lead'), submit: t('change.submit') },
     leave: { title: t('leave.ask'), lead: t('leave.lead'), submit: t('leave.submit') },
   }[at]
+  const status = (
+    <Status role="alert" data-testid={ids.account.status} data-state={wrong ?? 'idle'}>
+      {wrong && whyNot(wrong, t)}
+    </Status>
+  )
   const making = at === 'join' || at === 'reset' || at === 'password'
   return (
     <Dialog
@@ -148,33 +166,117 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
               {t('common:action.cancel')}
             </Button>
           )}
-          <Button testId={ids.account.submit} variant="filled" type="submit" busy={busy}>
+          <Button testId={ids.account.submit} disabled={at === 'code' && !codeIn(code).trim()} variant="filled" type="submit" busy={busy}>
             {busy ? t('waiting') : text.submit}
           </Button>
         </>
       }
     >
-      {(at === 'signIn' || at === 'join') && <Field testId={ids.account.emailInput} label={t('email')} type="email" name="email" autoComplete="username" autoFocus={!email} value={email} onChange={setEmail} />}
+      {at === 'keep' && (
+        <div style={{ display: 'grid', gap: 12, overflowWrap: 'anywhere' }}>
+          <strong>{t('keep.target', { email: step.who.email })}</strong>
+          <p>{t('keep.scope')}</p>
+          <p>{t('keep.ownership')}</p>
+        </div>
+      )}
+      {(at === 'signIn' || at === 'join') && (
+        <Field
+          inputRef={fields.email}
+          error={field === 'email'}
+          testId={ids.account.emailInput}
+          label={t('email')}
+          type="email"
+          name="email"
+          autoComplete="username"
+          autoFocus={!email}
+          value={email}
+          onChange={(s) => {
+            setEmail(s)
+            setWrong(null)
+          }}
+        />
+      )}
+      {field === 'email' && status}
       {at === 'reset' && <Field testId={ids.account.emailInput} label={t('email')} type="email" name="email" autoComplete="username" readOnly value={step.email} onChange={() => undefined} />}
-      {at === 'password' && <Field testId={ids.account.nowInput} label={t('change.now')} type="password" name="now" autoComplete="current-password" autoFocus value={now} onChange={setNow} />}
+      {at === 'password' && (
+        <Field
+          inputRef={fields.now}
+          error={field === 'now'}
+          testId={ids.account.nowInput}
+          label={t('change.now')}
+          type={visible ? 'text' : 'password'}
+          name="now"
+          autoComplete="current-password"
+          autoFocus
+          value={now}
+          onChange={(s) => {
+            setNow(s)
+            setWrong(null)
+          }}
+        />
+      )}
+      {field === 'now' && status}
       {(at === 'signIn' || making) && (
         <Field
           key={making ? 'new' : 'now'}
           testId={ids.account.passwordInput}
           label={at === 'signIn' ? t('password') : t(at === 'password' ? 'change.next' : 'newPassword', { min })}
-          type="password"
+          inputRef={fields.password}
+          error={field === 'password'}
+          type={visible ? 'text' : 'password'}
           name="password"
           autoComplete={making ? 'new-password' : 'current-password'}
           autoFocus={at === 'reset' || (at === 'signIn' && !!email)}
           value={password}
-          onChange={setPassword}
+          onChange={(s) => {
+            setPassword(s)
+            setWrong(null)
+          }}
         />
       )}
-      {at === 'code' && <Field testId={ids.account.codeInput} label={t('code.field')} autoFocus value={code} onChange={setCode} />}
-      {(wrong || (at !== 'keep' && at !== 'leave')) && (
-        <Status role="alert" data-testid={ids.account.status} data-state={wrong ?? 'idle'}>
-          {wrong && whyNot(wrong, t)}
-        </Status>
+      {field === 'password' && status}
+      {(at === 'signIn' || making) && (
+        <Button testId={ids.account.displayPassword} aria-pressed={visible} size="small" onClick={() => show(!visible)}>
+          {t(visible ? 'signIn.hide' : 'signIn.show')}
+        </Button>
+      )}
+      {at === 'code' && (
+        <>
+          <Field
+            testId={ids.account.codeInput}
+            inputRef={fields.code}
+            error={field === 'code'}
+            label={t('code.field')}
+            autoFocus
+            value={code}
+            onChange={(s) => {
+              setCode(s)
+              setWrong(null)
+            }}
+          />
+          {field === 'code' && status}
+          {step.forgot && (
+            <Button testId={ids.account.adminHelp} aria-expanded={help} onClick={() => expand(!help)}>
+              {t('code.admin')}
+            </Button>
+          )}
+          {help && <p>{t('code.adminHelp')}</p>}
+          <Button testId={ids.account.loginBack} disabled={busy} onClick={() => go({ at: 'signIn' })}>
+            {t('code.back')}
+          </Button>
+        </>
+      )}
+      {((!field && (wrong || (at !== 'keep' && at !== 'leave'))) || (field === 'code' && at !== 'code')) && status}
+      {field === 'code' && (at === 'join' || at === 'reset') && (
+        <Button
+          testId={ids.account.linkAgain}
+          onClick={() => {
+            setCode('')
+            go({ at: 'code', forgot: at === 'reset' })
+          }}
+        >
+          {t('code.again')}
+        </Button>
       )}
     </Dialog>
   )

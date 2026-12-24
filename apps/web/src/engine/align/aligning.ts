@@ -183,13 +183,14 @@ export function secondOf(sentence: number, before: readonly number[], duration: 
   return Math.max(0, Math.min(duration, t0 + ((t1 - t0) * (at(sentence) - at(n0))) / Math.max(0.001, at(n1) - at(n0))))
 }
 
-async function openAlign(bookId: string, tools: Tools, running: () => boolean): Promise<Runner | null> {
+async function openAlign(bookId: string, tools: Tools, running: () => boolean, assist: boolean, alignAudioId?: string): Promise<Runner | null> {
   // 付费前确认本机写入。重试时即使内存里的录音已标为对齐，也要先核对落盘结果。
   await dataStore.confirmed()
   const book = getData().library.book(bookId)
   const audio = book?.recording?.audio
   const { hearing } = book?.lang ?? {}
   if (!book || !audio || !hearing || !alignable(book) || !book.chapters.every((c) => c.done)) return null
+  if (alignAudioId && audio.id !== alignAudioId) return null
   const file = await contentStore.file(`books/${bookId}/${audio.file}`)
   if (!file) throw new Error(cloud.has(`books/${bookId}/${audio.file}`) ? 'align.cloud' : 'align.sound')
   await bringHeard(bookId, audio.file)
@@ -286,7 +287,7 @@ async function openAlign(bookId: string, tools: Tools, running: () => boolean): 
     if (!c) return 0
     let timed = await ear.chapter(index)
     let cost = 0
-    if (timed.asks.length && (await tools.canAsk())) {
+    if (assist && timed.asks.length && (await tools.canAsk())) {
       cost = await askAll(timed.asks)
       if (!still()) return cost
       timed = await ear.chapter(index)
@@ -394,13 +395,13 @@ export function registerAlign(openEar: Tools['openEar'], fake: Partial<Omit<Tool
   queue.register('align', {
     lane: 'paid',
     hopeless: (code) => code === 'storage.unsaved' || code.startsWith('align.') || code.endsWith('.refused'),
-    async open({ bookId }, running) {
-      const runner = await orOffline(openAlign(bookId, tools, running))
+    async open({ bookId, alignAssist, alignAudioId }, running) {
+      const runner = await orOffline(openAlign(bookId, tools, running, alignAssist === true, alignAudioId))
       return runner && { step: () => orOffline(runner.step()), close: runner.close }
     },
   })
   /** 做到一半移除了书或录音的。撤销回来时接着做 */
-  const dropped = new Map<string, string>()
+  const dropped = new Map<string, { audio: string; assist: boolean }>()
   const soundOf = (book: { removedAt: number | null; audio: { id: string } | null } | undefined) => (book && book.removedAt === null ? (book.audio?.id ?? null) : null)
   dataStore.subscribe(({ records: { books } }, { records: { books: old } }) => {
     if (books === old) return
@@ -409,18 +410,20 @@ export function registerAlign(openEar: Tools['openEar'], fake: Partial<Omit<Tool
       if (now === then) continue
       const job = queue.jobs.getState()[alignJob(id)]
       if (then && job) {
-        if (job.state !== 'done') dropped.set(id, then)
+        if (job.state !== 'done') dropped.set(id, { audio: then, assist: job.alignAssist === true })
         queue.drop(job.id)
-      } else if (now && dropped.get(id) === now) {
+      } else if (now && dropped.get(id)?.audio === now) {
+        const assist = dropped.get(id)?.assist === true
         dropped.delete(id)
-        void startAlign(id)
+        void startAlign(id, assist)
       }
     }
   })
 }
 /** 开始对齐。以前做到一半的，从那里接着做 */
-export function startAlign(bookId: string): Promise<void> {
+export function startAlign(bookId: string, alignAssist = false): Promise<void> {
   const book = getData().library.book(bookId)
-  const total = piecesOf(book?.recording?.duration ?? 0).length + (book?.chapters.filter((c) => c.count).length ?? 0)
-  return queue.add({ id: alignJob(bookId), kind: 'align', bookId, done: 0, total })
+  if (!book?.recording) return Promise.resolve()
+  const total = piecesOf(book.recording.duration).length + book.chapters.filter((c) => c.count).length
+  return queue.add({ id: alignJob(bookId), kind: 'align', bookId, alignAssist, alignAudioId: book.recording.audio.id, done: 0, total })
 }

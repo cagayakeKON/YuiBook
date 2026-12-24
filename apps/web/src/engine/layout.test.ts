@@ -1,10 +1,25 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { canPage, clampRatio, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
+import { barHasRate, barMargin, canPage, clampRatio, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
 
 const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => computeLayout({ width, height, open: false, paged: isSide(width, height), zoom: 0, ruby: false, ratio: 0.5, ...more })
 
 describe('哪种排法', () => {
+  test('按播放条实际宽度保留跳句和设置，独立于正文行长', () => {
+    expect([320, 360, 390].map((width) => barHasRate(at(width, 844)))).toEqual([false, false, true])
+    const left = at(2560, 1440, { open: true })
+    expect(left.width).toBe(1280)
+    expect(barMargin(left)).toBeLessThanOrEqual(64)
+    expect(isBarFull(left)).toBe(true)
+    expect(barHasRate(at(1180, 820, { open: true, ratio: 0.7 }))).toBe(false)
+  })
+  test('分屏跨过导航断点时正文字号平滑，用户的八档字号优先', () => {
+    for (const width of [600, 960]) {
+      const base = at(width, 1100)
+      expect(Math.abs(base.fontSize - at(width - 1, 1100).fontSize)).toBeLessThanOrEqual(1)
+      for (let zoom = -2; zoom <= 5; zoom++) expect(at(width, 1100, { zoom }).fontSize).toBe(base.fontSize + zoom * 2)
+    }
+  })
   test.each([
     ['iPad 横屏', 1180, 820, true, true],
     ['iPad 竖屏', 820, 1180, false, false],

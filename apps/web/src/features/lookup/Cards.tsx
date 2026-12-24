@@ -19,31 +19,31 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--saved-fg': role('hero'),
   position: 'relative',
   borderRadius: corner,
-  padding: '24px 20px 20px',
+  padding: '18px 16px 16px',
   overflow: 'hidden',
   display: 'grid',
   gap: 20,
-  '& h1': { fontSize: fit(26, 112, 74), lineHeight: 1.45, fontWeight: 600, letterSpacing: '.02em', overflowWrap: 'anywhere' },
+  '& h1': { fontSize: fit(24, 68, 70), lineHeight: 1.45, fontWeight: 600, letterSpacing: '.02em', overflowWrap: 'anywhere' },
   '& h1[data-tight]': { letterSpacing: '-.02em', lineHeight: 1.25 },
   '--ruby-size': '.24em',
   '--ruby-gap': '.12em',
   '--ruby-color': `color-mix(in srgb, ${role('on-hero')} 90%, transparent)`,
   // 大印记：窄的时候贴在右上角，宽的时候占一栏
-  '& > i': { position: 'absolute', right: -20, top: -20, width: 'min(40cqi,180px) !important' },
+  '& > i': { position: 'absolute', right: 60, top: 6, width: 'min(20cqi,92px) !important', pointerEvents: 'none', opacity: 0.72 },
   ...wide(theme, {
     gridTemplateColumns: 'minmax(0,1fr) auto',
     alignItems: 'center',
     gap: 24,
-    padding: '32px 40px 36px',
-    '& > i': { position: 'static', width: 'clamp(180px,29cqi,360px) !important' },
+    padding: '22px 28px 24px',
+    '& > i': { position: 'static', width: 'clamp(92px,16cqi,168px) !important', marginRight: 34 },
   }),
-  [theme.containerQueries('page').up(1100)]: { padding: '44px 64px 52px', gap: 40 },
+  [theme.containerQueries('page').up(1100)]: { padding: '26px 40px 28px', gap: 28 },
   variants: [
     {
       props: { side: 'seal' },
-      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'calc(min(40cqi,180px) - 52px)' } }, ...wide(theme, { '& h1': { fontSize: fit(28, 128, 46) } }) },
+      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'max(12px,calc(min(20cqi,92px) - 28px))' } }, ...wide(theme, { '& h1': { fontSize: fit(26, 68, 52) } }) },
     },
-    { props: { side: 'none' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1fr)', '& h1': { fontSize: fit(28, 112, 70) } }) },
+    { props: { side: 'none' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1fr)', '& h1': { fontSize: fit(26, 72, 70) } }) },
   ],
 }))
 /** 句子：原句就是标题，每个词带着读音和意思 */
@@ -64,18 +64,19 @@ export const PictureCard = styled('div')(({ theme }) => ({
   background: role('paper'),
   display: 'grid',
   overflow: 'hidden',
-  '& > :last-child': { padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 20 },
+  '& > :last-child': { position: 'relative', padding: '18px 16px', '& > p:first-of-type': { paddingRight: 48 }, display: 'flex', flexDirection: 'column', gap: 20 },
   [theme.containerQueries('page').up(860)]: { gridTemplateColumns: 'minmax(0,1.15fr) minmax(0,1fr)', '& > :last-child': { padding: 40 } },
 }))
 /** 用户自己的图片整张都看得见，不裁掉 */
-export const OwnPicture = styled('div')({ position: 'relative', width: 'fit-content', margin: 'auto', '& > img': { display: 'block', maxWidth: '100%', maxHeight: 'min(68vh,720px)' } })
+export const OwnPicture = styled('div')({ position: 'relative', width: 'fit-content', margin: 'auto', '& > img': { display: 'block', maxWidth: '100%', maxHeight: 'min(32dvh,380px)' } })
 export const Picture = styled('div')(({ theme }) => ({
   position: 'relative',
   overflow: 'hidden',
-  minHeight: 240,
+  minHeight: 120,
+  maxHeight: 'min(32dvh,380px)',
   background: role('surface-container'),
   '&[data-own]': { display: 'grid', alignItems: 'center' },
-  '& > img': { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
+  '& > img': { width: '100%', maxHeight: 'min(32dvh,380px)', display: 'block', objectFit: 'contain' },
   // 图上的一行字，指着右边那一行时亮起来
   '& u': { position: 'absolute', borderRadius: radius.book, transition: 'background .2s, box-shadow .2s' },
   '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
@@ -92,7 +93,9 @@ export const Label = styled('p')(({ theme }) => ({
   lineHeight: '24px',
   fontWeight: 500,
   marginBottom: 12,
-  '& > [lang]': { marginRight: 14 },
+  paddingRight: 50,
+  flexWrap: 'wrap',
+  '& > [lang]': { overflowWrap: 'anywhere' },
   '[data-hero] &': { opacity: 0.86 },
   ...wide(theme, { fontSize: typeSize.body }),
 }))
@@ -110,14 +113,16 @@ export const Actions = styled('div')(({ theme }) => ({
   gap: 8,
   '& > .MuiButton-root, & > span > .MuiButton-root': { paddingInline: 'var(--action-pad,18px)' },
   // 够宽时，更多放在右上角，主要的按钮不会被挤成两行
-  ...wide(theme, { '& > .more': { position: 'absolute', top: 12, right: 12 } }),
+  '& > .more': { position: 'absolute', top: 6, right: 8, zIndex: 1 },
+  [theme.containerQueries('page').down(480)]: { gap: 6, '& > .MuiButton-root, & > span > .MuiButton-root': { paddingInline: 12 } },
+
   [theme.containerQueries('page').up(900)]: { '& > .MuiButton-root, & > span > .MuiButton-root': { paddingInline: 'var(--action-pad,24px)' } },
 }))
 
 const Columns = styled('div')(({ theme }) => ({
   display: 'grid',
-  gap: 40,
-  marginTop: 36,
+  gap: 28,
+  marginTop: 24,
   paddingInline: 'var(--columns-pad,0)',
   '& > *': { display: 'grid', gap: 36, alignContent: 'start' },
   '& > div:empty': { display: 'none' },

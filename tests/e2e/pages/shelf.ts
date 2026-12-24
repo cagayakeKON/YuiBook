@@ -5,11 +5,17 @@ export class Shelf extends Base {
   readonly root = this.get(ids.shelf.page)
   /** 摊开的那一本 */
   readonly openBook = this.get(ids.shelf.openBook)
+  readonly playPreview = this.get(ids.shelf.play)
   readonly read = this.get(ids.shelf.read)
   readonly empty = this.get(ids.shelf.empty)
   /** 空书架上点了就导入的那一块 */
   readonly dropZone = this.get(ids.shelf.drop)
   readonly restore = this.get(ids.shelf.restore)
+  readonly phoneSearch = this.get(ids.shelf.phoneSearch)
+  readonly toggleSearch = this.get(ids.shelf.searchToggle)
+  readonly paste = this.get(ids.shelf.emptyImport)
+  readonly moreResults = this.get(ids.shelf.foundAll)
+  readonly samples = this.get(ids.shelf.samples)
   readonly foundItems = this.get(ids.shelf.foundItem)
   readonly lookUp = this.get(ids.shelf.lookUp)
   readonly search = this.get(ids.shelf.search)
@@ -29,8 +35,9 @@ export class Shelf extends Base {
   }
   menuItem = (item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Download' | 'Remove') => this.get(ids.shelf[`menu${item}`])
   async find(query: string) {
-    // 手机上要先点放大镜，搜索框才出来
-    if (!(await this.search.isVisible())) await this.get(ids.shelf.searchToggle).click()
+    // 从书中返回时，先等书架进入可操作状态，再按当前布局选择入口。
+    await this.search.or(this.phoneSearch).or(this.toggleSearch).first().waitFor()
+    if (!(await this.search.isVisible())) await ((await this.phoneSearch.isVisible()) ? this.phoneSearch : this.toggleSearch).click()
     await this.search.fill(query)
   }
   readonly edit = {

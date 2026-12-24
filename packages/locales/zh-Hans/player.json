@@ -35,23 +35,30 @@
     "title": "用 AI 朗读吗？",
     "cost": "大约 {{dollars, about}} 美元一小时",
     "costUnknown": "按 OpenRouter 的价格收费",
-    "costDetail": "从你的 OpenRouter 账号扣。只朗读你点了播放的，不会一次读完整本。",
+    "costDetail": "由 OpenRouter 扣费。连续播放会提前生成接下来的几句。",
     "once": "朗读过的不再花钱",
-    "onceDetail": "存在这台设备上，再听不用再请求，没有网也能听。",
-    "sent": "要朗读的文字会发出去",
+    "onceDetail": "朗读会存到这台设备上，离线也能听。",
+    "sent": "会发送朗读原文",
     "sentDetail": "发给 OpenRouter 上的 {{model}}，不经过别的服务器。",
-    "later": "只问这一次。以后可以在“设置”的“模型”里改。",
-    "system": "用系统朗读",
-    "ai": "用 AI 朗读"
+    "later": "本次选择会成为默认值，可在“设置 · 模型”更改。系统朗读免费，声音取决于设备。",
+    "system": "以后用系统朗读",
+    "ai": "以后用 AI 朗读"
   },
   "voices": {
     "title": "默认的声音",
     "bookTitle": "这本书的声音",
-    "hint": "点击即可选用并试听。每种声音首次试听约 0.001 美元。",
+    "hint": "选中只改变后续朗读。点“试听”才播放样音，已存的样音不重复收费。",
     "silent": "填了 OpenRouter 的密钥，就能试听。",
-    "default": "和设置里的一样",
+    "default": "跟随默认",
     "note": "单词都用这种声音，书可以在“声音”里另选。换了以后，原来朗读过的还留着，换回来不用重新朗读。",
-    "bookNote": "只影响这本书的句子，单词还是用默认的。换了以后，原来朗读过的还留着，换回来不用重新朗读。"
+    "bookNote": "只影响这本书的句子，单词还是用默认的。换了以后，原来朗读过的还留着，换回来不用重新朗读。",
+    "try": "试听",
+    "tryName": "试听 {{voice}}",
+    "stop": "停止",
+    "stopName": "停止试听 {{voice}}",
+    "saved": "已存",
+    "unknown": "按用量计费",
+    "cost": "约 ${{dollars, about}}"
   },
   "manner": {
     "bright": "明亮",
@@ -74,5 +81,6 @@
     "gentle": "温柔",
     "learned": "博学",
     "warm": "温暖"
-  }
+  },
+  "queue": "收藏 {{n}} / {{total}}"
 }

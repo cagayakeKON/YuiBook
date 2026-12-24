@@ -24,6 +24,8 @@ test('用链接注册，把这台设备上的书放进去；退出就看不到�
   await addBook(app)
   await join(app, me)
   await expect(app.account.dialog).toContainText('1 本自己的书')
+  await expect(app.account.dialog).toContainText(me)
+  await expect(app.account.dialog).toContainText('查询图片')
   expect(app.page.url()).not.toContain('#')
   await app.account.submit.click()
   await expect(app.toast).toContainText(me)
@@ -98,7 +100,7 @@ test('两台设备：看得到对方，让它退出；那台要重新登录，�
   await addBook(other)
   await signIn(other, me)
   await keep(other)
-  await expect(other.toast).toContainText(me)
+  await expect(other.account.email).toHaveAttribute('data-id', me)
   const mine = await other.shelf.books.count()
 
   await app.settings.go('account')
@@ -117,6 +119,26 @@ test('两台设备：看得到对方，让它退出；那台要重新登录，�
   await expect(other.account.notice).toHaveCount(0)
   await expect(other.account.devices).toHaveCount(2)
   await other.page.context().close()
+})
+test('必填与邮箱错误分开，密码可见性可切换，找回后邮箱仍在', async ({ app }) => {
+  const me = someone()
+  await app.start()
+  await app.settings.go('account')
+  await app.account.signIn.click()
+  await app.account.submit.click()
+  await expect(app.account.status).toHaveAttribute('data-state', 'emailRequired')
+  await expect(app.account.emailInput).toBeFocused()
+  await app.account.emailInput.fill(me)
+  await app.account.submit.click()
+  await expect(app.account.status).toHaveAttribute('data-state', 'passwordRequired')
+  await expect(app.account.password).toBeFocused()
+  await app.account.passwordToggle.click()
+  await expect(app.account.password).toHaveAttribute('type', 'text')
+  await app.account.forgot.click()
+  await expect(app.account.submit).toBeDisabled()
+  await app.account.back.click()
+  await expect(app.account.emailInput).toHaveValue(me)
+  await expect(app.account.password).toHaveAttribute('type', 'password')
 })
 test('填得不对：说出哪里不对，填好的还在', async ({ app }) => {
   const me = someone()
@@ -142,7 +164,7 @@ test('填得不对：说出哪里不对，填好的还在', async ({ app }) => {
   await expect(app.account.status).toHaveAttribute('data-state', 'short')
   await app.account.password.fill(PASSWORD)
   await app.account.submit.click()
-  await expect(app.toast).toContainText(me)
+  await expect(app.account.email).toHaveAttribute('data-id', me)
 })
 test('管理员：做链接、收回、帮人重设密码', async ({ app, browser }) => {
   const [boss, friend] = [someone('boss'), someone('friend')]
@@ -151,7 +173,7 @@ test('管理员：做链接、收回、帮人重设密码', async ({ app, browse
   await app.settings.go('account')
   await app.account.people.click()
   await app.account.invite.click()
-  const link = async () => (await app.account.link.getAttribute('data-id')) ?? ''
+  const link = async () => (await app.account.linkValue.textContent()) ?? ''
   await expect(app.account.link).toBeVisible()
   const invite = await link()
 

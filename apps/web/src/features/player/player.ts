@@ -107,7 +107,7 @@ dataStore.subscribe(({ library }, { library: old }) => {
   const { bookId, playing } = player.getState()
   if (playing && bookId && library.book(bookId)?.recording !== old.book(bookId)?.recording) player.follow()
 })
-bindMediaSession({ play: player.toggle, pause: player.stop, previous: () => player.step(-1), next: () => player.step(1) })
+bindMediaSession({ play: player.resume, pause: player.pause, previous: () => player.step(-1), next: () => player.step(1) })
 
 export const usePlayer = <T>(select: (s: PlaybackState) => T): T => useStore(player, useShallow(select))
 /** 这本书是不是正在播放 */

@@ -1,30 +1,53 @@
 {
   "title": "Look up",
   "home": "What would you like to look up?",
-  "ask": { "label": "Text to look up", "hint": "A word, a phrase, a sentence, or a picture", "hintShort": "Word, sentence or picture", "other": "Look up something else", "image": "Choose a picture", "imageHint": "Choose a picture, or paste one", "submit": "Look up" },
+  "ask": {
+    "label": "Text to look up",
+    "hint": "A word, a phrase, a sentence, or a picture",
+    "hintShort": "Word, sentence or picture",
+    "other": "Look up something else",
+    "image": "Choose a picture",
+    "imageHint": "Selecting an image starts a lookup. If AI is needed, the image goes to your AI provider.",
+    "submit": "Look up"
+  },
   "history": {
     "title": "Recent lookups",
     "matching": "Looked up before",
-    "clear": "Clear",
+    "clear": "Clear all history",
     "cleared_one": "Cleared {{count}} lookup",
     "cleared_other": "Cleared {{count}} lookups",
     "remove": "Remove “{{query}}” from recent lookups",
     "removeShort": "Remove",
     "removed": "Removed “{{query}}”",
-    "all": "Show all {{count}}"
+    "all": "Show all {{count}}",
+    "query": "Search",
+    "favorite": "Favorites",
+    "undated": "Date unavailable"
   },
-  "examples": { "first": "You can look up all of these", "more": "You can also look up these" },
-  "waiting": { "text": "AI is looking it up", "image": "AI is reading the picture" },
+  "examples": {
+    "first": "You can look up all of these",
+    "more": "You can also look up these"
+  },
+  "waiting": {
+    "text": "AI is looking it up",
+    "image": "AI is reading the picture"
+  },
   "error": {
-    "title": "Nothing found",
     "retry": "Try again",
     "write": "Write it yourself",
     "notConnected": "AI is not connected yet. For now you can look up words in your books, your favorites and the examples below.",
-    "askKey": "Connect AI to ask more."
+    "askKey": "Connect AI to ask more.",
+    "noLocal": "No local result in this language",
+    "failed": "Lookup failed"
   },
   "back": "Back",
   "close": "Close and go back to the book",
-  "image": { "yours": "The picture you added", "gone": "The picture has been cleared", "notice": "A closing notice taped to a shutter" },
+  "image": {
+    "yours": "The picture you added",
+    "gone": "The picture has been cleared",
+    "notice": "A closing notice taped to a shutter",
+    "zoom": "Enlarge image"
+  },
   "action": {
     "toBook": "Go to the book",
     "copy": "Copy",
@@ -63,7 +86,6 @@
     "followUp": "Ask more"
   },
   "followUp": {
-    "label": "Ask more",
     "hint": "What else would you like to know?",
     "submit": "Ask",
     "save": "Save to note",
@@ -71,6 +93,21 @@
     "remove": "Delete “{{question}}”",
     "removeShort": "Delete",
     "removed": "Question deleted",
-    "suggest": { "casual": "Is “{{text}}” used in everyday speech?", "similar": "Which words are close in meaning?", "compare": "How is “{{text}}” different from similar expressions?", "tone": "What is the tone of this sentence?", "spoken": "Is there a more casual way to say it?" }
-  }
+    "suggest": {
+      "casual": "Is “{{text}}” used in everyday speech?",
+      "similar": "Which words are close in meaning?",
+      "compare": "How is “{{text}}” different from similar expressions?",
+      "tone": "What is the tone of this sentence?",
+      "spoken": "Is there a more casual way to say it?"
+    },
+    "fold": "Collapse",
+    "expand": "Expand",
+    "about": "Ask more about “{{query}}”",
+    "ready": "Ready to read"
+  },
+  "bookLanguage": "Book language · {{language}}",
+  "defaultLanguage": "Default explanations · {{language}}",
+  "recordLanguage": "Saved explanation · {{language}}",
+  "toReading": "Back to book",
+  "otherLanguage": "View saved {{language}} explanation"
 }

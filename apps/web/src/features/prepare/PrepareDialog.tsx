@@ -16,9 +16,9 @@ import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
 import { useConnected, useExplanationProgress } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
-import { useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
+import { useSpeechOn, useSpokenProgress, useVoiceLabel } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
-import { addUp, costOf, type Kind, type Row, rowsOf, secondsOf, todoIn } from './plan.ts'
+import { costOf, type Kind, type Row, rowsOf, secondsOf, todoIn, workOf } from './plan.ts'
 import { dialog, type Prepare } from './store.ts'
 
 const Section = styled('section')(({ theme }) => ({
@@ -28,14 +28,26 @@ const Section = styled('section')(({ theme }) => ({
 }))
 /** 章多的时候只在这里面滚，上下的都还看得见 */
 const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` }, '& > li > label': { borderRadius: 0 } })
+const Actions = styled('div')({
+  width: '100%',
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'flex-end',
+  '& > button': { minHeight: 44, height: 'auto', maxWidth: '100%', whiteSpace: 'normal', paddingInline: 12 },
+  gap: 8,
+})
 const Sum = styled('p')({
-  flex: '1000 1 0',
+  flex: '1 1 270px',
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  '@media (max-width:560px)': { flexBasis: '100%' },
   fontSize: typeSize.caption,
   lineHeight: '20px',
   color: role('on-surface-variant'),
   fontVariantNumeric: 'tabular-nums',
   '& > span': { display: 'block', textWrap: 'balance' },
-  '& > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') },
+  '& > b': { display: 'block', textWrap: 'balance', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') },
 })
 
 /** 提前准备几章：解释、朗读，哪几章，快还是省，一共多少钱。点了开始才花钱 */
@@ -67,11 +79,11 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const speechOn = useSpeechOn()
   const voiceLabel = useVoiceLabel()
   const menu = useMenu()
-  const speed = useSettings((s) => s.prepareSpeed)
+  const [speed, setSpeed] = useState(() => useSettings.getState().prepareSpeed)
   const voice = voiceOf(book)
   const language = nativeLanguages.find((n) => n.code === book.record.explainLang)?.label ?? book.record.explainLang
   const explained = useExplanationProgress(book)
-  const spoken = useSpoken(book.id, voice)
+  const spoken = useSpokenProgress(book.id, voice)
   const jobs = useStore(queue.jobs)
   const prices = usePrices()
   const [want, setWant] = useState<Record<Kind, boolean>>({ explain: value.kind !== 'speech', speech: value.kind === 'speech' })
@@ -86,12 +98,11 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   }, [book.id, anchor])
 
   const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k] && (k === 'explain' || speechOn !== 'system'))
-  const pending = kinds.includes('explain') && (!explained || !!book.explanationState)
-  const rows = useMemo(() => rowsOf(book, { explained: explained ?? new Set(), spoken }, jobs, again?.kind), [book, explained, spoken, jobs, again])
+  const pending = connected === null || (kinds.includes('explain') && (!explained || !!book.explanationState)) || (kinds.includes('speech') && !spoken)
+  const rows = useMemo(() => rowsOf(book, { explained: explained ?? new Set(), spoken: spoken ?? new Set() }, jobs, again?.kind), [book, explained, spoken, jobs, again])
   const can = (r: Row) => todoIn(r, kinds).length > 0
   const picked = rows.filter((r) => chosen.has(r.chapter.id) && can(r))
-  const need = (kind: Kind) => addUp(picked.map((r) => (todoIn(r, kinds).includes(kind) ? r[kind] : null)))
-  const [explain, speech] = [need('explain'), need('speech')]
+  const { count, explain, speech } = workOf(picked, kinds)
   const flex = prices?.explain.flex ?? true
   const pace: Settings['prepareSpeed'] = flex ? speed : 'fast'
   const cost = (at: Settings['prepareSpeed']) => prices && priceOf(explain.letters, prices.explain.letter, at)
@@ -123,7 +134,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       .join(t('row.and'))
   }
   const start = () => {
-    if (pending || getData().records.books.get(book.id)?.explainLang !== book.record.explainLang) return
+    if (pending || !connected || !prices || !picked.length || getData().records.books.get(book.id)?.explainLang !== book.record.explainLang) return
     dialog.close()
     const since = again?.since ?? 0
     for (const r of picked) {
@@ -132,7 +143,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       if (todo.includes('explain')) void startExplain({ ...aim, native: book.record.explainLang, speed: pace }, r.explain)
       if (todo.includes('speech') && r.speech) void startSpeech({ ...aim, voice }, r.speech)
     }
-    if (speech.left) setSettings({ speechAgreed: true })
+    if (speech.left || (explain.left && flex)) setSettings({ ...(speech.left && { speechAgreed: true }), ...(explain.left && flex && { prepareSpeed: speed }) })
     toast(t('started', { count: picked.length }), { label: t('see'), passing: true, run: openJobs })
   }
   const redo = (kind: Kind) => () => {
@@ -149,27 +160,27 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       title={t(again ? `again.${again.kind}` : 'title')}
       description={<BookText lang={book.lang}>{book.title}</BookText>}
       onClose={dialog.close}
-      extra={
-        !keyless && (
-          <Sum data-testid={ids.prepare.sum} data-id={explain.left + speech.left} aria-live="polite">
-            {pending ? (
-              t(book.explanationState === 'failed' ? 'readFailed' : 'counting')
-            ) : picked.length > 0 ? (
-              <>
-                <b>{money(total)}</b>
-                {parts && <span>{t('cost.parts', parts)}</span>}
-                {t('sum', { chapters: picked.length, count: explain.left + speech.left })}
-              </>
-            ) : kinds.length ? (
-              t(rows.some(can) ? 'pick' : 'nothing')
-            ) : (
-              t('pickKind')
-            )}
-          </Sum>
-        )
-      }
       actions={
-        <>
+        <Actions>
+          {!keyless && (
+            <Sum data-testid={ids.prepare.sum} data-id={count} data-explain={explain.left} data-speech={speech.left} aria-live="polite">
+              {pending ? (
+                t(kinds.includes('explain') && book.explanationState === 'failed' ? 'readFailed' : 'counting')
+              ) : picked.length > 0 ? (
+                <>
+                  <b>{again ? t('again.cost', { money: money(total) }) : money(total)}</b>
+                  <span>{t('sum', { chapters: picked.length, count })}</span>
+                  <span>{t('work', { explanations: explain.left, readings: speech.left })}</span>
+                  {parts && <span>{t('cost.parts', parts)}</span>}
+                  <span>{t(again ? 'again.send' : 'send')}</span>
+                </>
+              ) : kinds.length ? (
+                t(rows.some(can) ? 'pick' : 'nothing')
+              ) : (
+                t('pickKind')
+              )}
+            </Sum>
+          )}
           <Button testId={ids.prepare.cancel} onClick={dialog.close}>
             {t('common:action.cancel')}
           </Button>
@@ -178,11 +189,11 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
               {t('goKey')}
             </Button>
           ) : (
-            <Button testId={ids.prepare.start} variant="filled" disabled={pending || !picked.length} onClick={start}>
-              {t('start')}
+            <Button testId={ids.prepare.start} variant="filled" disabled={pending || !prices || !picked.length} onClick={start}>
+              {t(again ? `again.start.${again.kind}` : 'start')}
             </Button>
           )}
-        </>
+        </Actions>
       }
     >
       {keyless && (
@@ -244,7 +255,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
           <header>
             <h3>{t('speed.title')}</h3>
           </header>
-          <RadioGroup label={t('speed.title')} value={speed} onChange={(prepareSpeed) => setSettings({ prepareSpeed })}>
+          <RadioGroup<Settings['prepareSpeed']> label={t('speed.title')} value={speed} onChange={setSpeed}>
             {(['flex', 'fast'] as const).map((s) => (
               <RadioOption key={s} testId={ids.prepare.speed} value={s} title={t(`speed.${s}`)} detail={`${explain.left ? `${money(cost(s))}${t('row.and')}` : ''}${s === 'flex' ? t('speed.flexDetail') : explain.left ? t('speed.fastDetail', { count: minutes }) : t('speed.fastPlain')}`} />
             ))}
@@ -252,9 +263,9 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
         </Section>
       )}
       <FootNote sx={{ mt: 3 }}>
-        {again ? t('again.detail') : ''}
+        {again ? t('again.detail') : t('note')}
         {speech.left > 0 && t('speechLength', { duration: clock(seconds) })}
-        {t('note')}
+        {t('background')}
       </FootNote>
     </Dialog>
   )

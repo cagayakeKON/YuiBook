@@ -2,12 +2,13 @@ import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { type KeyboardEvent, type MouseEvent, memo, type ReactNode, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { around, type FavoriteView, faceOf } from '../../data/index.ts'
+import { around, type FavoriteView, faceOf, favoriteMatch } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, faceStyle, holdable, Icon, IconButton, Marked, type Point, Pressable, Seal, useLongPress } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 import { clipFor } from './actions.ts'
+import { useFavorites } from './store.ts'
 
 const Group = styled('section')({ marginTop: 18, '& + &': { marginTop: 32 }, '& > ul': { borderRadius: radius.inner, overflow: 'hidden', display: 'grid', gap: 2 } })
 const Title = styled('h2')(({ theme }) => ({
@@ -54,17 +55,18 @@ const Body = styled(Pressable)(({ theme }) => ({
   '& > .word': { gridRow: '1/3', '& > b': { fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600 }, '& > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '24px', color: 'var(--quiet-color)' } },
   '& > .meaning': { lineHeight: '28px', ...lineClamp(2) },
   '& > .line': { gridColumn: 2, fontSize: typeSize.bodySmall, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { color: role('primary'), fontWeight: 600 } },
-  '& > .extra': { gridColumn: 2, display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: typeSize.caption, lineHeight: '22px', color: 'var(--quiet-color)' },
-  '& > .extra > i': { flex: 'none', padding: '0 9px', borderRadius: corner.pillSmall, background: `var(--tag, ${wellColor})` },
+  '& > .extra': { gridColumn: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4, fontSize: typeSize.caption, lineHeight: '22px', color: 'var(--quiet-color)' },
+  '& > .extra > i': { flex: 'none', maxWidth: '100%', ...ellipsis, padding: '0 9px', borderRadius: corner.pillSmall, background: `var(--tag, ${wellColor})` },
   '& > .extra > span': { ...ellipsis, '& > svg': { display: 'inline', verticalAlign: -2, marginRight: 5 } },
   '& > .extra > i + span': { marginLeft: 4 },
   // 句子和语法比较长，一栏排下来
   '&[data-long]': {
     gridTemplateColumns: 'minmax(0,1fr)',
-    '& > *': { gridColumn: '1 !important', gridRow: 'auto !important' },
+    '& > span': { gridColumn: '1 !important', gridRow: 'auto !important' },
     '&[data-kind=sentence] > .word > b': { fontSize: typeSize.subtitle, lineHeight: '30px', fontWeight: 500 },
     '&[data-kind=sentence] > .meaning': { color: 'var(--quiet-color)' },
   },
+  [theme.containerQueries('page').down(390)]: { '&&:not([data-long])': { gridTemplateColumns: 'minmax(0,1fr)', gap: 2, '& > span': { gridColumn: '1 !important', gridRow: 'auto !important' }, '& > .word > small': { display: 'inline', marginLeft: 6 } } },
   '&[aria-pressed]': { paddingLeft: 58, borderRadius: 0 },
   // 手机上原句自己占一整行，收藏的词才看得到
   [theme.containerQueries('page').down(620)]: {
@@ -97,6 +99,7 @@ interface ItemProps {
 }
 const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProps) {
   const { t } = useTranslation(['common', 'favorites'])
+  const match = useFavorites((s) => favoriteMatch(v, s.filter.query))
   const lang = language(v.lang)
   const hold = useLongPress()
   return (
@@ -123,8 +126,10 @@ const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProp
             <Marked parts={around(v.line, lang.space)} />
           </BookText>
         )}
-        {(v.note || v.tags.length > 0) && (
+        {(match || v.record.sample || v.note || v.tags.length > 0) && (
           <span className="extra">
+            {match && <i>{t(`favorites:match.${match}`)}</i>}
+            {v.record.sample && <i>{t('favorites:sample')}</i>}
             {v.tags.map((tag) => (
               <i key={tag.id}>{tag.name}</i>
             ))}

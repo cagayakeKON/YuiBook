@@ -1,11 +1,12 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
-import { useSettings } from '../data/index.ts'
+import { useData, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
-import { openSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
+import { openSettings, useAttention } from '../features/settings/index.ts'
+import { startShelfSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
 import { rail, role } from '../theme/index.ts'
 import { IconButton, PhoneBar, Ring, useToastPlace, Wordmark } from '../ui/index.ts'
@@ -45,8 +46,8 @@ export function Shell() {
 }
 
 export function ShelfBar() {
-  const { t } = useTranslation()
-  const isDark = useDark()
+  const { t } = useTranslation(['common', 'shelf'])
+  const hasBooks = useData((s) => s.library.books.length > 0)
   const jobs = useJobsEntry()
   const attention = useAttention()
   return (
@@ -55,7 +56,7 @@ export function ShelfBar() {
       {attention && <IconButton testId={attention.testId} label={attention.label} glyph={<Ring percent={100} icon={attention.icon} bad size={28} />} onClick={attention.open} />}
       {jobs && <IconButton testId={ids.jobs.open} data-state={jobs.state} label={jobs.label} glyph={<Ring {...jobs.ring} size={28} />} onClick={openJobs} />}
       <IconButton testId={ids.app.settings} icon="settings" label={t('nav.settings')} onClick={() => openSettings()} />
-      <IconButton testId={ids.app.theme} icon={isDark ? 'sun' : 'moon'} label={isDark ? t('nav.toLight') : t('nav.toDark')} onClick={() => setDark(!isDark)} />
+      {hasBooks && <IconButton testId={ids.shelf.phoneSearch} icon="search" label={t('shelf:search')} onClick={startShelfSearch} />}
       <IconButton testId={ids.app.import} icon="plus" label={t('nav.import')} onClick={() => openImport()} />
     </PhoneBar>
   )

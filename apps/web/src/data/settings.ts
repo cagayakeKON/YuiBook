@@ -38,6 +38,11 @@ export interface Settings {
   showStructure: boolean
   showGrammar: boolean
   tap: Tap
+  /** 书架和书内查找正文共用。直接点击原文仍按 tap 朗读。 */
+  searchResult: 'explain' | 'locate'
+  /** 已成功看过一句解释，不再提示如何点句。 */
+  learnedTap: boolean
+  hideSampleBooks: boolean
   rate: number
   loop: boolean
   gap: boolean
@@ -74,6 +79,9 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   showStructure: z.boolean(),
   showGrammar: z.boolean(),
   tap: z.enum(['onward', 'once', 'quiet']),
+  searchResult: z.enum(['explain', 'locate']),
+  learnedTap: z.boolean(),
+  hideSampleBooks: z.boolean(),
   rate: z.number().min(0.25).max(4),
   loop: z.boolean(),
   gap: z.boolean(),
@@ -115,6 +123,9 @@ export const useSettings = create<Settings>()(
       showStructure: false,
       showGrammar: false,
       tap: 'once',
+      searchResult: 'explain',
+      learnedTap: false,
+      hideSampleBooks: false,
       rate: 1,
       loop: false,
       gap: false,

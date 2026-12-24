@@ -40,6 +40,11 @@ export function toast(text: string, action?: Action) {
 export const useToastOpen = () => useToast((s) => s.open)
 export const toastOpen = () => useToast.getState().open
 export const closeToast = () => useToast.setState({ open: false })
+/** 页面已经给出同一条信息时，只收起这条提示，不碰待撤销操作或其他消息。 */
+export function dismissNotice(text: string) {
+  const current = useToast.getState()
+  if (current.open && !current.action && current.text === text) closeToast()
+}
 /** 键盘上的撤销和提示里的是同一个。提示消失以后也能一步步退回去，那时用 done 说一声 */
 export function undoToast(done?: string): boolean {
   const { open } = useToast.getState()

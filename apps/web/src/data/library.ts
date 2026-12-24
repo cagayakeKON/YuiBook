@@ -49,6 +49,8 @@ export interface Recording extends Timeline {
   audio: AudioTrack
   /** 用户调过时间 */
   edited: boolean
+  /** 相对原始或估算时间的偏移秒数。只记当前录音里用户改过的句子。 */
+  shifts?: ReadonlyMap<string, number>
   /** 这一句的时间是不是真的 */
   timed: readonly boolean[]
   /** 每句到第几秒结束 */
@@ -281,13 +283,13 @@ function recordingOf(record: BookRecord, content: BookContent, slots: Slot[], ch
     timed.fill(true, g.from, g.to)
     if (g.end !== undefined) closed.set(g.to - 1, end)
   })
-  let edited = false
+  const shifts = new Map<string, number>()
   slots.forEach((s, i) => {
     const t = adjusted.get(s.id)
     if (t === undefined) return
+    shifts.set(s.id, t - (starts[i] ?? 0))
     starts[i] = t
     timed[i] = true
-    edited = true
   })
   // 有时间的句子读到下一句有时间的为止，中间没有时间的几句也在里面，不会读到一半被切掉
   const stops: number[] = slots.map(() => duration)
@@ -297,7 +299,7 @@ function recordingOf(record: BookRecord, content: BookContent, slots: Slot[], ch
     stops[i] = end !== undefined && end > (starts[i] ?? 0) ? end : timed[i] ? next : (starts[i + 1] ?? duration)
     if (timed[i]) next = starts[i] ?? next
   }
-  return { audio, starts, duration, edited, timed, stops, heard: chapters.map((c) => timed.slice(c.from, c.from + c.count).includes(true)), rough: chapters.map((c) => c.count > 0 && (packs.find((p) => p.chapter === c.id)?.by ?? timingOf(audio)) === 'estimate') }
+  return { audio, starts, duration, shifts, edited: shifts.size > 0, timed, stops, heard: chapters.map((c) => timed.slice(c.from, c.from + c.count).includes(true)), rough: chapters.map((c) => c.count > 0 && (packs.find((p) => p.chapter === c.id)?.by ?? timingOf(audio)) === 'estimate') }
 }
 
 type Cache = Map<string, { deps: unknown[]; built: BuiltChapter }>

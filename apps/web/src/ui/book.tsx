@@ -14,6 +14,8 @@ const SealRoot = styled('i')({
   background: `center/cover no-repeat ${role('hero')}`,
   color: role('accent'),
   ...shapeMask('inherit'),
+  // 书名首字只是装饰，避免与旁边真正的书名连成重复文本。
+  '& > b::before': { content: 'attr(data-initial)' },
   // 印记常常放在一行字里，不跟着那一行的粗体走
   '&& > b': { flex: 'none', overflow: 'visible', font: `600 50cqw/1 ${fonts.mincho}`, letterSpacing: 0, color: 'inherit' },
 })
@@ -22,7 +24,7 @@ export function Seal({ face, size = 28, reach = 1, className }: { face: BookFace
   const plain = face.cover !== 'art'
   return (
     <SealRoot aria-hidden="true" data-seal={plain ? '' : undefined} className={className} style={{ ...faceStyle(face), width: size, ...(plain ? {} : focusStyle(face, 1.6, reach)) }}>
-      {plain && <b>{initial(face.title)}</b>}
+      {plain && <b data-initial={initial(face.title)} />}
     </SealRoot>
   )
 }
@@ -56,6 +58,7 @@ const StripBar = styled('div', { shouldForwardProp: (p) => p !== 'look' })<{ loo
   position: 'relative',
   '& > i': { display: 'block', height: '100%', borderRadius: 3, background: role('primary') },
   '& > u': { position: 'absolute', top: -3, bottom: -3, width: 6, marginLeft: -3, borderRadius: 3, background: role('accent') },
+  '& > u[data-saved]': { top: -7, bottom: 'auto', width: 4, height: 4, marginLeft: -2, background: role('primary') },
   variants: [{ props: { look: 'thin' }, style: { height: 4, marginBlock: '3px 3px' } }],
 })
 /** 句子太多时一段一段看不清，改成一整条 */
@@ -73,11 +76,13 @@ export function Strip({ lengths, at, marks, look = 'full', className }: StripPro
     return (
       <StripBar look={look} aria-hidden="true" className={className}>
         <i style={{ width: `${((at + 1) / lengths.length) * 100}%` }} />
-        {look === 'places' && [...(marks ?? [])].map((i) => <u key={i} style={{ left: `${(i / lengths.length) * 100}%` }} />)}
+        {[...(marks ?? [])].map((i) => (
+          <u key={i} data-saved={look === 'places' ? undefined : ''} style={{ left: `${((i + 0.5) / lengths.length) * 100}%` }} />
+        ))}
       </StripBar>
     )
   return (
-    <StripRoot look={look} aria-hidden="true" className={className}>
+    <StripRoot look={look} aria-hidden="true" className={className} style={{ columnGap: `clamp(0px,calc(100% / ${Math.max(1, lengths.length)} - 1.5px),${look === 'thin' ? 2 : 3}px)` }}>
       {lengths.map((n, i) => (
         <i
           // biome-ignore lint/suspicious/noArrayIndexKey: 第几段就是第几句
@@ -114,7 +119,7 @@ const CoverRoot = styled('span')({
     background: 'linear-gradient(90deg,#fff3 0 1px,#0003 1.5% 2.5%,#fff2 4%,transparent 7%)',
     boxShadow: 'inset 0 0 0 1px #ffffff14',
   },
-  '& > img': { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  '& > img': { width: '100%', height: '100%', objectFit: 'contain', display: 'block' },
   // 书名：能竖排的竖排
   '& > b': { position: 'absolute', left: '10%', textShadow: '0 1px 10px #0007', overflow: 'hidden', fontWeight: 600 },
   '&[data-title=vertical] > b': {
@@ -128,22 +133,24 @@ const CoverRoot = styled('span')({
   },
   '&[data-title=bottom] > b': { bottom: '11%', right: '6%', fontSize: '11.5cqw', lineHeight: 1.05, letterSpacing: '.02em', whiteSpace: 'nowrap' },
   '&[data-title=level] > b': { right: '8%', top: '11.5%', fontSize: 'min(11.2cqw,calc(292cqw/var(--len)))', lineHeight: 1.1, letterSpacing: '-.012em', textWrap: 'balance' },
-  '& > i': { position: 'absolute', right: '8%', bottom: '4.5%', fontSize: 'max(11px,6cqw)', lineHeight: 1.3, fontWeight: 500, letterSpacing: '.08em', textShadow: '0 1px 6px #000b', opacity: 0.92 },
+  '& > i': { position: 'absolute', maxWidth: '82%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', right: '8%', bottom: '4.5%', fontSize: 'max(11px,6cqw)', lineHeight: 1.3, fontWeight: 500, letterSpacing: '.08em', textShadow: '0 1px 6px #000b', opacity: 0.92 },
   '&[data-title=bottom] > i': { left: '10%', right: 'auto' },
   '&[data-title=level] > i': { left: '10%', right: '8%', top: '5.5%', bottom: 'auto', letterSpacing: 0, fontSize: 'max(11px,6.2cqw)' },
   '&[data-title=plain]': {
     background: role('hero'),
     color: role('on-hero'),
-    '&::before': { content: '""', position: 'absolute', width: '62%', aspectRatio: '1', right: '8%', bottom: '6%', background: role('accent'), ...shapeMask('inherit') },
+    '&::before': { content: '""', position: 'absolute', width: '48%', aspectRatio: '1', right: '8%', bottom: '15%', background: role('accent'), ...shapeMask('inherit') },
     '& > b': {
       right: '8.5%',
       top: '8%',
       fontSize: 'clamp(9.5cqw,calc(116cqw/var(--len)),20cqw)',
+      maxHeight: '44%',
       lineHeight: 1.3,
       textShadow: 'none',
       display: '-webkit-box',
       WebkitBoxOrient: 'vertical',
-      WebkitLineClamp: 5,
+      overflowWrap: 'anywhere',
+      WebkitLineClamp: 4,
     },
   },
 })

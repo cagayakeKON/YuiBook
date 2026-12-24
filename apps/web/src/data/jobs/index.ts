@@ -21,6 +21,10 @@ export interface Job {
   order: number
   /** 本次付费任务的运行许可。旧版本的任务没有。 */
   permit?: string
+  /** 只在这次对齐中授权把疑难片段交给判断模型。未记录即未授权。 */
+  alignAssist?: boolean
+  /** 对齐只针对用户确认的这份录音，换录音不沿用授权。 */
+  alignAudioId?: string
 }
 export interface JobTable {
   all(): Promise<Job[]>

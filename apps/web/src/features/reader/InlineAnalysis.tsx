@@ -1,6 +1,6 @@
 import { type CSSObject, styled } from '@mui/material/styles'
 import { isFunctionWord, wordClass } from '@yuibook/shared'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -14,8 +14,9 @@ import { reader, useReader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
 const Root = styled('div')({
-  margin: '.6em calc(8px - var(--pad)) .8em',
-  padding: '12px max(12px,calc(var(--pad) - 14px)) 8px',
+  margin: '.35em calc(8px - var(--pad)) .5em',
+  padding: '8px max(12px,calc(var(--pad) - 14px)) 6px',
+  overflowWrap: 'anywhere',
   borderRadius: corner.surface,
   background: role('paper'),
   textIndent: 0,
@@ -27,15 +28,36 @@ const Root = styled('div')({
   animation: 'fade .2s ease-out',
   '@keyframes fade': { from: { opacity: 0.3 } },
 })
-const Words = styled(GlossRow)({ gap: '4px 0', margin: '0 -5px' })
+const Words = styled(GlossRow)({
+  display: 'block',
+  margin: '0 -4px',
+  textWrap: 'balance',
+  '@media (max-width:340px)': { marginInline: -8 },
+  // 短释义和两行释义并排时也对齐词头，覆盖按钮默认的居中基线。
+  '&& > *': { verticalAlign: 'top', marginBottom: 2 },
+  '&:not(:has(small:not(:empty))) small': { display: 'none' },
+})
 const cell: CSSObject = {
-  padding: '4px 6px 5px',
-  minWidth: 30,
+  // 写在词格上，避免被稍后注入的 Gloss（块级 flex）覆盖。单词放不下时整格换行。
+  display: 'inline-flex',
+  width: 'max-content',
+  padding: '3px 5px 4px',
+  minHeight: 44,
+  minWidth: 26,
+  maxWidth: '100%',
+  flex: '0 0 auto',
+  '--gloss-line': 1.28,
   '--gloss-reading': '13px',
-  '--gloss-text': 'calc(var(--font) * 1.08)',
+  '--gloss-text': 'var(--font)',
   '--gloss-meaning': 'max(14px,calc(var(--panel-font) * .86))',
-  '& > i': { maxWidth: '6.2em' },
+  '& > b': { maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' },
+  '& > i': { maxWidth: 'min(8em,100%)', textWrap: 'balance', overflowWrap: 'anywhere' },
+  '&[data-on]': { boxShadow: `inset 0 -3px ${role('primary')}`, '& > i': { maxWidth: 'min(13em,100%)', color: role('on-surface'), fontWeight: 500 } },
+  '&:not([data-on]) > b': { color: `color-mix(in srgb, var(--word, ${role('on-surface')}) 55%, ${role('on-surface')})` },
   '&:not([data-function]) > i': { color: role('on-surface') },
+  // 矮屏收紧词格的留白，保留读音、词义和按钮触控高度。
+  '@media (max-width:360px), (max-height:640px)': { padding: '1px 3px 3px', '--gloss-line': 1.2 },
+  '@media (max-width:340px)': { paddingInline: 2, '--gloss-meaning': 'max(14px,calc(var(--panel-font) * .82))' },
   // 正在查时先留一点宽，意思填上以后不容易换行
   '&[data-roomy]': { minWidth: 'calc(var(--panel-font) * 3.4)' },
 }
@@ -43,10 +65,12 @@ const Word = styled(Gloss)(cell)
 const Still = styled(GlossText)(cell)
 /** 词组：几个词下面画一条线，合起来写一个意思 */
 const Together = styled('span')({
-  display: 'flex',
+  display: 'inline-flex',
+  width: 'max-content',
   flexDirection: 'column',
   alignItems: 'center',
-  '& > span': { display: 'flex', flexWrap: 'wrap' },
+  maxWidth: '100%',
+  '& > span': { display: 'flex', flexWrap: 'wrap', maxWidth: '100%' },
   '& > i': { alignSelf: 'stretch', margin: '-5px 7px 7px', paddingTop: 1, borderTop: `2px solid ${role('outline-variant')}`, textAlign: 'center', fontSize: 'max(14px,calc(var(--panel-font) * .86))', lineHeight: 1.36 },
 })
 const Detail = styled('div')({
@@ -67,7 +91,7 @@ const Detail = styled('div')({
   '& > span': { display: 'flex' },
   '& > .phrase-row': { gridColumn: '1/-1', marginTop: 10, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, currentColor 22%, transparent)' },
 })
-const Line = styled('div')({ fontSize: '1.12em', lineHeight: 1.65, fontWeight: 500, marginTop: 12 })
+const Line = styled('div')({ fontSize: '1.08em', lineHeight: 1.55, fontWeight: 500, marginTop: 8, '@media (max-height:640px)': { marginTop: 4, lineHeight: 1.48 } })
 const Row = styled('div')({
   display: 'flex',
   flexWrap: 'wrap',
@@ -81,6 +105,9 @@ const Toggle = styled(Button)({
   height: 44,
   padding: '0 10px',
   fontSize: '1em',
+  maxWidth: '100%',
+  whiteSpace: 'normal',
+  lineHeight: '20px',
   fontWeight: 400,
   '& > .MuiButton-startIcon': { margin: '0 -2px 0 -4px', '& > svg': { width: 16, height: 16, transition: 'transform .15s' } },
   '&[aria-expanded=true]': { backgroundColor: role('secondary-container'), color: role('on-secondary-container'), '& svg': { transform: 'rotate(90deg)' } },
@@ -138,14 +165,28 @@ interface InlineProps {
   /** 正在查的时候放在右边的 */
   extra?: ReactNode
   onGrow(): void
+  onShift(by: number): void
 }
-export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow }: InlineProps) {
+export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow, onShift }: InlineProps) {
   const { t, i18n } = useTranslation(['reader', 'common'])
   const { showStructure, showGrammar, tap } = useSettings()
   const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s, asking } = ex
   const [waited] = useState(asking)
   const [picked, setPicked] = useState({ n: word, detail: false })
+  const words = useRef<HTMLDivElement>(null)
+  const previous = useRef<{ n: number | null; top: number } | null>(null)
+  // 流式补出的释义会让前面的词换行。只补偿词相对词组的移动，不阻止读者主动滑动。
+  useLayoutEffect(() => {
+    const list = words.current
+    const hit = list?.querySelector(`[data-gloss="${picked.n}"] b`)
+    if (!list || !hit || (!asking && !waited)) return
+    const rect = hit.getBoundingClientRect()
+    const top = rect.top - list.getBoundingClientRect().top
+    const last = previous.current
+    if (last && last.n === picked.n && Math.abs(top - last.top) > 0.5 && rect.bottom > 0 && rect.top < innerHeight) onShift(top - last.top)
+    previous.current = { n: picked.n, top }
+  })
   const note = useRef<HTMLTextAreaElement>(null)
   const draft = sentenceDraft(placeOf(book, s))
   const hasNote = useData((x) => x.records.notes.has(draft.id))
@@ -169,7 +210,7 @@ export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListen
   }
   return (
     <Root data-inline="" data-testid={ids.reader.analysis} data-id={s.id} role="region" aria-label={t('analysis')} lang={i18n.language}>
-      <Words lang={book.lang.code}>
+      <Words ref={words} lang={book.lang.code}>
         {grouped.map(({ phrase, list }) => {
           const cells = list.map(({ word: w, n, text, before, after }) => {
             const whole = (
@@ -186,7 +227,8 @@ export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListen
                   {whole}
                 </Still>
               )
-            const meaning = brief(w.meaning)
+            const active = picked.n === n
+            const meaning = active ? w.meaning : brief(w.meaning)
             const small = isFunctionWord(w)
             const empty = !meaning && !small && hasLetters(text)
             return (
@@ -198,15 +240,15 @@ export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListen
                 data-class={wordClass(w)}
                 data-function={small || undefined}
                 data-roomy={(waited && !small && !phrase) || undefined}
-                data-on={picked.n === n || undefined}
-                aria-expanded={picked.n === n && picked.detail}
-                onClick={() => setPicked(picked.n === n && picked.detail ? { n: null, detail: false } : { n, detail: true })}
+                data-on={active || undefined}
+                aria-expanded={active && (picked.detail || (ex.trouble === 'key' && !meaning))}
+                onClick={() => setPicked(active && (picked.detail || (ex.trouble === 'key' && !meaning)) ? { n: null, detail: false } : { n, detail: true })}
               >
                 <BookText as="small" lang={book.lang}>
                   {readingOf(w, text)}
                 </BookText>
                 {whole}
-                {!phrase && <i>{empty && asking ? <Bone width={2.6} /> : small && meaning.length > 3 ? '' : meaning}</i>}
+                {(!phrase || (active && meaning)) && <i>{empty && asking ? <Bone width={2.6} /> : meaning}</i>}
               </Word>
             )
           })
@@ -220,7 +262,7 @@ export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListen
           )
         })}
       </Words>
-      {picked.detail && picked.n !== null && <GlossDetail book={book} ex={ex} index={picked.n} />}
+      {picked.n !== null && s.words[picked.n] && (picked.detail || (ex.trouble === 'key' && !s.words[picked.n]?.meaning)) && <GlossDetail book={book} ex={ex} index={picked.n} />}
       <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
       <Row>
         {(s.structure || asking) && (

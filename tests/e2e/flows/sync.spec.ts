@@ -7,7 +7,7 @@ import { expect, test } from '../test.ts'
 // 每条都开两台设备，各有各的数据，只有服务器是同一个
 test.describe.configure({ timeout: 60_000 })
 
-/** 两台都导入同一本书，返回它的地址 */
+/** 两台都导入同一本书，确认阅读器打开的是地址栏里的那本书。 */
 async function sameBook(app: App, other: App): Promise<string> {
   for (const on of [other, app]) {
     await on.openImport.click()
@@ -15,8 +15,12 @@ async function sameBook(app: App, other: App): Promise<string> {
     await on.importing.submit.click()
     await expect(on.reader.root).toHaveAttribute('data-state', 'ready')
   }
-  expect(new URL(app.page.url()).pathname).toBe(new URL(other.page.url()).pathname)
-  return new URL(app.page.url()).pathname
+  const path = new URL(app.page.url()).pathname
+  expect(path).toBe(new URL(other.page.url()).pathname)
+  const id = decodeURIComponent(path.split('/').at(-1) ?? '')
+  await expect(app.reader.root).toHaveAttribute('data-id', id)
+  await expect(other.reader.root).toHaveAttribute('data-id', id)
+  return id
 }
 /** 设置里写着同步好了 */
 async function synced(app: App) {
@@ -69,24 +73,28 @@ test('一台上删收藏，另一台不用动就跟着变；撤销也是', async
 test('没登录时的收藏带进账号，和另一台上的合在一起', async ({ app, browser }) => {
   const me = someone()
   const add = async (on: App, word: string) => {
-    await on.start('/favorites')
     await on.favorites.add.click()
     await on.favorites.edit.text.fill(word)
     await on.favorites.edit.meaning.fill('意思')
     await on.favorites.edit.save.click()
     await expect(on.favorites.edit.dialog).toHaveCount(0)
+    await expect(on.favorites.item(word)).toBeVisible()
+    await on.nav.shelf.click()
   }
+  await app.start('/favorites')
   await add(app, '硝子戸')
   await join(app, me)
   await keep(app)
   await expect(app.toast).toContainText(me)
   const other = await another(browser)
+  await other.nav.favorites.click()
   await add(other, '石段')
-  await other.start()
   await signIn(other, me)
   await keep(other)
+  await expect(other.account.email).toHaveAttribute('data-id', me)
+  await other.settings.close.click()
   for (const on of [app, other]) {
-    await on.start('/favorites')
+    await on.nav.favorites.click()
     for (const word of ['硝子戸', '石段']) {
       await on.favorites.search.fill(word)
       await expect(on.favorites.items).toHaveCount(1, { timeout: 15_000 })
@@ -107,22 +115,18 @@ test('正开着书，另一台读到了别处：底下说一声，点了才跳�
 })
 test('重新打开应用，直接到另一台最后读的地方，不问', async ({ app, browser }) => {
   const { other, close } = await two(app, browser)
-  const book = await sameBook(app, other)
+  const id = await sameBook(app, other)
   await app.page.goto('about:blank')
   await other.reader.goTo('c004')
   await other.reader.showHeader()
   await other.reader.back.click()
-  // 读到哪里，那边隔十秒才交一次。这边每次打开都是停在本机记着的地方，拿到以后再打开就在那边读到的地方
-  await expect
-    .poll(
-      async () => {
-        await app.start(book)
-        await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-        return app.reader.text.getAttribute('data-id')
-      },
-      { timeout: 30_000 },
-    )
-    .toBe('c004')
+  // 进度每十秒才交一次。等本机书架拿到这一章，再重开同一本书，避免反复重载中断同步。
+  await app.start()
+  await expect(app.shelf.openBook).toHaveAttribute('data-id', id)
+  await expect(app.shelf.openBook).toContainText('三　猫', { timeout: 30_000 })
+  await app.openBook(id)
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await expect(app.reader.text).toHaveAttribute('data-id', 'c004')
   await close()
 })
 test('没有网络时照常改，设置里写着有几处没传；连上以后自己传过去', async ({ app, browser, context }) => {
@@ -151,7 +155,7 @@ test('两台没有连上时各写了一份笔记：两份都留着，选一份�
   await synced(app)
   const word = '瓜実顔'
   const open = async (on: App) => {
-    await on.start('/favorites')
+    await on.nav.favorites.click()
     await on.favorites.item(word).click()
     await on.lookup.note.or(on.lookup.twoNotes).waitFor()
   }

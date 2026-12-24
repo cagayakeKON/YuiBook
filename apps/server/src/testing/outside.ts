@@ -57,7 +57,9 @@ export class Outside implements OAuthClientProvider {
     if (!asking) throw new Error('还没有来问')
     const page = await device.send('GET', asking.pathname + asking.search)
     const query = new URL(page.headers.get('location') ?? '', URL_HERE).search.slice(1)
-    const answer = await device.send('POST', '/api/apps/answer', { query, allow: true, scopes })
+    const asked = await device.send('POST', '/api/apps/ask', { query })
+    if (asked.status !== 200) throw new Error(`无法查看权限：${asked.body.problem}`)
+    const answer = await device.send('POST', '/api/apps/answer', { query, allow: true, scopes, revision: asked.body.revision, enable: !asked.body.open })
     if (answer.status !== 200) throw new Error(`没有同意成：${answer.body.problem}`)
     return new URL(answer.body.url)
   }

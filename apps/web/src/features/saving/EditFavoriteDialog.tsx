@@ -1,13 +1,13 @@
 import { styled } from '@mui/material/styles'
 import { defaultLanguage, detectLanguage } from '@yuibook/languages'
 import { favoriteKinds } from '@yuibook/shared'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, nativeLang, run, saveFavorite, useData } from '../../data/index.ts'
 import { type EditFavorite, editFavoriteDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
-import { BookText, Dialog, Field, FieldRow, Seal, Segmented, toast } from '../../ui/index.ts'
+import { BookText, Button, Dialog, Field, FieldRow, Seal, Segmented, toast } from '../../ui/index.ts'
 import { TagChips } from './Tags.tsx'
 
 const Head = styled('div')({
@@ -56,6 +56,8 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   const [first] = useState(() => ({ note: draft ? (state.records.notes.get(draft.id)?.text ?? '') : '', tags: old?.tags ?? value.tags ?? [] }))
   const [note, setNote] = useState(first.note)
   const [tags, setTags] = useState<string[]>(first.tags)
+  const content = useRef<HTMLInputElement>(null)
+  const [extras, setExtras] = useState(!!(first.note || first.tags.length || start.translation))
   const [empty, setEmpty] = useState(false)
   const fixed = isFromBook(draft)
   const target = draftOf(state, form, draft, native)
@@ -64,7 +66,12 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   const changed = JSON.stringify([start, first.note, first.tags]) !== JSON.stringify([form, note, tags])
   const close = useCloseDraft(editFavoriteDialog, changed)
   const save = () => {
-    if (!form.text.trim()) return setEmpty(true)
+    if (!form.text.trim()) {
+      setEmpty(true)
+      content.current?.focus()
+      content.current?.scrollIntoView({ block: 'center' })
+      return
+    }
     editFavoriteDialog.close()
     if (old && !changed) return
     const other = known ? state.records.notes.get(target.id)?.text : undefined
@@ -98,7 +105,8 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
           {!draft && <Kinds testId={ids.favorites.editKind} label={t('kinds')} value={form.kind} onChange={(kind) => change({ kind })} options={favoriteKinds.map((k) => ({ value: k, label: t(`edit.${k}`) }))} />}
           <Field
             testId={ids.favorites.editText}
-            label={draft ? t(`edit.${form.kind}`) : t('edit.content')}
+            inputRef={content}
+            label={`${draft ? t(`edit.${form.kind}`) : t('edit.content')} · ${t('edit.required')}`}
             value={form.text}
             onChange={(text) => {
               setEmpty(false)
@@ -115,22 +123,26 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
           />
         </div>
       )}
+      <Hint data-testid={ids.favorites.editHint} role={empty ? 'alert' : 'status'}>
+        {hint}
+      </Hint>
       <FieldRow reverse>
         {form.kind === 'word' && field('reading', ids.favorites.editReading, t('edit.reading'), true)}
         {field('meaning', ids.favorites.editMeaning, t('edit.meaning'))}
       </FieldRow>
-      {!fixed && form.kind !== 'sentence' && (
+      {!fixed && form.kind !== 'sentence' && <>{field('example', ids.favorites.editExample, t('edit.example'), true)}</>}
+      {extras ? (
         <>
-          {field('example', ids.favorites.editExample, t('edit.example'), true)}
-          {field('translation', ids.favorites.editTranslation, t('edit.translation'))}
+          {!fixed && form.kind !== 'sentence' && field('translation', ids.favorites.editTranslation, t('edit.translation'))}
+          <Field testId={ids.favorites.editNote} label={t('edit.note')} value={note} onChange={setNote} multiline maxRows={8} placeholder={t('edit.noteHint')} />
+          <TagsLabel>{t('tags')}</TagsLabel>
+          <TagChips selected={tags} onChange={(id, on) => setTags((all) => (on ? [...all, id] : all.filter((x) => x !== id)))} />
         </>
+      ) : (
+        <Button sx={{ mt: 2, maxWidth: '100%', height: 'auto', minHeight: 44, py: 1, whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'start', '& svg': { flexShrink: 0 } }} icon="plus" testId={ids.favorites.extras} onClick={() => setExtras(true)}>
+          {!fixed && form.kind !== 'sentence' ? t('edit.more') : t('edit.notes')}
+        </Button>
       )}
-      <Field testId={ids.favorites.editNote} label={t('edit.note')} value={note} onChange={setNote} multiline maxRows={8} placeholder={t('edit.noteHint')} />
-      <TagsLabel>{t('tags')}</TagsLabel>
-      <TagChips selected={tags} onChange={(id, on) => setTags((all) => (on ? [...all, id] : all.filter((x) => x !== id)))} />
-      <Hint data-testid={ids.favorites.editHint} role={empty ? 'alert' : 'status'}>
-        {hint}
-      </Hint>
     </Dialog>
   )
 }

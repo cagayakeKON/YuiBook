@@ -82,6 +82,7 @@ async function stored(target: 'summary' | 'list' | 'remove') {
   }
   explainTable.sizes = target === 'summary' ? failOnce : async () => [row]
   soundTable.sizes = target === 'list' ? failOnce : async () => []
+  cleanup.preview = async () => ({ count: row.count, cost: row.cost, pictures: 0, stamp: 'same' })
   cleanup.clear = async () => {
     throw new Error('private path')
   }

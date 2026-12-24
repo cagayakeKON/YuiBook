@@ -10,7 +10,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize, visuallyHidden } from '../../theme/index.ts'
-import { ActionMenu, Bone, BookText, Button, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
+import { ActionMenu, Bone, BookText, Button, Dialog, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
 import { clipOf, player, SpeakButton } from '../player/index.ts'
 import { useIsSaved, useToggleSaved } from '../saving/index.ts'
@@ -166,6 +166,7 @@ const Line = styled(Pressable)({
 })
 function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {
   const { t } = useTranslation(['lookup', 'common'])
+  const [large, setLarge] = useState(false)
   const [line, setLine] = useState<number | null>(null)
   const { src, own } = usePicture(r.image)
   const inside = (
@@ -177,7 +178,21 @@ function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {
   return (
     <PictureCard>
       <Hidden>{t('common:kind.image')}</Hidden>
-      <Picture data-own={own ? '' : undefined}>{src ? own ? <OwnPicture>{inside}</OwnPicture> : inside : src === null && <p className="gone">{t('image.gone')}</p>}</Picture>
+      <Picture data-own="">
+        {src ? (
+          <>
+            <OwnPicture>{inside}</OwnPicture>
+            <Button testId={ids.lookup.zoom} variant="tonal" sx={{ position: 'absolute', bottom: 6, right: 8 }} onClick={() => setLarge(true)}>
+              {t('image.zoom')}
+            </Button>
+            <Dialog open={large} testId={ids.lookup.enlarged} size="wide" title={t('image.zoom')} onClose={() => setLarge(false)} closeId={ids.lookup.zoomClose}>
+              <img src={src} alt={own ? t('image.yours') : t('image.notice')} style={{ width: '100%', height: 'auto' }} />
+            </Dialog>
+          </>
+        ) : (
+          src === null && <p className="gone">{t('image.gone')}</p>
+        )}
+      </Picture>
       <div style={{ '--meaning-gap': 0 } as React.CSSProperties}>
         <Meaning data-testid={ids.lookup.meaning}>{r.meaning}</Meaning>
         <ResultActions r={r} writing={writing} />

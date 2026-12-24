@@ -1,8 +1,10 @@
 import type { CloudSpace } from '@yuibook/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 import { cleanup, useData } from '../../data/index.ts'
 import { forgetBook, spaceLeft, useCloud } from '../../data/sync/index.ts'
+import { queue } from '../../engine/queue/index.ts'
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { Bar, Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
@@ -20,9 +22,10 @@ const NEAR = 0.9
 
 /** 云端空间：用了多少、每本书占多少。从书架上移除了的，可以彻底删掉 */
 export function CloudSettings() {
-  const { t } = useTranslation('account')
+  const { t } = useTranslation(['account', 'common'])
   const [space, setSpace] = useState<CloudSpace | null>(null)
   const [lost, setLost] = useState(false)
+  const jobs = useStore(queue.jobs)
   const { books, full } = useCloud()
   const records = useData((s) => s.records.books)
   const [revision, refresh] = useState(0)
@@ -30,6 +33,13 @@ export function CloudSettings() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 书的变化和手动清理都会使原来的统计失效
   useEffect(() => {
     let active = true
+    const lostConnection = () => {
+      active = false
+      setLost(true)
+      setSpace(null)
+    }
+    window.addEventListener('offline', lostConnection)
+    window.addEventListener('online', look)
     void attempt(spaceLeft, { area: 'sync', level: 'warning', code: 'sync.failed', visible: true }).then((result) => {
       if (!active) return
       setLost(!result.ok)
@@ -37,6 +47,8 @@ export function CloudSettings() {
     })
     return () => {
       active = false
+      window.removeEventListener('offline', lostConnection)
+      window.removeEventListener('online', look)
     }
   }, [books, revision])
   const all = [...books]
@@ -46,21 +58,33 @@ export function CloudSettings() {
     })
     .filter((b) => b.size > 0)
     .sort((a, b) => b.size - a.size)
-  const near = !!space && space.used > space.limit * NEAR
+  const near = !!space && space.used >= space.limit * NEAR
+  const affected = Object.values(jobs).filter((j) => j.kind === 'upload' && j.error === 'cloud.full' && (j.state === 'paused' || j.state === 'failed'))
   return (
     <>
       <Lead>{t('cloud.lead')}</Lead>
-      {(full || near) && (
+      {space && (full || near) && (
         <Notice testId={ids.account.notice} bad={full} title={t(full ? 'full' : 'cloud.near')}>
-          {t('cloud.fullLead')}
+          {t(full ? 'cloud.fullLead' : 'cloud.nearLead')}
+          {full &&
+            affected.map((job) => (
+              <span key={job.id} style={{ display: 'block', overflowWrap: 'anywhere' }}>
+                {t('cloud.affected', { title: records.get(job.bookId)?.title ?? t('cloud.gone') })}
+              </span>
+            ))}
         </Notice>
       )}
       {(space || lost) && (
         <Lead data-testid={ids.account.cloudUsed} style={{ marginBottom: 8 }}>
-          {space ? t('cloud.used', { used: space.used, limit: space.limit }) : t('cloud.offline')}
+          {space ? `${t('cloud.used', { used: space.used, limit: space.limit })} · ${t('cloud.left', { size: Math.max(0, space.limit - space.used) })}` : t('cloud.offline')}
         </Lead>
       )}
-      {space && <Bar percent={(space.used / Math.max(1, space.limit)) * 100} />}
+      {lost && (
+        <Button testId={ids.account.cloudRetry} onClick={look}>
+          {t('common:action.retry')}
+        </Button>
+      )}
+      {space && <Bar percent={Math.min(100, (space.used / Math.max(1, space.limit)) * 100)} />}
       {([true, false] as const).map((removed) => {
         const mine = all.filter((b) => b.removed === removed)
         return (
@@ -82,14 +106,16 @@ export function CloudSettings() {
           )
         )
       })}
-      {!all.length && <Lead>{t('cloud.none')}</Lead>}
+      {!all.length && !!space && <Lead>{t('cloud.none')}</Lead>}
       <DeleteDialog />
     </>
   )
 }
 /** 正文、录音、解释、朗读一起删，每台设备上的也会跟着没有 */
 async function deleteBook(id: string): Promise<void> {
-  await forgetBook(id, () => cleanup.erase(id))
+  await forgetBook(id, async () => {
+    await cleanup.erase(id)
+  })
 }
 function DeleteDialog() {
   const { t } = useTranslation(['account', 'common'])

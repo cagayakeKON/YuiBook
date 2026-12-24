@@ -41,20 +41,14 @@ function Option({ use, model, listed }: { use: ModelUse; model: ModelChoice & Pa
 }
 
 /** OpenRouter 上别的模型：新的在前，用名字找 */
-function More({ use, found, hidden }: { use: Listable; found: Catalog; hidden: ReadonlySet<string> }) {
+function More({ use, found, fits }: { use: Listable; found: Catalog; fits: Listed[] }) {
   const { t } = useTranslation(['settings', 'common'])
-  const [typed, setTyped] = useState('')
-  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
-  const rest = found.models.filter((m) => !hidden.has(m.id))
-  if (found.state === 'ready' && !rest.length) return null
-  const fits = rest.filter((m) => words.every((w) => `${m.name} ${m.id}`.toLowerCase().includes(w)))
+  if (found.state === 'ready' && !fits.length) return null
   return (
     <>
       <Group>{t('models.more')}</Group>
       {found.state === 'ready' && (
         <>
-          <SearchField testId={ids.settings.modelSearch} label={t('models.search')} placeholder={t('models.search')} clearLabel={t('common:action.clear')} size="small" value={typed} onChange={setTyped} />
-          <div style={{ height: 8 }} />
           {fits.slice(0, MOST).map((m) => (
             <Option key={m.id} use={use} model={m} listed={m} />
           ))}
@@ -78,7 +72,8 @@ function More({ use, found, hidden }: { use: Listable; found: Catalog; hidden: R
 
 /** 给一件事选模型。选了马上生效 */
 export function ModelPicker({ use }: { use: ModelUse }) {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'common'])
+  const [typed, setTyped] = useState('')
   const { models, voice } = useSettings()
   const voiceLabel = useVoiceLabel()
   const now = chosenModel(use, models)
@@ -90,7 +85,19 @@ export function ModelPicker({ use }: { use: ModelUse }) {
   const { suggested } = MODELS[use]
   // 进来时用的那个单独列在最上面。在下面选了别的，它不跟着跑，免得手指底下的东西变了
   const [mine] = useState(() => (suggested.some((m) => m.id === now.id) ? null : now))
-  const listed = (id: string) => (listable ? found.models.find((m) => m.id === id) : undefined)
+  const byId = new Map(found.models.map((m) => [m.id, m]))
+  const listed = (id: string) => (listable ? byId.get(id) : undefined)
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  const seen = new Set<string>()
+  const fits = (m: ModelChoice) => {
+    if (seen.has(m.id)) return false
+    seen.add(m.id)
+    const text = `${modelName(m, t('models.system'))} ${m.id} ${listed(m.id)?.name ?? ''}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  }
+  const showMine = mine && fits(mine)
+  const matches = suggested.filter(fits)
+  const others = listable ? found.models.filter(fits) : []
   const choose = (id: string) => {
     const it = suggested.find((m) => m.id === id) ?? (mine?.id === id ? mine : listed(id))
     if (it) chooseModel(use, it)
@@ -107,19 +114,26 @@ export function ModelPicker({ use }: { use: ModelUse }) {
           </Line>
         </Card>
       )}
-      {use === 'text' && <TryModel model={now.id} />}
+      {use === 'text' && <TryModel model={now.id} name={modelName(now, t('models.system'))} />}
+      <SearchField testId={ids.settings.modelSearch} label={t('models.search')} placeholder={t('models.search')} clearLabel={t('common:action.clear')} size="small" value={typed} onChange={setTyped} />
+      <div style={{ height: 12 }} />
+      {!showMine && !matches.length && !others.length && (
+        <FootNote role="status" data-testid={ids.settings.modelCount}>
+          {t('models.nothing')}
+        </FootNote>
+      )}
       <RadioGroup label={t(`models.${use}.name`)} value={now.id} onChange={choose}>
-        {mine && (
+        {mine && showMine && (
           <>
             <Group>{t('models.mine')}</Group>
             <Option use={use} model={mine} listed={listed(mine.id)} />
           </>
         )}
-        {listable && <Group>{t('models.suggested')}</Group>}
-        {suggested.map((m) => (
+        {listable && matches.length > 0 && <Group>{t('models.suggested')}</Group>}
+        {matches.map((m) => (
           <Option key={m.id} use={use} model={m} listed={listed(m.id)} />
         ))}
-        {listable && <More use={listable} found={found} hidden={new Set([...suggested.map((m) => m.id), ...(mine ? [mine.id] : [])])} />}
+        {listable && <More use={listable} found={found} fits={others} />}
       </RadioGroup>
       {use === 'text' && <FootNote sx={{ mt: 3 }}>{t('models.bookNote')}</FootNote>}
     </>

@@ -85,7 +85,9 @@ export function Alerts() {
   return notice?.level === 'critical' ? <Critical notice={notice} key={`${notice.area}/${notice.code}/${notice.operation ?? ''}`} /> : null
 }
 function Critical({ notice }: { notice: Notice }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'settings'])
+  const interrupted = reason(notice)
+  const heading = ['write', 'paid', 'usage', 'pause', 'lookup'].includes(interrupted) ? 'save' : ['space', 'account', 'signout'].includes(interrupted) ? 'account' : interrupted === 'job' ? 'job' : interrupted === 'key' ? 'key' : interrupted === 'import' ? 'import' : 'action'
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const close = () => {
@@ -107,13 +109,13 @@ function Critical({ notice }: { notice: Notice }) {
     <Dialog
       testId={ids.app.critical}
       open
-      title={t('diagnostics.critical')}
+      title={t(`settings:logs.${heading}`)}
       description={t(`diagnostics.${reason(notice)}`)}
       onClose={close}
       actions={
         <>
-          <Button testId={ids.app.criticalClose} disabled={saving} onClick={close}>
-            {t('action.close')}
+          <Button testId={ids.app.criticalClose} variant={notice.retry ? 'text' : 'filled'} disabled={saving} onClick={close}>
+            {notice.retry ? t('action.close') : t('settings:logs.back')}
           </Button>
           {notice.retry && (
             <Button testId={ids.app.criticalRetry} disabled={saving} variant="filled" onClick={() => void retry()}>
@@ -123,7 +125,10 @@ function Critical({ notice }: { notice: Notice }) {
         </>
       }
     >
-      <LogDownload />
+      {(!notice.retry || failed) && <p>{t('settings:logs.help')}</p>}
+      <div style={{ marginTop: 12 }}>
+        <LogDownload />
+      </div>
       {failed && <p role="alert">{t('diagnostics.again')}</p>}
     </Dialog>
   )

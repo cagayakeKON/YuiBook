@@ -113,7 +113,10 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   await app.prepare.more.click()
   await app.prepare.againSpeech.click()
   await expect(app.prepare.sum).toHaveAttribute('data-id', String(left))
+  await expect(app.prepare.sum).toContainText('预计另付')
+  await expect(app.prepare.start).toHaveText(text('prepare', 'again.start.speech'))
   await app.prepare.cancel.click()
+  expect(services.count.said).toBe(left)
 
   // 整章在一个文件里，断网也能一句接一句
   services.down = true
@@ -140,18 +143,24 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   await expect(app.shelf.book('rasho')).toHaveCount(0)
 })
 
-test('选声音：点一下就试听；书可以和默认的不一样', async ({ app, services }) => {
+test('选声音不合成，独立试听不改默认，已存的样音可复用；书可单独选声音', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.settings.go('models')
   await app.settings.model('speech').click()
   await app.settings.voice.click()
   await app.speech.voice('Puck').click()
+  await app.speech.voice('Kore').click()
+  await app.speech.voice('Puck').click()
+  expect(services.count.said).toBe(0)
+  await app.speech.trial('Puck').click()
   await app.speech.ai.click()
   await expect.poll(async () => voiced(await app.heard())).toBe(1)
-  await app.speech.voice('Kore').click()
+  await app.speech.trial('Kore').click()
   await expect.poll(async () => voiced(await app.heard())).toBe(2)
-  await app.speech.voice('Puck').click()
+  await expect(app.speech.voice('Puck').getByRole('radio')).toBeChecked()
+  await expect(app.speech.trial('Puck')).toHaveAttribute('data-state', 'cached')
+  await app.speech.trial('Puck').click()
   await expect.poll(async () => voiced(await app.heard())).toBe(3)
   expect(services.said.map((s) => s.voice)).toEqual(['Puck', 'Kore'])
   await app.speech.voicesClose.click()

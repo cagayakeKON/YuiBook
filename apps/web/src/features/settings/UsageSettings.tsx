@@ -1,15 +1,18 @@
 import { styled } from '@mui/material/styles'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
+import { useAccount } from '../../data/account.ts'
 import { dateOf, type Measure, type ModelUse, measureOf, PARTS, reportOf, SPANS, type Span, type Spent, useData } from '../../data/index.ts'
-import { openrouter } from '../../engine/openrouter/index.ts'
+import { useSync } from '../../data/sync/index.ts'
+import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
-import { Button, FootNote, Icon, IconButton, Pressable, Segmented } from '../../ui/index.ts'
+import { Button, FootNote, Icon, Pressable, Segmented } from '../../ui/index.ts'
 import { Card, Group } from './parts.tsx'
 import { ReadFailure, StoredCard } from './StoredContent.tsx'
+import { tidyStored } from './store.ts'
 import { useModelName, useNumbers, type useUsage } from './useUsage.ts'
 
 const StackedBars = lazy(() => import('../../ui/Chart.tsx'))
@@ -24,7 +27,7 @@ const Total = styled('div')({
   margin: '12px 0 8px',
   '&[data-blank]': { marginTop: -8 },
   // 换图和表格的按钮跟着这一行，下面的数字多长都不会把它挤走
-  '& .what': { flex: '1 0 100%', display: 'flex', alignItems: 'center', gap: 4, minHeight: 44, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& > :last-child:is(.MuiIconButton-root)': { marginLeft: 'auto', marginRight: -10 } },
+  '& .what': { flex: '1 0 100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minHeight: 44, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& > button:last-child': { marginLeft: 'auto', marginRight: -10 } },
   '& b': { fontSize: typeSize.displaySmall, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em', fontVariantNumeric: 'tabular-nums' },
   '& small': { fontSize: typeSize.caption, lineHeight: '22px', paddingBottom: 6, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
@@ -34,14 +37,14 @@ const Plot = styled('div')({ minHeight: 220 })
 const Quiet = styled('p')({ display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: typeSize.bodySmall, lineHeight: '24px', textAlign: 'center', textWrap: 'balance' })
 const Uses = styled('div')({
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
+  gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
   gap: 8,
   marginTop: 12,
   '& > button': { display: 'grid', gridTemplateColumns: '12px minmax(0,1fr)', alignItems: 'center', gap: '2px 10px', minHeight: 64, padding: '10px 14px', borderRadius: radius.field, background: role('paper') },
   '& > button[aria-pressed=true]': { background: role('secondary-container'), color: role('on-secondary-container'), '& small': { color: 'inherit' } },
   '& i': { width: 12, height: 12, borderRadius: corner.joint },
   '& small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
-  '& b': { gridColumn: 2, fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& b': { gridColumn: 2, overflowWrap: 'anywhere', fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '@container pane (min-width:560px)': { gridTemplateColumns: 'repeat(4,1fr)' },
 })
 const Row = styled('div')({
@@ -52,13 +55,20 @@ const Row = styled('div')({
   padding: '14px 18px',
   background: role('paper'),
   '& > span': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
+  '@container pane (max-width:360px)': { gridTemplateColumns: 'minmax(0,1fr)' },
   '& > b': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '& > small': { gridColumn: '1/-1', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '& > .line': { gridColumn: '1/-1', height: 8, marginTop: 4, borderRadius: corner.joint, '& > i': { display: 'block', height: '100%', minWidth: 4, borderRadius: corner.joint, background: role('primary') } },
 })
-/** 窄的时候横着滚：日期不动，合计紧跟着日期，最先看得到 */
+/** 窄屏先显示日期和总计，选中日期后在下一行读每项用量。 */
 const Table = styled('div')({
   maxHeight: 360,
+  '& tr.detail': { display: 'none' },
+  '@container pane (max-width:660px)': {
+    '& tr > :nth-child(n+3)': { display: 'none' },
+    '& tr.detail': { display: 'table-row', '& td': { padding: '8px 18px', whiteSpace: 'normal' } },
+    '& tr.detail div': { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  },
   overflow: 'auto',
   borderRadius: radius.field,
   background: role('paper'),
@@ -88,7 +98,9 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
   const [use, setUse] = useState<ModelUse | null>(null)
   const [slot, setSlot] = useState<string | null>(null)
   const [table, setTable] = useState(false)
-  const [now] = useState(Date.now)
+  const { now } = usage
+  const here = useAccount((s) => s.here)
+  const { at, trouble, waiting } = useSync()
   const report = useMemo(() => rows && reportOf(rows, { span, by, use, slot, now }), [rows, span, by, use, slot, now])
   if (failed) return <ReadFailure retry={retry} usage />
   if (!rows || !report) return null
@@ -97,7 +109,7 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
   const monthly = span === 'year'
   const { total, uses, models, slots, parts } = report
   const value = (s: Spent) => (by === 'money' ? num.money(s.cost) : t('usage.count', { count: measureOf(s, by) }))
-  const show = (n: number) => (by === 'money' ? num.money(n) : num.full(n))
+  const show = (n: number) => (by === 'money' ? num.money(n) : `${num.full(n)} ${t('usage.tokens')}`)
   /** 估的前面写“约” */
   const rough = (s: Spent, text: string) => (s.guessed > 0 ? t('usage.about', { value: text }) : text)
   // 语音识别没有 token，按 token 看时不放进图里
@@ -108,7 +120,8 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
   const days = slots.map((id) => ({ id, tick: num.tick(dateOf(id), monthly), title: num.title(dateOf(id), monthly) }))
   const what = slot ? num.title(dateOf(slot), monthly) : t(`usage.recent.${span}`)
   const most = Math.max(...report.books.map((b) => measureOf(b, by)), Number.MIN_VALUE)
-  const first = rows.map((r) => r.day).sort()[0] ?? ''
+  const from = days[0]?.title
+  const to = days.at(-1)?.title
   const titleOf = (id: string | null) => (id === null ? t('usage.noBook') : (books.get(id)?.title ?? t('usage.goneBook')))
   const choose = (id: string) => setSlot((old) => (old === id ? null : id))
   return (
@@ -145,11 +158,30 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
               {t('usage.all')}
             </Button>
           )}
-          {some && <IconButton testId={ids.settings.usageTable} size="medium" icon={table ? 'chart' : 'list'} label={t(table ? 'usage.toChart' : 'usage.toTable')} onClick={() => setTable(!table)} />}
+          {some && (
+            <Button testId={ids.settings.usageTable} size="small" onClick={() => setTable(!table)}>
+              {t(table ? 'usage.toChart' : 'usage.toTable')}
+            </Button>
+          )}
         </span>
         <b data-testid={ids.settings.usageTotal}>{rough(total, value(total))}</b>
-        {by === 'tokens' && <small>{t('usage.inOut', { input: total.input, output: total.output })}</small>}
+        {by === 'tokens' && (
+          <small>
+            {t('usage.tokens')} · {t('usage.inOut', { input: total.input, output: total.output })}
+          </small>
+        )}
       </Total>
+      {!slot && (
+        <FootNote>
+          {from} – {to}
+        </FootNote>
+      )}
+      <FootNote>{here ? (at ? t('usage.sync', { date: new Date(at), count: waiting }) : t('usage.syncPending')) : t('usage.local')}</FootNote>
+      {here && trouble && <FootNote>{t('usage.offline')}</FootNote>}
+      <Button testId={ids.settings.storedShortcut} size="small" onClick={() => tidyStored(true)}>
+        {t('usage.stored.title')}
+      </Button>
+      {some && <FootNote>{t(table ? 'usage.tableHelp' : 'usage.chartHelp')}</FootNote>}
       {table && some ? (
         <Table tabIndex={0} role="region" aria-label={t('usage.table')} data-testid={ids.settings.usageTableBox}>
           <table>
@@ -169,31 +201,46 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
                 .map((d, i) => ({ ...d, values: columns.map((p) => p.values[i] ?? 0) }))
                 .reverse()
                 .map((d) => (
-                  <tr key={d.id} data-chosen={slot === d.id ? '' : undefined}>
-                    <td>
-                      <Day data-testid={ids.settings.usageDay} data-id={d.id} aria-pressed={slot === d.id} onClick={() => choose(d.id)}>
-                        {d.tick}
-                      </Day>
-                    </td>
-                    {columns.length > 1 && <td>{show(d.values.reduce((a, b) => a + b, 0))}</td>}
-                    {d.values.map((v, i) => (
-                      <td key={columns[i]?.id}>{v ? show(v) : '–'}</td>
-                    ))}
-                  </tr>
+                  <Fragment key={d.id}>
+                    <tr data-chosen={slot === d.id ? '' : undefined}>
+                      <td>
+                        <Day data-testid={ids.settings.usageDay} data-id={d.id} aria-pressed={slot === d.id} onClick={() => choose(d.id)}>
+                          {d.tick}
+                        </Day>
+                      </td>
+                      {columns.length > 1 && <td>{show(d.values.reduce((a, b) => a + b, 0))}</td>}
+                      {d.values.map((v, i) => (
+                        <td key={columns[i]?.id}>{v ? show(v) : '–'}</td>
+                      ))}
+                    </tr>
+                    {slot === d.id && columns.length > 1 && (
+                      <tr className="detail">
+                        <td colSpan={2}>
+                          {columns.map((p, i) => (
+                            <div key={p.id}>
+                              <span>{p.label}</span>
+                              <span>{show(d.values[i] ?? 0)}</span>
+                            </div>
+                          ))}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 ))}
             </tbody>
           </table>
         </Table>
-      ) : some ? (
-        <Plot>
+      ) : some || blank ? (
+        <Plot style={blank ? { pointerEvents: 'none' } : undefined}>
+          {blank && <FootNote data-testid={ids.settings.usageEmpty}>{t('usage.empty')}</FootNote>}
           <Suspense>
-            <StackedBars testId={ids.settings.usageChart} label={t('usage.chart', { what: t(`usage.recent.${span}`), list: shown.map((p) => p.label) })} parts={shown} slots={days} tick={by === 'money' ? num.scale : num.short} format={show} chosen={slot} onChoose={choose} />
+            <StackedBars testId={ids.settings.usageChart} label={t('usage.chart', { what: t(`usage.recent.${span}`), list: shown.map((p) => p.label) })} parts={shown} slots={days} tick={by === 'money' ? num.scale : num.short} format={show} chosen={slot} onChoose={choose} onSlide={setSlot} />
           </Suspense>
         </Plot>
       ) : (
-        <Quiet data-testid={blank ? ids.settings.usageEmpty : undefined}>
+        <Quiet>
           <Icon name="chart" size={28} />
-          {t(blank ? 'usage.empty' : 'usage.nothing')}
+          {t('usage.nothing')}
         </Quiet>
       )}
       <Uses>
@@ -202,7 +249,10 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
           return (
             <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard || blank} onClick={() => setUse(use === u ? null : u)}>
               <i style={{ background: COLORS[u] }} />
-              <small>{t(`usage.part.${u}`)}</small>
+              <small>
+                {t(`usage.part.${u}`)}
+                {by === 'tokens' && ` · ${t(heard ? 'usage.duration' : 'usage.tokens')}`}
+              </small>
               <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.full(measureOf(uses[u], by))}</b>
             </Pressable>
           )
@@ -216,7 +266,7 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
             {models.map((m) => (
               <Row key={`${m.use} ${m.model}`} data-testid={ids.settings.usageModel} data-id={m.model}>
                 <span>{nameOf(m.use, m.model)}</span>
-                <b>{rough(m, num.money(m.cost))}</b>
+                <b>{by === 'tokens' ? (m.use === 'hear' ? clock(m.seconds) : show(measureOf(m, by))) : rough(m, value(m))}</b>
                 <small>{m.use === 'hear' ? t('usage.heard', { count: m.requests, time: clock(m.seconds) }) : t('usage.asked', { count: m.requests, input: m.input, output: m.output })}</small>
               </Row>
             ))}
@@ -230,7 +280,7 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
             {report.books.map((b) => (
               <Row key={b.bookId} data-testid={ids.settings.usageBook} data-id={b.bookId ?? ''}>
                 <span>{titleOf(b.bookId)}</span>
-                <b>{rough(b, value(b))}</b>
+                <b>{by === 'tokens' ? show(measureOf(b, by)) : rough(b, value(b))}</b>
                 <span className="line">
                   <i style={{ width: `${(measureOf(b, by) / most) * 100}%` }} />
                 </span>
@@ -242,12 +292,7 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
       <Part>
         <StoredCard saved={uses.speech} />
       </Part>
-      {!blank && (
-        <FootNote sx={{ mt: 4 }}>
-          {t('usage.from', { date: dateOf(first) })}
-          {typeof connection.usage?.month === 'number' && ` ${t('usage.own', { cost: connection.usage.month })}`}
-        </FootNote>
-      )}
+      {keyStatus(connection) === 'ready' && typeof connection.usage?.month === 'number' && <FootNote sx={{ mt: 4 }}>{t('usage.own', { cost: connection.usage.month })}</FootNote>}
     </>
   )
 }

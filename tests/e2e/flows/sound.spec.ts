@@ -12,8 +12,53 @@ async function openForm(app: App, id = 'rasho') {
   return reader
 }
 
+test('收藏连播暂停保留正在听的条目，继续和关闭分开', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await app.start('/favorites')
+  await app.favorites.playAll.click()
+  await app.mini.next.click()
+  await app.mini.toggle.click()
+  await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
+  const index = Number(await app.mini.bar.getAttribute('data-clip'))
+  const total = Number(await app.mini.bar.getAttribute('data-total'))
+  expect(index).toBeGreaterThan(1)
+  await expect(app.mini.open).toContainText(text('player', 'queue', { n: index, total }))
+  await app.favorites.playAll.click()
+  await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
+  await expect(app.mini.bar).toHaveAttribute('data-clip', String(index))
+  await app.mini.close.click()
+  await expect(app.mini.bar).toBeHidden()
+})
+
+test('长章打开解释仍有时间段，拖到最右能播放最后一句', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await app.start()
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file())
+  await expect(app.importing.chapters).toBeVisible()
+  await app.importing.submit.click()
+  const { reader } = app
+  await expect(reader.root).toHaveAttribute('data-state', 'ready')
+  await reader.tapTo('quiet')
+  await reader.word('c002-0002', 0).click()
+  await expect(reader.analysis).toBeVisible()
+  const { rail } = reader.sound
+  await expect.poll(() => rail.evaluate((el) => el.children.length > 0 && [...el.children].every((node) => node.getBoundingClientRect().width > 0))).toBe(true)
+  const final = await rail.getAttribute('aria-valuemax')
+  expect(Number(final) - Number(await rail.getAttribute('aria-valuemin')) + 1).toBeGreaterThan(38)
+  const bounds = await rail.boundingBox()
+  if (!bounds || !final) throw new Error('时间轴未显示')
+  const y = bounds.y + bounds.height / 2
+  await page.mouse.move(bounds.x + 1, y)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width + 1, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(rail).toHaveAttribute('aria-valuenow', final)
+})
+
 test.describe('配上录音', () => {
-  test('只有录音，没有歌词，也能配上，并写明时间是估计的；关掉再打开还在', async ({ app }) => {
+  test('只有录音，没有歌词，也能配上，并写明时间是估计的；关掉再打开还在', async ({ app, page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
     const reader = await openForm(app)
     await expect(app.recording.submit).toBeDisabled()
     await app.recording.sound.setInputFiles(recording())
@@ -23,6 +68,14 @@ test.describe('配上录音', () => {
     await expect(app.recording.dialog).toBeHidden()
     await reader.openSound()
     await expect(reader.sound.voice('recording')).toContainText('估计')
+    await expect(reader.plate).not.toContainText(text('reader', 'scrollTip'))
+    await expect(app.toast).toContainText(text('sound', 'attached'))
+    await expect
+      .poll(async () => {
+        const [panel, notice, bar] = await Promise.all([reader.sound.panel.boundingBox(), app.toast.boundingBox(), reader.sound.bar.boundingBox()])
+        return !!panel && !!notice && !!bar && panel.y + panel.height < notice.y && notice.y + notice.height + 8 <= bar.y
+      })
+      .toBe(true)
 
     await app.reopen()
     await reader.sound.toggle.click()
@@ -106,10 +159,19 @@ test.describe('配上录音', () => {
     await reader.openSound()
     await reader.sound.replace.click()
     await app.recording.lyrics.setInputFiles(path)
-    await expect(app.recording.status).toContainText(text('sound', 'form.matched', { total: 6, count: 5 }))
+    await expect(app.recording.status).toContainText(text('sound', 'form.partial', { total: 6, count: 5, missing: 1 }))
   })
 })
 
+test('歌词只对上五句，直接配上并打开缺失的第三句', async ({ app }) => {
+  const reader = await openForm(app)
+  await app.recording.sound.setInputFiles(recording())
+  await app.recording.lyrics.setInputFiles(partly())
+  await expect(app.recording.status).toContainText(text('sound', 'form.partial', { total: 6, count: 5, missing: 1 }))
+  await app.recording.fix.click()
+  await expect(reader.correction.line('c001-0003')).toHaveAttribute('aria-current', 'true')
+  await expect(reader.correction.line('c001-0003')).toContainText('约')
+})
 test('没有时间的句子：连续播放时跳过，从它开始就从前一句读起', async ({ app }) => {
   const reader = await openForm(app)
   await app.recording.sound.setInputFiles(recording())

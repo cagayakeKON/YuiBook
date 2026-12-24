@@ -46,7 +46,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   const [view, setView] = useState({ page: 0, pages: 1 })
   const now = useRef(view)
   const before = useRef<DOMRect | undefined>(undefined)
-  const { side, paged, two, width } = layout
+  const { side, paged, width } = layout
 
   const pageAt = useCallback((rect: DOMRect | undefined) => Math.floor(((rect?.left ?? 0) - (track.current?.getBoundingClientRect().left ?? 0) + 4) / width), [track, width])
   const pageOf = useCallback((el: Element | null) => pageAt(firstRect(el)), [pageAt])
@@ -97,7 +97,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   /** 眼前的第一句。扉页和只有图的地方没有 */
   const here = () => {
     const root = track.current
-    if (!root || (plate && !two && now.current.page === 0)) return null
+    if (!root || (plate && now.current.page === 0)) return null
     const all = allSentences(root)
     return book.ids[indexIn(all.find((e) => pageOf(e) >= now.current.page) ?? all.at(-1))] ?? null
   }

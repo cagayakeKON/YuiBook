@@ -152,6 +152,23 @@ test.describe('导入 EPUB', () => {
 })
 const page = (app: App) => new URL(app.page.url()).pathname
 
+test('按文件内容读取，损坏保留文件名，可换成同名纯文本', async ({ app }) => {
+  await app.start()
+  await app.openImport.click()
+  const f = app.importing
+  await f.file.setInputFiles({ name: 'fault.epub', mimeType: 'application/epub+zip', buffer: Buffer.from([80, 75, 3, 4, 0, 3, 9, 1, 0, 1]) })
+  await expect(f.status).toHaveAttribute('data-state', 'error')
+  await expect(f.dialog).toContainText('fault.epub')
+  await expect(f.submit).toBeDisabled()
+  await f.file.setInputFiles({ name: 'test.epub', mimeType: 'application/epub+zip', buffer: Buffer.from('2026') })
+  await expect(f.dialog).toContainText(text('import', 'readAsText'))
+  await expect(f.submit).toBeDisabled()
+  await expect(f.dialog).toContainText(text('import', 'problem.language'))
+  await f.language('en').click()
+  await f.submit.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+})
+
 test.describe('导入文字', () => {
   test('粘贴一段文字，马上能读，回到书架也在', async ({ app }) => {
     await app.start()
@@ -186,7 +203,7 @@ test.describe('导入文字', () => {
     await app.openImport.click()
     await app.importing.paste.click()
     await app.importing.text.fill('2026')
-    await app.importing.submit.click()
+    await expect(app.importing.submit).toBeDisabled()
     await expect(app.importing.dialog).toContainText(text('import', 'problem.language'))
     await app.importing.language('en').click()
     await app.importing.submit.click()

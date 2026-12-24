@@ -5,7 +5,9 @@ test.beforeEach(({ app }) => app.start('/favorites'))
 test.describe('自己加', () => {
   test('什么都没填时说明，填好就排在最前面，关掉再打开还在', async ({ app }) => {
     await app.favorites.add.click()
+    await app.favorites.edit.text.fill('   ')
     await app.favorites.edit.save.click()
+    await expect(app.favorites.edit.text).toBeFocused()
     await expect(app.favorites.edit.hint).toHaveAttribute('role', 'alert')
 
     await app.favorites.edit.text.fill('蜻蛉')
@@ -37,10 +39,18 @@ test.describe('选几条一起做', () => {
     await app.undo.click()
     for (const n of names) await expect(app.favorites.item(n ?? '')).toBeVisible()
   })
-  test('一起加上一个新的标签', async ({ app }) => {
+  test('一起加上一个新的标签', async ({ app, page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
     const name = (await app.favorites.items.first().getAttribute('data-id')) ?? ''
     await app.favorites.menu('Select')
     await app.favorites.item(name).click()
+    // 窄屏变成单栏时，勾选框也不能挤到第一个词的字上。
+    expect(
+      await app.favorites.item(name).evaluate((row) => {
+        const [check, word] = row.children
+        return !!check && !!word && check.getBoundingClientRect().right < word.getBoundingClientRect().left
+      }),
+    ).toBe(true)
     await app.favorites.pick.tag.click()
     await app.favorites.tag.input.fill('考试')
     await app.favorites.tag.input.press('Enter')
@@ -80,6 +90,48 @@ test('点一条，看到它的解释，再到书里的那一句', async ({ app }
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
   await app.lookup.toBook()
   await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+})
+
+test('匹配数、全选范围、示例总数独立，详情保留收藏导航', async ({ app }) => {
+  const f = app.favorites
+  await f.search.fill('瓜実顔')
+  await expect(f.items).toHaveCount(3)
+  await expect(f.items.first()).toHaveAttribute('data-id', '瓜実顔')
+  await expect(f.scope).toContainText(/3.*25/)
+  await expect(f.clearSamples).toContainText('25')
+  await f.items.first().click()
+  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+  await expect(app.nav.favorites).toHaveAttribute('aria-current', 'page')
+  if (await app.lookup.root.isVisible()) await app.lookup.back.click()
+  await expect(f.search).toHaveValue('瓜実顔')
+  await f.menu('Select')
+  await f.pick.all.click()
+  await expect(f.pick.count).toContainText('3')
+  await expect(f.add).toHaveCount(0)
+  await f.pick.exit.click()
+  await f.search.fill('空白测试不存在')
+  await expect(f.none).toBeVisible()
+  await expect(app.lookup.result).toHaveCount(0)
+  await f.reset.click()
+  await expect(f.items).toHaveCount(25)
+})
+test('只看我的可以恢复，清空示例保留新收藏和笔记', async ({ app }) => {
+  const f = app.favorites
+  await f.mine.click()
+  await expect(f.none).toBeVisible()
+  await f.add.click()
+  await f.edit.text.fill('蜻蛉')
+  await f.edit.extras.click()
+  await f.edit.note.fill('来自今天的阅读')
+  await f.edit.save.click()
+  await expect(f.items).toHaveCount(1)
+  await f.mine.click()
+  await expect(f.items).toHaveCount(26)
+  await f.clearSamples.click()
+  await expect(f.items).toHaveCount(1)
+  await expect(f.items.first()).toContainText('来自今天的阅读')
+  await app.undo.click()
+  await expect(f.items).toHaveCount(26)
 })
 
 test('清空示例以后是空的画面，撤销就回来', async ({ app }) => {

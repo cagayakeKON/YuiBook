@@ -61,6 +61,15 @@ export function recordsIn(db: Db) {
 
   return {
     lastOf,
+    /** 只允许用同一账号、同一版本的收藏标题生成变更摘要。 */
+    favoriteSummary(account: string, written: Written): string | null {
+      const row = one.get(account, 'favorites', written.id)
+      if (!row?.body || row.seq !== written.seq || written.collection !== 'favorites') return null
+      const favorite = readRecord('favorites', JSON.parse(row.body))
+      if (!favorite || favorite.id !== written.id) return null
+      const text = [...favorite.text.replace(/[\p{C}\s]+/gu, ' ').trim()]
+      return text.length ? text.slice(0, 36).join('') + (text.length > 36 ? '…' : '') : null
+    },
     /** 一类的全部记录。看不懂的（更新的应用存的）跳过 */
     all<K extends CollectionName>(account: string, collection: K): Map<string, RecordOf[K]> {
       const found = new Map<string, RecordOf[K]>()

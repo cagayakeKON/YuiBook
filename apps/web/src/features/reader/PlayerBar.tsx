@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
-import { barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
+import { barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
@@ -27,8 +27,17 @@ const Root = styled('footer')({
   // 横屏往下滚：正文到播放条就慢慢变淡，不从它的四边露出半行字
   '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: `-${FADE * 2}px 0 -20px`, background: `linear-gradient(transparent, ${role('surface')} 60%)` },
   '&[data-tall]': { bottom: 0, paddingBottom: `calc(8px + ${SAFE_BOTTOM})`, background: role('surface'), '&::before': { content: '""', position: 'absolute', left: 0, right: 0, bottom: '100%', height: FADE, background: `linear-gradient(transparent, ${role('surface')})` } },
+  '&[data-quiet] > div': {
+    backgroundColor: role('surface-container-high'),
+    color: role('on-surface'),
+    '--icon-fg': role('on-surface'),
+    '--text-fg': role('on-surface'),
+    boxShadow: 'none',
+    '& > .rail': { '--rest': role('outline-variant'), '& > i[data-at=done]': { background: role('primary') }, '& > i[data-at=here]': { background: role('primary') } },
+  },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
+  '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .rail': { display: 'none' }, '& > .controls': { gridRow: 1 }, '& > .options': { gridRow: 1, marginLeft: 'auto' }, '& > .now': { gridRow: 1 } } },
 })
 const Bar = styled('div')(({ theme }) => ({
   ...heroSurface,
@@ -40,20 +49,24 @@ const Bar = styled('div')(({ theme }) => ({
   padding: '0 12px 0 10px',
   borderRadius: corner.player,
   boxShadow: elevation.bar,
+  // 已经为每个控件留足 44px。清掉通用按钮的外扩热区，避免盖住相邻按钮或上方轨道。
+  '& button::after': { inset: 0 },
   '& > time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
-  [theme.containerQueries('player').down(520)]: { '& > .total': { display: 'none' } },
+  [theme.containerQueries('player').down(565)]: { '& > .total': { display: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { height: 60 },
+  [theme.containerQueries('player').down(456)]: { '[data-side] > &': { gap: 8, '& > .now': { display: 'none' } } },
   // 竖屏：时间轴单独一行
   '[data-tall] > &': {
     display: 'grid',
     gridTemplateColumns: '1fr auto 1fr',
     gap: 0,
     height: 'auto',
-    padding: '4px 14px 8px',
+    padding: '0 14px 4px',
     borderRadius: radius.outer,
-    '& > .rail': { gridColumn: '1/-1', gridRow: 1, height: 36 },
+    '& > .rail': { gridColumn: '1/-1', gridRow: 1, height: 44 },
     '& > .now': { gridRow: 2, justifySelf: 'start', paddingLeft: 4 },
     '& > .total': { display: 'none' },
+    [theme.containerQueries('player').up(520)]: { '& > .now': { gridColumn: 1 }, '& > .total': { display: 'block', gridArea: '2 / 1', justifySelf: 'start', marginLeft: 82 } },
     '& > .controls': { gridRow: 2, gridColumn: 2 },
     '& > .options': { gridRow: 2, gridColumn: 3, justifySelf: 'end' },
   },
@@ -63,7 +76,6 @@ const Controls = styled('div')({
   alignItems: 'center',
   gap: 2,
   flex: 'none',
-  '[data-side]:not([data-full]) > div > & > .skip': { display: 'none' },
 })
 const Options = styled('div')({
   display: 'flex',
@@ -71,9 +83,9 @@ const Options = styled('div')({
   gap: 2,
   flex: 'none',
   '& > button': { height: 44, minWidth: 44, padding: '0 9px', borderRadius: radius.outer - 6, '&[aria-pressed=true]': { backgroundColor: role('on-hero'), color: role('hero') } },
-  '& > .rate': { fontSize: typeSize.caption, lineHeight: '24px' },
+  '& > .rate': { width: 44, padding: 0, fontSize: typeSize.caption, lineHeight: '24px' },
   '& > .source': { padding: '0 12px' },
-  'footer:not([data-full]) > div > &': { '& > .source > span:not(.MuiButton-startIcon), & > .wide': { display: 'none' }, '& > .source > .MuiButton-startIcon': { margin: 0 } },
+  'footer:not([data-full]) > div > &': { '& > .source': { width: 44, padding: 0 }, '& > .source > span:not(.MuiButton-startIcon), & > .wide': { display: 'none' }, '& > .source > .MuiButton-startIcon': { margin: 0 } },
 })
 const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: corner.surface, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: corner.field } })
 
@@ -86,16 +98,18 @@ interface PlayerBarProps {
   at: number
   playing: boolean
   calm: boolean
+  quiet?: boolean
+  compact?: boolean
   onToggle(): void
   onPlay(index: number): void
 }
-export function PlayerBar({ book, chapter, layout, at, playing, calm, onToggle, onPlay }: PlayerBarProps) {
+export function PlayerBar({ book, chapter, layout, at, playing, calm, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
   const { t } = useTranslation(['sound', 'player', 'common'])
   const { rate, loop, gap } = useSettings()
   const panel = useReader((s) => s.pop === 'sound')
   const now = useRef<HTMLTimeElement>(null)
   const time = timelineOf(book)
-  const start = time.starts[chapter.from] ?? 0
+  const start = chapter.from === 0 ? 0 : (time.starts[chapter.from] ?? 0)
   const end = time.starts[chapter.from + chapter.count] ?? time.duration
   const ai = useSpeechOn() === 'on'
   const making = usePlayer((s) => s.making && s.playing && s.bookId === book.id)
@@ -113,6 +127,9 @@ export function PlayerBar({ book, chapter, layout, at, playing, calm, onToggle, 
   return (
     <Root
       data-testid={ids.sound.bar}
+      data-reader-player=""
+      data-quiet={quiet && !playing ? '' : undefined}
+      data-compact={compact ? '' : undefined}
       data-state={playing ? 'playing' : 'paused'}
       data-side={layout.side ? '' : undefined}
       data-flow={layout.side && !layout.paged ? '' : undefined}
@@ -129,11 +146,17 @@ export function PlayerBar({ book, chapter, layout, at, playing, calm, onToggle, 
         </Controls>
         <time className="now" ref={now} data-testid={ids.sound.time} />
         <Timeline book={book} chapter={chapter} at={at} playing={playing} onPlay={onPlay} onStep={step} />
-        <time className="total">{clock(end - start)}</time>
+        {!compact && (
+          <time className="total" title={t('chapterTotal')}>
+            / {clock(end - start)}
+          </time>
+        )}
         <Options className="options">
-          <Button className="rate" testId={ids.sound.rate} aria-label={`${t('rate')} ${t('rateValue', { rate })}`} title={t('rate')} onClick={() => setRate(nextRate(rate))}>
-            {t('rateValue', { rate })}
-          </Button>
+          {barHasRate(layout) && (
+            <Button className="rate" testId={ids.sound.rate} aria-label={`${t('rate')} ${t('rateValue', { rate })}`} title={t('rate')} onClick={() => setRate(nextRate(rate))}>
+              {t('rateValue', { rate })}
+            </Button>
+          )}
           <IconButton className="wide" testId={ids.sound.loop} icon="loop" iconSize={22} label={t('loop')} hint={t('loopHint')} pressed={loop} onClick={() => setLoop(!loop)} />
           <IconButton className="wide" testId={ids.sound.gap} icon="gap" iconSize={22} label={t('gap')} pressed={gap} onClick={() => setGap(!gap)} />
           <Button className="source" testId={ids.sound.source} icon={usesRecording(book) ? 'audio' : 'speak'} aria-label={`${t('source')} ${source}`} aria-expanded={panel} onClick={() => reader.toggle('sound')}>

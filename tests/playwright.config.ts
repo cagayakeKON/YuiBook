@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import { serverEnv } from './fakes/serverEnv.ts'
 
-const port = 5181
+const port = Number(new URL(serverEnv.YUIBOOK_URL).port)
 const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } = { ...devices['iPad (gen 7)'] }
 const { defaultBrowserType: _d, viewport: _e, deviceScaleFactor: _f, ...phone } = { ...devices['Pixel 7'] }
 
@@ -30,7 +30,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: [
-    { command: 'pnpm --filter @yuibook/web preview --bypass-lock', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..', env: { YUIBOOK_PORT: serverEnv.YUIBOOK_PORT } },
+    { command: `pnpm --filter @yuibook/web preview --bypass-lock --port ${port}`, url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..', env: { YUIBOOK_PORT: serverEnv.YUIBOOK_PORT } },
     { command: 'node fakes/startServer.ts', url: `http://localhost:${serverEnv.YUIBOOK_PORT}/api/health`, reuseExistingServer: false },
   ],
   projects: [

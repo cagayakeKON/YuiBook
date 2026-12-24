@@ -56,6 +56,7 @@ function useSuggestions(r: ResultView): { question: string; answer: string }[] {
 function Answered({ r, talk }: { r: ResultView; talk: Talk }) {
   const { t } = useTranslation(['lookup', 'common'])
   const note = useData((s) => s.records.notes.get(r.draft.id)?.text ?? '')
+  const [folded, setFolded] = useState(false)
   const mine = `${talk.question}\n${talk.answer}`
   const saved = note.includes(mine)
   const save = () => toast(t('followUp.saved'), { label: t('common:action.undo'), run: run(setNote({ favorite: r.draft, text: [note, mine].filter(Boolean).join('\n\n') })) })
@@ -64,9 +65,12 @@ function Answered({ r, talk }: { r: ResultView; talk: Talk }) {
     <Root data-testid={ids.lookup.answer} data-state="done">
       <div className="question">
         <b>{talk.question}</b>
-        <IconButton testId={ids.lookup.answerRemove} icon="close" size="small" label={t('followUp.remove', { question: talk.question })} hint={t('followUp.removeShort')} onClick={remove} />
+        <Button testId={ids.lookup.fold} onClick={() => setFolded(!folded)}>
+          {t(folded ? 'followUp.expand' : 'followUp.fold')}
+        </Button>
+        <IconButton testId={ids.lookup.answerRemove} icon="delete" size="small" label={t('followUp.remove', { question: talk.question })} hint={t('followUp.removeShort')} onClick={remove} />
       </div>
-      <p>{talk.answer}</p>
+      {!folded && <p>{talk.answer}</p>}
       <Button testId={ids.lookup.answerSave} disabled={saved} onClick={save}>
         {saved ? t('followUp.saved') : t('followUp.save')}
       </Button>
@@ -112,7 +116,18 @@ export function FollowUps({ r }: { r: ResultView }) {
   const suggestions = useSuggestions(r).filter((x) => !known.has(x.question) && !asked.some((a) => a.question === x.question))
   const ask = (question: string) => {
     const q = question.trim()
-    if (q && !known.has(q)) void background(() => askMore(r, q), { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
+    if (!q || known.has(q)) return
+    const key = talkIn(r, q)
+    const current = answering.getState()[key]
+    if (current && !current.code) return
+    if (current) forgetAnswer(key)
+    void background(
+      async () => {
+        await askMore(r, q)
+        setText((value) => (value.trim() === q ? '' : value))
+      },
+      { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true },
+    )
   }
   return (
     <Part title={t('section.followUp')}>
@@ -137,6 +152,7 @@ export function FollowUps({ r }: { r: ResultView }) {
           <li key={x.question}>
             <Suggestion data-testid={ids.lookup.suggestion} data-id={x.question} onClick={() => (x.answer ? void background(() => keepTalk(r, x.question, x.answer), { area: 'lookup', level: 'error', code: 'lookup.failed' }) : ask(x.question))}>
               <span>{x.question}</span>
+              {x.answer && <small>{t('followUp.ready')}</small>}
               <Icon name="chevronRight" size={18} />
             </Suggestion>
           </li>
@@ -146,10 +162,21 @@ export function FollowUps({ r }: { r: ResultView }) {
         onSubmit={(e) => {
           e.preventDefault()
           ask(text)
-          setText('')
         }}
       >
-        <Ask testId={ids.lookup.question} label={t('followUp.label')} look="search" value={text} onChange={setText} placeholder={t('followUp.hint')} input={{ enterKeyHint: 'send' }} endAdornment={<IconButton testId={ids.lookup.askMore} icon="send" type="submit" label={t('followUp.submit')} />} />
+        <Ask
+          testId={ids.lookup.question}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault()
+          }}
+          label={t('followUp.about', { query: r.query })}
+          look="search"
+          value={text}
+          onChange={setText}
+          placeholder={t('followUp.hint')}
+          input={{ enterKeyHint: 'send' }}
+          endAdornment={<IconButton testId={ids.lookup.askMore} disabled={!text.trim() || known.has(text.trim()) || asked.some((a) => a.question === text.trim() && !a.now.code)} icon="send" type="submit" label={t('followUp.submit')} />}
+        />
       </form>
     </Part>
   )

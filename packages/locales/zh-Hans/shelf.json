@@ -30,8 +30,8 @@
   "noAudiobooks": "还没有配录音的书。打开一本书，在播放条右边可以上传。",
   "noBooks": "这里还没有书。",
   "foundTitle": "正文里有“{{query}}”",
-  "foundCount": "{{count}} 句",
-  "foundAll": "看全部 {{count}} 句",
+  "foundCount": "已显示 {{shown}} / {{count}} 句",
+  "foundAll": "加载更多",
   "notFound": "书架上没有“{{query}}”",
   "removedSamples": "有 {{count}} 本示例书移除了。",
   "restore": "放回来",
@@ -76,11 +76,12 @@
     "ownHint": "没改到的句子，译文、笔记和收藏都会留着。",
     "sampleHint": "正文可在阅读界面修改：点一句话，再点更多。",
     "reset": "恢复原样",
-    "resetDone": "《{{title}}》恢复原样了"
+    "resetDone": "《{{title}}》恢复原样了",
+    "sectionHint": "书名显示在书架上，篇名是这本书内的副标题。"
   },
   "cover": {
     "title": "换封面",
-    "text": "读这本书时，整个界面的颜色都跟着封面走。",
+    "text": "点选封面或选好图片后立即使用，阅读时的配色也会跟着变。",
     "original": "原来的画",
     "titleOnly": "只用书名",
     "upload": "上传图片",
@@ -100,13 +101,28 @@
     "dropHint": "当时花了约 {{cost, fine}} 美元。撤销期间保留。清理后再用要重新付费。"
   },
   "cloud": {
-    "audio": "在云端，录音 {{size, megabytes}} MB",
-    "speech": "在云端，朗读 {{size, megabytes}} MB",
+    "audio": "正文可读 · 下载录音 {{size, megabytes}} MB",
+    "speech": "正文可读 · 下载朗读 {{size, megabytes}} MB",
     "get": "下载《{{title}}》，{{size, megabytes}} MB",
-    "waiting": "等待下载",
-    "going": "正在下载 {{done, megabytes}} / {{total, megabytes}} MB",
+    "waiting": "等待下载 · 暂停",
+    "going": "下载 {{done, megabytes}} / {{total, megabytes}} MB · 暂停",
     "pause": "暂停下载",
-    "stopped": "下载未完成，点击继续",
-    "resume": "接着下载《{{title}}》"
-  }
+    "stopped": "下载失败 · 重试",
+    "resume": "接着下载《{{title}}》",
+    "getAudio": "可直接阅读。下载《{{title}}》的录音等文件，约 {{size, megabytes}} MB",
+    "getSpeech": "下载《{{title}}》的朗读，约 {{size, megabytes}} MB",
+    "paused": "下载已暂停 · 继续",
+    "retry": "重新下载《{{title}}》的音频",
+    "finished": "《{{title}}》下载完成"
+  },
+  "playTotal": "录音共 {{time}}",
+  "playLeft": "还剩 {{time}}",
+  "progressHint": "阅读进度 {{n}} / {{total}} 句。短书每段代表一句，长书显示整体进度。圆点标出 {{saved}} 句收藏原文。",
+  "sample": "示例",
+  "sampleReady": "示例 · 可直接看解释",
+  "hideSamples": "收起示例书",
+  "showSamples": "显示示例书",
+  "titleMatches": "书名或作者匹配 · {{count}} 本",
+  "resetFilters": "清除搜索和筛选",
+  "pasteHere": "没有文件，粘贴正文"
 }

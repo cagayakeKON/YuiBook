@@ -10,11 +10,9 @@
   "optional": "Optional",
   "body": "Text",
   "submit": "Import and open",
-  "noCover": "No cover needed. One is made from the title.",
   "language": {
-    "title": "What language is this book in?",
+    "title": "Book language",
     "guessed": "Looks like {{language}}.",
-    "unknown": "The language isn’t clear. Please choose one.",
     "unlikely": "The text doesn’t look like {{language}}. Please check."
   },
   "stats": "{{chapters}} chapters, {{characters}} characters, {{images}} illustrations",
@@ -43,5 +41,9 @@
     "space": "Not enough storage. About {{size}} MB more is needed."
   },
   "unnamed": "Untitled",
-  "titlePreview": "Title"
+  "titlePreview": "Title",
+  "nameHint": "Leave the title blank to use the opening words.",
+  "readAsText": "This .epub file contains plain text. It will be imported as text.",
+  "collapse": "Fewer chapters",
+  "showChapters": "Show all {{count}} chapters"
 }

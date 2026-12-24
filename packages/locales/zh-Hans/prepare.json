@@ -35,7 +35,7 @@
     "and": "，"
   },
   "speed": {
-    "title": "解释的快慢",
+    "title": "解释的快慢和费用",
     "flex": "省钱（半价）",
     "flexDetail": "一章几分钟到一个多小时，忙的时候会没有空位",
     "fast": "快速（标准）",
@@ -43,24 +43,33 @@
     "fastPlain": "一章几分钟"
   },
   "cost": {
-    "about": "大约 {{cost, about}} 美元",
+    "about": "约 {{cost, about}} 美元",
     "parts": "解释 {{explain, about}}，朗读 {{speech, about}}",
-    "unknown": "看 OpenRouter 的价格",
+    "unknown": "价格未知，按实际用量收费",
     "asking": "正在算多少钱…"
   },
   "speechLength": "朗读出来大约 {{duration}}。",
-  "counting": "正在核对已保存的解释…",
+  "counting": "正在核对本机已存内容…",
   "readFailed": "读取已保存的解释失败，请回到阅读页重试。",
-  "note": "从你的 OpenRouter 账号扣，原文会发给 OpenRouter。存过的不再花钱。可以随时暂停，做好一句能用一句；锁屏或关掉应用时会停下，回来自动接着做。",
+  "note": "有缓存或已在任务里的内容不会重复准备。",
   "again": {
     "explain": "整章重新解释",
     "speech": "整章重新朗读",
-    "detail": "新的做好一句换一句，做好以前还是原来的。"
+    "detail": "已存内容也会重新计费。新内容做好才替换，保留手动修改。",
+    "cost": "预计另付 · {{money}}",
+    "send": "原文发送至 OpenRouter，按句替换已存内容。",
+    "start": {
+      "explain": "付费重新解释",
+      "speech": "付费重新朗读"
+    }
   },
   "chapter": {
     "none": "准备《{{title}}》的解释",
     "some": "《{{title}}》解释好了 {{count}} / {{total}} 句",
     "busy": "正在准备《{{title}}》的解释",
     "all": "《{{title}}》的解释都有了"
-  }
+  },
+  "work": "解释 {{explanations}} 句 · 朗读 {{readings}} 句",
+  "send": "原文发送至 OpenRouter，只补缺少的部分。",
+  "background": "可以随时暂停，做好一句能用一句。锁屏或关掉应用时会停下，回来自动接着做。"
 }

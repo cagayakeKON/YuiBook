@@ -151,7 +151,10 @@ test('收藏里找不到时，旁边不留着上一个词', async ({ app }) => {
   await app.start('/favorites')
   await app.favorites.search.fill('どこにもない言葉')
   await expect(app.favorites.none).toBeVisible()
-  await expect(app.favorites.detail).toHaveCount(0)
+  // 宽屏保留右栏展示空状态，窄屏只显示列表。两边都不能残留上个词的内容。
+  await expect(app.lookup.result).toHaveCount(0)
+  await expect(app.lookup.meaning).toHaveCount(0)
+  await expect(app.favorites.detail).toHaveCount((app.page.viewportSize()?.width ?? 0) >= 960 ? 1 : 0)
 })
 
 test.describe('声音', () => {

@@ -28,7 +28,7 @@ export interface Kind {
   /** 取消时还要做什么，返回撤销它的函数。不写就只是不做了 */
   cancel?(job: Job): () => void
 }
-export type NewJob = Pick<Job, 'id' | 'kind' | 'bookId' | 'done' | 'total'>
+export type NewJob = Pick<Job, 'id' | 'kind' | 'bookId' | 'done' | 'total' | 'alignAssist' | 'alignAudioId'>
 
 export interface Queue {
   jobs: StoreApi<Record<string, Job>>
@@ -38,7 +38,7 @@ export interface Queue {
   /** 排上去。停下来时完成：做完了、没做成、暂停了，或者不做了 */
   add(job: NewJob, place?: 'first' | 'last'): Promise<void>
   pause(id: string): void
-  /** 接着做，也用来重试。因为同一个原因停下的一起继续 */
+  /** 仅继续或重试指定任务。同一原因的批量恢复由 recovered 处理。 */
   resume(id: string): void
   first(id: string): void
   /** 不做了。做好的部分还在，返回的函数可以撤销 */
@@ -47,6 +47,7 @@ export interface Queue {
   drop(id: string): void
   pauseAll(): void
   resumeAll(): void
+  canResume(job: Job, reason?: Shared): boolean
   /** 这个原因没有了，因为它停下的都继续 */
   recovered(reason: Shared): void
 }
@@ -88,6 +89,17 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   const get = (id: string): Job | undefined => jobs.getState()[id]
   const all = () => Object.values(jobs.getState())
   const eligible = (job: Job) => kinds.get(job.kind)?.canRun?.(job) !== false
+  // 手动暂停与服务故障各自继续。共享故障不能覆盖另一页已经撤销的运行许可。
+  const canResume = (job: Job, reason?: Shared): boolean => {
+    if (job.state !== 'paused' || job.error !== (reason ?? null) || !eligible(job)) return false
+    if (!job.permit) return true
+    try {
+      const state = table.check(job.permit)
+      return reason ? state === 'run' : state !== 'cancel'
+    } catch {
+      return false
+    }
+  }
   const settle = (id: string) => {
     if (here.has(id) || !atRest(get(id))) return
     for (const done of waiters.get(id) ?? []) done()
@@ -330,7 +342,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         // 自己暂停的不动。没有网、没有额度的再试一次；不花钱的没做成也再试一次
         else show(row.id, isShared(row.error) || (row.state === 'failed' && (kinds.get(row.kind)?.lane ?? 'paid') !== 'paid') ? { ...row, state: 'waiting', error: null } : row)
       }
-      globalThis.addEventListener?.('online', () => again(all().filter((j) => j.error === 'offline')))
+      globalThis.addEventListener?.('online', () => again(all().filter((j) => canResume(j, 'offline'))))
       pump()
     },
     add(job, at = 'last') {
@@ -344,7 +356,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     pause,
     resume(id) {
       const job = get(id)
-      if (job) again(isShared(job.error) ? all().filter((j) => j.error === job.error) : [job])
+      if (job && (job.state === 'failed' || canResume(job, isShared(job.error) ? job.error : undefined))) again([job])
     },
     first(id) {
       change(id, { order: place('first') })
@@ -368,8 +380,9 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     pauseAll() {
       for (const j of all()) if (j.state === 'running' || j.state === 'waiting') pause(j.id)
     },
-    resumeAll: () => again(all().filter((j) => j.state === 'paused')),
-    recovered: (reason) => again(all().filter((j) => j.error === reason)),
+    canResume,
+    resumeAll: () => again(all().filter((j) => canResume(j))),
+    recovered: (reason) => again(all().filter((j) => canResume(j, reason))),
   }
 }
 export const queue: Queue = createQueue(jobTable, nameHere('yuibook.jobs'))

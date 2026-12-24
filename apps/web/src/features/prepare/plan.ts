@@ -1,6 +1,6 @@
 import { type Book, type Chapter, type Job, usesRecording } from '../../data/index.ts'
 import { explainedIn, planExplain, readExplainJob } from '../../engine/explain/index.ts'
-import { readSpeechJob, spokenIn } from '../../engine/speech/index.ts'
+import { readSpeechJob, spokenIn, voiceOf } from '../../engine/speech/index.ts'
 
 /** 提前准备的两样东西 */
 export type Kind = 'explain' | 'speech'
@@ -28,7 +28,7 @@ export function jobOf(jobs: Record<string, Job>, kind: Kind, book: Book, chapter
   const read = kind === 'explain' ? readExplainJob : readSpeechJob
   return Object.values(jobs).find((j) => {
     const aim = j.kind === kind && j.state !== 'done' ? read(j.id) : null
-    return aim?.bookId === book.id && aim.chapterId === chapterId && (!('native' in aim) || aim.native === book.record.explainLang)
+    return aim?.bookId === book.id && aim.chapterId === chapterId && ('native' in aim ? aim.native === book.record.explainLang : aim.voice === voiceOf(book))
   })
 }
 /** 每章还差多少。again 是整章重新做，有的也算 */
@@ -48,6 +48,11 @@ export function rowsOf(book: Book, have: { explained: ReadonlySet<string>; spoke
 }
 /** 这一章里要做的是哪几样 */
 export const todoIn = (row: Row, kinds: readonly Kind[]): Kind[] => (row.chapter.done ? kinds.filter((k) => !row.jobs[k] && (row[k]?.left ?? 0) > 0) : [])
+/** 原文按章只数一次。收费工作量按每一项扣掉缓存、录音和已有任务。 */
+export function workOf(rows: readonly Row[], kinds: readonly Kind[]) {
+  const need = (kind: Kind) => addUp(rows.map((r) => (todoIn(r, kinds).includes(kind) ? r[kind] : null)))
+  return { count: rows.reduce((n, row) => n + row.chapter.count, 0), explain: need('explain'), speech: need('speech') }
+}
 /** 念出来大约多少秒：按平均一句多长算 */
 export const secondsOf = ({ lang }: Pick<Book, 'lang'>, { left, letters }: Need): number => (left ? left * lang.seconds(' '.repeat(Math.round(letters / left))) : 0)
 /** 合起来 */

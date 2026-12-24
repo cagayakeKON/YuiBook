@@ -10,7 +10,7 @@ export function Problem({ start = false, space = false, jobs = false }: { start?
   useEffect(() => {
     if (!start) report({ area: 'app', level: 'critical', code: 'app.render', visible: true })
   }, [start])
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'settings'])
   const reason = () => {
     if (space) return t('diagnostics.space')
     if (jobs) return t('diagnostics.queue')
@@ -19,18 +19,18 @@ export function Problem({ start = false, space = false, jobs = false }: { start?
   return (
     <BlankBook
       testId={ids.app.error}
-      icon="book"
-      title={start ? t('error.start') : t('error.title')}
+      icon="warning"
+      title={jobs ? t('settings:logs.tasks') : space ? t('settings:logs.account') : start ? t('error.start') : t('settings:logs.render')}
       action={
-        <>
-          <LogDownload />
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Button testId={ids.app.reload} variant="accent" size="large" onClick={() => location.assign('/')}>
             {t('error.reload')}
           </Button>
-        </>
+          <LogDownload />
+        </div>
       }
     >
-      {reason()}
+      {reason()} {t('settings:logs.help')}
     </BlankBook>
   )
 }

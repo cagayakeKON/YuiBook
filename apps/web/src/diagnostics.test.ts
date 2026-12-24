@@ -14,9 +14,12 @@ test('本机日志只包含白名单字段，按账号隔离，重新打开仍�
   const sensitive = { code: 'password=private', area: 'jobs' as const, level: 'error' as const, message: 'private', stack: 'private', token: 'private' }
   d.report(sensitive)
   d.report({ area: 'jobs', code: 'task.pause', level: 'info' })
+  expect(d.summary()).toMatchObject({ count: 2, first: 0, last: 0, lastError: { code: 'unknown' } })
+  expect(JSON.stringify(d.summary())).not.toContain('private')
   expect(d.export()).not.toContain('private')
   expect(data.get('one')).not.toContain('private')
   d.open('two', storage)
+  expect(d.summary()).toMatchObject({ count: 0, lastError: undefined })
   expect(d.export()).not.toContain('task.pause')
   d.open('one', storage)
   expect(d.export()).toContain('task.pause')
@@ -31,7 +34,9 @@ test('只保留最近一千条和七天以内的条目，拒绝损坏或夹带�
     d.report({ area: 'jobs', code: 'task.pause', level: 'info' })
   }
   expect(JSON.parse(d.export()).events).toHaveLength(1000)
+  expect(d.summary().count).toBe(1000)
   clock.now += 7 * 86400000
+  expect(d.summary().count).toBe(0)
   expect(JSON.parse(d.export()).events).toHaveLength(0)
   data.set('two', '{')
   d.open('two', storage)
@@ -46,6 +51,7 @@ test('存储不能用时内存仍可导出，不递归提示', () => {
     },
   })
   d.report({ code: 'storage.pause', area: 'jobs', level: 'critical' })
+  expect(d.summary()).toMatchObject({ count: 1, temporary: true })
   expect(d.export()).toContain('storage.pause')
   expect(d.notices.getState()).toHaveLength(1)
 })

@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router'
 import { lookup, useLookup } from '../features/lookup/index.ts'
-import { useGo } from '../navigation.ts'
+import { paths, useGo } from '../navigation.ts'
 import { prefersReducedMotion } from '../platform/index.ts'
 import { scrollToTop } from '../ui/index.ts'
 import type { NavKey } from './navigation.ts'
@@ -10,11 +10,12 @@ import { NAV } from './navigation.ts'
 export function useNav() {
   const go = useGo()
   const { pathname } = useLocation()
-  const current = NAV.find((n) => n.path === pathname)?.key ?? 'shelf'
+  const detail = useLookup((s) => pathname === paths.lookup && s.from === paths.favorites && (s.ref?.type === 'favorite' || s.pile[0]?.ref.type === 'favorite'))
+  const current = detail ? 'favorites' : (NAV.find((n) => n.path === pathname)?.key ?? 'shelf')
   const open = (key: NavKey) => {
     const target = NAV.find((n) => n.key === key)
     if (!target) return
-    if (key !== current) {
+    if (key !== current || detail) {
       if (key === 'lookup') lookup.home()
       go(target.path)
     } else if (key === 'lookup' && useLookup.getState().status !== 'home') lookup.home()

@@ -16,12 +16,15 @@ const Root = styled('figure')({
   breakInside: 'avoid',
   // 高度是定好的，不看里面。不然图还没读进来时，占位框会被拆到两页，读进来以后又整张挪走，页数就变了
   contain: 'size',
-  '&[data-size=page]': { height: 'var(--height)' },
+  '--art-height': 'var(--height)',
+  '[data-style=heading] + &': { '--art-height': 'max(5em,calc(var(--height) - 1em * var(--line) * 2.5))', breakBefore: 'avoid' },
+  '&[data-size=page]': { height: 'var(--art-height)' },
   // 占整数行，后面的字才和旁边那一页的行对得齐
   '--fits': 'min(var(--natural-height), calc((var(--width) / var(--columns) - var(--pad) * 2) * var(--ratio)))',
-  '&[data-size=small]': { height: 'min(var(--height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
+  '&[data-size=small]': { height: 'min(var(--art-height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
   '& > button': { display: 'block', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
-  '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--height)', borderRadius: 'inherit' },
+  '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--art-height)', objectFit: 'contain', borderRadius: 'inherit' },
+  '[data-scroll] > [data-style=heading] + &': { '&&[data-size=page]': { marginTop: '.35em' } },
   '[data-scroll] > &': { contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' }, '& img': { maxHeight: '88svh' } },
 })
 /** 图还没有存好，或者原书里就缺了这张 */

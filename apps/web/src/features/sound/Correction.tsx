@@ -2,12 +2,13 @@ import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripLengths } from '../../data/index.ts'
+import { type Book, dataStore, endOf, faceOf, getData, loadAround, resetTiming, run, setTiming, setVoice, stripLengths, timingChanges, useDataShallow } from '../../data/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
+import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, heroSurface, hideScrollbar, joinedRows, radius, role, typeSize, wellColor } from '../../theme/index.ts'
-import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastPlace } from '../../ui/index.ts'
+import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
 
@@ -25,7 +26,16 @@ const Head = styled('header')({
   '& > h2 > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' },
   [NARROW]: { '& > .MuiButton-root': { width: 44, height: 44, padding: 0, fontSize: 0, gap: 0, '& > span': { margin: 0 } } },
 })
-const Body = styled('div')({ flex: 1, minHeight: 0, display: 'grid', [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px' } })
+const Tools = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '4px 8px',
+  flexWrap: 'wrap',
+  padding: '0 16px 8px',
+  '& > span': { fontVariantNumeric: 'tabular-nums', fontSize: typeSize.caption, color: role('on-surface-variant') },
+  '& > button': { whiteSpace: 'normal', minHeight: 44, height: 'auto', paddingInline: 10 },
+})
+const Body = styled('div')({ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'minmax(0,1fr)', '&[data-toast]': { marginBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }, [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px' } })
 /** 宽的屏幕：左边放大正在校对的这一句 */
 const Now = styled('aside')({
   display: 'none',
@@ -58,7 +68,7 @@ const Row = styled('li')({
   background: role('paper'),
   '&[aria-current=true]': { background: role('primary-container') },
   '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(:focus-within)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
-  [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
+  [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingInline: 8, gap: '0 4px', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
 })
 /** 整行已经会变色，字自己不再盖一层 */
 const Text = styled(Pressable)({ backgroundImage: 'none', fontSize: typeSize.subtitleLarge, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
@@ -72,8 +82,8 @@ const Stepper = styled('span')({
   color: role('on-surface'),
   '--icon-fg': 'currentColor',
   // “约 0:12.2”也放得下，每一行的 − 和 + 才对得齐
-  '& > time': { minWidth: 84, textAlign: 'center', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
-  '& > button': { fontSize: typeSize.titleSmall, fontWeight: 400 },
+  '& > time': { minWidth: 84, maxWidth: 96, overflowWrap: 'anywhere', textAlign: 'center', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& > button': { fontSize: typeSize.titleSmall, fontWeight: 400, '&::after': { inset: 0 } },
   '[aria-current=true] > &': { background: role('paper') },
   '&[data-large]': { height: 52, borderRadius: corner.surfaceLarge, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: typeSize.bodyLarge, minWidth: 92 }, '& > button': { width: 52, height: 52, fontSize: typeSize.titleLarge } },
 })
@@ -92,7 +102,11 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
   // 只列这一章的
   const chapter = book.chapterAt(line)
   const first = chapter?.from ?? 0
-  useToastPlace('page')
+  // 校对覆盖导航和阅读底栏，撤销放在为它留出的区域。
+  useToastPlace('reader-panel')
+  const message = useToastOpen()
+  const changes = useDataShallow((s) => (time ? timingChanges(s.records, book.id, time.audio.id) : []))
+  useEffect(() => chapter && dataStore.pin(book.id, chapter.id), [book.id, chapter])
   // 校对的是录音，先切回录音的声音
   useEffect(() => {
     if (book.recording && book.record.voice !== 'recording') run(setVoice({ bookId: book.id, voice: 'recording' }))
@@ -102,7 +116,15 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
   }, [playing, index])
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在刚打开时放到中间
   useLayoutEffect(() => center(list.current, line - first, true), [])
-  useLayoutEffect(() => center(list.current, line - first, false), [line, first])
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    const fit = () => center(el, line - first, false)
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [line, first])
   const now = Math.min(line, book.sentences.length - 1)
   const s = book.sentences[now]
   if (!time || !s) return null
@@ -111,22 +133,63 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
     setLine(i)
     player.playBook(book.id, i, { one: true })
   }
+  const select = (i: number) => {
+    if (playing) player.stop()
+    setLine(i)
+  }
+  const changed = changes.some((edit) => edit.sentenceId === s.id)
+  const shift = time.shifts?.get(s.id) ?? 0
+  const missing = time.timed.findIndex((timed, i) => !timed && i > now)
+  const next = missing >= 0 ? missing : time.timed.findIndex((timed, i) => !timed && i !== now)
+  const visit = () => {
+    const target = book.chapterAt(next)
+    if (!target) return
+    void background(
+      async () => {
+        if (!book.sentences[next]) await loadAround(book.id, target.index)
+        if (getData().library.book(book.id)?.sentences[next] && list.current) select(next)
+      },
+      { area: 'reader', level: 'error', code: 'reader.chapter', visible: true },
+    )
+  }
+  const reset = (sentenceId?: string) => {
+    select(now)
+    const back = run(resetTiming({ bookId: book.id, audioId: time.audio.id, ...(sentenceId && { sentenceId }) }))
+    toast(t('resetDone'), { label: t('common:action.undo'), run: back })
+  }
   const nudge = (i: number, by: number) => {
     const x = book.sentences[i]
     if (!x) return
+    select(i)
     // 第一句前面没有别的，可以一直提到录音开头
     const least = i > 0 ? (time.starts[i - 1] ?? 0) + GAP : 0
     const start = Math.max(least, Math.min(endOf(time, i) - GAP, (time.starts[i] ?? 0) + by))
-    run(setTiming({ bookId: book.id, sentenceId: x.id, start: Math.round(start * 100) / 100 }))
+    const rounded = Math.round(start * 100) / 100
+    if (rounded === time.starts[i] || least > endOf(time, i) - GAP) return
+    run(setTiming({ bookId: book.id, sentenceId: x.id, start: rounded }))
+    if (playing) hear(i)
   }
   const stepper = (i: number, large = false) => (
     <Stepper className="time" data-large={large ? '' : undefined}>
       <IconButton testId={ids.sound.earlier} size="medium" glyph="−" label={t('earlier', { n: i + 1 })} onClick={() => nudge(i, -NUDGE)} />
-      <time>{time.timed[i] ? clockTenths(time.starts[i] ?? 0) : t('about', { time: clockTenths(time.starts[i] ?? 0) })}</time>
+      <time>{time.timed[i] && (!chapter || !time.rough[chapter.index] || time.shifts?.has(book.ids[i] ?? '')) ? clockTenths(time.starts[i] ?? 0) : t('about', { time: clockTenths(time.starts[i] ?? 0) })}</time>
       <IconButton testId={ids.sound.later} size="medium" glyph="+" label={t('later', { n: i + 1 })} onClick={() => nudge(i, NUDGE)} />
     </Stepper>
   )
-  const edit = (i: number, id: string) => <IconButton testId={ids.sound.lineEdit} size="medium" icon="edit" iconSize={20} label={t('editSentence', { n: i + 1 })} hint={t('editHint')} onClick={() => editSentenceDialog.open({ bookId: book.id, sentenceId: id })} />
+  const edit = (i: number, id: string) => (
+    <IconButton
+      testId={ids.sound.lineEdit}
+      size="medium"
+      icon="edit"
+      iconSize={20}
+      label={t('editSentence', { n: i + 1 })}
+      hint={t('editHint')}
+      onClick={() => {
+        select(i)
+        editSentenceDialog.open({ bookId: book.id, sentenceId: id })
+      }}
+    />
+  )
   const trying = playing && index === now
   return (
     <Root aria-label={t('correct')} data-testid={ids.sound.correction}>
@@ -136,16 +199,35 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
           {t('correct')}
           <small>{t(chapter && time.rough[chapter.index] ? 'correctHintEstimated' : time.timed.every(Boolean) ? 'correctHint' : 'correctHintPartly')}</small>
         </h2>
-        {time.edited && (
-          <Button testId={ids.sound.correctionReset} variant="tonal" icon="restore" aria-label={t('resetHint')} onClick={() => toast(t('resetDone'), { label: t('common:action.undo'), run: run(resetTiming({ bookId: book.id })) })}>
-            {t('reset')}
-          </Button>
-        )}
         <Button testId={ids.sound.correctionCopy} variant="tonal" icon="copy" aria-label={t('copyLrc')} onClick={copy}>
           {t('copyLrcShort')}
         </Button>
       </Head>
-      <Body>
+      {(changes.length > 0 || next >= 0) && (
+        <Tools>
+          {changed && (
+            <span role="status" data-testid={ids.sound.correctionShift}>
+              {t('shift', { n: now + 1, seconds: `${shift > 0 ? '+' : ''}${shift.toFixed(1)}` })}
+            </span>
+          )}
+          {changed && (
+            <Button testId={ids.sound.resetLine} onClick={() => reset(s.id)}>
+              {t('resetLine')}
+            </Button>
+          )}
+          {next >= 0 && (
+            <Button testId={ids.sound.nextMissing} onClick={visit}>
+              {t('nextMissing', { n: next + 1 })}
+            </Button>
+          )}
+          {changes.length > 0 && (
+            <Button testId={ids.sound.correctionReset} variant="tonal" onClick={() => reset()}>
+              {t('resetBook', { count: changes.length })}
+            </Button>
+          )}
+        </Tools>
+      )}
+      <Body data-toast={message ? '' : undefined}>
         <Now>
           <div className="where">
             <Seal face={faceOf(book)} size={32} />
@@ -190,7 +272,8 @@ function center(list: HTMLElement | null, index: number, middle: boolean) {
   const row = list?.children[index]?.getBoundingClientRect()
   const box = list?.getBoundingClientRect()
   if (!list || !row || !box) return
-  if (middle) list.scrollTop += row.top - box.top - (box.height - row.height) / 2
+  if (row.height > box.height - 64) list.scrollTop += row.bottom - box.bottom
+  else if (middle) list.scrollTop += row.top - box.top - (box.height - row.height) / 2
   else if (row.bottom > box.bottom - 64) list.scrollTop += row.bottom - box.bottom + 64
   else if (row.top < box.top + 64) list.scrollTop += row.top - box.top - 64
 }

@@ -31,7 +31,7 @@ export const surfaces: Components<Theme> = {
             props: { size: 'panes' },
             style: {
               width: 'min(960px, calc(100vw - 48px))',
-              height: 'min(720px, calc(100dvh - 32px))',
+              height: 'min(900px, calc(100dvh - 32px))',
               [theme.breakpoints.down(720)]: { width: '100%', height: '100%', maxHeight: 'none', margin: 0, borderRadius: 0 },
             },
           },

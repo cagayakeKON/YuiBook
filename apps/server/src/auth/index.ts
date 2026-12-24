@@ -63,6 +63,8 @@ export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret'>,
         refreshTokenExpiresIn: 90 * DAY,
         storeTokens: { hash: async (token) => tokenHash(token) },
         // 谁都能来登记，所以在 apps/routes.ts 里先挡一道
+        // 仅服务端内部用其验证授权页签名，不在路由开放 public-client-prelogin。
+        allowPublicClientPrelogin: true,
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultApplicationType: 'infer',

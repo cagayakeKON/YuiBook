@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import type { Book, Chapter } from '../../data/index.ts'
+import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { chaptersOf, importJob } from '../../engine/text/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
@@ -45,18 +45,19 @@ const Tabs = styled('div')({ position: 'sticky', top: -10, zIndex: 1, margin: '-
 const Heading = styled('h2')({ padding: '8px 14px 4px', fontSize: typeSize.caption, lineHeight: '22px', fontWeight: 500, color: role('on-surface-variant') })
 
 /** 目录。正文在前，彩页、版权页这些放在最后 */
-export function Contents({ book, chapter, at, tall, marking, bookmarks, children }: { book: Book; chapter: Chapter; at: number; tall: boolean; marking: boolean; bookmarks: number; children: ReactNode }) {
+export function Contents({ book, chapter, progress, tall, marking, bookmarks, children }: { book: Book; chapter: Chapter; progress: number; tall: boolean; marking: boolean; bookmarks: number; children: ReactNode }) {
   const { t } = useTranslation('reader')
   const titleOf = useChapterTitle()
   const box = useRef<HTMLDivElement>(null)
+  const several = book.chapters.length > 1
+  const marks = marking || !several
   useLayoutEffect(() => {
-    const row = box.current?.querySelector<HTMLElement>('[aria-current]')
-    if (box.current) box.current.scrollTop = row && !marking ? row.offsetTop - box.current.clientHeight / 2 : 0
-  }, [marking])
+    const row = box.current?.querySelector<HTMLElement>(marks ? '[aria-current="true"]' : '[aria-current="location"]')
+    if (box.current) box.current.scrollTop = row ? row.offsetTop - box.current.clientHeight / 2 : 0
+  }, [marks])
   const row = (c: Chapter) => {
     const here = c.id === chapter.id
-    // 停在第一句就是还没读，写 0%，和书眉一样
-    const percent = here && c.count ? Math.round(((Math.max(c.from, at) - c.from) / Math.max(1, c.count - 1)) * 100) : null
+    const percent = here && c.count ? progress : null
     return (
       <Item key={c.id}>
         <Row
@@ -64,7 +65,7 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
           data-id={c.id}
           data-kind={c.kind}
           data-state={c.done ? 'ready' : 'waiting'}
-          aria-current={here || undefined}
+          aria-current={here ? 'location' : undefined}
           onClick={() => {
             if (here) reader.quiet()
             else reader.turnTo(c.id, 'start')
@@ -81,8 +82,6 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
   }
   const body = book.chapters.filter((c) => c.kind === 'body')
   const rest = book.chapters.filter((c) => c.kind !== 'body')
-  const several = book.chapters.length > 1
-  const marks = marking || !several
   return (
     <Root ref={box} role="dialog" aria-label={t(marks ? 'bookmark.title' : 'contents')} data-testid={ids.reader.contentsPanel} data-tall={tall ? '' : undefined}>
       {several && (
@@ -99,7 +98,13 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
           />
         </Tabs>
       )}
-      {!several && <Heading>{t('bookmark.title')}</Heading>}
+      <Heading data-testid={ids.reader.chapterProgress} title={book.title}>
+        <span lang={book.lang.code} style={{ display: 'block', overflowWrap: 'anywhere', fontFamily: bookFont(book.lang) }}>
+          {joinTitle(book.title, book.section, book.author)}
+        </span>
+        {!several && <>{t('bookmark.title')} · </>}
+        {t('bookProgress', { n: chapter.index + 1, total: book.chapters.length, progress })}
+      </Heading>
       {marks && children}
       {!marks && body.length > 0 && <ul>{body.map(row)}</ul>}
       {!marks && rest.length > 0 && <ul>{rest.map(row)}</ul>}

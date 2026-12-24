@@ -6,6 +6,22 @@ test.describe('点一句，看解释', () => {
     await app.start()
     await app.shelf.read.click()
     await expect(app.reader.root).toHaveAttribute('data-id', 'yume')
+    // 「第一夜」从上往下排。只查 writing-mode 看不出 WebKit 把整行旋转的错误。
+    const upright = await app.reader.plateTitle.evaluate((title) => {
+      const node = title.firstChild
+      if (node?.textContent?.length !== 3) return false
+      const glyph = (index: number) => {
+        const part = document.createRange()
+        part.setStart(node, index)
+        part.setEnd(node, index + 1)
+        return part.getBoundingClientRect()
+      }
+      const a = glyph(0)
+      const b = glyph(1)
+      const c = glyph(2)
+      return b.top > a.top && c.top > b.top && Math.max(Math.abs(b.left - a.left), Math.abs(c.left - a.left)) < a.width / 2
+    })
+    expect(upright).toBe(true)
 
     await app.reader.word('c001-0001', 1).click()
 
@@ -144,6 +160,23 @@ test.describe('收藏和笔记', () => {
 })
 
 test.describe('改原文', () => {
+  test('同一句的两个「色」可以单独编辑，第一处保持原义', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.openQuietly('c001-0004')
+    await reader.menu('Edit')
+    await reader.edit.words.click()
+    const before = await reader.edit.meaning('12,13').inputValue()
+    await reader.edit.meaning('24,25').fill('唇色')
+    await reader.edit.save.click()
+    await expect(reader.edit.dialog).toBeHidden()
+    // 此时上次保存的撤销提示还在，重新打开的菜单仍然可以操作。
+    await expect(app.undo).toBeVisible()
+    await reader.menu('Edit')
+    await reader.edit.words.click()
+    await expect(reader.edit.meaning('12,13')).toHaveValue(before)
+    await expect(reader.edit.meaning('24,25')).toHaveValue('唇色')
+    await reader.edit.cancel.click()
+  })
   test('和下一句合并，再撤销', async ({ app }) => {
     const reader = await app.openBook('rasho')
     const second = (await reader.sentence('c001-0002').textContent()) ?? ''
@@ -189,6 +222,9 @@ test('按回车把一句拆成两句，再撤销', async ({ app }) => {
   await reader.word('c001-0001', 0).click()
   await reader.menu('Edit')
   await reader.edit.text.fill('ある日の暮方の事である。\nひどい雨が降っていた。')
+  await expect(reader.edit.merge).toBeDisabled()
+  await expect(reader.edit.remove).toBeDisabled()
+  await expect(reader.edit.split).toHaveAttribute('data-state', '2')
   await reader.edit.save.click()
   await expect(reader.edit.dialog).toBeHidden()
   await expect(reader.text).toContainText('ひどい雨が降っていた。')
@@ -207,11 +243,48 @@ test.describe('听', () => {
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
 
     await reader.back.click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+    await expect(app.mini.bar).toBeHidden()
+    await app.shelf.spine('rasho').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    await expect(app.mini.bar).toHaveAttribute('data-id', /^yume\//)
     await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
     await app.mini.toggle.click()
     await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
     await app.mini.close.click()
     await expect(app.mini.bar).toBeHidden()
+  })
+  test('320 宽跳句、倍速和声音入口互不覆盖，时间轴仍能操作', async ({ app, page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    const reader = await app.openBook('yume')
+    const { sound } = reader
+    for (const button of [sound.previous, sound.toggle, sound.next, sound.open]) {
+      await expect
+        .poll(() =>
+          button.evaluate((el) => {
+            const { x, y, width: w, height: h } = el.getBoundingClientRect()
+            return [
+              [w / 2, h / 2],
+              [2, h / 2],
+              [w - 2, h / 2],
+              [w / 2, 2],
+              [w / 2, h - 2],
+            ].every(([dx = 0, dy = 0]) => el.contains(document.elementFromPoint(x + dx, y + dy)))
+          }),
+        )
+        .toBe(true)
+    }
+    expect(await sound.rail.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+    await expect(sound.rate).toBeHidden()
+    await sound.toggle.click()
+    await sound.next.click()
+    await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
+    await sound.open.click()
+    await expect(sound.rateOption(1)).toHaveAttribute('aria-pressed', 'true')
+    await sound.rateOption(1.25).click()
+    await expect(sound.rateOption(1.25)).toHaveAttribute('aria-pressed', 'true')
+    await sound.close.click()
+    await expect(sound.panel).toBeHidden()
   })
   test('录音读完一句，自动到下一句', async ({ app }) => {
     const reader = await app.openBook('yume')
@@ -232,6 +305,14 @@ test.describe('听', () => {
     const line = reader.correction.line('c001-0002')
     const before = (await line.textContent()) ?? ''
     await reader.correction.later('c001-0002').click()
+    await expect(line).not.toHaveText(before)
+    await expect(line).toHaveAttribute('aria-current', 'true')
+    await expect(reader.correction.shift).toContainText('+0.2')
+    await reader.correction.later('c001-0003').click()
+    await expect(reader.correction.line('c001-0003')).toHaveAttribute('aria-current', 'true')
+    await expect(reader.correction.reset).toContainText('2')
+    await reader.correction.resetLine.click()
+    await expect(reader.correction.reset).toContainText('1')
     await expect(line).not.toHaveText(before)
     await reader.correction.reset.click()
     await expect(line).toHaveText(before)
@@ -375,4 +456,128 @@ test('在书里找：找不到时说明，换个词就找到', async ({ app }) =
   await reader.find.input.fill('瓜実顔')
   await reader.find.item('c001-0003').click()
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+})
+
+test('仅定位不打开解释。点原句再解释，清空与收起查找都保留解释', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('yume')
+  await reader.openSettings()
+  await expect(reader.settings.search('explain')).toHaveAttribute('aria-pressed', 'true')
+  await reader.settings.search('locate').click()
+  await reader.settings.close.click()
+  await reader.openFind()
+  await reader.find.input.fill('瓜実顔')
+  const id = 'c001-0003'
+  await reader.find.item(id).click()
+  await expect(reader.sentence(id)).toHaveAttribute('data-located', 'true')
+  await expect(reader.sentence(id)).toBeInViewport()
+  await expect(reader.analysis).toBeHidden()
+  expect(await app.heard()).toEqual([])
+  await reader.word(id, 0).click()
+  await expect(reader.analysis).toHaveAttribute('data-id', id)
+  // 词格应横向并排。只检查词义文字会漏掉每行仅一个词、译文被推到屏幕外的问题。
+  await expect.poll(() => shareLine(reader)).toBe(true)
+  await expect(reader.translation).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(async () => {
+      const next = await reader.sentence('c001-0004').evaluate((e) => e.getClientRects()[0]?.bottom)
+      const bar = await reader.sound.bar.boundingBox()
+      return next !== undefined && !!bar && next < bar.y
+    })
+    .toBe(true)
+  await expect(reader.folio).toHaveText('8%')
+  await reader.openFind()
+  await reader.find.input.fill('瓜実顔')
+  await reader.find.clear.click()
+  await expect(reader.find.input).toHaveValue('')
+  await reader.find.close.click()
+  await expect(reader.find.panel).toBeHidden()
+  await expect(reader.analysis).toHaveAttribute('data-id', id)
+})
+
+test('窄分屏阅读设置完整，键盘改字号后可以单独重置', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const reader = await app.openBook('yume')
+  await reader.openSettings()
+  const { panel, size, reset, close } = reader.settings
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await size.press('ArrowRight')
+  await expect(size).toHaveValue('1')
+  await reset.click()
+  await expect(size).toHaveValue('0')
+  await reader.settings.ruby.click()
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(close).toBeInViewport({ ratio: 1 })
+  await close.click()
+  await expect(reader.text).toHaveAttribute('data-ruby', 'off')
+})
+
+test('320 宽原位释义的选中词和译文都在书眉与播放器之间', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const reader = await app.openBook('yume')
+  await reader.word('c001-0003', 0).click()
+  await expect(reader.translation).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [word, line, player, head] = await Promise.all([reader.gloss(0).boundingBox(), reader.translation.boundingBox(), reader.sound.bar.boundingBox(), reader.back.boundingBox()])
+      return !!word && !!line && !!player && !!head && word.y > head.y + head.height && line.y + line.height <= player.y - 20
+    })
+    .toBe(true)
+})
+
+test('iPad 竖屏短书末句在下方露出，阅读第二句的进度仍是 67%', async ({ app, page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const reader = await app.openBook('oz')
+  await reader.tapTo('quiet')
+  await reader.word('c001-0002', 0).click()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
+  await expect(reader.sentence('c001-0003')).toBeInViewport({ ratio: 1 })
+  await expect(reader.folio).toHaveText('67%')
+  await reader.back.click()
+  await expect(app.shelf.openBook).toHaveAttribute('data-id', 'oz')
+  await expect(app.shelf.openBook).not.toContainText(text('shelf', 'readAll'))
+})
+
+async function shareLine(reader: Reader) {
+  const [first, second] = await Promise.all([reader.gloss(0).boundingBox(), reader.gloss(1).boundingBox()])
+  return !!first && !!second && Math.abs(first.y - second.y) < 1 && second.x >= first.x + first.width - 1
+}
+
+test('手机和右栏都能看见 Their 的完整英语释义，many 也不截断', async ({ app, page, services }) => {
+  await app.start()
+  await app.shelf.menu('oz', 'Edit')
+  await app.shelf.edit.explanation.click()
+  await app.shelf.edit.explanationOption('en').click()
+  await app.shelf.edit.save.click()
+  await expect(app.shelf.edit.dialog).toBeHidden()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('oz')
+  await reader.tapTo('quiet')
+  await reader.word('c001-0002', 0).click()
+  await expect(reader.gloss(0)).toContainText('belonging to them')
+  await expect(reader.gloss(8)).toContainText('a large number of')
+  await expect.poll(() => shareLine(reader)).toBe(true)
+  await expect(reader.folio).toHaveText('67%')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(reader.wordCard('Their')).toBeInViewport()
+  await expect(reader.wordCard('Their')).toContainText('belonging to them')
+  expect(services.chats).toHaveLength(0)
+})
+
+test('正文聚焦后 J 和 K 可以静默移句，回车解释。调整分栏不会翻页', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  const reader = await app.openBook('yume')
+  await reader.scroller.focus()
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await page.keyboard.press('k')
+  await expect(reader.sentence('c001-0002')).toHaveAttribute('data-located', 'true')
+  await expect(reader.analysis).toBeHidden()
+  await page.keyboard.press('Enter')
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
+  await reader.grip.press('ArrowLeft')
+  await expect(reader.grip).toHaveAttribute('aria-valuenow', '53')
+  await expect(reader.sentence('c001-0002')).toBeInViewport()
+  expect(await app.heard()).toEqual([])
 })

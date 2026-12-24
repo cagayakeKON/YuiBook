@@ -1,4 +1,4 @@
-export type { KeyProblem } from '../keys.ts'
+export { type KeyProblem, keyStatus } from '../keys.ts'
 export * from './catalog.ts'
 export { type Chat, chat, type Pace, type Part, type Told } from './chat.ts'
 export { hasKey, openrouter } from './key.ts'

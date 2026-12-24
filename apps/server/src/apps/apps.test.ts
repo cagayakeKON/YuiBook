@@ -19,6 +19,7 @@ afterEach(() => {
   server.db.close()
 })
 const view = async (device = yui) => (await device.send('GET', '/api/apps')).body
+const details = async (query: string, device = yui) => (await device.send('POST', '/api/apps/ask', { query })).body
 const count = (table: string) => server.db.prepare<[], { n: number }>(`SELECT count(*) AS n FROM ${table}`).get()?.n
 const refresh = async (app: Outside, token = app.saved?.refresh_token ?? '') => {
   const reply = await app.fetch(`${URL_HERE}/api/auth/oauth2/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: app.known?.client_id ?? '', resource: `${URL_HERE}/mcp` }) })
@@ -53,7 +54,7 @@ describe('连上', () => {
       await app.connect(yui)
       expect((await app.tools()).map((t) => t.name)).toEqual(['books_list', 'favorites_search', 'words_list', 'lookups_list', 'favorites_add'])
       const { query } = await asked(app)
-      expect((await yui.send('POST', '/api/apps/ask', { query })).body).toEqual({ name, site: new URL(site).hostname, company, scopes: ['records:read', 'records:add', 'records:edit', 'text:read'], email: EMAIL, open: true })
+      expect((await yui.send('POST', '/api/apps/ask', { query })).body).toMatchObject({ name, site: new URL(site).hostname, company, scopes: ['records:read', 'records:add', 'records:edit', 'text:read'], email: EMAIL, open: true })
     }
     expect((await view()).apps.map((a: { name: string }) => a.name).sort()).toEqual(['ChatGPT', 'Claude', 'Gemini'])
   })
@@ -92,13 +93,13 @@ describe('连上', () => {
     expect(to.pathname).toBe('/account.html')
     expect((await fresh.send('POST', '/api/apps/ask', { query })).status).toBe(401)
     await fresh.signIn(EMAIL)
-    expect((await fresh.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'] })).body.url).toMatch(/^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?code=/)
+    expect((await fresh.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'], enable: false, revision: (await details(query, fresh)).revision })).body.url).toMatch(/^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?code=/)
   })
   test('不允许：跳回去说没有同意，什么都没有留下', async () => {
     const { query } = await asked(new Outside(server, 'Claude', CLAUDE))
     await yui.send('POST', '/api/apps/open', { open: true })
     server.db.exec('DELETE FROM oauthConsent')
-    const { body } = await yui.send('POST', '/api/apps/answer', { query, allow: false, scopes: [] })
+    const { body } = await yui.send('POST', '/api/apps/answer', { query, allow: false, scopes: [], enable: false, revision: (await details(query)).revision })
     expect(body.url).toMatch(/error=access_denied/)
     expect((await view()).apps).toEqual([])
   })
@@ -113,7 +114,7 @@ describe('不让连的', () => {
       CREATE TEMP TRIGGER consentFailed BEFORE INSERT ON oauthConsent BEGIN SELECT RAISE(ABORT, 'private failure details'); END;
     `)
     const registered = await yui.send('POST', '/api/apps/manual', { name: '我的应用', redirect: GEMINI })
-    const allowed = await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'] })
+    const allowed = await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'], enable: false, revision: (await details(query)).revision })
     for (const reply of [registered, allowed]) expect([reply.status, reply.body]).toEqual([500, { problem: 'broken' }])
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
     expect(logged).toContain('POST /api/apps/manual')
@@ -149,21 +150,81 @@ describe('不让连的', () => {
     const wrong = await asked(app, yui, (q) => q.set('redirect_uri', 'https://claude.ai/other'))
     expect(wrong.to.href).not.toContain('sig=')
     const { query } = await asked(app)
-    const answer = async (q: string) => (await yui.send('POST', '/api/apps/answer', { query: q, allow: true, scopes: ['records:read'] })).status
+    const { revision } = await details(query)
+    const answer = async (q: string) => (await yui.send('POST', '/api/apps/answer', { query: q, allow: true, scopes: ['records:read'], enable: false, revision })).status
     expect(await answer(query.replace('state=state-1', 'state=state-2'))).toBe(400)
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 })
     expect(await answer(query)).toBe(400)
   })
-  test('没有来要的权限不能加上；总开关关着时不能同意', async () => {
+  test('未申请的权限不能加上，总开关关闭时必须同时明确同意开启', async () => {
     const app = new Outside(server, 'Claude', CLAUDE)
     const { query } = await asked(app, yui, (q) => q.set('scope', 'records:read'))
-    const answer = async () => (await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read', 'records:edit'] })).status
+    const answer = async () => (await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read', 'records:edit'], enable: false, revision: (await details(query)).revision })).status
     expect(await answer()).toBe(400)
     await yui.send('POST', '/api/apps/open', { open: false })
-    expect((await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'] })).status).toBe(400)
+    expect((await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'], enable: false, revision: (await details(query)).revision })).status).toBe(400)
   })
   test('用不到的接口都没有开', async () => {
     for (const path of ['introspect', 'userinfo', 'create-client', 'end-session', 'consent', 'delete-consent']) expect((await yui.send('POST', `/api/auth/oauth2/${path}`, {})).status, path).toBe(404)
+  })
+})
+
+describe('一次确认开启并授权', () => {
+  const answer = (query: string, revision: string, allow = true) => yui.send('POST', '/api/apps/answer', { query, revision, allow, enable: allow, scopes: allow ? ['records:add'] : [] })
+  test('拒绝保持关闭，成功后只恢复既有授权，重复请求不再发码，未连接登记不算旧授权', async () => {
+    const old = new Outside(server, 'Claude', CLAUDE)
+    await old.connect(yui, ['records:add'])
+    const oldToken = old.saved?.access_token ?? ''
+    await yui.send('POST', '/api/apps/manual', { name: 'waiting', redirect: GEMINI })
+    const first = await asked(new Outside(server, 'Gemini', GEMINI))
+    await yui.send('POST', '/api/apps/open', { open: false })
+    const before = await details(first.query)
+    expect(before).toMatchObject({ open: false, previous: [], existing: [{ name: 'Claude', scopes: ['records:add'] }] })
+    expect((await answer(first.query, before.revision, false)).status).toBe(200)
+    expect((await call(oldToken)).status).toBe(401)
+    expect(await details(first.query)).toMatchObject({ status: 'denied', open: false })
+    const { query } = await asked(new Outside(server, 'ChatGPT', CHATGPT))
+    await yui.send('POST', '/api/apps/open', { open: false })
+    const { revision } = await details(query)
+    expect((await answer(query, revision)).body.url).toContain('code=')
+    expect(await details(query)).toMatchObject({ status: 'approved', open: true, previous: ['records:add'] })
+    expect((await answer(query, revision)).status).toBe(400)
+    expect((await call(oldToken)).status).toBe(200)
+  })
+  test('没有勾选、另一台设备确认关闭、授权写入期间撤回开启意图，都不恢复权限', async () => {
+    const { query } = await asked(new Outside(server, 'Claude', CLAUDE))
+    await yui.send('POST', '/api/apps/open', { open: false })
+    const { revision } = await details(query)
+    expect((await yui.send('POST', '/api/apps/answer', { query, revision, allow: true, enable: true, scopes: [] })).status).toBe(400)
+    const other = new Device(server)
+    await other.signIn(EMAIL)
+    await other.send('POST', '/api/apps/open', { open: false })
+    expect((await answer(query, revision)).status).toBe(400)
+    server.db.exec('CREATE TEMP TRIGGER cancelled AFTER INSERT ON oauthConsent BEGIN UPDATE app_approvals SET cancelled=1; END;')
+    expect((await answer(query, (await details(query)).revision)).status).toBe(400)
+    expect(await view()).toMatchObject({ open: false, apps: [] })
+    expect(count('app_approvals')).toBe(0)
+  })
+  test('授权后生成回跳码失败，不保留半成品或开启总开关', async () => {
+    const { query } = await asked(new Outside(server, 'Claude', CLAUDE))
+    await yui.send('POST', '/api/apps/open', { open: false })
+    const { revision } = await details(query)
+    server.db.exec("CREATE TEMP TRIGGER codeFailed BEFORE INSERT ON verification BEGIN SELECT RAISE(ABORT, 'code failed'); END;")
+    expect((await answer(query, revision)).status).not.toBe(200)
+    expect(await view()).toMatchObject({ open: false, apps: [] })
+    expect(count('app_approvals')).toBe(0)
+  })
+  test('已经写入新授权，开启失败时恢复上次权限，仍保持关闭', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui, ['records:read'])
+    const { query } = await asked(app)
+    await yui.send('POST', '/api/apps/open', { open: false })
+    server.db.exec("CREATE TEMP TRIGGER noOpen BEFORE INSERT ON app_doors BEGIN SELECT RAISE(ABORT, 'door failed'); END;")
+    const before = await details(query)
+    expect(before).toMatchObject({ existing: [], previous: ['records:read'] })
+    expect((await answer(query, before.revision)).status).toBe(500)
+    expect(await details(query)).toMatchObject({ status: 'new', open: false, previous: ['records:read'] })
+    expect(count('app_approvals')).toBe(0)
   })
 })
 

@@ -61,7 +61,26 @@ test.describe('还没有连接 AI', () => {
     await app.lookup.question.fill('还有别的读法吗')
     await app.lookup.askMore.click()
     await expect(app.lookup.answers.nth(1)).toHaveAttribute('data-state', 'error')
+    await expect(app.lookup.question).toHaveValue('还有别的读法吗')
   })
+})
+
+test('新查询和追问都拦截空白，放大图片不发请求', async ({ app, services }) => {
+  await app.start('/lookup')
+  await app.lookup.input.fill('  \n  ')
+  await expect(app.lookup.submit).toBeDisabled()
+  await app.lookup.input.press('Enter')
+  await expect(app.lookup.home).toBeVisible()
+  await app.lookup.input.fill('')
+  await app.lookup.example('image').click()
+  await app.lookup.zoom.click()
+  await expect(app.lookup.enlarged).toBeVisible()
+  await app.lookup.zoomClose.click()
+  await app.lookup.question.fill('   ')
+  await expect(app.lookup.askMore).toBeDisabled()
+  await app.lookup.question.press('Enter')
+  await expect(app.lookup.answers).toHaveCount(0)
+  expect(services.chats).toHaveLength(0)
 })
 
 test('四种例子都打得开：单词、短语、句子、图片', async ({ app }) => {
@@ -83,6 +102,7 @@ test('查过的：删一条、清空，都能撤销', async ({ app }) => {
   }
   await app.lookup.historyRemove('女').click()
   await expect(app.lookup.history('女')).toHaveCount(0)
+  await expect(app.lookup.historyClear).toHaveCount(0)
   await app.undo.click()
   await expect(app.lookup.history('女')).toBeVisible()
   await app.lookup.historyClear.click()

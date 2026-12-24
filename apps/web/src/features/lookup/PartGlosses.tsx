@@ -13,6 +13,8 @@ import { useOpenResult } from './useOpenResult.ts'
 
 const Row = styled(GlossRow)(({ theme }) => ({
   '--gloss-line': '1.4',
+  '&[data-spaced]': { alignItems: 'flex-start', '& > *': { paddingInline: 5, minWidth: 0 }, '& > * > b': { overflowWrap: 'anywhere', textWrap: 'balance', textAlign: 'center' }, '& > * > small:empty': { display: 'none' }, '& > * > i': { overflowWrap: 'anywhere' } },
+  [theme.containerQueries('page').down(560)]: { '&[data-spaced]': { '--gloss-text': 'clamp(19px,6cqi,24px)', gap: '10px 2px', '& > [data-follow]': { maxWidth: 'calc(100% - 28%)' } } },
   gap: 'var(--gloss-gap,18px 4px)',
   margin: 'var(--gloss-top,0) -8px 0',
   [theme.containerQueries('page').up(1500)]: { '--gloss-meaning': '16px' },
@@ -27,11 +29,11 @@ export function PartGlosses({ parts, lang: code, live = false, fromBook = false,
   const lang = language(code)
   const on = useLookup((s) => s.part)
   return (
-    <Row lang={code}>
-      {parts.map((p) => {
+    <Row lang={code} data-spaced={lang.space ? '' : undefined}>
+      {parts.map((p, index) => {
         const small = isFunctionWord(p)
         const meaning = brief(p.meaning)
-        const look = { 'data-class': wordClass(p), 'data-plain': lang.readingAbove ? undefined : '' }
+        const look = { 'data-follow': index === 1 && (parts[0]?.text.length ?? 0) < 5 && p.text.includes(' ') ? '' : undefined, 'data-class': wordClass(p), 'data-plain': lang.readingAbove ? undefined : '' }
         const inside = (
           <>
             <BookText as="small" lang={lang}>

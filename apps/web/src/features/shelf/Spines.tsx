@@ -5,13 +5,19 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, percentOf, positionOf, useDataShallow } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, faceStyle, holdable, Pressable, useLongPress } from '../../ui/index.ts'
+import { type BookFace, faceStyle, holdable, Pressable, Seal, useLongPress } from '../../ui/index.ts'
 import { bookActions } from './actions.ts'
 
 /** 立着书脊的一排 */
 export const SpineRow = styled('div')(({ theme }) => ({
   display: 'flex',
+  // 七本书时旁边有六个书脊。320 宽扣除左右边距后还要保留每个 44px 的目标。
   gap: 6,
+  '@media (max-width:379px)': { gap: 4, '& > button:nth-child(n+7)': { display: 'none' } },
+  minWidth: 0,
+  overflowX: 'auto',
+  paddingTop: 8,
+  scrollbarWidth: 'thin',
   alignItems: 'flex-end',
   height: 156,
   [theme.containerQueries('page').up(620)]: { height: 180, gap: 8 },
@@ -21,6 +27,8 @@ const Spine = styled(Pressable)(({ theme }) => ({
   ...holdable,
   position: 'relative',
   flex: '1 1 0',
+  minWidth: 44,
+  containerType: 'inline-size',
   height: 'calc(100% - var(--short)*7px)',
   borderRadius: radius.small,
   overflow: 'hidden',
@@ -48,8 +56,13 @@ const Spine = styled(Pressable)(({ theme }) => ({
     letterSpacing: '.08em',
     textShadow: '0 1px 8px #000a',
     overflow: 'hidden',
+    whiteSpace: 'nowrap',
+    textOverflow: 'ellipsis',
   },
-  '&[data-level] > b': { fontSize: typeSize.caption, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
+
+  '@container (min-width: 100px)': { '&&[data-level] > b': { writingMode: 'horizontal-tb', inset: '16px 8px auto', whiteSpace: 'normal', textWrap: 'balance', textAlign: 'center', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', maxWidth: 'calc(100% - 16px)' } },
+  '& > i': { position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)' },
+  '&[data-level] > b': { bottom: 36, fontSize: typeSize.caption, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
   '& > small': { display: 'none' },
   '&[data-plain]': { background: role('hero'), color: role('on-hero'), '&::before': { background: 'linear-gradient(90deg,#fff2 0 1px,#0002 2px 4px,transparent 10px)' } },
   '@media (hover: hover)': { '&:hover': { translate: '0 -8px' } },
@@ -60,7 +73,7 @@ const Spine = styled(Pressable)(({ theme }) => ({
     width: 'clamp(56px,5.6cqi,104px)',
     height: 'calc(100% - var(--short)*12px)',
     borderRadius: corner.chip,
-    '& > b': { inset: '24px 0 20px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
+    '& > b': { inset: '24px 0 52px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
     '&[data-level] > b': { fontSize: 'clamp(17px,1.5cqi,23px)', lineHeight: 1.2 },
     '& > small': {
       display: 'block',
@@ -75,6 +88,7 @@ const Spine = styled(Pressable)(({ theme }) => ({
       fontVariantNumeric: 'tabular-nums',
       textShadow: '0 1px 6px #000c',
     },
+    '&:has(small) > i': { display: 'none' },
     '&:has(small) > b': { bottom: 52 },
     '&:not([data-plain]):has(small)::after': { content: '""', position: 'absolute', inset: 'auto 0 0', height: 84, background: 'linear-gradient(transparent,#0009)' },
   },
@@ -108,6 +122,7 @@ export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): v
             <b lang={b.lang.code} style={{ fontFamily: bookFont(b.lang) }}>
               {b.title}
             </b>
+            {!b.lang.verticalTitle && <Seal face={face} size={22} />}
             {position >= 0 && <small aria-hidden="true">{percent}%</small>}
           </Spine>
         )

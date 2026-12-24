@@ -30,7 +30,7 @@ export function useCloseDraft(dialog: { close(): void; reopen(): void }, changed
   }
 }
 /** 弹窗右下角的取消和保存 */
-export function SaveActions({ cancelId, saveId, onCancel }: { cancelId: string; saveId: string; onCancel(): void }) {
+export function SaveActions({ cancelId, saveId, onCancel, saveLabel }: { saveLabel?: string; cancelId: string; saveId: string; onCancel(): void }) {
   const { t } = useTranslation()
   return (
     <>
@@ -38,7 +38,7 @@ export function SaveActions({ cancelId, saveId, onCancel }: { cancelId: string; 
         {t('action.cancel')}
       </Button>
       <Button testId={saveId} variant="filled" type="submit">
-        {t('action.save')}
+        {saveLabel ?? t('action.save')}
       </Button>
     </>
   )

@@ -6,6 +6,10 @@ export class Favorites extends Base {
   readonly items = this.get(ids.favorites.item)
   item = (text: string) => this.get(ids.favorites.item, text)
   readonly add = this.get(ids.favorites.add)
+  readonly playAll = this.get(ids.favorites.playAll)
+  readonly scope = this.get(ids.favorites.scope)
+  readonly mine = this.get(ids.favorites.mine)
+  readonly reset = this.get(ids.favorites.reset)
   readonly search = this.get(ids.favorites.search)
   /** 宽屏上右边的解释 */
   readonly detail = this.get(ids.favorites.detail)
@@ -24,6 +28,7 @@ export class Favorites extends Base {
     text: this.get(ids.favorites.editText),
     reading: this.get(ids.favorites.editReading),
     meaning: this.get(ids.favorites.editMeaning),
+    extras: this.get(ids.favorites.extras),
     note: this.get(ids.favorites.editNote),
     hint: this.get(ids.favorites.editHint),
     save: this.get(ids.favorites.editSave),
@@ -31,6 +36,7 @@ export class Favorites extends Base {
   }
   readonly pick = {
     bar: this.get(ids.favorites.pickBar),
+    all: this.get(ids.favorites.pickAll),
     count: this.get(ids.favorites.pickCount),
     tag: this.get(ids.favorites.pickTag),
     remove: this.get(ids.favorites.pickRemove),

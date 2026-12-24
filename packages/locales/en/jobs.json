@@ -8,7 +8,7 @@
     "done": "Done"
   },
   "pauseAll": "Pause all",
-  "resumeAll": "Resume all",
+  "resumeAll": "Resume {{count}} paused",
   "openSettings": "Open settings",
   "stop": {
     "offline": "You’re offline",
@@ -16,7 +16,7 @@
     "key": "Your {{service}} key doesn’t work",
     "keyDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add a working key.",
     "credit": "Your {{service}} credit has run out",
-    "creditDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add credit there.",
+    "creditDetail": "Progress has been saved. After topping up, check and resume tasks waiting for credit.",
     "full": "Your cloud space is full",
     "fullDetail": "Recordings have stopped uploading. Favorites and progress still sync. Delete some removed books from the cloud and it will carry on.",
     "signedOut": "Sign in again",
@@ -24,9 +24,9 @@
   },
   "group": {
     "running": "In progress",
-    "stopped": "Stopped",
+    "stopped": "Needs attention",
     "waiting": "Waiting",
-    "done": "Done"
+    "done": "Completed"
   },
   "kind": {
     "import": "Import",
@@ -87,5 +87,7 @@
   "note": "Tasks stop when the screen locks or the app closes, and continue when you return.",
   "moving": "{{done, megabytes}} of {{total, megabytes}} MB",
   "openSpace": "See cloud space",
-  "signIn": "Sign in"
+  "signIn": "Sign in",
+  "recover": "Check and resume {{count}}",
+  "waitingForService": "Waiting for service at {{percent, percent}}"
 }

@@ -57,7 +57,7 @@ test('录音还在云端：封面角上能下载，不下载也能听；下载�
   const id = await importBook(app)
   await record(app)
   await expect(other.shelf.cloudBadge(id)).toHaveAttribute('data-state', 'away', SOON)
-  await expect(other.shelf.cloudText(id)).toHaveText(/^在云端，录音 9(\.\d)? MB$/)
+  await expect(other.shelf.cloudText(id)).toHaveText(/^正文可读 · 下载录音 9(\.\d)?\sMB$/)
   // 自己这台上有，不显示
   await app.start()
   await expect(app.shelf.book(id)).toBeVisible()
@@ -127,10 +127,35 @@ test('移除了的书能从云端彻底删掉，另一台上的内容也没有�
   await expect(other.account.cloudBook(id)).toHaveCount(0, SOON)
   await close()
 })
+test('云端余量低只提醒，离线显示未知，恢复后可核实', async ({ app, browser }) => {
+  const { close } = await two(app, browser)
+  let used = 19
+  const page = app.page
+  await page.route('**/api/files/space', (route) => (used < 0 ? route.abort() : route.fulfill({ json: { used: used * 1024 ** 3, limit: 20 * 1024 ** 3 } })))
+  await app.settings.go('account')
+  await app.account.cloud.click()
+  await expect(app.account.notice).toContainText(text('account', 'cloud.near'))
+  await expect(app.account.notice).not.toContainText(text('account', 'cloud.fullLead'))
+  await expect(app.account.cloudUsed).toContainText('还可用')
+  await app.settings.back.click()
+  used = -1
+  await app.account.cloud.click()
+  await expect(app.account.cloudUsed).toContainText(text('account', 'cloud.offline'))
+  await expect(app.account.notice).toHaveCount(0)
+  used = 17
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(app.account.cloudUsed).toContainText('还可用')
+  await expect(app.account.notice).toHaveCount(0)
+  await close()
+})
+
 test('云端放不下了：红字点了直接到云端空间，任务里也说原因，书签照常同步', async ({ app, browser }) => {
   const { other, close } = await two(app, browser)
   const id = await importBook(app)
   await expect(other.shelf.book(id)).toBeVisible(SOON)
+  // 还剩 1 MB，复查时也放不下 9 MB 的录音，但书签仍可同步。
+  const limit = 20 * 1024 ** 3
+  await app.page.context().route('**/api/files/space', (route) => route.fulfill({ json: { used: limit - 1024 ** 2, limit } }))
   await app.page.context().route('**/api/files/save', (route) => ((route.request().postDataJSON() as { size: number }).size < 1_000_000 ? route.continue() : route.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ problem: 'full' }) })))
   await app.reader.sound.open.click()
   await app.reader.sound.upload.click()
@@ -138,7 +163,10 @@ test('云端放不下了：红字点了直接到云端空间，任务里也说�
   await app.recording.submit.click()
   await app.reader.goTo('c003')
   await app.reader.bookmarks.toggle.click()
-  await app.start()
+  await expect(app.reader.bookmarks.toggle).toHaveAttribute('aria-pressed', 'true')
+  // 按应用内的返回键。整页重载会中断尚未写入本机数据库的书签。
+  await app.reader.back.click()
+  await expect(app.account.full).toBeVisible(SOON)
   await app.account.full.click()
   await expect(app.account.notice).toContainText(text('account', 'full'))
   await app.settings.close.click()
@@ -149,5 +177,6 @@ test('云端放不下了：红字点了直接到云端空间，任务里也说�
   await other.reader.openBookmarks()
   await expect(other.reader.bookmarks.items).toHaveCount(1, SOON)
   await app.page.context().unroute('**/api/files/save')
+  await app.page.context().unroute('**/api/files/space')
   await close()
 })

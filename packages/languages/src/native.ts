@@ -15,6 +15,11 @@ export const nativeLanguages = [
   { code: 'ja', label: '日本語', name: 'Japanese', notes: 'Use natural, accessible Japanese, Japanese punctuation and 「」 for quoted words. Avoid difficult kanji and jargon.' },
 ] as const satisfies readonly (Native & { label: string })[]
 export type NativeCode = (typeof nativeLanguages)[number]['code']
+/** 默认解释语言的内置阅读示例。原文与释义独立于界面语言。 */
+export const readingPreview = {
+  original: '雨がやんだ。',
+  meanings: { 'zh-Hans': '雨停了。', en: 'The rain stopped.', ja: '雨が降らなくなった。' } satisfies Record<NativeCode, string>,
+}
 export const isNativeLang = (value: unknown): value is NativeCode => nativeLanguages.some((entry) => entry.code === value)
 
 /** 仅在初始化新资料库时按设备语言的偏好顺序选一次。 */

@@ -1,12 +1,11 @@
 import { styled } from '@mui/material/styles'
 import { type ReactNode, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow } from '../../data/index.ts'
+import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings } from '../../data/index.ts'
 import { swapView } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { visuallyHidden } from '../../theme/index.ts'
 import { Page, useKeepScroll, usePageColors } from '../../ui/index.ts'
-import { player } from '../player/index.ts'
 import { EmptyShelf } from './EmptyShelf.tsx'
 import { Library } from './Library.tsx'
 import { OpenBook } from './OpenBook.tsx'
@@ -25,30 +24,36 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   const recent = useDataShallow(recentBooks)
   const known = useShelf((s) => s.order)
   const keep = useKeepScroll('shelf')
-  const open = useCurrentBook()
+  const hideSamples = useSettings((s) => s.hideSampleBooks)
+  const current = useCurrentBook()
+  const open = hideSamples && current?.record.sample ? books.find((b) => !b.record.sample) : current
   usePageColors(open && faceOf(open).look)
   const order = useMemo(() => spineOrder(known, books, recent), [known, books, recent])
   // 书没有增减时顺序不变，就不用再记一次
   useEffect(() => {
     if (order.join() !== known.join()) setShelf({ order })
   }, [order, known])
-  const others = order.filter((id) => id !== open?.id).flatMap((id) => books.find((b) => b.id === id) ?? [])
+  const others = order.flatMap((id) => {
+    const other = books.find((b) => b.id === id)
+    return other && id !== open?.id && (!hideSamples || !other.record.sample) ? [other] : []
+  })
   const pick = (book: Book) =>
     swapView(() => {
-      if (player.getState().playing) player.stop()
       if (open) setShelf({ order: swapSpines(order, book.id, open.id) })
       setSettings({ openBookId: book.id })
     })
   return (
-    <Page testId={ids.shelf.page} state={open ? 'ready' : 'empty'} scrollRef={keep}>
+    <Page testId={ids.shelf.page} state={current ? 'ready' : 'empty'} scrollRef={keep}>
       {bar}
-      {open ? (
+      {current ? (
         <>
           <Title>{t('common:nav.shelf')}</Title>
-          <Top aria-label={t('reading')}>
-            <OpenBook key={open.id} book={open} />
-            <Spines books={others.slice(0, SPINES)} onPick={pick} />
-          </Top>
+          {open && (
+            <Top aria-label={t('reading')}>
+              <OpenBook key={open.id} book={open} />
+              <Spines books={others.slice(0, SPINES)} onPick={pick} />
+            </Top>
+          )}
           <Library />
           <SavedSection />
         </>

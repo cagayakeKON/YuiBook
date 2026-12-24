@@ -208,7 +208,8 @@ describe('撤销', () => {
   test('存的一次一起撤销，新建的标签也去掉；设置里写着存了几条', async () => {
     await claude.use('favorites_add', { items: [word('蜻蛉'), word('秋')], tags: ['昆虫'] })
     const [change] = await changes()
-    expect(change).toMatchObject({ by: 'Claude', kind: 'words', count: 2 })
+    expect(change).toMatchObject({ by: 'Claude', kind: 'words', count: 2, items: ['蜻蛉', '秋'] })
+    expect(change).not.toHaveProperty('before')
     expect((await yui.send('GET', '/api/apps')).body.apps).toMatchObject([{ name: 'Claude', saved: 2, onlyWords: true }])
     expect((await undo(change.id)).body).toEqual({ kept: 0 })
     expect([await kept('favorites'), await kept('tags'), await changes()]).toEqual([[], [], []])
@@ -219,7 +220,10 @@ describe('撤销', () => {
     const [f] = (await pull()).changes.filter((c) => c.id === favoriteId('word', 'ja', '秋', ''))
     const { epoch } = await pull()
     await yui.send('POST', '/api/sync/push', { epoch, changes: [{ ...f, at: now + 5000, record: { ...f?.record, updatedAt: now + 5000, own: { meaning: '秋天' } } }] })
-    expect((await undo((await changes())[0].id)).body).toEqual({ kept: 1 })
+    const [changed] = await changes()
+    expect(changed.items).toEqual(['蜻蛉', null])
+    expect(JSON.stringify(changed)).not.toContain('秋天')
+    expect((await undo(changed.id)).body).toEqual({ kept: 1 })
     expect(await kept('favorites')).toMatchObject([{ text: '秋', own: { meaning: '秋天' } }])
   })
   test('笔记撤销以后是原来的那一份；别的账号撤销不了', async () => {

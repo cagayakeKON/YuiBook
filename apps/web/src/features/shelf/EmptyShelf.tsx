@@ -1,16 +1,16 @@
 import { styled } from '@mui/material/styles'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { removedSamples, restoreSamples, run, useData } from '../../data/index.ts'
+import { removedSamples, restoreSamples, run, setSettings, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, Pressable, toast } from '../../ui/index.ts'
-import { openImport } from '../import/index.ts'
+import { openImport, pasteText } from '../import/index.ts'
 import { SpineRow } from './Spines.tsx'
 import { Actions, RightPage, Spread, Top } from './spread.ts'
 
 /** 和平时一样摊开着一本，只是还没有内容。下面没有别的书，所以高一点，但是一屏要放得下（100px 是画面上下的空） */
-const Shelf = styled(Top)({ '--book-height': 'clamp(400px,100dvh/var(--zoom,1) - 100px - var(--bar-space,0px),760px)', '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100vh - 48px)' } })
+const Shelf = styled(Top)({ '--book-height': 'clamp(400px,65dvh/var(--zoom,1) - var(--bar-space,0px),550px)', '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100vh - 48px)' } })
 /** 封面的位置：点一下选文件，电脑上也能把文件拖进来 */
 const Drop = styled(Pressable)(({ theme }) => ({
   position: 'relative',
@@ -18,7 +18,7 @@ const Drop = styled(Pressable)(({ theme }) => ({
   placeContent: 'center',
   justifyItems: 'center',
   gap: 16,
-  height: 'clamp(200px,31vh,280px)',
+  height: 'clamp(132px,26dvh,260px)',
   padding: 32,
   borderRadius: `${radius.outer}px ${radius.outer}px 0 0`,
   textAlign: 'center',
@@ -28,6 +28,7 @@ const Drop = styled(Pressable)(({ theme }) => ({
   '@media (hover: hover)': { '&:hover::before': { opacity: 0.7 } },
   '& > svg': { width: 72, height: 72, padding: 20, borderRadius: corner.round, background: role('hero-2') },
   '& > span': { ...theme.typography.h4, textWrap: 'balance' },
+  '@media (max-height:700px)': { padding: 16, gap: 6, '& > svg': { width: 48, height: 48, padding: 12 }, '& > span': { fontSize: typeSize.bodyLarge } },
   // 触屏上不能拖文件进来，写“导入小说”
   '& > .tap': { display: 'none' },
   '@media (hover: none)': { '& > .drop': { display: 'none' }, '& > .tap': { display: 'inline' } },
@@ -40,8 +41,9 @@ const Drop = styled(Pressable)(({ theme }) => ({
 }))
 const Words = styled('div')(({ theme }) => ({
   '& > h1': theme.typography.h1,
+  '@media (max-height:700px)': { '& > h1': { fontSize: typeSize.title, lineHeight: '28px' }, '&& > p': { fontSize: typeSize.caption, lineHeight: '21px', margin: '6px 0 12px' } },
   '& > p': { fontSize: typeSize.bodyLarge, lineHeight: '30px', color: role('on-surface-variant'), margin: '10px 0 24px', maxWidth: '26em', textWrap: 'pretty' },
-  [theme.containerQueries('page').up(620)]: { flex: 1 },
+  [theme.containerQueries('page').up(620)]: { marginBlock: 'auto 0' },
   [theme.containerQueries('page').up(940)]: { paddingTop: 12, '& > h1': { fontSize: typeSize.headingLarge, lineHeight: '44px' } },
 }))
 /** 书脊的位置，淡淡的几条 */
@@ -59,6 +61,7 @@ export function EmptyShelf() {
   const { t } = useTranslation(['shelf', 'common'])
   const removed = useData(removedSamples)
   const restore = () => {
+    setSettings({ hideSampleBooks: false })
     const undo = run(restoreSamples({}))
     toast(t('restored', { count: removed }), { label: t('common:action.undo'), run: undo })
   }
@@ -76,8 +79,16 @@ export function EmptyShelf() {
             <p>{t('emptyText')}</p>
           </Words>
           <Actions>
-            <Button testId={ids.shelf.emptyImport} variant="accent" size="large" onClick={() => openImport()}>
-              {t('common:nav.import')}
+            <Button
+              testId={ids.shelf.emptyImport}
+              variant="accent"
+              size="large"
+              onClick={() => {
+                openImport()
+                pasteText()
+              }}
+            >
+              {t('pasteHere')}
             </Button>
             {removed > 0 && (
               <Button testId={ids.shelf.restore} variant="tonal" size="large" onClick={restore}>

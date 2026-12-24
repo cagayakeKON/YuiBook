@@ -61,7 +61,7 @@ export const chooseNote = defineCommand({
     if (!old) return []
     const { others: _, by, ...note } = old
     // 选了另一份，就不再是 AI 写的那一份了
-    return [put('notes', { ...note, ...(by && text === old.text && { by }), text, updatedAt: c.now }), ...patch(c, 'favorites', id, { notedAt: c.now })]
+    return [put('notes', { ...note, ...(by && text === old.text && { by }), text, updatedAt: c.now }), ...patch(c, 'favorites', id, { notedAt: c.now, sample: false })]
   },
 })
 export const fillFavorites = defineCommand({

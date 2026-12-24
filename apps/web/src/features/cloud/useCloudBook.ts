@@ -35,8 +35,10 @@ export function useCloudBook(book: Book | undefined): CloudBook | null {
   if (job) {
     const { state, done, total } = job
     if (isGoing) return { state: 'going', text: state === 'running' && total > 1 ? t('cloud.going', { done, total }) : t('cloud.waiting'), label: t('cloud.pause'), done, total, act: () => void (performance.now() - since.current > JUST_NOW && queue.pause(job.id)) }
-    return { state: job.error ? 'bad' : 'paused', text: t('cloud.stopped'), label: t('cloud.resume', { title }), done, total, act: () => queue.resume(job.id) }
+    if (state === 'done') return null
+    const failed = !!job.error || state === 'failed'
+    return { state: failed ? 'bad' : 'paused', text: t(failed ? 'cloud.stopped' : 'cloud.paused'), label: t(failed ? 'cloud.retry' : 'cloud.resume', { title }), done, total, act: () => queue.resume(job.id) }
   }
   const away = awayOf(book, inCloud)
-  return away && { state: 'away', text: t(`cloud.${away.kind}`, { size: away.bytes }), label: t('cloud.get', { title, size: away.bytes }), done: 0, total: away.bytes, act: () => startDownload(id) }
+  return away && { state: 'away', text: t(`cloud.${away.kind}`, { size: away.bytes }), label: t(away.kind === 'audio' ? 'cloud.getAudio' : 'cloud.getSpeech', { title, size: away.bytes }), done: 0, total: away.bytes, act: () => startDownload(id) }
 }

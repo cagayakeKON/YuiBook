@@ -16,17 +16,65 @@
   "detail": "详情",
   "notFound": "收藏里没有“{{query}}”",
   "none": {
-    "any": { "all": "还没有收藏的内容", "word": "还没有收藏的单词", "sentence": "还没有收藏的句子", "grammar": "还没有收藏的语法" },
-    "book": { "all": "这本书还没有收藏的内容", "word": "这本书还没有收藏的单词", "sentence": "这本书还没有收藏的句子", "grammar": "这本书还没有收藏的语法" },
-    "tag": { "all": "标签“{{tag}}”里还没有内容", "word": "标签“{{tag}}”里还没有单词", "sentence": "标签“{{tag}}”里还没有句子", "grammar": "标签“{{tag}}”里还没有语法" }
+    "any": {
+      "all": "还没有收藏的内容",
+      "word": "还没有收藏的单词",
+      "sentence": "还没有收藏的句子",
+      "grammar": "还没有收藏的语法"
+    },
+    "book": {
+      "all": "这本书还没有收藏的内容",
+      "word": "这本书还没有收藏的单词",
+      "sentence": "这本书还没有收藏的句子",
+      "grammar": "这本书还没有收藏的语法"
+    },
+    "tag": {
+      "all": "标签“{{tag}}”里还没有内容",
+      "word": "标签“{{tag}}”里还没有单词",
+      "sentence": "标签“{{tag}}”里还没有句子",
+      "grammar": "标签“{{tag}}”里还没有语法"
+    }
   },
-  "samples": "其中 {{count}} 条是示例，用来看效果。",
-  "clearSamples": "清空示例",
+  "samples": "示例 {{count}} 条",
+  "clearSamples": "清空全部 {{count}} 条示例",
   "samplesCleared": "已清空示例",
-  "menu": { "select": "选择多条", "copyAll": "复制这些收藏", "manageTags": "管理标签", "recent": "最近收藏的在前", "book": "按书里的顺序", "edit": "编辑", "editSentence": "改这一句", "tag": "标签", "copy": "复制", "goToBook": "回到书里", "remove": "取消收藏" },
+  "menu": {
+    "select": "选择多条",
+    "copyAll": "复制这些收藏",
+    "manageTags": "管理标签",
+    "recent": "最近收藏的在前",
+    "book": "按书里的顺序",
+    "edit": "编辑",
+    "editSentence": "改这一句",
+    "tag": "标签",
+    "copy": "复制",
+    "goToBook": "回到书里",
+    "remove": "取消收藏"
+  },
   "copied": "已复制 {{count}} 条，可以粘贴到表格里",
-  "pick": { "label": "选择多条", "exit": "退出选择", "count": "选了 {{count}} 条", "none": "点一条选中", "all": "全选", "nothing": "全不选", "tag": "加标签", "tagShort": "标签", "copy": "复制", "copyShort": "复制", "remove": "取消收藏", "removeShort": "取消收藏", "removed": "已取消 {{count}} 条收藏" },
-  "empty": { "title": "还没有收藏", "text": "读到不懂的词，点一下，再点收藏。它会带着原来的那句话留在这里。", "shelf": "去书架", "add": "自己加一条", "try": "点一个词试试，它就是你的第一条收藏。", "save": "收藏“{{word}}”" },
+  "pick": {
+    "label": "选择多条",
+    "exit": "退出选择",
+    "count": "选了 {{count}} 条",
+    "none": "点一条选中",
+    "all": "全选",
+    "nothing": "全不选",
+    "tag": "加标签",
+    "tagShort": "标签",
+    "copy": "复制",
+    "copyShort": "复制",
+    "remove": "取消收藏",
+    "removeShort": "取消收藏",
+    "removed": "已取消 {{count}} 条收藏"
+  },
+  "empty": {
+    "title": "还没有收藏",
+    "text": "读到不懂的词，点一下，再点收藏。它会带着原来的那句话留在这里。",
+    "shelf": "去书架",
+    "add": "自己加一条",
+    "try": "点一个词试试，它就是你的第一条收藏。",
+    "save": "收藏“{{word}}”"
+  },
   "edit": {
     "titleNew": "新增收藏",
     "titleEdit": "编辑收藏",
@@ -44,7 +92,10 @@
     "noteHint": "写一点自己的笔记",
     "known": "已经收藏过，保存后会更新它。",
     "inBook": "《{{title}}》里有这个词，会带上原句。",
-    "empty": "先写下要收藏的内容。"
+    "empty": "先写下要收藏的内容。",
+    "required": "必填",
+    "more": "添加译文、笔记或标签",
+    "notes": "添加笔记或标签"
   },
   "tag": {
     "new": "新标签",
@@ -55,10 +106,38 @@
     "hintEmpty": "写一个名字，按回车。比如“常忘”“第一章”。",
     "done": "已加标签",
     "manage": "管理标签",
-    "manageHint": "删掉标签，不会删掉收藏。",
+    "manageHint": "点标签名可改名。删掉标签不会删掉收藏。",
     "delete": "删除标签“{{name}}”",
     "count": "{{count}} 条",
-    "saved": "已保存标签"
+    "saved": "已保存标签",
+    "apply": "应用到 {{count}} 条",
+    "added": "已加上标签",
+    "removed": "已移除标签"
   },
-  "note": { "title": "笔记和标签", "label": "笔记", "hint": "写一点自己的笔记", "two": "两台设备上的笔记不一样", "twoShort": "两份笔记", "late": "后写的", "early": "先写的", "use": "用这一份", "join": "两份接在一起", "joinAll": "全部接在一起" }
+  "note": {
+    "title": "笔记和标签",
+    "label": "笔记",
+    "hint": "写一点自己的笔记",
+    "two": "笔记有多个版本，请选择或按顺序合并",
+    "twoShort": "笔记有冲突",
+    "use": "用这一份",
+    "join": "按顺序合并两份",
+    "joinAll": "按顺序合并全部",
+    "version": "版本 {{n}}"
+  },
+  "pauseAll": "暂停连播",
+  "scope": "匹配 {{count}} 条 · 共 {{total}} 条",
+  "mine": "只看我的",
+  "showAll": "包括示例",
+  "sample": "示例",
+  "nothingMine": "这里还没有你的收藏",
+  "reset": "清除筛选",
+  "searchScope": "查找范围包括词头、读音、释义、原句、笔记和标签。",
+  "match": {
+    "head": "词头",
+    "meaning": "释义",
+    "sentence": "原句",
+    "note": "笔记",
+    "tag": "标签"
+  }
 }

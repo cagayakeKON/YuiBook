@@ -1,28 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { firstDay, ledger, type ModelUse, monthOf, sumOf, type UsageRow } from '../../data/index.ts'
+import { firstDay, ledger, type ModelUse, reportOf, type UsageRow } from '../../data/index.ts'
 import { MODELS } from '../../engine/models.ts'
 import { catalog } from '../../engine/openrouter/index.ts'
 import { handleFailure } from '../../errors.ts'
 
 /** 摘要和详情共用一次订阅。读取失败后重新订阅，不能把失败显示成还没用过。 */
 export function useUsage(on = true) {
-  const [{ revision, rows, failed }, set] = useState<{ revision: number; rows: UsageRow[] | null; failed: boolean }>({ revision: 0, rows: null, failed: false })
+  const [{ revision, rows, failed, now }, set] = useState<{ revision: number; rows: UsageRow[] | null; failed: boolean; now: number }>({ revision: 0, rows: null, failed: false, now: Date.now() })
   useEffect(() => {
     if (!on) return
     let active = true
     const fail = (cause?: unknown) => {
       if (!active) return
       handleFailure(cause, { area: 'settings', level: 'warning', code: 'storage.read', visible: true })
-      set({ revision, rows: null, failed: true })
+      set({ revision, rows: null, failed: true, now: Date.now() })
     }
     let stop: (() => void) | undefined
     try {
       stop = ledger.watch(
         firstDay(Date.now()),
         (rows) => {
-          if (active) set({ revision, rows, failed: false })
+          if (active) set({ revision, rows, failed: false, now: Date.now() })
         },
         fail,
       )
@@ -36,10 +36,9 @@ export function useUsage(on = true) {
   }, [on, revision])
   const spent = useMemo(() => {
     if (!rows?.length) return null
-    const month = monthOf(Date.now())
-    return sumOf(rows.filter((r) => r.day.startsWith(month))).cost
-  }, [rows])
-  return { rows, spent, failed, retry: () => set((old) => ({ revision: old.revision + 1, rows: null, failed: false })) }
+    return reportOf(rows, { span: 'month', by: 'money', slot: null, use: null, now }).total.cost
+  }, [rows, now])
+  return { now, rows, spent, failed, retry: () => set((old) => ({ revision: old.revision + 1, rows: null, failed: false, now: Date.now() })) }
 }
 /** 模型写给人看的名字。以前用过、现在列表里没有的，写它的编号 */
 export function useModelName(): (use: ModelUse, id: string) => string {

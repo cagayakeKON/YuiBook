@@ -12,7 +12,7 @@
     "toDark": "Switch to dark",
     "expand": "Expand navigation",
     "collapse": "Collapse navigation",
-    "continue": "Continue {{title}}"
+    "continue": "Continue reading"
   },
   "action": {
     "save": "Save",
@@ -91,7 +91,6 @@
   },
   "error": {
     "search": "Some chapters could not be searched. Results may be incomplete.",
-    "title": "Something went wrong here",
     "text": "Check that your changes were saved. You can download a log before reopening.",
     "reload": "Reopen",
     "chapter": "Couldn’t load this chapter. Please try again.",
@@ -99,5 +98,6 @@
     "start": "The data on this device can’t be opened",
     "startText": "The browser may be in private mode, or storage may be full. Try another window.",
     "cloud": "This chapter is still in the cloud. It will load once you’re online."
-  }
+  },
+  "originalLanguage": "Book language"
 }

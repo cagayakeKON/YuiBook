@@ -1,6 +1,15 @@
 {
   "backToShelf": "Back to shelf",
   "page": "{{n}} / {{total}}",
+  "chapterPages": "in chapter",
+  "chapterPagesShort": "Chapter",
+  "layoutPages": "Page numbers in this chapter change with text size and layout",
+  "bookProgress": "Chapter {{n}} of {{total}} · {{progress}}% of book",
+  "keyboard": "Book text. J for next sentence, K for previous, Enter for an explanation.",
+  "scrollTip": "Scroll down to start ↑",
+  "pageTip": "Swipe left to turn the page ←",
+  "tapTip": "Tap a sentence for an explanation.",
+  "canLeave": "You can keep reading. The explanation will be saved on this device.",
   "percent": "{{n}}%",
   "previousPage": "Previous page",
   "nextPage": "Next page",
@@ -17,6 +26,9 @@
     "go": "Go there"
   },
   "bookmark": {
+    "multiple_one": "View {{count}} bookmark here",
+    "multiple_other": "View {{count}} bookmarks here",
+    "here": "This page",
     "title": "Bookmarks",
     "add": "Add bookmark",
     "addHint": "Add bookmark  B",
@@ -41,10 +53,13 @@
   "nextChapter": "Next chapter",
   "picture": "Illustration",
   "openPicture": "View larger",
-  "missing": "This book isn’t on your shelf",
-  "missingText": "It may have been removed.",
+  "missing": "Book not found",
+  "missingBook": "Couldn’t open “{{title}}”",
+  "missingText": "This book isn’t on your current shelf. Go back to choose another book.",
   "toShelf": "Back to shelf",
   "size": "Text size",
+  "pixels": "{{px}} px",
+  "resetSize": "Reset size",
   "smaller": "Smaller text",
   "larger": "Larger text",
   "face": "Typeface",
@@ -55,7 +70,14 @@
   "white": "Light",
   "night": "Dark",
   "ruby": "Show readings",
-  "turning": "Page turning",
+  "turnTall": "Pages in portrait",
+  "turnWide": "Pages in landscape",
+  "search": {
+    "label": "When you tap a search result",
+    "explain": "Explain now",
+    "locate": "Go to text",
+    "hint": "For text found on the shelf or in a book. With Go to text, tap the sentence to see an explanation."
+  },
   "pages": "Pages",
   "scroll": "Scroll",
   "tap": {
@@ -105,7 +127,19 @@
     "meaning": "Meaning",
     "readingOf": "Reading of {{word}}",
     "meaningOf": "Meaning of {{word}}",
-    "empty": "The text can’t be empty. To drop this sentence, use “Delete this sentence”."
+    "empty": "The text can’t be empty. Cancel your changes before deleting the sentence.",
+    "saveFirst": "Save your changes, then select the sentence to merge or delete.",
+    "willSplit_one": "Saving will create {{count}} sentence",
+    "willSplit_other": "Saving will create {{count}} sentences"
   },
-  "inBook": { "found_one": "{{count}} sentence", "found_other": "{{count}} sentences", "none": "“{{query}}” isn’t in this book", "saved_one": "{{count}} saved", "saved_other": "{{count}} saved", "empty": "Nothing saved from this book yet. Tap a sentence and save it, and it shows up here." }
+  "inBook": {
+    "showing": "Showing {{shown}} of {{total}} sentences",
+    "more": "Show more ({{shown}} of {{total}})",
+    "found_one": "{{count}} sentence",
+    "found_other": "{{count}} sentences",
+    "none": "“{{query}}” isn’t in this book",
+    "saved_one": "{{count}} saved",
+    "saved_other": "{{count}} saved",
+    "empty": "Nothing saved from this book yet. Tap a sentence and save it, and it shows up here."
+  }
 }

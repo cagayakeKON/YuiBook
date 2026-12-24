@@ -1,13 +1,14 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, useData } from '../../data/index.ts'
+import { type Book, loadAround, useData } from '../../data/index.ts'
 import type { LyricReport } from '../../engine/align/index.ts'
 import { clock } from '../../engine/time.ts'
+import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Dialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
-import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, useRecordingForm } from './store.ts'
+import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, requestCorrection, useRecordingForm } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Files = styled('div')({ display: 'grid', gap: 8, marginTop: 20 })
@@ -21,7 +22,7 @@ const FileRow = styled('div')(({ theme }) => ({
   borderRadius: radius.field,
   background: role('surface-container'),
   '& > svg': { color: role('on-surface-variant') },
-  '& > div > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, ...ellipsis },
+  '& > div > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere', '&[data-file]': ellipsis },
   '& > div > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textWrap: 'pretty' },
   '& > span': { display: 'flex', alignItems: 'center', gap: 4 },
   [theme.breakpoints.down(420)]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingLeft: 14, '& > svg': { display: 'none' } },
@@ -56,6 +57,19 @@ function Form({ book }: { book: Book }) {
   const soundInput = useRef<HTMLInputElement>(null)
   const lyricsInput = useRef<HTMLInputElement>(null)
   const old = book.recording && book.record.audio
+  const status = useRef<HTMLDivElement>(null)
+  const starts = report?.ok?.starts
+  const gaps = starts ? book.ids.flatMap((id, index) => (id in starts || id.replace(/\.\d+$/, '') in starts ? [] : [index])) : []
+  const first = gaps[0]
+  const chapter = first === undefined ? null : book.chapterAt(first)
+  const example = first === undefined ? undefined : book.sentences[first]
+  useEffect(() => {
+    if (!open || !chapter || example) return
+    void background(() => loadAround(book.id, chapter.index), { area: 'reader', level: 'error', code: 'reader.chapter', visible: true })
+  }, [open, chapter, example, book.id])
+  useEffect(() => {
+    if (open && (message || report)) status.current?.scrollIntoView({ block: 'nearest' })
+  }, [open, message, report])
   const prepared = isPrepared(book)
   // 书做好了，等着的歌词就接着比
   useEffect(() => {
@@ -68,9 +82,12 @@ function Form({ book }: { book: Book }) {
     const id = setTimeout(setSlow, 200, true)
     return () => clearTimeout(id)
   }, [step])
-  const submit = async () => {
+  const submit = async (fix = false) => {
     const undo = await confirmRecording()
-    if (undo) toast(t(old ? 'changed' : 'attached'), undoable(undo))
+    if (undo) {
+      toast(t(old ? 'changed' : 'attached'), undoable(undo))
+      if (fix && first !== undefined) requestCorrection(book.id, first)
+    }
   }
   const ready = step === 'idle' && (lyrics ? !!report?.ok : true) && !!(sound || (lyrics && old))
   const failed = message !== null || !!report?.problem
@@ -94,20 +111,30 @@ function Form({ book }: { book: Book }) {
       }
     >
       <Files>
-        <Row icon="audio" name={sound?.file.name ?? old?.name ?? t('form.sound')} detail={sound ? t('form.file', { duration: clock(sound.duration), size: Math.max(1, Math.round(sound.file.size / 1e6)) }) : old ? t('form.keep', { duration: clock(old.duration) }) : t('form.soundHint')}>
+        <Row icon="audio" file={!!(sound || old)} name={sound?.file.name ?? old?.name ?? t('form.sound')} detail={sound ? t('form.file', { duration: clock(sound.duration), size: Math.max(1, Math.round(sound.file.size / 1e6)) }) : old ? t('form.keep', { duration: clock(old.duration) }) : t('form.soundHint')}>
           <Button testId={ids.sound.pickSound} variant={sound || old ? 'text' : 'tonal'} disabled={step === 'saving'} onClick={() => soundInput.current?.click()}>
             {t(sound || old ? 'form.again' : 'form.pick')}
           </Button>
         </Row>
-        <Row icon="list" name={lyrics?.name ?? t('form.lyrics')} detail={lyrics ? (report?.ok ? t('form.lines', { count: report.ok.lines }) : '') : t('form.lyricsHint')}>
+        <Row icon="list" file={!!lyrics} name={lyrics?.name ?? t('form.lyrics')} detail={lyrics ? (report?.ok ? t('form.lines', { count: report.ok.lines }) : '') : t('form.lyricsHint')}>
           <Button testId={ids.sound.pickLyrics} variant={lyrics ? 'text' : 'tonal'} disabled={step === 'saving'} onClick={() => lyricsInput.current?.click()}>
             {t(lyrics ? 'form.again' : 'form.pick')}
           </Button>
           {lyrics && <IconButton testId={ids.sound.clearLyrics} size="medium" icon="close" label={t('form.clear')} disabled={step === 'saving'} onClick={clearLyrics} />}
         </Row>
       </Files>
-      <Status role={failed ? 'alert' : 'status'} data-testid={ids.sound.dialogStatus} data-state={failed ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={failed ? 'error' : undefined}>
-        {message ? t(`form.problem.${message.code}`, message.code === 'space' ? { size: message.size } : {}) : step !== 'idle' ? slow && t(`form.${step}`) : report ? <Report report={report} book={book} /> : sound && t('form.guess')}
+      <Status ref={status} role={failed ? 'alert' : 'status'} data-testid={ids.sound.dialogStatus} data-state={failed ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={failed ? 'error' : undefined}>
+        {message ? t(`form.problem.${message.code}`, message.code === 'space' ? { size: message.size } : {}) : step !== 'idle' ? slow && t(`form.${step}`) : report ? <Report report={report} book={book} missing={gaps.length} /> : sound && t('form.guess')}
+        {first !== undefined && step === 'idle' && !failed && (
+          <>
+            <p>
+              {t('form.firstMissing', { n: first + 1 })} {example && <BookText lang={book.lang}>{example.text}</BookText>}
+            </p>
+            <Button testId={ids.sound.fixMissing} variant="tonal" disabled={!ready || !example} onClick={() => void submit(true)} sx={{ mt: 1, minHeight: 44, height: 'auto', whiteSpace: 'normal' }}>
+              {t('form.fix', { n: first + 1 })}
+            </Button>
+          </>
+        )}
       </Status>
       {report?.problem?.code === 'lines' && (
         <Bad data-testid={ids.sound.badLines}>
@@ -127,12 +154,14 @@ function Form({ book }: { book: Book }) {
   )
 }
 
-function Row({ icon, name, detail, children }: { icon: IconName; name: string; detail: string; children: React.ReactNode }) {
+function Row({ icon, file, name, detail, children }: { icon: IconName; file: boolean; name: string; detail: string; children: React.ReactNode }) {
   return (
     <FileRow>
       <Icon name={icon} />
       <div>
-        <b title={name}>{name}</b>
+        <b data-file={file ? '' : undefined} title={name}>
+          {name}
+        </b>
         {detail && <small>{detail}</small>}
       </div>
       <span>{children}</span>
@@ -155,7 +184,7 @@ function Picker({ input, testId, accept, onPick }: { input: React.RefObject<HTML
     />
   )
 }
-function Report({ report, book }: { report: LyricReport; book: Book }) {
+function Report({ report, book, missing }: { report: LyricReport; book: Book; missing: number }) {
   const { t } = useTranslation('sound')
   const { ok, problem } = report
   if (problem) {
@@ -166,7 +195,7 @@ function Report({ report, book }: { report: LyricReport; book: Book }) {
   const { places, lines } = ok.pictures
   return (
     <>
-      {t('form.matched', { count: book.ids.filter((id) => id in ok.starts || id.replace(/\.\d+$/, '') in ok.starts).length, total: book.ids.length })}
+      {t(missing ? 'form.partial' : 'form.matched', { count: book.ids.length - missing, total: book.ids.length, missing })}
       {places > 0 && t('form.pictures', { places, count: lines })}
     </>
   )

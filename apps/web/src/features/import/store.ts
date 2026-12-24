@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { getData, nativeLang } from '../../data/index.ts'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { report } from '../../diagnostics.ts'
-import { bookIdOf, type Desk, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
+import { bookIdOf, type Desk, formatOf, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
 import { fallback, handleFailure } from '../../errors.ts'
 import { coverImage } from '../../platform/index.ts'
 import { seedFromPixels } from '../../theme/index.ts'
@@ -16,8 +16,9 @@ interface ImportState {
   /** 正在读选好的文件，或者正在放上书架 */
   step: 'idle' | 'reading' | 'starting'
   /** 选好的文件 */
-  file: { name: string; blob: Blob; id?: string } | null
+  file: { name: string; blob: Blob; id?: string; plain?: boolean } | null
   /** 没有文件，粘贴正文。两样都不是，就还在选 */
+  failedName: string
   pasting: boolean
   preview: Preview | null
   cover: { image: string; pixels: Uint8ClampedArray } | null
@@ -31,7 +32,7 @@ interface ImportState {
   /** 书架上已经有同一个文件的书 */
   existing: string | null
 }
-const EMPTY = { step: 'idle', file: null, pasting: false, preview: null, cover: null, title: '', author: '', text: '', picked: null, explainLang: null, message: null, existing: null } as const
+const EMPTY = { step: 'idle', file: null, failedName: '', pasting: false, preview: null, cover: null, title: '', author: '', text: '', picked: null, explainLang: null, message: null, existing: null } as const
 /** 写到一半关掉，再打开时还在 */
 export const useImport = create<ImportState>(() => ({ open: false, ...EMPTY }))
 export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'explainLang' | 'message'>>): void => useImport.setState(change)
@@ -60,30 +61,34 @@ export async function chooseFile(file: File): Promise<void> {
     if (mine !== turn) return
     if (short > 0) {
       failed()
-      useImport.setState({ ...EMPTY, message: { code: 'space', size: Math.ceil(short / 1e6) } })
+      useImport.setState({ ...EMPTY, failedName: file.name, message: { code: 'space', size: Math.ceil(short / 1e6) } })
       return
     }
     const bytes = new Uint8Array(await file.arrayBuffer())
+    // open 会把字节转交给后台线程，先判断格式。
+    const plain = /\.epub$/i.test(file.name) && formatOf(bytes) === 'txt'
     const id = await bookIdOf(bytes)
     if (mine !== turn) return
     const opened = openDesk()
     desk = opened
     const preview = await opened.open(bytes)
+    if (mine !== turn) return
     const picture = await opened.cover()
     // 打不开的封面就当没有，用书名做一个
     const cover = picture && (await fallback(() => coverImage(new Blob([picture.bytes], { type: picture.type })), null, { area: 'import', code: 'reader.image', level: 'warning' }))
     if (mine !== turn) return
-    useImport.setState({ step: 'idle', file: { name: file.name, blob: file, id }, preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
+    useImport.setState({ step: 'idle', file: { name: file.name, blob: file, id, plain }, preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
   } catch (error) {
     if (mine !== turn) return
     closeDesk()
     failed(error)
     const code = problemOf(error)
-    useImport.setState({ ...EMPTY, message: code.code === 'storage' ? { code: 'broken' } : code })
+    useImport.setState({ ...EMPTY, failedName: file.name, message: code.code === 'storage' ? { code: 'broken' } : code })
   }
 }
 /** 不要文件，改成粘贴正文 */
 export function pasteText(): void {
+  if (useImport.getState().pasting) return
   turn++
   closeDesk()
   useImport.setState({ ...EMPTY, pasting: true, explainLang: nativeLang() })
@@ -104,6 +109,7 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     useImport.setState({ step: 'idle', message })
     return null
   }
+  if (file && !useImport.getState().preview) return null
   if (!file && !text.trim()) return fail({ code: 'noText' })
   if (!lang) return fail({ code: 'language' })
   if (!file) report({ area: 'import', code: 'import.start', level: 'info' })

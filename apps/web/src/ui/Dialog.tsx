@@ -5,9 +5,25 @@ import DialogTitle from '@mui/material/DialogTitle'
 import { styled } from '@mui/material/styles'
 import { type FormEvent, type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { partOf } from '../testids.ts'
 import { role } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { useBackLayer } from './useBackLayer.ts'
+
+// 费用说明等弹窗的正文可能没有按钮，溢出时也要能用键盘把说明读完。
+function scrollableNotice(node: HTMLDivElement | null) {
+  if (!node) return
+  const update = () => {
+    const scrolls = node.clientHeight > 0 && node.scrollHeight > node.clientHeight + 1
+    if (scrolls) node.tabIndex = 0
+    else node.removeAttribute('tabindex')
+  }
+  const observer = new ResizeObserver(update)
+  observer.observe(node)
+  for (const child of node.children) observer.observe(child)
+  update()
+  return () => observer.disconnect()
+}
 
 const Form = styled('form')(({ theme }) => ({
   display: 'contents',
@@ -100,7 +116,7 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
         <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>
           {title}
         </DialogTitle>
-        <DialogContent>
+        <DialogContent data-testid={partOf.content(testId)} ref={scrollableNotice} role="region" aria-labelledby={id}>
           {description && <Hint>{description}</Hint>}
           {children}
         </DialogContent>

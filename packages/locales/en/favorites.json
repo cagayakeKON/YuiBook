@@ -16,15 +16,42 @@
   "detail": "Details",
   "notFound": "Nothing in favorites matches “{{query}}”",
   "none": {
-    "any": { "all": "No favorites yet", "word": "No favorite words yet", "sentence": "No favorite sentences yet", "grammar": "No favorite grammar yet" },
-    "book": { "all": "No favorites from this book yet", "word": "No favorite words from this book yet", "sentence": "No favorite sentences from this book yet", "grammar": "No favorite grammar from this book yet" },
-    "tag": { "all": "Nothing is tagged “{{tag}}” yet", "word": "No words are tagged “{{tag}}” yet", "sentence": "No sentences are tagged “{{tag}}” yet", "grammar": "No grammar is tagged “{{tag}}” yet" }
+    "any": {
+      "all": "No favorites yet",
+      "word": "No favorite words yet",
+      "sentence": "No favorite sentences yet",
+      "grammar": "No favorite grammar yet"
+    },
+    "book": {
+      "all": "No favorites from this book yet",
+      "word": "No favorite words from this book yet",
+      "sentence": "No favorite sentences from this book yet",
+      "grammar": "No favorite grammar from this book yet"
+    },
+    "tag": {
+      "all": "Nothing is tagged “{{tag}}” yet",
+      "word": "No words are tagged “{{tag}}” yet",
+      "sentence": "No sentences are tagged “{{tag}}” yet",
+      "grammar": "No grammar is tagged “{{tag}}” yet"
+    }
   },
-  "samples_one": "{{count}} of these is a sample.",
-  "samples_other": "{{count}} of these are samples.",
-  "clearSamples": "Clear samples",
+  "samples_one": "{{count}} sample",
+  "samples_other": "{{count}} samples",
+  "clearSamples": "Remove all {{count}} samples",
   "samplesCleared": "Samples cleared",
-  "menu": { "select": "Select several", "copyAll": "Copy this list", "manageTags": "Manage tags", "recent": "Newest first", "book": "In book order", "edit": "Edit", "editSentence": "Edit this sentence", "tag": "Tags", "copy": "Copy", "goToBook": "Go to the book", "remove": "Remove from favorites" },
+  "menu": {
+    "select": "Select several",
+    "copyAll": "Copy this list",
+    "manageTags": "Manage tags",
+    "recent": "Newest first",
+    "book": "In book order",
+    "edit": "Edit",
+    "editSentence": "Edit this sentence",
+    "tag": "Tags",
+    "copy": "Copy",
+    "goToBook": "Go to the book",
+    "remove": "Remove from favorites"
+  },
   "copied_one": "Copied {{count}} item. You can paste it into a spreadsheet.",
   "copied_other": "Copied {{count}} items. You can paste them into a spreadsheet.",
   "pick": {
@@ -43,7 +70,14 @@
     "removed_one": "Removed {{count}} favorite",
     "removed_other": "Removed {{count}} favorites"
   },
-  "empty": { "title": "No favorites yet", "text": "When you meet a word you don’t know, tap it, then save it. It is kept here with its sentence.", "shelf": "Go to the shelf", "add": "Add one yourself", "try": "Tap a word to try. It becomes your first favorite.", "save": "Save {{word}}" },
+  "empty": {
+    "title": "No favorites yet",
+    "text": "When you meet a word you don’t know, tap it, then save it. It is kept here with its sentence.",
+    "shelf": "Go to the shelf",
+    "add": "Add one yourself",
+    "try": "Tap a word to try. It becomes your first favorite.",
+    "save": "Save {{word}}"
+  },
   "edit": {
     "titleNew": "Add a favorite",
     "titleEdit": "Edit favorite",
@@ -61,7 +95,10 @@
     "noteHint": "Write a note for yourself",
     "known": "Already in favorites. Saving will update it.",
     "inBook": "This word is in “{{title}}”. Its sentence will be added.",
-    "empty": "Write what you want to save first."
+    "empty": "Write what you want to save first.",
+    "required": "Required",
+    "more": "Add translation, note or tags",
+    "notes": "Add a note or tags"
   },
   "tag": {
     "new": "New tag",
@@ -73,11 +110,39 @@
     "hintEmpty": "Type a name and press Enter, for example “Hard” or “Chapter 1”.",
     "done": "Tagged",
     "manage": "Manage tags",
-    "manageHint": "Deleting a tag keeps the favorites.",
+    "manageHint": "Select a name to rename it. Removing a tag keeps your entries.",
     "delete": "Delete tag {{name}}",
     "count_one": "{{count}} item",
     "count_other": "{{count}} items",
-    "saved": "Tags saved"
+    "saved": "Tags saved",
+    "apply": "Apply to {{count}}",
+    "added": "Tag added",
+    "removed": "Tag removed"
   },
-  "note": { "title": "Note and tags", "label": "Note", "hint": "Write a note for yourself", "two": "The notes on two devices are different", "twoShort": "Two notes", "late": "Written later", "early": "Written first", "use": "Use this one", "join": "Keep both, one after the other", "joinAll": "Keep all of them" }
+  "note": {
+    "title": "Note and tags",
+    "label": "Note",
+    "hint": "Write a note for yourself",
+    "two": "Choose a note version or combine them in order",
+    "twoShort": "Note conflict",
+    "use": "Use this one",
+    "join": "Combine both in order",
+    "joinAll": "Combine all in order",
+    "version": "Version {{n}}"
+  },
+  "pauseAll": "Pause playlist",
+  "scope": "{{count}} of {{total}} entries",
+  "mine": "Only mine",
+  "showAll": "Include samples",
+  "sample": "Sample",
+  "nothingMine": "No personal entries here",
+  "reset": "Clear filters",
+  "searchScope": "Search covers entries, readings, meanings, sentences, notes and tags.",
+  "match": {
+    "head": "Entry",
+    "meaning": "Meaning",
+    "sentence": "Sentence",
+    "note": "Note",
+    "tag": "Tag"
+  }
 }

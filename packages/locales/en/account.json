@@ -3,9 +3,9 @@
   "none": "Not signed in",
   "expired": "Sign in again",
   "out": {
-    "title": "Pick up on any device",
-    "lead": "Sign in to keep your books, favorites, progress and recordings the same on every device. Everything works without signing in. AI keys stay on this device.",
-    "code": "I have an invite"
+    "title": "Read on this device as a guest",
+    "lead": "Import, read, save favorites and take notes without signing in. Sign in to sync devices or connect external apps. AI keys stay on this device.",
+    "code": "Register with an invite"
   },
   "email": "Email",
   "password": "Password",
@@ -15,15 +15,21 @@
     "title": "Sign in",
     "submit": "Sign in",
     "forgot": "Forgot password",
-    "done": "Signed in as {{email}}"
+    "done": "Signed in as {{email}}",
+    "show": "Show password",
+    "hide": "Hide password"
   },
   "code": {
-    "title": "Use an invite",
-    "lead": "Paste the whole link you were sent.",
+    "title": "Register with an invite",
+    "lead": "Paste the invite link or just the code after #.",
     "forgot": "Forgot password",
-    "forgotLead": "Ask the admin to make a password reset link under Account in Settings, then paste it here. An admin who forgot their own password can run the reset command on the server.",
-    "field": "The link you were sent",
-    "next": "Next"
+    "forgotLead": "Ask your administrator for a reset link. Paste it here or use the code after #.",
+    "field": "Link or code",
+    "next": "Next",
+    "admin": "Administrator locked out?",
+    "adminHelp": "Run the password reset command on the server.",
+    "back": "Back to sign in",
+    "again": "Use a new link"
   },
   "join": {
     "title": "Create an account",
@@ -36,13 +42,16 @@
     "submit": "Save and sign in"
   },
   "keep": {
-    "personal": "This device has personal data such as searches, notes, bookmarks, recordings, AI results or settings. Adding it to your account will share it across your devices.",
+    "personal": "There is guest data on this device.",
     "title": "Add these to your account?",
-    "both": "Books of your own on this device: {{books, number}}. Favorites: {{favorites, number}}. Once added, your other devices can see them too.",
-    "books": "Books of your own on this device: {{books, number}}. Once added, your other devices can see them too.",
-    "favorites": "Favorites on this device: {{favorites, number}}. Once added, your other devices can see them too.",
-    "yes": "Add them",
-    "no": "Keep them separate"
+    "both": "This device has {{books, number}} of your books and {{favorites, number}} favorites.",
+    "books": "This device has {{books, number}} of your books.",
+    "favorites": "This device has {{favorites, number}} favorites.",
+    "yes": "Merge into account",
+    "no": "Keep separate",
+    "target": "Destination account · {{email}}",
+    "scope": "Books, progress, favorites, notes, recordings, query images, explanations, generated audio, settings and usage will sync with the account. Keys stay on this device.",
+    "ownership": "Merging transfers guest data to this account. Guests can no longer access it after sign-out. Choose Keep separate to preserve the guest profile. Closing cancels sign-in."
   },
   "change": {
     "title": "Change password",
@@ -53,7 +62,7 @@
     "done": "Password changed"
   },
   "leave": {
-    "title": "Sign out",
+    "title": "Sign out on this device",
     "ask": "Sign out?",
     "lead": "This account's books and favorites stay on this device. Sign in again to see them.",
     "submit": "Sign out"
@@ -99,7 +108,10 @@
     "windows": "Windows computer",
     "mac": "Mac",
     "linux": "Linux computer",
-    "other": "Another device"
+    "other": "Another device",
+    "number": "{{device}} · {{index}}",
+    "activity": "Last active {{at, datetime(dateStyle: short; timeStyle: short)}}",
+    "leave": "Sign out {{name}}"
   },
   "people": {
     "title": "Invites and accounts",
@@ -108,7 +120,7 @@
     "make": "Make an invite link",
     "made": "Invite link, shown only once",
     "madeReset": "Password reset link for {{email}}, shown only once",
-    "until": "Works until {{at, datetime(dateStyle: medium)}}",
+    "until": "Expires {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "copy": "Copy",
     "copied": "Link copied",
     "waiting": "Unused invites",
@@ -116,7 +128,9 @@
     "takenBack": "Taken back. That link no longer works",
     "all": "People with an account",
     "reset": "Reset password",
-    "you": "You"
+    "you": "You",
+    "number": "Invite {{id}} · Created {{at, datetime(dateStyle: short; timeStyle: medium)}}",
+    "replaced": "Reset links expire in 24 hours. Creating a new one invalidates the previous link for that account."
   },
   "problem": {
     "email": "That email doesn't look right.",
@@ -132,27 +146,35 @@
     "proxy": "The gateway couldn’t reach the sync service. Try again later.",
     "protocol": "Unrecognized server response. Check the service address and version.",
     "broken": "Something went wrong on the server. Try again in a while.",
-    "full": "Your cloud space is full. Delete some books from the cloud and try again."
+    "full": "Your cloud space is full. Delete some books from the cloud and try again.",
+    "emailRequired": "Enter your email.",
+    "passwordRequired": "Enter your password.",
+    "nowRequired": "Enter your current password."
   },
   "full": "Cloud space is full",
   "cloud": {
     "title": "Cloud space",
     "hint": "What each book takes, and deleting removed books",
     "near": "Almost full. See which books take the most",
-    "full": "Full. New recordings and books aren’t uploading",
+    "full": "Some files could not upload due to insufficient space",
     "lead": "Books, recordings, explanations and speech are kept on your own server, ready on every device.",
     "used": "{{used, size}} of {{limit, size}} used",
-    "offline": "Can’t reach the server, so usage isn’t known right now.",
-    "fullLead": "New recordings and books can’t upload. Favorites and progress still sync. Delete removed books, or raise the limit in the server settings.",
+    "offline": "Server unavailable. Remaining space unknown.",
+    "fullLead": "Some files couldn’t upload due to insufficient space. Favorites and progress still sync. Uploads will retry when space is available.",
     "removed": "Removed from the shelf",
     "books": "On the shelf",
     "gone": "Untitled book",
-    "size": "{{size, megabytes}} MB",
+    "size": "Estimated original size · {{size, megabytes}} MB",
     "delete": "Delete for good",
     "ask": "Delete “{{title}}” for good?",
     "askLead": "The text, recording, explanations and speech are deleted from the cloud and every device. This can’t be undone. Explanations and speech cost money to make again. Favorites and notes stay.",
     "deleted": "Deleted “{{title}}”",
     "failed": "Deletion couldn’t be confirmed. Some content may already be gone. Check your connection and try again.",
-    "none": "No books in the cloud yet."
-  }
+    "none": "No books in the cloud yet.",
+    "left": "{{size, size}} remaining",
+    "nearLead": "Space is running low. Check remaining space before uploading large files. Estimated original sizes may differ from the space freed.",
+    "affected": "Upload paused · {{title}}"
+  },
+  "copyEmail": "Copy email",
+  "paused": "Session expired. Sync paused."
 }

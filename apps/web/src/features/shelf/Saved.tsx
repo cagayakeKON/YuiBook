@@ -62,7 +62,7 @@ const Bottom = styled('div')({
 })
 
 function QuoteCard({ list }: { list: FavoriteView[] }) {
-  const { t } = useTranslation('shelf')
+  const { t } = useTranslation(['shelf', 'favorites'])
   const open = useOpenResult()
   const card = useRef<HTMLElement>(null)
   const quote = useShelf((s) => s.quote)
@@ -87,7 +87,10 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
     <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} style={v.book ? faceStyle(faceOf(v.book)) : undefined}>
       <Top>
         {v.book && <Seal face={faceOf(v.book)} size={32} />}
-        {v.bookTitle ? <BookText lang={lang}>{from}</BookText> : <span>{from}</span>}
+        <span>
+          {v.record.sample && `${t('sample')} · `}
+          {v.bookTitle ? <BookText lang={lang}>{from}</BookText> : from}
+        </span>
         <small>
           {n + 1} / {list.length}
         </small>
@@ -119,17 +122,18 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
 
 /** 书架下面的收藏：一句放大的原句，旁边几个最近收藏的词 */
 export function SavedSection() {
-  const { t } = useTranslation('shelf')
+  const { t } = useTranslation(['shelf', 'favorites'])
   const go = useGo()
   const open = useOpenResult()
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
-  const { quotes, words, total } = useMemo(() => {
+  const { quotes, words, total, samples } = useMemo(() => {
     const all = allFavorites({ library, records })
     const seen = new Set<string>()
     const group = (v: FavoriteView) => v.book?.id ?? v.record.source.from
     return {
       total: all.length,
+      samples: all.filter((x) => x.record.sample).length,
       quotes: interleave(
         all.filter((v) => v.sentence && !seen.has(v.sentence) && seen.add(v.sentence)),
         group,
@@ -145,6 +149,7 @@ export function SavedSection() {
     <Section>
       <SectionHead>
         <h2>{t('saved')}</h2>
+        {samples > 0 && <small>{t('favorites:samples', { count: samples })}</small>}
         <Button testId={ids.shelf.allFavorites} iconEnd="chevronRight" onClick={() => go(paths.favorites)} sx={{ mr: -3 }}>
           {t('savedAll', { count: total })}
         </Button>

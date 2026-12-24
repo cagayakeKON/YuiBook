@@ -10,6 +10,8 @@ export const isReading = (pathname: string): boolean => pathname.startsWith('/re
 /** 打开书时停在哪一句，要不要标出其中一个词 */
 export interface ReadTarget {
   sentenceId?: string
+  /** 只有正文搜索命中遵循“点击搜索结果时”，收藏和查询回书沿用各自的动作。 */
+  source?: 'search'
   word?: number
   /** 打开以后先看声音的设置 */
   sound?: boolean

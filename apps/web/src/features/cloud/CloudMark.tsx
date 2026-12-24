@@ -1,11 +1,13 @@
 import { styled } from '@mui/material/styles'
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Book } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { elevation, hitArea, role, typeSize } from '../../theme/index.ts'
-import { Icon, type IconName, Pressable, Ring } from '../../ui/index.ts'
+import { Icon, type IconName, Pressable, Ring, toast } from '../../ui/index.ts'
 import { type CloudBook, useCloudBook } from './useCloudBook.ts'
 
-const ICONS: Record<CloudBook['state'], IconName> = { away: 'download', going: 'pause', paused: 'retry', bad: 'retry' }
+const ICONS: Record<CloudBook['state'], IconName> = { away: 'download', going: 'cloudPause', paused: 'cloudResume', bad: 'cloudRetry' }
 
 const Badge = styled(Pressable)({
   display: 'grid',
@@ -23,10 +25,18 @@ const Badge = styled(Pressable)({
 /** 封面角上：还在云端、正在下载、没下载完。点了就下载、暂停、继续。都在这台设备上时没有 */
 export function CloudBadge({ book }: { book: Book }) {
   const it = useCloudBook(book)
+  const { t } = useTranslation('shelf')
+  const previously = useRef<string | null>(null)
+  const state = it?.state
+  useEffect(() => {
+    if (previously.current === book.id && !state) toast(t('cloud.finished', { title: book.title }))
+    if (state === 'going') previously.current = book.id
+    else if (state !== 'away') previously.current = null
+  }, [state, book.id, book.title, t])
   if (!it) return null
   return (
     <Badge data-testid={ids.shelf.cloudBadge} data-id={book.id} data-state={it.state} aria-label={it.label} title={it.label} onClick={it.act}>
-      {it.state === 'going' ? <Ring size={36} percent={(it.done / Math.max(1, it.total)) * 100} icon="pause" /> : <Icon name={ICONS[it.state]} size={20} />}
+      {it.state === 'going' ? <Ring size={36} percent={(it.done / Math.max(1, it.total)) * 100} icon="cloudPause" /> : <Icon name={ICONS[it.state]} size={20} />}
     </Badge>
   )
 }
@@ -43,7 +53,9 @@ const Text = styled(Pressable)({
   fontSize: typeSize.caption,
   lineHeight: '22px',
   fontWeight: 500,
-  whiteSpace: 'nowrap',
+  maxWidth: '100%',
+  textWrap: 'pretty',
+  overflowWrap: 'anywhere',
   fontVariantNumeric: 'tabular-nums',
   ...hitArea(11, 8),
   // 封面下面的一句：平时和作者名一样淡，不带图标，封面角上已经有了
@@ -62,7 +74,7 @@ export function CloudText({ book, under }: { book: Book; under?: boolean }) {
   const it = useCloudBook(book)
   if (!it) return null
   return (
-    <Text data-testid={ids.shelf.cloudText} data-id={book.id} data-state={it.state} data-under={under ? '' : undefined} aria-label={`${it.text}。${it.label}`} title={it.label} onClick={it.act}>
+    <Text data-testid={ids.shelf.cloudText} data-id={book.id} data-state={it.state} data-under={under ? '' : undefined} aria-label={`${it.text} · ${it.label}`} title={it.label} onClick={it.act}>
       {!under && <Icon name={ICONS[it.state]} size={18} />}
       {it.text}
     </Text>

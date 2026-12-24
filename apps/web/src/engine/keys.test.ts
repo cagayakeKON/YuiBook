@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { diagnostics } from '../diagnostics.ts'
 import { createVault } from '../platform/web/vault.ts'
 import { deepgram, recognize } from './deepgram/index.ts'
-import { type Checked, keyed } from './keys.ts'
+import { type Checked, keyed, keyStatus } from './keys.ts'
 import { decide } from './openrouter/decide.ts'
 import { openrouter } from './openrouter/index.ts'
 
@@ -99,6 +99,41 @@ describe('存密钥', () => {
 })
 
 describe('连接', () => {
+  test('取消、修改输入和后发先至的验证不会保存旧密钥或广播恢复', async () => {
+    const vault = newVault()
+    const old = Promise.withResolvers<Checked>()
+    const api = keyed('openrouter', (s) => (s === 'old' ? old.promise : Promise.resolve({ usage: null })), vault)
+    await api.look()
+    const saved = vi.spyOn(vault, 'save')
+    const changes = vi.fn()
+    api.connection.subscribe(changes)
+    const first = new AbortController()
+    const saving = vi.fn()
+    const cancelled = api.connect('old', { signal: first.signal, saving })
+    first.abort()
+    const stale = api.connect('old')
+    await api.connect('new')
+    old.resolve({ usage: null })
+    await Promise.all([cancelled, stale])
+    expect(saving).not.toHaveBeenCalled()
+    expect(saved).toHaveBeenCalledExactlyOnceWith('openrouter', 'new')
+    expect(changes).toHaveBeenCalledOnce()
+    expect(await api.secret()).toBe('new')
+  })
+  test('页面离开后才成功的验证不保存，重开仍未填写', async () => {
+    const vault = newVault()
+    const task = Promise.withResolvers<Checked>()
+    const api = keyed('deepgram', () => task.promise, vault)
+    await api.look()
+    const abort = new AbortController()
+    const pending = api.connect('cancelled', { signal: abort.signal, saving: vi.fn() })
+    abort.abort()
+    task.resolve({ usage: null })
+    await pending
+    await api.refresh()
+    expect(keyStatus(api.connection.getState())).toBe('none')
+    expect(await api.secret()).toBeNull()
+  })
   const service = (answers: Checked[]) => {
     const vault = newVault()
     const seen: string[] = []
@@ -134,9 +169,13 @@ describe('连接', () => {
     await make().connect(KEY)
     const it = make()
     expect(it.connection.getState().state).toBe('loading')
+    await it.look()
+    expect(keyStatus(it.connection.getState())).toBe('pending')
     await it.refresh()
+    expect(keyStatus(it.connection.getState())).toBe('pending')
     expect(it.connection.getState()).toMatchObject({ state: 'on', tail: '3456', problem: 'offline' })
     await it.refresh()
+    expect(keyStatus(it.connection.getState())).toBe('replace')
     expect(it.connection.getState()).toMatchObject({ state: 'on', problem: 'unknown' })
     await it.refresh()
     expect(it.connection.getState()).toMatchObject({ state: 'on', usage: { used: 2, limit: null }, problem: null })

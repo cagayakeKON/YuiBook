@@ -1,11 +1,12 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAccount } from '../../data/account.ts'
 import { cleanup, explainTable, type Spent, soundTable, useData } from '../../data/index.ts'
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
-import { Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
+import { Button, Dialog, Notice, Pick, toast } from '../../ui/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
 import { tidyStored } from './store.ts'
 
@@ -80,7 +81,7 @@ export function StoredCard({ saved }: { saved?: Spent }) {
   )
 }
 
-const dialog = createDialogStore<Kept & { title: string; done(): void }>()
+type Scope = Awaited<ReturnType<typeof cleanup.preview>>
 const Row = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr) auto',
@@ -96,14 +97,42 @@ const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 export function StoredContent() {
   const { t } = useTranslation('settings')
   const [all, look] = useStored()
+  const [target, setTarget] = useState<Kept | null>(null)
+  const [book, setBook] = useState('*')
+  const [order, setOrder] = useState('large')
   const books = useData((s) => s.records.books)
   if (all === 'failed') return <ReadFailure retry={look} />
   const titleOf = ({ kind, bookId }: Kept) => (bookId === null ? t(`usage.stored.${kind}.rest`) : (books.get(bookId)?.title ?? t('usage.goneBook')))
+  const options = [...new Map(all?.map((row) => [row.bookId ?? '-', row.bookId === null ? t('usage.noBook') : titleOf(row)] as const)).entries()].map(([value, label]) => ({ value, label }))
+  const filter = options.some((o) => o.value === book) ? book : '*'
   return (
     <>
       <Lead>{t('usage.stored.lead')}</Lead>
+      {!!all?.length && (
+        <Card sx={{ mb: 3, '& .MuiInputBase-root': { maxWidth: '100%' } }}>
+          <Line title={t('usage.stored.book')}>
+            <Pick testId={ids.settings.storedBook} label={t('usage.stored.book')} value={filter} groups={[{ options: [{ value: '*', label: t('usage.all') }, ...options] }]} onChange={setBook} />
+          </Line>
+          <Line title={t('usage.stored.order')}>
+            <Pick
+              testId={ids.settings.storedOrder}
+              label={t('usage.stored.order')}
+              value={order}
+              groups={[
+                {
+                  options: [
+                    { value: 'large', label: t('usage.stored.large') },
+                    { value: 'small', label: t('usage.stored.small') },
+                  ],
+                },
+              ]}
+              onChange={setOrder}
+            />
+          </Line>
+        </Card>
+      )}
       {KINDS.map((kind) => {
-        const mine = all?.filter((s) => s.kind === kind) ?? []
+        const mine = all?.filter((s) => s.kind === kind && (filter === '*' || filter === (s.bookId ?? '-'))).sort((a, b) => (order === 'large' ? b.bytes - a.bytes : a.bytes - b.bytes)) ?? []
         if (!mine.length) return null
         return (
           <section key={kind}>
@@ -115,7 +144,7 @@ export function StoredContent() {
                     <b>{titleOf(s)}</b>
                     <small>{t(s.bookId === null ? 'usage.stored.restRow' : 'usage.stored.row', { count: s.count, size: s.bytes, cost: s.cost })}</small>
                   </div>
-                  <Button testId={ids.settings.storedRemove} color="error" data-id={idOf(s)} onClick={() => dialog.open({ ...s, title: titleOf(s), done: look })}>
+                  <Button testId={ids.settings.storedRemove} color="error" data-id={idOf(s)} onClick={() => setTarget(s)}>
                     {t('usage.stored.remove')}
                   </Button>
                 </Row>
@@ -125,40 +154,101 @@ export function StoredContent() {
         )
       })}
       {all?.length === 0 && <Lead>{t('usage.stored.none')}</Lead>}
-      <RemoveDialog />
+      {target && <RemoveDialog value={target} title={titleOf(target)} close={() => setTarget(null)} done={look} />}
     </>
   )
 }
-function RemoveDialog() {
+function RemoveDialog({ value, title, close, done }: { value: Kept; title: string; close(): void; done(): void }) {
   const { t } = useTranslation(['settings', 'common'])
-  const { value, open } = dialog.use()
-  if (!value) return null
+  const { here } = useAccount()
+  const [scope, setScope] = useState<Scope | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    if (revision) setFailed(false)
+    let alive = true
+    const preview = async () => {
+      const result = await attempt(() => cleanup.preview(value.bookId, value.kind), { area: 'settings', level: 'warning', code: 'storage.read' })
+      if (!alive) return
+      if (!result.ok) return setFailed(true)
+      setScope(result.value)
+      setChanged(result.value.count !== value.count || result.value.cost !== value.cost)
+    }
+    void preview()
+    return () => {
+      alive = false
+    }
+  }, [value, revision])
   const remove = async () => {
-    dialog.close()
-    const result = await attempt(() => cleanup.clear(value.bookId, value.kind), { area: 'settings', level: 'error', code: 'storage.cleanup', message: t('usage.stored.failed') })
-    if (result.ok) toast(t('usage.stored.removed'))
-    value.done()
+    if (working || !scope || !scope.count) return
+    setWorking(true)
+    const result = await attempt(() => cleanup.clear(value.bookId, value.kind, scope), { area: 'settings', level: 'error', code: 'storage.cleanup', message: t('usage.stored.failed') })
+    setWorking(false)
+    if (!result.ok) {
+      setScope(null)
+      setFailed(true)
+      return
+    }
+    if (result.value) {
+      setChanged(true)
+      setScope(result.value)
+      return
+    }
+    toast(t(here ? 'usage.stored.pending' : 'usage.stored.removed'))
+    close()
+    done()
+  }
+  const cancel = () => {
+    if (working) return
+    close()
+    if (changed) done()
   }
   return (
     <Dialog
       testId={ids.settings.storedDialog}
       size="small"
-      open={open}
-      title={t(`usage.stored.${value.kind}.askTitle`, { title: value.title })}
-      onClose={dialog.close}
+      open
+      title={t(`usage.stored.${value.kind}.askTitle`, { title })}
+      onClose={cancel}
       onSubmit={() => void remove()}
       actions={
         <>
-          <Button testId={ids.settings.storedCancel} onClick={dialog.close}>
+          <Button testId={ids.settings.storedCancel} disabled={working} onClick={cancel}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.settings.storedSubmit} variant="filled" color="error" type="submit">
-            {t('usage.stored.remove')}
-          </Button>
+          {failed ? (
+            <Button
+              testId={ids.settings.storedRetry}
+              onClick={() => {
+                setFailed(false)
+                refresh(revision + 1)
+              }}
+            >
+              {t('common:action.retry')}
+            </Button>
+          ) : (
+            <Button testId={ids.settings.storedSubmit} variant="filled" color="error" type="submit" busy={working} disabled={working || !scope?.count}>
+              {t('usage.stored.remove')}
+            </Button>
+          )}
         </>
       }
     >
-      <Lead>{t(value.kind === 'explain' && value.bookId === null ? 'usage.stored.explain.askRest' : `usage.stored.${value.kind}.ask`, { cost: value.cost })}</Lead>
+      <Lead sx={{ overflowWrap: 'anywhere' }}>{here ? t('usage.stored.signed', { email: here.email }) : t('usage.stored.guest')}</Lead>
+      {failed ? (
+        <Lead role="alert">{t('usage.stored.unchecked')}</Lead>
+      ) : !scope ? (
+        <Lead role="status">{t('usage.stored.checking')}</Lead>
+      ) : (
+        <>
+          {changed && <Lead role="alert">{t(scope.count ? 'usage.stored.changed' : 'usage.stored.none')}</Lead>}
+          <Lead>{t('usage.stored.scope', { count: scope.count, cost: scope.cost })}</Lead>
+          {value.kind === 'explain' && value.bookId === null && <Lead>{t('usage.stored.related', { count: scope.pictures })}</Lead>}
+          <Lead>{t('usage.stored.keep')}</Lead>
+        </>
+      )}
     </Dialog>
   )
 }

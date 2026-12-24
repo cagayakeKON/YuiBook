@@ -1,13 +1,16 @@
 import { styled } from '@mui/material/styles'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 import { type Book, type Chapter, RATES, type Recording, run, setVoice, useSettings, usesRecording } from '../../data/index.ts'
+import { alignJob } from '../../engine/align/index.ts'
+import { queue } from '../../engine/queue/index.ts'
 import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { onVoices, voiceName } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
-import { Floating, Icon, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch } from '../../ui/index.ts'
+import { Floating, Icon, IconButton, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch, useToastOpen } from '../../ui/index.ts'
 import { useCloudBook } from '../cloud/index.ts'
 import { openVoices, player, setGap, setLoop, setRate, useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
@@ -17,20 +20,36 @@ import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--panel) + max(14px,var(--pad) - 14px))',
+  right: 'calc(var(--panel) + 14px)',
   bottom: 100,
-  width: 'min(400px,calc(100vw - 24px))',
+  width: 'min(400px,calc(100vw - var(--panel) - 28px))',
   maxHeight: 'calc(100dvh - 112px)',
   overflow: 'auto',
+  scrollPaddingBlock: '54px 12px',
   borderRadius: corner.surface,
   padding: 10,
   fontSize: typeSize.bodySmall,
   lineHeight: 1.65,
   // 下面还有东西时，底边有一道影子；到底了就没有
   background: `linear-gradient(transparent, ${role('paper')} 70%) 0 100%/100% 44px no-repeat local, linear-gradient(transparent, light-dark(#00000024,#0009)) 0 100%/100% 18px no-repeat scroll, ${role('paper')}`,
-  '&[data-tall]': { right: 12, bottom: 134, maxHeight: 'calc(100dvh - 146px)' },
+  '&[data-tall]': {
+    '--sound-edge': 'calc(var(--toast-base,116px) + env(safe-area-inset-bottom,0px))',
+    right: 12,
+    width: 'min(400px,calc(100vw - 24px))',
+    bottom: 'var(--sound-edge)',
+    maxHeight: 'calc(100dvh - var(--sound-edge) - 12px)',
+  },
+  '&[data-toast]': {
+    '--sound-bottom': 'calc(var(--toast-base,104px) + var(--toast-lift,0px) + 84px + env(safe-area-inset-bottom,0px))',
+    bottom: 'max(100px,var(--sound-bottom))',
+    maxHeight: 'calc(100dvh - max(100px,var(--sound-bottom)) - 12px)',
+  },
+  overflowWrap: 'anywhere',
+  '& > header': { position: 'sticky', top: -10, zIndex: 1, margin: '-10px 0 0', background: role('paper'), display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingLeft: 12 },
+  '& h2': { fontWeight: 500, fontSize: typeSize.titleSmall },
+  '& h3': { margin: '8px 12px 4px', fontWeight: 500, fontSize: typeSize.caption, color: role('primary') },
   '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '8px 12px' },
-  '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant') },
+  '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
 })
 const Row = styled(Pressable)({
   display: 'flex',
@@ -45,7 +64,7 @@ const Row = styled(Pressable)({
   '& > svg': { width: 22, height: 22, margin: '0 1px', color: role('on-surface-variant') },
   '&[data-danger], &[data-danger] > svg': { color: role('error') },
 })
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 11px' } })
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 52, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
 
 function Action({ testId, icon, label, hint, danger, onClick }: { testId: string; icon: IconName; label: string; hint?: string; danger?: boolean; onClick(): void }) {
   return (
@@ -60,14 +79,16 @@ function Action({ testId, icon, label, hint, danger, onClick }: { testId: string
 }
 
 /** 听哪种声音，管理录音。brief：播放条上已经有速度、循环、跟读，这里就不再写。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; brief: boolean; onLeave(): void; onCorrect(): void }) {
+export function SoundPanel({ book, chapter, tall, brief, rateOnBar, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; brief: boolean; rateOnBar?: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
   const { rate, loop, gap } = useSettings()
+  const message = useToastOpen()
   const [, refresh] = useState(0)
   useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
   const { remove, copy, save } = useRecording(book)
   const { recording } = book
   const away = useCloudBook(book)
+  const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
   const speech = useSpeechOn()
   const voice = voiceOf(book)
   const voiceLabel = useVoiceLabel()
@@ -80,7 +101,8 @@ export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: {
   }
   const pick = leaving(() => openRecording(book.id))
   const about = (r: Recording) => {
-    const duration = clock(r.duration)
+    const duration = t('fileTotal', { time: clock(r.duration) })
+    if (job && job.state !== 'done') return duration
     const { count: done, total } = chaptersAligned(r, book)
     if (!done) return t('estimated', { duration })
     if (done < total) return t('partlyRough', { duration, count: done, total })
@@ -98,7 +120,12 @@ export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: {
     </RadioOption>
   )
   return (
-    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-tall={tall ? '' : undefined}>
+    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-tall={tall ? '' : undefined} data-toast={message ? '' : undefined}>
+      <header>
+        <h2>{t('panel')}</h2>
+        <IconButton testId={ids.sound.panelClose} size="medium" icon="close" label={t('common:action.close')} onClick={onLeave} />
+      </header>
+      <h3>{t('source')}</h3>
       <RadioGroup label={t('source')} value={aloud ? 'ai' : 'recording'} onChange={choose}>
         {recording ? (
           option(
@@ -114,6 +141,7 @@ export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: {
         )}
         {speech === 'on' ? option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint')) : option('ai', t('system'), voiceName(book.lang.code) ?? t('noVoice'))}
       </RadioGroup>
+      {recording && <AlignRow book={book} recording={recording} onOpen={onLeave} />}
       {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
         <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={leaving(() => openSettings(speech === 'key' ? 'keys' : 'models'))} />
@@ -128,10 +156,13 @@ export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: {
       {!brief && (
         <>
           <hr />
-          <Line>
-            {t('rate')}
-            <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
-          </Line>
+          <h3>{t('playback')}</h3>
+          {!rateOnBar && (
+            <Line>
+              {t('rate')}
+              <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
+            </Line>
+          )}
           <Line>
             {t('loop')}
             <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
@@ -145,7 +176,7 @@ export function SoundPanel({ book, chapter, tall, brief, onLeave, onCorrect }: {
       {recording && (
         <>
           <hr />
-          <AlignRow book={book} recording={recording} onOpen={onLeave} />
+          <h3>{t('manage')}</h3>
           <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
           <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
           <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />

@@ -35,23 +35,30 @@
     "title": "Read aloud with AI?",
     "cost": "About ${{dollars, about}} per hour",
     "costUnknown": "Charged at OpenRouter’s price",
-    "costDetail": "Billed to your OpenRouter account. Only what you play is read, never the whole book at once.",
+    "costDetail": "Billed by OpenRouter. Continuous playback prepares the next few sentences ahead of time.",
     "once": "Pay once, listen again for free",
     "onceDetail": "Audio is kept on this device. Replaying needs no request and works offline.",
     "sent": "The text to read is sent out",
     "sentDetail": "It goes to {{model}} on OpenRouter, and through no other server.",
-    "later": "We only ask once. You can change this under Models in Settings.",
-    "system": "Use system voice",
-    "ai": "Read with AI"
+    "later": "This sets your default. Change it in Settings under Models. System voices are free and vary by device.",
+    "system": "Use system by default",
+    "ai": "Use AI by default"
   },
   "voices": {
     "title": "Default voice",
     "bookTitle": "Voice for this book",
-    "hint": "Tap a voice to choose it and hear a sample. The first sample of each costs about $0.001.",
+    "hint": "Selecting a voice only changes future readings. Tap Preview to hear it. Saved samples play at no extra cost.",
     "silent": "Add your OpenRouter key to hear samples.",
-    "default": "Same as in Settings",
+    "default": "Follow default",
     "note": "Words always use this voice. Each book can have its own, under Sound. Audio you already have is kept, so switching back costs nothing.",
-    "bookNote": "Only affects sentences in this book. Words use the default voice. Audio you already have is kept, so switching back costs nothing."
+    "bookNote": "Only affects sentences in this book. Words use the default voice. Audio you already have is kept, so switching back costs nothing.",
+    "try": "Preview",
+    "tryName": "Preview {{voice}}",
+    "stop": "Stop",
+    "stopName": "Stop preview of {{voice}}",
+    "saved": "Saved",
+    "unknown": "Billed by usage",
+    "cost": "~${{dollars, about}}"
   },
   "manner": {
     "bright": "Bright",
@@ -74,5 +81,6 @@
     "gentle": "Gentle",
     "learned": "Knowledgeable",
     "warm": "Warm"
-  }
+  },
+  "queue": "Favorites {{n}} / {{total}}"
 }

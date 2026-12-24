@@ -1,9 +1,19 @@
+import { hash } from '@yuibook/shared'
 import { cloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Change } from '../explains/index.ts'
 import { SENTENCES, WORDS } from '../sounds/index.ts'
-import { accountHere } from '../space.ts'
+import { accountHere, movedElsewhere } from '../space.ts'
 import type { DataStore } from '../store.ts'
+
+type Kind = 'speech' | 'explain'
+interface Scope {
+  count: number
+  cost: number
+  pictures: number
+  /** 仅在两次核实之间保留，不能进日志。 */
+  stamp: string
+}
 
 type Pending = { bookId: string; removedAt: number }
 const key = (r: Pending) => `${CONTENT_DB}/cleanup/${r.bookId}/${r.removedAt}`
@@ -20,9 +30,41 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
     if (typeof data === 'string' && (data === WORDS || data.startsWith(SENTENCES))) notify(data)
   })
   const current = (r: Pending) => store.getState().records.books.get(r.bookId)?.removedAt === r.removedAt
-  const erase = async (bookId: string | null, kind: 'speech' | 'explain' | 'both' = 'both', pending?: { r: Pending; discard: boolean }) => {
+  const scope = async (bookId: string | null, kind: Kind): Promise<Scope> => {
+    const ids: string[] = []
+    let cost = 0
+    const add = (r: { key: string; madeAt: number; cost: number; file?: string }) => {
+      ids.push(JSON.stringify([hash(r.key), r.madeAt, r.cost, hash(JSON.stringify(r))]))
+      cost += r.cost
+    }
+    let pictures: string[] = []
+    if (kind === 'speech')
+      await db.sounds
+        .where('key')
+        .startsWith(bookId === null ? WORDS : `${SENTENCES + bookId}/`)
+        .each(add)
+    else if (bookId !== null) await db.explains.where('key').startsWith(`${bookId}/`).each(add)
+    else {
+      await db.answers.each(add)
+      const paths = await db.files.where('path').startsWith('answers/').primaryKeys()
+      pictures = [...new Set([...paths, ...cloud.under('answers/')])].sort()
+    }
+    if (movedElsewhere()) throw new Error('space.changed')
+    const stamp = JSON.stringify([accountHere()?.id ?? null, bookId, kind, ids, pictures])
+    return { count: ids.length, cost, pictures: pictures.length, stamp }
+  }
+  const erase = async (bookId: string | null, kind: Kind | 'both' = 'both', pending?: { r: Pending; discard: boolean }, expected?: Scope): Promise<Scope | undefined> => {
+    let changed: Scope | undefined
     const prefix = bookId === null ? WORDS : `${SENTENCES + bookId}/`
     const gone = await db.transaction('rw', [db.cleanup, db.explains, db.sounds, db.files, db.answers], async () => {
+      if (expected && kind !== 'both') {
+        // 重读和删除在同一次写事务内，不能在用户确认之后多删刚到的记录。
+        const now = await scope(bookId, kind)
+        if (now.stamp !== expected.stamp) {
+          changed = now
+          return null
+        }
+      }
       if (pending) {
         const { r, discard } = pending
         if ((await db.cleanup.get(r.bookId))?.removedAt !== r.removedAt) return null
@@ -45,7 +87,7 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
       await db.explains.bulkDelete(ids)
       return ids
     })
-    if (gone === null) return
+    if (gone === null) return changed
     if (kind !== 'explain') {
       notify(prefix)
       others?.postMessage(prefix)
@@ -59,7 +101,9 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
   }
   const finish = async (r: Pending, discard: boolean) => {
     await store.confirmed()
-    const clear = () => erase(r.bookId, 'both', { r, discard })
+    const clear = async () => {
+      await erase(r.bookId, 'both', { r, discard })
+    }
     if (discard && current(r)) await whenReady(r.bookId, clear)
     else await clear()
   }
@@ -69,8 +113,20 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    async clear(bookId: string | null, kind: 'speech' | 'explain') {
-      await whenReady(bookId, () => erase(bookId, kind))
+    async preview(bookId: string | null, kind: Kind) {
+      let value: Scope | undefined
+      await whenReady(bookId, async () => {
+        value = await db.transaction('r', [db.explains, db.sounds, db.files, db.answers], () => scope(bookId, kind))
+      })
+      if (!value) throw new Error('sync.pending')
+      return value as Scope
+    },
+    async clear(bookId: string | null, kind: Kind, expected?: Scope): Promise<Scope | undefined> {
+      let changed: Scope | undefined
+      await whenReady(bookId, async () => {
+        changed = await erase(bookId, kind, undefined, expected)
+      })
+      return changed
     },
     defer(bookId: string, failed: (error: unknown) => void) {
       const removedAt = store.getState().records.books.get(bookId)?.removedAt

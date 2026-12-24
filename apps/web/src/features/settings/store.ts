@@ -21,6 +21,7 @@ export const openSettings = (section: Section | null = null): void => useSetting
 /** 云端放不下时，直接到能删东西的地方 */
 export const openCloudSpace = (): void => useSettingsView.setState({ open: true, section: 'account', picking: null, tidying: false, managing: 'cloud' })
 export const closeSettings = (): void => useSettingsView.setState({ open: false })
+export const settingsVisible = (): boolean => useSettingsView.getState().open
 export const showSection = (section: Section | null): void => useSettingsView.setState({ section, picking: null, tidying: false, managing: null })
 export const pickModel = (picking: ModelUse | null): void => useSettingsView.setState({ picking })
 export const tidyStored = (tidying: boolean): void => useSettingsView.setState({ tidying })

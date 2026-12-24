@@ -7,7 +7,7 @@
   "resume": "Continue",
   "play": "Play",
   "pause": "Pause",
-  "listenAloud": "Listen",
+  "listenAloud": "Read aloud",
   "readSoFar": "{{percent}}% read",
   "readAll": "Finished",
   "importOne": "Import a novel",
@@ -30,9 +30,9 @@
   "noAudiobooks": "No book has a recording yet. Open a book and add one at the right end of the player.",
   "noBooks": "No books here yet.",
   "foundTitle": "“{{query}}” in the text",
-  "foundCount_one": "{{count}} sentence",
-  "foundCount_other": "{{count}} sentences",
-  "foundAll": "Show all {{count}} sentences",
+  "foundCount_one": "Showing {{shown}} of {{count}} sentence",
+  "foundCount_other": "Showing {{shown}} of {{count}} sentences",
+  "foundAll": "Show more",
   "notFound": "Nothing on the shelf matches “{{query}}”",
   "removedSamples_one": "{{count}} sample book was removed.",
   "removedSamples_other": "{{count}} sample books were removed.",
@@ -82,11 +82,12 @@
     "ownHint": "Sentences you don’t change keep their translation, notes and saved items.",
     "sampleHint": "Edit the text while reading: tap a sentence, then More.",
     "reset": "Restore original",
-    "resetDone": "{{title}} is back to the original"
+    "resetDone": "{{title}} is back to the original",
+    "sectionHint": "The title appears on the shelf. The subtitle appears inside the book."
   },
   "cover": {
     "title": "Change cover",
-    "text": "While you read this book, the whole app takes its colours from the cover.",
+    "text": "Choosing a cover or image applies it immediately, including its reading colors.",
     "original": "Original art",
     "titleOnly": "Title only",
     "upload": "Upload a picture",
@@ -106,13 +107,28 @@
     "dropHint": "Original cost: ${{cost, fine}}. Kept while undo is available. Generating it again after cleanup costs money."
   },
   "cloud": {
-    "audio": "In the cloud, {{size, megabytes}} MB recording",
-    "speech": "In the cloud, {{size, megabytes}} MB of speech",
+    "audio": "Text ready · Download recording {{size, megabytes}} MB",
+    "speech": "Text ready · Download speech {{size, megabytes}} MB",
     "get": "Download “{{title}}”, {{size, megabytes}} MB",
-    "waiting": "Waiting to download",
-    "going": "Downloading {{done, megabytes}} of {{total, megabytes}} MB",
+    "waiting": "Queued · Pause download",
+    "going": "{{done, megabytes}} / {{total, megabytes}} MB · Pause download",
     "pause": "Pause download",
-    "stopped": "Not finished, tap to continue",
-    "resume": "Continue downloading “{{title}}”"
-  }
+    "stopped": "Download failed · Retry",
+    "resume": "Continue downloading “{{title}}”",
+    "getAudio": "Read now or download recordings and files for {{title}}, about {{size, megabytes}} MB",
+    "getSpeech": "Download generated speech for {{title}}, about {{size, megabytes}} MB",
+    "paused": "Download paused · Resume",
+    "retry": "Retry audio download for {{title}}",
+    "finished": "Download complete for {{title}}"
+  },
+  "playTotal": "{{time}} total",
+  "playLeft": "{{time}} left",
+  "progressHint": "Sentence {{n}} of {{total}}. Short books show one segment per sentence. Long books show overall progress. Dots mark saved sentences ({{saved}}).",
+  "sample": "Sample",
+  "sampleReady": "Sample · Explanations included",
+  "hideSamples": "Hide sample books",
+  "showSamples": "Show sample books",
+  "titleMatches": "Title or author matches · {{count}}",
+  "resetFilters": "Clear search and filters",
+  "pasteHere": "Paste text instead"
 }

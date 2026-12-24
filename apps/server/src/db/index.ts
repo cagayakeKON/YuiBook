@@ -79,6 +79,17 @@ const STEPS = [
     PRIMARY KEY (account, hash)
   ) STRICT;
   CREATE INDEX parts_free ON parts (free_since)`,
+  // Better Auth 在异步回跳之前写同意记录。先持久化原有权限，用于失败与重启恢复。
+  `CREATE TABLE app_approvals (
+    account TEXT PRIMARY KEY,
+    app TEXT NOT NULL,
+    request TEXT NOT NULL,
+    previous TEXT,
+    cancelled INTEGER NOT NULL DEFAULT 0,
+    forgotten INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE TABLE app_receipts (account TEXT NOT NULL, request TEXT NOT NULL, allowed INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account, request)) STRICT;
+  CREATE TABLE app_revisions (account TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT`,
 ]
 
 /** 这份数据库的编号。从备份恢复以后会换一个，设备看到不一样就从头比一遍。每次都现读，开着时恢复也认得出 */

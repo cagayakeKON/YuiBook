@@ -16,6 +16,8 @@ export interface Usage {
 /** 画面上能知道的只有这些，拿不到密钥 */
 export interface Connection {
   state: 'loading' | 'none' | 'on'
+  /** 已读出本机记录，但尚未得到本轮服务验证结果。 */
+  pending?: boolean
   tail: string
   usage: Usage | null
   /** 连着，但是这次没有查到，或者密钥已经失效 */
@@ -25,7 +27,7 @@ export type Checked = { problem: KeyProblem } | { usage: Usage | null }
 export interface Keyed {
   connection: StoreApi<Connection>
   /** 先问对方认不认识，认识才存。返回为什么没连上 */
-  connect(secret: string): Promise<KeyProblem | null>
+  connect(secret: string, intent?: { signal: AbortSignal; saving(): void }): Promise<KeyProblem | null>
   /** 从这台设备上删掉。返回的函数可以撤销 */
   disconnect(): Promise<() => Promise<void>>
   /** 刚打开应用时：只看这台设备上存了没有，不问对方 */
@@ -34,6 +36,14 @@ export interface Keyed {
   refresh(): Promise<void>
   /** 发请求时才取，不要存起来，也不要写进错误信息 */
   secret(): Promise<string | null>
+}
+
+export function keyStatus(connection: Connection): 'storage' | 'checking' | 'none' | 'replace' | 'pending' | 'ready' {
+  if (connection.problem === 'storage') return 'storage'
+  if (connection.state === 'loading') return 'checking'
+  if (connection.state !== 'on') return 'none'
+  if (connection.problem === 'unknown') return 'replace'
+  return connection.pending || connection.problem ? 'pending' : 'ready'
 }
 
 const NONE: Connection = { state: 'none', tail: '', usage: null, problem: null }
@@ -54,12 +64,12 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     const tail = await stored()
     if (mine !== turn) return
     if (tail === null || blocked) return connection.setState({ state: connection.getState().state === 'on' ? 'on' : 'none', problem: 'storage' })
-    if (tail === undefined) return connection.setState(NONE)
+    if (tail === undefined) return connection.setState(NONE, true)
     const old = connection.getState()
-    connection.setState({ state: 'on', tail, ...(old.tail === tail ? {} : { usage: null, problem: null }) })
+    connection.setState({ state: 'on', tail, pending: true, ...(old.tail === tail ? {} : { usage: null, problem: null }) })
     const secret = await read()
     const found: Checked = secret ? await check(secret) : { problem: 'storage' }
-    if (mine === turn) connection.setState('problem' in found ? { problem: found.problem } : { usage: found.usage, problem: null })
+    if (mine === turn) connection.setState({ pending: false, ...('problem' in found ? { problem: found.problem } : { usage: found.usage, problem: null }) })
   }
   others?.addEventListener('message', () => void refresh())
   return {
@@ -68,21 +78,24 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     async look() {
       const mine = turn
       const tail = await stored()
-      if (mine === turn && connection.getState().state === 'loading') connection.setState(tail === null ? { ...NONE, problem: 'storage' } : tail === undefined ? NONE : { state: 'on', tail })
+      if (mine === turn && connection.getState().state === 'loading') connection.setState(tail === null ? { ...NONE, problem: 'storage' } : tail === undefined ? NONE : { state: 'on', tail, pending: true })
     },
-    async connect(typed) {
+    async connect(typed, intent) {
       const mine = ++turn
       const secret = typed.trim()
       // 带中文或空格的一定不是密钥，也放不进请求里
       if (!/^[\x21-\x7e]+$/.test(secret)) return 'unknown'
       const found = await check(secret)
+      if (intent?.signal.aborted || mine !== turn) return 'busy'
       if ('problem' in found) return found.problem
+      // 从此处起不能撤销 IndexedDB 提交。先收起取消入口，再写入。
+      intent?.saving()
       if (!(await attempt(() => vault.save(service, secret), keyFailure)).ok) return 'storage'
       if (mine === turn) {
         blocked = false
-        connection.setState({ state: 'on', tail: secret.slice(-4), usage: found.usage, problem: null })
+        connection.setState({ state: 'on', tail: secret.slice(-4), usage: found.usage, problem: null }, true)
+        tell()
       }
-      tell()
       return null
     },
     async disconnect() {
@@ -93,7 +106,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
         throw e
       })
       blocked = false
-      connection.setState(NONE)
+      connection.setState(NONE, true)
       tell()
       return async () => {
         await back()

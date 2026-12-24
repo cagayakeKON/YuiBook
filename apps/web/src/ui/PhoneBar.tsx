@@ -8,6 +8,6 @@ export const PhoneBar = styled('div')(({ theme }) => ({
   height: 60,
   paddingLeft: 2,
   marginRight: -8,
-  '& > [role=img]': { flex: 1, fontSize: 24 },
+  '& > [role=img]': { flex: 1, fontSize: 'clamp(17px,6cqi,24px)', minWidth: 0, overflow: 'hidden' },
   [theme.breakpoints.up('sm')]: { display: 'none' },
 }))

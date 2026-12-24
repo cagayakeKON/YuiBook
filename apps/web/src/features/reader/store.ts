@@ -33,33 +33,36 @@ export interface ReaderState {
   ended: boolean
   /** 重新排版时跟着它走：最后点的那个词还在眼前。翻页以后就不跟了 */
   anchor: Spot | null
+  /** 键盘或只定位的正文搜索高亮。书签只定位，不点亮。 */
+  highlight: string | null
   pop: Pop | null
   selection: Selection | null
   /** 要在解析里写笔记。每要一次加一，光标就再放进去一次 */
   noting: number
   correcting: boolean
+  correctAt?: number | null
   lookingUp: boolean
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, pop: null, selection: null, noting: 0, correcting: false, lookingUp: false, menu: null }
+const START: ReaderState = { at: null, chapter: null, edge: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
 const QUIET = { pop: null, selection: null } as const
 export const reader = {
-  enter: (at: string | null) => set({ ...START, at, chapter: at && chapterOf(at) }),
+  enter: (at: string | null) => set({ ...START, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null }),
   /** 读到这里了 */
   place: (at: string | null) => (get().at !== at || get().edge) && set({ at, edge: null, ...(at ? { chapter: chapterOf(at) } : {}) }),
   /** 翻到另一章 */
-  turnTo: (chapter: string, edge: 'start' | 'end') => set({ ...QUIET, at: null, open: null, anchor: null, noting: 0, chapter, edge }),
+  turnTo: (chapter: string, edge: 'start' | 'end') => set({ ...QUIET, at: null, open: null, anchor: null, highlight: null, noting: 0, chapter, edge }),
   move: () => get().moved || set({ moved: true }),
   end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
-  leave: () => get().anchor && set({ anchor: null }),
-  open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
+  leave: () => get().anchor && set({ anchor: null, highlight: null }),
+  open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
   /** 去书里的另一处，只是过去，不点开 */
-  goTo: (id: string) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, noting: 0 }),
+  goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),
   /** 收起所有小面板 */
   quiet: () => (get().pop || get().selection) && set(QUIET),
@@ -67,7 +70,7 @@ export const reader = {
   toggle: (pop: Pop) => set((s) => ({ selection: null, pop: s.pop === pop ? null : pop })),
   select: (selection: Selection) => set({ pop: null, selection }),
   note: () => set((s) => ({ noting: s.noting + 1 })),
-  correct: (correcting: boolean) => set({ ...QUIET, correcting }),
-  lookUp: (lookingUp: boolean) => set({ ...QUIET, lookingUp }),
+  correct: (correcting: boolean, correctAt: number | null = null) => set({ ...QUIET, correcting, correctAt }),
+  lookUp: (lookingUp: boolean) => set((s) => ({ ...QUIET, pop: s.pop === 'find' ? 'find' : null, lookingUp })),
   menu: (menu: ReaderState['menu']) => set({ menu }),
 }

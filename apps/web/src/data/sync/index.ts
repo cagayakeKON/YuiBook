@@ -279,6 +279,7 @@ function begin(): void {
         await records.run()
         await active.run()
         if (bookId !== null) await active.watch(bookId)
+        else await fileSync.run()
         if (active !== rows || stopped) throw new ServerTrouble('signedOut')
         await job()
       }),

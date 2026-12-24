@@ -6,6 +6,7 @@ import { ellipsis, fadeBelow, motion, radius, role } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
+import { useToastOpen } from './Toast.tsx'
 import { useBackLayers } from './useBackLayer.ts'
 import { useToastPlace } from './useToastPlace.ts'
 
@@ -34,6 +35,7 @@ interface PaneDialogProps<K extends string> {
 /** 分很多类的弹窗。宽的时候左边是分类，右边是内容；窄的时候占满屏幕，先看分类，再点进去 */
 export function PaneDialog<K extends string>({ testIds, labels, open, title, panes, pane, onPane, onClose, inner, children }: PaneDialogProps<K>) {
   const id = useId()
+  const withToast = useToastOpen()
   const wide = useMediaQuery(TWO, { noSsr: true })
   const now = panes.find((p) => p.id === pane) ?? (wide ? panes[0] : undefined)
   const back = inner ? inner.onBack : !wide && now ? () => onPane(null) : undefined
@@ -80,7 +82,7 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
             {wide ? <h3>{inner?.title ?? now?.title}</h3> : <h2 id={id}>{inner?.title ?? now?.title ?? title}</h2>}
             <IconButton testId={testIds.close} icon="close" label={labels.close} onClick={onClose} />
           </header>
-          <Body key={depth} ref={body} tabIndex={-1}>
+          <Body data-toast={withToast ? '' : undefined} key={depth} ref={body} tabIndex={-1}>
             {now ? children(now.id) : list}
           </Body>
         </main>
@@ -125,6 +127,7 @@ const Body = styled('div')({
   scrollbarWidth: 'thin',
   // 最下面留出提示的位置，盖不住按钮
   padding: '12px 16px calc(88px + env(safe-area-inset-bottom,0px))',
+  '&[data-toast]': { paddingBottom: 'calc(132px + env(safe-area-inset-bottom,0px))', scrollPaddingBottom: 124 },
   container: 'pane / inline-size',
   animation: `enter .24s ${motion.ease}`,
   [`@media ${TWO}`]: { padding: '12px 28px 88px' },
@@ -134,7 +137,8 @@ const Nav = styled('nav')({
   gap: 4,
   '& > button': { display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 64, padding: '10px 16px', borderRadius: radius.inner },
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', color: role('on-surface-variant') },
-  '& .text': { flex: 1, minWidth: 0 },
+  '& .text': { flex: 1, minWidth: 0, textWrap: 'balance' },
+  '& > [data-id=account] small': { ...ellipsis },
   '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 },
   '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), overflowWrap: 'anywhere' },
   '& > [aria-current]': { background: role('secondary-container'), color: role('on-secondary-container'), '& :is(.icon,small)': { color: 'inherit' } },

@@ -55,6 +55,7 @@ export class App extends Base {
   }
   readonly recording = {
     dialog: this.get(ids.sound.dialog),
+    fix: this.get(ids.sound.fixMissing),
     sound: this.file(ids.sound.file),
     lyrics: this.file(ids.sound.lyricsFile),
     clearLyrics: this.get(ids.sound.clearLyrics),
@@ -70,6 +71,7 @@ export class App extends Base {
     notice: this.get(ids.sound.alignNotice),
     goKey: this.get(ids.sound.alignKey),
     start: this.get(ids.sound.alignStart),
+    assist: this.get(ids.sound.alignAssist),
     cancel: this.get(ids.sound.alignCancel),
   }
   /** 用 AI 朗读：第一次问的窗口，选声音，生成一章，重新念 */
@@ -79,6 +81,7 @@ export class App extends Base {
     system: this.get(ids.player.askSystem),
     voices: this.get(ids.player.voiceDialog),
     voice: (name: string) => this.get(ids.player.voiceOption, name),
+    trial: (name: string) => this.get(ids.player.voiceTrial, name),
     voicesClose: this.get(ids.player.voiceClose),
     redo: this.get(ids.player.redo),
   }
@@ -89,7 +92,7 @@ export class App extends Base {
     quick: (v: 'here' | 'onward' | 'all') => this.get(ids.prepare.quick, v),
     chapter: (id: string) => this.get(ids.prepare.chapter, id),
     speed: (v: 'flex' | 'fast') => this.get(ids.prepare.speed, v),
-    /** data-id 是一共要做几句 */
+    /** data-id 是原文句数，data-explain 与 data-speech 是各自待做的量 */
     sum: this.get(ids.prepare.sum),
     more: this.get(ids.prepare.more),
     againExplain: this.get(ids.prepare.againExplain),
@@ -110,6 +113,7 @@ export class App extends Base {
     dialog: this.get(ids.settings.dialog),
     language: this.get(ids.settings.language),
     native: this.get(ids.settings.nativeLanguage),
+    preview: this.get(ids.settings.preview),
     nativeOption: (code: string) => this.get(partOf.option(ids.settings.nativeLanguage), code),
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
@@ -169,6 +173,7 @@ export class App extends Base {
     people: this.get(ids.account.people),
     invite: this.get(ids.account.invite),
     link: this.get(ids.account.link),
+    linkValue: this.get(ids.account.linkValue),
     copy: this.get(ids.account.copy),
     /** 'new' 是刚做好的那一个 */
     inviteRow: (id: string) => this.get(ids.account.inviteRow, id),
@@ -184,6 +189,8 @@ export class App extends Base {
     submit: this.get(ids.account.submit),
     cancel: this.get(ids.account.cancel),
     forgot: this.get(ids.account.forgot),
+    back: this.get(ids.account.loginBack),
+    passwordToggle: this.get(ids.account.displayPassword),
     separate: this.get(ids.account.separate),
   }
   /** 设置里的“连接的应用”，和手动登记的窗口 */
@@ -195,6 +202,8 @@ export class App extends Base {
     disconnect: this.get(ids.apps.disconnect),
     changes: this.get(ids.apps.change),
     undo: this.get(ids.apps.undo),
+    details: this.get(ids.apps.details),
+    confirm: this.get(ids.apps.confirm),
     older: this.get(ids.apps.older),
     manual: this.get(ids.apps.manual),
     dialog: this.get(ids.apps.dialog),
@@ -213,6 +222,8 @@ export class App extends Base {
     local: this.get(ids.consent.local),
     no: this.get(ids.consent.no),
     yes: this.get(ids.consent.yes),
+    restore: this.get(ids.consent.restore),
+    addOnly: this.get(ids.consent.addOnly),
     email: this.get(ids.consent.email),
     password: this.get(ids.consent.password),
     status: this.get(ids.consent.status),
@@ -222,6 +233,7 @@ export class App extends Base {
     bar: this.get(ids.player.mini),
     open: this.get(ids.player.miniOpen),
     toggle: this.get(ids.player.miniToggle),
+    next: this.get(ids.player.miniNext),
     close: this.get(ids.player.miniClose),
   }
 

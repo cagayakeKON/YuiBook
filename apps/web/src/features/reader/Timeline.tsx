@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { memo, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, endOf, timelineOf } from '../../data/index.ts'
 import { barsOf, clock } from '../../engine/time.ts'
@@ -8,11 +8,11 @@ import { corner, ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 
-const MANY = 90
 const Rail = styled('div')({
   '--rest': `color-mix(in srgb, ${role('on-hero')} 32%, ${role('hero')})`,
   '--tall': '8px',
   flex: 1,
+  minWidth: 0,
   height: 48,
   display: 'flex',
   alignItems: 'center',
@@ -21,7 +21,7 @@ const Rail = styled('div')({
   touchAction: 'none',
   borderRadius: radius.small,
   '&:hover, &[data-held]': { '--tall': '12px' },
-  '& > i': { flex: 'var(--seconds) 1 0', height: 'var(--tall)', borderRadius: corner.tick, background: 'var(--rest)', transition: 'background-color .15s, height .15s' },
+  '& > i': { flex: 'var(--seconds) 1 0', minWidth: 1, height: 'var(--tall)', borderRadius: corner.tick, background: 'var(--rest)', transition: 'background-color .15s, height .15s' },
   '& > i:first-of-type': { borderRadius: '4px 2px 2px 4px' },
   '& > i:last-of-type': { borderRadius: '2px 4px 4px 2px' },
   '& > i[data-at=done]': { background: role('on-hero') },
@@ -57,7 +57,17 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
   const [over, setOver] = useState<{ index: number; x: number } | null>(null)
   const time = timelineOf(book)
   const { from: first, count } = chapter
-  const bars = useMemo(() => barsOf(time, first, count), [time, first, count])
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const node = rail.current
+    if (!node) return
+    const measure = () => setWidth(node.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const bars = useMemo(() => barsOf(time, first, count, width), [time, first, count, width])
   const here = bars.findIndex((b) => at >= b.from && at < b.to)
   // 这一句读到哪里了，直接改颜色的分界，不用重画整条
   useEffect(() => {
@@ -66,7 +76,7 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
     if (!playing || !el || !bar) return
     const from = time.starts[bar.from] ?? 0
     const span = endOf(time, bar.to - 1) - from
-    const draw = () => el.style.setProperty('--part', `${Math.max(4, ((player.time() - from) / span) * 100)}%`)
+    const draw = () => el.style.setProperty('--part', `${Math.max(4, ((player.time() - from) / Math.max(0.01, span)) * 100)}%`)
     draw()
     const id = setInterval(draw, 90)
     return () => clearInterval(id)
@@ -84,7 +94,8 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
     const bar = bars[n < 0 ? bars.length - 1 : n]
     if (!bar) return first
     const box = all[n]?.getBoundingClientRect()
-    if (!box || bar.to - bar.from === 1) return n < 0 ? bar.to - 1 : bar.from
+    if (!box || (n === bars.length - 1 && x >= box.right - 1)) return bar.to - 1
+    if (bar.to - bar.from === 1) return bar.from
     // 几句合成的一段：按点的位置算是哪一句
     const start = time.starts[bar.from] ?? 0
     const second = start + (Math.max(0, x - box.left) / Math.max(1, box.width)) * (endOf(time, bar.to - 1) - start)
@@ -111,7 +122,7 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
         aria-valuenow={at + 1}
         aria-valuetext={t('common:sentenceNumber', { n: at + 1 })}
         data-testid={ids.sound.rail}
-        data-many={bars.length > MANY ? '' : undefined}
+        data-many={bars.length * 7 > width ? '' : undefined}
         data-playing={playing ? '' : undefined}
         data-held={held ? '' : undefined}
         onPointerDown={(e) => {
@@ -141,7 +152,7 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
       </Rail>
       {over && s && (
         <Tip ref={tip}>
-          <small>{clock((time.starts[over.index] ?? 0) - (time.starts[first] ?? 0))}</small>
+          <small>{clock((time.starts[over.index] ?? 0) - (first === 0 ? 0 : (time.starts[first] ?? 0)))}</small>
           <BookText lang={book.lang}>{s.text}</BookText>
         </Tip>
       )}

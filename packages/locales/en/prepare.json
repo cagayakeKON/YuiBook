@@ -36,7 +36,7 @@
     "and": " · "
   },
   "speed": {
-    "title": "Speed of explanations",
+    "title": "Explanation speed and cost",
     "flex": "Half price",
     "flexDetail": "A few minutes to over an hour per chapter. It may have no room at busy times",
     "fast": "Faster",
@@ -45,24 +45,33 @@
     "fastPlain": "A few minutes per chapter"
   },
   "cost": {
-    "about": "About {{cost, about}} US dollars",
+    "about": "About ${{cost, about}}",
     "parts": "Explanations {{explain, about}}, reading aloud {{speech, about}}",
-    "unknown": "See OpenRouter’s prices",
+    "unknown": "Price unavailable. Billed by usage.",
     "asking": "Working out the cost…"
   },
   "speechLength": "About {{duration}} of audio. ",
-  "counting": "Checking saved explanations…",
+  "counting": "Checking saved content…",
   "readFailed": "Couldn’t read saved explanations. Retry from the reader.",
-  "note": "Charged to your OpenRouter account. The text is sent to OpenRouter. Anything already saved costs nothing. You can pause at any time and use each sentence as soon as it’s done. It stops when the screen locks or the app closes, and picks up again when you’re back.",
+  "note": "Saved or queued items are skipped. ",
   "again": {
     "explain": "Explain whole chapters again",
     "speech": "Read whole chapters again",
-    "detail": "Each sentence is replaced as its new version is ready. Until then you keep the old one. "
+    "detail": "Saved content is billed again. Successful results replace old ones. Your own edits stay. ",
+    "cost": "Extra charge · {{money}}",
+    "send": "Text goes to OpenRouter. Results replace saved sentences one by one.",
+    "start": {
+      "explain": "Pay to explain again",
+      "speech": "Pay to read again"
+    }
   },
   "chapter": {
     "none": "Prepare explanations for “{{title}}”",
     "some": "“{{title}}”: {{count}} of {{total}} sentences explained",
     "busy": "Preparing explanations for “{{title}}”",
     "all": "“{{title}}”: all explained"
-  }
+  },
+  "work": "Explanations {{explanations}} · Read aloud {{readings}}",
+  "send": "Only missing text is sent to OpenRouter.",
+  "background": "Pause anytime. Each sentence is ready as it finishes. Work pauses when you lock or close the app and resumes on return."
 }

@@ -23,23 +23,23 @@ const Note = styled('article')({
 /** 两台设备没有连上时各写了一份：并排放着，选一份，或者接在一起 */
 export function TwoNotes({ id, text, others }: { id: string; text: string; others: readonly string[] }) {
   const { t } = useTranslation(['favorites', 'common'])
-  const early = [...others].reverse()
+  const versions = [...others, text]
   const choose = (chosen: string) => toast(t('common:message.saved'), { label: t('common:action.undo'), run: run(chooseNote({ id, text: chosen })) })
   return (
     <section data-testid={ids.lookup.twoNotes}>
       <Title>{t('note.two')}</Title>
       <Pair>
-        {[text, ...early].map((note, i) => (
-          <Note key={note} data-testid={ids.lookup.oneNote} data-id={i === 0 ? 'late' : 'early'}>
-            <small>{i === 0 ? t('note.late') : t('note.early')}</small>
+        {versions.map((note, i) => (
+          <Note key={note} data-testid={ids.lookup.oneNote} data-id={i === others.length ? 'late' : i === 0 ? 'early' : String(i)}>
+            <small>{t('note.version', { n: i + 1 })}</small>
             <p>{note}</p>
-            <Button testId={ids.lookup.useNote} data-id={i === 0 ? 'late' : 'early'} variant="tonal" onClick={() => choose(note)}>
+            <Button testId={ids.lookup.useNote} data-id={i === others.length ? 'late' : i === 0 ? 'early' : String(i)} variant="tonal" onClick={() => choose(note)}>
               {t('note.use')}
             </Button>
           </Note>
         ))}
       </Pair>
-      <Button testId={ids.lookup.joinNotes} sx={{ mt: 1, ml: -1.5 }} onClick={() => choose([...others, text].join('\n\n'))}>
+      <Button testId={ids.lookup.joinNotes} sx={{ mt: 1, ml: -1.5 }} onClick={() => choose(versions.join('\n\n'))}>
         {others.length > 1 ? t('note.joinAll') : t('note.join')}
       </Button>
     </section>

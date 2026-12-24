@@ -15,7 +15,7 @@
   "app": {
     "line": "{{used}}, {{saved}}",
     "now": "Used just now",
-    "at": "Used {{at, ago}}",
+    "at": "Last used {{at, datetime(dateStyle: short; timeStyle: short)}}",
     "never": "Not used yet",
     "waiting": "Registered, not connected yet",
     "none": "nothing saved yet",
@@ -24,22 +24,30 @@
     "add_one": "saved {{count, number}} item",
     "add_other": "saved {{count, number}} items",
     "disconnect": "Disconnect",
-    "disconnected": "Disconnected {{name}}"
+    "disconnected": "Disconnected {{name}}",
+    "cancel": "Cancel registration",
+    "cancelled": "Registration canceled for {{name}}",
+    "reauthorize": "To change permissions, reconnect from the original app. Existing tokens can only use permissions retained after reauthorization."
   },
   "change": {
     "words_one": "{{count, number}} word saved by {{by, before}}",
     "words_other": "{{count, number}} words saved by {{by, before}}",
     "add_one": "{{count, number}} item saved by {{by, before}}",
     "add_other": "{{count, number}} items saved by {{by, before}}",
-    "note": "Note written by {{by, before}}",
+    "note": "{{by, before}}wrote {{count, number}} notes",
     "tag_one": "Tags on {{count, number}} item changed by {{by, before}}",
     "tag_other": "Tags on {{count, number}} items changed by {{by, before}}",
-    "at": "{{at, moment}}",
+    "at": "{{at, datetime(dateStyle: short; timeStyle: medium)}}",
     "undo": "Undo",
     "undone": "Undone",
     "kept_one": "Undone. {{count, number}} item you changed later was left alone",
     "kept_other": "Undone. {{count, number}} items you changed later were left alone",
-    "older": "Show earlier"
+    "older": "Show earlier",
+    "details": "Details",
+    "unavailable": "Changed or unavailable",
+    "how": "Only this batch will be undone. Later edits are kept.",
+    "confirm": "Undo this batch",
+    "gone": "This batch is no longer in recent activity."
   },
   "arrived": {
     "words_one": "{{by, before}} saved {{count, number}} word",
@@ -54,7 +62,7 @@
     "lead": "Some apps ask you for a client ID and secret. Paste the callback address the app gives you to make both.",
     "name": "Name of the app",
     "redirect": "Callback address",
-    "wrong": "That callback address isn't right. It should start with https://.",
+    "wrong": "Enter a valid https:// callback URL. Local apps may use http://localhost. Remove any # and fragment.",
     "submit": "Make them",
     "made": "Enter these in the app",
     "madeLead": "The secret is only shown here once. You can't see it again after closing.",
@@ -62,8 +70,10 @@
     "secret": "Secret",
     "copyId": "Copy client ID",
     "copySecret": "Copy secret",
-    "copied": "Copied",
-    "done": "Done"
+    "done": "Done",
+    "wrongName": "Enter the app name.",
+    "copiedId": "ID copied",
+    "copiedSecret": "Secret copied"
   },
   "ask": {
     "title": "Let {{name, before}} use your YuiBook?",
@@ -71,34 +81,51 @@
     "here": "A program on this device",
     "read": "See your records",
     "readHint": "Shelf, progress, favorites, notes and lookups",
-    "add": "Save new things",
-    "addHint": "Add words and sentences to favorites without changing what's there",
+    "add": "Add favorites",
+    "addHint": "Save words, sentences or grammar. This alone does not allow reading notes or editing existing favorites.",
     "edit": "Change what's there",
     "editHint": "Write notes and change tags",
     "text": "Read your books",
     "textHint": "Only as far as you’ve read",
     "sent": "What it sees is sent to {{company}}.",
     "leaves": "What it sees leaves YuiBook.",
-    "safe": "It can't see your password or delete anything. You can disconnect it in Settings at any time.",
+    "safe": "The app cannot access your password. Disconnect it in Connected apps. Declining or leaving before approval will not enable connections.",
     "local": "If you allow this, a program on this device opens next. Don't allow it unless you just pressed connect in that program yourself.",
     "no": "Don't allow",
     "yes": "Allow",
-    "going": "Going back to {{name}}…"
+    "going": "Going back to {{name}}…",
+    "choose": "Choose at least one requested permission.",
+    "only": "Only add favorites",
+    "leave": "Leave authorization",
+    "replace": "Existing permissions for this app are {{permissions}}. Approving replaces them with your current selection."
   },
   "closed": {
-    "title": "Turn on outside connections first",
-    "lead": "{{name, before}} wants to connect to your YuiBook. “Let outside AI connect” is off in Settings. Turn it on, then choose what it can see.",
-    "no": "Leave it off",
-    "yes": "Turn on"
+    "title": "External connections are off",
+    "yes": "Enable and authorize",
+    "restore": "Approving enables connections on this account. The following existing grants will resume where still valid.",
+    "none": "Approving enables connections on this account. There are no other grants to resume."
   },
   "signIn": {
     "title": "Sign in to YuiBook first",
-    "lead": "Then choose what it can see."
+    "lead": "After you sign in, review the requesting app, recipient and permissions. Signing in does not grant access.",
+    "help": "Ask your administrator for a reset link. Open it in a new window, reset your password and reconnect from the original app."
   },
   "failed": {
     "title": "Not connected",
     "stale": "This request is incomplete or has expired. Go back to the app and connect again.",
     "unknown": "YuiBook doesn't know this app's website, so it wasn't connected.",
-    "again": "Try again"
+    "again": "Try again",
+    "uncertain": "The outcome is unknown. Check the connection before authorizing again.",
+    "check": "Check status"
+  },
+  "result": {
+    "title": "Authorization status",
+    "approved": "The server recorded your approval. If you weren’t redirected, check the connection in the original app.",
+    "denied": "The server recorded your refusal. No permissions were added.",
+    "working": "The server is still processing a request. Check again shortly.",
+    "new": "No completed authorization was found for this request. Review current access and reconnect from the original app if needed.",
+    "on": "Connections enabled",
+    "off": "Connections disabled",
+    "none": "No permissions"
   }
 }

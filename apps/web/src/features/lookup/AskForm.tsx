@@ -31,7 +31,9 @@ export function AskForm({ hero = false, value, onChange, inputRef, bookId = null
   const narrow = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const file = useRef<HTMLInputElement>(null)
   const askImage = useAskImage(bookId)
-  const submit = () => void lookup.ask(value, { bookId })
+  const submit = () => {
+    if (value.trim()) void lookup.ask(value, { bookId })
+  }
   return (
     <Form
       data-hero={hero ? '' : undefined}
@@ -61,10 +63,11 @@ export function AskForm({ hero = false, value, onChange, inputRef, bookId = null
         endAdornment={
           <>
             <IconButton testId={ids.lookup.image} icon="image" label={t('ask.image')} hint={t('ask.imageHint')} onClick={() => file.current?.click()} />
-            <IconButton testId={ids.lookup.submit} icon="send" type="submit" tone={hero ? 'accent' : 'plain'} label={t('ask.submit')} />
+            <IconButton testId={ids.lookup.submit} disabled={!value.trim()} icon="send" type="submit" tone={hero ? 'accent' : 'plain'} label={t('ask.submit')} />
           </>
         }
       />
+      {hero && <small style={{ display: 'block', marginTop: 10, lineHeight: '20px' }}>{t('ask.imageHint')}</small>}
       <input
         ref={file}
         type="file"

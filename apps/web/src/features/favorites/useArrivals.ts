@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { onArrive } from '../../data/sync/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { toast } from '../../ui/index.ts'
+import { settingsVisible } from '../settings/index.ts'
 import { type Arrival, arrival } from './arrivals.ts'
 import { favorites } from './store.ts'
 
@@ -16,7 +17,7 @@ export function useArrivals(): void {
     let last: Arrival | null = null
     return onArrive((writes) => {
       const next = arrival(writes, last, Date.now())
-      if (!next) return
+      if (!next || settingsVisible()) return
       last = next
       const { by, count } = next
       const { t: say, go: goTo } = now.current

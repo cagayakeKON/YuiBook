@@ -1,12 +1,14 @@
 import { styled } from '@mui/material/styles'
+import { nativeLanguages } from '@yuibook/languages'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, type ResultView, resolveResult, type Sentence, useData, withSentence } from '../../data/index.ts'
+import { type Book, nativeOf, type ResultView, resolveResult, type Sentence, useData, useNativeLang, withSentence } from '../../data/index.ts'
 import { answering } from '../../engine/explain/index.ts'
+import { paths } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { enterAnimation, fadeBelow } from '../../theme/index.ts'
-import { IconButton, useBackLayers } from '../../ui/index.ts'
+import { Button, FootNote, IconButton, useBackLayers } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
 import { AskForm } from './AskForm.tsx'
@@ -17,7 +19,7 @@ import { ResultHeader } from './ResultHeader.tsx'
 import { Explanation, GrammarSection, Parts, Related, Senses, Sources, Surroundings } from './ResultSections.tsx'
 import { lookup, useLookup } from './store.ts'
 import { useCard, type Whole } from './useWhole.ts'
-import { Waiting } from './Waiting.tsx'
+import { OtherLanguages, Waiting } from './Waiting.tsx'
 
 /** 往下翻时，返回和输入框留在最上面 */
 const Top = styled('div')(({ theme }) => ({
@@ -52,16 +54,27 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
   const { t } = useTranslation('favorites')
   const { r } = whole
   const saved = useIsSaved(r.draft.id)
+  const favorite = r.ref.type === 'favorite'
+  const conflict = useData((s) => !!s.records.notes.get(r.draft.id)?.others?.length)
+  const notes = saved && (
+    <Part title={t('note.title')}>
+      <NoteAndTags key={r.draft.id} draft={r.draft} />
+    </Part>
+  )
   const full = r.kind === 'sentence' || r.kind === 'image'
   return (
     <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={writing || whole.asking ? 'waiting' : 'done'}>
+      {conflict && notes}
       <ResultHeader whole={whole} writing={writing} />
+      {!writing && whole.meaning === 'none' && r.query && <OtherLanguages query={r.query} native={nativeOf(r)} />}
       <TwoColumns
         main={
           <>
+            {favorite && <Sources r={r} />}
+            {favorite && !conflict && notes}
             <Parts r={r} />
             {!full && whole.trouble !== 'key' && <Senses whole={whole} />}
-            <Sources r={r} />
+            {!favorite && <Sources r={r} />}
             {!full && whole.trouble === 'key' && <Senses whole={whole} />}
             <Surroundings r={r} />
             {full && <GrammarSection r={r} />}
@@ -73,11 +86,7 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
             <Explanation r={r} />
             <Related r={r} />
             {!writing && <FollowUps r={r} />}
-            {saved && (
-              <Part title={t('note.title')}>
-                <NoteAndTags key={r.draft.id} draft={r.draft} />
-              </Part>
-            )}
+            {!favorite && !conflict && notes}
           </>
         }
       />
@@ -123,7 +132,7 @@ interface LookupViewProps {
   onClose?(): void
 }
 export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps) {
-  const { t } = useTranslation('lookup')
+  const { t } = useTranslation(['lookup', 'favorites'])
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
   const from = useLookup((s) => s.from)
@@ -138,7 +147,20 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   }
   // 按浏览器和手机的返回，和左上角的箭头一样一层层退
   useBackLayers(home || place === 'pane' ? 0 : place === 'page' && !from ? depth + 1 : depth, back)
-  const close = onClose && <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
+  const preferred = useNativeLang()
+  const native = useLookup((s) => s.native)
+  const code = r ? nativeOf(r) : (native ?? (place === 'sheet' ? book?.record.explainLang : undefined) ?? preferred)
+  const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
+  const source = place === 'sheet' && book?.record.explainLang === code ? t('bookLanguage', { language }) : r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('defaultLanguage', { language })
+  const close =
+    onClose &&
+    (place === 'sheet' ? (
+      <Button testId={ids.lookup.close} onClick={onClose}>
+        {t('toReading')}
+      </Button>
+    ) : (
+      <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
+    ))
   // 换了内容才重新进场，收藏、写笔记、查好了的时候不动
   const key = home ? 'home' : turn
   return (
@@ -153,11 +175,27 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
         : (place !== 'pane' || depth > 0) && (
             <Top>
               <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />
-              {place === 'page' ? <AskForm value={again} onChange={setAgain} /> : <span className="space" />}
+              {place === 'page' && from === paths.favorites ? (
+                <>
+                  <strong className="space">{t('favorites:detail')}</strong>
+                  <Button testId={ids.lookup.another} icon="ask" onClick={() => lookup.home()}>
+                    {t('ask.other')}
+                  </Button>
+                </>
+              ) : place === 'page' ? (
+                <AskForm value={again} onChange={setAgain} />
+              ) : (
+                <span className="space" />
+              )}
               {close}
             </Top>
           )}
       <Body key={key} data-still={place === 'sheet' ? '' : undefined}>
+        {!home && (
+          <FootNote data-testid={ids.lookup.language} sx={{ mb: 1 }}>
+            {source}
+          </FootNote>
+        )}
         {home ? <Home book={book} sheet={place === 'sheet'} /> : status === 'result' && r ? <Shown key={r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`} r={r} /> : <Asked book={book} />}
       </Body>
     </>

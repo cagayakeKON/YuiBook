@@ -199,7 +199,18 @@ const splitAt = (text: string, part: string): Segment[] => {
 export const allFavorites = (state: Pick<DataState, 'library' | 'records'>): FavoriteView[] => [...state.records.favorites.values()].sort((a, b) => b.createdAt - a.createdAt).map((f) => favoriteView(state, f))
 export const allTags = (records: DataState['records']): Tag[] => [...records.tags.values()].sort((a, b) => a.order - b.order)
 
+export function favoriteMatch(v: FavoriteView, query: string) {
+  const q = query.trim().toLowerCase()
+  const hit = (s: string) => s.toLowerCase().includes(q)
+  if (!q) return null
+  if (hit(v.text) || hit(v.reading)) return 'head'
+  if (hit(v.meaning)) return 'meaning'
+  if (hit(v.sentence)) return 'sentence'
+  if (hit(v.note)) return 'note'
+  return v.tags.some((t) => hit(t.name)) ? 'tag' : null
+}
 export interface FavoriteFilter {
+  mine?: boolean
   kind: FavoriteKind | 'all'
   bookId: string
   tagId: string
@@ -210,10 +221,9 @@ export interface FavoriteFilter {
 }
 export function filterFavorites(list: FavoriteView[], f: FavoriteFilter): FavoriteView[] {
   const q = f.query.trim().toLowerCase()
-  const hit = (t: string) => t.toLowerCase().includes(q)
-  const found = list.filter((v) => (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.by || v.record.by === f.by) && (!q || [v.text, v.reading, v.meaning, v.sentence, v.note, ...v.tags.map((t) => t.name)].some(hit)))
-  if (f.order === 'recent') return found
-  return [...found].sort((a, b) => (a.place?.index ?? Number.MAX_SAFE_INTEGER) - (b.place?.index ?? Number.MAX_SAFE_INTEGER))
+  const found = list.filter((v) => (!f.mine || !v.record.sample) && (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.by || v.record.by === f.by) && (!q || favoriteMatch(v, q)))
+  if (f.order === 'book') found.sort((a, b) => (a.place?.index ?? Number.MAX_SAFE_INTEGER) - (b.place?.index ?? Number.MAX_SAFE_INTEGER))
+  return q ? found.sort((a, b) => Number(b.text.toLowerCase() === q) - Number(a.text.toLowerCase() === q)) : found
 }
 /** 同一本书的不挤在一起，几本书轮着来 */
 export function interleave<T>(list: T[], group: (x: T) => string): T[] {

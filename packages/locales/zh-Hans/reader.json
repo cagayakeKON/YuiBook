@@ -1,6 +1,15 @@
 {
   "backToShelf": "返回书架",
   "page": "{{n}} / {{total}}",
+  "chapterPages": "本章",
+  "chapterPagesShort": "本章",
+  "layoutPages": "本章页码随版式和字号变化",
+  "bookProgress": "第 {{n}} / {{total}} 章 · 全书 {{progress}}%",
+  "keyboard": "正文。J 下一句，K 上一句，回车查看解释。",
+  "scrollTip": "向上滑动开始阅读 ↑",
+  "pageTip": "向左滑动翻页 ←",
+  "tapTip": "点一句，就能看到解释。",
+  "canLeave": "可以继续阅读，查好后会保存在本机。",
   "percent": "{{n}}%",
   "previousPage": "上一页",
   "nextPage": "下一页",
@@ -17,6 +26,8 @@
     "go": "跳过去"
   },
   "bookmark": {
+    "multiple": "查看此处的 {{count}} 个书签",
+    "here": "本页",
     "title": "书签",
     "add": "加书签",
     "addHint": "加书签　B",
@@ -41,10 +52,13 @@
   "nextChapter": "下一章",
   "picture": "插图",
   "openPicture": "看大图",
-  "missing": "书架上没有这本书",
-  "missingText": "可能已经移除了。",
+  "missing": "没有找到这本书",
+  "missingBook": "无法打开《{{title}}》",
+  "missingText": "当前书架没有这本书。可以回到书架选择其他书。",
   "toShelf": "回到书架",
   "size": "字号",
+  "pixels": "{{px}} 像素",
+  "resetSize": "恢复默认字号",
   "smaller": "字小一点",
   "larger": "字大一点",
   "face": "字体",
@@ -55,7 +69,14 @@
   "white": "浅色",
   "night": "深色",
   "ruby": "显示注音",
-  "turning": "翻页方式",
+  "turnTall": "竖屏翻页方式",
+  "turnWide": "横屏翻页方式",
+  "search": {
+    "label": "点击搜索结果时",
+    "explain": "直接解释",
+    "locate": "仅定位",
+    "hint": "适用于书架和书内搜到的正文。仅定位时，再点原句才打开解释。"
+  },
   "pages": "翻页",
   "scroll": "滚动",
   "tap": {
@@ -103,7 +124,16 @@
     "meaning": "意思",
     "readingOf": "{{word}}的读音",
     "meaningOf": "{{word}}的意思",
-    "empty": "原文不能为空。如果不需要这一句，可以点“删除这一句”。"
+    "empty": "原文不能为空。可取消改动后再删除这一句。",
+    "saveFirst": "请先保存改动，再选中要合并或删除的句子。",
+    "willSplit": "保存后会拆成 {{count}} 句"
   },
-  "inBook": { "found": "有 {{count}} 句", "none": "这本书里没有“{{query}}”", "saved": "收藏了 {{count}} 条", "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。" }
+  "inBook": {
+    "showing": "已显示 {{shown}} / {{total}} 句",
+    "more": "加载更多（{{shown}} / {{total}}）",
+    "found": "有 {{count}} 句",
+    "none": "这本书里没有“{{query}}”",
+    "saved": "收藏了 {{count}} 条",
+    "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。"
+  }
 }

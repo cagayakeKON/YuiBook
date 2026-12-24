@@ -48,7 +48,7 @@ function Editor({ favorites, open, onSaved }: { favorites: string[]; open: boole
       }
       onClose={close}
       onSubmit={save}
-      actions={<SaveActions cancelId={ids.favorites.tagCancel} saveId={ids.favorites.tagSave} onCancel={close} />}
+      actions={<SaveActions saveLabel={t('tag.apply', { count: favorites.length })} cancelId={ids.favorites.tagCancel} saveId={ids.favorites.tagSave} onCancel={close} />}
     >
       <div>
         <TagChips selected={selected} onChange={(id, on) => setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id)))} />

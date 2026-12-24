@@ -88,7 +88,7 @@ export function Sources({ r }: { r: ResultView }) {
           return (
             <Entry key={id} data-testid={ids.lookup.place} data-id={id}>
               {meaning && varied && <h3>{meaning}</h3>}
-              <InContext book={book} index={index} line={line} around={1} />
+              <InContext book={book} index={index} line={line} around={r.ref.type === 'favorite' ? 0 : 1} />
               {book.record.explainLang === nativeOf(r) && s.translation && <p>{s.translation}</p>}
               <Where look="places" lengths={stripLengths(book)} at={-1} marks={new Set([index])} />
               <Place>

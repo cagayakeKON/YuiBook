@@ -13,11 +13,16 @@ export async function addBook(app: App) {
   await app.importing.file.setInputFiles(file())
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  // 刷新后书架可能先摊开示例书，按实际导入的书号定位。
+  const id = await app.reader.root.getAttribute('data-id')
+  if (!id) throw new Error('导入后缺少书号')
   await app.start()
+  return id
 }
 /** 打开邀请链接，填好，点注册 */
 export async function join(app: App, email: string, link?: string) {
   await app.page.goto(link ?? (await serverLink('invite')))
+  await expect(app.account.dialog).toBeVisible()
   await app.account.emailInput.fill(email)
   await app.account.password.fill(PASSWORD)
   await app.account.submit.click()
@@ -42,7 +47,7 @@ export async function two(app: App, browser: Browser) {
   await expect(app.toast).toContainText(me)
   const other = await another(browser)
   await signIn(other, me)
-  await expect(other.toast).toContainText(me)
+  await expect(other.account.email).toHaveAttribute('data-id', me)
   await other.settings.close.click()
   return { me, other, close: () => other.page.context().close() }
 }

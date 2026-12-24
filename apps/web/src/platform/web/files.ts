@@ -65,6 +65,7 @@ export async function coverImage(file: Blob): Promise<{ image: string; pixels: U
   // SVG 画的封面，浏览器只肯用 <img> 打开。这样打开时里面的脚本不会运行
   const bitmap = file.type.startsWith('image/svg') ? await drawingOf(file) : await createImageBitmap(file)
   try {
+    if (!bitmap.width || !bitmap.height) throw new Error('reader.image')
     const draw = (w: number, h: number) => {
       const canvas = document.createElement('canvas')
       canvas.width = w
@@ -75,7 +76,8 @@ export async function coverImage(file: Blob): Promise<{ image: string; pixels: U
       return { canvas, context }
     }
     const small = draw(20, 30).context?.getImageData(0, 0, 20, 30).data ?? new Uint8ClampedArray()
-    return { image: draw(400, 600).canvas.toDataURL('image/jpeg', 0.82), pixels: small }
+    const scale = Math.min(400 / bitmap.width, 600 / bitmap.height)
+    return { image: draw(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale))).canvas.toDataURL('image/jpeg', 0.82), pixels: small }
   } finally {
     if ('close' in bitmap) bitmap.close()
   }

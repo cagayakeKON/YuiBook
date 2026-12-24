@@ -4,8 +4,8 @@ import { type Trouble, troubleOf } from '../../data/sync/server.ts'
 import { attempt } from '../../errors.ts'
 
 /** 服务器说的，加上还没有发出去就看得出来的 */
-export type Wrong = Trouble | 'email' | 'short' | 'wrongNow'
-const SAID = ['email', 'short', 'wrong', 'wrongNow', 'tooFast', 'link', 'taken', 'signedOut', 'offline', 'timeout', 'proxy', 'protocol'] as const
+export type Wrong = Trouble | 'nowRequired' | 'emailRequired' | 'passwordRequired' | 'email' | 'short' | 'wrongNow'
+const SAID = ['nowRequired', 'emailRequired', 'passwordRequired', 'email', 'short', 'wrong', 'wrongNow', 'tooFast', 'link', 'taken', 'signedOut', 'offline', 'timeout', 'proxy', 'protocol'] as const
 export function whyNot(wrong: Wrong, t: TFunction<'account'>): string {
   const known = SAID.find((k) => k === wrong)
   return t(`problem.${known ?? 'broken'}`, { min: PASSWORD_MIN })

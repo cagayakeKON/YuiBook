@@ -10,6 +10,7 @@ export class Reader extends Base {
   // 竖屏翻页时点开一句，上面会盖一层，同一句就有两份。后面那份才是看得见的
   readonly text = this.get(ids.reader.text).last()
   readonly plate = this.get(ids.reader.plate).last()
+  readonly plateTitle = this.get(ids.reader.plateTitle).last()
   readonly scroller = this.get(ids.reader.scroller).last()
   readonly folio = this.get(ids.reader.folio)
   readonly previousPage = this.get(ids.reader.previousPage)
@@ -119,6 +120,10 @@ export class Reader extends Base {
 
   /** 解释：横屏在右边，竖屏在原句处 */
   readonly analysis = this.get(ids.reader.analysis)
+  readonly grip = this.get(ids.reader.grip)
+  readonly feedback = this.get(ids.reader.readingTip)
+  readonly gloss = (n: number) => this.get(ids.reader.gloss, String(n))
+  readonly wordCard = (word: string) => this.get(ids.reader.wordItem, word)
   readonly translation = this.get(ids.reader.translation)
   /** 点开着的那一句里的一个词。竖屏时原句的地方换成了解释，词在解释里 */
   openWord = (sentence: string, n: number) => this.get(ids.reader.gloss, String(n)).or(this.word(sentence, n))
@@ -145,6 +150,11 @@ export class Reader extends Base {
     dialog: this.get(ids.reader.editDialog),
     text: this.get(ids.reader.editText),
     translation: this.get(ids.reader.editTranslation),
+    merge: this.get(ids.reader.editMerge),
+    remove: this.get(ids.reader.editDelete),
+    split: this.get(ids.reader.splitPreview),
+    words: this.get(ids.reader.editWords),
+    meaning: (at: string) => this.get(ids.reader.editMeaning, at),
     save: this.get(ids.reader.editSave),
     cancel: this.get(ids.reader.editCancel),
   }
@@ -163,10 +173,17 @@ export class Reader extends Base {
     input: this.get(ids.reader.findInput),
     panel: this.get(ids.reader.findPanel),
     items: this.get(ids.reader.findItem),
+    more: this.get(ids.reader.findMore),
+    clear: this.get(partOf.clear(ids.reader.findInput)),
+    close: this.get(ids.reader.findClose),
     item: (id: string) => this.get(ids.reader.findItem, id),
   }
   readonly settings = {
     panel: this.get(ids.reader.settingsPanel),
+    search: (v: 'explain' | 'locate') => this.get(ids.reader.searchResult, v),
+    size: this.get(ids.reader.size),
+    reset: this.get(ids.reader.sizeReset),
+    close: this.get(ids.reader.settingsClose),
     larger: this.get(ids.reader.larger),
     face: (v: 'serif' | 'sans') => this.get(ids.reader.face, v),
     paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
@@ -250,6 +267,11 @@ export class Reader extends Base {
     next: this.get(ids.sound.next),
     open: this.get(ids.sound.source),
     panel: this.get(ids.sound.panel),
+    close: this.get(ids.sound.panelClose),
+    previous: this.get(ids.sound.previous),
+    rail: this.get(ids.sound.rail),
+    rate: this.get(ids.sound.rate),
+    rateOption: (rate: number) => this.get(ids.sound.rateOption, String(rate)),
     voice: (v: 'recording' | 'ai') => this.get(ids.sound.voice, v),
     pickVoice: this.get(ids.sound.voicePick),
     setup: this.get(ids.sound.speechSetup),
@@ -280,6 +302,8 @@ export class Reader extends Base {
     earlier: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.earlier),
     later: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.later),
     reset: this.get(ids.sound.correctionReset),
+    resetLine: this.get(ids.sound.resetLine),
+    shift: this.get(ids.sound.correctionShift),
     back: this.get(ids.sound.correctionBack),
   }
   readonly clearFind = this.get(partOf.clear(ids.reader.findInput))

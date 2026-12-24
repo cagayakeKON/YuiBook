@@ -1,10 +1,12 @@
 import { styled } from '@mui/material/styles'
-import { detectLanguage } from '@yuibook/languages'
+import { detectLanguage, nativeLanguages } from '@yuibook/languages'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, faceOf, useNativeLang } from '../../data/index.ts'
+import { type Book, faceOf, findLocal, getData, historyRef, nativeOf, resolveResult, useNativeLang } from '../../data/index.ts'
 import { editFavoriteDialog } from '../../dialogs.tsx'
-import { answering } from '../../engine/explain/index.ts'
+import { answering, storedAnswer } from '../../engine/explain/index.ts'
+import { fallback } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { BookText, Button, Seal, SkeletonLines } from '../../ui/index.ts'
 import { inSettings, troubleOf, useSlow } from '../explain/index.ts'
@@ -20,6 +22,52 @@ const Turning = styled('span')({
 })
 const Lines = styled(SkeletonLines)({ 'p + &, h1 + &': { margin: '18px 0 12px', maxWidth: '30em' } })
 
+/** 只读本地内容，不进查询栈，也不创建追问或历史记录。 */
+export function OtherLanguages({ query, native }: { query: string; native: string }) {
+  const { t } = useTranslation('lookup')
+  const [entries, setEntries] = useState<{ code: string; label: string; meaning: string; note: string }[]>([])
+  const [opened, setOpened] = useState('')
+  useEffect(() => {
+    let disposed = false
+    const state = getData()
+    const read = async () => {
+      const found = []
+      for (const { code, label } of nativeLanguages) {
+        if (code === native) continue
+        const ref = findLocal(state, query, code)
+        const local = ref && resolveResult(state, ref)
+        const old = [...state.records.lookups.values()].find((x) => x.query === query && x.explainLang === code)
+        const past = old && resolveResult(state, historyRef(state, old))
+        const cached = local?.meaning && nativeOf(local) === code ? local : past?.meaning && nativeOf(past) === code ? past : await fallback(() => storedAnswer(query, null, code), null, { area: 'lookup', code: 'storage.answer', level: 'warning' })
+        if (cached?.meaning) found.push({ code, label, meaning: cached.meaning, note: cached.note })
+        if (disposed) return
+      }
+      if (!disposed) setEntries(found)
+    }
+    void read()
+    return () => {
+      disposed = true
+    }
+  }, [native, query])
+  return (
+    <>
+      {entries.map((x) => (
+        <div key={x.code} style={{ marginBottom: 12 }}>
+          <Button testId={ids.lookup.alternative} data-id={x.code} variant="tonal" onClick={() => setOpened(opened === x.code ? '' : x.code)}>
+            {t('otherLanguage', { language: x.label })}
+          </Button>
+          {opened === x.code && (
+            <div lang={x.code} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', paddingBlock: 10 }}>
+              <p>{x.meaning}</p>
+              {x.note && <p>{x.note}</p>}
+            </div>
+          )}
+        </div>
+      ))}
+    </>
+  )
+}
+
 /** 正在查和没查到，都用结果的版面 */
 export function Waiting({ book }: { book: Book | undefined }) {
   const { t } = useTranslation(['lookup', 'explain'])
@@ -31,7 +79,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
   const lang = detectLanguage(query)
   const sentence = !image && lang.looksLikeSentence(query)
   const label = failed ? (
-    <Label>{t('error.title')}</Label>
+    <Label>{t(failed === 'key' ? 'error.noLocal' : 'error.failed')}</Label>
   ) : (
     <Label>
       {book && (
@@ -47,6 +95,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
   const body = failed ? (
     <>
       <Meaning sx={{ maxWidth: '30em' }}>{failed === 'key' ? t('error.notConnected') : t(`explain:trouble.${failed}`)}</Meaning>
+      {!image && query && <OtherLanguages key={query} query={query} native={native ?? preferred} />}
       <Actions>
         {section ? (
           <Button testId={ids.explain.settings} variant="accent" size="large" onClick={() => openSettings(section)}>

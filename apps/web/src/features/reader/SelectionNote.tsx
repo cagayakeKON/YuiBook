@@ -12,6 +12,7 @@ import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { canSave, LookUpWord, Phrase, readingOf, useWord, WordLink, WordMeaning } from './parts.tsx'
 import { reader, type Selection } from './store.ts'
+import { readingArea } from './visible.ts'
 
 const Root = styled(Floating)({
   zIndex: 6,
@@ -20,7 +21,10 @@ const Root = styled(Floating)({
   maxWidth: 'min(520px,calc(100vw - 24px))',
   padding: 8,
   borderRadius: radius.inner,
-  '& > ul': { maxHeight: 264, overflow: 'auto', ...hideScrollbar },
+  '& > ul': { maxHeight: 'min(264px,var(--room,264px))', overflow: 'hidden auto', overscrollBehavior: 'contain', ...hideScrollbar },
+  '&::before': { content: '""', position: 'absolute', width: 12, height: 12, background: 'inherit', transform: 'rotate(45deg)', left: 'var(--point)', pointerEvents: 'none' },
+  '&[data-side=below]::before': { top: -6 },
+  '&[data-side=above]::before': { bottom: -6 },
 })
 const Item = styled('li')({
   display: 'flex',
@@ -29,12 +33,20 @@ const Item = styled('li')({
   padding: '8px 2px 8px 14px',
   ...wordColors(),
   '& + li': { borderTop: `1px solid ${role('outline-variant')}` },
-  '& > div': { flex: 1 },
+  '& > div': { flex: 1, minWidth: 0, overflowWrap: 'anywhere' },
   '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: typeSize.titleMedium, lineHeight: '30px', '& > b': { fontWeight: 600 } },
   '& small': { marginLeft: 10, fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
   '& p': { fontSize: typeSize.body, lineHeight: '24px' },
 })
-const Foot = styled('div')({ display: 'flex', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: `1px solid ${role('outline-variant')}`, '& > .MuiButton-root': { height: 44, fontSize: typeSize.bodySmall } })
+const Foot = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  marginTop: 4,
+  paddingTop: 4,
+  borderTop: `1px solid ${role('outline-variant')}`,
+  '& > .MuiButton-root': { flex: '1 1 auto', height: 'auto', minHeight: 44, minWidth: 44, whiteSpace: 'normal', lineHeight: '18px', padding: '4px 6px', fontSize: typeSize.bodySmall },
+})
 
 function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Word }) {
   const { t } = useTranslation('reader')
@@ -110,16 +122,31 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
     const last = rects.at(-1)
     if (!el || !first || !last) return
     const place = () => {
-      const { offsetWidth: w, offsetHeight: h } = el
-      const x = rects.length > 1 ? Math.min(...rects.map((r) => r.left)) : (first.left + first.right - w) / 2
-      el.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, x))}px`
-      el.style.top = `${last.bottom + h + 14 < innerHeight - 8 ? last.bottom + 8 : Math.max(10, first.top - h - 10)}px`
+      const track = el.closest('main')?.querySelector<HTMLElement>('[data-reader-track]:not([inert])')
+      const area = track ? readingArea(track) : { top: 0, bottom: innerHeight }
+      const below = area.bottom - last.bottom - 16
+      const above = first.top - area.top - 16
+      const after = below >= Math.min(el.offsetHeight, 312) || below >= above
+      const target = after ? last : first
+      const middle = (target.left + target.right) / 2
+      const w = el.offsetWidth
+      const left = Math.max(12, Math.min(innerWidth - w - 12, middle - w / 2))
+      el.style.setProperty('--room', `${Math.max(78, Math.max(below, above) - 78)}px`)
+      el.style.setProperty('--point', `${Math.max(20, Math.min(w - 32, middle - left - 6))}px`)
+      el.dataset.side = after ? 'below' : 'above'
+      el.style.left = `${left}px`
+      const top = after ? last.bottom + 10 : first.top - el.offsetHeight - 10
+      el.style.top = `${Math.max(area.top + 6, Math.min(area.bottom - el.offsetHeight - 6, top))}px`
     }
     place()
     // 意思填上以后会变大
     const watch = new ResizeObserver(place)
     watch.observe(el)
-    return () => watch.disconnect()
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('resize', place)
+      watch.disconnect()
+    }
   }, [selection])
   const all = selection.words.flatMap(({ sentence, n }) => {
     const s = book.sentences[sentence]

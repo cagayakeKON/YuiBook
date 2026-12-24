@@ -4,12 +4,14 @@ import { dataStore, findLocal, getData, loadChapters, nativeLang, nativeOf, reme
 import { askPicture, askText, type Picked, pictureKey, storedAnswer, textKey } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
 import { attempt, handleFailure } from '../../errors.ts'
+import { paths } from '../../navigation.ts'
 import { shrinkImage } from '../../platform/index.ts'
 import { loadExamples } from './examples.ts'
 
 interface Snapshot {
   ref: ResultRef
   scroll: number
+  from: string | null
 }
 export interface LookupState {
   status: 'home' | 'waiting' | 'result' | 'error'
@@ -54,7 +56,7 @@ const show = (next: Partial<LookupState>) => {
 }
 const push = (): Snapshot[] => {
   const { status, ref, pile } = get()
-  return status === 'result' && ref ? [...pile, { ref, scroll: scroller()?.scrollTop ?? 0 }] : pile
+  return status === 'result' && ref ? [...pile, { ref, from: get().from, scroll: scroller()?.scrollTop ?? 0 }] : pile
 }
 const remember = (ref: ResultRef) => {
   const found = resolveResult(getData(), ref)
@@ -92,7 +94,7 @@ export const lookup = {
         void loadChapters(far.bookId, [far.chapter]).then(() => {
           if (mine !== job) return
           if (unread(getData(), ref) || !resolveResult(getData(), ref)) return failed()
-          lookup.open(ref, { fresh, ...(from === undefined ? {} : { from }) })
+          lookup.open(ref, { fresh, ...(history && { history }), ...(from === undefined ? {} : { from }) })
         }, failed)
       }
       return far !== null
@@ -114,7 +116,7 @@ export const lookup = {
     if (!query && !image) return
     const mine = ++job
     const native = requested ?? languageFor(bookId)
-    const request = { query, image, native, bookId, at, pile: push(), from: get().from }
+    const request = { query, image, native, bookId, at, pile: push(), from: get().from === paths.favorites ? null : get().from }
     if (!image && !fresh) {
       const book = bookId ? getData().library.book(bookId) : undefined
       if (book?.explanationState && book.record.explainLang === native) {
@@ -123,7 +125,10 @@ export const lookup = {
         if (getData().library.book(book.id)?.explanationState) return show({ ...request, status: 'error', error: 'storage.answer' })
       }
       const local = findLocal(getData(), query, native, at)
-      if (local && lookup.open(local)) return
+      if (local && lookup.open(local)) {
+        set({ from: request.from })
+        return
+      }
       const known = await attempt(
         async () => {
           const cached = await storedAnswer(query, at, native)
@@ -137,7 +142,11 @@ export const lookup = {
         show({ ...request, status: 'error', error: 'storage.answer' })
         return
       }
-      if (known.value) return void lookup.open({ type: 'free', result: { ...known.value, explainLang: native } })
+      if (known.value) {
+        lookup.open({ type: 'free', result: { ...known.value, explainLang: native } })
+        set({ from: request.from })
+        return
+      }
     }
     show({ ...request, status: 'waiting', key: image ? pictureKey(image, native) : textKey(query, at, native) })
     const asked = await attempt(
@@ -187,7 +196,7 @@ export const lookup = {
     const { pile, error, query, from, turn } = get()
     const last = pile.at(-1)
     if (last) {
-      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), from, turn: turn + 1 })
+      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), from: last.from, turn: turn + 1 })
       requestAnimationFrame(() => scroller()?.scrollTo({ top: last.scroll }))
       return true
     }

@@ -332,6 +332,28 @@ describe('录音的时间', () => {
     expect(starts()).toEqual(auto)
     expect(shelf.book().recording?.edited).toBe(false)
   })
+  test('恢复本句、当前录音全书分别可撤销，保留另一份录音的修改', () => {
+    const audioId = shelf.book().recording?.audio.id
+    if (!audioId) throw new Error('示例应该有录音')
+    const before = [...starts()]
+    shelf.run(setTiming({ ...at(2), start: 11.1 }))
+    shelf.run(setTiming({ ...at(3), start: 15 }))
+    const [change] = shelf.get().records.timing_edits.values()
+    if (!change) throw new Error('没有写入校对')
+    const other = { ...change, id: change.id.replace(audioId, 'other'), audioId: 'other' }
+    shelf.store.write([{ collection: 'timing_edits', id: other.id, record: other }])
+    const backLine = shelf.run(resetTiming({ ...at(2), audioId }))
+    expect(starts()[2]).toBe(before[2])
+    expect(starts()[3]).toBe(15)
+    const backBook = shelf.run(resetTiming({ bookId: 'yume', audioId }))
+    expect(starts()).toEqual(before)
+    expect([...shelf.get().records.timing_edits.values()]).toEqual([other])
+    backBook()
+    backLine()
+    expect(starts().slice(2, 4)).toEqual([11.1, 15])
+    shelf.run(resetTiming({ bookId: 'yume', audioId: 'other' }))
+    expect(shelf.get().records.timing_edits.size).toBe(3)
+  })
   test('没有录音的书，调时间什么都不做', () => {
     shelf.run(setTiming({ ...at(1, 'rasho'), start: 3 }))
     expect(shelf.get().records.timing_edits.size).toBe(0)

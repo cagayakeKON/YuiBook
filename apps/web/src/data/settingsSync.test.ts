@@ -49,3 +49,12 @@ test('手机上的字号不影响 iPad；摊开哪一本不在眼前换', () => 
   arrive('all', { openBookId: 'oz' })
   expect(useSettings.getState()).toMatchObject({ zoom: 2, openBookId: null })
 })
+test('旧设置默认点搜索结果直接解释，切换到仅定位会同步，朗读方式独立', () => {
+  expect(useSettings.getState().searchResult).toBe('explain')
+  setSettings({ searchResult: 'locate' })
+  expect(recordOf('all')).toMatchObject({ searchResult: 'locate' })
+  arrive('all', { searchResult: 'unknown', tap: 'quiet' })
+  expect(useSettings.getState()).toMatchObject({ searchResult: 'locate', tap: 'quiet' })
+  arrive('all', { searchResult: 'explain' })
+  expect(useSettings.getState()).toMatchObject({ searchResult: 'explain', tap: 'quiet' })
+})

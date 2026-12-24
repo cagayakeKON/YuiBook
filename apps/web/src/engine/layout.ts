@@ -49,28 +49,36 @@ export const canPage = (width: number, height: number): boolean => isSide(width,
 
 /** 播放条放不放得下循环、跟读和声音的名字。放不下的在声音面板里 */
 export const isBarFull = ({ side, tight, pad, width }: Pick<ReaderLayout, 'side' | 'tight' | 'pad' | 'width'>): boolean => width - 2 * barMargin({ side, tight, pad }) >= 760
-/** 播放条离两边多远 */
-export const barMargin = ({ side, tight, pad }: Pick<ReaderLayout, 'side' | 'tight' | 'pad'>): number => (!side ? 8 : tight ? 18 : pad)
+/** 倍速与相邻按钮分开，窄栏在声音面板里调。 */
+export const barHasRate = (layout: ReaderLayout) => layout.width - 2 * barMargin(layout) >= (layout.side ? 456 : 362)
+/** 播放条的边距独立于正文行长。 */
+export const barMargin = ({ side, tight, pad }: Pick<ReaderLayout, 'side' | 'tight' | 'pad'>): number => (!side ? 8 : tight ? 18 : Math.min(64, pad))
+
+/** 正文大小随可用行宽逐渐增加。导航、播放器的断点不决定字号。 */
+export function readingSize(lineWidth: number, side: boolean, low: boolean): number {
+  const growth = Math.max(0, Math.min(1, (lineWidth - 342) / 310))
+  return low ? 19 : Math.round(20 + growth * (side ? 3 : 5))
+}
 
 /** 每种屏幕单独定字号、行宽和行距；版心一行约 17 到 30 个字 */
 export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ...input }: LayoutInput): ReaderLayout {
   const side = isSide(W, H)
   const paged = input.paged && canPage(W, H)
-  const tablet = Math.min(W, H) >= 600
   const low = H < 500
-  const base = side ? (low ? 19 : W < 1200 ? 22 : W < 1600 ? 21 : 23) : tablet ? 25 : 20
-  const fontSize = Math.max(15, base + zoom * 2)
-  const panelFont = Math.max(14, (side ? (W < 1200 ? 17 : 16) : tablet ? 19 : 17) + zoom)
   const panel = side && open ? Math.round(Math.max(PANEL_MIN, Math.min(W - PAGE_MIN, W * ratio))) : 0
   const width = W - panel
   // 手机横着拿：一栏太宽又只有几行，分成两栏，一屏看到的字多一倍
   const two = side && paged && !open && W >= (low ? 720 : 900)
-  const margin = W < 1200 ? 0.055 : 0.072
+  const margin = Math.max(0.055, Math.min(0.072, 0.055 + (W - 1200) / 14000))
+  const gutter = two ? Math.max(low ? 40 : 50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0)
+  const base = readingSize(width / (two ? 2 : 1) - 2 * gutter, side, low)
+  const fontSize = Math.max(15, base + zoom * 2)
+  const panelFont = Math.max(14, 17 + (side ? 0 : Math.round((base - 20) * 0.4)) + zoom)
   /** 一行最多几个字。横屏往下滚时只有一栏，放宽一些，两边才不会太空 */
   const line = !side ? 26 : paged ? 30 : W < 1600 ? 38 : 42
-  const pad = Math.round(two ? Math.max(low ? 40 : 50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0, (width - fontSize * line) / 2))
+  const pad = Math.round(two ? gutter : Math.max(gutter, (width - fontSize * line) / 2))
   const tight = pad < 48
-  const top = low ? 56 : side ? Math.max(72, H * 0.115) : tablet ? Math.max(84, H * 0.085) : 70
+  const top = low ? 56 : side ? Math.max(72, H * 0.115) : 70 + (base - 20) * 3
   // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
   const bottom = low ? 74 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
   return {
@@ -79,7 +87,7 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
     two,
     tight,
     fontSize,
-    lineHeight: low ? 1.85 : side || tablet || ruby ? 2.05 : 1.9,
+    lineHeight: low ? 1.85 : side || ruby ? 2.05 : 1.9 + (base - 20) * 0.03,
     panelFont,
     panel,
     width,

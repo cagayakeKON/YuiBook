@@ -2,7 +2,7 @@ import { en } from './en.ts'
 import { ja } from './ja.ts'
 import type { Language } from './types.ts'
 
-export { isNativeLang, matchNativeLanguage, NATIVE, type Native, type NativeCode, native, nativeLanguages } from './native.ts'
+export { isNativeLang, matchNativeLanguage, NATIVE, type Native, type NativeCode, native, nativeLanguages, readingPreview } from './native.ts'
 export { wrongTarget } from './target.ts'
 export type { Language } from './types.ts'
 

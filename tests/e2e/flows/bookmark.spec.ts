@@ -1,6 +1,65 @@
 import { file } from '../../files/rain.ts'
 import { expect, test, text } from '../test.ts'
 
+test('解释已离屏时，书签和重开都落到滚动后首个完整句', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('yume')
+  await reader.tapTo('quiet')
+  await reader.word('c001-0003', 0).click()
+  await expect(reader.folio).toHaveText('8%')
+  const id = 'c001-0012'
+  await reader.sentence(id).evaluate(async (e) => {
+    e.scrollIntoView({ block: 'start' })
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  })
+  await reader.scroller.evaluate((e) => e.scrollBy(0, -72))
+  await expect(reader.analysis).not.toBeInViewport()
+  await expect(reader.folio).toHaveText('32%')
+  await page.keyboard.press('b')
+  await reader.contents.open.click()
+  await expect(reader.bookmarks.items).toHaveAttribute('data-id', id)
+  await reader.contents.open.click()
+  await reader.back.click()
+  await expect(app.shelf.root).toBeVisible()
+  await app.shelf.read.click()
+  await expect(reader.root).toHaveAttribute('data-id', 'yume')
+  await expect(reader.sentence(id)).toBeInViewport()
+  await expect(reader.folio).toHaveText('32%')
+  await reader.sound.toggle.click()
+  await expect(reader.sentence(id)).toHaveAttribute('data-on', 'true')
+})
+
+test('两条书签重排到同页后，B 打开列表，移除其中一条可单独撤销', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('yume')
+  for (const [q, id] of [
+    ['瓜実顔', 'c001-0003'],
+    ['色沢', 'c001-0012'],
+  ] as const) {
+    await reader.openFind()
+    await reader.find.input.fill(q)
+    await reader.find.item(id).click()
+    await expect(reader.analysis).toHaveAttribute('data-id', id)
+    await expect(reader.bookmarks.toggle).toHaveAttribute('aria-pressed', 'false')
+    await reader.bookmarks.toggle.click()
+    await expect(reader.bookmarks.toggle).toHaveAttribute('aria-pressed', 'true')
+    await reader.close.click()
+  }
+  await page.setViewportSize({ width: 2560, height: 1600 })
+  await expect(reader.root).toHaveAttribute('data-layout', 'two')
+  await expect(reader.bookmarks.toggle).toHaveText('2')
+  await page.keyboard.press('b')
+  await expect(reader.bookmarks.items).toHaveCount(2)
+  await expect(reader.bookmarks.item('c001-0012')).toHaveAttribute('aria-current', 'true')
+  await reader.bookmarks.remove('c001-0003').click()
+  await expect(reader.bookmarks.items).toHaveCount(1)
+  await app.undo.click()
+  await expect(reader.bookmarks.items).toHaveCount(2)
+  await reader.bookmarks.item('c001-0003').click()
+  await expect(reader.analysis).toBeHidden()
+  expect(await app.heard()).toEqual([])
+})
+
 test('夹一个书签，从目录里找到它，跳回去；去掉了可以撤销，关掉再打开还在', async ({ app }) => {
   await app.start()
   await app.openImport.click()

@@ -53,7 +53,14 @@ export function changesIn(db: Db, records: Records, bell: Bell) {
       bell.ring(account)
       return kept
     },
-    recent: (account: string, now = Date.now()): AppChange[] => db.prepare<[string, number, number], AppChange>('SELECT id, name AS "by", kind, count, at FROM app_changes WHERE account = ? AND undone = 0 AND at > ? ORDER BY at DESC, rowid DESC LIMIT ?').all(account, now - KEEP, SHOWN),
+    recent(account: string, now = Date.now()): AppChange[] {
+      const recent = db.prepare<[string, number, number], Omit<AppChange, 'items'> & { before: string }>('SELECT id, name AS "by", kind, count, at, before FROM app_changes WHERE account = ? AND undone = 0 AND at > ? ORDER BY at DESC, rowid DESC LIMIT ?').all(account, now - KEEP, SHOWN)
+      return recent.map(({ before, ...change }) => {
+        const entries = JSON.parse(before) as Written[]
+        const items = entries.filter((w) => w.collection === 'favorites').map((w) => records.favoriteSummary(account, w))
+        return { ...change, items }
+      })
+    },
     /** 每个应用一共存了几条，是不是全是单词 */
     saved: (account: string): Map<string, { saved: number; onlyWords: boolean }> =>
       new Map(

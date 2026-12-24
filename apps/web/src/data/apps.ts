@@ -17,7 +17,6 @@ const anyone = { anyone: true }
 export const consent = {
   ask: (query: string): Promise<AppAsked> => askServer(appAsked, 'POST', '/api/apps/ask', { query }, anyone),
   /** 回答允许不允许，返回接着跳到哪里 */
-  answer: async (query: string, allow: boolean, scopes: readonly AppScope[]): Promise<string> => (await askServer(appGoTo, 'POST', '/api/apps/answer', { query, allow, scopes }, anyone)).url,
-  open: (): Promise<unknown> => askServer(appsView, 'POST', '/api/apps/open', { open: true }, anyone),
+  answer: async (query: string, allow: boolean, scopes: readonly AppScope[], asked: AppAsked): Promise<string> => (await askServer(appGoTo, 'POST', '/api/apps/answer', { query, allow, scopes, enable: allow && !asked.open, revision: asked.revision }, anyone)).url,
   signIn: (email: string, password: string): Promise<unknown> => askServer(z.object({ user: signedIn }), 'POST', '/api/auth/sign-in/email', { email, password }, anyone),
 }
