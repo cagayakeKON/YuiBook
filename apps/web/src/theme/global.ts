@@ -48,6 +48,8 @@ export const globalStyles: CSSObject = {
   // 浏览器自带的动画会把两张加亮叠在一起，所以换成自己的 arrive
   '::view-transition-old(book)': { animation: 'none', mixBlendMode: 'normal' },
   '::view-transition-new(book)': { animation: 'arrive .12s both', mixBlendMode: 'normal' },
+  // 停在正文中间打开时没有扉页可长，封面自己淡掉，不能一直盖在字上
+  '::view-transition-old(book):only-child': { animation: 'gone .14s both' },
   // 换摊开的书也一样：书脊和封面取景不同，新的很快盖上去，不叠出两个影子
   ':root[data-swap]::view-transition-old(*)': { animation: 'none', mixBlendMode: 'normal' },
   ':root[data-swap]::view-transition-new(*)': { animation: 'arrive .14s both', mixBlendMode: 'normal' },

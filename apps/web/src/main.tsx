@@ -11,7 +11,7 @@ import { App } from './app/App.tsx'
 import { Problem } from './app/Problem.tsx'
 import { Providers } from './app/Providers.tsx'
 import { logHere, watchAccount } from './data/account.ts'
-import { cleanup, useSettings } from './data/index.ts'
+import { cleanup, getData, useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
 import { report } from './diagnostics.ts'
 import { cleanRecordings, openEar, registerAlign } from './engine/align/index.ts'
@@ -20,7 +20,7 @@ import { startExplainWork } from './engine/explain/index.ts'
 import { queue } from './engine/queue/index.ts'
 import { watchServices } from './engine/queue/recover.ts'
 import { startSpeechWork } from './engine/speech/index.ts'
-import { openDesk, registerImport, resumeImports } from './engine/text/index.ts'
+import { loadWordTable, openDesk, registerImport, resumeImports } from './engine/text/index.ts'
 import { background, handleFailure } from './errors.ts'
 import { startI18n } from './i18n/index.ts'
 import { deviceKind } from './platform/index.ts'
@@ -50,6 +50,8 @@ async function start() {
   )
   report({ area: 'app', code: 'app.ready', level: 'info' })
   resumeImports()
+  // 书架上用得到的词表先取好：打开书的动画里少一件事，之后断了网，重音和音标也还在
+  for (const lang of new Set(getData().library.books.map((b) => b.lang.code))) void loadWordTable(lang)
   startCloudWork()
   void background(() => cleanRecordings(), { area: 'storage', level: 'warning', code: 'storage.cleanup', recovering: true })
 }

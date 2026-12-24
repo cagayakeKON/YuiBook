@@ -2,6 +2,13 @@ import { expect } from '@playwright/test'
 import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
+interface Drawn {
+  state: string | undefined
+  /** 一共画了几个词 */
+  drawn: number
+  /** 眼前的每个词在哪里 */
+  words: Record<string, [number, number]>
+}
 export class Reader extends Base {
   readonly root = this.get(ids.reader.page)
   readonly missing = this.get(ids.reader.missing)
@@ -46,6 +53,55 @@ export class Reader extends Base {
     )
   }
   readonly selection = { note: this.get(ids.reader.selection), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
+  /** 从现在起，记下每次打开书的动画开始和放完时画了什么 */
+  watchOpening() {
+    return this.page.addInitScript(
+      ({ root, word, sentence }) => {
+        const look = () => {
+          const page = document.querySelector<HTMLElement>(`[data-testid="${root}"]`)
+          const words: Record<string, [number, number]> = {}
+          for (const e of page?.querySelectorAll<HTMLElement>(`[data-testid="${word}"]`) ?? []) {
+            const r = e.getClientRects()[0]
+            const id = e.closest<HTMLElement>(`[data-testid="${sentence}"]`)?.dataset.id
+            if (id && r && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight) words[`${id}/${e.dataset.id}`] = [r.left, r.top]
+          }
+          return { state: page?.dataset.state, drawn: page?.querySelectorAll(`[data-testid="${word}"]`).length ?? 0, words }
+        }
+        const seen = { look, openings: [] as unknown[] }
+        Object.assign(window, { seen })
+        const start = document.startViewTransition.bind(document)
+        document.startViewTransition = (update) => {
+          const move = start(update)
+          void move.ready.then(() => {
+            const covers = document.getAnimations().filter((a) => a.effect instanceof KeyframeEffect && a.effect.pseudoElement === '::view-transition-old(book)')
+            seen.openings.push({ ...look(), coverLeaves: covers.length > 0 })
+          })
+          return move
+        }
+      },
+      { root: ids.reader.page, word: ids.reader.word, sentence: ids.reader.sentence },
+    )
+  }
+  /** 刚才打开时画了什么，和现在画着什么 */
+  async opened(): Promise<{ first: Drawn & { coverLeaves: boolean }; now: Drawn }> {
+    await expect(this.root).toHaveAttribute('data-state', 'ready')
+    return this.page.evaluate(() => {
+      const { look, openings } = (window as unknown as { seen: { look(): Drawn; openings: (Drawn & { coverLeaves: boolean })[] } }).seen
+      const first = openings.at(-1)
+      if (!first) throw new Error('没有动画')
+      return { first, now: look() }
+    })
+  }
+  /** 眼前开头的第一句 */
+  firstSentence = () =>
+    this.page.evaluate(() => {
+      const { words } = (window as unknown as { seen: { look(): Drawn } }).seen.look()
+      return (
+        Object.keys(words)
+          .find((w) => w.endsWith('/0'))
+          ?.slice(0, -2) ?? ''
+      )
+    })
   /** 手指在正文上横着划一下。release 是 false 时手指还按着，画面停在跟手的位置 */
   async swipe(to: 'left' | 'right', { by = 90, release = true } = {}) {
     await this.scroller.evaluate(
@@ -109,6 +165,20 @@ export class Reader extends Base {
     if (!id) throw new Error('右边没有句子')
     return id
   }
+  /** 正文和解析之间的分界，可以拖 */
+  readonly grip = this.get(ids.reader.grip)
+  /** 解析的右边到窗口边上那条空隙里，露出来的是哪几句 */
+  besideAnalysis = () =>
+    this.analysis.evaluate((panel) => {
+      const { right } = panel.getBoundingClientRect()
+      const ids = new Set<string>()
+      for (let x = right + 1; x < innerWidth; x += 2)
+        for (let y = 0; y < innerHeight; y += 4) {
+          const id = document.elementFromPoint(x, y)?.closest('[data-sentence]')?.getAttribute('data-id')
+          if (id) ids.add(id)
+        }
+      return [...ids]
+    })
   /** 点开一句，再停掉声音，画面就不会再变 */
   async openQuietly(sentence: string) {
     await this.turnTo(sentence)
@@ -134,7 +204,13 @@ export class Reader extends Base {
   wordLink = (lemma: string) => this.get(ids.reader.wordLink, lemma).filter({ visible: true }).first()
   readonly close = this.get(ids.reader.close)
   readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).last()
-  readonly speakWord = this.get(ids.reader.speakWord)
+  /** 念原形的按钮，用原形找 */
+  speakWord = (lemma: string) => this.get(ids.reader.speakWord, lemma).filter({ visible: true }).first()
+  /** 一个词的卡片：竖屏上是点开的那一块 */
+  wordCard = (lemma: string) =>
+    this.get(ids.reader.wordItem)
+      .or(this.get(ids.reader.glossDetail))
+      .filter({ has: this.page.locator(`[data-testid="${ids.reader.wordLink}"][data-id="${lemma}"]`) })
   readonly listen = this.get(ids.reader.listen)
   readonly listenOnce = this.get(ids.reader.listenOnce)
   async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Explain' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {

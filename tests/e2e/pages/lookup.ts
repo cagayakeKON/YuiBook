@@ -43,6 +43,8 @@ export class Lookup extends Base {
   example = (kind: 'word' | 'phrase' | 'sentence' | 'image') => this.get(ids.lookup.example, kind)
   part = (n: number) => this.get(ids.lookup.part, String(n))
   readonly partDetail = this.get(ids.lookup.partDetail)
+  readonly partSpeak = this.get(ids.lookup.partSpeak)
+  readonly speak = this.get(ids.lookup.speak)
   /** 两台设备上的笔记不一样时，并排的两份 */
   readonly note = this.get(ids.lookup.note)
   readonly twoNotes = this.get(ids.lookup.twoNotes)

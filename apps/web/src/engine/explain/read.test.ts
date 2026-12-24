@@ -35,10 +35,60 @@ describe('送去的内容', () => {
   test('只补几个词时，只有那几个带星号', () => {
     expect(explainPrompt({ ...batch, lines: [TACT], only: [new Set([4])] }).user).toContain('1:彼女 2:は 3:気 4:が 5*利く')
   })
+  test('原形和书里写得不一样的，写在等号后面，AI 才看得出认错了', () => {
+    const { user, system } = explainPrompt({ ...batch, lines: [GLASSES] })
+    expect(user).toContain('1*眼鏡(めがね) 2:を 3*かけ=かける 4:た')
+    expect(system).toContain('- fixes:')
+    expect(explainPrompt({ ...batch, lines: [GLASSES], only: [new Set([2])] }).user).toContain('3*かけ 4:た')
+  })
   test('人名各带两句原文', () => {
     const { user } = namesPrompt({ ...batch, names: [{ text: '雪乃', reading: 'ゆきの', examples: ['雪乃は笑った。', '雪乃が来た。'] }] })
     expect(user).toContain('[1] 雪乃 (ゆきの)\n  雪乃は笑った。\n  雪乃が来た。')
     expect(readNames('{"names":[{"n":1,"translation":"雪乃"},{"n":9,"translation":"没有这个"},{"n":1,"translation":""}]}', [{ text: '雪乃' }])).toEqual([{ text: '雪乃', translation: '雪乃' }])
+  })
+})
+
+describe('AI 说原形错了的', () => {
+  const HARAI = lineOf('c001-0009', '高校生 はらいたい/VERB//はらう こんな/DET 感じ')
+  const read = (line: typeof PHONE, fixes: object[], lang = 'ja') =>
+    readExplained(
+      answerTo(explainPrompt({ ...batch, lines: [line], lang }).user, () => ({ fixes: fixes as never })),
+      [line],
+      lang,
+    )[0]?.explained.fixes
+  const at = HARAI.words[1]?.at
+  test('说明是口误的，换成对的原形', () => {
+    expect(read(HARAI, [{ n: 2, why: 'spoken', l: 'だいたい', r: 'だいたい', p: 'ADV' }])).toEqual([{ at, lemma: 'だいたい', pos: 'ADV' }])
+  })
+  test('不是一个词的，原形空着', () => {
+    expect(read(HARAI, [{ n: 2, why: 'none', l: '随便写的', r: '', p: 'VERB' }])).toEqual([{ at, lemma: '', pos: 'X' }])
+  })
+  test('没有说是口误、又和书里的写法对不上的，不信；和现在一样的不用改；写成中文、空着的不要', () => {
+    expect(read(HARAI, [{ n: 2, why: 'wrong', l: 'だいたい', r: '', p: 'ADV' }])).toBeUndefined()
+    expect(read(HARAI, [{ n: 2, why: 'wrong', l: 'はらう', r: '', p: 'VERB' }])).toBeUndefined()
+    expect(read(HARAI, [{ n: 2, why: 'spoken', l: '', r: '', p: 'ADV' }])).toBeUndefined()
+    expect(read(HARAI, [{ n: 2, why: 'spoken', l: '大约、差不多', r: '', p: 'ADV' }])).toBeUndefined()
+    expect(read(HARAI, [{ n: 99, why: 'none', l: '', r: '', p: 'X' }])).toBeUndefined()
+  })
+  test('助词不改；同一个词说了两次，以第一次的为准', () => {
+    expect(read(GLASSES, [{ n: 2, why: 'none', l: '', r: '', p: 'X' }])).toBeUndefined()
+    expect(
+      read(HARAI, [
+        { n: 2, why: 'spoken', l: 'だいたい', r: '', p: 'ADV' },
+        { n: 2, why: 'none', l: '', r: '', p: 'X' },
+      ]),
+    ).toHaveLength(1)
+  })
+  test('写法一样、读音错了的，只改读音', () => {
+    const line = lineOf('c001-0010', '辛い/ADJ/からい')
+    expect(read(line, [{ n: 1, why: 'wrong', l: '辛い', r: 'つらい', p: 'ADJ' }])).toEqual([{ at: [0, 2], lemma: '辛い', reading: 'つらい', pos: 'ADJ' }])
+    expect(read(line, [{ n: 1, why: 'wrong', l: '辛い', r: 'からい', p: 'ADJ' }])).toBeUndefined()
+  })
+  test('英语：变形不规则的也对得上，音标不用 AI 写的', () => {
+    const line = lineOf('c001-0011', 'left/VERB')
+    expect(read(line, [{ n: 1, why: 'wrong', l: 'leave', r: 'liːv', p: 'VERB' }], 'en')).toEqual([{ at: [0, 4], lemma: 'leave', pos: 'VERB' }])
+    expect(read(line, [{ n: 1, why: 'wrong', l: 'abandon', r: '', p: 'VERB' }], 'en')).toBeUndefined()
+    expect(read(lineOf('c001-0012', 'went/VERB'), [{ n: 1, why: 'wrong', l: 'go', r: '', p: 'VERB' }], 'en')).toEqual([{ at: [0, 4], lemma: 'go', pos: 'VERB' }])
   })
 })
 

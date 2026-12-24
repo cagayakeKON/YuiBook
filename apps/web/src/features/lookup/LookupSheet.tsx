@@ -17,7 +17,7 @@ export function LookupSheet({ book, open, onClose }: { book: Book; open: boolean
     <ResultPlace value="here">
       <SidePanel open={open} onClose={onClose} testId={ids.lookup.sheet} label={t('title')} style={wornStyle(faceOf(r?.place?.book ?? book).look)} scrollRef={lookupScroll}>
         <Inner>
-          <LookupView r={r} place="sheet" book={book} onClose={onClose} />
+          <LookupView r={r} place="sheet" book={book} onBack={onClose} onClose={onClose} />
         </Inner>
       </SidePanel>
     </ResultPlace>

@@ -2,13 +2,15 @@ import { detectLanguage, language, languages, native } from '@yuibook/languages'
 import { type LookupResult, type PosCode, posCodes, type ResultKind, type ResultPart } from '@yuibook/shared'
 import { type CardName, hasLetters, type Talk } from '../../data/index.ts'
 import { readPartly } from './json.ts'
-import { DATA_ONLY, explanationRule, listOf, number, oneLine, type Prompt, shape, text } from './prompt.ts'
-import { grammarId, isBad, wordsIn } from './read.ts'
+import { choice, DATA_ONLY, explanationRule, listOf, number, oneLine, type Prompt, shape, text } from './prompt.ts'
+import { grammarId, isBad, posIn, wordsIn } from './read.ts'
 
 /** 要一个词条时，已经知道的 */
 export interface CardAsk extends CardName {
   pos: PosCode
   type?: string | undefined
+  /** 词表里查到的读音。不算在钥匙里 */
+  said?: string | undefined
   /** 在哪一句里看到的。只用来认出是哪个词 */
   seen: string
 }
@@ -20,7 +22,6 @@ export interface TextAsk {
   around: readonly string[]
 }
 
-const choice = (values: readonly string[]): object => ({ type: 'string', enum: values })
 /** 回答里可以有哪些。排在前面的先写出来 */
 const FIELDS = {
   kind: choice(['word', 'phrase', 'sentence']),
@@ -32,7 +33,7 @@ const FIELDS = {
   lines: listOf(shape({ t: text, m: text, box: listOf(number) })),
   parts: listOf(shape({ t: text, r: text, l: text, p: choice(posCodes), m: text })),
   note: text,
-  senses: listOf(shape({ m: text, e: text, t: text })),
+  senses: listOf(shape({ m: text, u: listOf(choice([...new Set(languages.flatMap((l) => l.explain.uses.codes))])), e: text, t: text })),
   grammar: listOf(shape({ title: text, m: text, detail: text })),
   related: listOf(shape({ t: text, r: text, m: text })),
 }
@@ -43,13 +44,14 @@ const headFor = (code: string, about: string, lang?: string): string => {
   const mine = native(code)
   return `You help a reader whose native language is ${mine.name} with ${about}. ${explanationRule(code, lang)}\n\n${DATA_ONLY}`
 }
-const SENSES = 'senses: one to five clearly different meanings, the most common first. m is the meaning, e is one short natural example sentence, t is its translation.'
+const sensesNote = (lang: string) => `senses: one to five clearly different meanings, the most common first. m is the meaning, u is ${language(lang).explain.uses.note} (empty for anything else), e is one short natural example sentence, t is its translation.`
 const RELATED = 'related: up to four words or expressions that are close in meaning or easy to confuse. t is the word, r its reading, m what it means or how it differs, in a few characters.'
 const partsNote = (lang: string) => `parts: every word in order with nothing left out, punctuation too. t is the word exactly as written, r its reading ${language(lang).explain.reading} (empty if it is written the same), l its dictionary form, p its part of speech, m what it means here in a few characters.`
 
 /** 一个词条：这个词、词组、语法一般有哪些意思 */
-export function cardPrompt({ native: code, lang, kind, text: name, reading, pos, seen }: CardAsk): Prompt {
+export function cardPrompt({ native: code, lang, kind, text: name, reading: given, said, pos, seen }: CardAsk): Prompt {
   const book = language(lang).explain
+  const reading = given || said
   const what = { word: 'word', phrase: 'expression', grammar: 'grammar pattern' }[kind]
   const fields: Field[] = kind === 'word' ? ['reading', 'meaning', 'senses', 'note', 'related'] : kind === 'phrase' ? ['reading', 'meaning', 'parts', 'senses', 'note', 'related'] : ['meaning', 'note', 'senses', 'related']
   const system = [
@@ -59,7 +61,7 @@ export function cardPrompt({ native: code, lang, kind, text: name, reading, pos,
     ...(kind === 'grammar' ? [] : [`- reading: how it is read, ${book.reading}.`]),
     '- meaning: a short gloss with at most two core meanings.',
     ...(kind === 'phrase' ? [`- ${partsNote(lang)}`] : []),
-    `- ${SENSES}`,
+    `- ${sensesNote(lang)}`,
     kind === 'grammar' ? '- note: how it is formed and what nuance it carries, in at most three short sentences.' : '- note: tone, what it usually goes with, or where it comes from, in at most three short sentences. Empty when there is nothing worth saying.',
     `- ${RELATED}`,
   ].join('\n')
@@ -80,7 +82,7 @@ Explain the text the reader asks about.${around.length ? ' It was picked from a 
 - meaning: for a word or phrase, a short gloss. For a sentence, translate or paraphrase it as instructed above.
 - ${partsNote(lang)} Empty for a word.
 - note: for a word or phrase, tone, what it usually goes with, or where it comes from, in at most three short sentences. For a sentence, how it is put together, in at most two short sentences.
-- ${SENSES} Empty for a sentence.
+- ${sensesNote(lang)} Empty for a sentence.
 - grammar: for a sentence, at most four patterns worth noticing. title is the usual name, m what it does here in one short line, detail how it is used in general in one or two sentences. Empty otherwise.
 - ${RELATED} Empty for a sentence.`
   const user = [`Text: ${oneLine(asked)}`, ...(around.length ? [`Picked from:\n${around.map(oneLine).join('\n')}`] : [])].join('\n\n')
@@ -124,9 +126,8 @@ export function talkPrompt(r: Pick<LookupResult, 'lang' | 'kind' | 'query' | 're
 export type Known = Pick<LookupResult, 'kind' | 'query'> & Partial<Pick<LookupResult, 'lang' | 'reading' | 'pos' | 'type' | 'image'>> & { native: string }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const posIn = (v: unknown): PosCode => posCodes.find((p) => p === v) ?? 'X'
-/** 只差一个假名写法的读音不用标 */
-const readingIn = (v: unknown, word: string): string => (wordsIn(v) === word ? '' : wordsIn(v))
+/** 只差一个假名写法的读音不用标。写法跟着书的语言 */
+const readingIn = (v: unknown, word: string, lang: string): string => (wordsIn(v) === word ? '' : language(lang).explain.spell(wordsIn(v)))
 /** [上, 左, 下, 右]，0 到 1000 → 左、上、宽、高，百分之几。不像话的不要 */
 function boxIn(v: unknown): [number, number, number, number] | undefined {
   if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === 'number' && n >= 0 && n <= 1000)) return undefined
@@ -163,10 +164,11 @@ export function readEntry(written: string, known: Known): { result: LookupResult
   const lang = known.lang ?? languages.find((l) => l.code === value.lang)?.code ?? detectLanguage(query).code
   const parts = finished(value.parts).map((p): ResultPart => {
     const word = wordsIn(p.t)
-    const reading = readingIn(p.r, word)
+    const reading = readingIn(p.r, word, lang)
     return { text: word, lemma: wordsIn(p.l) || word, meaning: wordsIn(p.m), pos: posIn(p.p), ...(reading ? { reading } : {}) }
   })
   const type = known.type
+  const { codes } = language(lang).explain.uses
   return {
     whole: done(value),
     result: {
@@ -174,12 +176,15 @@ export function readEntry(written: string, known: Known): { result: LookupResult
       lang,
       explainLang: known.native,
       query,
-      reading: known.reading || (kind === 'sentence' ? '' : readingIn(value.reading, query)),
+      reading: known.reading || (kind === 'sentence' ? '' : readingIn(value.reading, query, lang)),
       meaning: wordsIn(value.meaning),
       note: wordsIn(value.note),
       parts: parts.length ? align(query, parts) : [],
-      senses: finished(value.senses).flatMap((s) => (wordsIn(s.e) ? [{ meaning: wordsIn(s.m), text: wordsIn(s.e), translation: wordsIn(s.t) }] : [])),
-      related: finished(value.related).flatMap((r) => (wordsIn(r.t) && wordsIn(r.t) !== query ? [{ text: wordsIn(r.t), reading: readingIn(r.r, wordsIn(r.t)), meaning: wordsIn(r.m) }] : [])),
+      senses: finished(value.senses).flatMap((s) => {
+        const uses = Array.isArray(s.u) ? codes.filter((c) => (s.u as unknown[]).includes(c)) : []
+        return wordsIn(s.e) ? [{ meaning: wordsIn(s.m), text: wordsIn(s.e), translation: wordsIn(s.t), ...(uses.length && { uses }) }] : []
+      }),
+      related: finished(value.related).flatMap((r) => (wordsIn(r.t) && wordsIn(r.t) !== query ? [{ text: wordsIn(r.t), reading: readingIn(r.r, wordsIn(r.t), lang), meaning: wordsIn(r.m) }] : [])),
       grammar: finished(value.grammar).flatMap((g) => (wordsIn(g.title) ? [{ id: grammarId(lang, wordsIn(g.title)), title: wordsIn(g.title), meaning: wordsIn(g.m), detail: wordsIn(g.detail), example: '' }] : [])),
       // 同样的一行字只列一次
       lines: finished(value.lines)

@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, test, text } from '../test.ts'
 
 test('换一本书，整个界面跟着换颜色；关掉再打开还是这一本', async ({ app }) => {
@@ -13,6 +14,14 @@ test('换一本书，整个界面跟着换颜色；关掉再打开还是这一�
   await app.reopen()
   await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
   expect(await app.color()).toBe(after)
+})
+
+test('iPad 上侧边栏的第一个图标，和摊开的书上边对齐', async ({ app, page }) => {
+  // 手机的导航在底边
+  if ((page.viewportSize()?.width ?? 0) < 600) return
+  await app.start()
+  const top = (l: Locator) => l.evaluate((e) => Math.round(e.getBoundingClientRect().top))
+  expect(await top(app.nav.shelf)).toBe(await top(app.shelf.openBook))
 })
 
 test.describe('增删改', () => {

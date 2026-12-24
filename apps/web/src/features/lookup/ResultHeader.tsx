@@ -1,11 +1,11 @@
 import { styled, type Theme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { language } from '@yuibook/languages'
+import { language, NATIVE } from '@yuibook/languages'
+import type { Word } from '@yuibook/shared'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { faceOf, favoritePlace, forgetLookup, lookupId, type ResultView, run, useData } from '../../data/index.ts'
+import { faceOf, favoritePlace, forgetLookup, lookupId, type ResultView, run, spotsOf, useData } from '../../data/index.ts'
 import { editFavoriteDialog, editSentenceDialog } from '../../dialogs.tsx'
-import { usePosLabel } from '../../i18n/pos.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
@@ -14,11 +14,15 @@ import { ActionMenu, Bone, BookText, Button, IconButton, Pressable, Ruby, Seal, 
 import { Asking, TroubleButtons } from '../explain/index.ts'
 import { clipOf, player, SpeakButton } from '../player/index.ts'
 import { useIsSaved, useToggleSaved } from '../saving/index.ts'
+import { SpeakWord, useWordFacts, WordSpot, WordTags } from '../word/index.ts'
 import { Actions, HeroCard, Label, lengthStyle, Meaning, OwnPicture, Picture, PictureCard, SentenceCard } from './Cards.tsx'
 import { PartDetail, PartGlosses } from './PartGlosses.tsx'
 import { lookup } from './store.ts'
 import { usePicture } from './usePicture.ts'
 import { useRedoResult, type Whole } from './useWhole.ts'
+
+/** 从书里点进来的词，在那一句里的每一处 */
+const wordsHere = (r: ResultView): Word[] => (r.here && r.place ? (r.place.book.sentences[r.place.index]?.words.filter((w) => w.lemma === r.query && (!r.reading || !w.lemmaReading || w.lemmaReading === r.reading)) ?? []) : [])
 
 /** 收藏、朗读、回到书里，其余的收在“更多”里 */
 function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolean }) {
@@ -46,7 +50,11 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
       <Button testId={ids.lookup.save} variant="accent" size="large" icon="bookmark" disabled={writing} pressed={saved} onClick={() => toggle(r.draft)}>
         {saved ? t('common:action.saved') : t('common:action.favorite')}
       </Button>
-      <SpeakButton large testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
+      {r.kind === 'word' ? (
+        <SpeakWord large testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} unusual={r.unusual} />
+      ) : (
+        <SpeakButton large testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
+      )}
       {place && sentence && !narrow && (
         <Button className="to-book" testId={ids.lookup.toBook} variant="tonal" size="large" icon="book" onClick={toBook}>
           {t('action.toBook')}
@@ -86,23 +94,40 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
 }
 
 const Reading = styled('p')({ fontSize: typeSize.subtitle, lineHeight: '28px', opacity: 0.9 })
+/** 书里写成的样子，和大字、意思都隔开 */
+const Spots = styled('div')({ margin: '10px 0 18px' })
 const Where = styled('small')({ display: 'block', fontSize: typeSize.caption, lineHeight: '20px', opacity: 0.8 })
 function WordHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
   const { r, meaning } = whole
   const { t } = useTranslation(['lookup', 'common'])
-  const label = usePosLabel()
   const lang = language(r.lang)
-  const pos = r.kind === 'grammar' ? t('common:kind.grammar') : r.pos === 'X' && !r.type ? t(`common:kind.${r.kind}`) : label({ pos: r.pos, type: r.type }, r.lang)
+  const known = r.kind === 'word' && (r.pos !== 'X' || !!r.type)
+  const native = r.explainLang ?? NATIVE
+  const s = r.place?.book.sentences[r.place.index]
+  const spots = r.kind === 'word' && s ? spotsOf(s, wordsHere(r)) : []
+  const facts = useWordFacts(r.lang, { lemma: r.query, reading: r.reading, pos: r.pos, type: r.type })
+  const reading = r.reading || (known && facts.reading) || ''
   // 短语拆开了的，读音标在每个词自己的上面
   const joined = !r.parts.length || !lang.readingAbove
   return (
     <HeroCard data-hero="" side={r.place ? 'seal' : 'none'}>
       <div>
-        <Label>{pos}</Label>
+        <Label>{known ? <WordTags lang={r.lang} native={native} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} /> : t(`common:kind.${r.kind}`)}</Label>
         <BookText as="h1" lang={lang} data-testid={ids.lookup.query} data-tight={lang.readingAbove ? undefined : ''} style={lengthStyle(lang.width(r.query))}>
-          {joined ? <Ruby text={r.query} reading={r.reading} lang={lang} /> : r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />)}
+          {joined ? <Ruby text={r.query} reading={reading} lang={lang} /> : r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />)}
         </BookText>
-        {r.reading && !lang.readingAbove && <Reading lang={lang.code}>{r.reading}</Reading>}
+        {reading && !lang.readingAbove && (
+          <Reading lang={lang.code} data-reading="">
+            {reading}
+          </Reading>
+        )}
+        {spots.length > 0 && (
+          <Spots>
+            {spots.map((spot) => (
+              <WordSpot key={spot.word.at[0]} spot={spot} lang={lang} native={native} />
+            ))}
+          </Spots>
+        )}
         <Meaning data-testid={ids.lookup.meaning} data-state={meaning}>
           {r.here && r.meaning && <Where>{t('here')}</Where>}
           {meaning === 'here' ? r.meaning : meaning === 'waiting' ? <Bone width={7} /> : t('unknown')}

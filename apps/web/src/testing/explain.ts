@@ -28,6 +28,7 @@ interface Item {
   phrases?: { from: number; to: number; m: string }[]
   structure?: string
   grammar?: { title: string; m: string }[]
+  fixes?: { n: number; why: string; l: string; r: string; p: string }[]
 }
 /** 照请求里的句子写一份回答：每个带星号的词都有意思。change 可以改掉其中几句 */
 export function answerTo(user: string, change: (text: string, n: number) => Item | null = () => ({})): string {
@@ -35,8 +36,8 @@ export function answerTo(user: string, change: (text: string, n: number) => Item
   const sentences = [...explain.matchAll(/^\[(\d+)\] (.*)\n(.*)$/gm)].flatMap(([, n = '', text = '', list = '']) => {
     const mine = change(text, Number(n))
     if (!mine) return []
-    const words = [...list.matchAll(/(\d+)\*([^\s(]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: mine.words?.[word] ?? `${language('ja').code}的「${word}」` }))
-    return [{ id: Number(n), translation: mine.translation ?? `第${n}句的译文`, words: words.filter((w) => w.m), phrases: mine.phrases ?? [], structure: mine.structure ?? '', grammar: mine.grammar ?? [] }]
+    const words = [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: mine.words?.[word] ?? `${language('ja').code}的「${word}」` }))
+    return [{ id: Number(n), translation: mine.translation ?? `第${n}句的译文`, words: words.filter((w) => w.m), fixes: mine.fixes ?? [], phrases: mine.phrases ?? [], structure: mine.structure ?? '', grammar: mine.grammar ?? [] }]
   })
   return JSON.stringify({ sentences })
 }

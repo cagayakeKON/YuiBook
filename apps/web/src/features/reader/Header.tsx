@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
@@ -6,6 +7,7 @@ import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
+import { lookup } from '../lookup/index.ts'
 import { reader, useReader } from './store.ts'
 
 const Root = styled('header')({
@@ -55,8 +57,15 @@ const ChapterButton = styled(Button)({
 const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:339px)': { display: 'none' } } })
 const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
 
+const pageText = (t: TFunction<'reader'>, page: number, pages: number | null) => pages !== null && t('page', { n: page + 1, total: pages })
+
 /** 比这窄就是手机，或者手机横着、旁边开着解析 */
 const COMPACT = 520
+const openLookUp = () => {
+  lookup.visit()
+  reader.lookUp(true)
+}
+
 interface HeaderProps {
   book: Book
   chapter: Chapter
@@ -65,7 +74,8 @@ interface HeaderProps {
   onPlate: boolean
   calm: boolean
   page: number
-  pages: number
+  /** 刚打开时还不知道一共几页 */
+  pages: number | null
   percent: number
   /** 翻过头还有没有别的章 */
   hasPrevious: boolean
@@ -117,8 +127,8 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
           // 很窄的手机上留地方给章名。读到哪里，目录和播放条里都有
           <Folio data-testid={ids.reader.folio} data-percent={paged ? undefined : ''}>
             {arrows && <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={page === 0 && !hasPrevious} onClick={() => onTurn(-1)} />}
-            {paged ? t('page', { n: page + 1, total: pages }) : t('percent', { n: percent })}
-            {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={page === pages - 1 && !hasNext} onClick={() => onTurn(1)} />}
+            {paged ? pageText(t, page, pages) : t('percent', { n: percent })}
+            {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={pages !== null && page === pages - 1 && !hasNext} onClick={() => onTurn(1)} />}
           </Folio>
         )}
         <IconButton testId={ids.reader.bookmark} size="medium" icon="ribbon" disabled={marked === null} pressed={!!marked} label={t(marked ? 'bookmark.remove' : 'bookmark.add')} hint={t(marked ? 'bookmark.removeHint' : 'bookmark.addHint')} onClick={onMark} />
@@ -131,7 +141,7 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
               groups={[
                 [
                   { testId: ids.reader.find, icon: 'search', label: t('find'), onSelect: () => reader.toggle('find') },
-                  { testId: ids.reader.lookUp, icon: 'ask', label: t('lookUp'), onSelect: () => reader.lookUp(true) },
+                  { testId: ids.reader.lookUp, icon: 'ask', label: t('lookUp'), onSelect: openLookUp },
                   { testId: ids.reader.settings, icon: 'letters', label: t('settings'), onSelect: () => reader.toggle('settings') },
                 ],
               ]}
@@ -140,7 +150,7 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
         ) : (
           <>
             <IconButton testId={ids.reader.find} size="medium" icon="search" label={t('find')} hint={t('findHint')} onClick={() => reader.toggle('find')} />
-            <IconButton testId={ids.reader.lookUp} size="medium" icon="ask" label={t('lookUp')} hint={t('lookUpHint')} onClick={() => reader.lookUp(true)} />
+            <IconButton testId={ids.reader.lookUp} size="medium" icon="ask" label={t('lookUp')} hint={t('lookUpHint')} onClick={openLookUp} />
             <IconButton testId={ids.reader.settings} size="medium" glyph={<Letters aria-hidden="true">Aa</Letters>} label={t('settings')} onClick={() => reader.toggle('settings')} />
           </>
         )}
@@ -191,12 +201,12 @@ const Foot = styled('div')({
   '& > span': { margin: 0, minWidth: 64, justifyContent: 'center' },
   '& > .Mui-disabled': { visibility: 'hidden' },
 })
-export function PageFoot({ page, pages, first, last, onTurn }: { page: number; pages: number; first: boolean; last: boolean; onTurn(delta: number): void }) {
+export function PageFoot({ page, pages, first, last, onTurn }: { page: number; pages: number | null; first: boolean; last: boolean; onTurn(delta: number): void }) {
   const { t } = useTranslation('reader')
   return (
     <Foot>
       <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={first} onClick={() => onTurn(-1)} />
-      <Folio data-testid={ids.reader.folio}>{t('page', { n: page + 1, total: pages })}</Folio>
+      <Folio data-testid={ids.reader.folio}>{pageText(t, page, pages)}</Folio>
       <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={last} onClick={() => onTurn(1)} />
     </Foot>
   )

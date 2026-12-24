@@ -2,11 +2,11 @@ import { type Language, language } from '@yuibook/languages'
 import { type AudioTrack, type BookRecord, type ChapterKind, chapterOf, type EditRecord, type Explained, type ExplainPack, type GrammarPoint, isFunctionWord, type OutlineChapter, type Piece, sentenceId, type TextBlock, type TextMark, type TextPack, type TextSentence, type Word } from '@yuibook/shared'
 import type { BookContent } from './content/index.ts'
 import type { Records } from './db/index.ts'
-import { fill, type HowExplained, hasLetters, howExplained, pieceFor } from './explained.ts'
+import { type Filled, fill, type HowExplained, hasLetters, howExplained, pieceFor } from './explained.ts'
 import type { ExplainRow } from './explains/row.ts'
 
 /** 正文、解释、用户的修改合在一起以后的一句 */
-export interface Sentence extends Piece {
+export interface Sentence extends Filled {
   /** 全书的第几句 */
   index: number
   /** 在第几章 */
@@ -183,7 +183,7 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
       const by = row ?? manual?.joined ?? (unchanged && packed.get(p.id))
       const deps = [native, p, by, unchanged, place.index, index, place.opens, s.id, until]
       const old = before?.get(p.id)
-      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by), ...place, marks: unchanged?.marks ?? [] }
+      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by, unchanged), ...place, marks: unchanged?.marks ?? [] }
       made.set(p.id, { deps, sentence })
       last = s.paragraph
       slots.push({ id: p.id, group: s.id, until, seconds: edit ? lang.seconds(p.text) : s.seconds, sentence })
@@ -202,10 +202,10 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
   })
   return { chapter: { index, id: info.id, title: info.title, kind: info.kind, from, count: slots.length, images: info.images, characters: info.characters, done: info.done, blocks: text ? blocks : null }, slots, aliases, made }
 }
-function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explained | undefined): Piece & Pick<Sentence, 'explained'> {
+function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explained | undefined, source: TextSentence | undefined): Filled & Pick<Sentence, 'explained'> {
   if (!by) return { ...piece, explained: howExplained(piece, null) }
   const refused = 'refused' in by && by.refused
-  const full = refused ? piece : fill(piece, by)
+  const full = refused ? piece : fill(piece, by, source)
   // 跟着书来的都算有了，没有解释的词不用再问
   return { ...full, explained: 'madeAt' in by ? howExplained(full, refused ? 'refused' : 'done') : 'yes' }
 }

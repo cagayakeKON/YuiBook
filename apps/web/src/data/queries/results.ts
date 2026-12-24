@@ -15,10 +15,15 @@ export interface PartView extends ResultPart {
   after: string
   /** 没有解释的字，只是照着写出来，点不了 */
   bare?: boolean
+  /** 书里的词才有：在句子里的位置，原形的读音 */
+  at?: [number, number]
+  lemmaReading?: string | undefined
 }
 export interface ResultView extends Omit<LookupResult, 'parts'> {
   ref: ResultRef
   parts: PartView[]
+  /** 书上的读音和词典不同，朗读时要送读音 */
+  unusual?: boolean
   /** 收藏时存什么 */
   draft: FavoriteDraft
   /** 从书里来的：在哪一句 */
@@ -136,6 +141,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       explainLang: place.book.record.explainLang,
       query: ref.lemma,
       reading: own?.reading ?? best.word.lemmaReading ?? head.lemmaReading ?? '',
+      unusual: !!best.word.dictionaryReading,
       meaning: ownMeaning(state, draft.id, { id: s.id, meaning: best.word.meaning }, place.book.record.explainLang),
       note: best.word.note,
       pos: head.pos,
@@ -211,7 +217,8 @@ export function withCard(r: ResultView, card: LookupResult): ResultView {
     explainLang: nativeOf(r),
     kind: r.kind,
     query: r.query,
-    reading: r.reading || card.reading,
+    // 以前存的音标没有斜线
+    reading: r.reading || language(r.lang).explain.spell(card.reading),
     meaning: keep || card.meaning || r.meaning,
     note: [...new Set([r.note, card.note])].filter(Boolean).join('\n'),
     related: card.related.length ? card.related : r.related,

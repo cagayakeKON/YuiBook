@@ -123,6 +123,32 @@ test('写法一样、读音不同的是两条；问的时候不知道读音，�
   await answers.card({ ...KAKERU, text: '猫', reading: 'ねこ', sort: 'noun' }, { bookId: null })
   expect(asked).toHaveLength(3)
 })
+test('每个意思写着是自动词还是他动词；这种语言没有的说法不要', async () => {
+  const { answers, service } = start()
+  service.answer = async () => ({
+    text: card({
+      senses: [
+        { m: '戴', u: ['transitive', 'countable', '乱写'], e: '眼鏡をかける。', t: '戴眼镜。' },
+        { m: '花（时间）', u: [], e: '時間をかける。', t: '花时间。' },
+      ],
+    }),
+  })
+  const { senses } = (await answers.card(KAKERU, { bookId: null })).result
+  expect(senses.map((s) => s.uses)).toEqual([['transitive'], undefined])
+})
+test('英语的词条：音标带不带斜线都存成一种，再点到时找得到，不重复花钱', async () => {
+  const { answers, asked, service, texts } = start()
+  const rabbit: CardAsk = { native: 'zh-Hans', lang: 'en', kind: 'word', text: 'rabbit', reading: '', sort: 'noun', pos: 'NOUN', seen: 'A white rabbit ran by.' }
+  service.answer = async () => ({ text: card({ reading: '/ˈræbət/', senses: [{ m: '兔子', u: ['countable'], e: 'A rabbit ran.', t: '兔子跑了。' }], related: [] }) })
+  expect((await answers.card(rabbit, { bookId: null })).result.reading).toBe('/ˈræbət/')
+  await answers.card(rabbit, { bookId: null })
+  expect(asked).toHaveLength(1)
+  service.answer = async () => ({ text: card({ reading: 'heə', senses: [{ m: '野兔', u: [], e: 'A hare ran.', t: '野兔跑了。' }], related: [] }) })
+  expect((await answers.card({ ...rabbit, text: 'hare' }, { bookId: null })).result.reading).toBe('/heə/')
+  // 词表里有的，用词表的，也告诉 AI
+  expect((await answers.card({ ...rabbit, text: 'bunny', said: '/ˈbʌni/' }, { bookId: null })).result.reading).toBe('/ˈbʌni/')
+  expect(texts().at(-1)).toContain('bunny (/ˈbʌni/)')
+})
 test('重新解释：换上新的，能换回去；没有做成还是原来的', async () => {
   const { answers, service, table } = start()
   await answers.card(KAKERU, { bookId: null })

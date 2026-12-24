@@ -25,11 +25,12 @@ import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
 import { InlineAnalysis } from './InlineAnalysis.tsx'
 import { releaseImages } from './images.ts'
 import { useNear } from './near.ts'
+import { useOpening } from './opening.ts'
 import { Plate } from './Plate.tsx'
 import { PlayerBar } from './PlayerBar.tsx'
 import { percentShown } from './percent.ts'
 import { ReadingSettings } from './ReadingSettings.tsx'
-import { closeSelection, SelectionNote } from './SelectionNote.tsx'
+import { clearSelection, closeSelection, SelectionNote } from './SelectionNote.tsx'
 import { SentenceMenu } from './SentenceMenu.tsx'
 import { reader, useReader } from './store.ts'
 import { useBookmarks, useMarked } from './useBookmarks.ts'
@@ -41,6 +42,8 @@ import { useFontsVersion, useViewport } from './useViewport.ts'
 
 /** 翻页时一章的字排成很宽的一条。用 clip 而不是 hidden：hidden 只是看不见，选字、按 Tab 时浏览器还是会把整个画面往左滚 */
 const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface') })
+/** 开着解析时，后面几页排在解析的底下。解析的右边离窗口有 12px，字会从那里露出来，所以只画到解析的右边 */
+const PageFrame = styled('div')({ position: 'absolute', inset: 0, '&[data-beside]': { right: 12, overflow: 'clip' } })
 const Track = styled('div')({
   position: 'absolute',
   inset: 0,
@@ -94,10 +97,14 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   )
   // 竖屏的解析在原句处展开，一页放不下。所以翻页时点开一句，就在上面盖一层能往下滚的，收起来还是原来那一页
   const near = useNear(sheet, chapter, openIndex, paged && !side && isOpen)
+  const shape = `${bookFace}/${ruby}`
+  const slice = useOpening({ track, book: book.id, chapter, at: () => book.indexOf(useReader.getState().at), paged, layout, style: shape })
+  /** 眼前的那一层从第几块画起。前面补上以后，要重新找位置 */
+  const from = near ? near.from : (slice?.from ?? 0)
   // 换字体以后行长会变
   const version = `${loaded}/${bookFace}`
-  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version })
-  const scroll = useScroll({ track: front, book, chapter, previous, next, plate: plate && !near?.from, layout, active: !paged || near !== null, version: `${version}/${near?.from}` })
+  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, style: shape, slice })
+  const scroll = useScroll({ track: front, book, chapter, previous, next, plate: plate && !from, layout, active: !paged || near !== null, version: `${version}/${from}` })
   /** 点开着一句时翻页：先收起来，再从那一页翻 */
   const turnFromOpen = (delta: number) => {
     reader.close()
@@ -144,7 +151,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   useEffect(() => releaseImages, [])
 
   const toggle = () => (playing ? player.stop() : player.playBook(book.id, position.visible()))
-  const onPlate = plate && (paged && !covered ? pages.page === 0 : scroll.atTop && !near?.from)
+  const onPlate = plate && (paged && !covered ? pages.page === 0 : scroll.atTop && !from)
   const bookmarks = useBookmarks(book)
   // 停在扉页上，就算在正文的开头
   const inView = (index: number) => position.inView(index) || (onPlate && index === chapter.from)
@@ -167,8 +174,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     requestAnimationFrame(() => latest.current.show(index))
   }
   useElsewhere(book, chapter, inView, goTo)
+  /** 只画了后面的一部分时没有扉页 */
+  const withPlate = plate && !(paged ? slice?.skipped : slice?.from)
+  const atEnd = pages.pages !== null && pages.page === pages.pages - 1 && !next
   const back = () => {
-    const el = plate ? (track.current?.firstElementChild as HTMLElement | null) : null
+    const el = withPlate ? (track.current?.firstElementChild as HTMLElement | null) : null
     const r = el?.getBoundingClientRect()
     go(paths.shelf, { morph: true, from: r && r.right > 40 && r.bottom > 40 ? el : null })
   }
@@ -209,9 +219,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const listenOnce = (index: number) => player.playBook(book.id, index, { one: true })
   const edit = () => sentence && editSentenceDialog.open({ bookId: book.id, sentenceId: sentence.id })
   const showSheet = useCallback(() => reader.lookUp(true), [])
-  // 查东西时先停下声音
+  // 查东西时先停下声音，放开选中的字。选区留着的话，过一会儿又会当成刚选中，在面板后面多开一层
   useEffect(() => {
-    if (lookingUp && player.getState().playing) player.stop()
+    if (!lookingUp) return
+    clearSelection()
+    if (player.getState().playing) player.stop()
   }, [lookingUp])
 
   const style = {
@@ -234,11 +246,13 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const uiFont = { fontFamily: fonts.ui } as const
   return (
     <ResultPlace value={showSheet}>
-      <Stage data-testid={ids.reader.page} data-id={book.id} data-state="ready" data-layout={paged && !covered ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
-        <Track ref={track} data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} {...(paged ? {} : { tabIndex: 0 })} aria-hidden={covered || undefined} {...text}>
-          {plate && <Plate book={book} layout={layout} />}
-          <Flow {...shared} paged={paged} open={covered ? -1 : openIndex} word={covered ? null : (open?.word ?? null)} inline={covered ? null : inline} />
-        </Track>
+      <Stage data-testid={ids.reader.page} data-id={book.id} data-state={slice ? 'opening' : 'ready'} data-layout={paged && !covered ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
+        <PageFrame data-beside={paged && beside ? '' : undefined}>
+          <Track ref={track} data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} {...(paged ? {} : { tabIndex: 0 })} aria-hidden={covered || undefined} {...text}>
+            {withPlate && <Plate book={book} layout={layout} />}
+            <Flow {...shared} {...(slice ? { from: slice.from, to: slice.to, start: slice.start } : {})} paged={paged} open={covered ? -1 : openIndex} word={covered ? null : (open?.word ?? null)} inline={covered ? null : inline} />
+          </Track>
+        </PageFrame>
         {near && (
           <Track ref={sheet} data-scroll="" data-sheet="" data-testid={ids.reader.scroller} tabIndex={0} {...text}>
             {plate && near.from === 0 && <Plate book={book} layout={{ ...layout, paged: false }} />}
@@ -264,8 +278,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             onMark={mark}
             onTurn={position.turn}
           />
-          {paged && !covered && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
-          {!covered && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={pages.page === pages.pages - 1 && !next} onTurn={pages.turn} />}
+          {paged && !covered && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
+          {!covered && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
           <PlayerBar book={book} chapter={chapter} layout={layout} at={now} playing={playing} calm={scroll.calm} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
@@ -342,7 +356,6 @@ const seen = new Set<string>()
 function enterBook(book: Book, target: ReadTarget | null) {
   const at = book.ids[book.indexOf(target?.sentenceId)] ?? book.ids[positionOf(getData(), book)]
   reader.enter(at ?? null)
-  lookup.home()
   if (target?.sentenceId && at) reader.open(at, target.word ?? null)
   if (target?.sound) reader.toggle('sound')
 }
@@ -360,10 +373,18 @@ export function ReaderPage() {
     enterBook(book, location.state)
     seen.add(location.key)
   }
+  // 上次查的收起来。要等这个画面画好以后：从查询画面过来时，那边还开着，画的时候改它会互相打断，5 秒才出得来
+  const id = book?.id
+  useLayoutEffect(() => {
+    if (id) lookup.home()
+  }, [id])
   // 已经在读这本书，又从别处点了其中一句。用过一次就清掉，刷新时回到读到的地方
   useEffect(() => {
     if (!location.state || !book) return
-    if (!seen.has(location.key)) enterBook(book, location.state)
+    if (!seen.has(location.key)) {
+      enterBook(book, location.state)
+      lookup.home()
+    }
     void navigate(location.pathname, { replace: true, state: null })
   }, [location, navigate, book])
   const first = book && firstChapter(book)

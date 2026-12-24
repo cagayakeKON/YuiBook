@@ -107,7 +107,9 @@ export const editSentence = defineCommand({
           const before = shown.get(w.at.join())
           const meaning = editing && before?.meaning !== w.meaning ? w.meaning : (kept?.meaning ?? '')
           const note = editing && before?.note !== w.note ? w.note : (kept?.note ?? '')
-          return { ...kept, ...w, meaning, note }
+          // AI 换过的原形是解释的一部分，用户没有动这个词就不存，重新解释时才换得掉
+          const touched = !kept || !before || before.lemma !== w.lemma || before.reading !== w.reading
+          return { ...(!touched ? kept : kept?.lemma === w.lemma ? { ...kept, ...w } : w), at: w.at, meaning, note }
         })
         const translations = editing && changed ? x.translations : [own.translation]
         const structure = editing && x.structure !== seen.structure ? x.structure : own.structure
@@ -172,6 +174,7 @@ export const mergeSentence = defineCommand({
               words: [...had.words, ...moved(next.words)],
               phrases: [...had.phrases, ...moved(next.phrases)],
               grammar: [...had.grammar, ...next.grammar.filter((g) => !had.grammar.some((h) => h.id === g.id))],
+              ...((had.fixes || next.fixes) && { fixes: [...(had.fixes ?? []), ...moved(next.fixes ?? [])] }),
             },
           }),
       }

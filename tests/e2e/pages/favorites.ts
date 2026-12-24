@@ -5,11 +5,16 @@ export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
   readonly items = this.get(ids.favorites.item)
   item = (text: string) => this.get(ids.favorites.item, text)
+  /** 整行，朗读按钮也在里面 */
+  row = (text: string) => this.page.locator('li').filter({ has: this.item(text) })
+  speak = (text: string) => this.get(ids.favorites.itemSpeak, text)
   readonly add = this.get(ids.favorites.add)
   readonly search = this.get(ids.favorites.search)
   /** 宽屏上右边的解释 */
   readonly detail = this.get(ids.favorites.detail)
   readonly none = this.get(ids.favorites.none)
+  /** 没有找到时，拿这几个字去查 */
+  readonly lookUp = this.get(ids.favorites.lookUp)
   readonly empty = this.get(ids.favorites.empty)
   readonly clearSamples = this.get(ids.favorites.clearSamples)
   kind = (v: 'all' | 'word' | 'sentence' | 'grammar') => this.get(ids.favorites.kind, v)

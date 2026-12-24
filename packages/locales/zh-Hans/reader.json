@@ -82,6 +82,8 @@
   "note": "笔记",
   "notePlaceholder": "写一点自己的笔记，会和这句话一起收藏",
   "dictionaryReading": "词典读音 {{reading}}",
+  "written": "书中写作 {{text}}",
+  "writtenForm": "书中写作 {{text}}，{{form}}",
   "selection": "解释",
   "explainPart": "解释这段",
   "wholeSentence": "看整句",

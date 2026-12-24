@@ -1,7 +1,7 @@
 import { language } from '@yuibook/languages'
 import type { TextMark, Word } from '@yuibook/shared'
 import { describe, expect, test } from 'vitest'
-import { around, brief, glosses, markText, markWord, pieces, plain, printed, tailFrom } from './segments.ts'
+import { around, brief, cutting, glosses, markText, markWord, pieces, plain, printed, tailFrom } from './segments.ts'
 
 const word = (at: [number, number], lemma = ''): Word => ({ at, lemma, pos: 'NOUN', meaning: '', note: '' })
 /** 「女は、髪。」 */
@@ -115,5 +115,28 @@ describe('照原书的样子标注音', () => {
     ]
     expect(printed('あいう\ufffc', 0, marks, { show: true, lang })).toEqual([{ text: 'あい', em: true }, { text: 'う' }, { text: '\ufffc', image: 'i001.png' }])
     expect(printed('本気', 0, [ruby(0, 2, 'マジ'), { at: [0, 1], type: 'em' }], { show: true, lang })).toEqual([{ text: '本気', ruby: 'マジ', em: true }])
+  })
+})
+
+describe('剪下一个词和前后的几个字', () => {
+  const ja = '女は長い髪を枕に敷いて、輪郭の柔らかな瓜実顔をその中に横たえている。'
+  const cut = (text: string, word: string, space: '' | ' ' = '') => {
+    const from = text.indexOf(word)
+    const c = cutting(text, [from, from + word.length], space)
+    return `${c.cutBefore ? '…' : ''}${c.before}[${c.text}]${c.after}${c.cutAfter ? '…' : ''}`
+  }
+  test('日语前后各五个字；到了句首、句尾就不算剪断', () => {
+    expect(cut(ja, '敷いて')).toBe('…い髪を枕に[敷いて]、輪郭の柔…')
+    expect(cut(ja, '長い')).toBe('女は[長い]髪を枕に敷…')
+    expect(cut(ja, '横たえている')).toBe('…をその中に[横たえている]。')
+  })
+  test('英语不从单词中间剪', () => {
+    const en = 'Alice was beginning to get very tired of sitting by her sister on the bank.'
+    expect(cut(en, 'sitting', ' ')).toBe('…very tired of [sitting] by her sister…')
+    expect(cut(en, 'was', ' ')).toBe('Alice [was] beginning to…')
+    expect(cut('Incomprehensibilities were', 'were', ' ')).toBe('…[were]')
+  })
+  test('两个编码合成的字不剪开', () => {
+    expect(cut('𠮟𠮟𠮟𠮟る人', 'る')).not.toMatch(/(?:^|[^\ud800-\udbff])[\udc00-\udfff]/)
   })
 })

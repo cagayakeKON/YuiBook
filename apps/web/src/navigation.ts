@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate, useViewTransitionState } from 'react-router'
 import { background, handleFailure } from './errors.ts'
 import { prefersReducedMotion } from './platform/index.ts'
 
@@ -31,6 +31,9 @@ export function useGo() {
     [navigate],
   )
 }
+
+/** 进出这个画面的动画还在放。画面是先画好、再开始动的，所以第一次画的时候就是 true */
+export const useMoving = (): boolean => useViewTransitionState(useLocation().pathname)
 
 const latest = new Map<'fade' | 'swap', ViewTransition>()
 const unavailable = { area: 'app', code: 'app.transition', level: 'warning', recovering: true } as const

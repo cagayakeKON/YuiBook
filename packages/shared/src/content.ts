@@ -79,6 +79,8 @@ export const grammarPoint = z.object({
 })
 /** 一个词，或者连在一起的几个词（词组）在这一句里的意思 */
 export const explainWord = z.object({ at: range, meaning: z.string(), note: z.string().optional() })
+/** AI 说原形错了的词：对的原形、读音、词性。lemma 空着，是说书里这几个字不是一个词 */
+export const wordFix = z.object({ at: range, lemma: z.string(), reading: z.string().optional(), pos: grammarTag.pos })
 export const explainSentence = z.object({
   id: z.string(),
   textVersion: z.number(),
@@ -89,9 +91,11 @@ export const explainSentence = z.object({
   /** 拆开看意思就不对的几个词，例如 気が利く、give up */
   phrases: z.array(explainWord).default([]),
   grammar: z.array(grammarPoint),
+  /** 分词认错的词。没有这一项的是以前解释的，或者没有认错的 */
+  fixes: z.array(wordFix).optional(),
 })
-/** 一句的解释：译文、每个词在这一句里的意思、词组、结构、语法 */
-export const explained = explainSentence.pick({ translation: true, structure: true, words: true, phrases: true, grammar: true })
+/** 一句的解释：译文、每个词在这一句里的意思、词组、结构、语法、认错的词 */
+export const explained = explainSentence.pick({ translation: true, structure: true, words: true, phrases: true, grammar: true, fixes: true })
 export const explainPack = z.object({ version: z.number(), chapter: z.string(), sentences: z.array(explainSentence) })
 
 export const timingPack = z.object({
@@ -159,6 +163,7 @@ export const namePack = z.object({
 })
 export type NamePack = z.infer<typeof namePack>
 export type Explained = z.infer<typeof explained>
+export type WordFix = z.infer<typeof wordFix>
 export type TimingPack = z.infer<typeof timingPack>
 export type HeardPack = z.infer<typeof heardPack>
 export type GrammarPoint = z.infer<typeof grammarPoint>

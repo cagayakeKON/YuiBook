@@ -19,7 +19,9 @@
     "book": "node scripts/book.mjs",
     "lyrics": "node scripts/lyrics.mjs",
     "align": "node scripts/align.mjs",
-    "dict": "node scripts/dict.mjs"
+    "dict": "node scripts/dict.mjs",
+    "words": "node scripts/words.mjs",
+    "words:en": "node scripts/words-en.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

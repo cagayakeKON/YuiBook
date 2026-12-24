@@ -5,7 +5,7 @@ import type { ChapterBlock } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Icon, PictureDialog, Pressable } from '../../ui/index.ts'
-import { useBookImage } from './images.ts'
+import { ratioOf, useBookImage } from './images.ts'
 
 type ImageOf = Extract<ChapterBlock, { type: 'image' }>
 /** 翻页时整页的图自己占一页，往下滚时占满宽度。小图按原来的大小放在中间 */
@@ -22,6 +22,9 @@ const Root = styled('figure')({
   '&[data-size=small]': { height: 'min(var(--height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
   '& > button': { display: 'block', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
   '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--height)', borderRadius: 'inherit' },
+  // 图的大小也定好，图读进来时就不用再排一次。iPad 的内核里，分栏的正文有一处要重排，整章都要重排
+  '--wide': 'min(var(--natural), calc(var(--width) / var(--columns) - var(--pad) * 2), calc(var(--height) / var(--ratio)))',
+  ':not([data-scroll]) > &[data-known] img': { width: 'var(--wide)', height: 'calc(var(--wide) * var(--ratio))' },
   '[data-scroll] > &': { contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' }, '& img': { maxHeight: '88svh' } },
 })
 /** 图还没有存好，或者原书里就缺了这张 */
@@ -34,7 +37,13 @@ export function Figure({ bookId, image }: { bookId: string; image: ImageOf }) {
   const alt = image.alt || t('picture')
   const { width, height } = image
   return (
-    <Root data-size={image.size} data-testid={ids.reader.picture} data-id={image.file} style={{ '--natural': `${width || 320}px`, '--natural-height': `${height || 240}px`, '--shape': `${width || 4}/${height || 3}`, '--ratio': (height || 3) / (width || 4) } as CSSProperties}>
+    <Root
+      data-size={image.size}
+      data-known={width && height ? '' : undefined}
+      data-testid={ids.reader.picture}
+      data-id={image.file}
+      style={{ '--natural': `${width || 320}px`, '--natural-height': `${height || 240}px`, '--shape': `${width || 4}/${height || 3}`, '--ratio': (height || 3) / (width || 4) } as CSSProperties}
+    >
       {url ? (
         <Pressable data-testid={ids.reader.pictureOpen} data-id={image.file} aria-label={t('openPicture')} onClick={() => setLarge(true)}>
           <img src={url} alt={alt} width={width || undefined} height={height || undefined} />
@@ -53,5 +62,6 @@ const Letter = styled('img')({ display: 'inline-block', height: '1em', width: 'a
 /** 夹在字里的小图，多半是字库里没有的字 */
 export function InlineImage({ bookId, file }: { bookId: string; file: string }) {
   const url = useBookImage(bookId, file)
-  return url ? <Letter src={url} alt="" /> : '〓'
+  const ratio = url && ratioOf(url)
+  return url ? <Letter src={url} alt="" style={ratio ? { width: `${ratio}em` } : undefined} /> : '〓'
 }

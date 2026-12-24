@@ -117,6 +117,24 @@ test('横屏点右边那一页的句子，解析也在右侧，点的词看得�
   await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(2)
 })
 
+test('横屏翻页时把解析拖窄、拖宽，后面几页的字都不会从它右边露出来', async ({ app }) => {
+  const reader = await app.openBook('yume')
+  if ((await reader.root.getAttribute('data-layout')) === 'scroll') return
+  await reader.openQuietly('c001-0003')
+  // 正好一半宽时，那里是下一页的页边，本来就没有字。拖开了才看得出来
+  for (const [key, times] of [
+    ['ArrowRight', 5],
+    ['ArrowLeft', 9],
+  ] as const) {
+    for (let n = 0; n < times; n++) {
+      const { width } = await box(reader.analysis)
+      await reader.grip.press(key)
+      await expect.poll(async () => (await box(reader.analysis)).width).not.toBe(width)
+      expect(await reader.besideAnalysis()).toEqual([])
+    }
+  }
+})
+
 test('点开一句时画面自己对位置，书眉和播放条不收起来', async ({ app, page }) => {
   const reader = await app.openBook('yume')
   await reader.turnBy('scroll')

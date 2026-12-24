@@ -1,3 +1,4 @@
+import { englishFacts } from './facts/en.ts'
 import { splitSentences, splitWords } from './segment.ts'
 import type { Language } from './types.ts'
 
@@ -5,6 +6,8 @@ import type { Language } from './types.ts'
 const UNFINISHED = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Messrs|Dr|Prof|St|Capt|Col|Gen|Lt|Sgt|Rev|Hon|Mme|Mlle|vs|Vol|Fig|[A-HJ-Z])\.$/u
 /** he said，或者 Alice cried */
 const SAID = 'said|asked|cried|replied|answered|shouted|whispered|exclaimed|called|added|thought|repeated|continued|muttered|murmured|began|returned|remarked|screamed|sighed|inquired|demanded'
+/** 变形以后第一个字母也不一样的：went、was、better、ate */
+const IRREGULAR = new Set(['be', 'go', 'eat', 'good', 'well', 'bad', 'ill', 'little', 'some', 'i', 'we', 'he', 'she', 'they'])
 const AFTER_QUOTE = new RegExp(`^(?:\\p{Ll}|(?:The \\p{L}+|\\p{Lu}\\p{L}*(?: \\p{Lu}\\p{L}*)?) (?:${SAID})\\b)`, 'u')
 
 export const en: Language = {
@@ -34,11 +37,19 @@ export const en: Language = {
   explain: {
     name: 'English',
     notes: 'Take phrasal verbs and fixed expressions (give up, by and large) as phrases. Titles of grammar points use the usual form learners know, such as used to do, no sooner … than.',
-    reading: 'in IPA, without slashes',
+    reading: 'in General American IPA, without slashes',
     trial: 'She had half a mind to walk out, but her manners got the better of her.',
     // 人名留着原文不要紧，连着六个词才算
     leaks: (translation) => /(?:[A-Za-z]+['’]?[A-Za-z]*[\s,;]+){5,}[A-Za-z]+/.test(translation.replace(/[「『“"][^」』”"]*[」』”"]/g, '')),
+    // 音标用词表里的，不用 AI 写的
+    correct({ text }, { lemma }, loose) {
+      if (!/^\p{L}[\p{L}'’ -]*$/u.test(lemma) || /[^\p{Script=Latin}'’ -]/u.test(lemma) || lemma.length > text.length + 6) return null
+      return loose || lemma[0]?.toLowerCase() === text[0]?.toLowerCase() || IRREGULAR.has(lemma.toLowerCase()) ? { lemma } : null
+    },
+    uses: { codes: ['transitive', 'intransitive', 'countable', 'uncountable'], note: 'for a verb "transitive" or "intransitive", for a noun "countable" or "uncountable", as it is in this meaning, both only when both are normal' },
+    spell: (reading) => (reading ? `/${reading.replace(/^[/[]|[/\]]$/g, '')}/` : ''),
   },
+  facts: { file: 'words/en.bin', of: englishFacts },
   width: (text) => text.length * 0.54,
   tail: (text) => text.split(' ').slice(-9).join(' '),
   startsFlush: () => false,

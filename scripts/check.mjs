@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkImports, sources } from './imports.mjs'
-import { checkTranslations, plural } from './translations.mjs'
+import { checkTerms, checkTranslations, plural } from './translations.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const locales = join(root, 'packages/locales')
@@ -30,7 +30,7 @@ function checkLocales() {
   const holes = (text) => [...new Set([...text.matchAll(/\{\{\s*(\w+)[^}]*\}\}/g)].map((m) => m[1]))].sort().join()
   const base = read('zh-Hans')
   const langs = readdirSync(locales, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== 'node_modules' && d.name !== 'zh-Hans')
+    .filter((d) => d.isDirectory() && !['node_modules', 'zh-Hans', 'terms'].includes(d.name))
     .map((d) => d.name)
   for (const lang of langs) {
     const other = read(lang)
@@ -48,6 +48,7 @@ function checkLocales() {
       for (const [k, v] of mine) if (/[\u4e00-\u9fff]/.test(v)) problems.push(`${lang}/${ns}.json 的 ${k} 还是中文：${v}`)
     }
   }
+  problems.push(...checkTerms(read('terms'), holes))
   const keys = Object.entries(base).flatMap(([ns, entries]) => entries.map(([key]) => `${ns}:${key}`))
   problems.push(...checkTranslations(web, keys))
   return problems

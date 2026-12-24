@@ -6,6 +6,7 @@ import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
 import { catalog, chat, loadCatalog, openrouter } from '../openrouter/index.ts'
 import { resumeSettling } from '../speech/index.ts'
+import { wordFacts } from '../text/facts.ts'
 import { type Answerer, createAnswerer } from './answers.ts'
 import { createAsk, type TextModel } from './ask.ts'
 import { costPerLetter, registerExplain } from './chapter.ts'
@@ -162,7 +163,9 @@ export async function askCard(r: ResultView, fresh = false): ReturnType<Answerer
   // 手动输入的词恰好也在书里出现，不代表用户选了那一句。
   const source = r.here ? r.place : null
   const seen = source?.book.sentences[source.index]?.text ?? r.senses[0]?.text ?? ''
-  return answerer.card({ ...name, pos: r.pos, type: r.type, seen }, { bookId: source?.book.id ?? null, fresh })
+  // 词表里有读音的用词表的，和卡片上写的才一样
+  const said = name.kind === 'word' ? wordFacts(r.lang, { lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }).reading : undefined
+  return answerer.card({ ...name, pos: r.pos, type: r.type, said: r.reading && !name.reading && r.reading !== r.query ? r.reading : said, seen }, { bookId: source?.book.id ?? null, fresh })
 }
 export type Picked = { bookId: string; sentenceId: string }
 const placeAt = (at: Picked | null): Place | null => {

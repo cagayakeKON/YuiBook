@@ -126,7 +126,7 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const { t } = useTranslation('lookup')
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
-  const from = useLookup((s) => s.from)
+  const direct = useLookup((s) => s.direct)
   const turn = useLookup((s) => s.turn)
   const [again, setAgain] = useState('')
   // 还在查、没有查到时，字留在输入框里，改一改就能再查
@@ -137,7 +137,7 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
     if (!lookup.back()) onBack?.()
   }
   // 按浏览器和手机的返回，和左上角的箭头一样一层层退
-  useBackLayers(home || place === 'pane' ? 0 : place === 'page' && !from ? depth + 1 : depth, back)
+  useBackLayers(home ? 0 : place === 'pane' || direct ? depth : depth + 1, back)
   const close = onClose && <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
   // 换了内容才重新进场，收藏、写笔记、查好了的时候不动
   const key = home ? 'home' : turn

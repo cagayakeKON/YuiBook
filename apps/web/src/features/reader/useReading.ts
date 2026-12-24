@@ -1,5 +1,6 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
 import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, run, setProgress, useSettings } from '../../data/index.ts'
+import { loadWordTable } from '../../engine/text/facts.ts'
 import { deviceKind } from '../../platform/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { clearSelection, readSelection } from './SelectionNote.tsx'
@@ -13,6 +14,8 @@ export function useProgress(book: Book): void {
   useEffect(() => {
     prepareAudio(book)
   }, [book])
+  // 点一句的时候，词性和重音已经查得到
+  useEffect(() => void loadWordTable(book.lang.code), [book.lang.code])
   useEffect(() => {
     run(openBook({ bookId: id }))
     const s = player.getState()

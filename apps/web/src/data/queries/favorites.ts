@@ -93,6 +93,8 @@ export interface FavoriteView {
   lang: string
   text: string
   reading: string
+  /** 书上的读音和词典不同，朗读时要送读音 */
+  unusual: boolean
   meaning: string
   detail: string
   /** 在书里的哪一句。书移除了、句子删掉了就是 null */
@@ -159,12 +161,8 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
   // 仍可跳回原文，但换过解释语言的书不能覆盖收藏时的原句和译文。
   const live = place?.book.record.explainLang === (f.explainLang ?? NATIVE) ? place.book.sentences[place.index] : undefined
   const entry = f.kind === 'word' && place ? library.words.get(wordKey(f.lang, f.text)) : undefined
-  const head = entry
-    ? headword(
-        entry,
-        live?.words.find((w) => matchesWord(f, w)),
-      )
-    : undefined
+  const here = f.kind === 'word' ? live?.words.find((w) => matchesWord(f, w)) : undefined
+  const head = entry ? headword(entry, here) : undefined
   // 单词的意思是收藏时那一句里的，以后不跟着变。那时还没有解释的，看现在有没有
   const now = f.kind === 'sentence' ? { meaning: '', detail: '' } : liveOf(live, f)
   const same = live?.text === (f.sentence?.text ?? f.text)
@@ -178,6 +176,7 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     lang: f.lang,
     text,
     reading: f.own.reading ?? (f.reading || head?.lemmaReading || ''),
+    unusual: !!here?.dictionaryReading,
     meaning: f.own.meaning ?? (f.kind === 'sentence' ? live?.translation || (live && !same ? '' : f.meaning) : f.meaning || now.meaning),
     detail: f.kind === 'sentence' ? live?.structure || (live && !same ? '' : f.detail) : f.detail || now.detail,
     place,

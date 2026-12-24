@@ -51,6 +51,7 @@ const codes = new Set([
   'storage.undo',
   'reader.chapter',
   'reader.image',
+  'words.load',
   'app.transition',
   'app.capability',
   'app.locale',

@@ -104,6 +104,37 @@ export function around(list: Segment[], space: '' | ' '): Segment[] {
   if (space) lead = lead.slice(lead.indexOf(' ') + 1)
   return [{ text: `…${lead}` }, ...list.slice(at)]
 }
+/** 从一句里剪下一个词和它前后的几个字。cutBefore、cutAfter 是那一头还有字，是剪断的 */
+export function cutting(text: string, [from, to]: Word['at'], space: '' | ' '): { before: string; text: string; after: string; cutBefore: boolean; cutAfter: boolean } {
+  const near = space ? 16 : 5
+  let start = Math.max(0, from - near)
+  let end = Math.min(text.length, to + near)
+  if (space) {
+    // 不从单词中间剪。旁边的词太长，就只剩这个词自己
+    if (start) start = (text.slice(start, from).indexOf(' ') + 1 || from - start) + start
+    if (end < text.length) end = to + Math.max(0, text.slice(to, end).lastIndexOf(' '))
+  } else {
+    // 两个编码合成的一个字不剪开
+    if (/[\udc00-\udfff]/.test(text[start] ?? '')) start--
+    if (/[\udc00-\udfff]/.test(text[end] ?? '')) end++
+  }
+  return { before: text.slice(start, from), text: text.slice(from, to), after: text.slice(to, end), cutBefore: start > 0, cutAfter: end < text.length }
+}
+/** 书里的一处：哪一句的哪个词 */
+export interface Spot {
+  text: string
+  word: Word
+}
+/** 这几个词里，书里写得和原形不一样的。写法相同的只要一处 */
+export function spotsOf({ text }: { text: string }, words: readonly Word[]): Spot[] {
+  const seen = new Set<string>()
+  return words.flatMap((word) => {
+    const written = text.slice(...word.at)
+    if (written.toLowerCase() === word.lemma.toLowerCase() || seen.has(written)) return []
+    seen.add(written)
+    return [{ text, word }]
+  })
+}
 /** 意思太长时只取第一个，放在单词下面 */
 export function brief(meaning: string): string {
   return (

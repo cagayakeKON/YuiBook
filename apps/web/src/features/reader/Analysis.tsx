@@ -1,14 +1,15 @@
 import { styled } from '@mui/material/styles'
-import { type Word, wordClass } from '@yuibook/shared'
+import { wordClass } from '@yuibook/shared'
 import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, phraseOf, type Sentence, useSettings, wordText } from '../../data/index.ts'
+import { type Book, phraseOf, type Sentence, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, hideScrollbar, motion, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { BookText, Button, IconButton, SkeletonLines, Surface } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
 import { SaveButton } from '../saving/index.ts'
-import { canSave, GrammarCard, LookUpWord, listed, NoteField, Phrase, readingOf, SaveSentence, Translation, useWord, WordLink, WordMeaning, WordTags } from './parts.tsx'
+import { type Listed, listed } from './listed.ts'
+import { canSave, GrammarCard, LookUpWord, NoteField, ParticleName, Phrase, SaveSentence, Translation, useWord, WordInSentence } from './parts.tsx'
 import { reader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
@@ -59,29 +60,21 @@ const Words = styled('div')(({ theme }) => ({
   gap: 2,
   borderRadius: radius.inner,
   overflow: 'hidden',
-  [theme.containerQueries('analysis').up(470)]: { gridTemplateColumns: '1fr 1fr', '& > :last-child:nth-of-type(odd)': { gridColumn: '1/-1' } },
+  [theme.containerQueries('analysis').up(470)]: { gridTemplateColumns: '1fr 1fr', '--reading-room': '18px', '& > :last-child:nth-of-type(odd)': { gridColumn: '1/-1' } },
 }))
-const Card = styled('div')(({ theme }) => ({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0,1fr) 44px',
-  alignItems: 'start',
-  padding: '12px 4px 12px 18px',
+const Card = styled('div')({
+  padding: '8px 14px 12px 16px',
   borderRadius: radius.joint,
   background: role('paper'),
   transition: 'background-color .2s',
   ...wordColors(),
-  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})` },
-  '& > button': { marginTop: -4 },
-  '& > div': { display: 'grid', gridTemplateColumns: 'minmax(0,5fr) minmax(0,7fr)', gridTemplateRows: 'auto 1fr', columnGap: 14 },
-  '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: '1.4em', lineHeight: 1.35, justifySelf: 'start', '& > b': { fontWeight: 600 } },
-  '& small': { fontSize: '.9em', lineHeight: 1.5, color: role('on-surface-variant') },
-  // 读音不从中间断开
-  '& > div > small': { display: 'inline-block' },
-  '& p': { gridColumn: 2, gridRow: '1/3', lineHeight: 1.55, paddingTop: '.15em', '& > small': { display: 'block' } },
-  [theme.containerQueries('analysis').up(470)]: { '& > div': { display: 'block' }, '& .word': { marginRight: 8 }, '& p': { padding: 0 } },
-  // 词多，或者画面矮：词性接在意思后面，一屏放得下更多
-  '[data-many] > &': { padding: '6px 2px 6px 14px', '& > button': { marginBlock: -6 }, '& > div': { paddingTop: 3 }, '& .word': { fontSize: '1.2em' }, [theme.containerQueries('analysis').up(470)]: { '& p > small': { display: 'inline', marginLeft: 8 } } },
-}))
+  // 点中的卡片自己有底色，剪下来的那个词换成纸的颜色，才看得出来
+  '&[data-on]': { background: `var(--word-container, ${role('primary-container')})`, '--mark-bg': role('paper') },
+  // 收藏的图标和卡片的右边对齐
+  '& > div > div:first-of-type > button': { margin: '-2px -12px 0 0' },
+  // 词多，或者画面矮：排得紧一点，一屏放得下更多
+  '[data-many] > &': { padding: '5px 12px 8px 14px', '--word-size': '1.25em' },
+})
 /** 词组占满一行，放在它的几个词前面 */
 const PhraseCard = styled(Phrase)({ gridColumn: '1/-1', padding: '12px 4px 12px 18px', borderRadius: radius.joint, background: role('secondary-container'), color: role('on-secondary-container') })
 const Particles = styled('div')({
@@ -103,26 +96,12 @@ const GrammarList = styled('div')({
 })
 const Note = styled('div')({ '& .MuiInputBase-root': { background: role('paper'), borderRadius: radius.inner, minHeight: 72, padding: '14px 20px', fontSize: '1em', lineHeight: 1.8 } })
 
-function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; word: Word; text: string; on: boolean }) {
+function WordCard({ book, ex, word, text, on, spots }: { book: Book; ex: Explaining } & Listed) {
   const { t } = useTranslation(['reader', 'common'])
-  const { s } = ex
-  const { draft, meaning } = useWord(book, s, word)
-  const reading = readingOf(word, text)
+  const { draft } = useWord(book, ex.s, word)
   return (
     <Card data-testid={ids.reader.wordItem} data-id={text} data-class={wordClass(word)} data-on={on || undefined}>
-      <div>
-        <WordLink className="word" book={book} s={s} word={word} text={text} />
-        {reading && (
-          <BookText as="small" lang={book.lang}>
-            {reading}
-          </BookText>
-        )}
-        <p>
-          <WordMeaning ex={ex} book={book} word={word} meaning={meaning} />
-          <WordTags book={book} word={word} text={text} />
-        </p>
-      </div>
-      {canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}
+      <WordInSentence book={book} ex={ex} word={word} spots={spots} action={canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />} />
     </Card>
   )
 }
@@ -153,19 +132,17 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
   // 大的按钮是点一句时没有做的那一种。点了不朗读时，朗读才是这里最要紧的
   const tap = useSettings((x) => x.tap)
   const once = tap !== 'once'
-  const picked = word === null ? null : s.words[word]
-  const on = picked ? wordText(s, picked) : null
   // 点到的词滚到看得见的地方
   useLayoutEffect(() => {
     const box = body.current
     const hit = box?.querySelector<HTMLElement>('[data-on][data-class]')
-    if (!box || !hit || on === null) return
+    if (!box || !hit || word === null) return
     const r = hit.getBoundingClientRect()
     const q = box.getBoundingClientRect()
     const top = q.top + (box.firstElementChild as HTMLElement).offsetHeight + 4
     if (r.bottom > q.bottom - 60) box.scrollTop += r.bottom - q.bottom + 60
     else if (r.top < top) box.scrollTop -= top - r.top
-  }, [on])
+  }, [word])
   useNoteFocus(note)
   return (
     <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
@@ -188,9 +165,9 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
             const before = main[i - 1]
             const first = phrase && (!before || phraseOf(s, before.word) !== phrase)
             return (
-              <Fragment key={w.text}>
+              <Fragment key={w.word.at[0]}>
                 {first && <PhraseCard book={book} s={s} phrase={phrase} />}
-                <WordCard book={book} ex={ex} {...w} on={w.text === on} />
+                <WordCard book={book} ex={ex} {...w} />
               </Fragment>
             )
           })}
@@ -198,12 +175,12 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
         {particles.length > 0 && (
           <Particles>
             {particles.map((w) => (
-              <Fragment key={w.text}>
-                <span data-testid={ids.reader.particle} data-id={w.text} data-on={w.text === on || undefined}>
+              <Fragment key={w.word.at[0]}>
+                <span data-testid={ids.reader.particle} data-id={w.text} data-on={w.on || undefined}>
                   <BookText as="b" lang={book.lang}>
                     {w.text}
                   </BookText>{' '}
-                  {w.word.meaning || <WordTags book={book} word={w.word} text={w.text} />}
+                  {w.word.meaning || <ParticleName book={book} word={w.word} />}
                   <LookUpWord book={book} s={s} word={w.word} />
                 </span>
               </Fragment>

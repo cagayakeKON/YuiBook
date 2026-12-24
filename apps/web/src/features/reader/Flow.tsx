@@ -7,6 +7,7 @@ import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
 import { Figure, InlineImage } from './Figure.tsx'
+import type { Slice } from './opening.ts'
 import { reader } from './store.ts'
 
 /**
@@ -43,7 +44,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& em': { fontStyle: 'normal', textEmphasis: 'filled sesame', textEmphasisPosition: 'over right' },
   '&:not([data-justify]) em': { fontStyle: 'italic', textEmphasis: 'none' },
   '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { padding: '3em 0 1.6em' }, '&:not([data-start])': { breakInside: 'avoid' } },
-  '& > .lead': { height: 'var(--height)', breakAfter: 'column' },
+  '& > .lead:not([data-part])': { height: 'var(--height)', breakAfter: 'column' },
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
   '& .tail': { whiteSpace: 'nowrap' },
@@ -150,6 +151,8 @@ interface FlowProps {
   /** 只画第几块到第几块（不含） */
   from?: number
   to?: number
+  /** 前面的没有画，第一块从哪一栏、多高的地方开始 */
+  start?: Slice['start']
   ruby: boolean
   /** 正在读的一句 */
   on: number
@@ -158,7 +161,7 @@ interface FlowProps {
   /** 竖屏时，解析放在原句的位置。横屏是空的 */
   inline: ReactNode
 }
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, ruby, on, open, word, inline }: FlowProps) {
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, start = null, ruby, on, open, word, inline }: FlowProps) {
   const { t } = useTranslation('reader')
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
@@ -174,7 +177,8 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
-      {plate && <div className="lead" />}
+      {(start ? start.column > 0 : plate) && <div className="lead" />}
+      {start && <div className="lead" data-part="" style={{ height: start.top }} />}
       {!paged && from === 0 && previous && !plate && (
         <div className="turn" data-start="">
           <Button testId={ids.reader.previousChapter} variant="text" onClick={() => reader.turnTo(previous.id, 'end')}>

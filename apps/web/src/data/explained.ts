@@ -1,4 +1,4 @@
-import { type Explained, isFunctionWord, type Piece, type Word } from '@yuibook/shared'
+import { type Explained, isFunctionWord, type Piece, type TextSentence, type Word, type WordFix } from '@yuibook/shared'
 
 /**
  * 一句解释得怎样了：
@@ -55,16 +55,48 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
   return Object.keys(byNative).length ? { ...result, byNative } : result
 }
 
-/** 把解释填进空着的地方。用户自己写的不动 */
-export function fill(piece: Piece, by: Explained): Piece {
+/** 填好解释的一句 */
+export interface Filled extends Piece {
+  /** AI 指出认错的词 */
+  fixes?: WordFix[]
+  /** 分词原来的结果。AI 换过原形时才有，重新解释时送去的是它 */
+  cut?: Word[]
+}
+/**
+ * 换成 AI 指出的原形。只改怎么显示和收藏什么，书里的字、分词的位置、朗读都不动。
+ * 变形是照错的原形算的，不再写。
+ */
+function corrected(w: Word, text: string, { lemma, reading, pos }: WordFix): Word {
+  const written = text.slice(...w.at)
+  const { type, form, lemmaReading: _, ...rest } = w
+  if (!lemma) return { ...rest, lemma: written, pos: 'X' }
+  const said = reading ? { lemmaReading: reading, ...(written === lemma && !w.dictionaryReading && { reading }) } : {}
+  // 原形没有错，只是读音错了：辛い 是 つらい，不是 からい
+  if (lemma === w.lemma) return { ...w, ...said }
+  return { ...rest, lemma, pos, ...said }
+}
+/** 把解释填进空着的地方。用户自己写的不动。source 是书里原来的那一句，用来看哪些词用户改过 */
+export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'words'>): Filled {
   const at = new Map(by.words.map((w) => [w.at.join(), w]))
+  const before = new Map(source?.words.map((w) => [w.at.join(), w]))
+  const mine = (w: Word) => {
+    const old = before.get(w.at.join())
+    return !!old && (old.reading !== w.reading || old.lemma !== w.lemma)
+  }
+  const fixes = new Map(by.fixes?.map((f) => [f.at.join(), f]))
+  const right = (w: Word): Word => {
+    const fix = fixes.get(w.at.join())
+    return fix && !mine(w) ? corrected(w, piece.text, fix) : w
+  }
   return {
+    ...(by.fixes?.length && { fixes: by.fixes, cut: piece.words }),
     ...piece,
     translation: piece.translation || by.translation,
     structure: piece.structure || by.structure,
     grammar: piece.grammar.length ? piece.grammar : by.grammar,
     phrases: piece.phrases?.length ? piece.phrases : by.phrases,
-    words: piece.words.map((w) => {
+    words: piece.words.map((old) => {
+      const w = right(old)
       const found = w.meaning ? undefined : at.get(w.at.join())
       return found ? { ...w, meaning: found.meaning, note: w.note || (found.note ?? '') } : w
     }),
@@ -79,4 +111,5 @@ export function howExplained(piece: Piece, asked: 'done' | 'refused' | null): Ho
   return asked && piece.translation ? 'part' : 'no'
 }
 /** 把现在看到的解释整个带走，不管是谁写的。没有译文的不算 */
-export const carried = ({ translation, structure, words, phrases = [], grammar }: Piece): Explained | undefined => (translation ? { translation, structure, phrases, grammar, words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined)
+export const carried = ({ translation, structure, words, phrases = [], grammar, fixes }: Filled): Explained | undefined =>
+  translation ? { translation, structure, phrases, grammar, ...(fixes && { fixes }), words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined

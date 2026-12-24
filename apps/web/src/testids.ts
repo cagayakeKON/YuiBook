@@ -230,6 +230,11 @@ export const ids = {
     coverFile: 'shelf-cover-file',
     coverCancel: 'shelf-cover-cancel',
   },
+  /** 单词，在阅读、收藏、查询里样子一样 */
+  word: {
+    tags: 'word-tags',
+    excerpt: 'word-excerpt',
+  },
   reader: {
     page: 'reader-page',
     missing: 'reader-missing-panel',
@@ -428,6 +433,7 @@ export const ids = {
     kind: 'favorites-kind-option',
     item: 'favorites-item',
     itemPlay: 'favorites-item-play',
+    itemSpeak: 'favorites-item-speak',
     none: 'favorites-none-text',
     lookUp: 'favorites-lookup-button',
     clearSamples: 'favorites-samples-clear',
@@ -509,6 +515,7 @@ export const ids = {
     part: 'lookup-word-item',
     partDetail: 'lookup-word-detail',
     partOpen: 'lookup-word-open',
+    partSpeak: 'lookup-word-speak',
     partSave: 'lookup-word-save',
     line: 'lookup-image-line',
     place: 'lookup-source-item',
@@ -516,6 +523,7 @@ export const ids = {
     placePlay: 'lookup-source-play',
     sense: 'lookup-sense-item',
     sensePlay: 'lookup-sense-play',
+    senseUse: 'lookup-sense-use',
     grammar: 'lookup-grammar-item',
     grammarSave: 'lookup-grammar-save',
     related: 'lookup-related-item',

@@ -23,7 +23,8 @@ export const lookupResult = z.object({
   meaning: z.string(),
   note: z.string().default(''),
   parts: z.array(resultPart).default([]),
-  senses: z.array(z.object({ meaning: z.string(), text: z.string(), translation: z.string() })).default([]),
+  /** uses 是这个意思时的用法：transitive、intransitive、countable、uncountable。以前查的没有 */
+  senses: z.array(z.object({ meaning: z.string(), text: z.string(), translation: z.string(), uses: z.array(z.string()).optional() })).default([]),
   related: z.array(z.object({ text: z.string(), reading: z.string(), meaning: z.string() })).default([]),
   grammar: z.array(grammarPoint.partial({ id: true })).default([]),
   lines: z.array(z.object({ text: z.string(), meaning: z.string(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() })).default([]),

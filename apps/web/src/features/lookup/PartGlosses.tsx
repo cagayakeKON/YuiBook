@@ -1,13 +1,13 @@
 import { type CSSObject, styled } from '@mui/material/styles'
-import { language } from '@yuibook/languages'
-import { isFunctionWord, wordClass } from '@yuibook/shared'
+import { language, NATIVE } from '@yuibook/languages'
+import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
-import { brief, hasLetters, type PartView, partRef, type ResultView, resolveResult, useData } from '../../data/index.ts'
-import { usePosLabel } from '../../i18n/pos.ts'
+import { brief, hasLetters, type PartView, partRef, type ResultView, resolveResult, spotsOf, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { fonts, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { Bone, BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { SaveButton } from '../saving/index.ts'
+import { WordFace } from '../word/index.ts'
 import { lookup, useLookup } from './store.ts'
 import { useOpenResult } from './useOpenResult.ts'
 
@@ -62,25 +62,20 @@ export function PartGlosses({ parts, lang: code, live = false, fromBook = false,
 }
 
 const Detail = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 4,
   marginTop: 'var(--detail-top,20px)',
-  padding: '16px 12px 16px 20px',
+  padding: '12px 20px 16px',
   borderRadius: radius.field,
   fontSize: typeSize.body,
   lineHeight: '26px',
   ...wordColors(),
   background: `var(--word-container, ${role('surface-container-low')})`,
-  '& > div': { flex: 1 },
-  '& b': { fontSize: typeSize.titleLarge, lineHeight: '34px', fontWeight: 600, color: `var(--word, ${role('on-surface')})` },
-  '& small': { fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant') },
-  '& b + small': { marginLeft: 12 },
+  '--word-size': `${typeSize.titleLarge}px`,
+  '--mark-bg': role('paper'),
+  '& > div > div:first-of-type > button:last-of-type': { marginRight: -10 },
 })
 /** 点开的那个词 */
 export function PartDetail({ r }: { r: ResultView }) {
   const { t } = useTranslation('lookup')
-  const label = usePosLabel()
   const open = useOpenResult()
   const picked = useLookup((s) => s.part)
   const state = useData((s) => s)
@@ -88,26 +83,35 @@ export function PartDetail({ r }: { r: ResultView }) {
   if (!part || !hasLetters(part.text)) return null
   const ref = partRef(state, r, part)
   const draft = resolveResult(state, ref)?.draft
-  const pos = label(part, r.lang)
-  const same = part.lemma === part.text
+  const { lemma, reading, pos, type, form, meaning } = part
+  // 书里的词记着自己在哪里。AI 拆开的没有，按顺序找
+  const from = r.parts.slice(0, r.parts.indexOf(part)).reduce((at, p) => Math.max(at, r.query.indexOf(p.text, at) + p.text.length), 0)
+  const start = part.at?.[0] ?? r.query.indexOf(part.text, from)
+  const said = part.lemmaReading ?? (lemma === part.text ? reading : undefined)
+  const word: Word = { at: [start, start + part.text.length], lemma, pos, meaning, note: '', ...(reading && { reading }), ...(said && { lemmaReading: said }), ...(type && { type }), ...(form && { form }) }
   return (
     <Detail data-testid={ids.lookup.partDetail} data-id={part.n} data-class={wordClass(part)}>
-      <div>
-        <p>
-          <BookText as="b" lang={r.lang}>
-            {part.lemma}
-          </BookText>
-          {same && part.reading && (
-            <BookText as="small" lang={r.lang}>
-              {part.reading}
+      <WordFace
+        lang={language(r.lang)}
+        native={r.explainLang ?? NATIVE}
+        word={word}
+        name={
+          <span className="word">
+            <BookText as="b" lang={r.lang}>
+              {lemma}
             </BookText>
-          )}
-        </p>
-        {part.meaning && <p>{part.meaning}</p>}
-        <small>{same ? pos : t('wordForm', { pos, text: part.text })}</small>
-      </div>
-      <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
-      {!isFunctionWord(part) && draft && <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />}
+          </span>
+        }
+        meaning={meaning}
+        spots={start < 0 ? [] : spotsOf({ text: r.query }, [word])}
+        speakId={ids.lookup.partSpeak}
+        action={
+          <>
+            <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
+            {!isFunctionWord(part) && draft && <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />}
+          </>
+        }
+      />
     </Detail>
   )
 }
