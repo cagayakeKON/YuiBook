@@ -47,6 +47,8 @@ const Body = styled('div')({
   margin: '0 -12px',
   padding: '0 12px 70px',
   mask: 'linear-gradient(#000 calc(100% - 56px),transparent)',
+  // 译文下面本来就空着一段，按钮靠近它要解决的那句话，离单词远一点
+  '--help-margin': '-6px 0 22px 6px',
   '& h2': { fontSize: '.95em', lineHeight: 1.5, fontWeight: 500, color: role('on-surface-variant'), margin: '20px 0 8px 6px' },
   '@media (max-height:500px)': { paddingBottom: 40, mask: 'linear-gradient(#000 calc(100% - 28px),transparent)' },
 })

@@ -35,10 +35,10 @@ const RingRoot = styled('span')({
   '&[data-bad]::after': { content: '""', position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, background: role('error'), boxShadow: `0 0 0 2px ${role('surface')}` },
 })
 
-/** 在等，不知道要多久：四分之一圈在转。不写大小就贴着按钮的边 */
+/** 在等，不知道要多久：三分之一圈在转，从正上方开始。不写大小就贴着按钮的边 */
 export const Spin = ({ size }: { size?: number }) => (
   <SpinRoot viewBox="0 0 32 32" aria-hidden="true" style={size ? { position: 'static', width: size, height: size } : undefined}>
-    <circle cx="16" cy="16" r="13.5" strokeDasharray="28 100" />
+    <circle cx="16" cy="16" r="13.5" strokeDasharray="28 100" transform="rotate(-90 16 16)" />
   </SpinRoot>
 )
 const SpinRoot = styled('svg')({

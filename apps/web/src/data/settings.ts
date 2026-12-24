@@ -1,5 +1,8 @@
+import type { DeviceKind } from '@yuibook/shared'
+import { z } from 'zod'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { nameHere } from './space.ts'
 
 /** 怎么往下读：一页一页翻，还是一直往下滚 */
 export type Turning = 'pages' | 'scroll'
@@ -12,7 +15,7 @@ export interface ModelChoice {
   id: string
   name: string
 }
-/** 只属于这台设备的设置，不同步。手机上字小一点，iPad 上字大一点，各记各的 */
+/** 每一项都会同步，加一项时在下面的 checks 里也加上。和屏幕大小有关的几项，同一种设备之间才共用 */
 export interface Settings {
   /** 界面语言。null 是跟着系统 */
   uiLanguage: string | null
@@ -51,6 +54,47 @@ export const RATES: readonly number[] = [0.75, 1, 1.25, 1.5]
 /** 每点一下换到下一档，最后一档回到第一档 */
 export const nextRate = (rate: number): number => RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
 
+const turning = z.enum(['pages', 'scroll'])
+const choice = z.object({ id: z.string(), name: z.string() })
+/** 从别的设备来的，对得上才用。更新的应用存的、坏了的，不要 */
+const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
+  uiLanguage: z.string().nullable(),
+  theme: z.enum(['system', 'light', 'dark']),
+  slimRail: z.boolean(),
+  zoom: z.number().int().min(ZOOM.min).max(ZOOM.max),
+  bookFace: z.enum(['serif', 'sans']),
+  ruby: z.boolean(),
+  wideTurning: turning,
+  tallTurning: turning,
+  panelRatio: z.number().min(0).max(1),
+  showStructure: z.boolean(),
+  showGrammar: z.boolean(),
+  tap: z.enum(['onward', 'once', 'quiet']),
+  rate: z.number().min(0.25).max(4),
+  loop: z.boolean(),
+  gap: z.boolean(),
+  models: z.partialRecord(z.enum(['text', 'speech', 'hear', 'decide']), choice),
+  voice: z.string().min(1),
+  speechAgreed: z.boolean(),
+  prepareSpeed: z.enum(['flex', 'fast']),
+  openBookId: z.string().nullable(),
+}
+export function readSettings(values: Readonly<Record<string, unknown>>): Partial<Settings> {
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => {
+      const read = Object.hasOwn(checks, key) ? checks[key as keyof Settings].safeParse(value) : null
+      return read?.success ? [[key, read.data]] : []
+    }),
+  )
+}
+/** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
+const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio'] satisfies (keyof Settings)[]
+export const EVERYWHERE = 'all'
+export type Screen = 'ipad' | 'phone' | 'computer'
+export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
+/** 这一项记在哪一条里 */
+export const placeOf = (key: string, screen: Screen): string => (BY_SCREEN.includes(key) ? screen : EVERYWHERE)
+
 export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
@@ -76,7 +120,7 @@ export const useSettings = create<Settings>()(
       openBookId: null,
     }),
     {
-      name: 'yuibook.settings',
+      name: nameHere('yuibook.settings'),
       version: 3,
       // 以前默认不全标，所以只有自己选过“不标”的才保持不显示
       migrate: (old, version) => (version < 3 ? { ...(old as Settings), ruby: (old as { ruby?: unknown }).ruby !== 'off' } : (old as Settings)),

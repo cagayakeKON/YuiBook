@@ -7,6 +7,7 @@ import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { elevation, lineClamp, radius, role } from '../../theme/index.ts'
 import { BookText, Button, Cover, FootNote, faceStyle, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useWidth } from '../../ui/index.ts'
+import { CloudBadge, CloudText } from '../cloud/index.ts'
 import { useFound } from '../finding/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { bookActions } from './actions.ts'
@@ -53,6 +54,8 @@ const CoverButton = styled(Pressable)({
   transition: 'translate .3s cubic-bezier(.2,0,0,1)',
   '@media (hover: hover)': { '&:hover': { translate: '0 -6px', '& > span': { boxShadow: elevation.bookLifted } } },
 })
+/** 封面，和角上的一个小按钮 */
+const Front = styled('div')({ position: 'relative', '& > button + button': { position: 'absolute', right: 8, bottom: 8, transition: 'translate .3s cubic-bezier(.2,0,0,1)' }, '@media (hover: hover)': { '& > button:first-of-type:hover + button': { translate: '0 -6px' } } })
 const Caption = styled('div')({ display: 'flex', alignItems: 'flex-start', gap: 4, marginTop: 8, '& > span': { flex: 1 }, '& > button': { margin: '-8px -10px 0 0' } })
 const Found = styled('div')({
   marginTop: 8,
@@ -68,9 +71,12 @@ function BookItem({ book }: { book: Book }) {
   const at = useData((s) => positionOf(s, book))
   return (
     <Item data-testid={ids.shelf.book} data-id={book.id} style={faceStyle(face)} onContextMenu={bookActions.onContextMenu(book.id)}>
-      <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { morph: true, from: e.currentTarget.querySelector('span') })}>
-        <Cover face={face} />
-      </CoverButton>
+      <Front>
+        <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { morph: true, from: e.currentTarget.querySelector('span') })}>
+          <Cover face={face} />
+        </CoverButton>
+        <CloudBadge book={book} />
+      </Front>
       <div data-strip="">
         <Strip look="thin" lengths={stripLengths(book)} at={at} />
       </div>
@@ -91,6 +97,7 @@ function BookItem({ book }: { book: Book }) {
         </span>
         <IconButton testId={ids.shelf.bookMenu} data-id={book.id} icon="more" label={t('common:action.moreOf', { title: book.title })} aria-haspopup="menu" onClick={bookActions.onButton(book.id)} />
       </Caption>
+      <CloudText book={book} under />
     </Item>
   )
 }
@@ -118,9 +125,9 @@ export function Library() {
     { value: 'en', label: t('common:language.en') },
     { value: 'audio', label: t('audiobooks') },
   ]
-  // 窄的屏幕上键盘会占掉一半：一开始找，就把搜索框移到最上面，下面全留给结果
+  // 一开始找，就把搜索框移到最上面，下面全留给结果。窄的屏幕上键盘会占掉一半，点开搜索框就移
   const section = useRef<HTMLElement>(null)
-  const seeking = width > 0 && width < 900 && (searching || query !== '')
+  const seeking = width > 0 && ((width < 900 && searching) || query !== '')
   useEffect(() => {
     if (seeking) section.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
   }, [seeking])

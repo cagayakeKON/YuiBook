@@ -1,0 +1,129 @@
+import { requireMcpAuth } from '@better-auth/mcp'
+import { createMcpHandler } from '@modelcontextprotocol/server'
+import { appAnswer, appAsk, appManual, appScopes, appsOpen, isLocalAddress } from '@yuibook/shared'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { Refused } from '../auth/accounts.ts'
+import { ACCOUNT_PAGE, type Auth, mcpAddress } from '../auth/index.ts'
+import { type Env, read } from '../auth/routes.ts'
+import type { Changes } from '../mcp/changes.ts'
+import { mcpServer } from '../mcp/tools.ts'
+import type { Files } from '../sync/files.ts'
+import type { Records } from '../sync/records.ts'
+import type { Apps, Caller } from './apps.ts'
+import { mayAsk, mayRegister, siteOf } from './sites.ts'
+
+const TOKEN = '/api/auth/oauth2/token'
+const REGISTER = '/api/auth/oauth2/register'
+const REVOKE = '/api/auth/oauth2/revoke'
+/** 外面的应用从它们自己的服务器发来的，不带 Cookie，靠令牌或密码 */
+export const OUTSIDE = ['/mcp', TOKEN, REGISTER, REVOKE]
+/** 一分钟最多登记几个应用 */
+const PER_MINUTE = 5
+const WAIT = { error: 'temporarily_unavailable', error_description: 'Too many registrations, try again in a minute' }
+
+/** 哪家的地址变了，看日志就知道要把谁加进 YUIBOOK_APP_SITES */
+const strangers = (addresses: readonly string[]) => console.error(`没有让应用连接，不认识它的网站：${[...new Set(addresses.map((a) => siteOf(a) ?? '（不是网址）'))].join('、').slice(0, 200)}`)
+/** 同一个请求，换掉几样 */
+const again = (from: Request, { url = from.url, body }: { url?: string; body?: string } = {}): Request => new Request(url, { method: from.method, headers: from.headers, ...(body !== undefined && { body }) })
+
+export function appRoutes({ auth, apps, records, files, changes, mine, url, appSites }: { auth: Auth; apps: Apps; records: Records; files: Files; changes: Changes; mine: MiddlewareHandler<Env>; url: string; appSites: readonly string[] }) {
+  const app = new Hono<Env>()
+
+  // 说明文件：谁管授权、有哪些地址。Better Auth 做，网址在最上层
+  for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/api/auth/jwks']) app.get(path, (c) => auth.handler(c.req.raw))
+
+  app.get('/api/auth/oauth2/authorize', (c) => {
+    const to = new URL(c.req.url)
+    const ask = to.searchParams
+    if (!mayAsk(ask.get('client_id') ?? '', appSites)) {
+      strangers([ask.get('client_id') ?? ''])
+      return c.redirect(`${ACCOUNT_PAGE}?error=unknown_app`)
+    }
+    // 每次都让用户看一眼。没有写明给谁用的，就是给 /mcp；没有要“一直连着”的也给，不然过一小时就断
+    if (ask.get('prompt') !== 'none') ask.set('prompt', [...new Set([...(ask.get('prompt') ?? '').split(' ').filter(Boolean), 'consent'])].join(' '))
+    if (!ask.has('resource')) ask.set('resource', mcpAddress(url))
+    const wanted = (ask.get('scope') ?? '').split(' ').filter(Boolean)
+    ask.set('scope', [...new Set([...(wanted.length ? wanted : appScopes), 'offline_access'])].join(' '))
+    return auth.handler(again(c.req.raw, { url: to.href }))
+  })
+
+  app.post(TOKEN, async (c) => {
+    const body = await c.req.text()
+    const given = new URLSearchParams(body).get('refresh_token')
+    const reply = await auth.handler(again(c.req.raw, { body }))
+    if (!given || !reply.ok) return reply
+    const made = (await reply.clone().json()) as { refresh_token?: string }
+    if (!made.refresh_token || !apps.keepToken(given, made.refresh_token)) return reply
+    const headers = new Headers(reply.headers)
+    headers.delete('content-length')
+    return new Response(JSON.stringify({ ...made, refresh_token: given }), { status: reply.status, headers })
+  })
+  app.post(REVOKE, (c) => auth.handler(c.req.raw))
+
+  let lately: number[] = []
+  app.post(REGISTER, async (c) => {
+    const now = Date.now()
+    lately = lately.filter((at) => at > now - 60_000)
+    if (lately.length >= PER_MINUTE) return c.json(WAIT, 429, { 'retry-after': '60' })
+    lately.push(now)
+    apps.sweep(now)
+    const asked = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+    const redirects = Array.isArray(asked?.redirect_uris) ? asked.redirect_uris.map(String) : []
+    const strange = redirects.filter((r) => !mayRegister(r, appSites))
+    if (!asked || !redirects.length || strange.length) {
+      strangers(strange)
+      return c.json({ error: 'invalid_redirect_uri', error_description: 'This server only accepts redirect URIs of known apps' }, 400)
+    }
+    // 只收用得到的几项。别的（例如退出时要通知的地址）会让服务器去连别人写的网址
+    const kept = ['client_name', 'client_uri', 'redirect_uris', 'token_endpoint_auth_method', 'grant_types', 'response_types', 'application_type']
+    return auth.handler(again(c.req.raw, { body: JSON.stringify(Object.fromEntries(kept.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k]]])))) }))
+  })
+
+  const handler = createMcpHandler((ctx) => mcpServer(ctx.authInfo?.extra?.who as Caller, { records, files, changes }), { onerror: (e) => console.error('/mcp', e.name) })
+  const guarded = requireMcpAuth(
+    auth,
+    async (request, claims) => {
+      const app = String(claims.azp ?? '')
+      const who = apps.caller(String(claims.sub ?? ''), app, String(claims.scope ?? '').split(' '))
+      // 断开了，或者总开关关了
+      if (!who)
+        return new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'This connection has been turned off in YuiBook' }, id: null }), {
+          status: 401,
+          headers: { 'content-type': 'application/json', 'www-authenticate': `Bearer error="invalid_token", resource_metadata="${url}/.well-known/oauth-protected-resource/mcp"` },
+        })
+      return handler.fetch(request, { authInfo: { token: '', clientId: app, scopes: who.scopes, extra: { who } } })
+    },
+    { resource: mcpAddress(url), issuer: url, challengeScopes: appScopes },
+  )
+  app.all('/mcp', (c) => guarded(c.req.raw))
+
+  // 下面是应用自己的画面用的
+  app.post('/api/apps/ask', mine, async (c) => c.json(apps.asked(c.get('me'), (await read(c, appAsk)).query)))
+  app.post('/api/apps/answer', mine, async (c) => {
+    const { query, allow, scopes } = await read(c, appAnswer)
+    const { open } = apps.asked(c.get('me'), query)
+    if (allow && (!open || !scopes.length)) throw new Refused('badRequest')
+    const wanted = new URLSearchParams(query).get('scope')?.split(' ') ?? []
+    const reply = await auth.api.oauth2Consent({ headers: c.req.raw.headers, body: { accept: allow, oauth_query: query, ...(allow && { scope: [...scopes, ...wanted.filter((s) => s === 'offline_access')].join(' ') }) } }).catch(() => null)
+    if (!reply || !('url' in reply)) throw new Refused('badRequest')
+    return c.json({ url: reply.url })
+  })
+  const view = (c: Context<Env>) => c.json(apps.view(c.get('me').id))
+  app.get('/api/apps', mine, view)
+  app.post('/api/apps/open', mine, async (c) => {
+    apps.setOpen(c.get('me').id, (await read(c, appsOpen)).open)
+    return view(c)
+  })
+  app.post('/api/apps/manual', mine, async (c) => {
+    const { name, redirect } = await read(c, appManual)
+    const made = await auth.api.createOAuthClient({ headers: c.req.raw.headers, body: { client_name: name, redirect_uris: [redirect], application_type: isLocalAddress(redirect) ? 'native' : 'web' } }).catch(() => null)
+    if (!made?.client_secret) throw new Refused('badRequest')
+    return c.json({ id: made.client_id, secret: made.client_secret })
+  })
+  app.delete('/api/apps/:id', mine, (c) => {
+    apps.disconnect(c.get('me').id, decodeURIComponent(c.req.param('id')))
+    return view(c)
+  })
+  app.post('/api/apps/changes/:id/undo', mine, (c) => c.json({ kept: changes.undo(c.get('me').id, c.req.param('id')) }))
+  return app
+}

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 
 /** 加一种时，在 jobs.json 里写上名字，在 features/jobs 里配一个图标 */
-export type JobKind = 'import' | 'align' | 'speech' | 'explain'
+export type JobKind = 'import' | 'align' | 'speech' | 'explain' | 'upload' | 'download'
 export type JobState = 'waiting' | 'running' | 'paused' | 'failed' | 'done'
 /** 一件要做很久的事。只记做到哪里，做出来的东西存在各自的地方 */
 export interface Job {

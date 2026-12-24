@@ -100,6 +100,8 @@ export interface FavoriteView {
   sentence: string
   translation: string
   note: string
+  /** 几台设备上写的不一样，还没有选 */
+  notesDiffer: boolean
   tags: Tag[]
 }
 
@@ -172,6 +174,7 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     sentence,
     translation: live?.translation || (live && !same ? '' : (f.sentence?.translation ?? '')),
     note: records.notes.get(f.id)?.text ?? '',
+    notesDiffer: !!records.notes.get(f.id)?.others?.length,
     tags: f.tags.map((t) => records.tags.get(t)).filter((t) => t !== undefined),
   }
 }
@@ -187,13 +190,15 @@ export interface FavoriteFilter {
   kind: FavoriteKind | 'all'
   bookId: string
   tagId: string
+  /** 只看哪个外面的 AI 存的 */
+  by: string
   query: string
   order: 'recent' | 'book'
 }
 export function filterFavorites(list: FavoriteView[], f: FavoriteFilter): FavoriteView[] {
   const q = f.query.trim().toLowerCase()
   const hit = (t: string) => t.toLowerCase().includes(q)
-  const found = list.filter((v) => (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!q || [v.text, v.reading, v.meaning, v.sentence, v.note, ...v.tags.map((t) => t.name)].some(hit)))
+  const found = list.filter((v) => (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.by || v.record.by === f.by) && (!q || [v.text, v.reading, v.meaning, v.sentence, v.note, ...v.tags.map((t) => t.name)].some(hit)))
   if (f.order === 'recent') return found
   return [...found].sort((a, b) => (a.place?.index ?? Number.MAX_SAFE_INTEGER) - (b.place?.index ?? Number.MAX_SAFE_INTEGER))
 }

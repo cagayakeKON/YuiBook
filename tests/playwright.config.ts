@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { serverEnv } from './fakes/serverEnv.ts'
 
 const port = 5181
 const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } = { ...devices['iPad (gen 7)'] }
@@ -28,7 +29,10 @@ export default defineConfig({
     trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true },
     screenshot: 'only-on-failure',
   },
-  webServer: { command: 'pnpm --filter @yuibook/web preview', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..' },
+  webServer: [
+    { command: 'pnpm --filter @yuibook/web preview', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..', env: { YUIBOOK_PORT: serverEnv.YUIBOOK_PORT } },
+    { command: 'node fakes/startServer.ts', url: `http://localhost:${serverEnv.YUIBOOK_PORT}/api/health`, reuseExistingServer: false },
+  ],
   projects: [
     { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
     { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },

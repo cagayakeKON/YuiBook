@@ -1,5 +1,7 @@
+import type { FavoriteRecord } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
+import { put } from '../commands/core.ts'
 import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
 import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
 import { allFavorites, allTags, asTable, type FavoriteFilter, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, sentenceDraft, wordDraft } from './favorites.ts'
@@ -45,7 +47,7 @@ describe('一条收藏的样子', () => {
 })
 
 describe('筛选', () => {
-  const NONE: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', query: '', order: 'recent' }
+  const NONE: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', by: '', query: '', order: 'recent' }
   const show = (f: Partial<FavoriteFilter>) => filterFavorites(all(), { ...NONE, ...f })
   test('按种类、书和标签', () => {
     expect(show({ kind: 'word' }).every((v) => v.kind === 'word')).toBe(true)
@@ -60,6 +62,14 @@ describe('筛选', () => {
     expect(show({ query: '第一句' })).toHaveLength(1)
     expect(show({ query: '外貌' }).length).toBeGreaterThan(0)
     expect(show({ query: '找不到的东西' })).toEqual([])
+  })
+  test('只看外面的 AI 存的', () => {
+    shelf.run(addFavorite(sentenceDraft({ book: shelf.book(), index: 0 })))
+    const mine = shelf.get().records.favorites.get(sentenceDraft({ book: shelf.book(), index: 0 }).id) as FavoriteRecord
+    shelf.store.write([put('favorites', { ...mine, id: 'ai', by: 'Claude' }), put('notes', { id: 'ai', v: 1, updatedAt: 1, text: '一份', others: ['另一份'] })])
+    expect(show({ by: 'Claude' }).map((v) => [v.id, v.notesDiffer])).toEqual([['ai', true]])
+    expect(show({ by: 'ChatGPT' })).toEqual([])
+    expect(show({}).filter((v) => v.notesDiffer)).toHaveLength(1)
   })
   test('按书里的顺序排时，前面的句子在前', () => {
     const places = show({ bookId: 'yume', order: 'book' }).map((v) => v.place?.index ?? -1)

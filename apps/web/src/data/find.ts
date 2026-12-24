@@ -23,9 +23,13 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
   const packs = new Map<string, Promise<FindPack | null>>()
   const load = (bookId: string, chapter: string) => {
     const key = `${bookId}/${chapter}`
-    const known = packs.get(key) ?? files.loadFind({ id: bookId }, chapter)
-    packs.set(key, known)
-    return known
+    const known = packs.get(key)
+    if (known) return known
+    const found = files.loadFind({ id: bookId }, chapter)
+    packs.set(key, found)
+    // 还在云端、这次没有拿到的，下次再找
+    void found.then((pack) => pack ?? packs.delete(key))
+    return found
   }
   const waiting = (book: Book) => book.chapters.filter((c) => !c.blocks && c.done && c.count)
   const numberOf = (id: string) => Number(id.slice(id.indexOf('-') + 1)) - 1

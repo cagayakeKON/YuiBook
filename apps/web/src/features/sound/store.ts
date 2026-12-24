@@ -73,7 +73,7 @@ export async function compare(): Promise<void> {
   // 书还在后台一章一章地做，没有做完的原文没法比
   if (!isPrepared(book)) return set({ step: 'idle', message: { code: 'preparing' } })
   set({ step: 'checking' })
-  const report = await compareLyrics(book, lyrics, sound?.duration ?? book.record.audio?.duration ?? null).catch(() => null)
+  const report = await compareLyrics(book, lyrics, sound?.duration ?? book.recording?.duration ?? null).catch(() => null)
   if (mine === turn) set(report ? { step: 'idle', report } : { step: 'idle', message: { code: 'storage' } })
 }
 
@@ -82,7 +82,7 @@ export async function confirmRecording(): Promise<Undo | null> {
   const { sound, lyrics, report, step } = get()
   const book = bookNow()
   const found = report?.ok
-  if (step !== 'idle' || !book || (lyrics && !found) || !(sound || (lyrics && book.record.audio))) return null
+  if (step !== 'idle' || !book || (lyrics && !found) || !(sound || (lyrics && book.recording))) return null
   set({ step: 'saving', message: null })
   const fail = (message: Message) => {
     set({ step: 'idle', message })

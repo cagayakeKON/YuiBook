@@ -67,7 +67,8 @@
     "chapter": "Couldn’t load this chapter. Please try again.",
     "storage": "Couldn’t save to this device. Check whether its storage is full.",
     "start": "The data on this device can’t be opened",
-    "startText": "The browser may be in private mode, or storage may be full. Try another window."
+    "startText": "The browser may be in private mode, or storage may be full. Try another window.",
+    "cloud": "This chapter is still in the cloud. It will load once you’re online."
   },
   "loading": "Opening"
 }

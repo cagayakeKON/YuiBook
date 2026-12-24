@@ -27,6 +27,8 @@ export function recentBooks({ library, records }: State): Book[] {
   const opened = (b: Book) => records.progress.get(b.id)?.openedAt ?? 0
   return library.books.filter((b) => opened(b) > 0).sort((a, b) => opened(b) - opened(a))
 }
+/** 别的设备加的书，正文不在这台设备上 */
+export const booksElsewhere = ({ records, content }: Pick<DataState, 'records' | 'content'>): number => [...records.books.values()].filter((b) => b.removedAt === null && !content.has(b.id)).length
 export const removedSamples = ({ records }: Pick<State, 'records'>): number => [...records.books.values()].filter((b) => b.sample && b.removedAt !== null).length
 
 /** 现在用的时间轴：选了录音就用录音，不然按长度估算 */

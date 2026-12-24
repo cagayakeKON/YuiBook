@@ -1,10 +1,10 @@
-import { bookmarkId, type CollectionName, recordSchemas } from '@yuibook/shared'
+import { bookmarkId, type CollectionName, type RecordOf, recordSchemas } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import type { SampleBook } from '../content/index.ts'
 import * as commands from '../index.ts'
 import { sampleRecord } from '../start.ts'
-import { allCommands, type Call } from './core.ts'
+import { allCommands, type Call, put } from './core.ts'
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -17,6 +17,14 @@ const ownFavorite = () => commands.draftOf(shelf.get(), { kind: 'word', text: '�
 const firstNoted = () => [...shelf.get().records.notes.keys()][0] as string
 const at = (n: number) => ({ bookId: 'yume', sentenceId: shelf.sentence(n).id })
 const lookup = (query: string) => commands.rememberLookup({ lang: 'ja', query, meaning: '意思', ref: { type: 'word', lang: 'ja', lemma: query } })
+
+/** 两台设备各写了一份：同步时合出来的样子 */
+const twoNotes = (): Call[] => {
+  shelf.run(commands.setNote({ favorite: wordOf(), text: '这台写的' }))
+  const note = shelf.get().records.notes.get(wordOf().id) as RecordOf['notes']
+  shelf.store.write([put('notes', { ...note, others: ['另一台写的'], by: 'Claude' })])
+  return []
+}
 
 /** 每个命令怎么用一次。before 是用之前要先有的东西 */
 const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
@@ -36,6 +44,11 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'book.voice': { call: () => commands.setVoice({ bookId: 'yume', voice: 'ai' }) },
   'book.speaker': { call: () => commands.setSpeaker({ bookId: 'yume', voice: 'Kore' }) },
   'book.audio': { call: () => commands.setAudio({ bookId: 'yume', audio: null }) },
+  'book.moveSentences': {
+    before: () => [commands.setProgress(at(5)), commands.mergeSentence(at(3)), commands.tapWord({ lang: 'ja', lemma: '女', reading: 'おんな', ...at(5) })],
+    call: () => commands.moveSentences({ bookId: 'yume', moves: { [at(3).sentenceId]: at(8).sentenceId, [at(5).sentenceId]: at(6).sentenceId }, theirs: { version: 1, chapter: at(0).sentenceId.split('-')[0] ?? '', sentences: [] } }),
+  },
+  'settings.change': { call: () => commands.changeSettings({ place: 'all', values: { theme: 'dark' } }) },
   'bookmark.add': { call: () => commands.addBookmark(at(4)) },
   'bookmark.remove': { before: () => [commands.addBookmark(at(4))], call: () => commands.removeBookmarks({ ids: [bookmarkId('yume', at(4).sentenceId)] }) },
   'favorite.add': { call: () => commands.addFavorite(ownFavorite()) },
@@ -46,6 +59,7 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
     call: () => commands.fillFavorites({ list: [{ id: wordOf().id, meaning: '补上的意思', detail: '补上的说明', translation: '补上的译文' }] }),
   },
   'note.set': { call: () => commands.setNote({ favorite: commands.sentenceDraft(place(9)), text: '写点什么' }) },
+  'note.choose': { before: twoNotes, call: () => commands.chooseNote({ id: wordOf().id, text: '另一台写的' }) },
   'favorite.clearSamples': { call: () => commands.clearSampleFavorites({}) },
   'tag.create': { call: () => commands.createTag({ id: 'new', name: '天气', favorites: [firstNoted()] }) },
   'favorite.tag': { call: () => commands.tagFavorites({ ids: [firstNoted()], add: ['sample-tag-0', 'sample-tag-1'], remove: [] }) },
@@ -64,11 +78,12 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'timing.reset': { before: () => [commands.setTiming({ ...at(3), start: 12.5 })], call: () => commands.resetTiming({ bookId: 'yume' }) },
 }
 
-/** 记录和由记录算出来的书，全部拿来比 */
+const timeless = <T extends object>(r: T): T => ({ ...r, updatedAt: 0 })
+/** 记录和由记录算出来的书，全部拿来比。时间不比：撤销也是一次改动，时间是撤销的那一刻 */
 const everything = () => {
   const { records, library } = shelf.get()
   return {
-    records: Object.fromEntries(Object.entries(records).map(([name, map]) => [name, Object.fromEntries(map as ReadonlyMap<string, unknown>)])),
+    records: Object.fromEntries(Object.entries(records).map(([name, map]) => [name, Object.fromEntries([...(map as ReadonlyMap<string, object>)].map(([id, r]) => [id, timeless(r)]))])),
     books: library.books.map((b) => ({ id: b.id, title: b.title, sentences: b.sentences, recording: b.recording })),
   }
 }
@@ -111,6 +126,79 @@ describe('每个命令', () => {
   })
 })
 
+test('撤销写的是现在的时间，不然会输给别的设备更早的修改', () => {
+  const undo = shelf.run(commands.removeBook({ bookId: 'yume' }))
+  const removed = shelf.get().records.books.get('yume')?.updatedAt ?? 0
+  undo()
+  expect(shelf.book('yume').record.updatedAt).toBeGreaterThan(removed)
+})
+test('这台设备的时间慢了，改过的还是比原来的新', () => {
+  const ahead = { ...shelf.book('yume').record, updatedAt: 9e15 }
+  shelf.store.write([{ collection: 'books', id: 'yume', record: ahead }])
+  shelf.run(commands.updateBook({ bookId: 'yume', title: '改过', author: '' }))
+  expect(shelf.book('yume').record.updatedAt).toBe(9e15 + 1)
+})
+test('重新存一遍、内容没有变的，不算改过', () => {
+  const tags = commands.allTags(shelf.get().records)
+  const [first, ...rest] = tags
+  shelf.run(commands.saveTags({ tags: [{ id: first?.id ?? '', name: '改名' }, ...rest.map(({ id, name }) => ({ id, name }))] }))
+  expect(commands.allTags(shelf.get().records).filter((t) => t.updatedAt > 0)).toMatchObject([{ id: first?.id, name: '改名' }])
+})
+test('撤销以前别的设备也改了同一条：只还原自己改的那一项', () => {
+  const undo = shelf.run(commands.updateBook({ bookId: 'yume', title: '改过的书名', author: '夏目漱石' }))
+  shelf.store.write([{ collection: 'books', id: 'yume', record: { ...shelf.book('yume').record, voice: 'ai', updatedAt: 9e14 } }])
+  undo()
+  expect(shelf.book('yume').record).toMatchObject({ title: '夢十夜', voice: 'ai' })
+})
+test('撤销以前别的设备把它删了：不放回来', () => {
+  shelf.run(commands.addFavorite(ownFavorite()))
+  const { id } = ownFavorite()
+  const undo = shelf.run(commands.tagFavorites({ ids: [id], add: ['sample-tag-0'], remove: [] }))
+  shelf.store.write([{ collection: 'favorites', id, record: null, at: 9e14 }])
+  undo()
+  expect(shelf.get().records.favorites.has(id)).toBe(false)
+})
+test('清空查过的再撤销，先后顺序不乱', () => {
+  for (const q of ['女', '髪', '星']) shelf.run(lookup(q))
+  shelf.run(commands.clearLookups({}))()
+  expect(commands.lookupHistory(shelf.get()).map((l) => l.query)).toEqual(['星', '髪', '女'])
+})
+test('只是打开书，不算读到了新的位置', () => {
+  shelf.run(commands.setProgress(at(5)))
+  const read = shelf.get().records.progress.get('yume')?.readAt
+  shelf.run(commands.openBook({ bookId: 'yume' }))
+  expect(shelf.get().records.progress.get('yume')).toMatchObject({ readAt: read, sentenceId: at(5).sentenceId })
+})
+test('两份笔记选了一份：只留这一份；选的不是 AI 写的，就不再写着是它写的', () => {
+  const { id } = wordOf()
+  const note = () => shelf.get().records.notes.get(id)
+  twoNotes()
+  shelf.run(commands.chooseNote({ id, text: '这台写的' }))()
+  expect(note()).toMatchObject({ text: '这台写的', others: ['另一台写的'], by: 'Claude' })
+  const undo = shelf.run(commands.chooseNote({ id, text: '这台写的' }))
+  expect(note()).toMatchObject({ text: '这台写的', by: 'Claude' })
+  expect(note()).not.toHaveProperty('others')
+  undo()
+  shelf.run(commands.chooseNote({ id, text: '另一台写的' }))
+  expect(note()).toMatchObject({ text: '另一台写的' })
+  expect(note()).not.toHaveProperty('others')
+  expect(note()).not.toHaveProperty('by')
+  shelf.run(commands.chooseNote({ id: '没有这条', text: '不该有' }))
+  expect(shelf.get().records.notes.has('没有这条')).toBe(false)
+})
+test('改收藏时，谁加的、别的设备写的笔记都留着', () => {
+  const draft = ownFavorite()
+  shelf.run(commands.saveFavorite({ favorite: draft, note: '我写的', replaces: draft.id }))
+  const { favorites, notes } = shelf.get().records
+  shelf.store.write([
+    { collection: 'favorites', id: draft.id, record: { ...(favorites.get(draft.id) as never as object), by: 'Claude' } as never },
+    { collection: 'notes', id: draft.id, record: { ...(notes.get(draft.id) as never as object), others: ['另一份'] } as never },
+  ])
+  shelf.run(commands.saveFavorite({ favorite: { ...draft, meaning: '换一个意思' }, note: '又改了', replaces: draft.id }))
+  expect(shelf.get().records.favorites.get(draft.id)).toMatchObject({ by: 'Claude', meaning: '换一个意思' })
+  expect(shelf.get().records.notes.get(draft.id)).toMatchObject({ text: '又改了', others: ['另一份'] })
+})
+
 test('撤销只还原自己碰过的，不冲掉后来别的改动', () => {
   const undo = shelf.run(commands.removeBook({ bookId: 'yume' }))
   shelf.run(commands.updateBook({ bookId: 'oz', title: '后来改的', author: '' }))
@@ -124,4 +212,24 @@ test('格式不对的输入不会写进数据', () => {
   const old = structuredClone(everything())
   expect(() => shelf.run(commands.updateBook({ bookId: 'yume', title: '', author: '' }))).toThrow()
   expect(everything()).toEqual(old)
+})
+
+test('在哪种设备上读到的，跟着位置一起换；只是打开一下不动它', () => {
+  const place = { bookId: 'yume', sentenceId: at(3).sentenceId }
+  const progress = () => shelf.get().records.progress.get('yume')
+  shelf.run(commands.setProgress({ ...place, on: 'ipad' }))
+  shelf.run(commands.openBook({ bookId: 'yume' }))
+  expect(progress()).toMatchObject({ sentenceId: place.sentenceId, on: 'ipad' })
+  shelf.run(commands.restartBook({ bookId: 'yume' }))
+  expect(progress()).not.toHaveProperty('on')
+})
+test('别的设备已经加过的书，这里再导入：那边的书名、封面、录音都不动', () => {
+  const there = { ...shelf.book('oz').record, id: 'shared', sample: false, title: '改过的书名' }
+  shelf.run(commands.addBook({ book: there }))
+  const before = shelf.get().records.books.get('shared')
+  shelf.run(commands.addBook({ book: { ...there, title: '文件里的书名', audio: null } }))
+  expect(shelf.get().records.books.get('shared')).toBe(before)
+  shelf.run(commands.removeBook({ bookId: 'shared' }))
+  shelf.run(commands.addBook({ book: { ...there, title: '文件里的书名' } }))
+  expect(shelf.get().records.books.get('shared')).toMatchObject({ title: '文件里的书名', removedAt: null })
 })

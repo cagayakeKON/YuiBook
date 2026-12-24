@@ -1,4 +1,5 @@
 import { liveQuery } from 'dexie'
+import { cloud } from '../content/cloud.ts'
 import { Files } from '../content/files.ts'
 import { BYTES_PER_SECOND, type SoundRow } from './row.ts'
 
@@ -83,14 +84,19 @@ export function createSoundTable(name: string): SoundTable {
         if (row) await db.sounds.put({ ...row, ...change(row) })
       }),
     async sound(file) {
-      const data = await bytes(file)
+      const here = await bytes(file)
+      // 别的设备念的，说明先到，声音听的时候才拿
+      if (!here) await cloud.need([file])
+      const data = here ?? (await bytes(file))
       return data && new Blob([data], { type: TYPE })
     },
     async markQuiet(rows) {
       await db.sounds.bulkPut(rows.map((r) => ({ ...r, model: '', file: '', from: 0, to: 0, input: 0, output: 0, cost: 0, uses: 0, madeAt: 0 })))
     },
-    join: (keys, file) =>
-      db.transaction('rw', db.files, db.sounds, async () => {
+    async join(keys, file) {
+      const all = (await db.sounds.bulkGet([...keys])).flatMap((r) => (r?.file ? [r.file] : []))
+      await cloud.need([...new Set(all)]).catch(() => undefined)
+      await db.transaction('rw', db.files, db.sounds, async () => {
         const rows = (await db.sounds.bulkGet([...keys])).filter((r) => r !== undefined).filter((r) => r.file)
         // 已经在同一个文件里了
         if (rows.length < 2 || new Set(rows.map((r) => r.file)).size < 2) return
@@ -113,7 +119,8 @@ export function createSoundTable(name: string): SoundTable {
         await save(file, whole)
         await db.sounds.bulkPut(moved)
         await drop(rows.map((r) => r.file))
-      }),
+      })
+    },
     remove: (prefix) =>
       db.transaction('rw', db.files, db.sounds, async () => {
         const rows = await db.sounds.where('key').startsWith(prefix).toArray()

@@ -7,12 +7,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm dict && pnpm --filter @yuibook/web dev",
+    "dev": "pnpm dict && node scripts/dev.mjs",
     "build": "pnpm dict && pnpm --filter @yuibook/web build",
     "check": "node scripts/check.mjs",
     "format": "biome check --write .",
     "test": "pnpm dict && vitest run",
     "e2e": "node scripts/e2e.mjs",
+    "server": "node scripts/server.mjs",
     "book": "node scripts/book.mjs",
     "lyrics": "node scripts/lyrics.mjs",
     "align": "node scripts/align.mjs",

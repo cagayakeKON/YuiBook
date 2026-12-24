@@ -11,5 +11,7 @@ playwright-report/
 .env
 .env.*
 !.env.example
+# 自己电脑上的同步服务存的账号和数据
+apps/server/.data/
 # 由 pnpm dict 下载
 apps/web/public/dict/

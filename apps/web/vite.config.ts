@@ -33,13 +33,18 @@ const policy = (dev: boolean): Plugin => ({
   ],
 })
 
+/** 同步服务。和应用同一个网址，正式用时由 Caddy 分开 */
+const service = { target: `http://localhost:${process.env.YUIBOOK_PORT ?? 5182}` }
+const proxy = { '/api': service, '/mcp': service, '/.well-known': service }
+
 export default defineConfig(({ command }) => ({
   plugins: [react(), policy(command === 'serve')],
-  server: { port: 5180, strictPort: true },
-  preview: { port: 5181, strictPort: true },
+  server: { port: 5180, strictPort: true, proxy },
+  preview: { port: 5181, strictPort: true, proxy },
   // 后台线程里也要能分开读：词典和英语的分词，用到时才取
   worker: { format: 'es' },
   // 开发时：后台线程里的库先准备好，免得第一次导入时整页重新打开。lindera 要按原来的位置找它的 wasm，不能搬
   optimizeDeps: { include: ['fflate', '@yuibook/importer > htmlparser2', '@yuibook/languages > compromise'], exclude: ['lindera-wasm'] },
-  build: { target: 'es2024', chunkSizeWarningLimit: 900 },
+  // account.html 是授权的那一页
+  build: { target: 'es2024', chunkSizeWarningLimit: 900, rollupOptions: { input: ['index.html', 'account.html'] } },
 }))

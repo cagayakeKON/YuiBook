@@ -26,6 +26,8 @@ export interface ExplainTable {
   removeBook(bookId: string): Promise<void>
   /** 存了、换回、删掉了哪几行，别的标签页里的也算 */
   onChange(listener: (change: Change) => void): () => void
+  /** 从别的设备来了几句，告诉画面 */
+  arrived(change: Change): void
   answer(key: string): Promise<AnswerRow | undefined>
   /** 钥匙以这几个字开头的词条和查询 */
   answers(prefix: string): Promise<AnswerRow[]>
@@ -96,6 +98,7 @@ export function createExplainTable(name: string): ExplainTable {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    arrived: tell,
     answer: (key) => db.answers.get(key),
     answers: (prefix) => db.answers.where('key').startsWith(prefix).toArray(),
     watchAnswers(prefix, listener) {

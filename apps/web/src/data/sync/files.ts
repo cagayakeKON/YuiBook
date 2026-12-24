@@ -1,0 +1,445 @@
+import { bookOf, type CloudFile, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, partHashOf, same } from '@yuibook/shared'
+import type { Files, StoredFile } from '../content/files.ts'
+import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
+import type { CloudTable, Held } from './cloudTable.ts'
+import { ServerTrouble, troubleOf } from './server.ts'
+
+export interface FilesRemote {
+  pull(epoch: string | null, after: number): Promise<FilesPulled>
+  save(file: FileSave): Promise<FileSaved>
+  drop(epoch: string, files: { path: string; seq: number }[]): Promise<FilesDropped>
+  /** zip 是值得压一下再传的 */
+  putPart(hash: string, bytes: Uint8Array<ArrayBuffer>, zip: boolean): Promise<unknown>
+  getPart(hash: string): Promise<Uint8Array<ArrayBuffer>>
+}
+export interface FilesPorts {
+  /** 这本书还在书架上。移除了的不再传 */
+  isLive(bookId: string): boolean
+  /** 现在的记录正用着它：别处删了，这里也不跟着删，再传一遍 */
+  isUsed(path: string): boolean
+  /** 两台设备各有一份、内容不同，留本机的吗 */
+  keepsMine(path: string, mine: unknown, theirs: () => Promise<unknown>): Promise<boolean>
+  /** 拿到了、换掉了、删掉了这几个 */
+  onArrive(paths: readonly string[]): void
+  /** 这几个有变化，包括手上有没有。空的是要排队传的变了 */
+  onChange(list: readonly Held[]): void
+}
+/** 一件要传很久的事。一份一份做，每一份做完都存好了 */
+export interface Transfer {
+  step(): Promise<{ done: number; total: number } | null>
+  close(): void
+}
+
+const AT_ONCE = 4
+const JSON_TYPE = 'application/json'
+const AUDIO: Record<string, string> = { m4a: 'audio/mp4', m4b: 'audio/mp4', mp4: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac' }
+
+/** 先传哪些。目录要等正文和插图都传好，别的设备看到目录就能读 */
+const ORDER = ['text', 'find', 'assets', 'timing', 'outline.json', 'lyrics', 'heard', 'asked', 'speech', 'source', 'audio']
+export const orderOf = (path: string): number => {
+  const [top, , folder = ''] = path.split('/')
+  return top === 'books' ? ORDER.indexOf(folder) : 0
+}
+/** 读书用得到的，都很小。打开一本书以后在后面慢慢拿齐 */
+export const isForReading = (path: string): boolean => bookOf(path) !== null && orderOf(path) <= ORDER.indexOf('outline.json')
+/** 原书留在云端就行，读的时候用不到 */
+const isSource = (path: string): boolean => path.split('/')[2] === 'source'
+
+/** 录音要写清楚是什么格式，边下边听时播放器才认得。没有写的按里面开头几个字节认 */
+async function typeOf(path: string, blob: Blob, name: string | undefined): Promise<string> {
+  if (path.split('/')[2] !== 'audio' || blob.type.startsWith('audio/')) return blob.type
+  const byName = AUDIO[name?.split('.').at(-1)?.toLowerCase() ?? '']
+  if (byName) return byName
+  const head = new TextDecoder('latin1').decode(await blob.slice(0, 12).arrayBuffer())
+  return head.slice(4, 8) === 'ftyp' ? 'audio/mp4' : head.startsWith('RIFF') ? 'audio/wav' : head.startsWith('OggS') ? 'audio/ogg' : head.startsWith('fLaC') ? 'audio/flac' : 'audio/mpeg'
+}
+const asBlob = ({ data, type = '' }: StoredFile): Blob | null => (data instanceof Blob ? data : data instanceof ArrayBuffer ? new Blob([data], { type }) : null)
+
+/** 书的文件和声音：先传小的，大的一段一段传，断了接着没有的那一段 */
+export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote, { isLive, isUsed, keepsMine, onArrive, onChange }: FilesPorts, nameOf: (path: string) => string | undefined = () => undefined) {
+  let entries = new Map<string, Held>()
+  let epoch: string | null = null
+  let seq = 0
+  /** 正在取的，同一个不取两次 */
+  const coming = new Map<string, Promise<void>>()
+  /** 太大、要排队传的：书 → 文件 → 多大 */
+  const big = new Map<string, Map<string, number>>()
+
+  /** 上次拿新的拿到一半就关掉了的，这次打开时再拿 */
+  let mended = false
+  /** 服务器从备份恢复过，可能少了文件：一样的也要再问一次，好把缺的补上 */
+  let doubted = false
+
+  const set = async (list: readonly Held[]) => {
+    if (!list.length) return
+    await table.putFiles(list)
+    for (const e of list) entries.set(e.path, e)
+    onChange(list)
+  }
+  async function open() {
+    const place = await table.place('files')
+    if (place.seq === seq && place.epoch === epoch && epoch) return
+    entries = new Map((await table.files()).map((f) => [f.path, f]))
+    ;({ seq, epoch } = place)
+    onChange([])
+  }
+  const move = async (to: number, known: string) => {
+    await table.move('files', to, known)
+    ;[seq, epoch] = [to, known]
+  }
+  const stage = (paths: readonly string[]) => db.unsent.bulkPut(paths.map((path) => unsentOf('files', path)))
+  const waiting = async () => ((await db.unsent.where('table').equals('files').toArray()) as Unsent[]).sort((a, b) => orderOf(a.key) - orderOf(b.key))
+  const clear = (u: Unsent) =>
+    db.transaction('rw', db.unsent, async () => {
+      if ((await db.unsent.get(u.id))?.mark === u.mark) await db.unsent.delete(u.id)
+    })
+
+  /** 清单里有变化的。手上的旧了就换掉，别处删了的也删掉 */
+  async function take(files: readonly CloudFile[]): Promise<void> {
+    const news = files.filter((f) => f.seq > (entries.get(f.path)?.seq ?? 0))
+    if (!news.length) return
+    const paths = news.map((f) => f.path)
+    const [here, marks] = await Promise.all([db.files.where('path').anyOf(paths).primaryKeys(), db.unsent.bulkGet(paths.map((p) => unsentId('files', p)))])
+    const have = new Set(here)
+    const gone: string[] = []
+    const stale: string[] = []
+    const next = news.map((f, i): Held => {
+      if (!have.has(f.path)) return { ...f, mine: 0 }
+      if (marks[i]) return { ...f, mine: -1 }
+      if (f.file) stale.push(f.path)
+      else gone.push(f.path)
+      return { ...f, mine: f.file ? -1 : 0 }
+    })
+    const kept = gone.filter(isUsed)
+    await stage(kept)
+    await db.files.bulkDelete(gone.filter((p) => !kept.includes(p)))
+    await set(next)
+    if (gone.length > kept.length) onArrive(gone.filter((p) => !kept.includes(p)))
+    // 以前就有这一份、没有写着要交的：别的设备换过了，拿新的
+    for (const path of stale) await bring(path).catch(ignoreGone)
+  }
+  async function mend(): Promise<void> {
+    if (mended) return
+    const unsure = [...entries.values()].filter((e) => e.mine === -1 && e.file).map((e) => e.path)
+    const marks = await db.unsent.bulkGet(unsure.map((p) => unsentId('files', p)))
+    for (const [i, path] of unsure.entries()) if (!marks[i]) await bring(path).catch(ignoreGone)
+    mended = true
+  }
+  /** 清单上有、服务器却没有这一段。等那台设备再传一遍 */
+  const ignoreGone = (e: unknown) => {
+    if (troubleOf(e) !== 'notFound') throw e
+  }
+  async function pull(): Promise<void> {
+    for (let more = true; more; ) {
+      const got = await remote.pull(epoch, seq)
+      // 第一次同步这个账号：手上的全部算没有交过，再和云端的一个个对
+      if (!epoch) await stage(await db.files.toCollection().primaryKeys())
+      await take(got.files)
+      await move(got.seq, got.epoch)
+      more = got.more
+    }
+  }
+
+  interface Found {
+    blob: Blob
+    type: string
+    row: StoredFile
+  }
+  async function read(path: string): Promise<Found | null> {
+    const row = await db.files.get(path)
+    if (!row) return null
+    const blob = asBlob(row)
+    return { row, ...(blob ? { blob, type: await typeOf(path, blob, nameOf(path)) } : { blob: new Blob([JSON.stringify(row.data)]), type: JSON_TYPE }) }
+  }
+  const pieceOf = async (blob: Blob, n: number) => new Uint8Array(await blob.slice(n * PART, (n + 1) * PART).arrayBuffer())
+  async function partsOf(blob: Blob): Promise<string[]> {
+    const parts: string[] = []
+    for (let n = 0; n * PART < blob.size; n++) parts.push(await partHashOf(await pieceOf(blob, n)))
+    return parts
+  }
+
+  /** 两边各有一份、内容不同。留云端的就拿来换掉手上的，返回 true */
+  async function yields(u: Unsent, row: StoredFile, theirs: CloudFile): Promise<boolean> {
+    const { file } = theirs
+    await set([{ ...theirs, mine: file ? -1 : 0 }])
+    // 别处删了、这里还要的，再交一次就好
+    if (!file || (await keepsMine(u.key, row.data, async () => (await decode(u.key, file.type, await whole(file.parts))).data))) return false
+    await clear(u)
+    await bring(u.key)
+    return true
+  }
+  /** 交一个文件。返回还差哪几段；null 是这个文件的事做完了 */
+  async function offer(u: Unsent, found: Found, parts: string[]): Promise<number[] | null> {
+    const { blob, type, row } = found
+    const path = u.key
+    const file = { size: blob.size, type, parts }
+    const got = await remote.save({ epoch: epoch ?? '', path, seq: entries.get(path)?.seq ?? 0, ...file })
+    if (got.state === 'missing') return got.parts.map((hash) => parts.indexOf(hash))
+    if (got.state === 'saved') {
+      await set([{ path, seq: got.seq, file, mine: got.seq }])
+      if (seq === got.from) await move(got.seq, epoch ?? '')
+      await clear(u)
+      return null
+    }
+    return (await yields(u, row, got.file)) ? null : offer(u, found, parts)
+  }
+  const whole = async (parts: readonly string[]): Promise<Blob> => {
+    const pieces: Uint8Array<ArrayBuffer>[] = []
+    for (const hash of parts) pieces.push(await remote.getPart(hash))
+    return new Blob(pieces)
+  }
+  const isText = (type: string) => type === JSON_TYPE || type.startsWith('text/')
+  /** 云端已经有一样的，或者用云端的那一份：不用传了 */
+  async function settled(u: Unsent, found: Found, parts: string[]): Promise<boolean> {
+    const known = entries.get(u.key)
+    if (!known?.file || known.mine === known.seq) return !doubted && !!known?.file && isSame(known.file, found, parts) && (await keep(u, known))
+    if (!isSame(known.file, found, parts)) return yields(u, found.row, known)
+    return !doubted && keep(u, known)
+  }
+  const isSame = (file: Held['file'], { blob, type }: Found, parts: string[]) => same(file, { size: blob.size, type, parts })
+  async function keep(u: Unsent, known: Held): Promise<true> {
+    await set([{ ...known, mine: known.seq }])
+    await clear(u)
+    return true
+  }
+  async function send(u: Unsent, found: Found): Promise<void> {
+    const parts = await partsOf(found.blob)
+    // 云端的那一份不是从这里传的，也没有拿来过，要先比
+    if (await settled(u, found, parts)) return
+    for (let turn = 0; turn < 3; turn++) {
+      const left = await offer(u, found, parts)
+      if (!left) return
+      for (const n of left) await remote.putPart(parts[n] as string, await pieceOf(found.blob, n), isText(found.type))
+    }
+    throw new ServerTrouble('broken')
+  }
+
+  async function decode(path: string, type: string, blob: Blob): Promise<StoredFile> {
+    if (type === JSON_TYPE) return { path, data: JSON.parse(await blob.text()) }
+    // 小的存成一整块数据，哪里都能存；大的存成 Blob，不用整个读进内存
+    if (blob.size <= PART) return { path, data: await blob.arrayBuffer(), type }
+    return { path, data: new Blob([blob], { type }) }
+  }
+  const store = (file: StoredFile) =>
+    db.files.put(file).catch(async (e: unknown) => {
+      if (!(file.data instanceof Blob)) throw e
+      // Safari 的无痕窗口存不了 Blob
+      await db.files.put({ ...file, data: await file.data.arrayBuffer(), type: file.data.type })
+    })
+  /** 从云端拿一个，存在本机 */
+  function bring(path: string): Promise<void> {
+    const known = coming.get(path)
+    if (known) return known
+    const work = (async () => {
+      const e = entries.get(path)
+      if (!e?.file || e.mine === e.seq) return
+      // 这里刚做好、还没有交的，交的时候再比
+      if ((await db.unsent.get(unsentId('files', path))) && (await db.files.where('path').equals(path).count())) return
+      await store(await decode(path, e.file.type, await whole(e.file.parts)))
+      const now = entries.get(path)
+      if (now) await set([{ ...now, mine: e.seq }])
+      onArrive([path])
+    })().finally(() => coming.delete(path))
+    coming.set(path, work)
+    return work
+  }
+  const isAway = (e: Held | undefined): e is Held & { file: NonNullable<Held['file']> } => !!e?.file && e.mine === 0
+  async function several<T>(list: readonly T[], work: (it: T) => Promise<void>): Promise<void> {
+    const left = [...list]
+    await Promise.all(
+      Array.from({ length: AT_ONCE }, async () => {
+        for (let it = left.shift(); it !== undefined; it = left.shift()) await work(it)
+      }),
+    )
+  }
+
+  /** 现在能交的小文件全部交上去。大的记下来，由后台任务传 */
+  async function pushSmall(only?: (path: string) => boolean): Promise<void> {
+    const list = (await waiting()).filter((u) => !only || only(u.key))
+    const live = list.filter(({ key }) => isLive(bookOf(key) ?? '') || bookOf(key) === null)
+    const gone: Unsent[] = []
+    const seenBig = new Map<string, Map<string, number>>()
+    /** 目录要等同一本书的正文、插图都交好 */
+    const unread = new Map<string, number>()
+    for (const { key } of live) if (isForReading(key) && !key.endsWith('/outline.json')) unread.set(bookOf(key) ?? '', (unread.get(bookOf(key) ?? '') ?? 0) + 1)
+    const one = async (u: Unsent) => {
+      const book = bookOf(u.key)
+      const found = await read(u.key)
+      if (!found) return void gone.push(u)
+      if (u.key.endsWith('/outline.json') && ((found.row.data as { pictures?: boolean })?.pictures !== true || unread.get(book ?? ''))) return
+      if (book && found.blob.size > PART) {
+        seenBig.set(book, (seenBig.get(book) ?? new Map()).set(u.key, found.blob.size))
+        return
+      }
+      await send(u, found)
+      if (book && isForReading(u.key)) unread.set(book, (unread.get(book) ?? 1) - 1)
+    }
+    const outline = (u: Unsent) => u.key.endsWith('/outline.json')
+    const cut = live.findIndex(outline)
+    // 目录前面的先全部做完
+    const [first, then] = cut < 0 ? [live, []] : [live.slice(0, cut), live.slice(cut)]
+    await several(first, one)
+    await several(then, one)
+    // 移除了的书也可能删了东西
+    for (const u of list) if (!live.includes(u) && !(await db.files.where('path').equals(u.key).count())) gone.push(u)
+    await dropped(gone)
+    if (only) return
+    const unchanged = big.size === seenBig.size && [...seenBig].every(([id, m]) => [...m].every(([p, n]) => big.get(id)?.get(p) === n) && m.size === big.get(id)?.size)
+    if (unchanged) return
+    big.clear()
+    for (const [id, m] of seenBig) big.set(id, m)
+    onChange([])
+  }
+  async function dropped(list: readonly Unsent[]): Promise<void> {
+    const there = list.filter((u) => entries.get(u.key)?.file)
+    for (const u of list) if (!there.includes(u)) await clear(u)
+    for (let i = 0; i < there.length; i += 500) {
+      const some = there.slice(i, i + 500)
+      const got = await remote.drop(
+        epoch ?? '',
+        some.map((u) => ({ path: u.key, seq: entries.get(u.key)?.seq ?? 0 })),
+      )
+      await set(got.dropped.map((d) => ({ ...d, file: null, mine: 0 })))
+      if (seq === got.from) await move(got.to, epoch ?? '')
+      // 别的设备后来又换过的，留着它的
+      for (const u of some) await clear(u)
+    }
+  }
+
+  /** 大文件一段一段传。换成接着做时，服务器说还缺哪几段就只传那几段 */
+  function upload(bookId: string): Transfer {
+    let now: { u: Unsent; found: Found; parts: string[]; left: number[] } | null = null
+    let done = 0
+    const total = () => done + (now ? now.found.blob.size : 0) + [...(big.get(bookId) ?? [])].filter(([p]) => p !== now?.u.key).reduce((sum, [, n]) => sum + n, 0)
+    return {
+      async step() {
+        if (!now) {
+          const [path] = [...(big.get(bookId)?.keys() ?? [])].sort((a, b) => orderOf(a) - orderOf(b))
+          const u = path && isLive(bookId) && (await db.unsent.get(unsentId('files', path)))
+          const found = u && (await read(path))
+          if (!path || !u || !found) {
+            if (path) big.get(bookId)?.delete(path)
+            if (path && isLive(bookId)) return { done, total: Math.max(1, total()) }
+            onChange([])
+            return null
+          }
+          now = { u, found, parts: await partsOf(found.blob), left: [] }
+          now.left = (await settled(u, found, now.parts)) ? [] : ((await offer(u, found, now.parts)) ?? [])
+        } else if (now.left.length) {
+          const { found, parts } = now
+          const some = now.left.slice(0, 2)
+          await Promise.all(some.map(async (n) => remote.putPart(parts[n] as string, await pieceOf(found.blob, n), false)))
+          now.left = now.left.slice(some.length)
+          if (!now.left.length) now.left = (await offer(now.u, found, parts)) ?? []
+        }
+        const sent = now.found.blob.size - now.left.reduce((sum, n) => sum + Math.min(PART, (now?.found.blob.size ?? 0) - n * PART), 0)
+        if (now.left.length) return { done: done + sent, total: total() }
+        big.get(bookId)?.delete(now.u.key)
+        done += now.found.blob.size
+        now = null
+        return { done, total: total() }
+      },
+      close: () => undefined,
+    }
+  }
+  /** 这本书还有哪些不在本机。原书不用 */
+  const awayIn = (bookId: string) => [...entries.values()].filter((e) => isAway(e) && bookOf(e.path) === bookId && !isSource(e.path)) as (Held & { file: NonNullable<Held['file']> })[]
+  /** 下载一本书：先拿小的，再一段一段拿录音。拿到的每一段都先存着 */
+  function download(bookId: string): Transfer {
+    const all = awayIn(bookId)
+    const total = all.reduce((sum, e) => sum + e.file.size, 0)
+    let got = 0
+    let ready: Set<number> | null = null
+    return {
+      async step() {
+        const left = awayIn(bookId).sort((a, b) => orderOf(a.path) - orderOf(b.path) || a.file.size - b.file.size)
+        const small = left.filter((e) => e.file.size <= PART).slice(0, AT_ONCE * 2)
+        if (small.length) {
+          await several(small, (e) => bring(e.path))
+          got += small.reduce((sum, e) => sum + e.file.size, 0)
+          return { done: got, total }
+        }
+        const [e] = left
+        if (!e) return null
+        const { path, file } = e
+        const id = (n: number) => `${path}#${n}#${file.parts[n]}`
+        ready ??= new Set((await db.pieces.where('path').equals(path).toArray()).filter((p) => p.id === id(p.n)).map((p) => p.n))
+        const some = file.parts.flatMap((_, n) => (ready?.has(n) ? [] : [n])).slice(0, 2)
+        await Promise.all(
+          some.map(async (n) => {
+            const bytes = await remote.getPart(file.parts[n] as string)
+            const piece = { id: id(n), path, n }
+            await db.pieces.put({ ...piece, data: new Blob([bytes]) }).catch(() => db.pieces.put({ ...piece, data: bytes.buffer }))
+            ready?.add(n)
+          }),
+        )
+        if (ready.size < file.parts.length) return { done: got + Math.min(file.size, ready.size * PART), total }
+        const pieces = (await db.pieces.where('path').equals(path).toArray()).filter((p) => p.id === id(p.n)).sort((a, b) => a.n - b.n)
+        await store({
+          path,
+          data: new Blob(
+            pieces.map((p) => p.data),
+            { type: file.type },
+          ),
+        })
+        await db.pieces.where('path').equals(path).delete()
+        await set([{ ...(entries.get(path) ?? e), mine: e.seq }])
+        onArrive([path])
+        ready = null
+        got += file.size
+        return { done: got, total }
+      },
+      close: () => undefined,
+    }
+  }
+
+  return {
+    open,
+    async run(withPull = true): Promise<void> {
+      for (let again = false; ; again = true) {
+        try {
+          await open()
+          if (withPull || !epoch) await pull()
+          return await mend()
+        } catch (e) {
+          if (again || !(e instanceof ServerTrouble) || e.trouble !== 'restart') throw e
+          await table.clearFiles()
+          entries.clear()
+          doubted = true
+          ;[seq, epoch] = [0, null]
+        }
+      }
+    },
+    pushSmall,
+    /** 这几个手上没有的，从云端拿来 */
+    need: (paths: readonly string[]): Promise<void> =>
+      several(
+        paths.filter((p) => isAway(entries.get(p))),
+        bring,
+      ),
+    /** 以这几个字开头、手上没有的 */
+    under: (prefix: string): string[] => [...entries.values()].filter((e) => e.path.startsWith(prefix) && isAway(e)).map((e) => e.path),
+    find: (path: string): Held | undefined => entries.get(path),
+    all: (): Iterable<Held> => entries.values(),
+    big: (): ReadonlyMap<string, ReadonlyMap<string, number>> => big,
+    upload,
+    download,
+    /** 从云端和本机彻底删掉一本书的文件 */
+    async forget(bookId: string): Promise<void> {
+      const mine = await db.files.where('path').startsWith(`books/${bookId}/`).primaryKeys()
+      const there = [...entries.values()].filter((e) => e.file && bookOf(e.path) === bookId).map((e) => e.path)
+      await db.transaction('rw', db.files, db.unsent, db.pieces, async () => {
+        await db.files.bulkDelete(mine)
+        await db.pieces.where('path').startsWith(`books/${bookId}/`).delete()
+        await stage([...new Set([...mine, ...there])])
+      })
+      await set([...entries.values()].filter((e) => bookOf(e.path) === bookId).map((e) => ({ ...e, mine: 0 })))
+    },
+    seen: () => seq,
+    /** 别的标签页里变了的 */
+    heard(list: readonly Held[]): void {
+      for (const e of list) entries.set(e.path, e)
+    },
+  }
+}
+export type FileSync = ReturnType<typeof createFileSync>

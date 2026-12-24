@@ -50,6 +50,7 @@ export function createAudio(): AudioPlayer {
     time: () => el.currentTime,
     ended: () => el.ended,
     onTime: (listener) => el.addEventListener('timeupdate', listener),
+    onBroken: (listener) => el.addEventListener('error', listener),
   }
 }
 

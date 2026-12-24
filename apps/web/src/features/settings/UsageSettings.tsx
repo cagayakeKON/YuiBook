@@ -7,7 +7,7 @@ import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
-import { Button, FootNote, IconButton, Pressable, Segmented } from '../../ui/index.ts'
+import { Button, FootNote, Icon, IconButton, Pressable, Segmented } from '../../ui/index.ts'
 import { Card, Group } from './parts.tsx'
 import { StoredCard } from './StoredContent.tsx'
 import { useModelName, useNumbers, useUsage } from './useUsage.ts'
@@ -21,16 +21,17 @@ const Total = styled('div')({
   flexWrap: 'wrap',
   alignItems: 'flex-end',
   gap: '2px 16px',
-  margin: '12px 4px 8px',
-  '& .what': { flex: '1 1 200px', display: 'flex', alignItems: 'center', gap: 4, minHeight: 40, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), flexBasis: '100%' },
+  margin: '12px 0 8px',
+  '&[data-blank]': { marginTop: -8 },
+  // 换图和表格的按钮跟着这一行，下面的数字多长都不会把它挤走
+  '& .what': { flex: '1 0 100%', display: 'flex', alignItems: 'center', gap: 4, minHeight: 44, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), '& > :last-child:is(.MuiIconButton-root)': { marginLeft: 'auto', marginRight: -10 } },
   '& b': { fontSize: 36, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em', fontVariantNumeric: 'tabular-nums' },
   '& small': { fontSize: 14, lineHeight: '22px', paddingBottom: 6, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
-  '& .side': { marginLeft: 'auto' },
 })
 /** 图下面的一段：模型、书、存着的 */
 const Part = styled('section')({ marginTop: 28 })
 const Plot = styled('div')({ minHeight: 220 })
-const Quiet = styled('p')({ display: 'grid', placeItems: 'center', minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: 15, lineHeight: '24px', textAlign: 'center', textWrap: 'pretty' })
+const Quiet = styled('p')({ display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: 15, lineHeight: '24px', textAlign: 'center', textWrap: 'balance' })
 const Uses = styled('div')({
   display: 'grid',
   gridTemplateColumns: '1fr 1fr',
@@ -63,10 +64,10 @@ const Table = styled('div')({
   background: role('paper'),
   scrollbarWidth: 'thin',
   '& table': { width: '100%', borderCollapse: 'collapse', fontSize: 14, lineHeight: '20px', fontVariantNumeric: 'tabular-nums' },
-  '& :is(th,td)': { padding: '0 8px', height: 44, '@container pane (min-width:560px)': { padding: '0 16px' }, textAlign: 'right', fontWeight: 400, whiteSpace: 'nowrap' },
+  '& :is(th,td)': { padding: '0 6px', height: 44, '@container pane (min-width:560px)': { padding: '0 16px' }, textAlign: 'right', fontWeight: 400, whiteSpace: 'nowrap' },
   '& tr > :first-of-type': { position: 'sticky', left: 0, background: 'inherit', textAlign: 'left', paddingLeft: 6 },
   '& tbody tr': { background: role('paper') },
-  '& tr > :last-child': { paddingRight: 18 },
+  '& tr > :last-child': { paddingRight: 16 },
   '& thead th': { position: 'sticky', top: 0, zIndex: 1, background: role('surface-container-high'), color: role('on-surface-variant'), fontWeight: 500 },
   '& thead tr > :first-of-type': { paddingLeft: 18, background: role('surface-container-high'), zIndex: 2 },
   '& tbody tr + tr': { borderTop: `1px solid ${role('outline-variant')}` },
@@ -90,16 +91,8 @@ export function UsageSettings() {
   const [now] = useState(Date.now)
   const report = useMemo(() => rows && reportOf(rows, { span, by, use, slot, now }), [rows, span, by, use, slot, now])
   if (!rows || !report) return null
-  if (!rows.length)
-    return (
-      <>
-        <Quiet data-testid={ids.settings.usageEmpty}>{t('usage.empty')}</Quiet>
-        <Part>
-          <StoredCard />
-        </Part>
-      </>
-    )
-
+  /** 一次都没有用过：画面和平时一样，图的位置写明以后这里有什么。没有东西可以换着看，就不放那些开关 */
+  const blank = !rows.length
   const monthly = span === 'year'
   const { total, uses, models, slots, parts } = report
   const value = (s: Spent) => (by === 'money' ? num.money(s.cost) : t('usage.count', { count: measureOf(s, by) }))
@@ -119,29 +112,31 @@ export function UsageSettings() {
   const choose = (id: string) => setSlot((old) => (old === id ? null : id))
   return (
     <>
-      <Top>
-        <Segmented
-          testId={ids.settings.usageBy}
-          label={t('usage.by')}
-          value={by}
-          options={(['money', 'tokens'] as const).map((v) => ({ value: v, label: t(`usage.${v}`) }))}
-          onChange={(v) => {
-            setBy(v)
-            if (v === 'tokens' && use === 'hear') setUse(null)
-          }}
-        />
-        <Segmented
-          testId={ids.settings.usageSpan}
-          label={t('usage.span')}
-          value={span}
-          options={SPANS.map((v) => ({ value: v, label: t(`usage.${v}`) }))}
-          onChange={(v) => {
-            setSpan(v)
-            setSlot(null)
-          }}
-        />
-      </Top>
-      <Total>
+      {!blank && (
+        <Top>
+          <Segmented
+            testId={ids.settings.usageBy}
+            label={t('usage.by')}
+            value={by}
+            options={(['money', 'tokens'] as const).map((v) => ({ value: v, label: t(`usage.${v}`) }))}
+            onChange={(v) => {
+              setBy(v)
+              if (v === 'tokens' && use === 'hear') setUse(null)
+            }}
+          />
+          <Segmented
+            testId={ids.settings.usageSpan}
+            label={t('usage.span')}
+            value={span}
+            options={SPANS.map((v) => ({ value: v, label: t(`usage.${v}`) }))}
+            onChange={(v) => {
+              setSpan(v)
+              setSlot(null)
+            }}
+          />
+        </Top>
+      )}
+      <Total data-blank={blank ? '' : undefined}>
         <span className="what">
           {use ? t('usage.only', { what, part: t(`usage.part.${use}`) }) : what}
           {slot && (
@@ -149,12 +144,10 @@ export function UsageSettings() {
               {t('usage.all')}
             </Button>
           )}
+          {some && <IconButton testId={ids.settings.usageTable} size="medium" icon={table ? 'chart' : 'list'} label={t(table ? 'usage.toChart' : 'usage.toTable')} onClick={() => setTable(!table)} />}
         </span>
         <b data-testid={ids.settings.usageTotal}>{rough(total, value(total))}</b>
         {by === 'tokens' && <small>{t('usage.inOut', { input: total.input, output: total.output })}</small>}
-        <span className="side">
-          <IconButton testId={ids.settings.usageTable} size="medium" icon={table ? 'chart' : 'list'} label={t(table ? 'usage.toChart' : 'usage.toTable')} onClick={() => setTable(!table)} />
-        </span>
       </Total>
       {table && some ? (
         <Table tabIndex={0} role="region" aria-label={t('usage.table')} data-testid={ids.settings.usageTableBox}>
@@ -197,13 +190,16 @@ export function UsageSettings() {
           </Suspense>
         </Plot>
       ) : (
-        <Quiet>{t('usage.nothing')}</Quiet>
+        <Quiet data-testid={blank ? ids.settings.usageEmpty : undefined}>
+          <Icon name="chart" size={28} />
+          {t(blank ? 'usage.empty' : 'usage.nothing')}
+        </Quiet>
       )}
       <Uses>
         {PARTS.map((u) => {
           const heard = by === 'tokens' && u === 'hear'
           return (
-            <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard} onClick={() => setUse(use === u ? null : u)}>
+            <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard || blank} onClick={() => setUse(use === u ? null : u)}>
               <i style={{ background: COLORS[u] }} />
               <small>{t(`usage.part.${u}`)}</small>
               <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.full(measureOf(uses[u], by))}</b>
@@ -245,10 +241,12 @@ export function UsageSettings() {
       <Part>
         <StoredCard saved={uses.speech} />
       </Part>
-      <FootNote sx={{ mt: 4 }}>
-        {t('usage.from', { date: dateOf(first) })}
-        {typeof connection.usage?.month === 'number' && ` ${t('usage.own', { cost: connection.usage.month })}`}
-      </FootNote>
+      {!blank && (
+        <FootNote sx={{ mt: 4 }}>
+          {t('usage.from', { date: dateOf(first) })}
+          {typeof connection.usage?.month === 'number' && ` ${t('usage.own', { cost: connection.usage.month })}`}
+        </FootNote>
+      )}
     </>
   )
 }

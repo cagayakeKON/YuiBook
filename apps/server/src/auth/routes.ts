@@ -1,0 +1,76 @@
+import { HEADERS, linkCode, linkUse, type Problem } from '@yuibook/shared'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import type { z } from 'zod'
+import { type Accounts, type Me, Refused } from './accounts.ts'
+import type { Auth } from './index.ts'
+
+export type Env = { Variables: { me: Me } }
+
+/** Better Auth 的接口有几十个，只开用得到的 */
+const OPEN = ['/api/auth/sign-in/email', '/api/auth/sign-out', '/api/auth/change-password']
+
+/** 把 Better Auth 的说法换成我们的，应用只认一种 */
+async function whyNot(reply: Response): Promise<Problem> {
+  const { code } = (await reply.json().catch(() => ({}))) as { code?: string }
+  if (code === 'INVALID_EMAIL_OR_PASSWORD' || code === 'INVALID_PASSWORD') return 'wrong'
+  return reply.status === 401 ? 'signedOut' : 'badRequest'
+}
+
+export async function read<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
+  const body = schema.safeParse(await c.req.json().catch(() => null))
+  if (!body.success) throw new Refused('badRequest')
+  return body.data
+}
+
+/** 要登录才能用。每个要登录的接口都经过这里 */
+export const signedInOnly =
+  (auth: Auth, accounts: Accounts): MiddlewareHandler<Env> =>
+  async (c, next) => {
+    const { headers, response } = await auth.api.getSession({ headers: c.req.raw.headers, returnHeaders: true })
+    if (!response) throw new Refused('signedOut')
+    const { user, session } = response
+    const wanted = c.req.header(HEADERS.account)
+    if (wanted && wanted !== user.id) throw new Refused('otherAccount')
+    const me: Me = { id: user.id, email: user.email, admin: user.admin === true, session: session.id }
+    accounts.touch(me)
+    c.set('me', me)
+    await next()
+    // 在用就自动延长：新的 Cookie 要交还给浏览器
+    for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
+  }
+
+export function accountRoutes(auth: Auth, accounts: Accounts, mine: MiddlewareHandler<Env>) {
+  const app = new Hono<Env>()
+  for (const path of OPEN)
+    app.post(path, async (c) => {
+      const reply = await auth.handler(c.req.raw)
+      if (reply.ok) return reply
+      throw new Refused(reply.status === 429 ? 'tooFast' : reply.status >= 500 ? 'broken' : await whyNot(reply))
+    })
+
+  app.post('/api/links/check', async (c) => c.json(accounts.linkInfo((await read(c, linkCode)).code)))
+  app.post('/api/links/use', async (c) => {
+    const { code, email, password } = await read(c, linkUse)
+    const used = await accounts.useLink(code, email, password)
+    return auth.api.signInEmail({ body: { email: used, password }, headers: c.req.raw.headers, asResponse: true })
+  })
+
+  app.get('/api/account', mine, (c) => c.json(accounts.view(c.get('me'))))
+  app.delete('/api/account/devices/:id', mine, (c) => {
+    accounts.signOutDevice(c.get('me'), c.req.param('id'))
+    return c.body(null, 204)
+  })
+
+  const admin: MiddlewareHandler<Env> = async (c, next) => {
+    if (!c.get('me').admin) throw new Refused('notAdmin')
+    await next()
+  }
+  app.get('/api/people', mine, admin, (c) => c.json(accounts.people()))
+  app.post('/api/people/:id/reset', mine, admin, (c) => c.json(accounts.resetLink({ id: c.req.param('id') })))
+  app.post('/api/invites', mine, admin, (c) => c.json(accounts.invite()))
+  app.delete('/api/invites/:id', mine, admin, (c) => {
+    accounts.removeInvite(c.req.param('id'))
+    return c.body(null, 204)
+  })
+  return app
+}

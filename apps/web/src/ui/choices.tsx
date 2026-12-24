@@ -5,11 +5,11 @@ import MuiCheckbox from '@mui/material/Checkbox'
 import Chip from '@mui/material/Chip'
 import MuiRadio from '@mui/material/Radio'
 import MuiRadioGroup from '@mui/material/RadioGroup'
-import { styled } from '@mui/material/styles'
+import { type CSSObject, styled } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import type { ReactNode } from 'react'
-import { ellipsis, lineClamp, radius, role } from '../theme/index.ts'
+import { ellipsis, lineClamp, radius, role, stateLayer } from '../theme/index.ts'
 import { Icon } from './Icon.tsx'
 
 /* ---------- 大方块：每个选项直接画成选了以后的样子 ---------- */
@@ -42,17 +42,23 @@ export function Tiles<V extends string>({ testId, label, value, options, onChang
   )
 }
 
-/* ---------- 单选：每一项有标题和一行说明 ---------- */
-const RadioLine = styled('label')({
+/** 单选、多选的一行。前面的记号都占 24，字从同一条线开始；整行都能点，指着时整行变色 */
+const choiceLine: CSSObject = {
+  ...stateLayer,
   display: 'grid',
   gridTemplateColumns: '24px minmax(0,1fr)',
   gap: '0 12px',
-  padding: '14px 12px',
-  minHeight: 52,
   borderRadius: radius.field,
   cursor: 'pointer',
+  '& > :first-child': { justifySelf: 'center' },
+}
+/* ---------- 单选：每一项有标题和一行说明 ---------- */
+const RadioLine = styled('label')({
+  ...choiceLine,
+  padding: '14px 12px',
+  minHeight: 52,
   alignItems: 'start',
-  '&:has(:checked)': { background: role('primary-container'), color: role('on-primary-container'), '& small': { color: 'inherit' } },
+  '&:has(:checked)': { backgroundColor: role('primary-container'), color: role('on-primary-container'), '& small': { color: 'inherit' } },
   '& small > b': { display: 'block', fontWeight: 400, ...ellipsis },
 })
 const RadioTitle = styled('b')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' })
@@ -89,17 +95,13 @@ export function RadioOption({ testId, value, title, detail, children, className 
 
 /* ---------- 多选：每一行前面打勾 ---------- */
 const CheckLine = styled('label')({
-  display: 'grid',
-  gridTemplateColumns: '26px minmax(0,1fr)',
-  gap: '0 14px',
+  ...choiceLine,
   alignItems: 'center',
   padding: '8px 12px',
   minHeight: 56,
-  borderRadius: radius.field,
-  cursor: 'pointer',
   '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, ...lineClamp(2) },
   '& > svg': { color: role('primary') },
-  '&[data-off]': { cursor: 'default' },
+  '&&[data-off]': { cursor: 'default', '--state': '0%' },
   '&[data-off] b': { color: role('on-surface-variant') },
 })
 interface CheckRowProps {

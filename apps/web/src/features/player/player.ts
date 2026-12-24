@@ -2,9 +2,10 @@ import { language } from '@yuibook/languages'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
+import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, sounds, wantedOf } from '../../engine/speech/index.ts'
-import { bindMediaSession, createAudio, silence, speak } from '../../platform/index.ts'
+import { bindMediaSession, createAudio, deviceKind, silence, speak } from '../../platform/index.ts'
 
 /** 录音的地址。从本机取要一点时间，所以打开书时先取好 */
 const urls = new Map<string, string | null | Promise<string | null>>()
@@ -21,6 +22,11 @@ function recordingUrl(book: Book): Sound['url'] {
   urls.set(key, wait)
   return wait
 }
+/** 录音下载好了，或者刚刚才在云端找到：下次重新取地址。正在播放的不换 */
+useCloud.subscribe(({ books }, old) => {
+  if (books === old.books) return
+  for (const [key, url] of urls) if ((url === null || (typeof url === 'string' && !url.startsWith('blob:'))) && !isPlaying(key.split('/')[0] ?? '')) urls.delete(key)
+})
 /** 打开书时叫一次，点播放时就不用等 */
 export const prepareAudio = (book: Book): void => void recordingUrl(book)
 
@@ -73,7 +79,7 @@ export const player = createPlayback({
   ahead,
   onSentence(bookId, index) {
     const sentenceId = getData().library.book(bookId)?.ids[index]
-    if (sentenceId) run(setProgress({ bookId, sentenceId }))
+    if (sentenceId) run(setProgress({ bookId, sentenceId, on: deviceKind() }))
   },
   onError(code) {
     for (const f of errors) f(code)

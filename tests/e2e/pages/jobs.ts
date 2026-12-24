@@ -8,6 +8,8 @@ export class Jobs extends Base {
   readonly rows = this.get(ids.jobs.row)
   readonly notice = this.get(ids.jobs.notice)
   readonly openSettings = this.get(ids.jobs.openSettings)
+  readonly openSpace = this.get(ids.jobs.openSpace)
+  readonly signIn = this.get(ids.jobs.signIn)
   readonly close = this.get(ids.jobs.close)
   readonly pauseAll = this.get(ids.jobs.pauseAll)
   row = (state: 'waiting' | 'running' | 'paused' | 'failed' | 'done') => this.rows.and(this.page.locator(`[data-state="${state}"]`))
@@ -18,7 +20,7 @@ export class Jobs extends Base {
     await this.get(ids.jobs.menuCancel).click()
   }
   /** 让画面以为别的标签页正在做这些事，各种状态都能看到样子 */
-  pretend = (jobs: { id: string; kind: 'import' | 'align'; bookId: string; state: string; done: number; total: number; cost?: number; error?: string }[]) =>
+  pretend = (jobs: { id: string; kind: 'import' | 'align' | 'upload' | 'download'; bookId: string; state: string; done: number; total: number; cost?: number; error?: string }[]) =>
     this.page.evaluate((list) => {
       const channel = new BroadcastChannel('yuibook.jobs')
       for (const [order, j] of list.entries()) channel.postMessage({ id: j.id, job: { cost: 0, error: null, ...j, order } })

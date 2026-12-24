@@ -57,7 +57,8 @@
     "favorites": "看收藏 {{count}} 条",
     "restart": "从头读",
     "finish": "标为读完",
-    "remove": "移除"
+    "remove": "移除",
+    "download": "下载到这台设备，{{size, megabytes}} MB"
   },
   "restarted": "下次从第一句开始",
   "finished": "《{{title}}》读完了",
@@ -94,5 +95,15 @@
     "keepHint": "占 {{size, megabytes}} MB。再导入同一个文件，就能接着用。",
     "drop": "一起删掉",
     "dropHint": "当时花了约 {{cost, fine}} 美元。以后再用，要重新花钱做。"
+  },
+  "cloud": {
+    "audio": "在云端，录音 {{size, megabytes}} MB",
+    "speech": "在云端，朗读 {{size, megabytes}} MB",
+    "get": "下载《{{title}}》，{{size, megabytes}} MB",
+    "waiting": "等着下载",
+    "going": "正在下载 {{done, megabytes}} / {{total, megabytes}} MB",
+    "pause": "暂停下载",
+    "stopped": "没下载完，点一下继续",
+    "resume": "接着下载《{{title}}》"
   }
 }

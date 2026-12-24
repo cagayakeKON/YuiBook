@@ -1,0 +1,104 @@
+{
+  "title": "Connected apps",
+  "hint": "Let Claude, ChatGPT and Gemini save words and look up favorites",
+  "door": {
+    "title": "Let outside AI connect",
+    "hint": "Claude, ChatGPT and Gemini can save words and look up favorites",
+    "off": "While this is off, apps you connected before can't get in either."
+  },
+  "address": {
+    "title": "Address to enter",
+    "copy": "Copy",
+    "copied": "Address copied",
+    "how": "In Claude, ChatGPT or Gemini, add a custom connector (MCP server) and enter this address. It opens a page that asks what to allow."
+  },
+  "app": {
+    "line": "{{used}}, {{saved}}",
+    "now": "Used just now",
+    "at": "Used {{at, ago}}",
+    "never": "Not used yet",
+    "waiting": "Registered, not connected yet",
+    "none": "nothing saved yet",
+    "words_one": "saved {{count, number}} word",
+    "words_other": "saved {{count, number}} words",
+    "add_one": "saved {{count, number}} item",
+    "add_other": "saved {{count, number}} items",
+    "disconnect": "Disconnect",
+    "disconnected": "Disconnected {{name}}"
+  },
+  "change": {
+    "words_one": "{{count, number}} word saved by {{by, before}}",
+    "words_other": "{{count, number}} words saved by {{by, before}}",
+    "add_one": "{{count, number}} item saved by {{by, before}}",
+    "add_other": "{{count, number}} items saved by {{by, before}}",
+    "note": "Note written by {{by, before}}",
+    "tag_one": "Tags on {{count, number}} item changed by {{by, before}}",
+    "tag_other": "Tags on {{count, number}} items changed by {{by, before}}",
+    "at": "{{at, moment}}",
+    "undo": "Undo",
+    "undone": "Undone",
+    "kept_one": "Undone. {{count, number}} item you changed later was left alone",
+    "kept_other": "Undone. {{count, number}} items you changed later were left alone",
+    "older": "Show earlier"
+  },
+  "arrived": {
+    "words_one": "{{by, before}} saved {{count, number}} word",
+    "words_other": "{{by, before}} saved {{count, number}} words",
+    "add_one": "{{by, before}} saved {{count, number}} item",
+    "add_other": "{{by, before}} saved {{count, number}} items",
+    "see": "View"
+  },
+  "manual": {
+    "open": "The app asks for an ID and secret",
+    "title": "Register an app yourself",
+    "lead": "Some apps ask you for a client ID and secret. Paste the callback address the app gives you to make both.",
+    "name": "Name of the app",
+    "redirect": "Callback address",
+    "wrong": "That callback address isn't right. It should start with https://.",
+    "submit": "Make them",
+    "made": "Enter these in the app",
+    "madeLead": "The secret is only shown here once. You can't see it again after closing.",
+    "id": "Client ID",
+    "secret": "Secret",
+    "copyId": "Copy client ID",
+    "copySecret": "Copy secret",
+    "copied": "Copied",
+    "done": "Done"
+  },
+  "ask": {
+    "title": "Let {{name, before}} use your YuiBook?",
+    "who": "{{site}} · signed in as {{email}}",
+    "here": "A program on this device",
+    "read": "See your records",
+    "readHint": "Shelf, progress, favorites, notes and lookups",
+    "add": "Save new things",
+    "addHint": "Add words and sentences to favorites without changing what's there",
+    "edit": "Change what's there",
+    "editHint": "Write notes and change tags",
+    "text": "Read your books",
+    "textHint": "Only as far as you’ve read",
+    "sent": "What it sees is sent to {{company}}.",
+    "leaves": "What it sees leaves YuiBook.",
+    "safe": "It can't see your password or delete anything. You can disconnect it in Settings at any time.",
+    "local": "If you allow this, a program on this device opens next. Don't allow it unless you just pressed connect in that program yourself.",
+    "no": "Don't allow",
+    "yes": "Allow",
+    "going": "Going back to {{name}}…"
+  },
+  "closed": {
+    "title": "Turn on outside connections first",
+    "lead": "{{name, before}} wants to connect to your YuiBook. “Let outside AI connect” is off in Settings. Turn it on, then choose what it can see.",
+    "no": "Leave it off",
+    "yes": "Turn on"
+  },
+  "signIn": {
+    "title": "Sign in to YuiBook first",
+    "lead": "Then choose what it can see."
+  },
+  "failed": {
+    "title": "Not connected",
+    "stale": "This request is incomplete or has expired. Go back to the app and connect again.",
+    "unknown": "YuiBook doesn't know this app's website, so it wasn't connected.",
+    "again": "Try again"
+  }
+}

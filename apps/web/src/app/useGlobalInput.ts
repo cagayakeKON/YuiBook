@@ -10,6 +10,7 @@ import { isSound, openRecording } from '../features/sound/index.ts'
 import { isReading, paths, useGo } from '../navigation.ts'
 import { toast, undoToast } from '../ui/index.ts'
 
+const ERRORS = { 'player.blocked': 'blocked', 'player.noVoice': 'noVoice', 'player.away': 'away' } as const
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
 const inDialog = () => document.querySelector('.MuiDialog-root') !== null
@@ -78,7 +79,7 @@ export function useGlobalInput(): void {
       removeEventListener('keydown', key)
     }
   }, [])
-  useEffect(() => onPlaybackError((code) => toast(code === 'player.blocked' ? t('error.blocked') : t('error.noVoice'))), [t])
+  useEffect(() => onPlaybackError((code) => toast(t(`error.${ERRORS[code]}`))), [t])
   useEffect(() => {
     const stop = dataStore.onSaveError(() => toast(t('common:error.storage')))
     return () => void stop()

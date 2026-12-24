@@ -26,7 +26,7 @@ const FileRow = styled('div')(({ theme }) => ({
   '& > span': { display: 'flex', alignItems: 'center', gap: 4 },
   [theme.breakpoints.down(420)]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingLeft: 14, '& > svg': { display: 'none' } },
 }))
-const Status = styled('div')({ margin: '16px 2px 0', fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', '&[data-look=error]': { color: role('error') } })
+const Status = styled('div')({ margin: '16px 0 0', fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', '&[data-look=error]': { color: role('error') } })
 const Bad = styled('ol')({
   marginTop: 10,
   maxHeight: 'min(30vh,240px)',
@@ -55,7 +55,7 @@ function Form({ book }: { book: Book }) {
   const { undoable } = useRecording(book)
   const soundInput = useRef<HTMLInputElement>(null)
   const lyricsInput = useRef<HTMLInputElement>(null)
-  const old = book.record.audio
+  const old = book.recording && book.record.audio
   const prepared = isPrepared(book)
   // 书做好了，等着的歌词就接着比
   useEffect(() => {

@@ -1,0 +1,96 @@
+{
+  "title": "连接的应用",
+  "hint": "让 Claude、ChatGPT、Gemini 存单词、查收藏",
+  "door": {
+    "title": "让外面的 AI 连接",
+    "hint": "Claude、ChatGPT、Gemini 能存单词、查收藏",
+    "off": "关着的时候，连过的也用不了。"
+  },
+  "address": {
+    "title": "要填的地址",
+    "copy": "复制",
+    "copied": "已复制地址",
+    "how": "在 Claude、ChatGPT 或 Gemini 里添加自定义连接器（MCP 服务器），把这个地址填进去，它会打开一个画面问你允许什么。"
+  },
+  "app": {
+    "line": "{{used}}，{{saved}}",
+    "now": "刚刚用过",
+    "at": "{{at, ago}}用过",
+    "never": "还没有用过",
+    "waiting": "登记好了，还没有连上",
+    "none": "还没有存过",
+    "words": "存了 {{count, number}} 个单词",
+    "add": "存了 {{count, number}} 条",
+    "disconnect": "断开",
+    "disconnected": "已断开 {{name}}"
+  },
+  "change": {
+    "words": "{{by, before}}存的 {{count, number}} 个单词",
+    "add": "{{by, before}}存的 {{count, number}} 条",
+    "note": "{{by, before}}写的笔记",
+    "tag": "{{by, before}}改了 {{count, number}} 条的标签",
+    "at": "{{at, moment}}",
+    "undo": "撤销",
+    "undone": "已撤销",
+    "kept": "已撤销。有 {{count, number}} 条你后来改过，没有动",
+    "older": "看更早的"
+  },
+  "arrived": {
+    "words": "{{by, before}}存了 {{count, number}} 个单词",
+    "add": "{{by, before}}存了 {{count, number}} 条",
+    "see": "查看"
+  },
+  "manual": {
+    "open": "应用要填编号和密钥",
+    "title": "手动登记",
+    "lead": "有的应用要你填“客户端 ID”和“密钥”。把它给你的回调地址贴进来，这两样就做好了。",
+    "name": "应用的名字",
+    "redirect": "回调地址",
+    "wrong": "回调地址写得不对，要以 https:// 开头。",
+    "submit": "做好",
+    "made": "填进应用里",
+    "madeLead": "密钥只在这里显示一次，关掉就看不到了。",
+    "id": "客户端 ID",
+    "secret": "密钥",
+    "copyId": "复制客户端 ID",
+    "copySecret": "复制密钥",
+    "copied": "已复制",
+    "done": "填好了"
+  },
+  "ask": {
+    "title": "让 {{name, before}}使用你的 YuiBook？",
+    "who": "{{site}}　登录的是 {{email}}",
+    "here": "这台设备上的程序",
+    "read": "看记录",
+    "readHint": "书架、进度、收藏、笔记、查过的",
+    "add": "存新的",
+    "addHint": "把单词、句子存进收藏，不改已有的",
+    "edit": "改已有的",
+    "editHint": "写笔记、改标签",
+    "text": "看正文",
+    "textHint": "只到你读过的地方",
+    "sent": "它看到的内容会发给 {{company}}。",
+    "leaves": "它看到的内容会离开 YuiBook。",
+    "safe": "它看不到密码，也不能删东西。随时能在设置里断开。",
+    "local": "允许以后会跳到这台设备上的一个程序。不是你自己刚刚在那个程序里点了连接，就不要允许。",
+    "no": "不允许",
+    "yes": "允许",
+    "going": "正在回到 {{name}}…"
+  },
+  "closed": {
+    "title": "先打开外面的连接",
+    "lead": "{{name, before}}想连接你的 YuiBook。设置里的“让外面的 AI 连接”现在关着，打开以后再选给它看什么。",
+    "no": "不打开",
+    "yes": "打开"
+  },
+  "signIn": {
+    "title": "先登录 YuiBook",
+    "lead": "登录以后，再选给它看什么。"
+  },
+  "failed": {
+    "title": "没有连上",
+    "stale": "这次连接不完整，或者已经过期。回到刚才的应用，再连一次。",
+    "unknown": "YuiBook 不认识这个应用的网站，没有让它连。",
+    "again": "再试一次"
+  }
+}

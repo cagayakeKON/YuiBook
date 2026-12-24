@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { narrate, waveOf, wavOf } from '../../apps/web/src/testing/narrate.ts'
 
 /** 示例书《羅生門》的六句 */
@@ -12,6 +13,8 @@ const RASHO = [
 
 /** 假的录音，测试里的播放器当它有 60 秒。内容以 bad 开头的打不开，以 slow 开头的打开得慢 */
 export const recording = (name = 'my.m4b', content = 'ok') => ({ name, mimeType: 'audio/mp4', buffer: Buffer.from(content) })
+/** 大到要在后台任务里传的录音：分三份 */
+export const large = (name = 'big.m4b', megabytes = 9) => ({ name, mimeType: 'audio/mp4', buffer: Buffer.concat([Buffer.from('ok'), randomBytes(megabytes * 1_000_000 - 2)]) })
 /** 真的念出这几句的录音（用声音代替）：每句从第几秒开始，识别出来是什么字，都知道 */
 export async function spoken(name = 'my.wav') {
   const { words, starts, end } = narrate(RASHO)

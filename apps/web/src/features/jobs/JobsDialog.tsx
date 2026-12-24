@@ -1,12 +1,14 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { create, useStore } from 'zustand'
+import { useAccount } from '../../data/account.ts'
 import type { Job } from '../../data/index.ts'
 import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
 import { role } from '../../theme/index.ts'
 import { Button, Dialog, FootNote, Notice } from '../../ui/index.ts'
-import { openSettings, serviceNames } from '../settings/index.ts'
+import { accountDialog } from '../account/index.ts'
+import { openCloudSpace, openSettings, serviceNames } from '../settings/index.ts'
 import { JobRow } from './JobRow.tsx'
 
 const useOpen = create<{ open: boolean }>(() => ({ open: false }))
@@ -18,8 +20,8 @@ function close(): void {
   if (all.every((j) => j.state === 'done')) for (const j of all) queue.drop(j.id)
 }
 
-const Heading = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '20px 4px 8px' })
-const None = styled('p')({ padding: '28px 4px 12px', fontSize: 16, lineHeight: '24px', color: role('on-surface-variant') })
+const Heading = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '20px 0 8px' })
+const None = styled('p')({ padding: '28px 0 12px', fontSize: 16, lineHeight: '24px', color: role('on-surface-variant') })
 
 const GROUPS: { name: 'running' | 'stopped' | 'waiting' | 'done'; has(job: Job): boolean }[] = [
   { name: 'running', has: (j) => j.state === 'running' },
@@ -35,6 +37,36 @@ function Stopped({ reason }: { reason: Shared }) {
     return (
       <Notice testId={ids.jobs.notice} bad title={t('stop.offline')}>
         {t('stop.offlineDetail')}
+      </Notice>
+    )
+  if (reason === 'cloud.full')
+    return (
+      <Notice
+        testId={ids.jobs.notice}
+        bad
+        title={t('stop.full')}
+        action={
+          <Button testId={ids.jobs.openSpace} variant="tonal" onClick={openCloudSpace}>
+            {t('openSpace')}
+          </Button>
+        }
+      >
+        {t('stop.fullDetail')}
+      </Notice>
+    )
+  if (reason === 'cloud.signedOut')
+    return (
+      <Notice
+        testId={ids.jobs.notice}
+        bad
+        title={t('stop.signedOut')}
+        action={
+          <Button testId={ids.jobs.signIn} variant="tonal" onClick={() => accountDialog.open({ at: 'signIn', email: useAccount.getState().here?.email ?? '' })}>
+            {t('signIn')}
+          </Button>
+        }
+      >
+        {t('stop.signedOutDetail')}
       </Notice>
     )
   const [id, what] = reason.split('.') as ['openrouter' | 'deepgram', 'key' | 'credit']
@@ -55,7 +87,7 @@ function Stopped({ reason }: { reason: Shared }) {
   )
 }
 
-/** 后台任务：导入，以后还有对齐和朗读 */
+/** 后台任务：导入、对齐、朗读、解释、上传和下载 */
 export function JobsDialog() {
   const { t } = useTranslation(['jobs', 'common'])
   const { open } = useOpen()

@@ -8,7 +8,7 @@ import { allFavorites, allTags, type Book, type FavoriteView, faceOf, filterFavo
 import { editFavoriteDialog, editSentenceDialog, manageTagsDialog, tagDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, radius, role } from '../../theme/index.ts'
+import { ellipsis, fadeBelow, radius, role } from '../../theme/index.ts'
 import { ActionMenu, Button, FootNote, IconButton, type MenuControl, Nothing, Page, Panel, Pick, SearchField, Segmented, useKeepScroll, useMenu, usePageColors, useToastLift } from '../../ui/index.ts'
 import { LookupView, lookup, lookupScroll, ResultPlace, useAsk, useLookup, useOpenResult, useShownResult } from '../lookup/index.ts'
 import { useFavoriteActions } from './actions.ts'
@@ -44,6 +44,7 @@ const Filters = styled('div')(({ theme }) => ({
   margin: '0 -12px',
   padding: '10px 12px',
   background: role('surface'),
+  '&::after': fadeBelow(role('surface')),
   '& > .MuiInputBase-root': { width: '100%' },
   '& > .MuiToggleButtonGroup-root': { display: 'flex', marginTop: 12 },
   [theme.breakpoints.down('sm')]: { top: -66 },
@@ -84,7 +85,8 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
   const { playAll, copyTable } = useFavoriteActions()
   const books = useMemo(() => [...new Set(all.map((v) => v.book).filter((b): b is Book => b !== null))], [all])
   const tagList = useMemo(() => [...tags.values()].sort((a, b) => a.order - b.order), [tags])
-  const only = filter.bookId ? `book:${filter.bookId}` : filter.tagId ? `tag:${filter.tagId}` : 'all'
+  const apps = useMemo(() => [...new Set(all.flatMap((v) => v.record.by ?? []))], [all])
+  const only = filter.bookId ? `book:${filter.bookId}` : filter.tagId ? `tag:${filter.tagId}` : filter.by ? `by:${filter.by}` : 'all'
   const sorted = (order: 'recent' | 'book') => (filter.order === order ? { icon: 'check' as const } : {})
   return (
     <>
@@ -96,9 +98,14 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
           value={only}
           onChange={(v) => {
             const [from, id = ''] = v.split(/:(.*)/)
-            favorites.filter({ bookId: from === 'book' ? id : '', tagId: from === 'tag' ? id : '' })
+            favorites.filter({ bookId: from === 'book' ? id : '', tagId: from === 'tag' ? id : '', by: from === 'by' ? id : '' })
           }}
-          groups={[{ options: [{ value: 'all', label: t('all') }] }, ...(books.length ? [{ label: t('books'), options: books.map((b) => ({ value: `book:${b.id}`, label: b.title })) }] : []), ...(tagList.length ? [{ label: t('tags'), options: tagList.map((x) => ({ value: `tag:${x.id}`, label: x.name })) }] : [])]}
+          groups={[
+            { options: [{ value: 'all', label: t('all') }] },
+            ...(books.length ? [{ label: t('books'), options: books.map((b) => ({ value: `book:${b.id}`, label: b.title })) }] : []),
+            ...(tagList.length ? [{ label: t('tags'), options: tagList.map((x) => ({ value: `tag:${x.id}`, label: x.name })) }] : []),
+            ...(apps.length ? [{ label: t('apps'), options: apps.map((by) => ({ value: `by:${by}`, label: t('fromApp', { by }) })) }] : []),
+          ]}
         />
         <IconButton testId={ids.favorites.playAll} icon="play" tone="tonal" label={t('playAll')} disabled={!shown.length} onClick={() => playAll(shown)} />
         <IconButton testId={ids.favorites.more} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={menu.open} />
@@ -112,7 +119,7 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
               tags: filter.tagId ? [filter.tagId] : [],
               onSaved(id) {
                 // 新加的一定要看得见
-                favorites.filter({ query: '', bookId: '', kind: 'all' })
+                favorites.filter({ query: '', bookId: '', by: '', kind: 'all' })
                 favorites.select(id)
               },
             })
@@ -169,6 +176,7 @@ export function FavoritesPage() {
       ...filter,
       bookId: all.some((v) => v.book?.id === filter.bookId) ? filter.bookId : '',
       tagId: allTags(records).some((x) => x.id === filter.tagId) ? filter.tagId : '',
+      by: all.some((v) => v.record.by === filter.by) ? filter.by : '',
     }),
     [filter, all, records],
   )

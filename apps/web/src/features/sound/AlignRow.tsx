@@ -5,7 +5,7 @@ import type { Book, Recording } from '../../data/index.ts'
 import { alignable, alignJob, hearCost } from '../../engine/align/index.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, wellColor } from '../../theme/index.ts'
 import { Icon, Pressable, Ring } from '../../ui/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { openAlign } from './AlignDialog.tsx'
@@ -17,11 +17,11 @@ const Root = styled(Pressable)({
   gap: 12,
   width: '100%',
   minHeight: 64,
-  padding: '8px 12px 8px 14px',
+  padding: '8px 12px',
   marginBottom: 4,
   borderRadius: radius.field,
   fontSize: 'inherit',
-  background: role('surface-container'),
+  backgroundColor: wellColor,
   '& > svg:first-child': { color: role('primary') },
   '& small': { fontVariantNumeric: 'tabular-nums' },
 })

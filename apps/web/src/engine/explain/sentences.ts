@@ -1,6 +1,6 @@
 import type { Explained } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
-import type { ExplainRow, ExplainTable } from '../../data/index.ts'
+import { type ExplainRow, type ExplainTable, nameHere } from '../../data/index.ts'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
 import { calm } from './calm.ts'
@@ -81,7 +81,7 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
     }
   }
   const underway = new Map<string, Promise<ExplainRow | null>>()
-  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(`yuibook.explain.${key}`, work) as Promise<T>) : work())
+  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(nameHere(`yuibook.explain.${key}`), work) as Promise<T>) : work())
 
   const save = async (row: ExplainRow): Promise<() => Promise<void>> => {
     if (!kept) keep()

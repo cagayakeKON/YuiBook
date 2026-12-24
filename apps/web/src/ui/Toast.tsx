@@ -12,6 +12,8 @@ interface Action {
   undo?(): void
   /** 按钮不是反悔，是去看看、接着改。提示消失就没有了，不记进撤销里 */
   passing?: boolean
+  /** 不是用户刚做的事引起的，可能没在看，留久一点 */
+  unasked?: boolean
 }
 interface Message {
   id: number
@@ -64,7 +66,7 @@ export function Toaster({ testId }: { testId: string }) {
     <Snackbar
       key={m.id}
       open={m.open}
-      autoHideDuration={m.action ? 6000 : 2600}
+      autoHideDuration={m.action?.unasked ? 20_000 : m.action ? 6000 : 2600}
       onClose={(_, reason) => reason !== 'clickaway' && closeToast()}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       sx={{ top: 'var(--toast-top, auto)', bottom: 'var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px))) !important', left: { sm: 'var(--toast-middle, 50%) !important' } }}

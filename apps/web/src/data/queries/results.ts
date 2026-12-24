@@ -76,7 +76,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       const found = resolveResult(state, { type: 'grammar', id: point.id, bookId: v.place.book.id, sentenceId: v.place.book.sentences[v.place.index]?.id })
       if (found) return { ...found, ref, meaning: v.meaning, draft: { ...found.draft, id: f.id } }
     }
-    const { sample: _s, v: _v, createdAt: _c, updatedAt: _u, ...draft } = f
+    const { sample: _s, v: _v, createdAt: _c, updatedAt: _u, by: _b, notedAt: _n, ...draft } = f
     const base: LookupResult = f.result ?? {
       ...NONE,
       kind: f.kind,
@@ -265,11 +265,14 @@ export function findLocal(state: State, query: string): ResultRef | null {
   return null
 }
 
+/** 最近查的在前。不看 updatedAt：撤销“清空”时它们会一起变成现在 */
+export const byLooked = (a: LookupRecord, b: LookupRecord): number => (b.lookedAt ?? b.updatedAt) - (a.lookedAt ?? a.updatedAt)
+
 /** 查过的，最近的在前。书移除以后，指着它的那些先不显示 */
 export function lookupHistory(state: State, query = ''): LookupRecord[] {
   const q = query.trim().toLowerCase()
   return [...state.records.lookups.values()]
     .filter((l) => !q || l.query.toLowerCase().includes(q) || l.meaning.toLowerCase().includes(q))
     .filter((l) => resolveResult(state, l.ref) !== null || unread(state, l.ref) !== null)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .sort(byLooked)
 }

@@ -1,6 +1,9 @@
+import { serverLink, someone } from '../../fakes/links.ts'
 import { FakeServices, GOOD } from '../../fakes/services.ts'
 import { file } from '../../files/rain.ts'
-import { type lyrics, partly, recording, spoken, wrong } from '../../files/recording.ts'
+import { large, type lyrics, partly, recording, spoken, wrong } from '../../files/recording.ts'
+import { another, join, signIn } from '../accounts.ts'
+import { Outside } from '../outside.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test } from '../test.ts'
 import { axeProblems, emptySides, layoutProblems } from './look.ts'
@@ -42,6 +45,103 @@ async function onlySound(app: App) {
     await app.reader.openSound()
   }
   await expect(app.align.row).toBeVisible()
+}
+/** 用管理员的链接登录，再打开“账号”。第二次来时已经登录了 */
+async function openAccount(app: App) {
+  await app.settings.go('account')
+  if (await app.account.signIn.isVisible()) {
+    await app.page.goto(await serverLink('invite', '--admin'))
+    await app.account.emailInput.fill(someone('a.rather.long.name.for.an.account'))
+    await app.account.password.fill('correct horse battery')
+    await app.account.submit.click()
+    await expect(app.account.dialog).toHaveCount(0)
+    await app.settings.go('account')
+  }
+  await expect(app.account.devices).toHaveCount(1)
+}
+/** 另一台设备上导入了书、配了录音，这一台还没有下载。第二次来时已经是这样了 */
+async function inCloud(app: App): Promise<string> {
+  // 要开两台设备，还要传录音
+  test.setTimeout(90_000)
+  await app.settings.go('account')
+  const isNew = await app.account.signIn.isVisible()
+  await app.settings.close.click()
+  if (isNew) {
+    const browser = app.page.context().browser()
+    if (!browser) throw new Error('开不了第二台设备')
+    const me = someone()
+    const other = await another(browser)
+    await join(other, me)
+    await openRain(other)
+    await addRecording(other)
+    await other.recording.sound.setInputFiles(large('big.m4b', 5))
+    await other.recording.submit.click()
+    await signIn(app, me)
+    await expect(app.account.dialog).toHaveCount(0)
+    const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
+    await expect(app.shelf.cloudBadges).toHaveCount(1, { timeout: 25_000 })
+    await other.page.context().close()
+    await app.start(pseudo ? '/?pseudo' : '/')
+  }
+  const badge = app.shelf.cloudBadges
+  await expect(badge).toHaveAttribute('data-state', 'away')
+  await badge.scrollIntoViewIfNeeded()
+  return (await badge.getAttribute('data-id')) ?? ''
+}
+/** 正在下载、没下载完的样子。真的下载停在半路，画面才留得住 */
+async function downloading(app: App, state: 'running' | 'failed') {
+  const id = await inCloud(app)
+  await app.page.context().route('**/api/files/parts/**', () => undefined)
+  await app.jobs.pretend([{ id: `download/${id}`, kind: 'download', bookId: id, state, done: 4_600_000, total: 9_100_000, ...(state === 'failed' && { error: 'cloud.broken' }) }])
+  await expect(app.shelf.cloudBadges).toHaveAttribute('data-state', state === 'failed' ? 'bad' : 'going')
+}
+/** 登录好，Claude 已经连上、存过几次，打开“连接的应用”。第二次来时都有了 */
+async function openApps(app: App) {
+  await openAccount(app)
+  await app.apps.open.click()
+  await expect(app.apps.door).toBeAttached()
+  if (await app.apps.app('Claude').isVisible()) return
+  const { page } = app
+  const claude = await Outside.register(page)
+  await claude.listen(page)
+  await page.goto(claude.address)
+  await app.consent.yes.click()
+  await claude.finish(page)
+  for (const word of ['硝子戸', '石段', '水瓜', '蜻蛉', '夕立']) await claude.save(word)
+  await claude.save('風鈴', '縁側')
+  await app.start()
+  await Outside.register(page, 'Gemini', 'https://oauth-redirect.googleusercontent.com/r/x')
+  await app.settings.go('account')
+  await app.apps.open.click()
+  await expect(app.apps.changes).toHaveCount(5)
+}
+/** Claude 来连接，打开授权的那一页。假语言的那一遍，地址后面也带上，再从问服务器的话里去掉 */
+async function asking(app: App, name = 'Claude', redirect?: string) {
+  const { page } = app
+  const pseudo = new URL(page.url()).searchParams.has('pseudo')
+  await openAccount(app)
+  await page.goto((await Outside.register(page, name, redirect)).address)
+  await expect(app.consent.page).toHaveAttribute('data-state', 'ask')
+  if (!pseudo) return
+  await page.route('**/api/apps/ask', (route) => route.continue({ postData: route.request().postData()?.replace('&pseudo', '') ?? '' }))
+  await page.goto(`${page.url()}&pseudo`)
+  await expect(app.consent.page).toHaveAttribute('data-state', 'ask')
+}
+/** 一条收藏，两台设备上的笔记不一样 */
+async function twoNotes(app: App) {
+  await openAccount(app)
+  await app.page.evaluate(async () => {
+    const now = Date.now()
+    const { epoch } = await (await fetch('/api/sync/pull?after=0')).json()
+    const favorite = { id: 'two', v: 1, kind: 'word', lang: 'ja', text: '夕立', reading: 'ゆうだち', meaning: '傍晚的骤雨', source: { from: 'own' }, createdAt: 1, updatedAt: now }
+    const note = { id: 'two', v: 1, updatedAt: now, text: '夏天傍晚突然下的大雨。\n「夕立が来そうだ」', others: ['和「にわか雨」不一样，只说夏天的。'] }
+    const changes = Object.entries({ favorites: favorite, notes: note }).map(([collection, record]) => ({ collection, id: 'two', seq: 0, at: now, record }))
+    await fetch('/api/sync/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ epoch, changes }) })
+  })
+  const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
+  await app.start(`/favorites${pseudo ? '?pseudo' : ''}`)
+  await app.favorites.item('夕立').click()
+  await expect(app.lookup.twoNotes).toBeVisible()
 }
 const alignJob = (state: string, more = {}) => ({ id: 'align/rasho', kind: 'align' as const, bookId: 'rasho', state, done: 50, total: 93, cost: 1.12, ...more })
 /** 打开设置，填上 OpenRouter 的密钥。第二次来时可能已经连着 */
@@ -160,6 +260,133 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   bookmarksEmpty: { path: '/', go: (app) => openRain(app).then(() => app.reader.openBookmarks()) },
   chapter: { path: '/', go: (app) => openRain(app).then(() => app.reader.goTo('c003')) },
   settings: { path: '/', go: (app) => app.settings.open.click() },
+  accountIn: { path: '/', go: openAccount },
+  cloudAway: { path: '/', go: (app) => inCloud(app).then(() => undefined) },
+  cloudGoing: { path: '/', go: (app) => downloading(app, 'running') },
+  cloudStopped: { path: '/', go: (app) => downloading(app, 'failed') },
+  // 快满了，有一本是移除了的
+  cloudSpace: {
+    path: '/',
+    go: async (app) => {
+      await app.page.context().route('**/api/files/space', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ used: 19 * 1024 ** 3, limit: 20 * 1024 ** 3 }) }))
+      await app.settings.go('account')
+      if (await app.account.signIn.isVisible()) {
+        await app.settings.close.click()
+        await app.shelf.menu(await inCloud(app), 'Remove')
+        await app.settings.go('account')
+      }
+      await app.account.cloud.click()
+      await expect(app.account.notice).toBeVisible()
+      await expect(app.account.cloudUsed).toContainText('19 GB')
+    },
+  },
+  accountApps: { path: '/', go: openApps },
+  accountAppsNew: {
+    path: '/',
+    go: async (app) => {
+      await openAccount(app)
+      await app.apps.open.click()
+      await expect(app.apps.door).toBeAttached()
+      if (!(await app.apps.address.isVisible())) await app.apps.door.click()
+      await app.apps.manual.click()
+      await app.apps.name.fill('Gemini')
+      await app.apps.redirect.fill('https://oauth-redirect.googleusercontent.com/r/x')
+      await app.apps.submit.click()
+      await expect(app.apps.secret).toBeVisible()
+    },
+  },
+  accountConsent: { path: '/', go: (app) => asking(app) },
+  // 名字很长，又是跳到这台设备上的程序
+  accountConsentHere: { path: '/', go: (app) => asking(app, 'An assistant with a rather long name', 'http://localhost:53682/callback') },
+  accountConsentSignIn: {
+    path: '/',
+    go: async (app) => {
+      const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
+      await app.page.goto(`/account.html?client_id=x${pseudo ? '&pseudo' : ''}`)
+      await expect(app.consent.page).toHaveAttribute('data-state', 'signIn')
+      await app.consent.email.fill('yui@example.com')
+      await app.consent.password.fill('not the password')
+      await app.consent.submit.click()
+      await expect(app.consent.status).toHaveAttribute('data-state', 'wrong')
+    },
+  },
+  accountTwoNotes: { path: '/', go: twoNotes },
+  accountPeople: {
+    path: '/',
+    go: async (app) => {
+      await openAccount(app)
+      await app.account.people.click()
+      await app.account.invite.click()
+      await expect(app.account.inviteRow('new')).toBeVisible()
+    },
+  },
+  // 登录没有了：导航里的入口，和设置里写的
+  accountExpired: {
+    path: '/',
+    go: async (app) => {
+      if (await app.account.expired.isVisible()) return
+      await openAccount(app)
+      await app.page.context().clearCookies()
+      await app.start()
+      await expect(app.account.expired).toBeVisible()
+    },
+  },
+  accountAgain: {
+    path: '/',
+    go: async (app) => {
+      await app.settings.go('account')
+      if (await app.account.notice.isVisible()) return
+      await app.settings.close.click()
+      await openAccount(app)
+      await app.page.context().clearCookies()
+      await app.start()
+      await app.settings.go('account')
+      await expect(app.account.notice).toBeVisible()
+    },
+  },
+  accountOffline: {
+    path: '/',
+    go: async (app) => {
+      await app.settings.go('account')
+      if (!(await app.account.sync.isVisible())) {
+        await app.settings.close.click()
+        await openAccount(app)
+        await app.page.context().route('**/api/**', (route) => route.abort())
+        await app.start('/favorites')
+        await app.favorites.menu('Select')
+        await app.favorites.items.first().click()
+        await app.favorites.pick.remove.click()
+        await app.start()
+        await app.settings.go('account')
+      }
+      await expect(app.account.sync).toContainText(/\d/)
+    },
+  },
+  accountWrong: {
+    path: '/',
+    go: async (app) => {
+      await app.settings.go('account')
+      await app.account.signIn.click()
+      await app.account.submit.click()
+      await expect(app.account.status).toHaveAttribute('data-state', 'email')
+    },
+  },
+  accountForgot: {
+    path: '/',
+    go: async (app) => {
+      await app.settings.go('account')
+      await app.account.signIn.click()
+      await app.account.forgot.click()
+      await expect(app.account.code).toBeVisible()
+    },
+  },
+  accountJoin: {
+    path: '/',
+    go: async (app) => {
+      await app.page.goto(await serverLink('invite'))
+      await expect(app.account.emailInput).toBeVisible()
+    },
+  },
   settingsLook: { path: '/', go: (app) => app.settings.go('look') },
   models: { path: '/', go: (app) => app.settings.go('models') },
   modelPick: {
@@ -427,6 +654,8 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
 
 for (const [name, screen] of Object.entries(SCREENS))
   test(name, async ({ app, page }, info) => {
+    // 要去服务器上做链接、注册，再重新打开几次
+    if (name.startsWith('account')) test.slow()
     const open = async (query: string) => {
       await app.start(screen.path + query)
       await screen.go?.(app)
@@ -488,6 +717,10 @@ test.describe('英语界面', () => {
     'prepare',
     'lookupCard',
     'modelTrial',
+    'accountApps',
+    'accountAppsNew',
+    'accountConsentHere',
+    'accountTwoNotes',
   ] as const)
     test(name, async ({ app, page }) => {
       const screen = SCREENS[name]

@@ -1,4 +1,4 @@
-import { type Book, type Chapter, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
+import { type Book, type Chapter, cloud, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
 import { stayAwake } from '../../platform/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
@@ -90,6 +90,8 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
   const chapter = aim && bookNow(aim.bookId)?.chapters.find((c) => c.id === aim.chapterId)
   if (!aim || !chapter?.done) return null
   const { bookId, native, speed, since } = aim
+  // 别的设备解释过的，不再花钱
+  await cloud.freshen(bookId)
   await loadAround(bookId, chapter.index)
   // 读进来以后书是新的一份
   const start = bookNow(bookId)
@@ -264,7 +266,7 @@ function split(list: readonly Sentence[]): Batch[] {
 const HOPELESS = ['explain.full', 'explain.bad', 'explain.blind', 'content', 'openrouter.refused']
 /** 登记“准备一章的解释”怎么做。要在 queue.start() 以前 */
 export function registerExplain(tools: Omit<ExplainChapterTools, 'stayAwake'> & Partial<ExplainChapterTools>): void {
-  queue.register('explain', { paid: true, hopeless: (code) => HOPELESS.includes(code), open: ({ id }) => openExplain(id, { stayAwake, ...tools }) })
+  queue.register('explain', { lane: 'paid', hopeless: (code) => HOPELESS.includes(code), open: ({ id }) => openExplain(id, { stayAwake, ...tools }) })
 }
 export const startExplain = (aim: ExplainAim, plan: Pick<ExplainPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: explainJob(aim), kind: 'explain', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 /** 弹性档没有空位时，换成快的接着做。做好的都还在 */

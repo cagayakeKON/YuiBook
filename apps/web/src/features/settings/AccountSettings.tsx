@@ -1,0 +1,140 @@
+import { styled } from '@mui/material/styles'
+import type { Device } from '@yuibook/shared'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
+import { booksElsewhere, useData } from '../../data/index.ts'
+import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
+import { troubleOf } from '../../data/sync/server.ts'
+import { ids } from '../../testids.ts'
+import { Button, FootNote, Notice, toast } from '../../ui/index.ts'
+import { accountDialog, whyNot } from '../account/index.ts'
+import { Block, Card, Group, Lead, Line, TapLine } from './parts.tsx'
+import { manage } from './store.ts'
+
+const Title = styled('h3')({ fontSize: 18, lineHeight: '26px', fontWeight: 500, marginBottom: 6 })
+/** 刚用过。服务器五分钟才记一次，太细了不准 */
+const JUST = 6 * 60_000
+
+/** 设置里的“账号”：没有登录时说清楚有什么用；登录以后看设备、改密码、退出 */
+export function AccountSettings() {
+  const { t } = useTranslation(['account', 'apps'])
+  const { here, account, trouble } = useAccount()
+  const full = useCloud((s) => s.full)
+  useEffect(() => void refreshAccount(), [])
+  if (!here)
+    return (
+      <>
+        <Title>{t('out.title')}</Title>
+        <Lead>{t('out.lead')}</Lead>
+        <Button testId={ids.account.signIn} variant="filled" onClick={() => accountDialog.open({ at: 'signIn' })}>
+          {t('signIn.title')}
+        </Button>
+        <Button testId={ids.account.haveCode} variant="tonal" sx={{ ml: 2 }} onClick={() => accountDialog.open({ at: 'code' })}>
+          {t('out.code')}
+        </Button>
+      </>
+    )
+  const expired = needsSignIn(trouble)
+  return (
+    <>
+      <Card data-testid={ids.account.email} data-id={here.email}>
+        <Line title={here.email} {...(account?.admin && { hint: t('admin') })} />
+        <SyncLine expired={expired} />
+      </Card>
+      <Elsewhere />
+      {expired && (
+        <Notice
+          testId={ids.account.notice}
+          title={t('expired')}
+          bad
+          action={
+            <Button testId={ids.account.again} variant="tonal" onClick={() => accountDialog.open({ at: 'signIn', email: here.email })}>
+              {t('signIn.title')}
+            </Button>
+          }
+        >
+          {t('again')}
+        </Notice>
+      )}
+      {account && (
+        <Block>
+          <Group>{t('devices.title')}</Group>
+          <Card>
+            {account.devices.map((d) => (
+              <DeviceLine key={d.id} device={d} />
+            ))}
+          </Card>
+        </Block>
+      )}
+      <Card sx={{ mt: 6 }}>
+        {!expired && <TapLine testId={ids.account.cloud} title={t('cloud.title')} hint={t(full ? 'cloud.full' : 'cloud.hint')} onClick={() => manage('cloud')} />}
+        {!expired && <TapLine testId={ids.apps.open} title={t('apps:title')} hint={t('apps:hint')} onClick={() => manage('apps')} />}
+        {account?.admin && <TapLine testId={ids.account.people} title={t('people.title')} hint={t('people.hint')} onClick={() => manage('people')} />}
+        {!expired && <TapLine testId={ids.account.change} title={t('change.title')} onClick={() => accountDialog.open({ at: 'password' })} />}
+        <TapLine testId={ids.account.leave} title={t('leave.title')} bad onClick={() => accountDialog.open({ at: 'leave' })} />
+      </Card>
+    </>
+  )
+}
+/** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
+function SyncLine({ expired }: { expired: boolean }) {
+  const { t } = useTranslation('account')
+  const { at, working, trouble, waiting } = useSync()
+  const status = () => {
+    if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
+    if (working || (at === null && !trouble)) return t('sync.working')
+    if (trouble) return `${t(trouble !== 'offline' ? 'sync.failed' : navigator.onLine ? 'sync.unreachable' : 'sync.offline')}${waiting ? t('sync.waiting', { count: waiting }) : t('sync.later')}`
+    return Date.now() - (at ?? 0) < 60_000 ? t('sync.now') : t('sync.at', { at })
+  }
+  return (
+    <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
+      {!expired && (
+        <Button testId={ids.account.syncNow} variant="tonal" disabled={working} onClick={() => void syncNow()}>
+          {t('sync.button')}
+        </Button>
+      )}
+    </Line>
+  )
+}
+/** 还没有到这台设备上的 */
+function Elsewhere() {
+  const { t } = useTranslation('account')
+  const books = useData(booksElsewhere)
+  const held = useSync((s) => s.held)
+  return (
+    <>
+      {books > 0 && (
+        <FootNote data-testid={ids.account.elsewhere} sx={{ mt: 3 }}>
+          {t('sync.elsewhere', { count: books })}
+        </FootNote>
+      )}
+      {held > 0 && (
+        <FootNote data-testid={ids.account.held} sx={{ mt: 3 }}>
+          {t('sync.held', { count: held })}
+        </FootNote>
+      )}
+    </>
+  )
+}
+function DeviceLine({ device: { id, kind, current, seenAt } }: { device: Device }) {
+  const { t } = useTranslation('account')
+  const name = t(`devices.${kind}`)
+  const remove = async () => {
+    try {
+      await signOutDevice(id)
+      toast(t('devices.removed', { device: name }))
+    } catch (e) {
+      toast(whyNot(troubleOf(e), t))
+    }
+  }
+  return (
+    <Line data-testid={ids.account.device} data-id={kind} title={name} hint={current ? t('devices.current') : Date.now() - seenAt < JUST ? t('devices.now') : t('devices.seen', { at: seenAt })}>
+      {!current && (
+        <Button testId={ids.account.deviceRemove} variant="tonal" onClick={() => void remove()}>
+          {t('devices.remove')}
+        </Button>
+      )}
+    </Line>
+  )
+}

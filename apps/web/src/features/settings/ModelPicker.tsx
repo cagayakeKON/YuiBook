@@ -6,7 +6,7 @@ import { chooseModel, chosenModel, costOf, defaultModel, MODELS, modelName, type
 import { type Catalog, catalog, type Listable, type Listed, loadCatalog } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag } from '../../ui/index.ts'
-import { openVoices, useMannerOf } from '../player/index.ts'
+import { openVoices, useVoiceLabel } from '../player/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
 import { TryModel, useTried } from './TryModel.tsx'
 
@@ -58,14 +58,14 @@ function More({ use, found, hidden }: { use: Listable; found: Catalog; hidden: R
           {fits.slice(0, MOST).map((m) => (
             <Option key={m.id} use={use} model={m} listed={m} />
           ))}
-          <FootNote role="status" data-testid={ids.settings.modelCount} sx={{ mt: 2, px: 1 }}>
+          <FootNote role="status" data-testid={ids.settings.modelCount} sx={{ mt: 2 }}>
             {fits.length > MOST ? t('models.left', { count: fits.length - MOST }) : fits.length ? t('models.untried') : t('models.nothing')}
           </FootNote>
         </>
       )}
-      {found.state === 'loading' && <FootNote sx={{ px: 1 }}>{t('models.loading')}</FootNote>}
+      {found.state === 'loading' && <FootNote>{t('models.loading')}</FootNote>}
       {found.state === 'failed' && (
-        <FootNote sx={{ px: 1 }}>
+        <FootNote>
           {t(found.problem === 'offline' ? 'models.offline' : 'models.busy')}
           <Button testId={ids.settings.modelRetry} size="small" onClick={() => void loadCatalog(use)}>
             {t('common:action.retry')}
@@ -80,7 +80,7 @@ function More({ use, found, hidden }: { use: Listable; found: Catalog; hidden: R
 export function ModelPicker({ use }: { use: ModelUse }) {
   const { t } = useTranslation('settings')
   const { models, voice } = useSettings()
-  const mannerOf = useMannerOf()
+  const voiceLabel = useVoiceLabel()
   const now = chosenModel(use, models)
   const listable = use === 'hear' ? null : use
   const found = useStore(catalog[listable ?? 'text'])
@@ -100,7 +100,7 @@ export function ModelPicker({ use }: { use: ModelUse }) {
       <Lead>{t(`models.${use}.about`)}</Lead>
       {use === 'speech' && now.id !== SYSTEM_VOICE && (
         <Card sx={{ marginBottom: '20px' }}>
-          <Line title={t('voice')} hint={[voice, mannerOf(voice)].filter(Boolean).join(' · ')}>
+          <Line title={t('voice')} hint={voiceLabel(voice)}>
             <Button testId={ids.settings.voice} variant="tonal" onClick={() => openVoices()}>
               {t('voicePick')}
             </Button>
@@ -121,7 +121,7 @@ export function ModelPicker({ use }: { use: ModelUse }) {
         ))}
         {listable && <More use={listable} found={found} hidden={new Set([...suggested.map((m) => m.id), ...(mine ? [mine.id] : [])])} />}
       </RadioGroup>
-      {use === 'text' && <FootNote sx={{ mt: 3, px: 1 }}>{t('models.bookNote')}</FootNote>}
+      {use === 'text' && <FootNote sx={{ mt: 3 }}>{t('models.bookNote')}</FootNote>}
     </>
   )
 }

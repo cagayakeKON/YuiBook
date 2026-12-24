@@ -40,9 +40,10 @@ export const surfaces: Components<Theme> = {
     },
   },
   MuiDialogTitle: { styleOverrides: { root: { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '28px 28px 0' } } },
-  MuiDialogContent: { styleOverrides: { root: { padding: '8px 28px 4px', scrollbarWidth: 'thin' } } },
+  // 装不下要滚的时候，上下两边慢慢变淡，不把一行字切成两半
+  MuiDialogContent: { styleOverrides: { root: { padding: '8px 28px 16px', scrollbarWidth: 'thin', mask: 'linear-gradient(transparent,#000 8px calc(100% - 16px),transparent)' } } },
   // 保存按钮一直看得见
-  MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', gap: 8, padding: '18px 28px 24px' }, spacing: { '& > :not(style) ~ :not(style)': { marginLeft: 0 } } } },
+  MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', gap: 8, padding: '8px 28px 24px' }, spacing: { '& > :not(style) ~ :not(style)': { marginLeft: 0 } } } },
   MuiMenu: {
     styleOverrides: {
       paper: { minWidth: 208, maxHeight: 'calc(100dvh - 20px)', borderRadius: radius.field, padding: 6, boxShadow: elevation.float, ...hideScrollbar },

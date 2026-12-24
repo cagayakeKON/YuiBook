@@ -24,9 +24,10 @@ const Root = styled('header')({
   transition: 'opacity .2s',
   viewTransitionName: 'reader-head',
   '--button-bg': 'transparent',
-  '& > div': { display: 'flex', alignItems: 'center', gap: 2, pointerEvents: 'auto' },
+  // 按钮垫了底色时，两个圆不能挨在一起
+  '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
-  '& > .end': { flex: 'none', gap: 0 },
+  '& > .end': { flex: 'none' },
   '& button': { backgroundColor: 'var(--button-bg)' },
   '& button:hover': { backgroundColor: 'var(--button-bg)' },
   // 盖在画上面时，按钮垫一块深色才看得清

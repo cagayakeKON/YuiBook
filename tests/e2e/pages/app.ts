@@ -107,9 +107,9 @@ export class App extends Base {
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     close: this.get(ids.settings.close),
     back: this.get(ids.settings.back),
-    section: (id: 'look' | 'models' | 'keys' | 'usage') => this.get(ids.settings.section, id),
+    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage') => this.get(ids.settings.section, id),
     /** 打开设置，走到这一类 */
-    go: async (id: 'look' | 'models' | 'keys' | 'usage') => {
+    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage') => {
       await this.settings.open.click()
       await this.settings.section(id).click()
     },
@@ -131,6 +131,84 @@ export class App extends Base {
     connect: this.get(ids.settings.keyConnect),
     keyStatus: this.get(ids.settings.keyStatus),
     createKey: this.get(ids.settings.keyCreate),
+  }
+  /** 账号：设置里的那一类，和登录、注册的弹窗 */
+  readonly account = {
+    signIn: this.get(ids.account.signIn),
+    haveCode: this.get(ids.account.haveCode),
+    email: this.get(ids.account.email),
+    notice: this.get(ids.account.notice),
+    again: this.get(ids.account.again),
+    device: (kind: string) => this.get(ids.account.device, kind),
+    devices: this.get(ids.account.device),
+    remove: this.get(ids.account.deviceRemove),
+    change: this.get(ids.account.change),
+    leave: this.get(ids.account.leave),
+    /** 上次什么时候同步。data-id 是现在的样子：done、offline、expired */
+    sync: this.get(ids.account.sync),
+    syncNow: this.get(ids.account.syncNow),
+    elsewhere: this.get(ids.account.elsewhere),
+    /** 侧边栏、手机顶上“要重新登录”的入口 */
+    expired: this.get(ids.account.expired),
+    full: this.get(ids.account.full),
+    /** 云端空间：每本书占多少，移除了的能彻底删掉 */
+    cloud: this.get(ids.account.cloud),
+    cloudUsed: this.get(ids.account.cloudUsed),
+    cloudBook: (id: string) => this.get(ids.account.cloudBook, id),
+    cloudDelete: (id: string) => this.get(ids.account.cloudDelete, id),
+    cloudDialog: this.get(ids.account.cloudDialog),
+    cloudSubmit: this.get(ids.account.cloudSubmit),
+    people: this.get(ids.account.people),
+    invite: this.get(ids.account.invite),
+    link: this.get(ids.account.link),
+    copy: this.get(ids.account.copy),
+    /** 'new' 是刚做好的那一个 */
+    inviteRow: (id: string) => this.get(ids.account.inviteRow, id),
+    takeBack: this.get(ids.account.takeBack),
+    person: (email: string) => this.get(ids.account.person, email),
+    reset: this.get(ids.account.reset),
+    dialog: this.get(ids.account.dialog),
+    emailInput: this.get(ids.account.emailInput),
+    password: this.get(ids.account.passwordInput),
+    now: this.get(ids.account.nowInput),
+    code: this.get(ids.account.codeInput),
+    status: this.get(ids.account.status),
+    submit: this.get(ids.account.submit),
+    cancel: this.get(ids.account.cancel),
+    forgot: this.get(ids.account.forgot),
+    separate: this.get(ids.account.separate),
+  }
+  /** 设置里的“连接的应用”，和手动登记的窗口 */
+  readonly apps = {
+    open: this.get(ids.apps.open),
+    door: this.file(ids.apps.door),
+    address: this.get(ids.apps.address),
+    app: (name: string) => this.get(ids.apps.app, name),
+    disconnect: this.get(ids.apps.disconnect),
+    changes: this.get(ids.apps.change),
+    undo: this.get(ids.apps.undo),
+    older: this.get(ids.apps.older),
+    manual: this.get(ids.apps.manual),
+    dialog: this.get(ids.apps.dialog),
+    name: this.get(ids.apps.name),
+    redirect: this.get(ids.apps.redirect),
+    status: this.get(ids.apps.status),
+    submit: this.get(ids.apps.submit),
+    id: this.get(ids.apps.id),
+    secret: this.get(ids.apps.secret),
+  }
+  /** 外面的 AI 来连接时打开的那一页 */
+  readonly consent = {
+    page: this.get(ids.consent.page),
+    who: this.get(ids.consent.who),
+    scope: (id: 'records:read' | 'records:add' | 'records:edit' | 'text:read') => this.get(ids.consent.scope, id),
+    local: this.get(ids.consent.local),
+    no: this.get(ids.consent.no),
+    yes: this.get(ids.consent.yes),
+    email: this.get(ids.consent.email),
+    password: this.get(ids.consent.password),
+    status: this.get(ids.consent.status),
+    submit: this.get(ids.consent.submit),
   }
   readonly mini = {
     bar: this.get(ids.player.mini),

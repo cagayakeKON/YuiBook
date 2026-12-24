@@ -6,7 +6,14 @@ import { lookupResult } from './result.ts'
  * 用户的数据。每条记录都带格式版本 v；旧版应用看到更大的 v 只显示、不改。
  * 看不懂的字段原样留着，所以都用 looseObject。
  */
-const base = { id: z.string(), v: z.literal(1).default(1), updatedAt: z.number() }
+const base = {
+  id: z.string(),
+  v: z.literal(1).default(1),
+  /** 什么时候改的。自带的示例是 0，所以真的操作总比它新 */
+  updatedAt: z.number(),
+  /** 谁加的，例如 Claude。没有这一项就是用户自己 */
+  by: z.string().optional(),
+}
 
 export const shapes = ['sunny', 'arch', 'star', 'round', 'gem', 'clover', 'flower', 'penta', 'squircle', 'pebble'] as const
 
@@ -53,7 +60,8 @@ export const bookRecord = z.looseObject({
   removedAt: z.number().nullable().default(null),
 })
 
-export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nullable(), openedAt: z.number() })
+/** readAt 是位置什么时候变的，on 是在哪种设备上读到的。只是打开一下，位置不算新的 */
+export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nullable(), openedAt: z.number(), readAt: z.number().optional(), on: z.string().optional() })
 
 /** 书签：读到哪一句时夹的。text 是那时的原文，那一章没有读进来时也认得出是哪里 */
 export const bookmarkRecord = z.looseObject({ ...base, bookId: z.string(), sentenceId: z.string(), text: z.string().default(''), createdAt: z.number() })
@@ -77,12 +85,14 @@ export const favoriteRecord = z.looseObject({
   /** 用户自己改过的意思和读音，比书里的优先 */
   own: z.object({ meaning: z.string().optional(), reading: z.string().optional() }).default({}),
   tags: z.array(z.string()).default([]),
+  /** 笔记什么时候改的。另一台设备删了收藏，这边刚写过笔记，就不删 */
+  notedAt: z.number().optional(),
   createdAt: z.number(),
   sample: z.boolean().default(false),
 })
 
-/** 笔记，编号和它写在哪条收藏上相同 */
-export const noteRecord = z.looseObject({ ...base, text: z.string() })
+/** 笔记，编号和它写在哪条收藏上相同。others 是别的设备上同时写的，等用户选 */
+export const noteRecord = z.looseObject({ ...base, text: z.string(), others: z.array(z.string()).optional() })
 export const tagRecord = z.looseObject({ ...base, name: z.string(), order: z.number() })
 
 /** 一个结果是从哪里来的。书里的词和句子只记位置，打开时重新取 */
@@ -100,6 +110,8 @@ export const lookupRecord = z.looseObject({
   query: z.string(),
   meaning: z.string(),
   ref: resultRef,
+  /** 最近一次是什么时候查的。以前存的没有，用 updatedAt */
+  lookedAt: z.number().optional(),
 })
 
 /**
@@ -131,6 +143,9 @@ export const wordRecord = z.looseObject({
   sentenceId: z.string(),
 })
 
+/** 设置。编号 all 的那一条所有设备一样；和屏幕大小有关的按设备的种类各一条：ipad、phone、computer。只有自己换过的几项 */
+export const settingsRecord = z.looseObject({ ...base, values: z.record(z.string(), z.unknown()).default({}) })
+
 export const recordSchemas = {
   books: bookRecord,
   progress: progressRecord,
@@ -142,9 +157,25 @@ export const recordSchemas = {
   edits: editRecord,
   timing_edits: timingEditRecord,
   words: wordRecord,
+  settings: settingsRecord,
 }
 export type CollectionName = keyof typeof recordSchemas
 export type RecordOf = { [K in CollectionName]: z.infer<(typeof recordSchemas)[K]> }
+
+const isFields = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+function filled(value: unknown, full: unknown): unknown {
+  if (Array.isArray(value) && Array.isArray(full)) return value.map((x, i) => filled(x, full[i]))
+  if (!isFields(value) || !isFields(full)) return value
+  return { ...value, ...Object.fromEntries(Object.entries(full).map(([k, v]) => [k, k in value ? filled(value[k], v) : v])) }
+}
+/**
+ * 读一条从别处来的记录：缺的项用默认值补上，看不懂的项原样留着，里面几层的也是。
+ * 格式不对，或者是更新的版本写的，就是 null。
+ */
+export function readRecord<K extends CollectionName>(collection: K, value: unknown): RecordOf[K] | null {
+  const read = recordSchemas[collection].safeParse(value)
+  return read.success ? (filled(value, read.data) as RecordOf[K]) : null
+}
 
 export type ShapeName = (typeof shapes)[number]
 export type BookLook = z.infer<typeof bookLook>
@@ -154,5 +185,6 @@ export type BookRecord = RecordOf['books']
 export type FavoriteKind = (typeof favoriteKinds)[number]
 export type FavoriteRecord = RecordOf['favorites']
 export type EditRecord = RecordOf['edits']
+export type ProgressRecord = RecordOf['progress']
 export type LookupRecord = RecordOf['lookups']
 export type ResultRef = z.infer<typeof resultRef>

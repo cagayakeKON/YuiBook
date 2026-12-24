@@ -11,6 +11,11 @@
   "settings": "阅读设置",
   "contents": "目录",
   "contentsTabs": "目录和书签",
+  "elsewhere": {
+    "chapter": "{{device, before}}上读到了「{{title}}」",
+    "percent": "{{device, before}}上读到了 {{percent}}%",
+    "go": "跳过去"
+  },
   "bookmark": {
     "title": "书签",
     "add": "加书签",

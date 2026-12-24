@@ -5,9 +5,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { readSample } from '../testing/shelf.ts'
 import { createRunner } from './commands/core.ts'
 import { createContentStore, type SampleIndex } from './content/index.ts'
-import { type Database, emptyRecords, openDatabase, type Write } from './db/index.ts'
-import { openBook, removeBook, setProgress, updateBook } from './index.ts'
-import { sampleRecord } from './start.ts'
+import { type Change, type Database, emptyRecords, openDatabase, type Write } from './db/index.ts'
+import { openBook, removeBook, removeFavorites, setProgress, tagFavorites, updateBook } from './index.ts'
+import { resetSamples, sampleRecord } from './start.ts'
 import { createDataStore } from './store.ts'
 
 const books = async (): Promise<Write[]> => ((await readSample('index.json')) as SampleIndex).books.map((b, i) => ({ collection: 'books' as const, id: b.id, record: sampleRecord(b, i) as BookRecord }))
@@ -69,6 +69,20 @@ describe('存盘', () => {
     expect((await db.load()).progress.get('yume')?.sentenceId).toBe('s30')
     expect(store.getState().records.progress.get('yume')?.sentenceId).toBe('s30')
   })
+  test('正在打开时别的标签页又存了一条，打开以后也看得到', async () => {
+    const db = await open()
+    const store = createDataStore()
+    const [first] = await books()
+    await store.open({
+      ...db,
+      async load() {
+        const before = await db.load()
+        await db.save([{ ...first, base: null } as Change])
+        return before
+      },
+    })
+    expect([...store.getState().records.books.keys()]).toEqual([first?.id])
+  })
   test('看不懂的字段原样留着', async () => {
     const db = await open()
     const store = createDataStore()
@@ -82,7 +96,7 @@ describe('存盘', () => {
 })
 
 describe('存不进去的时候', () => {
-  const broken = (): Database => ({ load: async () => emptyRecords(), save: async () => Promise.reject(new Error('storage.write')), onChange: () => () => undefined, close: async () => undefined })
+  const broken = (): Database => ({ load: async () => emptyRecords(), save: async () => Promise.reject(new Error('storage.write')), read: async () => [], onChange: () => () => undefined, close: async () => undefined })
   test('通知画面，已经改的还看得到', async () => {
     const store = createDataStore()
     await store.open(broken())
@@ -101,11 +115,13 @@ describe('存不进去的时候', () => {
 })
 
 test('别处改了数据，这里马上看得到；自己正在写的不被旧值冲掉', async () => {
+  let inside: Write | null = null
   let notify: (w: Write) => void = () => undefined
   let finish: () => void = () => undefined
   const db: Database = {
     load: async () => emptyRecords(),
     save: () => new Promise((done) => (finish = done)),
+    read: async () => (inside ? [inside] : []),
     onChange(listener) {
       notify = listener
       return () => undefined
@@ -121,6 +137,7 @@ test('别处改了数据，这里马上看得到；自己正在写的不被旧�
 
   store.write([progress('自己')])
   notify(progress('旧的'))
+  inside = progress('自己')
   expect(store.getState().records.progress.get('yume')?.sentenceId).toBe('自己')
 
   await Promise.resolve()
@@ -139,4 +156,124 @@ test('一本书的内容读不出来，别的书照样能看', async () => {
   })
   await store.loadContent(files)
   expect(store.getState().library.books.map((b) => b.id)).toEqual(['rasho', 'ginga', 'neko', 'oz', 'alice'])
+})
+
+describe('两个标签页，或者同步和用户同时在写', () => {
+  const word = (id: string, change: object = {}): Write =>
+    ({ collection: 'favorites', id, record: { id, v: 1, updatedAt: 1, kind: 'word', lang: 'ja', text: id, reading: '', meaning: '意思', detail: '', pos: 'X', sentence: null, source: { from: 'own' }, result: null, own: {}, tags: [], createdAt: 1, sample: false, ...change } }) as Write
+
+  test('手里的不是最新的：存的时候和库里的合并，两边改的都在', async () => {
+    const db = await open()
+    const store = createDataStore()
+    await store.open(db)
+    store.write([word('女')])
+    await store.settled()
+    // 别处加了一个标签，这边还没有收到，就改了意思
+    const [old] = await db.read([{ collection: 'favorites', id: '女' }])
+    const seen = old?.record as never as object
+    await db.save([{ ...word('女', { tags: ['天气'], updatedAt: 5 }), base: seen as never }])
+    await db.save([{ ...word('女', { meaning: '女人', updatedAt: 6 }), base: seen as never }])
+    const [now] = await db.read([{ collection: 'favorites', id: '女' }])
+    expect(now?.record).toMatchObject({ meaning: '女人', tags: ['天气'], updatedAt: 6 })
+    await vi.waitFor(() => expect(store.getState().records.favorites.get('女')).toMatchObject({ meaning: '女人', tags: ['天气'] }))
+  })
+  test('正在存的那几毫秒里收到别处的修改，不会丢', async () => {
+    const db = await open()
+    const store = createDataStore()
+    await store.open(db)
+    store.write([word('女')])
+    await store.settled()
+    const base = store.getState().records.favorites.get('女') ?? null
+    store.write([word('女', { meaning: '女人', updatedAt: 6 })])
+    void db.save([{ ...word('女', { tags: ['天气'], updatedAt: 7 }), base }])
+    await store.settled()
+    await vi.waitFor(() => expect(store.getState().records.favorites.get('女')).toMatchObject({ meaning: '女人', tags: ['天气'] }))
+    expect((await db.load()).favorites.get('女')).toEqual(store.getState().records.favorites.get('女'))
+  })
+  test('删掉时写下时间，不留内容；内存里不混进 RxDB 自己的东西', async () => {
+    const db = await open()
+    const store = createDataStore()
+    await store.open(db)
+    const seen: Write[] = []
+    db.onChange((w) => seen.push(w))
+    store.write([word('女')])
+    createRunner(store, () => 77)(removeFavorites({ ids: ['女'] }))
+    await store.settled()
+    expect(await db.read([{ collection: 'favorites', id: '女' }])).toEqual([{ collection: 'favorites', id: '女', record: null, at: 77 }])
+    expect(seen.at(-1)).toEqual({ collection: 'favorites', id: '女', record: null, at: 77 })
+    expect(Object.keys(seen[0]?.record ?? {}).filter((k) => k.startsWith('_'))).toEqual([])
+  })
+  test('来晚了的旧消息不会盖掉新的', async () => {
+    let notify: (w: Write) => void = () => undefined
+    const newest = word('女', { meaning: '新的', updatedAt: 9 })
+    const db: Database = {
+      load: async () => ({ ...emptyRecords(), favorites: new Map([['女', newest.record]]) }) as never,
+      save: async () => undefined,
+      read: async () => [newest],
+      onChange(listener) {
+        notify = listener
+        return () => undefined
+      },
+      close: async () => undefined,
+    }
+    const store = createDataStore()
+    await store.open(db)
+    notify(word('女', { meaning: '旧的', updatedAt: 3 }))
+    await Promise.resolve()
+    expect(store.getState().records.favorites.get('女')).toMatchObject({ meaning: '新的' })
+  })
+  test('上一次没有存进去，下一次把两次改的一起存', async () => {
+    const real = await open()
+    let broken = false
+    const db: Database = { ...real, save: (c) => (broken ? Promise.reject(new Error('storage.write')) : real.save(c)) }
+    const store = createDataStore()
+    await store.open(db)
+    store.write([word('女')])
+    await store.settled()
+    broken = true
+    store.write([word('女', { tags: ['天气'], updatedAt: 5 })])
+    await store.settled()
+    broken = false
+    store.write([word('女', { tags: ['天气'], meaning: '女人', updatedAt: 6 })])
+    await store.settled()
+    expect((await real.load()).favorites.get('女')).toMatchObject({ tags: ['天气'], meaning: '女人' })
+  })
+  test('两个标签页同时改同一条的不同地方，最后一样，都没有丢', async () => {
+    // 同一个页面里不能把同一套数据打开两次，所以两边共用一个数据库；真的两个标签页在 e2e 里试
+    const db = await open()
+    const [a, b] = await Promise.all(
+      [1000, 2000].map(async (now) => {
+        const store = createDataStore()
+        await store.open(db)
+        return { store, run: createRunner(store, () => now) }
+      }),
+    )
+    if (!a || !b) throw new Error('没有打开')
+    a.store.write([word('女')])
+    await a.store.settled()
+    await vi.waitFor(() => expect(b.store.getState().records.favorites.has('女')).toBe(true))
+    a.run(tagFavorites({ ids: ['女'], add: ['甲'], remove: [] }))
+    b.run(tagFavorites({ ids: ['女'], add: ['乙'], remove: [] }))
+    await Promise.all([a.store.settled(), b.store.settled()])
+    for (const t of [a, b]) await vi.waitFor(() => expect([...(t.store.getState().records.favorites.get('女')?.tags ?? [])].sort()).toEqual(['乙', '甲']))
+  })
+})
+
+test('以前的示例收藏写着安装的时间，改成 0；用户动过的不改', async () => {
+  const store = createDataStore()
+  const sample = (id: string, updatedAt: number, isSample = true): Write => ({ collection: 'favorites', id, record: { id, updatedAt, sample: isSample } }) as never
+  const note = (id: string, updatedAt: number): Write => ({ collection: 'notes', id, record: { id, v: 1, updatedAt, text: '写的' } })
+  const tag = (n: number, updatedAt: number): Write => ({ collection: 'tags', id: `sample-tag-${n}`, record: { id: `sample-tag-${n}`, v: 1, updatedAt, name: `${n}`, order: n } })
+  store.write([sample('甲', 500), sample('乙', 900, false), note('甲', 500), note('乙', 900), tag(0, 500), tag(1, 900)])
+  store.write(resetSamples(store.getState().records))
+  const { favorites, notes, tags } = store.getState().records
+  expect([...favorites.values(), ...notes.values(), ...tags.values()].map((r) => [r.id, r.updatedAt])).toEqual([
+    ['甲', 0],
+    ['乙', 900],
+    ['甲', 0],
+    ['乙', 900],
+    ['sample-tag-0', 0],
+    ['sample-tag-1', 900],
+  ])
+  expect(resetSamples(store.getState().records)).toEqual([])
 })

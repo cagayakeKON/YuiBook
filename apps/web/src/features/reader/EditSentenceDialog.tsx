@@ -24,7 +24,7 @@ const WordList = styled('ul')(({ theme }) => ({
     '& > li > :last-child': { gridColumn: '1/-1' },
   },
 }))
-const Tools = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '0 8px', margin: '14px -12px -8px', '& .MuiButton-startIcon': { marginRight: -2, '& > svg': { width: 16, height: 16 } } })
+const Tools = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '0 8px', margin: '14px -12px -8px', '& .MuiButton-startIcon': { margin: '0 -2px 0 -2px', '& > svg': { width: 20, height: 20 } } })
 
 function Editor({ book, s, open }: { book: Book; s: Sentence; open: boolean }) {
   const { t } = useTranslation(['reader', 'common'])

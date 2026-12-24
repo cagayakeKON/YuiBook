@@ -1,5 +1,5 @@
 import { askedPack, type HeardPack, heardPack, type TimingPack, timingPack } from '@yuibook/shared'
-import { type Book, contentStore, dataStore, getData, ledger, run, type Spent, setAudio, timingOf } from '../../data/index.ts'
+import { type Book, cloud, contentStore, dataStore, getData, ledger, run, type Spent, setAudio, timingOf } from '../../data/index.ts'
 import { outlineOf } from '../../data/library.ts'
 import { soundWave, stayAwake } from '../../platform/index.ts'
 import { type Recognized, recognize } from '../deepgram/index.ts'
@@ -69,6 +69,8 @@ const WAVE = 60
 const ASK_AT_ONCE = 8
 
 const folderOf = (bookId: string, kind: 'heard' | 'asked', file: string) => `books/${bookId}/${kind}/${file.replace('audio/', '')}`
+/** 后台线程直接读本机存的，所以正文、识别过的、问过的先从云端拿齐 */
+const bringHeard = (bookId: string, file: string) => Promise.all([contentStore.bring(`books/${bookId}/text/`), ...(['heard', 'asked'] as const).map((kind) => contentStore.bring(`${folderOf(bookId, kind, file)}/`))])
 const pathOf = (folder: string, index: number) => `${folder}/${String(index + 1).padStart(4, '0')}.json`
 
 /** 能用 AI 对齐的：自己配的录音，时间还是估计的，书的语言也支持 */
@@ -83,8 +85,8 @@ export function hearCost(seconds: number): number | null {
   return price && Math.max(0.01, (seconds / 3600) * price.dollars)
 }
 export interface Plan {
-  /** 为什么现在不能开始：书还在准备，或者切不开这种录音 */
-  problem: 'preparing' | 'format' | null
+  /** 为什么现在不能开始：书还在准备，录音还在云端，或者切不开这种录音 */
+  problem: 'preparing' | 'cloud' | 'format' | null
   /** 还有几秒没有识别过 */
   seconds: number
   /** 大约多少美元。不知道价格是 null */
@@ -96,12 +98,14 @@ export async function planAlign(book: Book, tools: Pick<Tools, 'checkSound' | 'p
   const audio = book.record.audio
   if (!audio) throw new Error('align.sound')
   const pieces = piecesOf(audio.duration)
+  // 别的设备识别过的，不再花钱
+  await bringHeard(book.id, audio.file).catch(() => undefined)
   const [file, done] = await Promise.all([contentStore.file(`books/${book.id}/${audio.file}`), contentStore.list(`${folderOf(book.id, 'heard', audio.file)}/`)])
   const left = pieces.filter((_, i) => !done.includes(pathOf(folderOf(book.id, 'heard', audio.file), i)))
   const seconds = left.reduce((sum, p) => sum + p.to - p.from, 0)
   const readable = file !== null && (await tools.checkSound(file))
   return {
-    problem: !readable ? 'format' : book.chapters.every((c) => c.done) ? null : 'preparing',
+    problem: !file && cloud.has(`books/${book.id}/${audio.file}`) ? 'cloud' : !readable ? 'format' : book.chapters.every((c) => c.done) ? null : 'preparing',
     seconds,
     dollars: hearCost(seconds),
     // 一段识别大约 12 秒；再加上传，按每秒 1.5 MB 粗算
@@ -177,7 +181,8 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
   const { hearing } = book?.lang ?? {}
   if (!book || !audio || !hearing || !alignable(book) || !book.chapters.every((c) => c.done)) return null
   const file = await contentStore.file(`books/${bookId}/${audio.file}`)
-  if (!file) throw new Error('align.sound')
+  if (!file) throw new Error(cloud.has(`books/${bookId}/${audio.file}`) ? 'align.cloud' : 'align.sound')
+  await bringHeard(bookId, audio.file)
   const cutter = await tools.openSound(file)
   const { record, chapters } = book
   const pieces = piecesOf(audio.duration)
@@ -353,7 +358,7 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
 export function registerAlign(openEar: Tools['openEar'], fake: Partial<Omit<Tools, 'openEar'>> = {}): void {
   const tools: Tools = Object.defineProperties({ openEar } as Tools, { ...Object.getOwnPropertyDescriptors(REAL), ...Object.getOwnPropertyDescriptors(fake) })
   queue.register('align', {
-    paid: true,
+    lane: 'paid',
     hopeless: (code) => code.startsWith('align.') || code.endsWith('.refused'),
     async open({ bookId }) {
       const runner = await orOffline(openAlign(bookId, tools))

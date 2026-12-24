@@ -3,12 +3,14 @@ import { type Aloud, type Clip, createPlayback, type PlaybackOptions, type Sound
 
 /** 假的播放器：时间由测试推着走 */
 function fakeAudio() {
-  const s = { url: '', at: 0, playing: false, rate: 1, ended: false, blocked: false, held: 0, plays: 0 }
+  let broken: () => void = () => undefined
+  const s = { url: '', at: 0, playing: false, rate: 1, ended: false, blocked: false, away: false, held: 0, plays: 0 }
   return {
     s,
     hold: () => void s.held++,
     async play(url: string, from: number, rate: number) {
-      if (s.blocked) throw new Error('NotAllowedError')
+      if (s.blocked) throw new DOMException('', 'NotAllowedError')
+      if (s.away) throw new DOMException('', 'NotSupportedError')
       Object.assign(s, { url, at: from, rate, playing: true, ended: false, plays: s.plays + 1 })
     },
     resume() {
@@ -26,6 +28,10 @@ function fakeAudio() {
     time: () => s.at,
     ended: () => s.ended,
     onTime: () => undefined,
+    onBroken(listener: () => void) {
+      broken = listener
+    },
+    break: () => broken(),
   }
 }
 const silent: Track = { lang: 'ja', count: 3, text: (i) => ['一', '二', '三'][i] ?? null, starts: [0, 2, 5], duration: 9 }
@@ -159,6 +165,34 @@ describe('有录音', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(errors).toEqual(['player.blocked'])
     expect(player.getState().playing).toBe(false)
+  })
+  test('录音还在云端、拿不到：说的是拿不到，不是“再点一次”；放到一半断了也停下来说', async () => {
+    const url = '/api/files/listen/me/3'
+    const { player, audio, errors } = setup(
+      withSounds([
+        [0, 2, url],
+        [2, 5, url],
+      ]),
+    )
+    audio.s.away = true
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(errors).toEqual(['player.away'])
+    audio.s.away = false
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(player.getState().playing).toBe(true)
+    audio.break()
+    expect(player.getState().playing).toBe(false)
+    expect(errors).toEqual(['player.away', 'player.away'])
+    // 没有在放的时候出的错不用说
+    audio.break()
+    expect(errors).toHaveLength(2)
+    // 是浏览器不让出声的，照常说再点一次
+    audio.s.blocked = true
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(errors.at(-1)).toBe('player.blocked')
   })
   test('录音还在从本机取的时候又点了别的句子，只播后点的', async () => {
     const later: { done: (url: string) => void } = { done: () => undefined }

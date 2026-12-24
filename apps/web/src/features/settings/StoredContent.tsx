@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { explainTable, type Spent, soundTable, useData, WORDS } from '../../data/index.ts'
+import { cloud, explainTable, type Spent, soundTable, useData, WORDS } from '../../data/index.ts'
 import { removeAnswers } from '../../engine/explain/index.ts'
 import { sentencePrefix, sounds } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
@@ -99,6 +99,8 @@ export function StoredContent() {
   )
 }
 async function forget({ kind, bookId }: Kept): Promise<void> {
+  // 别的设备做的也先拿来，再一起删
+  if (bookId !== null) await cloud.freshen(bookId)
   if (kind === 'explain') return bookId === null ? removeAnswers() : explainTable.removeBook(bookId)
   const prefix = bookId === null ? WORDS : sentencePrefix(bookId)
   await soundTable.remove(prefix)

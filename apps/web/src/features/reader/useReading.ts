@@ -1,5 +1,6 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
 import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, run, setProgress, useSettings } from '../../data/index.ts'
+import { deviceKind } from '../../platform/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { clearSelection, readSelection } from './SelectionNote.tsx'
 import { reader, useReader } from './store.ts'
@@ -25,7 +26,7 @@ export function useProgress(book: Book): void {
       const onPlate = !useReader.getState().chapter || useReader.getState().chapter === firstChapter(now)?.id
       // 看完了最后一句，就算读完；不然只有一两页的书永远停在这一页的第一句
       const sentenceId = useReader.getState().ended ? now.ids[bodyOf(now).to - 1] : (at ?? (onPlate && positionOf(getData(), now) > start ? now.ids[start] : undefined))
-      if (sentenceId) run(setProgress({ bookId: id, sentenceId }))
+      if (sentenceId) run(setProgress({ bookId: id, sentenceId, on: deviceKind() }))
       player.place(id, Math.max(0, now.indexOf(at)))
     }
     player.place(id, Math.max(0, getData().library.book(id)?.indexOf(useReader.getState().at) ?? 0))
