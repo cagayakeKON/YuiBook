@@ -2,6 +2,7 @@ import { someone } from '../../fakes/links.ts'
 import { join, PASSWORD } from '../accounts.ts'
 import { CLAUDE, Outside } from '../outside.ts'
 import type { App } from '../pages/app.ts'
+import { text } from '../pages/base.ts'
 import { expect, test } from '../test.ts'
 
 test.describe.configure({ timeout: 60_000 })
@@ -113,5 +114,5 @@ test('手动登记：回调地址不对时说一声；做好了给编号和密�
   await expect(app.apps.secret).toBeVisible()
   await app.apps.submit.click()
   await expect(app.apps.dialog).toHaveCount(0)
-  await expect(app.apps.app('我的 Gemini')).toContainText('还没有连上')
+  await expect(app.apps.app('我的 Gemini')).toContainText(text('apps', 'app.waiting'))
 })

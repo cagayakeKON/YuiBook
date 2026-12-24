@@ -7,28 +7,28 @@ const SERVICES = 'https://openrouter.ai https://api.deepgram.com'
  * 只运行自己的脚本，只连上面几处。书里就算混进了脚本，也跑不起来，密钥也送不出去。
  * 开发时热更新要用写在页面里的脚本和 ws，所以放开那两样，别的都一样，免得到上线才发现连不上。
  */
+export const contentSecurityPolicy = (dev: boolean) =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'wasm-unsafe-eval'${dev ? " 'unsafe-inline'" : ''}`,
+    // MUI 把样式写在页面里
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "media-src 'self' blob: data:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${SERVICES}${dev ? ' ws:' : ''}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ')
+
 const policy = (dev: boolean): Plugin => ({
   name: 'yuibook-policy',
   transformIndexHtml: () => [
     {
       tag: 'meta',
       injectTo: 'head-prepend',
-      attrs: {
-        'http-equiv': 'Content-Security-Policy',
-        content: [
-          "default-src 'self'",
-          `script-src 'self' 'wasm-unsafe-eval'${dev ? " 'unsafe-inline'" : ''}`,
-          // MUI 把样式写在页面里
-          "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' blob: data:",
-          "media-src 'self' blob: data:",
-          "font-src 'self' data:",
-          `connect-src 'self' ${SERVICES}${dev ? ' ws:' : ''}`,
-          "object-src 'none'",
-          "base-uri 'none'",
-          "form-action 'none'",
-        ].join('; '),
-      },
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(dev) },
     },
   ],
 })

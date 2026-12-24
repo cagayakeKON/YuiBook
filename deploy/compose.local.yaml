@@ -1,0 +1,7 @@
+# 仅供本机演练。配合 YUIBOOK_URL=http://localhost:18180 使用。
+name: yuibook-local
+
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:18180:18180"

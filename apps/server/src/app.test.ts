@@ -1,3 +1,8 @@
+import { execFile } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { codeOf, Device, joined, PASSWORD, type Server, startServer, URL_HERE } from './testing/device.ts'
 
@@ -8,12 +13,21 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.useRealTimers()
-  server.db.close()
+  server.close()
 })
 const invite = () => codeOf(server.accounts.invite())
 const users = () => (server.db.prepare('SELECT count(*) AS n FROM user').get() as { n: number }).n
 
 describe('用邀请链接注册', () => {
+  test('命令行在已有数据库上生成管理员邀请，退出时没有授权初始化错误', async () => {
+    mkdirSync(server.data)
+    await server.db.backup(join(server.data, 'yuibook.db'))
+    const env = { ...process.env, YUIBOOK_DATA: server.data, YUIBOOK_URL: URL_HERE, YUIBOOK_SECRET: 's'.repeat(40) }
+    const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [cli, 'invite', '--admin'], { env })
+    expect(stdout).toContain(`${URL_HERE}/link#`)
+    expect(stderr).not.toContain('ERROR')
+  }, 15_000)
   test('注册好就登录了；邮箱不分大小写；不是管理员', async () => {
     const yui = new Device(server)
     expect((await yui.send('POST', '/api/links/check', { code: invite() })).body).toEqual({ kind: 'invite' })

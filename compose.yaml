@@ -1,0 +1,45 @@
+name: yuibook
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: server
+    restart: unless-stopped
+    environment:
+      YUIBOOK_URL: ${YUIBOOK_URL:?请在 .env 中填写应用网址}
+      YUIBOOK_SECRET: ${YUIBOOK_SECRET:?请在 .env 中填写登录签名密钥}
+      YUIBOOK_BEHIND_PROXY: "1"
+      YUIBOOK_SPACE_GB: ${YUIBOOK_SPACE_GB:-20}
+      YUIBOOK_APP_SITES: ${YUIBOOK_APP_SITES:-}
+    volumes:
+      - server-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5182/api/health').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  # 同步服务中断时，网页和本机的书仍然可以使用。
+  caddy:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: caddy
+    restart: unless-stopped
+    environment:
+      YUIBOOK_URL: ${YUIBOOK_URL:?请在 .env 中填写应用网址}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  server-data:
+  caddy-data:
+  caddy-config:

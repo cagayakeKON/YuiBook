@@ -74,6 +74,8 @@ export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret'>,
     advanced: { cookiePrefix: 'yuibook', ipAddress: { ipAddressHeaders: [IP_HEADER] } },
   })
   await (await getMigrations(auth.options)).runMigrations()
+  // 邀请、重设密码命令执行后就会关闭数据库，先等 OAuth 插件完成初始化。
+  await auth.$context
   return auth
 }
 export type Auth = Awaited<ReturnType<typeof createAuth>>
