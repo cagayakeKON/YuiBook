@@ -17,7 +17,7 @@
     "explain": "Explanations",
     "speech": "Reading aloud"
   },
-  "explainDetail": "Translation, word meanings and grammar, by {{model}}",
+  "explainDetail": "Translations, word meanings and grammar in {{language}}, using {{model}}.",
   "speechDetail": "Not needed for chapters with a recording. Voice: {{voice}}",
   "speechSystem": "You’re using the system voice, so there’s nothing to prepare",
   "quick": {
@@ -51,6 +51,8 @@
     "asking": "Working out the cost…"
   },
   "speechLength": "About {{duration}} of audio. ",
+  "counting": "Checking saved explanations…",
+  "readFailed": "Couldn’t read saved explanations. Retry from the reader.",
   "note": "Charged to your OpenRouter account. The text is sent to OpenRouter. Anything already saved costs nothing. You can pause at any time and use each sentence as soon as it’s done. It stops when the screen locks or the app closes, and picks up again when you’re back.",
   "again": {
     "explain": "Explain whole chapters again",

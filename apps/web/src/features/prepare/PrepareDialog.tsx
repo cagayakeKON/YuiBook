@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import { nativeLanguages } from '@yuibook/languages'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -13,7 +14,7 @@ import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
-import { useConnected, useExplained } from '../explain/index.ts'
+import { useConnected, useExplanationProgress } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
@@ -68,7 +69,8 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const menu = useMenu()
   const speed = useSettings((s) => s.prepareSpeed)
   const voice = voiceOf(book)
-  const explained = useExplained(book)
+  const language = nativeLanguages.find((n) => n.code === book.record.explainLang)?.label ?? book.record.explainLang
+  const explained = useExplanationProgress(book)
   const spoken = useSpoken(book.id, voice)
   const jobs = useStore(queue.jobs)
   const prices = usePrices()
@@ -84,7 +86,8 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   }, [book.id, anchor])
 
   const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k] && (k === 'explain' || speechOn !== 'system'))
-  const rows = useMemo(() => rowsOf(book, { explained, spoken }, jobs, again?.kind), [book, explained, spoken, jobs, again])
+  const pending = kinds.includes('explain') && (!explained || !!book.explanationState)
+  const rows = useMemo(() => rowsOf(book, { explained: explained ?? new Set(), spoken }, jobs, again?.kind), [book, explained, spoken, jobs, again])
   const can = (r: Row) => todoIn(r, kinds).length > 0
   const picked = rows.filter((r) => chosen.has(r.chapter.id) && can(r))
   const need = (kind: Kind) => addUp(picked.map((r) => (todoIn(r, kinds).includes(kind) ? r[kind] : null)))
@@ -120,6 +123,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       .join(t('row.and'))
   }
   const start = () => {
+    if (pending || getData().records.books.get(book.id)?.explainLang !== book.record.explainLang) return
     dialog.close()
     const since = again?.since ?? 0
     for (const r of picked) {
@@ -148,7 +152,9 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       extra={
         !keyless && (
           <Sum data-testid={ids.prepare.sum} data-id={explain.left + speech.left} aria-live="polite">
-            {picked.length > 0 ? (
+            {pending ? (
+              t(book.explanationState === 'failed' ? 'readFailed' : 'counting')
+            ) : picked.length > 0 ? (
               <>
                 <b>{money(total)}</b>
                 {parts && <span>{t('cost.parts', parts)}</span>}
@@ -172,7 +178,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
               {t('goKey')}
             </Button>
           ) : (
-            <Button testId={ids.prepare.start} variant="filled" disabled={!picked.length} onClick={start}>
+            <Button testId={ids.prepare.start} variant="filled" disabled={pending || !picked.length} onClick={start}>
               {t('start')}
             </Button>
           )}
@@ -186,7 +192,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       )}
       {!again && (
         <Section>
-          <CheckRow testId={ids.prepare.kind} id="explain" title={t('kind.explain')} detail={t('explainDetail', { model: modelFor('text').name })} checked={want.explain} onChange={(on) => setWant({ ...want, explain: on })} />
+          <CheckRow testId={ids.prepare.kind} id="explain" title={t('kind.explain')} detail={t('explainDetail', { language, model: modelFor('text').name })} checked={want.explain} onChange={(on) => setWant({ ...want, explain: on })} />
           <CheckRow testId={ids.prepare.kind} id="speech" title={t('kind.speech')} detail={speechOn === 'system' ? t('speechSystem') : t('speechDetail', { voice: voiceLabel(voice) })} checked={want.speech && speechOn !== 'system'} disabled={speechOn === 'system'} onChange={(on) => setWant({ ...want, speech: on })} />
         </Section>
       )}
@@ -233,7 +239,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
           })}
         </Chapters>
       </Section>
-      {kinds.includes('explain') && flex && !keyless && (
+      {kinds.includes('explain') && !pending && flex && !keyless && (
         <Section>
           <header>
             <h3>{t('speed.title')}</h3>

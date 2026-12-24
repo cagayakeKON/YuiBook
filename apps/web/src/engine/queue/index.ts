@@ -21,6 +21,8 @@ export interface Kind {
   lane: Lane
   /** 再试也一样的错，马上说没做成，不等 */
   hopeless?(code: string): boolean
+  /** 前提已变时先暂停，重启、重连和手动继续也要检查。 */
+  canRun?(job: Job): boolean
   /** 准备好从上次停下的地方接着做。没有东西要做就是 null */
   open(job: Job, running: () => boolean): Promise<Runner | null>
   /** 取消时还要做什么，返回撤销它的函数。不写就只是不做了 */
@@ -85,6 +87,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
 
   const get = (id: string): Job | undefined => jobs.getState()[id]
   const all = () => Object.values(jobs.getState())
+  const eligible = (job: Job) => kinds.get(job.kind)?.canRun?.(job) !== false
   const settle = (id: string) => {
     if (here.has(id) || !atRest(get(id))) return
     for (const done of waiters.get(id) ?? []) done()
@@ -220,7 +223,8 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     if ('job' in data) show(id, data.job)
     else if (old) show(id, { ...old, ...data.part })
     const job = get(id)
-    if (job?.state === 'running' && kinds.has(job.kind)) watch(job)
+    if (job && !atRest(job) && !eligible(job)) pause(id)
+    else if (job?.state === 'running' && kinds.has(job.kind)) watch(job)
   })
 
   async function work(id: string, kind: Kind): Promise<void> {
@@ -234,6 +238,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     if (kind.lane === 'paid') await writing.get(id)
     const ready = get(id)
     if (!ready || atRest(ready) || !allowed(ready)) return
+    if (!eligible(ready)) return pause(id)
     await change(id, { state: 'running', error: null })
     try {
       while (going()) {
@@ -286,6 +291,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     }
   }
   function pump(): void {
+    for (const job of all()) if (!atRest(job) && !eligible(job)) pause(job.id)
     for (const id of nextJobs(all(), { lane: (k) => kinds.get(k)?.lane, here, elsewhere })) {
       const job = get(id)
       const kind = job && kinds.get(job.kind)
@@ -294,6 +300,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   }
   const again = (list: readonly Job[]) => {
     for (const j of list) {
+      if (!eligible(j)) continue
       record(j.id, 'task.resume')
       void change(j.id, { state: 'waiting', error: null })
     }

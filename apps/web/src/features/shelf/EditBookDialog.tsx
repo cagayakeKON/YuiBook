@@ -1,24 +1,26 @@
 import { styled } from '@mui/material/styles'
+import { isNativeLang } from '@yuibook/languages'
 import type { BookRecord } from '@yuibook/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, fullText, isChanged, resetBook, rewriteBook, run, updateBook, useData } from '../../data/index.ts'
+import { type Book, faceOf, fullText, isChanged, resetBook, rewriteBook, run, type Undo, updateBook, useData } from '../../data/index.ts'
 import { originalOf } from '../../data/start.ts'
 import { SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
-import { Button, Cover, Dialog, Field, FieldRow, FootNote, Pressable, toast } from '../../ui/index.ts'
+import { Button, Cover, Dialog, Field, FieldRow, FootNote, NativePick, Pressable, toast } from '../../ui/index.ts'
 import { changeCover, editBook } from './actions.ts'
 
 const CoverPick = styled(Pressable)(({ theme }) => ({ ...theme.typography.button, width: '100%', borderRadius: radius.book, backgroundImage: 'none', color: role('primary'), textAlign: 'center', '& > span:last-of-type': { display: 'block', padding: '8px 0' } }))
 
+const ExplainLine = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '16px 0' })
 const SHORT = 600
 function Editor({ book, open }: { book: Book; open: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
   const { sample, look, cover } = book.record
   // 全文只有短的、全部读进来了的书才在这里改。长的在阅读里一句一句改
   const [whole] = useState(() => !sample && book.chapters.length === 1 && book.sentences.length <= SHORT && book.sentences.every(Boolean))
-  const [start] = useState(() => ({ title: book.title, author: book.author, section: book.section, text: whole ? fullText(book) : '' }))
+  const [start] = useState(() => ({ title: book.title, author: book.author, section: book.section, explainLang: book.record.explainLang, text: whole ? fullText(book) : '' }))
   const [form, setForm] = useState(start)
   const [original, setOriginal] = useState<BookRecord | null>(null)
   useEffect(() => {
@@ -32,8 +34,20 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
   const save = () => {
     editBook.close()
     if (!changed) return
-    const undos = [run(updateBook({ bookId: book.id, title: form.title.trim() || book.title, author: form.author.trim(), section: form.section.trim() }))]
-    if (form.text.trim() && form.text !== start.text) undos.unshift(run(rewriteBook({ bookId: book.id, text: form.text })))
+    // 先在原语言下改正文，换编号时还能带走界面上已有的解释。
+    const undos: Undo[] = []
+    if (form.text.trim() && form.text !== start.text) undos.push(run(rewriteBook({ bookId: book.id, text: form.text })))
+    undos.unshift(
+      run(
+        updateBook({
+          bookId: book.id,
+          ...(form.title !== start.title && form.title.trim() && { title: form.title.trim() }),
+          ...(form.author !== start.author && { author: form.author.trim() }),
+          ...(form.section !== start.section && { section: form.section.trim() }),
+          ...(form.explainLang !== start.explainLang && isNativeLang(form.explainLang) && { explainLang: form.explainLang }),
+        }),
+      ),
+    )
     undoable(t('common:message.saved'), () => {
       for (const undo of undos) undo()
     })
@@ -72,6 +86,15 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
         <Field testId={ids.shelf.editTitle} label={t('edit.name')} value={form.title} onChange={set('title')} lang={lang} book maxLength={80} />
         <Field testId={ids.shelf.editAuthor} label={t('edit.author')} value={form.author} onChange={set('author')} lang={lang} book placeholder={t('edit.optional')} />
       </FieldRow>
+      <ExplainLine>
+        <span>{t('common:explainLanguage')}</span>
+        <NativePick testId={ids.shelf.editExplainLanguage} label={t('common:explainLanguage')} value={form.explainLang} onChange={set('explainLang')} />
+      </ExplainLine>
+      {form.explainLang !== start.explainLang && (
+        <FootNote role="status" data-testid={ids.shelf.editExplainHint}>
+          {sample ? t('edit.sampleLanguage') : t('edit.changeLanguage')}
+        </FootNote>
+      )}
       {!whole ? (
         <Field testId={ids.shelf.editSection} label={t('edit.section')} value={form.section} onChange={set('section')} lang={lang} book placeholder={t('edit.optional')} />
       ) : (

@@ -33,6 +33,13 @@ test('正在做、停着的不能再选；做完的不算', () => {
   const [row] = rowsOf(book, NONE, { [done.id]: done }, 'explain')
   expect(row && todoIn(row, ['explain'])).toEqual(['explain'])
 })
+test('同章旧语言暂停时新语言仍可准备，朗读部分不变', () => {
+  const paused = job({ speed: 'flex' }, 'paused')
+  const other = { ...book, record: { ...book.record, explainLang: 'ja' } }
+  const [row] = rowsOf(other, NONE, { [paused.id]: paused }, 'explain')
+  expect(row && todoIn(row, ['explain', 'speech'])).toEqual(['explain', 'speech'])
+  expect(row?.speech).toEqual(rowsOf(book, NONE, {})[0]?.speech)
+})
 test('还没有导入好的一章不能选；只有几句的附页不列', () => {
   const [row] = rowsOf({ ...book, chapters: [{ ...first, done: false }] }, NONE, {}, 'speech')
   expect(row && todoIn(row, ['speech'])).toEqual([])

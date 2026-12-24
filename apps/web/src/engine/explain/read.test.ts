@@ -9,6 +9,19 @@ const MEANINGS: Record<string, string> = { '電話をかける。': '打', '眼�
 const reply = answerTo(explainPrompt(batch).user, (text) => ({ words: { かける: MEANINGS[text] ?? '', かけ: MEANINGS[text] ?? '' } }))
 
 describe('送去的内容', () => {
+  test.each(['en', 'ja'])('原文和母语都是 %s 时用简单的话讲清含义，并保留原文人名', (lang) => {
+    const input = { ...batch, native: lang, lang }
+    expect(explainPrompt(input).system).toContain('simpler, everyday words')
+    expect(namesPrompt({ ...input, names: [] }).system).toContain('Keep the original spelling')
+  })
+  test('排除明显答错语言的译文，保留引文、人名和短汉字词', () => {
+    expect(isBad('她昨天没有来。', 'ja', 'en')).toBe(true)
+    expect(isBad('这是书里的解释。', 'en', 'ja')).toBe(true)
+    expect(isBad('I did not go there today.', 'en', 'en')).toBe(false)
+    expect(isBad('「そんなつもりはない」 means “I did not mean it”.', 'ja', 'en')).toBe(false)
+    expect(isBad('東京', 'ja', 'en')).toBe(false)
+    expect(isBad('昨日', 'en', 'ja')).toBe(false)
+  })
   test('句子和词都编了号，要解释的带星号，标点不送；书名里的换行不会打乱格式', () => {
     const { user, system } = explainPrompt(batch)
     expect(user).toContain('Book: 雨の 本 — 某')

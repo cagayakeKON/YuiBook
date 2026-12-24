@@ -3,7 +3,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { language } from '@yuibook/languages'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { faceOf, forgetLookup, lookupId, type ResultView, run, useData } from '../../data/index.ts'
+import { faceOf, favoritePlace, forgetLookup, lookupId, type ResultView, run, useData } from '../../data/index.ts'
 import { editFavoriteDialog, editSentenceDialog } from '../../dialogs.tsx'
 import { usePosLabel } from '../../i18n/pos.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -32,7 +32,9 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
   const toggle = useToggleSaved()
   const history = lookupId(r.lang, r.query)
   const remembered = useData((s) => s.records.lookups.has(history))
-  const { place } = r
+  const savedRecord = useData((s) => (r.ref.type === 'favorite' ? s.records.favorites.get(r.ref.id) : undefined))
+  const library = useData((s) => s.library)
+  const place = r.place ?? (savedRecord && favoritePlace(library, savedRecord))
   const sentence = place?.book.sentences[place.index]
   const toBook = () => place && sentence && go(paths.read(place.book.id), { state: { sentenceId: sentence.id } })
   const copy = async () => {
@@ -57,7 +59,7 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
         groups={[
           [
             narrow && place && sentence && { testId: ids.lookup.menuToBook, icon: 'book', label: t('action.toBook'), onSelect: () => void toBook() },
-            place && sentence && r.kind === 'sentence'
+            r.place && place && sentence && r.kind === 'sentence'
               ? { testId: ids.lookup.menuEdit, icon: 'edit', label: t('action.editSentence'), onSelect: () => editSentenceDialog.open({ bookId: place.book.id, sentenceId: sentence.id }) }
               : {
                   testId: ids.lookup.menuEdit,

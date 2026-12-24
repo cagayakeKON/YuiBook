@@ -1,3 +1,4 @@
+import { isNativeLang, NATIVE, type NativeCode } from '@yuibook/languages'
 import type { DeviceKind } from '@yuibook/shared'
 import { z } from 'zod'
 import { create } from 'zustand'
@@ -19,6 +20,8 @@ export interface ModelChoice {
 export interface Settings {
   /** 界面语言。null 是跟着系统 */
   uiLanguage: string | null
+  /** null 只用于资料库还没打开时，打开后就确定下来。 */
+  nativeLang: NativeCode | null
   theme: 'system' | 'light' | 'dark'
   slimRail: boolean
   /** 字号的档位，0 是合适的大小 */
@@ -59,6 +62,7 @@ const choice = z.object({ id: z.string(), name: z.string() })
 /** 从别的设备来的，对得上才用。更新的应用存的、坏了的，不要 */
 const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   uiLanguage: z.string().nullable(),
+  nativeLang: z.custom<NativeCode>(isNativeLang),
   theme: z.enum(['system', 'light', 'dark']),
   slimRail: z.boolean(),
   zoom: z.number().int().min(ZOOM.min).max(ZOOM.max),
@@ -99,6 +103,7 @@ export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
       uiLanguage: null,
+      nativeLang: null,
       theme: 'system',
       slimRail: false,
       zoom: 0,
@@ -127,6 +132,9 @@ export const useSettings = create<Settings>()(
     },
   ),
 )
+export const nativeLang = (): NativeCode => useSettings.getState().nativeLang ?? NATIVE
+export const useNativeLang = (): NativeCode => useSettings((s) => s.nativeLang ?? NATIVE)
+
 /** 切到和系统一样的深浅，就是又跟着系统走了 */
 export const themeFor = (dark: boolean, systemDark: boolean): Settings['theme'] => (dark === systemDark ? 'system' : dark ? 'dark' : 'light')
 export function setSettings(change: Partial<Settings>): void {

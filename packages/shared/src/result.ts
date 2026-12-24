@@ -16,6 +16,8 @@ export const resultPart = z.object({
 export const lookupResult = z.object({
   kind: z.enum(resultKinds),
   lang: z.string(),
+  /** 查询时使用的解释语言。旧版未记录，一律按简体中文读 */
+  explainLang: z.string().optional(),
   query: z.string(),
   reading: z.string().default(''),
   meaning: z.string(),

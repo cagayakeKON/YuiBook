@@ -34,7 +34,7 @@ export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.ind
 export function useWord(book: Book, s: Sentence, word: Word) {
   const library = useData((x) => x.library)
   const draft = wordDraft(library, placeOf(book, s), word)
-  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: word.meaning }))
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: word.meaning }, book.record.explainLang))
   return { draft, meaning }
 }
 /** 能收藏的词：助词有意思时才能 */
@@ -47,7 +47,7 @@ export function WordMeaning({ ex, book, word, meaning }: { ex: Explaining; book:
   const small = isFunctionWord(word)
   const missing = !meaning && !small && !phraseOf(ex.s, word)
   // 没有接上 AI 时，别处解释过的可以参考，但是要写明不是这一句的
-  const other = useData((x) => (missing && ex.trouble === 'key' ? elsewhere(x.library, book.lang.code, word) : ''))
+  const other = useData((x) => (missing && ex.trouble === 'key' ? elsewhere(x.library, book.lang.code, word, book.record.explainLang) : ''))
   if (meaning) return meaning
   if (!missing) return null
   if (ex.asking) return <Bone width={5} />
@@ -96,7 +96,7 @@ const PhraseRoot = styled('div')({
 export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence; phrase: NonNullable<Sentence['phrases']>[number]; className?: string }) {
   const { t } = useTranslation(['explain', 'reader'])
   const draft = phraseDraft(placeOf(book, s), phrase)
-  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: phrase.meaning }))
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: phrase.meaning }, book.record.explainLang))
   return (
     <PhraseRoot className={className} data-testid={ids.explain.phrase} data-id={draft.text}>
       <div>
@@ -184,6 +184,12 @@ export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps
   const { t } = useTranslation('explain')
   const { s, asking, slow, trouble, gaps, retry } = ex
   const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
+  if (ex.offer)
+    return (
+      <Button testId={ids.explain.retry} variant="tonal" icon="spark" onClick={retry}>
+        {t('askSentence')}
+      </Button>
+    )
   // 只有标点的句子，没有要翻的
   if (!s.translation && !asking && !trouble) return null
   const wait = <Asking slow={slow} extra={extra} />

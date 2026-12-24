@@ -44,6 +44,8 @@ export class App extends Base {
     status: this.get(ids.import.status),
     submit: this.get(ids.import.submit),
     cancel: this.get(ids.import.cancel),
+    explanation: this.get(ids.import.explainLanguage),
+    explanationOption: (code: string) => this.get(partOf.option(ids.import.explainLanguage), code),
     language: (code: 'ja' | 'en') => this.get(ids.import.language, code),
     chapters: this.get(ids.import.chapters),
     opening: this.get(ids.import.opening),
@@ -107,6 +109,8 @@ export class App extends Base {
     open: this.get(ids.app.settings),
     dialog: this.get(ids.settings.dialog),
     language: this.get(ids.settings.language),
+    native: this.get(ids.settings.nativeLanguage),
+    nativeOption: (code: string) => this.get(partOf.option(ids.settings.nativeLanguage), code),
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     close: this.get(ids.settings.close),
@@ -219,6 +223,13 @@ export class App extends Base {
     open: this.get(ids.player.miniOpen),
     toggle: this.get(ids.player.miniToggle),
     close: this.get(ids.player.miniClose),
+  }
+
+  offline = false
+  async goOffline() {
+    await this.page.evaluate(() => document.fonts.ready)
+    this.offline = true
+    await this.page.context().setOffline(true)
   }
 
   async start(path = '/') {

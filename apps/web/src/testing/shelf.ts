@@ -6,7 +6,7 @@ import type { Book, Sentence } from '../data/library.ts'
 import { sampleFavorites, sampleRecord } from '../data/start.ts'
 import { createDataStore, type DataState } from '../data/store.ts'
 
-export const readSample = async (path: string): Promise<unknown> => JSON.parse(await readFile(new URL(`../../public/samples/${path}`, import.meta.url), 'utf8'))
+export const readSample = async (path: string): Promise<unknown> => JSON.parse(await readFile(new URL(`../data/content/samples/${path}`, import.meta.url), 'utf8'))
 
 /** 测试用的时间从这里开始，每执行一次命令过一秒 */
 export const START = Date.UTC(2026, 0, 1)

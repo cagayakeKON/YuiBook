@@ -11,6 +11,7 @@ import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
+import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player } from '../player/index.ts'
 import { PrepareLink } from '../prepare/index.ts'
@@ -64,6 +65,10 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const { zoom, ruby, bookFace, wideTurning, tallTurning } = useSettings()
   const [ratio, setRatio] = useState(() => useSettings.getState().panelRatio)
   const open = useReader((s) => s.open)
+  const auto = useAutoAsk(
+    useReader((s) => s.openTurn),
+    book,
+  )
   const pop = useReader((s) => s.pop)
   const selection = useReader((s) => s.selection)
   const correcting = useReader((s) => s.correcting)
@@ -225,7 +230,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   } as CSSProperties
   const shared = { book, chapter, previous, next, plate, ruby, on }
   const whole = <PrepareLink book={book} chapter={chapter} />
-  const inline = sentence && !side ? <InlineAnalysis key={sentence.id} book={book} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onGrow={scroll.reveal} /> : null
+  const inline = sentence && !side ? <InlineAnalysis key={sentence.id} book={book} auto={auto} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onGrow={scroll.reveal} /> : null
   const uiFont = { fontFamily: fonts.ui } as const
   return (
     <ResultPlace value={showSheet}>
@@ -266,6 +271,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             {side && sentence && (
               <Analysis
                 book={book}
+                auto={auto}
                 s={sentence}
                 word={open?.word ?? null}
                 onListen={() => listen(openIndex)}

@@ -47,7 +47,7 @@ export function FindInBook({ book, tall, onGo }: { book: Book; tall: boolean; on
   const { t } = useTranslation(['reader', 'common'])
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const ask = useAsk()
+  const ask = useAsk(book.id)
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
   // 触屏上不抢焦点，免得键盘盖住列表

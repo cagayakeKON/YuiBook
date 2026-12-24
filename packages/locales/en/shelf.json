@@ -77,6 +77,8 @@
     "section": "Section",
     "text": "Text",
     "optional": "Optional",
+    "sampleLanguage": "All three languages are included in this sample. Switching is free.",
+    "changeLanguage": "Saving pauses explanation tasks in the previous language. Saved explanations stay available. Generating missing explanations later may cost money.",
     "ownHint": "Sentences you don’t change keep their translation, notes and saved items.",
     "sampleHint": "Edit the text while reading: tap a sentence, then More.",
     "reset": "Restore original",

@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, useData } from '../../data/index.ts'
+import { type Book, useData, useNativeLang } from '../../data/index.ts'
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, heroSurface, radius, typeSize } from '../../theme/index.ts'
@@ -58,6 +58,9 @@ export function Home({ book, sheet }: { book: Book | undefined; sheet: boolean }
   const input = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState(() => useLookup.getState().query)
   const first = useData((s) => s.records.lookups.size === 0)
+  const native = useNativeLang()
+  // 查询首页上的书只是背景。阅读侧栏才沿用这本书的解释语言。
+  const reading = sheet ? book : undefined
   // 用键盘的设备上直接就能打字；平板和手机不自动弹出键盘
   useEffect(() => {
     if (shouldFocus()) input.current?.focus({ preventScroll: true })
@@ -67,10 +70,10 @@ export function Home({ book, sheet }: { book: Book | undefined; sheet: boolean }
       <Hero data-sheet={sheet ? '' : undefined}>
         <BookBackdrop book={book} className="text" />
         <h1>{t('home')}</h1>
-        <AskForm hero value={text} onChange={setText} inputRef={input} />
+        <AskForm hero bookId={reading?.id ?? null} value={text} onChange={setText} inputRef={input} />
       </Hero>
       <History query={text} few={sheet ? 5 : 12} />
-      <Examples first={first} />
+      <Examples first={first} native={reading?.record.explainLang ?? native} />
     </div>
   )
 }

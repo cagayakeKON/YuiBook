@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import type { BookRecord } from '@yuibook/shared'
+import type { BookRecord, ExplainPack } from '@yuibook/shared'
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { diagnostics } from '../diagnostics.ts'
@@ -7,6 +7,7 @@ import { readSample } from '../testing/shelf.ts'
 import { createRunner } from './commands/core.ts'
 import { createContentStore, type SampleIndex } from './content/index.ts'
 import { type Change, type Database, emptyRecords, openDatabase, type Write } from './db/index.ts'
+import { type ExplainRow, explainKey } from './explains/row.ts'
 import { openBook, removeBook, removeFavorites, setProgress, tagFavorites, updateBook } from './index.ts'
 import { resetSamples, sampleRecord } from './start.ts'
 import { createDataStore } from './store.ts'
@@ -342,6 +343,92 @@ test('队列空闲不等于保存成功，重试会保留失败的记录和删�
   expect(await db.read([{ collection: 'books', id: 'oz' }])).toEqual([{ collection: 'books', id: 'oz', record: null, at: 555 }])
 })
 
+describe('切换单本书的解释语言', () => {
+  async function setup() {
+    const store = createDataStore()
+    const id = 'yume'
+    store.write((await books()).filter((w) => w.id === id))
+    const book = () => store.getState().library.book(id)
+    const switchTo = (explainLang: string) => store.write([{ collection: 'books', id, record: { ...(store.getState().records.books.get(id) as BookRecord), explainLang } }])
+    const wait = Promise.withResolvers<void>()
+    const reading = Promise.withResolvers<void>()
+    let fail = true
+    const files = createContentStore(crypto.randomUUID(), async (path) => {
+      const lang = path.match(/\/explain\/(en|ja)\//)?.[1]
+      if (!lang) return readSample(path)
+      if (lang === 'en') {
+        reading.resolve()
+        await wait.promise
+      } else if (fail) throw Error('content.missing')
+      const pack = (await readSample(path.replace(`${lang}/`, 'zh-Hans/'))) as ExplainPack
+      return { ...pack, sentences: pack.sentences.map((s) => ({ ...s, translation: lang })) }
+    })
+    await store.loadContent(files)
+    const s = book()?.sentences[0]
+    if (!s) throw Error('示例书没有载入')
+    const row = (native: string): ExplainRow => ({ key: explainKey(id, native, s), native, bookId: id, sentenceId: s.id, text: s.text, translation: `AI-${native}`, words: [], grammar: [], phrases: [], structure: '', model: 'test', prompt: 1, flex: false, cost: 0, madeAt: 1 })
+    return {
+      store,
+      id,
+      book,
+      switchTo,
+      row,
+      files,
+      wait,
+      reading,
+      restore: () => {
+        fail = false
+      },
+    }
+  }
+  test('切换后同步隐藏旧解释，返回原语言时重读，旧的读取和旧 AI 结果不会覆盖当前语言', async () => {
+    const { store, id, book, switchTo, row, wait, reading } = await setup()
+    const original = book()?.sentences[0]
+    switchTo('en')
+    expect(book()?.explanationState).toBe('loading')
+    expect(book()?.sentences[0]).toMatchObject({ translation: '', text: original?.text })
+    const old = store.retryExplanations(id)
+    await reading.promise
+    switchTo('zh-Hans')
+    await store.retryExplanations(id)
+    store.applyExplains({ put: [row('en')], gone: [] })
+    wait.resolve()
+    await old
+    expect(book()?.explanationState).toBeUndefined()
+    expect(book()?.sentences[0]).toEqual(original)
+  })
+  test('读取失败不等于还没解释，重试只重读当前语言，读取中到达的 AI 结果保留', async () => {
+    const { store, id, book, switchTo, row, restore } = await setup()
+    switchTo('ja')
+    await store.retryExplanations(id)
+    expect(book()?.explanationState).toBe('failed')
+    expect(book()?.sentences[0]?.translation).toBe('')
+    restore()
+    const retry = store.retryExplanations(id)
+    expect(book()?.explanationState).toBe('loading')
+    store.applyExplains({ put: [row('ja')], gone: [] })
+    await retry
+    expect(book()?.explanationState).toBeUndefined()
+    expect(book()?.sentences[0]?.translation).toBe('AI-ja')
+    expect(book()?.sentences[1]?.translation).toBe('ja')
+  })
+  test('按章加载时切换语言，沿用已读正文，解释只展示当前语言', async () => {
+    const { store, id, book, switchTo, files, wait, reading, restore } = await setup()
+    const c = book()?.chapters[0]
+    if (!c) throw Error('书里没有第一章')
+    store.setContent([[id, { outline: { version: 1, parser: 1, pictures: true, chapters: [{ id: c.id, title: '', kind: 'body', done: true, characters: 1, ruby: 0, images: 0, seconds: Array(c.count).fill(1) }] }, text: [], explain: [], timing: {} }]])
+    switchTo('en')
+    const loaded = store.loadChapters(files, id, [c.id])
+    await reading.promise
+    restore()
+    switchTo('ja')
+    wait.resolve()
+    await loaded
+    expect(book()?.sentences[0]?.translation).toBe('ja')
+    expect(book()?.explanationState).toBeUndefined()
+  })
+})
+
 test('长书翻章时只保留近期和当前阅读的章，旧章能重新加载', async () => {
   const store = createDataStore()
   const chapters = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, title: '', kind: 'body' as const, done: true, characters: 1, ruby: 0, images: 0, seconds: [] }))
@@ -350,7 +437,7 @@ test('长书翻章时只保留近期和当前阅读的章，旧章能重新加�
   const id = sample?.id ?? ''
   store.setContent([[id, { outline: { version: 1, parser: 1, pictures: true, chapters }, text: [], explain: [], timing: {} }]])
   const files = createContentStore('long-test', readSample)
-  const load = vi.spyOn(files, 'loadChapters').mockImplementation(async (_, ids) => ({ text: ids.map((chapter) => ({ version: 1, title: '', kind: 'body', chapter, sentences: [] })), rows: Object.fromEntries(ids.map((x) => [x, []])), explain: [] }))
+  const load = vi.spyOn(files, 'loadChapters').mockImplementation(async (book, ids) => ({ explainLang: book.explainLang, text: ids.map((chapter) => ({ version: 1, title: '', kind: 'body', chapter, sentences: [] })), rows: Object.fromEntries(ids.map((x) => [x, []])), explain: [] }))
   for (const c of chapters) await store.loadChapters(files, id, [c.id])
   const now = store.getState().content.get(id)
   expect(now?.text.length).toBeLessThanOrEqual(12)

@@ -1,16 +1,22 @@
-// 把原型里的示例书转成产品的内容格式，写进 apps/web/public/samples/。
+// 原型提供正文、中文解释和查询示例。英日两种解释在 scripts/samples/。
 // 只在示例书变了以后跑一次：node scripts/samples.mjs
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { grammar } from './samples/grammar.mjs'
+import { lookup } from './samples/lookup.mjs'
+import { sentences } from './samples/sentences.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const proto = join(root, 'prototype')
-const out = join(root, 'apps/web/public/samples')
+const out = join(root, 'apps/web/src/data/content/samples')
+const audioRoot = join(root, 'apps/web/public/samples')
 const CHAPTER = 'c001'
 const EXPLAIN = 'zh-Hans'
+const translations = ['en', 'ja']
 
-const html = readFileSync(join(proto, 'material3.html'), 'utf8')
+const html = readFileSync(join(proto, 'material3.html'), 'utf8').replaceAll('\r\n', '\n')
 const script = html.slice(html.indexOf('<script>\n{') + '<script>\n{'.length)
 const { books, G } = new Function(`${script.slice(0, script.indexOf('let cur=books[0];'))};return {books,G}`)()
 const core = readFileSync(join(proto, 'src/core.js'), 'utf8')
@@ -106,11 +112,27 @@ const LOOK = {
   alice: { seed: ['#7d4a9c', 18, 76], shape: 'clover', focus: [0.67, 0.42, 0.52] },
 }
 
-rmSync(out, { recursive: true, force: true })
-const write = (path, data) => {
-  const f = join(out, path)
-  mkdirSync(dirname(f), { recursive: true })
-  writeFileSync(f, `${JSON.stringify(data)}\n`)
+// 所有原始文件读完、三种解释核对完以后再写。正文编号、词的位置、语法编号只生成一次。
+const files = new Map()
+const write = (path, data) => files.set(join(out, path), `${JSON.stringify(data)}\n`)
+function translatedSentence(text, original, native) {
+  const source = sentences[text]
+  const line = source?.[native]
+  assert(line?.translation && line.structure, `${native} 缺少句子解释：${text}`)
+  assert.equal(source.terms, original.words.map((w) => text.slice(...w.at)).join('|'), `分词已改变：${text}`)
+  assert.equal(line.words.length, original.words.length, `${native} 词义数量不符：${text}`)
+  const words = original.words.map(({ at, note }, i) => {
+    const gloss = line.words[i]
+    const [meaning, extra] = Array.isArray(gloss) ? gloss : [gloss]
+    assert(meaning && (!note || extra), `${native} 缺少词义或附注：${text.slice(...at)}`)
+    return defined({ at, meaning, note: extra })
+  })
+  const points = original.grammar.map(({ id, title }) => {
+    const point = grammar[id]?.[native]
+    assert(point?.meaning && point.detail && point.example, `${native} 缺少语法解释：${id}`)
+    return { id, title, ...point }
+  })
+  return { ...original, translation: line.translation, structure: line.structure, words, grammar: points }
 }
 const sid = (i) => `${CHAPTER}-${String(i + 1).padStart(4, '0')}`
 const voice = JSON.parse(readFileSync(join(proto, 'src/yume.json'), 'utf8'))
@@ -157,10 +179,14 @@ for (const b of books) {
   })
   write(`${b.id}/text/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: text })
   write(`${b.id}/explain/${EXPLAIN}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: explain })
-  copyFileSync(join(proto, `src/art/${b.id}.webp`), join(out, b.id, 'cover.webp'))
+  for (const native of translations) {
+    const localized = explain.map((entry, i) => translatedSentence(text[i].text, entry, native))
+    write(`${b.id}/explain/${native}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: localized })
+  }
+  files.set(join(out, b.id, 'cover.webp'), readFileSync(join(proto, `src/art/${b.id}.webp`)))
   const audio = b.id === 'yume' && { id: 'sample', name: '夢十夜 第一夜（示例，合成朗读）.mp3', file: 'audio.mp3', duration: voice.dur }
   if (audio) {
-    copyFileSync(join(proto, 'src/yume.mp3'), join(out, b.id, audio.file))
+    files.set(join(audioRoot, b.id, audio.file), readFileSync(join(proto, 'src/yume.mp3')))
     write(`${b.id}/timing/${audio.id}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, duration: voice.dur, starts: Object.fromEntries(voice.seg.map((t, i) => [sid(i), t])) })
   }
   index.push(defined({ id: b.id, title: b.title, section: b.sub, author: b.author, lang: b.lang, chapters: [CHAPTER], look: LOOK[b.id], audio: audio || undefined }))
@@ -189,23 +215,42 @@ const favorites = [
 ]
 write('index.json', { books: index, tags: Object.keys(TAGS), favorites })
 
-write(
-  `lookup.${EXPLAIN}.json`,
-  examples.map((x) => ({
-    kind: x.kind,
-    lang: x.lang,
-    query: x.q,
-    reading: x.read,
-    meaning: x.mean,
-    note: x.note,
-    parts: x.parts.map((p) => defined({ text: p.t, reading: p.r !== p.t ? p.r : undefined, meaning: p.m, lemma: p.b, ...posOf(p.p) })),
-    senses: x.senses.map((s) => ({ meaning: s.m, text: s.t, translation: s.z })),
-    related: x.near.map((n) => ({ text: n.t, reading: n.r, meaning: n.m })),
-    grammar: x.gram.map((g) => ({ title: g.t, meaning: g.m, detail: g.d })),
-    lines: x.lines.map((l) => ({ text: l.t, meaning: l.m, box: l.at })),
-    ...(x.kind === 'image' ? { image: '/images/notice.jpg' } : {}),
-    followUps: x.more.map((m) => ({ question: m.q, answer: m.a })),
-    ...(x.kind === 'word' || x.kind === 'phrase' ? posOf(x.pos) : {}),
-  })),
-)
-console.log(`示例书 ${index.length} 本，示例收藏 ${favorites.length} 条`)
+const results = examples.map((x) => ({
+  kind: x.kind,
+  lang: x.lang,
+  query: x.q,
+  reading: x.read,
+  meaning: x.mean,
+  note: x.note,
+  parts: x.parts.map((p) => defined({ text: p.t, reading: p.r !== p.t ? p.r : undefined, meaning: p.m, lemma: p.b, ...posOf(p.p) })),
+  senses: x.senses.map((s) => ({ meaning: s.m, text: s.t, translation: s.z })),
+  related: x.near.map((n) => ({ text: n.t, reading: n.r, meaning: n.m })),
+  grammar: x.gram.map((g) => ({ title: g.t, meaning: g.m, detail: g.d })),
+  lines: x.lines.map((l) => ({ text: l.t, meaning: l.m, box: l.at })),
+  ...(x.kind === 'image' ? { image: '/images/notice.jpg' } : {}),
+  followUps: x.more.map((m) => ({ question: m.q, answer: m.a })),
+  ...(x.kind === 'word' || x.kind === 'phrase' ? posOf(x.pos) : {}),
+}))
+write(`lookup.${EXPLAIN}.json`, results)
+for (const native of translations) {
+  const translate = (entry) => {
+    const localized = { ...entry }
+    for (const key of ['meaning', 'note', 'translation', 'detail', 'question', 'answer']) {
+      if (!entry[key]) continue
+      localized[key] = lookup[entry[key]]?.[native]
+      assert(localized[key], `${native} 缺少查询示例：${entry[key]}`)
+    }
+    return localized
+  }
+  const localized = results.map((result) => {
+    const item = translate(result)
+    for (const key of ['parts', 'senses', 'related', 'grammar', 'lines', 'followUps']) item[key] = result[key].map(translate)
+    return item
+  })
+  write(`lookup.${native}.json`, localized)
+}
+for (const [path, data] of files) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, data)
+}
+console.log(`示例书 ${index.length} 本，示例收藏 ${favorites.length} 条，查询示例 ${results.length} 条，解释语言 ${[EXPLAIN, ...translations].join('、')}`)

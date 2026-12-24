@@ -30,6 +30,29 @@ async function unfavorite(app: App) {
   await app.favorites.pick.remove.click()
 }
 
+test('默认母语单独同步，切换一本书会刷新另一台正在看的解释', async ({ app, browser }) => {
+  const { other, close } = await two(app, browser)
+  try {
+    await other.settings.go('look')
+    await app.settings.go('look')
+    await app.settings.native.click()
+    await app.settings.nativeOption('ja').click()
+    await app.settings.close.click()
+    await expect(other.settings.native).toHaveText('日本語', { timeout: 15_000 })
+    await other.settings.close.click()
+    await other.shelf.menu('yume', 'Open')
+    await other.reader.word('c001-0001', 0).click()
+    await expect(other.reader.translation).toHaveText('我做了这样一个梦。')
+    await app.shelf.menu('yume', 'Edit')
+    await app.shelf.edit.explanation.click()
+    await app.shelf.edit.explanationOption('en').click()
+    await app.shelf.edit.save.click()
+    await expect(other.reader.translation).toHaveText('I had a dream like this.', { timeout: 15_000 })
+    await expect(other.reader.analysis).toHaveAttribute('data-id', 'c001-0001')
+  } finally {
+    await close()
+  }
+})
 test('一台上删收藏，另一台不用动就跟着变；撤销也是', async ({ app, browser }) => {
   const { other, close } = await two(app, browser)
   await app.start('/favorites')

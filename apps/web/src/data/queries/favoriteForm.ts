@@ -1,4 +1,4 @@
-import { detectLanguage } from '@yuibook/languages'
+import { detectLanguage, NATIVE } from '@yuibook/languages'
 import { type FavoriteKind, type FavoriteRecord, lookupResult } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
 import type { DataState } from '../store.ts'
@@ -28,19 +28,19 @@ export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
 }
 
 /** 书里有没有这个词。有就用它的原句、读音和意思 */
-export function knownWord(state: State, text: string, reading = ''): FavoriteDraft | null {
+export function knownWord(state: State, text: string, reading = '', native: string = NATIVE): FavoriteDraft | null {
   const entry = text.trim() ? state.library.find(null, text.trim()) : undefined
-  const choices = entry?.places.filter((p) => !reading || !p.word.lemmaReading || reading === p.word.lemmaReading)
+  const choices = entry?.places.filter((p) => p.book.record.explainLang === native && (!reading || !p.word.lemmaReading || reading === p.word.lemmaReading))
   const at = choices?.find((p) => p.word.meaning) ?? choices?.[0]
   return at ? wordDraft(state.library, { book: at.book, index: at.index }, at.word) : null
 }
 
 /** 填好的内容 → 要存的收藏。base 是正在改的那一条，没有就是新增 */
-export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft): FavoriteDraft {
+export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, native: string = NATIVE): FavoriteDraft {
   const text = form.text.replace(/\s*\n\s*/g, ' ').trim()
   const reading = form.kind === 'word' ? form.reading.trim() : ''
   const meaning = form.meaning.trim()
-  const known = base ? (isFromBook(base) ? base : null) : form.kind === 'word' ? knownWord(state, text, reading) : null
+  const known = base ? (isFromBook(base) ? base : null) : form.kind === 'word' ? knownWord(state, text, reading, native) : null
   if (known) {
     const o = original(state, known)
     return {
@@ -53,6 +53,7 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft):
   const senses = old?.senses ?? []
   const result = lookupResult.parse({
     ...(old ?? { kind: form.kind }),
+    explainLang: base ? (base.explainLang ?? NATIVE) : native,
     lang: detectLanguage(text).code,
     query: text,
     reading,

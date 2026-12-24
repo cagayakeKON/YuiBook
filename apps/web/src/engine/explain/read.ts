@@ -1,4 +1,4 @@
-import { language } from '@yuibook/languages'
+import { language, wrongTarget } from '@yuibook/languages'
 import type { Explained, GrammarPoint } from '@yuibook/shared'
 import { readPartly } from './json.ts'
 import { type Line, mustExplain, type Name } from './prompt.ts'
@@ -68,7 +68,7 @@ export function missingWords({ text, words }: Pick<Line, 'text' | 'words'>, { wo
   return words.flatMap((w, i) => (mustExplain(text, w) && !have.has(w.at.join()) && !phrases.some((p) => p.at[0] <= w.at[0] && w.at[1] <= p.at[1]) ? [i] : []))
 }
 /** 译文不能用：空的，或者混着没有翻译的原文 */
-export const isBad = (translation: string, lang: string, native: string): boolean => !translation || (native !== lang && language(lang).explain.leaks(translation))
+export const isBad = (translation: string, lang: string, native: string): boolean => !translation.trim() || wrongTarget(translation, native) || (native !== lang && language(lang).explain.leaks(translation))
 
 export function readNames(text: string, names: readonly { text: string }[]): Name[] {
   const { value } = readPartly(text)

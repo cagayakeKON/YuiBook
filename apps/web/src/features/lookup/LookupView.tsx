@@ -7,7 +7,7 @@ import { answering } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
 import { enterAnimation, fadeBelow } from '../../theme/index.ts'
 import { IconButton, useBackLayers } from '../../ui/index.ts'
-import { useConnected, useExplain } from '../explain/index.ts'
+import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
 import { AskForm } from './AskForm.tsx'
 import { Part, TwoColumns } from './Cards.tsx'
@@ -89,10 +89,14 @@ const Card = ({ r }: { r: ResultView }) => <Result whole={useCard(r)} />
 /** 书里的一句。没有解释过就去问，收藏里的只是翻看，点了才问 */
 function BookSentence({ r, book, s }: { r: ResultView; book: Book; s: Sentence }) {
   const [wanted, setWanted] = useState(r.ref.type !== 'favorite')
-  const ex = useExplain(book, s, wanted ? 'look' : 'still')
+  const auto = useAutoAsk(
+    useLookup((state) => state.turn),
+    book,
+  )
+  const ex = useExplain(book, s, !auto ? 'paused' : wanted ? 'look' : 'still')
   const connected = useConnected()
   const now = withSentence(r, ex.s)
-  return <Result whole={{ r: now, asking: ex.asking, slow: ex.slow, trouble: ex.trouble, offer: !wanted && !now.meaning && !ex.trouble && !ex.asking && connected === true, ask: () => (wanted ? ex.retry() : setWanted(true)), meaning: now.meaning ? 'here' : ex.asking ? 'waiting' : 'none' }} />
+  return <Result whole={{ r: now, asking: ex.asking, slow: ex.slow, trouble: ex.trouble, offer: (!wanted || !auto) && !now.meaning && !ex.trouble && !ex.asking && connected === true, ask: () => (wanted || !auto ? ex.retry() : setWanted(true)), meaning: now.meaning ? 'here' : ex.asking ? 'waiting' : 'none' }} />
 }
 function Shown({ r }: { r: ResultView }) {
   const s = r.kind === 'sentence' ? r.place?.book.sentences[r.place.index] : undefined

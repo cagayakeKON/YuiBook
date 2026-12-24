@@ -2,7 +2,8 @@ import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { create, useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
-import type { Job } from '../../data/index.ts'
+import { type Job, useData } from '../../data/index.ts'
+import { readExplainJob } from '../../engine/explain/index.ts'
 import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
@@ -95,7 +96,8 @@ export function JobsDialog() {
   const all = Object.values(useStore(queue.jobs)).sort((a, b) => a.order - b.order)
   const reasons = [...new Set(all.map((j) => j.error).filter(isShared))]
   const going = all.filter((j) => j.state === 'running' || j.state === 'waiting').length
-  const paused = all.filter((j) => j.state === 'paused' && !j.error).length
+  const books = useData((s) => s.records.books)
+  const paused = all.filter((j) => j.state === 'paused' && !j.error && (j.kind !== 'explain' || readExplainJob(j.id)?.native === books.get(j.bookId)?.explainLang)).length
   return (
     <Dialog
       testId={ids.jobs.dialog}

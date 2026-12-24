@@ -1,4 +1,4 @@
-import { NATIVE } from '@yuibook/languages'
+import { isNativeLang, matchNativeLanguage, NATIVE } from '@yuibook/languages'
 import { type BookRecord, bookRecord, type DeviceKind, favoriteRecord } from '@yuibook/shared'
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
 import { background } from '../errors.ts'
@@ -10,7 +10,7 @@ import type { Library } from './library.ts'
 import { readLater, syncLater } from './notices.ts'
 import { grammarDraft, sentenceDraft, wordDraft } from './queries/favorites.ts'
 import { firstChapter, positionOf, recentBooks } from './queries/shelf.ts'
-import { screenOf, useSettings } from './settings.ts'
+import { nativeLang, screenOf, setSettings, useSettings } from './settings.ts'
 import { followSettings } from './settingsSync.ts'
 import { nameHere, verifySpace } from './space.ts'
 import { onArrive, openSync } from './sync/index.ts'
@@ -23,7 +23,7 @@ export const sampleRecord = (b: SampleBook, order = 0): BookRecord =>
     section: b.section ?? '',
     author: b.author,
     lang: b.lang,
-    explainLang: NATIVE,
+    explainLang: nativeLang(),
     chapters: b.chapters,
     look: b.look,
     cover: { kind: 'art' },
@@ -91,9 +91,13 @@ export async function startData(device: DeviceKind): Promise<void> {
   await verifySpace()
   const db = await openDatabase(nameHere('yuibook'), getRxStorageDexie())
   await dataStore.open(db)
+  const first = dataStore.getState().records.books.size === 0
+  // 先记在本机，再开始监听修改。空白访客不会因自动选择而多出需要带入账号的设置。
+  if (!isNativeLang(useSettings.getState().nativeLang)) {
+    setSettings({ nativeLang: first ? matchNativeLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]) : NATIVE })
+  }
   followSettings(screenOf(device))
   dataStore.write(resetSamples(dataStore.getState().records))
-  const first = dataStore.getState().records.books.size === 0
   if (first) {
     const index = await readSamples()
     dataStore.write(index.books.map((b, i) => ({ collection: 'books', id: b.id, record: sampleRecord(b, i) })))

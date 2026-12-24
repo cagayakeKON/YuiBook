@@ -98,8 +98,9 @@ test('晚到的重试不覆盖用户重新查询后存下的答案', async () =>
 
 test('读取本机记录失败时不把未知当成没问过，不发新请求', async () => {
   const { answers, table, asked } = start()
-  vi.spyOn(table, 'answers').mockRejectedValueOnce(new Error('disk'))
-  await expect(answers.card(KAKERU, { bookId: null })).rejects.toThrow('disk')
+  const cause = new Error('disk')
+  vi.spyOn(table, 'answers').mockRejectedValueOnce(cause)
+  await expect(answers.card(KAKERU, { bookId: null })).rejects.toMatchObject({ message: 'storage.cache', cause })
   expect(asked).toHaveLength(0)
 })
 test('同一个词要一百次也只问一次；以后直接给，两本书共用', async () => {
@@ -182,6 +183,44 @@ test('图片里没有字，说清楚，不再问第二次', async () => {
   service.answer = async () => ({ text: JSON.stringify({ lang: 'ja', text: '', meaning: '', lines: [], parts: [], note: '', grammar: [] }) })
   await expect(answers.picture('data:x', 'zh-Hans')).rejects.toThrow('explain.empty')
   expect(asked).toHaveLength(1)
+})
+test('同一查询、词条、图片和追问按解释语言分开命中，同语言解释要求简单改写', async () => {
+  const { answers, asked, service, table, pictures } = start()
+  for (const [native, answer] of [
+    ['zh-Hans', '正在下雨。'],
+    ['en', 'It is raining.'],
+    ['ja', '雨が降っています。'],
+  ] as const) {
+    const want = { text: '雨', native, around: [] }
+    const entry = { ...KAKERU, text: '雨', native, pos: 'NOUN' as const, sort: 'noun' }
+    const image = { lang: 'ja', text: '雨', meaning: answer }
+    service.answer = async (question) => {
+      if (!question.format) return { text: answer }
+      if (native === 'ja') expect(question.system).toContain('simpler, everyday words')
+      return { text: JSON.stringify({ ...image, kind: 'word', pos: 'NOUN', senses: [{ m: answer, e: '雨が降る。', t: answer }] }) }
+    }
+    expect(await answers.stored(want, 'ja', null)).toBeNull()
+    const { result } = await answers.text(want, 'word', { place: null, bookId: null })
+    expect(result).toMatchObject({ meaning: answer, explainLang: native })
+    expect(await answers.stored(want, 'ja', null)).toEqual(result)
+    expect((await answers.card(entry, { bookId: null })).result).toEqual(result)
+    expect((await answers.picture(PHOTO, native)).result).toMatchObject({ explainLang: native, meaning: answer })
+    await answers.talk(result, '何？', { native, around: [], bookId: null })
+    expect((await table.answer(talkKey(native, result)))?.talks).toEqual([{ question: '何？', answer }])
+  }
+  expect(asked).toHaveLength(9)
+  expect(pictures).toHaveLength(3)
+})
+test('追问答错语言只再试一次，错误回答不会写入对话', async () => {
+  const { answers, asked, service, table } = start()
+  const about = { lang: 'ja', kind: 'word', query: '猫', reading: 'ねこ', meaning: 'cat', note: '' } as const
+  const how = { native: 'en', bookId: null, around: [] }
+  service.answer = async () => ({ text: asked.length === 2 ? 'Yes, very often.' : '这个词很常用。' })
+  await answers.talk(about, 'Common?', how)
+  expect(asked).toHaveLength(2)
+  await expect(answers.talk(about, 'Formal?', how)).rejects.toThrow('explain.bad')
+  expect(asked).toHaveLength(4)
+  expect((await table.answer(talkKey('en', about)))?.talks).toEqual([{ question: 'Common?', answer: 'Yes, very often.' }])
 })
 test('接着问：边写边看，存下来，再问时带着前面的；能删掉，能放回去', async () => {
   const { answers, asked, service, table } = start()

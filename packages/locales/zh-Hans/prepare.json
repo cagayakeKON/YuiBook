@@ -16,7 +16,7 @@
     "explain": "解释",
     "speech": "朗读"
   },
-  "explainDetail": "译文、每个词的意思、语法。用 {{model}}",
+  "explainDetail": "用{{language}}解释句子、词义和语法。模型为 {{model}}。",
   "speechDetail": "有录音的章不用。声音是 {{voice}}",
   "speechSystem": "现在选的是系统的声音，不用准备",
   "quick": {
@@ -49,6 +49,8 @@
     "asking": "正在算多少钱…"
   },
   "speechLength": "朗读出来大约 {{duration}}。",
+  "counting": "正在核对已保存的解释…",
+  "readFailed": "读取已保存的解释失败，请回到阅读页重试。",
   "note": "从你的 OpenRouter 账号扣，原文会发给 OpenRouter。存过的不再花钱。可以随时暂停，做好一句能用一句；锁屏或关掉应用时会停下，回来自动接着做。",
   "again": {
     "explain": "整章重新解释",

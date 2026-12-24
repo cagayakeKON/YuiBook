@@ -1,12 +1,13 @@
 import type { BookLook, ExplainPack, FindPack, Outline, TextPack, TimingPack } from '@yuibook/shared'
 import { bookOf, explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
-import { fallback } from '../../errors.ts'
+import { attempt, fallback } from '../../errors.ts'
 import { type ExplainRow, explainPrefix } from '../explains/row.ts'
 import { readLater } from '../notices.ts'
 import { cloud } from './cloud.ts'
 import { asBlob, Files, saveBlob } from './files.ts'
 
 export { CONTENT_DB } from './files.ts'
+export { sampleCover } from './sampleCovers.ts'
 
 /** 处理好的内容，按章存成文件。自带的示例书从应用里读，自己导入的存在本机 */
 export interface BookContent {
@@ -15,6 +16,9 @@ export interface BookContent {
   /** 已经读进来的章 */
   text: TextPack[]
   explain: ExplainPack[]
+  /** 这份解释实际使用的语言。换语言期间只保留正文，不能用旧解释或把读取失败当成还没做。 */
+  explainLang?: string
+  explanationState?: 'loading' | 'failed'
   /** AI 做好、存在本机的解释，按章放 */
   rows?: Record<string, ExplainRow[]>
   /** 每份录音一组，编号是录音的编号 */
@@ -41,13 +45,16 @@ interface StoredBook {
   sample: boolean
   explainLang: string
 }
+type Explanations = Pick<BookContent, 'explain' | 'explanationState'> & { explainLang: string; rows: Record<string, ExplainRow[]> }
 export interface ContentStore {
   samples(): Promise<SampleIndex>
   /** 查询的例子，按母语分 */
   examples(lang: string): Promise<unknown>
   /** 打开应用时读，只看本机有的：有目录的只读目录，正文以后用 loadChapters 取。下面别的几个，本机没有的会去云端拿 */
   load(book: StoredBook & { chapters: string[]; audio: { id: string } | null }): Promise<BookContent>
-  loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text' | 'explain'> & { rows: Record<string, ExplainRow[]> }>
+  loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text'> & Explanations>
+  /** 只换解释，不重读正文。任意一章读失败都抛出，由切换方提供重试。 */
+  loadExplanations(book: StoredBook, chapters: string[]): Promise<Explanations>
   /** 只要正文，不放进内存里的书架 */
   loadText(book: { id: string; sample: boolean }, chapters: readonly string[]): Promise<TextPack[]>
   /** 找东西用的那一份，比正文小得多 */
@@ -77,9 +84,8 @@ export interface ContentStore {
 }
 
 const SAMPLES = `${import.meta.env?.BASE_URL ?? '/'}samples`
-export const sampleCover = (bookId: string): string => `${SAMPLES}/${bookId}/cover.webp`
 
-export function createContentStore(name: string, readSample: (path: string) => Promise<unknown> = fetchSample): ContentStore {
+export function createContentStore(name: string, readSample: (path: string) => Promise<unknown> = bundledSample): ContentStore {
   const db = new Files(name)
   const blob = async (path: string): Promise<Blob | null> => asBlob(await db.files.get(path))
   /** 本机没有的，去云端拿来再看 */
@@ -107,29 +113,35 @@ export function createContentStore(name: string, readSample: (path: string) => P
     )
     return packs.filter((p) => p !== null)
   }
-  /** 这里仅供阅读时展示。付费请求前会单独查解释表，读取失败不能当成未解释。 */
-  const rowsOf = (book: StoredBook, chapter: string): Promise<ExplainRow[]> =>
-    fallback(
-      () =>
-        db.explains
-          .where('key')
-          .startsWith(explainPrefix(book.id, book.explainLang, chapter))
-          .toArray(),
-      [],
-      readLater,
-    )
+  const loadExplanations = async (book: StoredBook, chapters: string[], keepText = false): Promise<Explanations> => {
+    const explainLang = book.explainLang
+    let failed = false
+    const load = async <T>(work: Promise<T>, empty: T): Promise<T> => {
+      if (!keepText) return work
+      const result = await attempt(work, readLater)
+      if (result.ok) return result.value
+      failed = true
+      return empty
+    }
+    const packOf = async (chapter: string) => {
+      const pack = await parsed(read(book, `explain/${explainLang}/${chapter}.json`), (v) => explainPack.parse(v))
+      if (book.sample && (!pack?.sentences.length || pack.chapter !== chapter || pack.sentences.some((s) => s.state !== 'done' || !s.translation))) throw new Error('content.missing')
+      return pack
+    }
+    const rowsOf = async (chapter: string) =>
+      db.explains
+        .where('key')
+        .startsWith(explainPrefix(book.id, explainLang, chapter))
+        .toArray()
+    const [packs, rows] = await Promise.all([Promise.all(chapters.map((c) => load(packOf(c), null))), Promise.all(chapters.map((c) => load(rowsOf(c), [])))])
+    const result: Explanations = { explainLang, explain: packs.filter((p) => p !== null), rows: Object.fromEntries(chapters.map((c, i) => [c, rows[i] ?? []])) }
+    if (failed) result.explanationState = 'failed'
+    return result
+  }
   const loadText: ContentStore['loadText'] = (book, chapters) => Promise.all(chapters.map(async (c) => textPack.parse(await read(book, `text/${c}.json`))))
   const loadChapters: ContentStore['loadChapters'] = async (book, chapters) => {
-    const explanations = chapters.map((c) =>
-      fallback(
-        parsed(read(book, `explain/${book.explainLang}/${c}.json`), (v) => explainPack.parse(v)),
-        null,
-        readLater,
-      ),
-    )
-    const [text, explain] = await Promise.all([loadText(book, chapters), Promise.all(explanations)])
-    const found = await Promise.all(chapters.map((c) => rowsOf(book, c)))
-    return { text, explain: explain.filter((p) => p !== null), rows: Object.fromEntries(chapters.map((c, i) => [c, found[i] ?? []])) }
+    const [text, explanations] = await Promise.all([loadText(book, chapters), loadExplanations(book, chapters, true)])
+    return { text, ...explanations }
   }
   return {
     samples: () => readSample('index.json') as Promise<SampleIndex>,
@@ -137,10 +149,11 @@ export function createContentStore(name: string, readSample: (path: string) => P
     async load(book) {
       const [list, timing] = await Promise.all([book.sample ? null : parsed(read(book, 'outline.json', true), (v) => outline.parse(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
       if (!book.sample && !list) throw new Error('content.missing')
-      const chapters = list ? { text: [], explain: [], rows: {} } : await loadChapters(book, book.chapters)
+      const chapters = list ? { text: [], explain: [], rows: {}, explainLang: book.explainLang } : await loadChapters(book, book.chapters)
       return { outline: list, ...chapters, timing: book.audio ? { [book.audio.id]: timing } : {} }
     },
     loadChapters,
+    loadExplanations,
     loadText,
     loadFind: (book, chapter) => parsed(read({ id: book.id, sample: false }, `find/${chapter}.json`), (v) => findPack.parse(v)),
     loadTiming: timingOf,
@@ -176,8 +189,10 @@ export function createContentStore(name: string, readSample: (path: string) => P
     },
   }
 }
-async function fetchSample(path: string): Promise<unknown> {
-  const r = await fetch(`${SAMPLES}/${path}`)
-  if (!r.ok) throw new Error('content.missing')
-  return r.json()
+/** 三种语言随页面一起装好。第一次断网切换时也不依赖浏览器的 HTTP 缓存。 */
+async function bundledSample(path: string): Promise<unknown> {
+  const files = import.meta.glob('./samples/**/*.json', { eager: true, import: 'default' })
+  const pack = files[`./samples/${path}`]
+  if (!pack) throw new Error('content.missing')
+  return pack
 }

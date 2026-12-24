@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest'
-import { language, languages, NATIVE, native } from './index.ts'
+import { describe, expect, it, test } from 'vitest'
+import { language, languages, NATIVE } from './index.ts'
+import { isNativeLang, matchNativeLanguage, native, nativeLanguages } from './native.ts'
 
 test('没有专门写过的母语也说得出名字', () => {
   expect(native(NATIVE).name).toBe('Simplified Chinese')
@@ -23,5 +24,22 @@ describe('译文里混着没有翻译的原文', () => {
     ['en', '她 was sitting by her sister on the bank。', true],
   ])('%s：%s', (code, text, leaks) => {
     expect(language(code).explain.leaks(text)).toBe(leaks)
+  })
+})
+
+describe('母语和界面语言、书的原文语言各自选择', () => {
+  it.each([
+    [['zh-Hant-TW'], 'zh-Hans'],
+    [['zh_CN'], 'zh-Hans'],
+    [['fr', 'ja-JP', 'en-US'], 'ja'],
+    [['EN-GB', 'ja'], 'en'],
+    [['ko'], 'en'],
+    [[], 'en'],
+  ] as const)('按系统偏好 %j 选择 %s', (wanted, code) => {
+    expect(matchNativeLanguage(wanted)).toBe(code)
+  })
+  it('只接收已支持的母语，提示词使用英语名称', () => {
+    expect(nativeLanguages.map(({ code }) => native(code).name)).toEqual(['Simplified Chinese', 'English', 'Japanese'])
+    expect([null, '', 'zh', 'fr', 'ja-JP', 'ja', 'en', 'zh-Hans'].filter(isNativeLang)).toEqual(['ja', 'en', 'zh-Hans'])
   })
 })

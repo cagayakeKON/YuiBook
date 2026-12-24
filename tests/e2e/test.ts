@@ -56,10 +56,16 @@ export const test = base.extend<Fixtures>({
     // interactive-widget 是给安卓用的，Safari 不认识，会说一声然后跳过
     // 密钥不对时，浏览器自己会记一条，这是要测的
     // 服务器说不行（没登录、密码不对）时也是
-    page.on('console', (m) => m.type() === 'error' && !isService(m.location().url) && !m.location().url.startsWith(`${home}/api/`) && !m.text().includes('"interactive-widget" not recognized') && errors.push(m.text()))
+    const app = new App(page)
+    page.on('console', (m) => {
+      const url = m.location().url
+      // 主动断网后新遇到的字用系统字体。只放过字库分片的网络错误，图片、书和接口照常检查。
+      if (app.offline && url.startsWith(`${home}/assets/`) && /\.woff2?$/.test(url) && m.text().startsWith('Failed to load resource')) return
+      if (m.type() === 'error' && !isService(url) && !url.startsWith(`${home}/api/`) && !m.text().includes('"interactive-widget" not recognized')) errors.push(m.text())
+    })
     await page.addInitScript(fakeSound)
     await context.setExtraHTTPHeaders(elsewhere())
-    await use(new App(page))
+    await use(app)
     if (!page.isClosed()) expect(await withoutTestId(page), '能点的东西都要有 testid').toEqual([])
     expect(outside, '不能连外网').toEqual([])
     expect(errors, '页面里不能有报错').toEqual([])

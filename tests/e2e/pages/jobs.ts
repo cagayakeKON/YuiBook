@@ -12,6 +12,7 @@ export class Jobs extends Base {
   readonly signIn = this.get(ids.jobs.signIn)
   readonly close = this.get(ids.jobs.close)
   readonly pauseAll = this.get(ids.jobs.pauseAll)
+  readonly resumeAll = this.get(ids.jobs.resumeAll)
   row = (state: 'waiting' | 'running' | 'paused' | 'failed' | 'done') => this.rows.and(this.page.locator(`[data-state="${state}"]`))
   pause = () => this.get(ids.jobs.pause).click()
   resume = () => this.get(ids.jobs.resume).click()

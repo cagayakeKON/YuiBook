@@ -5,7 +5,7 @@ import { joinPunctuation } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Pressable, Ruby, Section, SectionHead } from '../../ui/index.ts'
-import { useExamples } from './examples.ts'
+import { noticeWide, useExamples } from './examples.ts'
 import { PartGlosses } from './PartGlosses.tsx'
 import { lookup } from './store.ts'
 
@@ -67,7 +67,7 @@ const Still = styled('div')({ pointerEvents: 'none', borderRadius: radius.small 
 /** 图片的例子：告示一直完整地在正中间，四周多出来的地方用墙补满，卡片是横是竖都行 */
 const Notice = () => (
   <svg viewBox="70 -16 454 500" aria-hidden="true">
-    <image href="/images/notice-wide.jpg" x="-403" y="-316" width="1400" height="1100" />
+    <image href={noticeWide} x="-403" y="-316" width="1400" height="1100" />
   </svg>
 )
 
@@ -105,9 +105,9 @@ function Example({ r }: { r: LookupResult }) {
   )
 }
 /** 四个例子各用自己的样子，看一眼就知道会得到什么 */
-export function Examples({ first }: { first: boolean }) {
+export function Examples({ first, native }: { first: boolean; native: string }) {
   const { t } = useTranslation('lookup')
-  const list = useExamples()
+  const list = useExamples(native)
   if (!list.length) return null
   return (
     <Section>

@@ -1,4 +1,4 @@
-import { hash, resultRef, wordId } from '@yuibook/shared'
+import { hash, lookupRecord, wordId } from '@yuibook/shared'
 import { z } from 'zod'
 import { byLooked } from '../queries/results.ts'
 import { defineCommand, drop, put } from './core.ts'
@@ -9,7 +9,7 @@ export const lookupId = (lang: string, query: string): string => `${lang}:${quer
 export const rememberLookup = defineCommand({
   name: 'lookup.remember',
   description: '记下查过什么。同一个内容只留最近的一次',
-  input: z.object({ lang: z.string(), query: z.string(), meaning: z.string(), ref: resultRef }),
+  input: lookupRecord.pick({ lang: true, query: true, meaning: true, ref: true, explainLang: true, snapshot: true }).strip(),
   plan(c, x) {
     const id = lookupId(x.lang, x.query)
     const old = [...c.records.lookups.values()].filter((l) => l.id !== id).sort(byLooked)

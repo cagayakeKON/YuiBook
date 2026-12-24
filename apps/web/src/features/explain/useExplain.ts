@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, fill, type Sentence } from '../../data/index.ts'
+import { type Book, dataStore, fill, type Sentence } from '../../data/index.ts'
 import { asking, closeSentence, completeSentence, keyFor, openSentence, redoSentence, retrySentence, watchExplained } from '../../engine/explain/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { codeOf } from '../../engine/send.ts'
@@ -27,11 +27,14 @@ export const useConnected = (): boolean | null => useStore(openrouter.connection
 
 const NONE: ReadonlySet<string> = new Set()
 /** 一本书里有解释的句子，没有读进来的章也算。会跟着变 */
-export function useExplained({ id, record }: Pick<Book, 'id' | 'record'>): ReadonlySet<string> {
-  const [found, setFound] = useState(NONE)
+export function useExplanationProgress({ id, record }: Pick<Book, 'id' | 'record'>) {
+  const [found, setFound] = useState<{ id: string; native: string; ids: ReadonlySet<string> } | null>(null)
   const native = record.explainLang
-  useEffect(() => watchExplained(id, native, setFound), [id, native])
-  return found
+  useEffect(() => watchExplained(id, native, (ids) => setFound({ id, native, ids })), [id, native])
+  return found?.id === id && found.native === native ? found.ids : null
+}
+export function useExplained(book: Pick<Book, 'id' | 'record'>): ReadonlySet<string> {
+  return useExplanationProgress(book) ?? NONE
 }
 
 export interface Explaining {
@@ -43,20 +46,22 @@ export interface Explaining {
   trouble: Trouble | null
   /** 有译文，还缺几个词，可以补查 */
   gaps: boolean
+  /** 看着这一句时收到了新的语言设置。等用户再点一次 */
+  offer?: boolean
   /** 再查一次，或者补查 */
   retry(): void
 }
 /**
  * 看着一句的解释。没有就去要，写出来一点给一点。
- * how：read 正在读这一句；look 只是选了里面的几个词，不往后多准备；still 有什么看什么，不去要。
+ * how：read 正在读这一句；look 只查这句，不往后多准备；still 只看已有的；paused 换过语言，等人再点。
  */
-export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'still' = 'read'): Explaining {
+export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'still' | 'paused'): Explaining {
   const { t } = useTranslation('explain')
   const key = keyFor(book, s)
   const now = useStore(asking, (all) => all[key])
   const connected = useConnected()
   const { explained } = s
-  const idle = !now
+  const idle = !now && !book.explanationState && how !== 'paused'
   // biome-ignore lint/correctness/useExhaustiveDependencies: 换了句子、接上了 AI、原因没有了，就再去要一次。书每做好一句就变，不能跟着它
   useEffect(() => {
     if (connected && idle && how !== 'still') openSentence(book, s, how === 'look')
@@ -66,24 +71,27 @@ export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'stil
 
   const busy = !!now && now.state !== 'failed'
   const failed = now?.state === 'failed' ? troubleOf(now.code ?? '') : null
-  const wanted = explained === 'no' && connected !== false && !failed && how !== 'still'
+  const wanted = explained === 'no' && connected !== false && !failed && how !== 'still' && how !== 'paused'
   const part = now?.part
   const slow = useSlow(busy ? now.since : null)
   const full = useMemo(() => (part && explained !== 'yes' ? { ...s, ...fill(s, part) } : s), [s, part, explained])
   const again = busy && explained !== 'yes'
   const retry = useCallback(() => {
+    if (book.explanationState) return void dataStore.retryExplanations(book.id)
     if (explained !== 'part' && explained !== 'refused') return retrySentence(book, s)
     void background(
       () => (explained === 'part' ? completeSentence(book, s) : redoSentence(book, s)),
       (error) => ({ area: 'explain', code: 'explain.redo', level: 'error', message: whyNot(codeOf(error), t) }),
     )
   }, [book, s, explained, t])
+  if (book.explanationState) return { s, asking: book.explanationState === 'loading', slow: false, trouble: book.explanationState === 'failed' ? 'read' : null, gaps: false, retry }
   return {
     s: full,
     asking: wanted || again,
     slow,
     trouble: again ? null : (failed ?? (explained === 'refused' ? 'refused' : explained === 'no' && connected === false ? 'key' : null)),
     gaps: explained === 'part' && !again && connected === true,
+    offer: how === 'paused' && explained === 'no' && connected === true && !now,
     retry,
   }
 }

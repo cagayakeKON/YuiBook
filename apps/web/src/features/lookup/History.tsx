@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { clearLookups, forgetLookup, lookupHistory, run, useDataShallow } from '../../data/index.ts'
+import { clearLookups, forgetLookup, getData, historyRef, lookupHistory, run, useDataShallow } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { role } from '../../theme/index.ts'
 import { BookText, Button, IconButton, IndexList, IndexRow, Section, SectionHead, toast } from '../../ui/index.ts'
@@ -40,7 +40,7 @@ export function History({ query, few }: { query: string; few: number }) {
       <List>
         {(all ? list : list.slice(0, few)).map((x) => (
           <li key={x.id}>
-            <IndexRow look="history" data-testid={ids.lookup.history} data-id={x.query} onClick={() => lookup.open(x.ref)}>
+            <IndexRow look="history" data-testid={ids.lookup.history} data-id={x.query} onClick={() => lookup.open(historyRef(getData(), x), { history: x })}>
               <BookText as="b" lang={x.lang}>
                 {x.query}
               </BookText>

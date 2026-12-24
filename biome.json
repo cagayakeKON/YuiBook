@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!prototype", "!document", "!apps/web/public", "!**/__screenshots__", "!.claude", "!pnpm-workspace.yaml"]
+    "includes": ["**", "!prototype", "!document", "!apps/web/public", "!apps/web/src/data/content/samples", "!**/__screenshots__", "!.claude", "!pnpm-workspace.yaml"]
   },
   "formatter": {
     "indentStyle": "space",

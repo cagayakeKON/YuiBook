@@ -95,6 +95,8 @@
     }
   },
   "language": "App language",
+  "nativeLanguage": "Native language",
+  "nativeHint": "Used for new books and standalone lookups. Existing books keep their explanation language.",
   "languageHint": "Doesn’t change the language of translations and explanations in books.",
   "followSystem": "Follow system",
   "theme": "Appearance",

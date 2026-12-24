@@ -24,11 +24,11 @@ export interface Row {
 const WORTH = 20
 export const isWorth = (c: Chapter): boolean => c.count > 0 && (c.kind === 'body' || c.count >= WORTH)
 /** 这一章正在做、排着队、停着的那件事 */
-export function jobOf(jobs: Record<string, Job>, kind: Kind, bookId: string, chapterId: string): Job | undefined {
+export function jobOf(jobs: Record<string, Job>, kind: Kind, book: Book, chapterId: string): Job | undefined {
   const read = kind === 'explain' ? readExplainJob : readSpeechJob
   return Object.values(jobs).find((j) => {
     const aim = j.kind === kind && j.state !== 'done' ? read(j.id) : null
-    return aim?.bookId === bookId && aim.chapterId === chapterId
+    return aim?.bookId === book.id && aim.chapterId === chapterId && (!('native' in aim) || aim.native === book.record.explainLang)
   })
 }
 /** 每章还差多少。again 是整章重新做，有的也算 */
@@ -40,7 +40,7 @@ export function rowsOf(book: Book, have: { explained: ReadonlySet<string>; spoke
     const left = again === 'speech' ? total : total - spokenIn(book, chapter, have.spoken)
     const row: Row = { chapter, explain: planExplain(book, chapter, have.explained, again === 'explain'), speech: heard ? null : { left, total, letters: Math.round((characters * left) / total) }, jobs: {} }
     for (const kind of ['explain', 'speech'] as const) {
-      const job = jobOf(jobs, kind, book.id, chapter.id)
+      const job = jobOf(jobs, kind, book, chapter.id)
       if (job) row.jobs[kind] = job
     }
     return row

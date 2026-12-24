@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { detectLanguage } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, faceOf } from '../../data/index.ts'
+import { type Book, faceOf, useNativeLang } from '../../data/index.ts'
 import { editFavoriteDialog } from '../../dialogs.tsx'
 import { answering } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
@@ -23,7 +23,8 @@ const Lines = styled(SkeletonLines)({ 'p + &, h1 + &': { margin: '18px 0 12px', 
 /** 正在查和没查到，都用结果的版面 */
 export function Waiting({ book }: { book: Book | undefined }) {
   const { t } = useTranslation(['lookup', 'explain'])
-  const { query, image, status, error, key } = useLookup()
+  const { query, image, status, error, key, native } = useLookup()
+  const preferred = useNativeLang()
   const since = useStore(answering, (all) => (key ? (all[key]?.since ?? null) : null))
   const slow = useSlow(status === 'waiting' ? since : null)
   const failed = status === 'error' && error ? troubleOf(error) : null
@@ -41,7 +42,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
       {slow ? t('explain:slow') : image ? t('waiting.image') : t('waiting.text')}
     </Label>
   )
-  const write = () => editFavoriteDialog.open({ text: query, kind: sentence ? 'sentence' : 'word', onSaved: (id) => lookup.replace({ type: 'favorite', id }) })
+  const write = () => editFavoriteDialog.open({ text: query, explainLang: native ?? preferred, kind: sentence ? 'sentence' : 'word', onSaved: (id) => lookup.replace({ type: 'favorite', id }) })
   const section = failed && inSettings(failed)
   const body = failed ? (
     <>
@@ -101,7 +102,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
         </HeroCard>
       )}
       {failed ? (
-        <Examples first />
+        <Examples first native={native ?? preferred} />
       ) : (
         <TwoColumns
           main={

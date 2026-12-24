@@ -30,7 +30,7 @@ export function followSettings(screen: Screen): void {
   // 以前只存在 localStorage 里，把换过的记下来
   if (!places.some((id) => getData().records.settings.has(id))) {
     const [now, first] = [useSettings.getState(), useSettings.getInitialState()]
-    write(Object.fromEntries((Object.keys(first) as (keyof Settings)[]).filter((key) => !same(now[key], first[key])).map((key) => [key, now[key]])))
+    write(Object.fromEntries((Object.keys(first) as (keyof Settings)[]).filter((key) => key !== 'nativeLang' && !same(now[key], first[key])).map((key) => [key, now[key]])))
   }
   show([])
   useSettings.subscribe((now, old) => write(Object.fromEntries((Object.keys(now) as (keyof Settings)[]).filter((key) => now[key] !== old[key]).map((key) => [key, now[key]]))))

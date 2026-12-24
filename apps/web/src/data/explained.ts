@@ -14,6 +14,47 @@ export const phraseOf = (s: Pick<Piece, 'phrases'>, w: Pick<Word, 'at'>) => s.ph
 /** 要有意思、现在没有的词 */
 export const unexplainedWords = (s: Pick<Piece, 'text' | 'words' | 'phrases'>): Word[] => s.words.filter((w) => !w.meaning && !isFunctionWord(w) && hasLetters(s.text.slice(...w.at)) && !phraseOf(s, w))
 
+/** 旧记录的译文、词义、结构、语法和合句解释一直是中文。展示和查词只拿当前母语这一份。 */
+export function pieceFor({ byNative, ...piece }: Piece, native: string): Piece {
+  if (native === 'zh-Hans') return piece
+  const own = byNative?.[native]
+  const meanings = new Map(own?.words.map((w) => [w.at.join(), w]))
+  const words = piece.words.map((word) => {
+    const found = meanings.get(word.at.join())
+    return { ...word, meaning: found?.meaning ?? '', note: found?.note ?? '' }
+  })
+  const { joined: _, phrases: _phrases, ...shared } = piece
+  return { ...shared, translation: own?.translation ?? '', structure: own?.structure ?? '', grammar: own?.grammar ?? [], words, ...(own?.phrases.length && { phrases: own.phrases }), ...(own?.joined && { joined: own.joined }) }
+}
+
+/** 一起修改各语言共用的原文、分词和读音。只把其他语言的解释另存，空白不占一份。 */
+export function editLanguages(sources: Piece[], active: string, make: (native: string) => Piece): Piece {
+  const result = make('zh-Hans')
+  const first = sources[0]
+  const intact = first?.text === result.text && first.words.length === result.words.length && first.words.every((w, i) => w.at.join() === result.words[i]?.at.join())
+  const byNative: NonNullable<Piece['byNative']> = {}
+  for (const native of new Set([active, ...sources.flatMap((s) => Object.keys(s.byNative ?? {}))])) {
+    if (native === 'zh-Hans') continue
+    const previous = first?.byNative?.[native]
+    if (intact && previous && native !== active) {
+      byNative[native] = previous
+      continue
+    }
+    const { translation, structure, grammar, words, phrases = [], joined } = make(native)
+    const known = new Map(intact ? previous?.words.map((w) => [w.at.join(), w]) : [])
+    const meanings = words.flatMap(({ at, meaning, note }) => {
+      if (!meaning && !note) return []
+      const { note: _, ...old } = known.get(at.join()) ?? {}
+      return [{ ...old, at, meaning, ...(note && { note }) }]
+    })
+    const { joined: _, ...before } = previous ?? {}
+    if (translation || structure || grammar.length || meanings.length || phrases.length || joined) {
+      byNative[native] = { ...before, translation, structure, grammar, words: meanings, phrases, ...(joined && { joined }) }
+    }
+  }
+  return Object.keys(byNative).length ? { ...result, byNative } : result
+}
+
 /** 把解释填进空着的地方。用户自己写的不动 */
 export function fill(piece: Piece, by: Explained): Piece {
   const at = new Map(by.words.map((w) => [w.at.join(), w]))

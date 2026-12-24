@@ -6,10 +6,26 @@ export interface Native {
   /** 写解释时的要求，英语写 */
   notes: string
 }
-/** 现在只有中文母语。以后能选时，从设置里来 */
+/** 旧库和没有语言标记的记录使用简体中文 */
 export const NATIVE = 'zh-Hans'
 
-const known: readonly Native[] = [{ code: 'zh-Hans', name: 'Simplified Chinese', notes: 'Use mainland Chinese wording and Chinese punctuation, with 「」 for quoted words.' }]
+export const nativeLanguages = [
+  { code: NATIVE, label: '简体中文', name: 'Simplified Chinese', notes: 'Use mainland Chinese wording and Chinese punctuation, with 「」 for quoted words.' },
+  { code: 'en', label: 'English', name: 'English', notes: 'Use plain, idiomatic English. Explain unfamiliar terms in everyday words.' },
+  { code: 'ja', label: '日本語', name: 'Japanese', notes: 'Use natural, accessible Japanese, Japanese punctuation and 「」 for quoted words. Avoid difficult kanji and jargon.' },
+] as const satisfies readonly (Native & { label: string })[]
+export type NativeCode = (typeof nativeLanguages)[number]['code']
+export const isNativeLang = (value: unknown): value is NativeCode => nativeLanguages.some((entry) => entry.code === value)
+
+/** 仅在初始化新资料库时按设备语言的偏好顺序选一次。 */
+export function matchNativeLanguage(wanted: readonly string[]): NativeCode {
+  for (const tag of wanted) {
+    const lang = tag.split(/[-_]/, 1)[0]?.toLowerCase()
+    if (lang === 'zh') return NATIVE
+    if (isNativeLang(lang)) return lang
+  }
+  return 'en'
+}
 
 /** 没有专门写要求的母语也能用，只是少了那几句要求 */
-export const native = (code: string): Native => known.find((n) => n.code === code) ?? { code, name: new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code, notes: '' }
+export const native = (code: string): Native => nativeLanguages.find((n) => n.code === code) ?? { code, name: new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code, notes: '' }

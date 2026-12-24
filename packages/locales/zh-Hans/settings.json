@@ -93,6 +93,8 @@
     }
   },
   "language": "界面语言",
+  "nativeLanguage": "母语",
+  "nativeHint": "用于新导入的书和单独查询。已有的书保留原来的解释语言。",
   "languageHint": "不影响书里的译文和解释语言。",
   "followSystem": "跟随系统",
   "theme": "外观",

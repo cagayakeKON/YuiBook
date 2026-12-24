@@ -12,6 +12,7 @@ type TagRecord = RecordOf['tags']
 export const newItem = z.object({
   kind: z.enum(favoriteKinds).default('word'),
   lang: z.string().min(1),
+  explainLang: z.string().optional(),
   text: z.string().trim().min(1),
   reading: z.string().trim().default(''),
   meaning: z.string().trim().min(1),

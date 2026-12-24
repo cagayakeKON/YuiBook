@@ -1,0 +1,88 @@
+import 'fake-indexeddb/auto'
+import { nativeLanguages } from '@yuibook/languages'
+import { lookupResult } from '@yuibook/shared'
+import { afterEach, expect, test, vi } from 'vitest'
+import { readSample } from '../../testing/shelf.ts'
+import { createContentStore, sampleCover } from './index.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+test('离线能打开所有示例书，切换解释保留每一句、词的位置和语法编号', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('fetch', fetch)
+  const files = createContentStore(crypto.randomUUID())
+  const { books } = await files.samples()
+  expect(books).toHaveLength(6)
+  for (const { id, chapters } of books) {
+    expect(sampleCover(id)).toMatch(/^data:image\/webp;base64,/)
+    const book = { id, sample: true, explainLang: 'zh-Hans' }
+    const base = await files.loadChapters(book, chapters)
+    expect(base.explanationState).toBeUndefined()
+    const original = base.text.flatMap((pack) => pack.sentences)
+    const zh = base.explain.flatMap((pack) => pack.sentences)
+    expect(zh.map((s) => s.id)).toEqual(original.map((s) => s.id))
+    for (const { code } of nativeLanguages) {
+      const content = await files.loadExplanations({ ...book, explainLang: code }, chapters)
+      expect(content.explainLang).toBe(code)
+      const translated = content.explain.flatMap((pack) => pack.sentences)
+      expect(translated).toHaveLength(zh.length)
+      translated.forEach((s, i) => {
+        const reference = zh[i]
+        expect(s).toMatchObject({ id: reference?.id, textVersion: reference?.textVersion, state: 'done' })
+        expect(s.translation).toBeTruthy()
+        expect(s.words.map((w) => [w.at, !!w.note])).toEqual(reference?.words.map((w) => [w.at, !!w.note]))
+        expect(s.words.every((w) => w.meaning)).toBe(true)
+        expect(s.grammar.map((p) => p.id)).toEqual(reference?.grammar.map((p) => p.id))
+        expect(s.grammar.every((p) => p.meaning && p.detail && p.example)).toBe(true)
+        if (code !== 'zh-Hans') {
+          expect(s.translation).not.toBe(original[i]?.text)
+          expect(s.translation).not.toBe(reference?.translation)
+          expect(s.structure).toBeTruthy()
+          expect(s.structure).not.toBe(reference?.structure)
+        }
+      })
+    }
+  }
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('四类查询和八组预置追问都按语言内置，查询原文和图片区域保持一致', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('fetch', fetch)
+  const files = createContentStore(crypto.randomUUID())
+  const read = async (lang: string) => lookupResult.array().parse(await files.examples(lang))
+  const zh = await read('zh-Hans')
+  for (const { code } of nativeLanguages) {
+    const results = await read(code)
+    expect(results.map((r) => r.kind)).toEqual(['word', 'phrase', 'sentence', 'image'])
+    results.forEach((r, i) => {
+      const source = zh[i]
+      expect(r.query).toBe(source?.query)
+      expect(r.lines.map((l) => l.box)).toEqual(source?.lines.map((l) => l.box))
+      expect(r.followUps).toHaveLength(2)
+      expect(r.followUps.every((f) => f.question && f.answer)).toBe(true)
+      if (code !== 'zh-Hans') {
+        expect(r.meaning).not.toBe(source?.meaning)
+        expect(r.note).not.toBe(source?.note)
+        r.followUps.forEach((f, n) => {
+          expect(f.question).not.toBe(source?.followUps[n]?.question)
+          expect(f.answer).not.toBe(source?.followUps[n]?.answer)
+        })
+      }
+    })
+  }
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('示例包缺失时能读正文并标记解释失败，单独换语言会报错。用户导入的书可以没有预制解释', async () => {
+  const files = createContentStore(crypto.randomUUID(), async (path) => (path.includes('/explain/') ? null : readSample(path)))
+  const book = { id: 'neko', explainLang: 'en', sample: true }
+  const content = await files.loadChapters(book, ['c001'])
+  expect(content.text).toHaveLength(1)
+  expect(content).toMatchObject({ explainLang: 'en', explanationState: 'failed', explain: [] })
+  await expect(files.loadExplanations(book, ['c001'])).rejects.toThrow('content.missing')
+  await expect(files.loadExplanations({ ...book, sample: false }, ['c001'])).resolves.toEqual({ explainLang: 'en', explain: [], rows: { c001: [] } })
+  await expect(createContentStore(crypto.randomUUID()).examples('missing')).rejects.toThrow('content.missing')
+})

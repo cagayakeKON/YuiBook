@@ -12,7 +12,7 @@ import { openPrepare } from './store.ts'
 export function ChapterButton({ book, chapter, title, onOpen }: { book: Book; chapter: Chapter; title: string; onOpen(): void }) {
   const { t } = useTranslation('prepare')
   const have = useExplained(book)
-  const job = useStore(queue.jobs, (jobs) => jobOf(jobs, 'explain', book.id, chapter.id))
+  const job = useStore(queue.jobs, (jobs) => jobOf(jobs, 'explain', book, chapter.id))
   if (!chapter.done || !isWorth(chapter)) return null
   const { state, done, total } = stateOf(book, chapter, have, !!job)
   const percent = job ? percentDone(job) : Math.max(4, Math.round((done / total) * 100))
@@ -38,7 +38,7 @@ const MANY = 10
 export function PrepareLink({ book, chapter }: { book: Book; chapter: Chapter }) {
   const { t } = useTranslation('prepare')
   const have = useExplained(book)
-  const job = useStore(queue.jobs, (jobs) => jobOf(jobs, 'explain', book.id, chapter.id))
+  const job = useStore(queue.jobs, (jobs) => jobOf(jobs, 'explain', book, chapter.id))
   const { done, total } = stateOf(book, chapter, have, !!job)
   if (job || total - done < MANY) return null
   return (

@@ -1,3 +1,4 @@
+import type { Piece } from './content.ts'
 import type { CollectionName, RecordOf } from './records.ts'
 
 /**
@@ -50,8 +51,14 @@ const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
   bookmarks: [smallest('createdAt')],
   favorites: [
     { fields: ['tags'], both: (a, b, base) => ({ tags: bothLists(a.tags, b.tags, base.tags) }) },
-    // 一边改了意思，一边改了读音，两样都留
-    { fields: ['own'], both: (a, b, base) => ({ own: pick([], base.own as Fields, a.own as Fields, b.own as Fields) }) },
+    {
+      // 不同解释语言的原句、译文、个人释义必须来自同一份记录。同语言的改动仍按字段合并。
+      fields: ['explainLang', 'source', 'sentence', 'meaning', 'detail', 'result', 'own'],
+      both(a, b, base) {
+        if ((a.explainLang ?? 'zh-Hans') !== (b.explainLang ?? 'zh-Hans')) return b
+        return pick([{ fields: ['own'], both: (x, y, z) => ({ own: pick([], z.own as Fields, x.own as Fields, y.own as Fields) }) }], base, a, b)
+      },
+    },
     smallest('createdAt'),
     largest('notedAt'),
   ],
@@ -65,11 +72,39 @@ const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
       },
     },
   ],
-  lookups: [largest('lookedAt')],
-  edits: [{ fields: ['covers', 'pieces'] }],
+  // 撤销后 updatedAt 会变。用查询时间选整份结果，避免把一边的摘要配到另一边的语言和快照上。
+  lookups: [
+    {
+      fields: ['lookedAt', 'updatedAt', 'query', 'lang', 'meaning', 'explainLang', 'ref', 'snapshot'],
+      both: (a, b) => (number(a.lookedAt, number(a.updatedAt, 0)) > number(b.lookedAt, number(b.updatedAt, 0)) ? a : b),
+    },
+  ],
+  edits: [{ fields: ['covers', 'pieces'], both: bothEdits }],
   words: [largest('count')],
   // 一边换了主题，一边换了声音，两样都留
   settings: [{ fields: ['values'], both: (a, b, base) => ({ values: pick([], base.values as Fields, a.values as Fields, b.values as Fields) }) }],
+}
+
+/** 只在原文、分段、分词位置都相同时合并。拆合冲突仍以最后一次为准。 */
+function bothEdits(a: Fields, b: Fields, base: Fields): Fields {
+  const old = a.pieces as Piece[]
+  const late = b.pieces as Piece[]
+  const was = base.pieces as Piece[] | undefined
+  if (!same(a.covers, b.covers) || old.length !== late.length) return b
+  const matches = (p: Piece, q: Piece | undefined): q is Piece => !!q && p.id === q.id && p.text === q.text && p.words.length === q.words.length && p.words.every((w, n) => same(w.at, q.words[n]?.at))
+  if (!late.every((p, i) => matches(p, old[i]))) return b
+  const pieces = late.map((p, i) => {
+    const earlier = old[i] as Piece
+    const previous = was?.[i]
+    const before = matches(p, previous) ? previous : undefined
+    // 两边第一次各自写了一种语言时，旧格式里的中文空值是不曾写过。
+    const fields = pick([], before ?? { translation: '', structure: '', grammar: [] }, earlier, p)
+    const words = p.words.map((w, n) => pick([], before?.words[n] ?? { meaning: '', note: '' }, earlier.words[n], w))
+    const byNative = pick([], before?.byNative, earlier.byNative, p.byNative)
+    const { byNative: _, ...rest } = fields
+    return { ...rest, words, ...(Object.keys(byNative).length ? { byNative } : {}) }
+  })
+  return { covers: b.covers, pieces }
 }
 
 /** 一项一项地看：只有一边改过的，用改过的；两边都改了，按规则 */

@@ -89,7 +89,7 @@ describe('摊开的书上的那一段', () => {
 
 test('书的样子：自带的画、用户的图片、只有书名', () => {
   const book = shelf.book()
-  expect(faceOf(book)).toMatchObject({ title: '夢十夜', section: '第一夜', cover: 'art', image: '/samples/yume/cover.webp' })
+  expect(faceOf(book)).toMatchObject({ title: '夢十夜', section: '第一夜', cover: 'art', image: expect.stringMatching(/^data:image\/webp;base64,/) })
   expect(faceOf({ ...book, record: { ...book.record, cover: { kind: 'image', image: 'data:x' } } }).image).toBe('data:x')
 })
 test('句子条的长短跟着句子走', () => {

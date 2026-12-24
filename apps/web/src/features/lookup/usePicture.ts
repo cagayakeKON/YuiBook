@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { contentStore } from '../../data/index.ts'
 import { pictureIn } from '../../engine/explain/index.ts'
 import { fallback } from '../../errors.ts'
+import { examplePicture } from './examples.ts'
 
 /** 结果里的图片怎么显示。用户放进来的存在本机，先读出来；清理掉了是 null，正在读是空的 */
 export function usePicture(image: string | undefined): { src: string | null; own: boolean } {
@@ -16,6 +17,6 @@ export function usePicture(image: string | undefined): { src: string | null; own
       gone = true
     }
   }, [path])
-  if (!path) return { src: image ?? null, own: !!image?.startsWith('data:') }
+  if (!path) return { src: image ? examplePicture(image) : null, own: !!image?.startsWith('data:') }
   return { src: found?.path === path ? found.src : '', own: true }
 }

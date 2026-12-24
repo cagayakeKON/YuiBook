@@ -6,7 +6,7 @@ import MuiSwitch from '@mui/material/Switch'
 import { styled } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
-import { language } from '@yuibook/languages'
+import { isNativeLang, language, type NativeCode, nativeLanguages } from '@yuibook/languages'
 import { type InputHTMLAttributes, type ReactNode, type Ref, useId } from 'react'
 import { partOf } from '../testids.ts'
 import { bookFont, role } from '../theme/index.ts'
@@ -58,6 +58,20 @@ export function Pick({ testId, label, value, groups, onChange, className }: { te
         )),
       ])}
     </Select>
+  )
+}
+const nativeOptions = [{ options: nativeLanguages.map(({ code, label }) => ({ value: code, label })) }]
+export function NativePick({ testId, label, value, onChange }: { testId: string; label: string; value: string; onChange(value: NativeCode): void }) {
+  return (
+    <Pick
+      testId={testId}
+      label={label}
+      value={value}
+      groups={nativeOptions}
+      onChange={(code) => {
+        if (isNativeLang(code)) onChange(code)
+      }}
+    />
   )
 }
 const DropIcon = ({ className }: { className?: string }) => <Icon name="chevronDown" className={className ?? ''} />

@@ -30,7 +30,7 @@ export function useOpenResult(): (ref: ResultRef) => boolean {
   )
 }
 /** 去查一段文字。at 是从书里的哪一句选的 */
-export function useAsk(): (text: string, at?: { bookId: string; sentenceId: string }) => void {
+export function useAsk(bookId?: string): (text: string, at?: { bookId: string; sentenceId: string }) => void {
   const place = useContext(ResultPlace)
   const go = useGo()
   return useCallback(
@@ -40,8 +40,8 @@ export function useAsk(): (text: string, at?: { bookId: string; sentenceId: stri
         if (place === 'page') go(paths.lookup)
         else place()
       }
-      void lookup.ask(text, at ? { at } : {})
+      void lookup.ask(text, at ? { at } : { bookId: bookId ?? null })
     },
-    [place, go],
+    [place, go, bookId],
   )
 }

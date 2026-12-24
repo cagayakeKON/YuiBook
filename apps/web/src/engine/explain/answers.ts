@@ -1,3 +1,4 @@
+import { wrongTarget } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
 import { wordClass } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
@@ -191,6 +192,11 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
         return { result, undo: await save(row) }
       })
     },
+    /** 没有密钥的时候也能重看查过的图片 */
+    async storedPicture(image: string, native: string): Promise<Got | null> {
+      const result = (await find(imageKey(native, image)))?.result
+      return result ? { result, undo: nothing } : null
+    },
     /** 一张图片 */
     picture(image: string, native: string, fresh = false): Promise<Got> {
       const key = imageKey(native, image)
@@ -213,9 +219,21 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
         const waiting = questions.get(id)
         if (waiting !== undefined) return show({ text: waiting })
         const talks = (await readPaid(() => table.answer(key)))?.talks ?? []
-        const answer = await ask(talkPrompt(r, native, around, talks, question), { pace: 'now', bookId, about: ABOUT.talk }, (text) => show({ text }))
-        if (answer.finish === 'content') throw new Error('content')
-        if (answer.finish === 'cut') throw new Error('openrouter.busy')
+        const prompt = talkPrompt(r, native, around, talks, question)
+        const next = async () => {
+          const answer = await ask(prompt, { pace: 'now', bookId, about: ABOUT.talk }, (text) => show({ text }))
+          if (answer.finish === 'content') throw new Error('content')
+          if (answer.finish === 'cut') throw new Error('openrouter.busy')
+          if (!answer.text.trim()) throw new Error('explain.bad')
+          return answer
+        }
+        let answer = await next()
+        if (wrongTarget(answer.text, native)) {
+          show({ text: '' })
+          const second = await next()
+          if (wrongTarget(second.text, native)) throw new Error('explain.bad')
+          answer = { ...second, cost: answer.cost + second.cost }
+        }
         const text = answer.text.trim()
         show({ text })
         keep()

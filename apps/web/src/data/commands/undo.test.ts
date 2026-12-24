@@ -151,6 +151,16 @@ test('撤销以前别的设备也改了同一条：只还原自己改的那一�
   undo()
   expect(shelf.book('yume').record).toMatchObject({ title: '夢十夜', voice: 'ai' })
 })
+test('只改解释语言，撤销也只恢复该语言，保留同步到的书名和进度', () => {
+  const old = shelf.book().record
+  const undo = shelf.run(commands.updateBook({ bookId: 'yume', explainLang: 'en' }))
+  expect(shelf.book().record).toMatchObject({ lang: old.lang, explainLang: 'en', title: old.title })
+  shelf.store.write([put('books', { ...shelf.book().record, title: '新书名', updatedAt: 9e14 })])
+  shelf.run(commands.setProgress({ bookId: 'yume', sentenceId: 'c001-0002' }))
+  undo()
+  expect(shelf.book().record).toMatchObject({ lang: old.lang, explainLang: old.explainLang, title: '新书名' })
+  expect(shelf.store.getState().records.progress.get('yume')?.sentenceId).toBe('c001-0002')
+})
 test('书名后来被另一台改成 B，撤销本机的 A 保留 B，作者照常还原', () => {
   const author = shelf.book().record.author
   const undo = shelf.run(commands.updateBook({ bookId: 'yume', title: 'A', author: '另一个人' }))

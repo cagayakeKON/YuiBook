@@ -3,7 +3,7 @@ import { defaultLanguage, detectLanguage } from '@yuibook/languages'
 import { favoriteKinds } from '@yuibook/shared'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, run, saveFavorite, useData } from '../../data/index.ts'
+import { draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, nativeLang, run, saveFavorite, useData } from '../../data/index.ts'
 import { type EditFavorite, editFavoriteDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
@@ -22,9 +22,10 @@ const Hint = styled('p')({ fontSize: typeSize.caption, lineHeight: '20px', color
 const BLANK: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
 
 /** 打字时就先填好书里有的读音和意思。用户自己写过的不动 */
-function useForm({ draft, text = '', kind = 'word' }: EditFavorite) {
+function useForm({ draft, text = '', kind = 'word', explainLang }: EditFavorite) {
+  const [native] = useState(() => explainLang ?? nativeLang())
   const suggest = (f: FavoriteForm) => {
-    const found = f.kind === 'word' ? knownWord(getData(), f.text) : null
+    const found = f.kind === 'word' ? knownWord(getData(), f.text, '', native) : null
     return { reading: found?.reading ?? '', meaning: found?.meaning ?? '' }
   }
   const [start] = useState(() => {
@@ -41,21 +42,23 @@ function useForm({ draft, text = '', kind = 'word' }: EditFavorite) {
       for (const key of ['reading', 'meaning'] as const) if (!next[key] || next[key] === s.filled[key]) next[key] = now[key]
       return { form: next, filled: now }
     })
-  return { start: start.form, form, filled, change }
+  return { start: start.form, form, filled, change, native }
 }
 
 function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   const { t } = useTranslation(['favorites', 'common'])
-  const { draft, onSaved } = value
+  // 在另一种语言的查询里点“编辑收藏”，编辑的仍是原来收藏的那一份。
+  const [draft] = useState(() => (value.draft ? (getData().records.favorites.get(value.draft.id) ?? value.draft) : undefined))
+  const { onSaved } = value
   const state = useData((s) => s)
-  const { start, form, change } = useForm(value)
+  const { start, form, change, native } = useForm({ ...value, draft })
   const old = draft ? state.records.favorites.get(draft.id) : undefined
   const [first] = useState(() => ({ note: draft ? (state.records.notes.get(draft.id)?.text ?? '') : '', tags: old?.tags ?? value.tags ?? [] }))
   const [note, setNote] = useState(first.note)
   const [tags, setTags] = useState<string[]>(first.tags)
   const [empty, setEmpty] = useState(false)
   const fixed = isFromBook(draft)
-  const target = draftOf(state, form, draft)
+  const target = draftOf(state, form, draft, native)
   const known = !fixed && form.text.trim() !== '' && target.id !== draft?.id && state.records.favorites.has(target.id)
   const from = !draft && isFromBook(target) ? state.library.book(target.source.from === 'book' ? target.source.bookId : undefined) : undefined
   const changed = JSON.stringify([start, first.note, first.tags]) !== JSON.stringify([form, note, tags])

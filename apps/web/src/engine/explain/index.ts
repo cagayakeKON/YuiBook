@@ -1,6 +1,6 @@
-import { detectLanguage, NATIVE } from '@yuibook/languages'
+import { detectLanguage } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
-import { askKey, type Book, cardOf, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { askKey, type Book, cardOf, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeLang, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
 import { fallback } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
@@ -63,32 +63,35 @@ const forgive = (which: (code: string) => boolean) => {
 
 /** 真的要问的时候才看现在的书：排队的时候可能改过 */
 const prepareFor =
-  (bookId: string, sentenceId: string): Prepare =>
+  (source: Book, sentence: Sentence): Prepare =>
   async () => {
-    const book = getData().library.book(bookId)
-    const s = book?.sentences[book.indexOf(sentenceId)]
-    if (!book || !s) return null
+    const book = getData().library.book(source.id)
+    const s = book?.sentences[book.indexOf(sentence.id)]
+    if (!book || book.explanationState || !s || keyFor(book, s) !== keyFor(source, sentence)) return null
     const job = jobIn(book, [s], [])
-    return { ...job, names: await names.of(book, wholeText(job)) }
+    const list = await names.of(book, wholeText(job))
+    const current = getData().library.book(source.id)
+    return current && !current.explanationState && current.record.explainLang === job.native ? { ...job, names: list } : null
   }
-const askFor = (book: Book, s: Sentence) => explainer.get(keyFor(book, s), prepareFor(book.id, s.id))
+const askFor = (book: Book, s: Sentence) => explainer.get(keyFor(book, s), prepareFor(book, s))
 
 /** 往后多准备几句 */
 const AHEAD = 3
-let last = { bookId: '', index: -9 }
+let last = { bookId: '', native: '', index: -9 }
 /**
  * 点到了一句，或者连续朗读走到了一句。没有解释过就去问。
  * 连着两句相邻的，多半是在一句句往下读，就往后多准备几句；只点一句时不多做，不多花钱。
  * quiet 是没有在读它，只是选了里面的几个词。
  */
 export function openSentence(book: Book, s: Sentence, quiet = false): void {
-  if (!isConnected()) return
+  if (book.explanationState || !isConnected()) return
   const failed = asking.getState()[keyFor(book, s)]?.state === 'failed'
-  if (s.explained === 'no' && !failed) void askFor(book, s).then((row) => row && stuck(book.id, s))
+  if (s.explained === 'no' && !failed) void askFor(book, s).then((row) => row && stuck(book, s))
   if (quiet) return
-  const onward = last.bookId === book.id && s.index === last.index + 1
-  const same = last.bookId === book.id && s.index === last.index
-  last = { bookId: book.id, index: s.index }
+  const sameBook = last.bookId === book.id && last.native === book.record.explainLang
+  const onward = sameBook && s.index === last.index + 1
+  const same = sameBook && s.index === last.index
+  last = { bookId: book.id, native: book.record.explainLang, index: s.index }
   if (same) return
   if (!onward) {
     explainer.dropEarly()
@@ -97,25 +100,25 @@ export function openSentence(book: Book, s: Sentence, quiet = false): void {
   for (let i = s.index + 1; i <= s.index + AHEAD; i++) {
     const next = book.sentences[i]
     if (!next || next.chapter !== s.chapter) return
-    if (next.explained === 'no') explainer.prepare(keyFor(book, next), prepareFor(book.id, next.id))
+    if (next.explained === 'no') explainer.prepare(keyFor(book, next), prepareFor(book, next))
   }
 }
 /** 做好了却还是对不上（不该有的事）：说没做成，不要一直问下去 */
-function stuck(bookId: string, { id, text }: Sentence): void {
-  const book = getData().library.book(bookId)
+function stuck(source: Book, { id, text }: Sentence): void {
+  const book = getData().library.book(source.id)
   const s = book?.sentences[book.indexOf(id)]
-  if (book && s?.text === text && s.explained === 'no') explainer.fail(keyFor(book, s), 'explain.bad')
+  if (book && !book.explanationState && book.record.explainLang === source.record.explainLang && s?.text === text && s.explained === 'no') explainer.fail(keyFor(book, s), 'explain.bad')
 }
 /** 收起来了。没做成的不再记着，下次点到时重新问 */
 export const closeSentence = (key: string): void => explainer.forgive((_, k) => k === key)
 /** 再查一次 */
 export const retrySentence = (book: Book, s: Sentence): void => void askFor(book, s)
 /** 重新解释。没做成就抛出原因，还看旧的 */
-export const redoSentence = (book: Book, s: Sentence): Promise<() => Promise<void>> => explainer.redo(keyFor(book, s), prepareFor(book.id, s.id))
+export const redoSentence = (book: Book, s: Sentence): Promise<() => Promise<void>> => explainer.redo(keyFor(book, s), prepareFor(book, s))
 /** 补查缺的词 */
 export async function completeSentence(book: Book, s: Sentence): Promise<void> {
   const key = keyFor(book, s)
-  await explainer.complete(key, prepareFor(book.id, s.id), await explainTable.get(key))
+  await explainer.complete(key, prepareFor(book, s), await explainTable.get(key))
 }
 /** 这本书里有解释的句子有哪些。没有读进来的章也数得清 */
 export const watchExplained = (bookId: string, native: string, listener: (ids: ReadonlySet<string>) => void): (() => void) => {
@@ -156,8 +159,10 @@ export async function askCard(r: ResultView, fresh = false): ReturnType<Answerer
   const name = cardOf(r)
   if (!name) throw new Error('explain.bad')
   mustConnect()
-  const seen = r.place?.book.sentences[r.place.index]?.text ?? r.senses[0]?.text ?? ''
-  return answerer.card({ ...name, pos: r.pos, type: r.type, seen }, { bookId: r.place?.book.id ?? null, fresh })
+  // 手动输入的词恰好也在书里出现，不代表用户选了那一句。
+  const source = r.here ? r.place : null
+  const seen = source?.book.sentences[source.index]?.text ?? r.senses[0]?.text ?? ''
+  return answerer.card({ ...name, pos: r.pos, type: r.type, seen }, { bookId: source?.book.id ?? null, fresh })
 }
 export type Picked = { bookId: string; sentenceId: string }
 const placeAt = (at: Picked | null): Place | null => {
@@ -165,21 +170,26 @@ const placeAt = (at: Picked | null): Place | null => {
   const index = book && at ? book.indexOf(at.sentenceId) : -1
   return book && index >= 0 ? { book, index } : null
 }
-export const storedAnswer = (text: string, at: Picked | null): Promise<LookupResult | null> => answerer.stored({ text, native: nativeOf({ place: placeAt(at) }) }, detectLanguage(text).code, at)
+const target = (at: Picked | null): string => (at && getData().library.book(at.bookId)?.record.explainLang) ?? nativeLang()
+export const storedAnswer = (text: string, at: Picked | null, native: string = target(at)): Promise<LookupResult | null> => answerer.stored({ text, native }, detectLanguage(text).code, at)
 /** 去哪里看写出来的 */
-export const textKey = (text: string, at: Picked | null): string => askKey(nativeOf({ place: placeAt(at) }), text, at)
-export const pictureKey = (image: string): string => imageKey(NATIVE, image)
+export const textKey = (text: string, at: Picked | null, native: string = target(at)): string => askKey(native, text, at)
+export const pictureKey = (image: string, native: string = nativeLang()): string => imageKey(native, image)
 /** 打字、选字问的 */
-export async function askText(text: string, at: Picked | null, fresh = false): ReturnType<Answerer['text']> {
+export async function askText(text: string, at: Picked | null, fresh = false, native: string = target(at)): ReturnType<Answerer['text']> {
   mustConnect()
   const place = placeAt(at)
-  return answerer.text({ text, native: nativeOf({ place }), around: aroundOf(place, 4, 2) }, detectLanguage(text).looksLikeSentence(text) ? 'sentence' : 'word', { place: at, bookId: at?.bookId ?? null, fresh })
+  return answerer.text({ text, native, around: aroundOf(place, 4, 2) }, detectLanguage(text).looksLikeSentence(text) ? 'sentence' : 'word', { place: at, bookId: at?.bookId ?? null, fresh })
 }
-export async function askPicture(image: string, fresh = false): ReturnType<Answerer['picture']> {
+export async function askPicture(image: string, fresh = false, native: string = nativeLang()): ReturnType<Answerer['picture']> {
+  if (!fresh && isConnected() === false) {
+    const saved = await answerer.storedPicture(image, native)
+    if (saved) return saved
+  }
   mustConnect()
-  return answerer.picture(image, NATIVE, fresh)
+  return answerer.picture(image, native, fresh)
 }
-type Subject = Pick<ResultView, 'lang' | 'kind' | 'query' | 'reading' | 'meaning' | 'note' | 'place' | 'here'>
+type Subject = Pick<ResultView, 'lang' | 'explainLang' | 'kind' | 'query' | 'reading' | 'meaning' | 'note' | 'place' | 'here'>
 /** 接着问。回答从 answering 里看，写完存在这条内容下面 */
 export async function askMore(r: Subject, question: string): Promise<void> {
   const key = talkIn(r, question)

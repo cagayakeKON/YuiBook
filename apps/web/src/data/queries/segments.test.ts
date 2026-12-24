@@ -77,6 +77,7 @@ test.each([
   ['长的；远的', '长的'],
   ['（身体）横着，躺', '横着'],
   ['to lie, to rest', 'to lie'],
+  ['長い、遠い', '長い'],
   ['（只有括号）', '（只有括号）'],
 ])('意思太长时只取第一个：%s → %s', (meaning, short) => {
   expect(brief(meaning)).toBe(short)

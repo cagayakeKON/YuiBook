@@ -25,6 +25,8 @@ export interface ReaderState {
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
   open: Spot | null
+  /** 点开一句时加一。连续朗读自己走到下一句不算 */
+  openTurn: number
   /** 用户自己翻过、滚过了 */
   moved: boolean
   /** 正文的最后一句看完了 */
@@ -40,7 +42,7 @@ export interface ReaderState {
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, open: null, moved: false, ended: false, anchor: null, pop: null, selection: null, noting: 0, correcting: false, lookingUp: false, menu: null }
+const START: ReaderState = { at: null, chapter: null, edge: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, pop: null, selection: null, noting: 0, correcting: false, lookingUp: false, menu: null }
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
@@ -55,7 +57,7 @@ export const reader = {
   end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
   leave: () => get().anchor && set({ anchor: null }),
-  open: (id: string, word: number | null = null) => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: { id, word }, anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
+  open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
   /** 去书里的另一处，只是过去，不点开 */
   goTo: (id: string) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),

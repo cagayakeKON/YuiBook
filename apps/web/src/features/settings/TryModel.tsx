@@ -1,9 +1,9 @@
 import { styled } from '@mui/material/styles'
-import { defaultLanguage, language, NATIVE } from '@yuibook/languages'
+import { defaultLanguage, language } from '@yuibook/languages'
 import { isFunctionWord } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { getData, recentBooks } from '../../data/index.ts'
+import { getData, recentBooks, useNativeLang } from '../../data/index.ts'
 import { trials, trySentence } from '../../engine/explain/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { troubleOf } from '../../i18n/trouble.ts'
@@ -33,7 +33,8 @@ const tenths = (ms: number) => Math.round(ms / 100) / 10
 export function TryModel({ model }: { model: string }) {
   const { t } = useTranslation(['settings', 'explain'])
   const connected = useStore(openrouter.connection, (c) => c.state === 'on')
-  const trial = useStore(trials, (all) => all[model])
+  const native = useNativeLang()
+  const trial = useStore(trials, (all) => (all[model]?.native === native ? all[model] : undefined))
   const [book] = recentBooks(getData())
   const lang = trial?.lang ?? book?.lang.code ?? defaultLanguage.code
   if (!connected) return null
@@ -47,7 +48,7 @@ export function TryModel({ model }: { model: string }) {
           {t('models.try.title')}
           <small>{state === 'done' ? t('models.try.took', { first: tenths(trial?.first ?? 0), total: tenths(trial?.total ?? 0), cost: trial?.cost ?? 0 }) : t(state === 'running' ? 'models.try.running' : 'models.try.hint')}</small>
         </p>
-        <Button testId={ids.settings.trialRun} variant="tonal" busy={state === 'running'} disabled={state === 'running'} onClick={() => void trySentence(model, lang, book?.record.explainLang ?? NATIVE)}>
+        <Button testId={ids.settings.trialRun} variant="tonal" busy={state === 'running'} disabled={state === 'running'} onClick={() => void trySentence(model, lang, native)}>
           {t(trial && state !== 'running' ? 'models.try.again' : 'models.try.run')}
         </Button>
       </div>

@@ -1,17 +1,19 @@
 import { LIMITS } from '@yuibook/importer'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
-import { chooseFile, confirmImport, pasteText, setImport, useImport } from './store.ts'
+import { chooseFile, closeImport, confirmImport, openImport, pasteText, setImport, useImport } from './store.ts'
 
 const mock = vi.hoisted(() => ({
   shortOf: vi.fn(async (_: number) => 0),
   open: vi.fn(async () => ({ title: '', author: '', characters: 3 })),
   close: vi.fn(),
   imported: vi.fn(),
+  lang: 'ja',
+  books: new Map<string, { lang: string; explainLang: string; removedAt: number | null }>(),
 }))
 vi.mock('../../platform/index.ts', () => ({ shortOf: mock.shortOf }))
 vi.mock('../../engine/queue/index.ts', () => ({ queue: {} }))
-vi.mock('../../data/index.ts', () => ({ getData: () => ({ records: { books: new Map() } }) }))
+vi.mock('../../data/index.ts', () => ({ nativeLang: () => mock.lang, getData: () => ({ records: { books: mock.books }, content: new Map() }) }))
 vi.mock('../../theme/index.ts', () => ({}))
 vi.mock('../../data/look.ts', () => ({ STOCK_LOOKS: { pick: () => ({ seed: 0, shape: 'book' }) } }))
 vi.mock('../../engine/text/index.ts', async (original) => ({
@@ -20,11 +22,38 @@ vi.mock('../../engine/text/index.ts', async (original) => ({
   importBook: mock.imported,
 }))
 afterEach(() => {
+  mock.books.clear()
+  mock.lang = 'ja'
   pasteText()
   vi.resetAllMocks()
 })
 const choice = { lang: 'en', title: 'Book', again: false }
 
+test('母语只在创建草稿时读取，关掉再打开保留手选值，原文单独选择', async () => {
+  pasteText()
+  expect(useImport.getState().explainLang).toBe('ja')
+  setImport({ text: 'one', picked: 'en', explainLang: 'zh-Hans' })
+  closeImport()
+  mock.lang = 'en'
+  openImport()
+  expect(useImport.getState()).toMatchObject({ picked: 'en', explainLang: 'zh-Hans' })
+  await confirmImport(choice)
+  expect(mock.imported).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en', explainLang: 'zh-Hans' }), expect.anything())
+  await chooseFile(new File(['two'], 'two.txt'))
+  expect(useImport.getState()).toMatchObject({ picked: null, explainLang: 'en' })
+})
+test.each([
+  [true, false],
+  [false, false],
+  [false, true],
+])('补正文或恢复沿用原书语言，另一本用新选择，移除 %s，另一本 %s', async (removed, again) => {
+  await chooseFile(new File(['book'], 'a.txt'))
+  const id = useImport.getState().file?.id ?? ''
+  mock.books.set(id, { lang: 'en', explainLang: 'en', removedAt: removed ? 1 : null })
+  const added = await confirmImport({ ...choice, again })
+  expect(added === id).toBe(!again)
+  expect(mock.imported).toHaveBeenCalledWith(expect.objectContaining({ explainLang: again ? 'ja' : 'en' }), expect.anything())
+})
 test('超过上限的文件不读取，不启动预览', async () => {
   const file = new File(['one'], 'day.txt')
   Object.defineProperty(file, 'size', { value: LIMITS.file + 1 })

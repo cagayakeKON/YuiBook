@@ -77,7 +77,7 @@ beforeAll(async () => {
 beforeEach(() => {
   requests.length = 0
   status = 200
-  useSettings.setState({ models: {} })
+  useSettings.setState({ models: {}, nativeLang: 'zh-Hans' })
   catalog.text.setState({ state: 'ready', models: [] })
   openrouter.connection.setState({ state: 'on', usage: null, tail: 'test' })
 })
@@ -110,6 +110,8 @@ test('查选中的词时附带附近的句子。词条单独存，重新解释�
   expect(requests).toHaveLength(2)
   await askCard({ ...view, senses: [] }, true)
   expect(requests).toHaveLength(3)
+  await askCard({ ...here, here: false, senses: [] }, true)
+  expect(requests.at(-1)).not.toContain('Seen in:')
   await expect(askCard({ ...view, kind: 'sentence' })).rejects.toThrow('explain.bad')
   await askMore(here, '常用吗？')
   expect(requests.at(-1)).toContain(sentence(0).text)
@@ -134,10 +136,23 @@ test('图片另存，重查只用本机，清除问答时连同图片一起清�
   expect(await contentStore.read(path ?? '')).toBe(photo)
   expect((await explainTable.answer(pictureKey(photo)))?.result?.image).toBe(got.result.image)
   await askPicture(photo)
+  openrouter.connection.setState({ state: 'none' })
+  expect((await askPicture(photo)).result.image).toBe(got.result.image)
+  await expect(askPicture(photo, false, 'en')).rejects.toThrow('explain.key')
   expect(requests).toHaveLength(1)
   await removeAnswers()
   expect(await contentStore.list('answers/')).toEqual([])
   expect(await explainTable.answer(pictureKey(photo))).toBeUndefined()
+})
+
+test('本机解释尚未读完或读取失败时，点句子不会发出新的付费请求', async () => {
+  const { book, sentence } = await loaded()
+  const s = sentence(0)
+  for (const explanationState of ['loading', 'failed'] as const) {
+    openSentence({ ...book, explanationState }, s)
+    expect(asking.getState()[keyFor(book, s)]).toBeUndefined()
+  }
+  expect(requests).toHaveLength(0)
 })
 
 test('密钥在读和已删除要区分，换密钥、额度恢复、换模型后清理相应失败提示', async () => {

@@ -6,7 +6,7 @@ import { type Book, hasLetters, phraseOf, type Sentence, wordText } from '../../
 import { ids } from '../../testids.ts'
 import { hideScrollbar, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { BookText, Button, Floating } from '../../ui/index.ts'
-import { type Explaining, TroubleButtons, useExplain } from '../explain/index.ts'
+import { type Explaining, TroubleButtons, useAutoAsk, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
@@ -102,6 +102,7 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   const { t } = useTranslation(['reader', 'common'])
   const root = useRef<HTMLDivElement>(null)
   const ask = useAsk()
+  const auto = useAutoAsk(selection, book)
   useLayoutEffect(() => {
     const el = root.current
     const { rects } = selection
@@ -136,7 +137,7 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
       <ul>
         {sentences.map((s, i) => (
-          <SelectedIn key={s.id} book={book} s={s} near={i < NEAR} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
+          <SelectedIn key={s.id} book={book} s={s} near={auto && i < NEAR} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
         ))}
       </ul>
       <Foot>

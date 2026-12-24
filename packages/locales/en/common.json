@@ -50,6 +50,7 @@
     "phrase": "Phrase",
     "image": "Picture"
   },
+  "explainLanguage": "Explanation language",
   "language": {
     "ja": "Japanese",
     "en": "English"

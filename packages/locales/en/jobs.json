@@ -60,6 +60,7 @@
     "server": "The server had a problem. Try again in a while. Everything sent so far is kept.",
     "cloudSound": "The recording is still in the cloud. Download this book from the shelf, then try again."
   },
+  "switchBack": "To resume, switch this book back to {{language}}.",
   "hurry": "Carry on faster",
   "spent": "${{cost, money}} spent",
   "pause": "Pause",

@@ -1,3 +1,4 @@
+import { isNativeLang, type NativeCode } from '@yuibook/languages'
 import { audioTrack, type BookRecord, bookCover, bookLook, bookRecord } from '@yuibook/shared'
 import { z } from 'zod'
 import { bodyOf } from '../queries/shelf.ts'
@@ -47,9 +48,12 @@ export const addBook = defineCommand({
 })
 export const updateBook = defineCommand({
   name: 'book.update',
-  description: '改书名、作者、篇名',
-  input: z.object({ ...id, title: z.string().min(1), author: z.string(), section: z.string().optional() }),
-  plan: (c, { bookId, section, ...x }) => patch(c, 'books', bookId, { ...x, ...(section === undefined ? {} : { section }) }),
+  description: '改书名、作者、篇名或解释语言',
+  input: z.object({ ...id, title: z.string().min(1).optional(), author: z.string().optional(), section: z.string().optional(), explainLang: z.custom<NativeCode>(isNativeLang).optional() }),
+  plan(c, { bookId, ...fields }) {
+    const changes = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+    return Object.keys(changes).length ? patch(c, 'books', bookId, changes) : []
+  },
 })
 export const setCover = defineCommand({
   name: 'book.cover',

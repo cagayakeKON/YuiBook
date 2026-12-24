@@ -85,6 +85,27 @@ const make = () => createQueue(table, name, async () => undefined)
 const align = (id: string): NewJob => ({ id, kind: 'align', bookId: id, done: 0, total: 3 })
 const load = (id: string): NewJob => ({ ...align(id), kind: 'import' })
 const stateOf = (q: Queue, id: string) => q.jobs.getState()[id]?.state
+test('重启时暂停不再匹配的付费任务，恢复网络和全部继续都不能绕过条件', async () => {
+  const q = make()
+  let current = false
+  const open = vi.fn(async () => null)
+  q.register('explain', { lane: 'paid', canRun: () => current, open })
+  await table.put(job('old', { kind: 'explain', state: 'running' }))
+  await table.put(job('offline', { kind: 'explain', state: 'paused', error: 'offline' }))
+  await q.start()
+  q.recovered('offline')
+  q.resume('old')
+  q.resumeAll()
+  expect([stateOf(q, 'old'), stateOf(q, 'offline')]).toEqual(['paused', 'paused'])
+  expect(open).not.toHaveBeenCalled()
+  current = true
+  q.recovered('offline')
+  expect(open).not.toHaveBeenCalled()
+  q.resume('old')
+  await vi.waitFor(() => expect(stateOf(q, 'old')).toBe('done'))
+  expect(stateOf(q, 'offline')).toBe('paused')
+  expect(open).toHaveBeenCalledOnce()
+})
 test('引擎异常 暂停已写入任务表但运行许可撤销失败仍提示并可补存', async () => {
   diagnostics.open('')
   const q = make()

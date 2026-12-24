@@ -1,5 +1,6 @@
+import type { NativeCode } from '@yuibook/languages'
 import { create } from 'zustand'
-import { getData } from '../../data/index.ts'
+import { getData, nativeLang } from '../../data/index.ts'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { report } from '../../diagnostics.ts'
 import { bookIdOf, type Desk, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
@@ -25,14 +26,15 @@ interface ImportState {
   text: string
   /** 用户自己选的语言。null 是用猜的 */
   picked: string | null
+  explainLang: NativeCode | null
   message: Message | null
   /** 书架上已经有同一个文件的书 */
   existing: string | null
 }
-const EMPTY = { step: 'idle', file: null, pasting: false, preview: null, cover: null, title: '', author: '', text: '', picked: null, message: null, existing: null } as const
+const EMPTY = { step: 'idle', file: null, pasting: false, preview: null, cover: null, title: '', author: '', text: '', picked: null, explainLang: null, message: null, existing: null } as const
 /** 写到一半关掉，再打开时还在 */
 export const useImport = create<ImportState>(() => ({ open: false, ...EMPTY }))
-export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'message'>>): void => useImport.setState(change)
+export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'explainLang' | 'message'>>): void => useImport.setState(change)
 
 let desk: (Desk & { close(): void }) | null = null
 /** 又选了别的文件时，前一个读完了也不要 */
@@ -52,7 +54,7 @@ export async function chooseFile(file: File): Promise<void> {
   report({ area: 'import', code: 'import.start', level: 'info' })
   const mine = ++turn
   closeDesk()
-  useImport.setState({ ...EMPTY, open: true, step: 'reading', file: { name: file.name, blob: file } })
+  useImport.setState({ ...EMPTY, open: true, explainLang: nativeLang(), step: 'reading', file: { name: file.name, blob: file } })
   try {
     const short = await spaceShort(file)
     if (mine !== turn) return
@@ -84,7 +86,7 @@ export async function chooseFile(file: File): Promise<void> {
 export function pasteText(): void {
   turn++
   closeDesk()
-  useImport.setState({ ...EMPTY, pasting: true })
+  useImport.setState({ ...EMPTY, pasting: true, explainLang: nativeLang() })
 }
 export function openImport(file?: File): void {
   useImport.setState({ open: true })
@@ -94,7 +96,8 @@ export const closeImport = (): void => useImport.setState({ open: false })
 
 /** 放上书架。成了就返回书的编号 */
 export async function confirmImport({ lang, title, again }: { lang: string | null; title: string; again: boolean }): Promise<string | null> {
-  const { step, file, text, cover, author } = useImport.getState()
+  const { step, file, text, cover, author, explainLang } = useImport.getState()
+  const chosen = explainLang ?? nativeLang()
   if (step !== 'idle') return null
   const fail = (message: Message, cause?: unknown) => {
     if (message.code !== 'language' && message.code !== 'noText') failed(cause)
@@ -130,7 +133,7 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     // 移除过的同一本书放回原来的编号，收藏会自动接上。换了语言的，句子不一样，算另一本
     const id = old && (again || old.lang !== lang) ? freeId(same) : same
     const { seed, shape } = STOCK_LOOKS.pick(title)
-    await importBook({ id, file: source, title, author: author.trim(), lang, cover: cover ? { kind: 'image', image: cover.image } : { kind: 'title', image: '' }, look: { seed: cover ? seedFromPixels(cover.pixels) : seed, shape } }, mine)
+    await importBook({ id, file: source, title, author: author.trim(), lang, explainLang: id === same && old ? old.explainLang : chosen, cover: cover ? { kind: 'image', image: cover.image } : { kind: 'title', image: '' }, look: { seed: cover ? seedFromPixels(cover.pixels) : seed, shape } }, mine)
     // 书已经交给后台，由它关掉
     handedOff = true
     desk = null

@@ -1,7 +1,7 @@
 import { editId, type Piece, piece, timingEditId } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
-import { carried } from '../explained.ts'
+import { carried, editLanguages, fill, pieceFor } from '../explained.ts'
 import { type Book, createLibraryBuilder, plainPiece, type Sentence } from '../library.ts'
 import { emptyPiece, readPlainText, retokenize, tokenize } from '../text.ts'
 import { defineCommand, drop, type PlanContext, put } from './core.ts'
@@ -44,6 +44,7 @@ export function planReplace(c: PlanContext, book: Book, from: number, count: num
   return [
     ...merged,
     put('edits', {
+      ...editAt(first.group),
       id: editId(book.id, first.group),
       v: 1,
       updatedAt: c.now,
@@ -65,46 +66,69 @@ function nameParts(book: Book, id: string, count: number): string[] {
 export const editSentence = defineCommand({
   name: 'sentence.edit',
   description: '改一句的原文、译文、结构和单词解释。原文分成几行，就拆成几句。没有改的不算用户写的，以后还能重新解释',
-  input: z.object({ ...at, texts: z.array(z.string().min(1)).min(1), translations: z.array(z.string()), structure: z.string(), words: piece.shape.words }),
+  input: z.object({
+    ...at,
+    texts: z.array(z.string().min(1)).min(1),
+    translations: z.array(z.string()),
+    structure: z.string(),
+    words: piece.shape.words,
+    // 编辑中别的设备可能切换了母语，按打开编辑器时看到的那一份判断改动。
+    from: z.object({ native: z.string(), translation: z.string(), structure: z.string(), words: piece.shape.words }).optional(),
+  }),
   plan(c, x) {
     const book = bookOf(c, x.bookId)
     const i = book.indexOf(x.sentenceId)
     const old = book.sentences[i]
     if (!old) return []
-    const own = ownOf(c, book, old)
+    const stored = ownOf(c, book, old)
+    const active = x.from?.native ?? book.record.explainLang
+    const seen = x.from ?? old
     const names = nameParts(book, old.id, x.texts.length)
     const lines = (text: string) =>
       text
         .split(/\n+/)
         .filter((l) => l.trim())
         .join('\n')
-    // 和现在看到的一样，就是没有动过：留着用户以前写的，不把 AI 写的当成用户写的
-    const translations = lines(x.translations.join('\n')) === lines(old.translation) ? (own.translation ? [own.translation] : []) : x.translations
-    const structure = x.structure === old.structure ? own.structure : x.structure
-    const shown = new Map(old.words.map((w) => [w.at.join(), w.meaning]))
-    const mine = new Map(own.words.map((w) => [w.at.join(), w]))
-    const words = x.words.map((w) => {
-      const kept = mine.get(w.at.join())
-      return shown.get(w.at.join()) === w.meaning ? { ...w, meaning: kept?.meaning ?? '', note: kept?.note ?? '' } : w
-    })
-    const matched = translations.length === x.texts.length
+    // 和打开时看到的一样，就是没有动过：留着用户以前写的，不把 AI 写的当成用户写的。
+    const changed = lines(x.translations.join('\n')) !== lines(seen.translation)
+    const shown = new Map(seen.words.map((w) => [w.at.join(), w]))
     const same = x.texts.length === 1 && x.texts[0] === old.text
-    return planReplace(
-      c,
-      book,
-      i,
-      1,
-      x.texts.map((text, n) => ({
-        id: names[n] as string,
-        text,
-        translation: matched ? (translations[n] ?? '') : n ? '' : translations.join(''),
-        structure: n ? '' : structure,
-        grammar: n ? [] : own.grammar,
-        words: retokenize({ ...own, words }, text, book.lang, c.library),
-        // 原文没有变，接过来的解释也还对得上
-        ...(same && own.joined ? { joined: own.joined } : {}),
-      })),
-    )
+    const split = !same && x.texts.join('') === old.text
+    let offset = 0
+    const parts = x.texts.map((text, n) => {
+      const from = offset
+      offset += text.length
+      return editLanguages([stored], active, (native) => {
+        const own = pieceFor(stored, native)
+        const editing = native === active
+        const mine = new Map(own.words.map((w) => [w.at.join(), w]))
+        const words = x.words.map((w) => {
+          const kept = mine.get(w.at.join())
+          const before = shown.get(w.at.join())
+          const meaning = editing && before?.meaning !== w.meaning ? w.meaning : (kept?.meaning ?? '')
+          const note = editing && before?.note !== w.note ? w.note : (kept?.note ?? '')
+          return { ...kept, ...w, meaning, note }
+        })
+        const translations = editing && changed ? x.translations : [own.translation]
+        const structure = editing && x.structure !== seen.structure ? x.structure : own.structure
+        const { joined, phrases, ...rest } = own
+        // 完整切开的词可以直接平移，包括拆成三行以上时的中间几行。
+        const intact = split && !words.some(({ at: [a, b] }) => (a < from && b > from) || (a < offset && b > offset))
+        const inPart = <T extends { at: [number, number] }>(list: T[]) => list.filter((w) => w.at[0] >= from && w.at[1] <= offset).map((w) => ({ ...w, at: [w.at[0] - from, w.at[1] - from] as [number, number] }))
+        return {
+          ...rest,
+          id: names[n] as string,
+          text,
+          translation: translations.length === x.texts.length ? (translations[n] ?? '') : n ? '' : translations.join(''),
+          structure: n ? '' : structure,
+          grammar: n ? [] : own.grammar,
+          words: intact ? inPart(words) : retokenize({ ...own, words }, text, book.lang, c.library),
+          ...(phrases && (same || split) && { phrases: same ? phrases : inPart(phrases) }),
+          ...(same && joined && { joined }),
+        }
+      })
+    })
+    return planReplace(c, book, i, 1, parts)
   },
 })
 
@@ -122,30 +146,37 @@ export const mergeSentence = defineCommand({
     const shift = a.text.length + book.lang.space.length
     const moved = <T extends { at: [number, number] }>(list: readonly T[]): T[] => list.map((w) => ({ ...w, at: [w.at[0] + shift, w.at[1] + shift] }))
     const [mineA, mineB] = [ownOf(c, book, a), ownOf(c, book, b)]
-    // 两边都有译文才接起来，不然只有半句，还不如重新查
-    const [had, next] = [carried(a), carried(b)]
-    const wrote = !!(mineA.translation || mineB.translation) && !!had && !!next
-    return planReplace(c, book, i, 2, [
-      {
-        id: a.id,
+    const active = book.record.explainLang
+    const merged = editLanguages([mineA, mineB], active, (native) => {
+      const left = pieceFor(mineA, native)
+      const right = pieceFor(mineB, native)
+      // 只把这次能看到的 AI 解释接过来。其他语言只能用自己写的或以前合句时留下的。
+      const previous = (p: Piece) => carried(p.joined ? fill(p, p.joined) : p)
+      const had = native === active ? carried(a) : previous(left)
+      const next = native === active ? carried(b) : previous(right)
+      const wrote = !!(left.translation || right.translation)
+      const { joined: _, phrases: _phrases, ...rest } = left
+      return {
+        ...rest,
         text: a.text + book.lang.space + b.text,
-        translation: wrote ? had.translation + next.translation : '',
-        structure: mineA.structure + mineB.structure,
-        grammar: [...mineA.grammar, ...mineB.grammar.filter((g) => !mineA.grammar.some((h) => h.id === g.id))],
-        words: [...mineA.words, ...moved(mineB.words)],
-        ...(had && next
-          ? {
-              joined: {
-                translation: had.translation + next.translation,
-                structure: had.structure + next.structure,
-                words: [...had.words, ...moved(next.words)],
-                phrases: [...had.phrases, ...moved(next.phrases)],
-                grammar: [...had.grammar, ...next.grammar.filter((g) => !had.grammar.some((h) => h.id === g.id))],
-              },
-            }
-          : {}),
-      },
-    ])
+        translation: wrote && had && next ? had.translation + next.translation : native === active ? '' : left.translation + right.translation,
+        structure: left.structure + right.structure,
+        grammar: [...left.grammar, ...right.grammar.filter((g) => !left.grammar.some((h) => h.id === g.id))],
+        words: [...left.words, ...moved(right.words)],
+        ...((left.phrases || right.phrases) && { phrases: [...(left.phrases ?? []), ...moved(right.phrases ?? [])] }),
+        ...(had &&
+          next && {
+            joined: {
+              translation: had.translation + next.translation,
+              structure: had.structure + next.structure,
+              words: [...had.words, ...moved(next.words)],
+              phrases: [...had.phrases, ...moved(next.phrases)],
+              grammar: [...had.grammar, ...next.grammar.filter((g) => !had.grammar.some((h) => h.id === g.id))],
+            },
+          }),
+      }
+    })
+    return planReplace(c, book, i, 2, [merged])
   },
 })
 
@@ -237,7 +268,9 @@ export const rewriteBook = defineCommand({
         if (kept?.id === id) return ownOf({ ...c, ...state }, now, kept)
         // 换了编号，存着的解释就对不上了，所以一起带走
         const joined = kept && carried(kept)
-        return kept ? { ...ownOf({ ...c, ...state }, now, kept), id, ...(joined ? { joined } : {}) } : emptyPiece(id, text, tokenize(text, book.lang, c.library))
+        if (!kept) return emptyPiece(id, text, tokenize(text, book.lang, c.library))
+        const stored = ownOf({ ...c, ...state }, now, kept)
+        return editLanguages([stored], now.record.explainLang, (native) => ({ ...pieceFor(stored, native), id, ...(joined && native === now.record.explainLang && { joined }) }))
       })
       for (const w of planReplace({ ...c, ...state }, now, from, count, pieces)) {
         writes.set(`${w.collection}/${w.id}`, w)

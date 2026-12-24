@@ -131,6 +131,7 @@ function WordCard({ book, ex, word, text, on }: { book: Book; ex: Explaining; wo
 const MANY = 6
 interface AnalysisProps {
   book: Book
+  auto: boolean
   s: Sentence
   word: number | null
   onListen(): void
@@ -142,11 +143,11 @@ interface AnalysisProps {
   onResized(ratio: number): void
 }
 /** 横屏：右侧直接给出译文、每个单词、结构和语法 */
-export function Analysis({ book, s: stored, word, onListen, onListenOnce, onEdit, extra, onResize, onResized }: AnalysisProps) {
+export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onResize, onResized }: AnalysisProps) {
   const { t } = useTranslation(['reader', 'common'])
   const body = useRef<HTMLDivElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
-  const ex = useExplain(book, stored)
+  const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s } = ex
   const { main, particles } = listed(s, word)
   // 大的按钮是点一句时没有做的那一种。点了不朗读时，朗读才是这里最要紧的

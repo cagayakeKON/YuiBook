@@ -45,6 +45,21 @@ export default defineConfig(({ command }) => ({
   worker: { format: 'es' },
   // 开发时：后台线程里的库先准备好，免得第一次导入时整页重新打开。lindera 要按原来的位置找它的 wasm，不能搬
   optimizeDeps: { include: ['fflate', '@yuibook/importer > htmlparser2', '@yuibook/languages > compromise'], exclude: ['lindera-wasm'] },
-  // account.html 是授权的那一页
-  build: { target: 'es2024', chunkSizeWarningLimit: 900, rollupOptions: { input: ['index.html', 'account.html'] } },
+  build: {
+    target: 'es2024',
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      // account.html 是授权的那一页
+      input: ['index.html', 'account.html'],
+      // 示例和图片随页面一起读完，单独打包让应用更新时能继续复用没有改变的内容。
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'sample-images', test: /\/(?:sampleCovers\.ts|notice(?:-wide)?\.jpg\?inline)$/ },
+            { name: 'sample-books', test: /\/data\/content\/samples\/.*\.json$/ },
+          ],
+        },
+      },
+    },
+  },
 }))

@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Device, joined, type Server, startServer } from '../../apps/server/src/testing/device.ts'
 import { CLAUDE, Outside } from '../../apps/server/src/testing/outside.ts'
 import { createRunner, drop, put } from '../../apps/web/src/data/commands/core.ts'
+import { createContentStore } from '../../apps/web/src/data/content/index.ts'
 import { openDatabase, type Write } from '../../apps/web/src/data/db/index.ts'
-import { removeFavorites, setNote, setProgress, tagFavorites } from '../../apps/web/src/data/index.ts'
+import { editSentence, removeFavorites, setNote, setProgress, tagFavorites, updateBook } from '../../apps/web/src/data/index.ts'
 import { createDataStore } from '../../apps/web/src/data/store.ts'
 import { createSync } from '../../apps/web/src/data/sync/engine.ts'
 import { ServerTrouble } from '../../apps/web/src/data/sync/server.ts'
@@ -29,7 +30,7 @@ afterEach(async () => {
   server.db.close()
 })
 const EMAIL = 'yui@example.com'
-async function open(who: Device) {
+async function open(who: Device, initial?: () => 'ja' | 'en') {
   const name = `sync${++count}`
   const db = closing.length ? memoryDb() : await openDatabase(name, getRxStorageMemory())
   const store = createDataStore()
@@ -41,10 +42,15 @@ async function open(who: Device) {
     if (got.status !== 200) throw new ServerTrouble(got.body.problem)
     return got.body
   }
-  const sync = createSync(db, createSyncTable(name), {
-    pull: async (epoch, after) => pulled.parse(await ask('GET', `/api/sync/pull?after=${after}${epoch ? `&epoch=${epoch}` : ''}`)),
-    push: async (epoch, changes) => pushed.parse(await ask('POST', '/api/sync/push', { epoch, changes })),
-  })
+  const sync = createSync(
+    db,
+    createSyncTable(name),
+    {
+      pull: async (epoch, after) => pulled.parse(await ask('GET', `/api/sync/pull?after=${after}${epoch ? `&epoch=${epoch}` : ''}`)),
+      push: async (epoch, changes) => pushed.parse(await ask('POST', '/api/sync/push', { epoch, changes })),
+    },
+    initial,
+  )
   closing.push(async () => {
     sync.stop()
     await db.close()
@@ -79,6 +85,68 @@ async function two() {
 }
 
 describe('两台设备', () => {
+  test('同一句离线各改一种母语，联网及撤销换语言后两份手改都保留，已经打开的章节也跟着换', async () => {
+    const [ipad, phone] = await two()
+    const bookId = 'novel'
+    const chapter = 'c001'
+    const sentenceId = 'c001-0001'
+    const text = '夢。'
+    ipad.write(put('books', recordSchemas.books.parse({ id: bookId, updatedAt: 1, title: '夢', lang: 'ja', explainLang: 'zh-Hans', chapters: [chapter], look: { seed: ['#000', null, null], shape: 'arch' }, cover: { kind: 'title', image: '' }, addedAt: 1 })))
+    await ipad.meet()
+    await phone.meet()
+    const devices = [ipad, phone]
+    for (const d of devices) {
+      const files = createContentStore(crypto.randomUUID())
+      await files.put(`books/${bookId}/outline.json`, { version: 1, parser: 1, pictures: true, chapters: [{ id: chapter, title: '', kind: 'body', done: true, characters: 2, images: 0, seconds: [1] }] })
+      await files.put(`books/${bookId}/text/${chapter}.json`, { version: 1, chapter, sentences: [{ id: sentenceId, paragraph: 0, text, words: [] }] })
+      await d.store.loadContent(files)
+      await d.store.loadChapters(files, bookId, [chapter])
+    }
+    const edit = (translation: string) => editSentence({ bookId, sentenceId, texts: [text], translations: [translation], structure: '', words: [] })
+    ipad.run(edit('梦。'))
+    const undo = phone.run(updateBook({ bookId, explainLang: 'en' }))
+    await phone.store.retryExplanations(bookId)
+    phone.run(edit('Dream.'))
+    await phone.meet()
+    await ipad.meet()
+    await phone.meet()
+    const check = async (translation: string) => {
+      for (const d of devices) {
+        await d.store.retryExplanations(bookId)
+        const book = d.store.getState().library.book(bookId)
+        expect(book?.explanationState).toBeUndefined()
+        expect(book?.sentences[0]?.translation).toBe(translation)
+        expect([...d.store.getState().records.edits.values()][0]?.pieces[0]).toMatchObject({ translation: '梦。', byNative: { en: { translation: 'Dream.' } } })
+      }
+    }
+    await check('Dream.')
+    undo()
+    await phone.meet()
+    await ipad.meet()
+    await check('梦。')
+  })
+  test('账号先保留第一台的母语，另一系统语言不覆盖；之后两边都可修改', async () => {
+    const ipad = await open(await joined(server, EMAIL), () => 'ja')
+    await ipad.meet()
+    expect(ipad.get('settings', 'all')?.values.nativeLang).toBe('ja')
+    const phone = await open(new Device(server, 'iphone'), () => 'en')
+    await phone.who.signIn(EMAIL)
+    await phone.meet()
+    expect(phone.get('settings', 'all')?.values.nativeLang).toBe('ja')
+    phone.write(put('settings', { id: 'all', v: 1, updatedAt: 100, values: { nativeLang: 'en' } }))
+    await phone.meet()
+    await ipad.meet()
+    expect(ipad.get('settings', 'all')?.values.nativeLang).toBe('en')
+  })
+  test('旧账号首次从新设备登录沿用中文', async () => {
+    const ipad = await open(await joined(server, EMAIL))
+    ipad.write(favorite('first', '女'))
+    await ipad.meet()
+    const phone = await open(new Device(server, 'iphone'), () => 'ja')
+    await phone.who.signIn(EMAIL)
+    await phone.meet()
+    expect(phone.get('settings', 'all')?.values.nativeLang).toBe('zh-Hans')
+  })
   test('没登录时的收藏，登录后还在，另一台也看得到；没有改过的不再传', async () => {
     const [ipad, phone] = await two()
     ipad.write(favorite('w1', '女'), favorite('w2', '雪'))
@@ -359,13 +427,15 @@ describe('出了别的事', () => {
   })
   test('本机的记录丢了、同步的记号还在：放回来，不当成删掉', async () => {
     const [ipad, phone] = await two()
-    ipad.write(favorite('w', '女'))
+    const values = { nativeLang: 'ja', voice: 'Kore' }
+    ipad.write(favorite('w', '女'), put('settings', { id: 'all', v: 1, updatedAt: 1, values }))
     await ipad.meet()
     const table = createSyncTable(`sync${count - 1}`)
     const empty = memoryDb()
-    const again = createSync(empty, table, { pull: async (epoch, after) => pulled.parse((await ipad.who.send('GET', `/api/sync/pull?after=${after}&epoch=${epoch}`)).body), push: async () => Promise.reject(new Error('不该交')) })
+    const again = createSync(empty, table, { pull: async (epoch, after) => pulled.parse((await ipad.who.send('GET', `/api/sync/pull?after=${after}&epoch=${epoch}`)).body), push: async () => Promise.reject(new Error('不该交')) }, () => 'en')
     await again.run()
     expect((await empty.load()).favorites.has('w')).toBe(true)
+    expect((await empty.load()).settings.get('all')?.values).toEqual(values)
     await phone.meet()
     expect(phone.get('favorites', 'w')).toBeDefined()
   })

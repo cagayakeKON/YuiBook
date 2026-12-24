@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useParams } from 'react-router'
+import { useLocation, useMatch } from 'react-router'
 import { dataStore } from '../data/index.ts'
 import { handleFailure } from '../errors.ts'
 import { openImport } from '../features/import/index.ts'
@@ -22,7 +22,8 @@ export function useGlobalInput(): void {
   const { t } = useTranslation(['player', 'common'])
   const { pathname } = useLocation()
   const go = useGo()
-  const askImage = useAskImage()
+  const bookId = useMatch(paths.read(':bookId'))?.params.bookId
+  const askImage = useAskImage(bookId)
   useSpeechMessages()
   /** 图片不管在哪里放进来，都是要查它。读书时开在旁边 */
   const openLookup = (image?: File) => {
@@ -33,7 +34,6 @@ export function useGlobalInput(): void {
   }
   const latest = useRef(openLookup)
   const said = useRef('')
-  const { bookId } = useParams()
   /** 正在读哪一本 */
   const reading = useRef<string | undefined>(undefined)
   useEffect(() => {

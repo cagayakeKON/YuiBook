@@ -71,6 +71,8 @@ export const favoriteRecord = z.looseObject({
   ...base,
   kind: z.enum(favoriteKinds),
   lang: z.string(),
+  /** 收藏时的解释语言。书换语言后仍保留原来的意思 */
+  explainLang: z.string().optional(),
   text: z.string(),
   reading: z.string().default(''),
   meaning: z.string().default(''),
@@ -102,11 +104,14 @@ export const resultRef = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sentence'), bookId: z.string(), sentenceId: z.string() }),
   z.object({ type: z.literal('grammar'), id: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
   z.object({ type: z.literal('favorite'), id: z.string() }),
-  z.object({ type: z.literal('free'), result: lookupResult }),
+  z.object({ type: z.literal('free'), result: lookupResult, saved: z.boolean().optional() }),
 ])
 export const lookupRecord = z.looseObject({
   ...base,
   lang: z.string(),
+  explainLang: z.string().optional(),
+  /** 位置引用的原解释。书改用别的解释语言时，可按原语言重看 */
+  snapshot: lookupResult.optional(),
   query: z.string(),
   meaning: z.string(),
   ref: resultRef,

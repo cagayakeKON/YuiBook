@@ -3,12 +3,13 @@ import type { LookupResult } from '@yuibook/shared'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
-import { readEntry, textPrompt } from './entry.ts'
+import { isUsable, readEntry, textPrompt } from './entry.ts'
 
 /** 用一个模型试一句的结果 */
 export interface Trial {
   state: 'running' | 'done' | 'failed'
   lang: string
+  native: string
   /** 到写出第一个字、全部写完，各多少毫秒 */
   first?: number
   total?: number
@@ -24,12 +25,18 @@ export interface Trier {
 /** 选模型时试一句：每个模型都用同一句话，看多快、多少钱、写得怎样。不存，每次都真的去问 */
 export function createTrier(ask: Ask, now: () => number = () => performance.now()): Trier {
   const trials = createStore<Record<string, Trial>>(() => ({}))
+  const active = new Map<string, symbol>()
   return {
     trials,
     async run(model, lang, native) {
-      if (trials.getState()[model]?.state === 'running') return
-      const show = (it: Omit<Trial, 'lang'>) => trials.setState({ [model]: { ...trials.getState()[model], lang, ...it } })
-      trials.setState({ [model]: { state: 'running', lang } })
+      const old = trials.getState()[model]
+      if (old?.state === 'running' && old.native === native) return
+      const request = Symbol()
+      active.set(model, request)
+      const show = (it: Omit<Trial, 'lang' | 'native'>) => {
+        if (active.get(model) === request) trials.setState({ [model]: { lang, native, ...it } })
+      }
+      show({ state: 'running' })
       const { trial } = language(lang).explain
       const known = { kind: 'sentence', query: trial, lang, native } as const
       const from = now()
@@ -45,10 +52,12 @@ export function createTrier(ask: Ask, now: () => number = () => performance.now(
         })
         const total = now() - from
         const got = read(answer.text)
-        if (!got.result?.meaning) throw new Error('explain.bad')
+        if (!got.result || !isUsable(got.result, native)) throw new Error('explain.bad')
         show({ state: 'done', first: first ?? total, total, cost: answer.cost, ...got })
       } catch (error) {
-        trials.setState({ [model]: { state: 'failed', lang, code: codeOf(error) } })
+        show({ state: 'failed', code: codeOf(error) })
+      } finally {
+        if (active.get(model) === request) active.delete(model)
       }
     },
   }

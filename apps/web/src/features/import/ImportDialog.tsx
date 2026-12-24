@@ -8,7 +8,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { canDrop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Icon, Segmented } from '../../ui/index.ts'
+import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
 import { chooseFile, closeImport, confirmImport, type Message, pasteText, setImport, useImport } from './store.ts'
 
 const Status = styled('p')({
@@ -75,7 +75,7 @@ const Choose = styled('div')({
 export function ImportDialog() {
   const { t } = useTranslation(['import', 'common'])
   const go = useGo()
-  const { open, step, file, pasting, preview, cover, title, author, text, picked, message, existing } = useImport()
+  const { open, step, file, pasting, preview, cover, title, author, text, picked, explainLang, message, existing } = useImport()
   const picker = useRef<HTMLInputElement>(null)
   const [dots, setDots] = useState(false)
   const [over, setOver] = useState(false)
@@ -210,6 +210,17 @@ export function ImportDialog() {
           </Status>
         )}
       </Language>
+      {explainLang && (
+        <Language>
+          <b>{t('common:explainLanguage')}</b>
+          <NativePick
+            testId={ids.import.explainLanguage}
+            label={t('common:explainLanguage')}
+            value={explainLang}
+            onChange={(value) => setImport({ explainLang: value })}
+          />
+        </Language>
+      )}
       <FieldRow>
         <Field testId={ids.import.title} label={t('name')} value={title} onChange={(v) => setImport({ title: v })} lang={face.lang.code} maxLength={80} />
         <Field

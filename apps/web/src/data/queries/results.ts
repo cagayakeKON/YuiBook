@@ -2,7 +2,7 @@ import { language, NATIVE } from '@yuibook/languages'
 import { type LookupRecord, type LookupResult, type ResultPart, type ResultRef, wordClass } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
 import type { CardName } from '../explains/row.ts'
-import type { Place, Sentence } from '../library.ts'
+import type { DictionaryEntry, Place, Sentence } from '../library.ts'
 import { wordKey } from '../library.ts'
 import type { DataState } from '../store.ts'
 import { favoriteView, grammarDraft, headword, ownMeaning, resultDraft, sameWord, sentenceDraft, wordDraft } from './favorites.ts'
@@ -66,12 +66,13 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
     const f = records.favorites.get(ref.id)
     if (!f) return null
     const v = favoriteView(state, f)
-    const s = v.place?.book.sentences[v.place.index]
+    const native = f.explainLang ?? NATIVE
+    const s = v.place?.book.record.explainLang === native ? v.place.book.sentences[v.place.index] : undefined
     if (v.place && s && f.kind !== 'grammar') {
       const found = f.kind === 'word' ? resolveResult(state, { type: 'word', lang: f.lang, lemma: f.text, reading: f.reading, bookId: v.place.book.id, sentenceId: s.id }) : resolveResult(state, { type: 'sentence', bookId: v.place.book.id, sentenceId: s.id })
       if (found) return { ...found, ref, reading: v.reading, meaning: v.meaning, draft: { ...found.draft, id: f.id } }
     }
-    const point = v.place?.book.sentences[v.place.index]?.grammar.find((g) => g.title === f.text)
+    const point = s?.grammar.find((g) => g.title === f.text)
     if (v.place && point) {
       const found = resolveResult(state, { type: 'grammar', id: point.id, bookId: v.place.book.id, sentenceId: v.place.book.sentences[v.place.index]?.id })
       if (found) return { ...found, ref, meaning: v.meaning, draft: { ...found.draft, id: f.id } }
@@ -87,7 +88,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       ...(f.type ? { type: f.type } : {}),
       senses: f.sentence && f.kind !== 'sentence' ? [{ meaning: '', text: f.sentence.text, translation: f.sentence.translation }] : [],
     }
-    return { ...freeResult({ ...base, query: v.text, reading: v.reading, meaning: v.meaning, note: base.note || v.detail }, ref), draft }
+    return { ...freeResult({ ...base, explainLang: native, query: v.text, reading: v.reading, meaning: v.meaning, note: base.note || v.detail }, ref), draft }
   }
   if (ref.type === 'sentence') {
     const place = at(state, ref.bookId, ref.sentenceId)
@@ -97,6 +98,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       ...NONE,
       kind: 'sentence',
       lang: place.book.lang.code,
+      explainLang: place.book.record.explainLang,
       query: s.text,
       meaning: s.translation,
       note: s.structure,
@@ -112,10 +114,12 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
   }
   if (ref.type === 'word') {
     const here = at(state, ref.bookId, ref.sentenceId)
+    if (ref.bookId && !library.book(ref.bookId)) return null
+    const native = library.book(ref.bookId)?.record.explainLang
     const word = here?.book.sentences[here.index]?.words.find((w) => w.lemma === ref.lemma && (!ref.reading || ref.reading === w.lemmaReading))
     const entry = library.words.get(wordKey(ref.lang, ref.lemma))
     // 没有说是哪一句的，先找解释过的
-    const matches = ref.reading ? entry?.places.filter((p) => p.word.lemmaReading === ref.reading) : entry?.places
+    const matches = entry?.places.filter((p) => (!native || p.book.record.explainLang === native) && (!ref.reading || p.word.lemmaReading === ref.reading))
     const best = here && word ? { ...here, word } : (matches?.find((p) => p.word.meaning) ?? matches?.[0])
     const s = best?.book.sentences[best.index]
     if (!best || !s) return null
@@ -129,9 +133,10 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       ...NONE,
       kind: 'word',
       lang: ref.lang,
+      explainLang: place.book.record.explainLang,
       query: ref.lemma,
       reading: own?.reading ?? best.word.lemmaReading ?? head.lemmaReading ?? '',
-      meaning: ownMeaning(state, draft.id, { id: s.id, meaning: best.word.meaning }),
+      meaning: ownMeaning(state, draft.id, { id: s.id, meaning: best.word.meaning }, place.book.record.explainLang),
       note: best.word.note,
       pos: head.pos,
       ...(head.type ? { type: head.type } : {}),
@@ -143,22 +148,25 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
         places.length ? places : [best],
         place,
         (x) => markWord(x, ref.lemma, head.lemmaReading),
-        (p) => p.word.meaning,
+        (p) => (p.book.record.explainLang === place.book.record.explainLang ? p.word.meaning : ''),
       ),
     }
   }
   const found = library.grammar.get(ref.id)
-  const place = at(state, ref.bookId, ref.sentenceId) ?? found?.places[0] ?? null
-  if (!found || !place?.book.sentences[place.index]) return null
+  const place = at(state, ref.bookId, ref.sentenceId) ?? found?.places.find((p) => !ref.bookId || ref.bookId === p.book.id)
+  const sentence = place?.book.sentences[place.index]
+  if (!found || !place || !sentence) return null
   // 每一句写的是它在那一句里的作用
-  const point = place.book.sentences[place.index]?.grammar.find((g) => g.id === ref.id) ?? found.point
+  const point = sentence.grammar.find((g) => g.id === ref.id)
+  if (!point) return null
   const draft = grammarDraft(place, point)
   return {
     ...NONE,
     kind: 'grammar',
     lang: place.book.lang.code,
+    explainLang: place.book.record.explainLang,
     query: point.title,
-    meaning: records.favorites.get(draft.id)?.own.meaning ?? point.meaning,
+    meaning: ownMeaning(state, draft.id, { id: sentence.id, meaning: point.meaning }, place.book.record.explainLang),
     note: point.detail,
     ...(point.example ? { senses: [{ meaning: '', text: point.example, translation: '' }] } : {}),
     ref,
@@ -182,8 +190,8 @@ export function joinPunctuation(list: ResultPart[]): PartView[] {
 /** AI 的回答、示例、自己写的 */
 const freeResult = (r: LookupResult, ref: ResultRef): ResultView => ({ ...r, parts: joinPunctuation(r.parts), ref, draft: resultDraft(r), place: null, here: false, occurrences: [], total: 0 })
 
-/** 解释用什么语言写：书自己记着，别的用现在的母语 */
-export const nativeOf = (r: Pick<ResultView, 'place'>): string => r.place?.book.record.explainLang ?? NATIVE
+/** 结果跟随查询时的语言。没有记录语言的旧结果是简体中文 */
+export const nativeOf = (r: Pick<ResultView, 'place' | 'explainLang'>): string => r.place?.book.record.explainLang ?? r.explainLang ?? NATIVE
 /** 这个结果对应的词条。句子和图片没有 */
 export function cardOf(r: ResultView): CardName | null {
   if (r.kind === 'sentence' || r.kind === 'image') return null
@@ -200,6 +208,7 @@ export function withCard(r: ResultView, card: LookupResult): ResultView {
   const seen = r.senses.filter((s) => !s.meaning && !card.senses.some((x) => x.text === s.text)).map((s) => ({ ...s, meaning: r.meaning }))
   const full: LookupResult = {
     ...card,
+    explainLang: nativeOf(r),
     kind: r.kind,
     query: r.query,
     reading: r.reading || card.reading,
@@ -220,10 +229,11 @@ export const withSentence = (r: ResultView, s: Sentence): ResultView => ({ ...r,
 
 /** 点结果里的一个词：书里有就用书里的，没有就带着它出现的那句话 */
 export function partRef(state: State, r: ResultView, p: ResultPart): ResultRef {
-  const here = r.place ? { bookId: r.place.book.id, sentenceId: r.place.book.sentences[r.place.index]?.id } : {}
-  if (state.library.words.has(wordKey(r.lang, p.lemma))) return { type: 'word', lang: r.lang, lemma: p.lemma, ...here }
-  const known = state.library.find(r.lang, p.lemma)
-  if (known) return { type: 'word', lang: r.lang, lemma: known.lemma, ...here }
+  const entry = state.library.words.get(wordKey(r.lang, p.lemma)) ?? state.library.find(r.lang, p.lemma)
+  const native = nativeOf(r)
+  if (r.place && entry && r.place.book.sentences[r.place.index]?.words.some((w) => w.lemma === entry.lemma)) return { type: 'word', lang: r.lang, lemma: entry.lemma, bookId: r.place.book.id, sentenceId: r.place.book.sentences[r.place.index]?.id }
+  const known = entry && localWord(entry, native)
+  if (known) return known
   const line = r.lines.find((l) => l.text.includes(p.text))
   const whole = r.kind === 'sentence' || r.kind === 'image'
   const example = whole ? { text: line?.text ?? r.query, translation: line?.meaning ?? r.meaning } : r.senses[0]
@@ -233,6 +243,7 @@ export function partRef(state: State, r: ResultView, p: ResultPart): ResultRef {
       ...NONE,
       kind: 'word',
       lang: r.lang,
+      explainLang: native,
       query: p.lemma,
       reading: p.lemma === p.text ? (p.reading ?? '') : '',
       meaning: p.meaning,
@@ -245,25 +256,57 @@ export function partRef(state: State, r: ResultView, p: ResultPart): ResultRef {
 
 /** 相近的词：书里有就看书里的，没有就用查到时带着的读音和意思 */
 export function relatedRef(state: State, r: ResultView, n: ResultView['related'][number]): ResultRef {
-  return findLocal(state, n.text) ?? { type: 'free', result: { ...NONE, kind: 'word', lang: r.lang, query: n.text, reading: n.reading === n.text ? '' : n.reading, meaning: n.meaning } }
+  const native = nativeOf(r)
+  return findLocal(state, n.text, native) ?? { type: 'free', result: { ...NONE, kind: 'word', lang: r.lang, explainLang: native, query: n.text, reading: n.reading === n.text ? '' : n.reading, meaning: n.meaning } }
 }
 /** 结果里的一条语法，收藏时带着它出现的那句话 */
 export function grammarIn(r: ResultView, g: ResultView['grammar'][number]): FavoriteDraft {
   if (r.place && g.id) return grammarDraft(r.place, { ...g, id: g.id })
-  return resultDraft({ ...NONE, kind: 'grammar', lang: r.lang, query: g.title, meaning: g.meaning, note: g.detail, senses: [{ meaning: '', text: r.query, translation: r.meaning }] })
+  return resultDraft({ ...NONE, kind: 'grammar', lang: r.lang, explainLang: nativeOf(r), query: g.title, meaning: g.meaning, note: g.detail, senses: [{ meaning: '', text: r.query, translation: r.meaning }] })
+}
+
+/** 先找到语言对得上的那一处，避免打开时按书架顺序又选到了别的书 */
+function localWord(entry: DictionaryEntry, native: string): ResultRef | null {
+  const matches = entry.places.filter((p) => p.book.record.explainLang === native)
+  const best = matches.find((p) => p.word.meaning) ?? matches[0]
+  return best ? { type: 'word', lang: entry.lang, lemma: entry.lemma, bookId: best.book.id, sentenceId: best.book.sentences[best.index]?.id, loose: true } : null
 }
 
 /** 不用 AI 就能答的：收藏过的、书里的词和整句 */
-export function findLocal(state: State, query: string): ResultRef | null {
+export function findLocal(state: State, query: string, native: string = NATIVE, picked?: { bookId: string; sentenceId: string } | null): ResultRef | null {
   const q = query.trim()
-  for (const f of state.records.favorites.values()) if (f.source.from !== 'book' && f.text === q) return { type: 'favorite', id: f.id }
+  if (picked) {
+    const place = at(state, picked.bookId, picked.sentenceId)
+    const s = place?.book.sentences[place.index]
+    if (!place || !s || place.book.record.explainLang !== native) return null
+    if (s.text === q) return { type: 'sentence', ...picked }
+    const word = s.words.find((w) => s.text.slice(...w.at) === q)
+    return word ? { type: 'word', ...picked, lang: place.book.lang.code, lemma: word.lemma, reading: word.lemmaReading } : null
+  }
+  for (const f of state.records.favorites.values()) if (f.source.from !== 'book' && f.text === q && (f.explainLang ?? NATIVE) === native) return { type: 'favorite', id: f.id }
   const entry = state.library.find(null, q)
-  if (entry) return { type: 'word', lang: entry.lang, lemma: entry.lemma }
+  const word = entry && localWord(entry, native)
+  if (word) return word
   for (const book of state.library.books) {
+    if (book.record.explainLang !== native) continue
     const s = book.sentences.find((x) => x?.text === q && x.translation)
     if (s) return { type: 'sentence', bookId: book.id, sentenceId: s.id }
   }
   return null
+}
+
+/** 重看历史时优先使用原位置。语言不再一致时显示当时保存的结果，旧版只记了简短释义。 */
+export function historyRef(state: State, item: LookupRecord): ResultRef {
+  const { ref, snapshot } = item
+  const native = item.explainLang ?? NATIVE
+  if (ref.type === 'free') return { ...ref, result: { ...ref.result, explainLang: item.explainLang ?? ref.result.explainLang ?? NATIVE } }
+  const source = ref.type === 'favorite' ? state.records.favorites.get(ref.id) : state.library.book(ref.bookId)?.record
+  const resolved = !source && ref.type !== 'favorite' && !ref.bookId ? resolveResult(state, ref) : null
+  if (!source && !resolved) return ref
+  if ((resolved ? nativeOf(resolved) : (source?.explainLang ?? NATIVE)) === native) return ref
+  const kind = ref.type === 'favorite' ? (state.records.favorites.get(ref.id)?.kind ?? 'word') : ref.type
+  const original = snapshot ?? { ...NONE, kind, lang: item.lang, query: item.query, meaning: item.meaning }
+  return { type: 'free', saved: true, result: { ...original, explainLang: native } }
 }
 
 /** 最近查的在前。不看 updatedAt：撤销“清空”时它们会一起变成现在 */
@@ -274,6 +317,6 @@ export function lookupHistory(state: State, query = ''): LookupRecord[] {
   const q = query.trim().toLowerCase()
   return [...state.records.lookups.values()]
     .filter((l) => !q || l.query.toLowerCase().includes(q) || l.meaning.toLowerCase().includes(q))
-    .filter((l) => resolveResult(state, l.ref) !== null || unread(state, l.ref) !== null)
+    .filter((l) => resolveResult(state, historyRef(state, l)) !== null || unread(state, l.ref) !== null)
     .sort(byLooked)
 }

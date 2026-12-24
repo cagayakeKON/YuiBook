@@ -1,6 +1,6 @@
-import type { LookupResult, ResultRef } from '@yuibook/shared'
+import type { LookupRecord, LookupResult, ResultRef } from '@yuibook/shared'
 import { create } from 'zustand'
-import { findLocal, getData, loadChapters, rememberLookup, resolveResult, run, unread } from '../../data/index.ts'
+import { dataStore, findLocal, getData, loadChapters, nativeLang, nativeOf, rememberLookup, resolveResult, run, unread } from '../../data/index.ts'
 import { askPicture, askText, type Picked, pictureKey, storedAnswer, textKey } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
 import { attempt, handleFailure } from '../../errors.ts'
@@ -14,6 +14,10 @@ interface Snapshot {
 export interface LookupState {
   status: 'home' | 'waiting' | 'result' | 'error'
   query: string
+  /** 这次查询的解释语言。发出后不受设置同步、换书的影响 */
+  native: string | null
+  /** 阅读面板里的手动输入只借用书的解释语言，不把正文发出去 */
+  bookId: string | null
   /** 放进来的图片，缩小后的样子 */
   image: string | null
   /** 从书里选的字在哪一句 */
@@ -32,7 +36,7 @@ export interface LookupState {
   /** 换一次内容加一。查好了接着显示，不算换 */
   turn: number
 }
-const HOME: LookupState = { status: 'home', query: '', image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], from: null, turn: 0 }
+const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], from: null, turn: 0 }
 export const useLookup = create<LookupState>(() => HOME)
 const { getState: get, setState: set } = useLookup
 
@@ -54,14 +58,17 @@ const push = (): Snapshot[] => {
 }
 const remember = (ref: ResultRef) => {
   const found = resolveResult(getData(), ref)
-  if (found?.query) run(rememberLookup({ lang: found.lang, query: found.query, meaning: found.meaning.slice(0, 40), ref: found.ref }))
+  if (found?.query) run(rememberLookup({ lang: found.lang, explainLang: nativeOf(found), query: found.query, meaning: found.meaning.slice(0, 40), ref: found.ref, ...(found.ref.type !== 'free' && { snapshot: found }) }))
 }
 interface Asking {
   image?: string | null
   at?: Picked | null
+  bookId?: string | null
+  native?: string | null
   /** 存着的不要，重新问 */
   fresh?: boolean
 }
+const languageFor = (id?: string | null) => (id ? getData().library.book(id)?.record.explainLang : null) ?? nativeLang()
 
 export const lookup = {
   home(keepQuery = '') {
@@ -69,7 +76,7 @@ export const lookup = {
     show({ query: keepQuery })
   },
   /** 打开一个结果。书里已经没有它了就返回 false */
-  open(ref: ResultRef, { fresh = false, from }: { fresh?: boolean; from?: string } = {}): boolean {
+  open(ref: ResultRef, { fresh = false, from, history }: { fresh?: boolean; from?: string; history?: LookupRecord } = {}): boolean {
     const mine = ++job
     const found = resolveResult(getData(), ref)
     if (!found) {
@@ -92,7 +99,9 @@ export const lookup = {
     }
     const before = get()
     show({ status: 'result', ref: found.ref, pile: fresh ? [] : push(), from: fresh ? (from ?? null) : before.from })
-    remember(found.ref)
+    // 换了语言时重看的是快照。保留原位置，切回来仍可回到原书。
+    if (history && found.ref.type === 'free' && found.ref.saved) run(rememberLookup(history))
+    else remember(found.ref)
     return true
   },
   /** 在收藏的详情栏里看一条，不记进“查过的” */
@@ -100,30 +109,43 @@ export const lookup = {
     job++
     show({ status: 'result', ref })
   },
-  async ask(text: string, { image = null, at = null, fresh = false }: Asking = {}) {
+  async ask(text: string, { image = null, at = null, fresh = false, bookId = at?.bookId ?? null, native: requested }: Asking = {}) {
     const query = text.trim()
     if (!query && !image) return
     const mine = ++job
+    const native = requested ?? languageFor(bookId)
+    const request = { query, image, native, bookId, at, pile: push(), from: get().from }
     if (!image && !fresh) {
-      const local = findLocal(getData(), query)
+      const book = bookId ? getData().library.book(bookId) : undefined
+      if (book?.explanationState && book.record.explainLang === native) {
+        if (book.explanationState === 'loading') await dataStore.retryExplanations(book.id)
+        if (mine !== job) return
+        if (getData().library.book(book.id)?.explanationState) return show({ ...request, status: 'error', error: 'storage.answer' })
+      }
+      const local = findLocal(getData(), query, native, at)
       if (local && lookup.open(local)) return
-      const example = at ? undefined : (await loadExamples()).find((e) => e.query === query)
-      if (mine !== job) return
-      const known = await attempt(() => example ?? storedAnswer(query, at), { area: 'lookup', code: 'storage.answer', level: 'error', visible: true })
+      const known = await attempt(
+        async () => {
+          const cached = await storedAnswer(query, at, native)
+          if (cached || at || mine !== job) return cached
+          return (await loadExamples(native, true)).find((e) => e.query === query)
+        },
+        { area: 'lookup', code: 'storage.answer', level: 'error', visible: true },
+      )
       if (mine !== job) return
       if (!known.ok) {
-        show({ status: 'error', query, at, error: 'storage.answer', pile: push(), from: get().from })
+        show({ ...request, status: 'error', error: 'storage.answer' })
         return
       }
-      if (known.value) return void lookup.open({ type: 'free', result: known.value })
+      if (known.value) return void lookup.open({ type: 'free', result: { ...known.value, explainLang: native } })
     }
-    show({ status: 'waiting', query, image, at, key: image ? pictureKey(image) : textKey(query, at), pile: push(), from: get().from })
+    show({ ...request, status: 'waiting', key: image ? pictureKey(image, native) : textKey(query, at, native) })
     const asked = await attempt(
-      () => (image ? askPicture(image, fresh) : askText(query, at, fresh)),
+      () => (image ? askPicture(image, fresh, native) : askText(query, at, fresh, native)),
       (error) => ({ area: 'lookup', level: 'error', code: codeOf(error), visible: true }),
     )
     if (mine !== job) return
-    if (asked.ok) lookup.finish(asked.value.result)
+    if (asked.ok) lookup.finish({ ...asked.value.result, explainLang: native })
     else set({ status: 'error', error: codeOf(asked.error) })
   },
   /** 查好了：就在原来的地方换成完整的 */
@@ -133,15 +155,19 @@ export const lookup = {
     remember(ref)
   },
   /** 看一张图片。打不开就返回 false */
-  async askImage(file: Blob): Promise<boolean> {
+  async askImage(file: Blob, bookId: string | null = null): Promise<boolean> {
+    const native = languageFor(bookId)
+    const mine = ++job
     const result = await attempt(() => shrinkImage(file, IMAGE_SIZE), { area: 'lookup', code: 'lookup.picture', level: 'error', visible: true })
-    if (result.ok) void lookup.ask('', { image: result.value })
+    if (result.ok && mine === job) void lookup.ask('', { image: result.value, native, bookId })
     return result.ok
   },
-  retry() {
+  async retry() {
     if (pendingRef?.job === job) return void lookup.open(pendingRef.ref)
-    const { query, image, at } = get()
-    void lookup.ask(query, { image, at })
+    const { query, image, at, native, bookId } = get()
+    const mine = job
+    if (bookId && getData().library.book(bookId)?.explanationState === 'failed') await dataStore.retryExplanations(bookId)
+    if (mine === job) await lookup.ask(query, { image, at, native, bookId })
   },
   /** 内容改过、收藏过以后，换成新的那一条，不多记一层 */
   replace: (ref: ResultRef) => {

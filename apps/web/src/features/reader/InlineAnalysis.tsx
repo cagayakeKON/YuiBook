@@ -129,6 +129,7 @@ function GlossDetail({ book, ex, index }: { book: Book; ex: Explaining; index: n
 /** 竖屏：解析在原句的位置展开，不用在两个地方来回看 */
 interface InlineProps {
   book: Book
+  auto: boolean
   s: Sentence
   word: number | null
   onListen(): void
@@ -138,10 +139,10 @@ interface InlineProps {
   extra?: ReactNode
   onGrow(): void
 }
-export function InlineAnalysis({ book, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow }: InlineProps) {
+export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow }: InlineProps) {
   const { t, i18n } = useTranslation(['reader', 'common'])
   const { showStructure, showGrammar, tap } = useSettings()
-  const ex = useExplain(book, stored)
+  const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s, asking } = ex
   const [waited] = useState(asking)
   const [picked, setPicked] = useState({ n: word, detail: false })

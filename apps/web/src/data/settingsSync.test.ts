@@ -11,7 +11,7 @@ beforeEach(() => {
   if (started) return
   started = true
   // 以前存在 localStorage 里的
-  useSettings.setState({ theme: 'dark', zoom: 2 })
+  useSettings.setState({ theme: 'dark', zoom: 2, nativeLang: 'ja' })
   followSettings('ipad')
 })
 
@@ -33,6 +33,16 @@ test('别的设备改的换到画面上，不会又写回去；看不懂的不�
   expect(useSettings.getState()).toMatchObject({ theme: 'light', voice: 'Kore', tap: 'once' })
   setSettings({ rate: 1.5 })
   expect(recordOf('all')).toEqual({ theme: 'light', voice: 'Kore', tap: 'unknown', later: [1], rate: 1.5 })
+})
+test('推断的母语不自动写入访客记录，手选和同步都独立于界面语言', () => {
+  expect(useSettings.getState().nativeLang).toBe('ja')
+  expect(recordOf('all')).not.toHaveProperty('nativeLang')
+  setSettings({ nativeLang: 'en', uiLanguage: 'zh-Hans' })
+  expect(recordOf('all')).toMatchObject({ nativeLang: 'en', uiLanguage: 'zh-Hans' })
+  arrive('all', { nativeLang: 'ko' })
+  expect(useSettings.getState().nativeLang).toBe('en')
+  arrive('all', { nativeLang: 'zh-Hans' })
+  expect(useSettings.getState().nativeLang).toBe('zh-Hans')
 })
 test('手机上的字号不影响 iPad；摊开哪一本不在眼前换', () => {
   arrive('phone', { zoom: -1 })

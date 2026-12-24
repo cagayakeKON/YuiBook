@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { McpServer, type ToolAnnotations } from '@modelcontextprotocol/server'
-import { language, languages, NATIVE, native } from '@yuibook/languages'
+import { isNativeLang, language, languages, NATIVE, native } from '@yuibook/languages'
 import { type AppScope, addNew, aiMayNote, chapterOf, type FavoriteRecord, favoriteKinds, type NewItem, newTag, noteOn, posCodes, type RecordOf, retagged } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Caller } from '../apps/apps.ts'
@@ -42,8 +42,9 @@ const WRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, i
 export function mcpServer(who: Caller, { records, files, changes }: { records: Records; files: Files; changes: Changes }): McpServer {
   const all = <K extends 'books' | 'edits' | 'favorites' | 'notes' | 'tags' | 'progress' | 'words' | 'lookups'>(collection: K): Map<string, RecordOf[K]> => records.all(who.account, collection)
   const books = () => [...all('books').values()].filter((b) => !b.removedAt)
-  /** 用户的母语：最近放进来的那本书用什么语言解释 */
-  const own = native(books().sort((a, b) => b.addedAt - a.addedAt)[0]?.explainLang ?? NATIVE)
+  // 只把母语用于提示词，不把设置记录交给连接的应用。
+  const preference = records.all(who.account, 'settings').get('all')?.values.nativeLang
+  const own = native(isNativeLang(preference) ? preference : NATIVE)
 
   const server = new McpServer(
     { name: 'yuibook', title: 'YuiBook', version: '1.0.0' },
@@ -206,7 +207,7 @@ export function mcpServer(who: Caller, { records, files, changes }: { records: R
         const made = tagsFor(wanted, now)
         done = addNew(
           old.values(),
-          good.map((g) => ({ ...g, tags: made.ids })),
+          good.map((g) => ({ ...g, explainLang: own.code, tags: made.ids })),
           { by: who.name, now },
         )
         had = done.had.map((h) => old.get(h)?.text ?? h)

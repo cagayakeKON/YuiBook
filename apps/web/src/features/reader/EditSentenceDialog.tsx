@@ -30,6 +30,7 @@ function Editor({ book, s, open }: { book: Book; s: Sentence; open: boolean }) {
   const { t } = useTranslation(['reader', 'common'])
   const { merge, remove } = useSentenceActions()
   // 打开时的样子。保存以前别处改了它，也以这时看到的为准
+  const [from] = useState(() => ({ native: book.record.explainLang, translation: s.translation, structure: s.structure, words: s.words }))
   const [start] = useState(() => {
     const seen = new Set<string>()
     const words = s.words.filter((w) => !isFunctionWord(w) && !seen.has(wordText(s, w)) && seen.add(wordText(s, w))).map((w) => ({ text: wordText(s, w), reading: w.reading === wordText(s, w) ? '' : (w.reading ?? ''), meaning: w.meaning }))
@@ -60,12 +61,12 @@ function Editor({ book, s, open }: { book: Book; s: Sentence; open: boolean }) {
     editSentenceDialog.close()
     if (!changed) return
     const mine = new Map(form.words.filter((w, i) => w.reading !== start.words[i]?.reading || w.meaning !== start.words[i]?.meaning).map((w) => [w.text, w]))
-    const words = s.words.map((w) => {
-      const x = mine.get(wordText(s, w))
+    const words = from.words.map((w) => {
+      const x = mine.get(wordText(start, w))
       return x ? { ...w, reading: x.reading.trim() || undefined, meaning: x.meaning.trim() } : w
     })
     quietFor(book)
-    const back = run(editSentence({ bookId: book.id, sentenceId: s.id, texts, translations: lines(form.translation), structure: form.structure.trim(), words }))
+    const back = run(editSentence({ bookId: book.id, sentenceId: s.id, texts, translations: lines(form.translation), structure: form.structure.trim(), words, from }))
     toast(texts.length > 1 ? t('split', { count: texts.length }) : t('common:message.saved'), { label: undo, run: back })
   }
   const leave = (f: (book: Book, s: Sentence) => void) => () => {

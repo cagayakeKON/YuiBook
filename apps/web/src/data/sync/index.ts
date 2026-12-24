@@ -6,6 +6,7 @@ import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
 import { readLater, syncLater, watchFailed } from '../notices.ts'
+import { nativeLang } from '../settings.ts'
 import { accountHere, nameHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
 import { createCloudTable, type Held } from './cloudTable.ts'
@@ -185,7 +186,7 @@ function begin(): void {
   const cloudTable = createCloudTable(nameHere('yuibook-cloud'))
   const content = new Files(CONTENT_DB, { fromServer: true })
   const usage = new Usage(nameHere('yuibook-usage'), { fromServer: true })
-  const records = createSync(base, table, remote)
+  const records = createSync(base, table, remote, nativeLang)
   records.onArrive((writes, already) => {
     for (const f of ears) f(writes, already)
   })

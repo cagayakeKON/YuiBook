@@ -1,3 +1,4 @@
+import { isNativeLang, NATIVE, type NativeCode } from '@yuibook/languages'
 import { bytesOf, type CollectionName, clashes, merge, PUSH_COUNT, type Pulled, type Pushed, RECORD_MAX, type RecordChange, type RecordOf, readRecord, recordSchemas, same, sameContent, type Version } from '@yuibook/shared'
 import type { Change, Database, Key, Write } from '../db/index.ts'
 import { ServerTrouble, withRestart } from './server.ts'
@@ -35,7 +36,7 @@ function reading(c: RecordChange & { collection: CollectionName }) {
  * 和服务器对一遍：先拉别的设备改的，合并进本机，再交上本机的。
  * 每一步都先存本机的记录、再记下看到了服务器的哪一份，所以停在哪里都能重来，结果一样。
  */
-export function createSync(db: Database, table: SyncTable, remote: Remote) {
+export function createSync(db: Database, table: SyncTable, remote: Remote, initialNative?: () => NativeCode) {
   /** 可能改过的。每次打开应用，第一次要全部比一遍 */
   const touched = new Map<string, Key>()
   let all = true
@@ -73,7 +74,14 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
       // 备份比已同步版本更旧时，本机在那之后离线做的改动也有效。
       // 本机完全没有记录（连删除时间也没有）才退回已同步版本。
       const restored = restoring && was && was.at > theirs.at ? (local?.at === undefined ? was : mine) : null
-      const now = restored ?? (changed ? merge(c.collection, was as never, mine as never, theirs as never) : theirs)
+      // 未改过的预置内容可能来自不同系统语言。首次拉取以账号那一份为准。
+      const seed = !base && mine.at === 0 && theirs.at === 0 && (c.collection === 'books' || c.collection === 'favorites')
+      let now = restored ?? (changed && !seed ? merge(c.collection, was as never, mine as never, theirs as never) : theirs)
+      if (!base && key === 'settings/all' && now.record && theirs.record) {
+        const choice = (theirs.record as RecordOf['settings']).values.nativeLang
+        const record = now.record as RecordOf['settings']
+        if (isNativeLang(choice)) now = { ...now, record: { ...record, values: { ...record.values, nativeLang: choice } } }
+      }
       if (!same(now.record, mine.record)) saves.push({ collection: c.collection, id: c.id, record: now.record, at: now.at, base: mine.record } as Change)
       else already.push({ collection: c.collection, id: c.id })
       // 合出来和服务器的不一样，要交上去。本机的没有变时不会有通知，所以在这里记
@@ -107,6 +115,23 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
       await table.advance({ epoch: got.epoch, seq: seen, format: FORMAT })
       more = got.more
     }
+  }
+
+  /** 本机推断的初值只在账号第一次拉取完成后补入。已有数据的旧账号沿用简体中文。 */
+  async function ensureNative(initial: () => NativeCode): Promise<void> {
+    const key = { collection: 'settings', id: 'all' } as const
+    const base = (await table.find([keyOf(key)])).get(keyOf(key))
+    if (base?.locked) return
+    const [stored] = await db.read([key])
+    if (stored?.collection !== 'settings') return
+    // 本机记录丢失由 waiting() 从同步表恢复，不用默认值盖掉整条设置或删除标记。
+    if (!stored.record && (base || stored.at !== undefined)) return
+    const old = stored.record
+    if (old?.values.nativeLang !== undefined) return
+    const nativeLang = seen === 0 ? initial() : NATIVE
+    const record = { id: key.id, v: 1 as const, updatedAt: 0, ...old, values: { ...old?.values, nativeLang } }
+    await db.save([{ ...key, base: old, record }])
+    for (const f of ears) f([], [key])
   }
 
   /** 哪几条和服务器上的不一样。keys 是 null 就全部比一遍 */
@@ -182,7 +207,8 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
       return withRestart(
         async (again) => {
           const { epoch, format } = await table.progress()
-          if (withPull || again || !epoch || format !== FORMAT) await pull()
+          if (withPull || again || !epoch || format !== FORMAT || (all && initialNative)) await pull()
+          if (all && initialNative) await ensureNative(initialNative)
           await push()
         },
         async () => {

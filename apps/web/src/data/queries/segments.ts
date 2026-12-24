@@ -109,7 +109,7 @@ export function brief(meaning: string): string {
   return (
     meaning
       .replace(/（[^）]*）|\([^)]*\)/g, '')
-      .split(/[，；,;]/)[0]
+      .split(/[，；、,;]/)[0]
       ?.trim() || meaning
   )
 }

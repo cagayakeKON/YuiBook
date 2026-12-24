@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { connectCloud } from '../../data/content/cloud.ts'
-import { contentStore, explainPrefix, explainTable, getData, loadAround, loadChapters, sumOf } from '../../data/index.ts'
+import { contentStore, dataStore, explainPrefix, explainTable, getData, loadAround, loadChapters, run as runCommand, sumOf, updateBook } from '../../data/index.ts'
 import { createJobTable } from '../../data/jobs/index.ts'
 import { startData } from '../../data/start.ts'
 import { diagnostics } from '../../diagnostics.ts'
@@ -166,6 +166,58 @@ describe('准备一章', () => {
     run(setProgress({ bookId: id, sentenceId: 'c001-0041' }))
     await finish(t, aimAt(id))
     expect(asked(t).map((x) => x[0])).toEqual([41, 61, 1, 22])
+  })
+  test('准备中另一个章节读取失败不能误报完成，重试先重读缓存', async () => {
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 6)])
+    const aim = aimAt(id)
+    const runner = await openExplain(explainJob(aim), toolsOf(t))
+    const content = getData().content.get(id)
+    if (!content || !runner) throw new Error('缺少章节')
+    dataStore.setContent([[id, { ...content, explanationState: 'failed' }]])
+    await expect(runner.step()).rejects.toThrow('storage.cache')
+    await runner.close()
+    expect(t.asked).toHaveLength(0)
+    await finish(t, aim)
+    expect(book(id).explanationState).toBeUndefined()
+    expect(t.asked).toHaveLength(1)
+  })
+  test('切换语言自动暂停运行和排队中的任务，已发的只存旧语言，切回手动继续', async () => {
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 6), LINES.slice(6, 7), LINES.slice(7, 8)])
+    registerExplain(toolsOf(t))
+    const first = aimAt(id)
+    const next = aimAt(id, { chapterId: 'c002', speed: 'flex' })
+    const last = aimAt(id, { chapterId: 'c003' })
+    const plan = { left: 1, total: 1 }
+    const state = (aim: ExplainAim) => queue.jobs.getState()[explainJob(aim)]?.state
+    await startExplain(first, plan)
+    const wait = Promise.withResolvers<void>()
+    t.service.answer = async (ask) => {
+      await wait.promise
+      return { text: answerTo(textOf(ask)) }
+    }
+    const running = startExplain(next, plan)
+    const waiting = startExplain(last, plan)
+    await vi.waitFor(() => expect(t.asked).toHaveLength(2))
+    const undo = runCommand(updateBook({ bookId: id, explainLang: 'ja' }))
+    expect([first, next, last].map(state)).toEqual(['done', 'paused', 'paused'])
+    queue.resume(explainJob(next))
+    queue.resumeAll()
+    hurry(explainJob(next))
+    wait.resolve()
+    await Promise.all([running, waiting])
+    expect([next, last].map(state)).toEqual(['paused', 'paused'])
+    expect(t.asked).toHaveLength(2)
+    expect(await rowsOf(t, id)).toHaveLength(2)
+    expect(await t.table.under(explainPrefix(id, 'ja'))).toEqual([])
+    undo()
+    expect([next, last].map(state)).toEqual(['paused', 'paused'])
+    await vi.waitFor(() => expect(book(id).explanationState).toBeUndefined())
+    queue.resume(explainJob(next))
+    queue.resume(explainJob(last))
+    await vi.waitFor(() => expect([next, last].map(state)).toEqual(['done', 'done']))
+    expect(t.asked).toHaveLength(3)
   })
   test.each(['本页', '另一页'])('暂停后立即在%s继续，先存完在途的两批，整章只付两次钱', async (where) => {
     const t = fakeText()

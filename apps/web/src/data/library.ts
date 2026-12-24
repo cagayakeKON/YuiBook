@@ -2,7 +2,7 @@ import { type Language, language } from '@yuibook/languages'
 import { type AudioTrack, type BookRecord, type ChapterKind, chapterOf, type EditRecord, type Explained, type ExplainPack, type GrammarPoint, isFunctionWord, type OutlineChapter, type Piece, sentenceId, type TextBlock, type TextMark, type TextPack, type TextSentence, type Word } from '@yuibook/shared'
 import type { BookContent } from './content/index.ts'
 import type { Records } from './db/index.ts'
-import { fill, type HowExplained, hasLetters, howExplained } from './explained.ts'
+import { fill, type HowExplained, hasLetters, howExplained, pieceFor } from './explained.ts'
 import type { ExplainRow } from './explains/row.ts'
 
 /** 正文、解释、用户的修改合在一起以后的一句 */
@@ -65,6 +65,8 @@ export interface Book {
   author: string
   lang: Language
   record: BookRecord
+  /** 没有此项才可以把缺少的解释当作未查询。 */
+  explanationState?: 'loading' | 'failed'
   chapters: Chapter[]
   /** 全书的句子，有几句就有几个。那一章还没有读进来时，位置上是 undefined */
   sentences: readonly (Sentence | undefined)[]
@@ -146,11 +148,12 @@ interface BuiltChapter {
 }
 /** 一章的解释：跟着书来的，和 AI 做好存着的 */
 interface Explains {
+  native: string
   pack: ExplainPack | undefined
   rows: readonly ExplainRow[] | undefined
 }
 /** 把用户的修改和解释叠到一章的原文上 */
-function buildChapter(lang: Language, info: OutlineChapter, index: number, from: number, text: TextPack | undefined, { pack, rows }: Explains, edits: EditRecord[], before: Made | undefined): BuiltChapter {
+function buildChapter(lang: Language, info: OutlineChapter, index: number, from: number, text: TextPack | undefined, { native, pack, rows }: Explains, edits: EditRecord[], before: Made | undefined): BuiltChapter {
   const byFirst = new Map(edits.map((e) => [e.sentenceId, e]))
   const covered = new Set(edits.flatMap((e) => e.covers.filter((c) => c !== e.sentenceId)))
   const aliases: [string, string][] = []
@@ -158,7 +161,7 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
   const paragraphs = new Map<number, Sentence[]>()
   const packed = new Map(pack?.sentences.flatMap((s) => (s.state === 'done' ? [[s.id, s] as const] : [])))
   const written = new Map<string, ExplainRow[]>()
-  for (const r of rows ?? []) written.set(r.sentenceId, [...(written.get(r.sentenceId) ?? []), r])
+  for (const r of rows ?? []) if (r.native === native) written.set(r.sentenceId, [...(written.get(r.sentenceId) ?? []), r])
   const made: Made = new Map()
   const original = new Map(text?.sentences.map((s) => [s.id, s]))
   let last: number | null = null
@@ -176,10 +179,11 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
       const row = written.get(p.id)?.find((r) => r.text === p.text)
       const source = original.get(p.id)
       const unchanged = source?.text === p.text ? source : undefined
-      const by = row ?? ('joined' in p ? p.joined : undefined) ?? (unchanged && packed.get(p.id))
-      const deps = [p, by, unchanged, place.index, index, place.opens, s.id, until]
+      const manual = 'translation' in p ? pieceFor(p, native) : undefined
+      const by = row ?? manual?.joined ?? (unchanged && packed.get(p.id))
+      const deps = [native, p, by, unchanged, place.index, index, place.opens, s.id, until]
       const old = before?.get(p.id)
-      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece('translation' in p ? p : plainPiece(p), by), ...place, marks: unchanged?.marks ?? [] }
+      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by), ...place, marks: unchanged?.marks ?? [] }
       made.set(p.id, { deps, sentence })
       last = s.paragraph
       slots.push({ id: p.id, group: s.id, until, seconds: edit ? lang.seconds(p.text) : s.seconds, sentence })
@@ -300,15 +304,16 @@ type Cache = Map<string, { deps: unknown[]; built: BuiltChapter }>
 function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[], adjusted: ReadonlyMap<string, number>, cache: Cache): Book {
   const lang = language(record.lang)
   const texts = new Map(content.text.map((p) => [p.chapter, p]))
-  const packs = new Map(content.explain.map((p) => [p.chapter, p]))
+  const native = record.explainLang
+  const packs = new Map((content.explainLang ?? 'zh-Hans') === native ? content.explain.map((p) => [p.chapter, p]) : [])
   const built: BuiltChapter[] = []
   let from = 0
   // 没有目录文件的，正文一换就要重新算；有的话，只有那一章变了才重新做
   outlineOf(content, lang).forEach((info, index) => {
     const text = texts.get(info.id)
-    const explains: Explains = { pack: packs.get(info.id), rows: content.rows?.[info.id] }
+    const explains: Explains = { native, pack: packs.get(info.id), rows: content.rows?.[info.id] }
     const mine = edits.filter((e) => chapterOf(e.sentenceId) === info.id)
-    const deps = [record.lang, content.outline ? info : text, index, from, text, explains.pack, explains.rows, ...mine]
+    const deps = [record.lang, native, content.outline ? info : text, index, from, text, explains.pack, explains.rows, ...mine]
     const key = `${record.id}/${info.id}`
     const old = cache.get(key)
     const made = old && same(old.deps, deps) ? old.built : buildChapter(lang, info, index, from, text, explains, mine, old?.built.made)
@@ -327,6 +332,7 @@ function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[]
     author: record.author,
     lang,
     record,
+    ...(content.explanationState && { explanationState: content.explanationState }),
     chapters,
     sentences: slots.map((s) => s.sentence),
     ids: slots.map((s) => s.id),

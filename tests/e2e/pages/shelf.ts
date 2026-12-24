@@ -1,4 +1,4 @@
-import { ids } from '@yuibook/web/src/testids.ts'
+import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
 export class Shelf extends Base {
@@ -36,6 +36,10 @@ export class Shelf extends Base {
   readonly edit = {
     dialog: this.get(ids.shelf.editDialog),
     title: this.get(ids.shelf.editTitle),
+    explanation: this.get(ids.shelf.editExplainLanguage),
+    explanationOption: (code: string) => this.get(partOf.option(ids.shelf.editExplainLanguage), code),
+    hint: this.get(ids.shelf.editExplainHint),
+    cancel: this.get(ids.shelf.editCancel),
     text: this.get(ids.shelf.editText),
     reset: this.get(ids.shelf.editReset),
     save: this.get(ids.shelf.editSave),

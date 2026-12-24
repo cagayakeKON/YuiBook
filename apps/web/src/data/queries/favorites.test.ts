@@ -5,7 +5,7 @@ import { put } from '../commands/core.ts'
 import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
 import { indexLibrary } from '../library.ts'
 import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
-import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, wordDraft, wordSaved } from './favorites.ts'
+import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, unfilled, wordDraft, wordSaved } from './favorites.ts'
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -25,6 +25,24 @@ const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2])
 }
 
 describe('一条收藏的样子', () => {
+  test('同一原形沿用原来的标记，意思和自动补全只取同一解释语言', () => {
+    const original = find('瓜実顔')
+    const draft = knownWord(shelf.get(), original.text)
+    if (!draft?.sentence || draft.source.from !== 'book') throw new Error('应该有书里的词')
+    shelf.run(addFavorite({ ...draft, explainLang: 'en', meaning: '', sentence: { ...draft.sentence, translation: '' }, own: { meaning: 'oval face' } }))
+    const current = find(original.text)
+    expect(current.id).toBe(original.id)
+    expect(current.translation).toBe('')
+    expect(current.meaning).toBe('oval face')
+    const here = { id: draft.source.sentenceId, meaning: '瓜子脸' }
+    expect(ownMeaning(shelf.get(), draft.id, here, 'en')).toBe('oval face')
+    expect(ownMeaning(shelf.get(), draft.id, here, 'zh-Hans')).toBe('瓜子脸')
+    expect(unfilled(shelf.get(), new Set(['yume'])).some((x) => x.id === draft.id)).toBe(false)
+    expect(knownWord(shelf.get(), original.text, '', 'en')).toBeNull()
+    const manual = draftOf(shelf.get(), { ...FORM, text: original.text, meaning: 'oval face' }, undefined, 'en')
+    expect(manual).toMatchObject({ source: { from: 'own' }, explainLang: 'en', result: { explainLang: 'en' } })
+    expect(draftOf(shelf.get(), { ...FORM, text: manual.text, meaning: 'oval' }, manual, 'ja').explainLang).toBe('en')
+  })
   test.each([
     ['からい', 'つらい'],
     ['つらい', 'からい'],

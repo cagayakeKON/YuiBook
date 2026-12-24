@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, grammarIn, markText, type ResultView, relatedRef, stripLengths, useData } from '../../data/index.ts'
+import { type Book, faceOf, grammarIn, markText, nativeOf, type ResultView, relatedRef, stripLengths, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
@@ -89,7 +89,7 @@ export function Sources({ r }: { r: ResultView }) {
             <Entry key={id} data-testid={ids.lookup.place} data-id={id}>
               {meaning && varied && <h3>{meaning}</h3>}
               <InContext book={book} index={index} line={line} around={1} />
-              {s.translation && <p>{s.translation}</p>}
+              {book.record.explainLang === nativeOf(r) && s.translation && <p>{s.translation}</p>}
               <Where look="places" lengths={stripLengths(book)} at={-1} marks={new Set([index])} />
               <Place>
                 <Seal face={faceOf(book)} />

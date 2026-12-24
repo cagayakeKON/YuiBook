@@ -15,41 +15,61 @@ const explained = (text: string) => text.split('\n\nAfter:')[0]?.split('Explain:
 export function write(asked: Asked): string {
   const text = wordsOf(asked)
   const kind = asked.response_format?.json_schema.name
-  if (kind === 'names') return JSON.stringify({ names: [...text.matchAll(/^\[(\d+)\] (\S+)/gm)].map(([, n, name]) => ({ n: Number(n), translation: `译名${name}` })) })
+  const system = asked.messages.flatMap((m) => (m.role === 'system' ? (typeof m.content === 'string' ? [m.content] : m.content.flatMap((c) => c.text ?? [])) : [])).join('\n')
+  const target = system.match(/(?:native language is |list of names for a )(Simplified Chinese|English|Japanese)/)?.[1]
+  const say = (zh: string, en: string, ja: string) => (target === 'English' ? en : target === 'Japanese' ? ja : zh)
+  const gloss = (name: string) => say(`${name}的意思`, `Meaning of ${name}`, `${name}の意味`)
+  if (kind === 'names') return JSON.stringify({ names: [...text.matchAll(/^\[(\d+)\] (\S+)/gm)].map(([, n, name]) => ({ n: Number(n), translation: say(`译名${name}`, `Name ${name}`, `名前「${name}」`) })) })
   if (kind === 'explanations') {
     const sentences = [...explained(text).matchAll(/^\[(\d+)\] (.*)\n(.*)$/gm)].map(([, n, line = '', list = '']) => ({
       id: Number(n),
-      translation: `「${line.slice(0, 6)}」的译文。`,
-      words: [...list.matchAll(/(\d+)\*([^\s(]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: `${word}的意思` })),
+      translation: say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
+      words: [...list.matchAll(/(\d+)\*([^\s(]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       phrases: [],
-      structure: '先说在哪里，再说做什么。',
-      grammar: [{ title: '〜た', m: '说的是过去的事' }],
+      structure: say('先说在哪里，再说做什么。', 'The place comes before the action.', '場所の後に動作を述べます。'),
+      grammar: [{ title: '〜た', m: say('说的是过去的事', 'Past tense', '過去の出来事') }],
     }))
     return JSON.stringify({ sentences })
   }
   if (kind === 'entry') {
     const name = text.match(/^\w+: (\S+)/m)?.[1] ?? ''
-    return JSON.stringify({ reading: '', meaning: `${name}的一般意思`, parts: [], senses: [{ m: `${name}的第一种意思`, e: `これは${name}の例です。`, t: '这是例句的译文。' }], note: `${name}的用法说明。`, related: [{ t: '似た言葉', r: 'にたことば', m: '相近的词' }] })
+    return JSON.stringify({
+      reading: '',
+      meaning: say(`${name}的一般意思`, `Meaning of ${name}`, `${name}の意味`),
+      parts: [],
+      senses: [{ m: say(`${name}的第一种意思`, 'First meaning', '最初の意味'), e: `これは${name}の例です。`, t: say('这是例句的译文。', 'This is an example.', 'これは例です。') }],
+      note: say(`${name}的用法说明。`, 'Usage notes.', '使い方の説明です。'),
+      related: [{ t: '似た言葉', r: 'にたことば', m: say('相近的词', 'Similar word', '似ている言葉') }],
+    })
   }
   if (kind === 'answer') {
     const name = text.match(/^Text: (.*)$/m)?.[1] ?? ''
     const long = /[。.!?]$/.test(name) || name.length > 8
-    const parts = long ? [{ t: name.slice(0, 2), r: '', l: name.slice(0, 2), p: 'NOUN', m: '开头的词' }] : []
+    const parts = long ? [{ t: name.slice(0, 2), r: '', l: name.slice(0, 2), p: 'NOUN', m: say('开头的词', 'First word', '最初の言葉') }] : []
     return JSON.stringify({
       kind: long ? 'sentence' : 'word',
       text: name,
       pos: long ? 'X' : 'NOUN',
       reading: long ? '' : 'よみ',
-      meaning: long ? '整句的译文。' : `${name}的意思`,
+      meaning: long ? say('整句的译文。', 'The whole sentence.', '文全体の意味です。') : gloss(name),
       parts,
-      note: '说明一下。',
-      senses: long ? [] : [{ m: '意思一', e: `${name}を見た。`, t: '看见了。' }],
-      grammar: long ? [{ title: '〜た', m: '过去', detail: '说的是过去的事。' }] : [],
+      note: say('说明一下。', 'A short explanation.', '短い説明です。'),
+      senses: long ? [] : [{ m: say('意思一', 'First meaning', '最初の意味'), e: `${name}を見た。`, t: say('看见了。', 'I saw it.', '目に入りました。') }],
+      grammar: long ? [{ title: '〜た', m: say('过去', 'Past', '過去'), detail: say('说的是过去的事。', 'It happened in the past.', '過去の出来事です。') }] : [],
       related: [],
     })
   }
-  if (kind === 'picture') return JSON.stringify({ lang: 'ja', text: '本日休業', meaning: '今天休息。', lines: [{ t: '本日休業', m: '今天休息', box: [300, 100, 700, 900] }], parts: [{ t: '本日', r: 'ほんじつ', l: '本日', p: 'NOUN', m: '今天' }], note: '贴在店门口的告示。', grammar: [] })
-  return '是的，平时说话也会用。'
+  if (kind === 'picture')
+    return JSON.stringify({
+      lang: 'ja',
+      text: '本日休業',
+      meaning: say('今天休息。', 'Closed today.', '今日はお休みです。'),
+      lines: [{ t: '本日休業', m: say('今天休息', 'Closed today', '今日はお休み'), box: [300, 100, 700, 900] }],
+      parts: [{ t: '本日', r: 'ほんじつ', l: '本日', p: 'NOUN', m: say('今天', 'Today', '今日') }],
+      note: say('贴在店门口的告示。', 'A notice at the shop entrance.', '店の入口の貼り紙です。'),
+      grammar: [],
+    })
+  return say('是的，平时说话也会用。', 'Yes, people say this in everyday conversation.', 'はい、普段の会話でも使います。')
 }
 /** 边写边传的样子：开头几行在等，内容分成几段，最后是花了多少 */
 export function streamed(text: string, id: string): string {

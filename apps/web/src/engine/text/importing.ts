@@ -1,7 +1,6 @@
 import { LIMITS } from '@yuibook/importer'
-import { NATIVE } from '@yuibook/languages'
 import { type BookCover, type BookLook, bookRecord, fingerprint, type Outline } from '@yuibook/shared'
-import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, removeBook, run, type Undo } from '../../data/index.ts'
+import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, nativeLang, removeBook, run, type Undo } from '../../data/index.ts'
 import { fitImage, shortOf } from '../../platform/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
 import { type Desk, PARSER, type Preview } from './desk.ts'
@@ -190,12 +189,13 @@ export interface ImportInput {
   title: string
   author: string
   lang: string
+  explainLang?: string
   cover: BookCover
   look: Pick<BookLook, 'seed' | 'shape'>
 }
 /** 书马上出现在书架上，第一章做好就能读，其余的在后台接着做。desk 里已经打开了这本书，做完由这里关掉 */
 export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>): Promise<{ undo: Undo; finished: Promise<void> }> {
-  const { id, lang } = input
+  const { id, lang, explainLang = nativeLang() } = input
   await contentStore.putFile(`books/${id}/source`, input.file)
   const outline: Outline = { version: 1, parser: PARSER, chapters: await desk.plan(lang), pictures: false }
   if (!outline.chapters.some((c) => c.seconds.length)) throw new Error('empty')
@@ -213,7 +213,7 @@ export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>)
         title: input.title,
         author: input.author,
         lang,
-        explainLang: NATIVE,
+        explainLang,
         chapters: outline.chapters.map((c) => c.id),
         look: input.look,
         cover: input.cover,

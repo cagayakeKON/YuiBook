@@ -134,6 +134,8 @@ export const piece = z.object({
   grammar: z.array(grammarPoint),
   /** 合并时从原来几句接过来的解释。不是用户写的，重新解释时换掉 */
   joined: explained.optional(),
+  /** 原有字段始终保存简体中文。其他母语只保存解释，按位置对上共用的原文和词。 */
+  byNative: z.record(z.string(), explained.extend({ joined: explained.optional() })).optional(),
 })
 
 export type PosCode = (typeof posCodes)[number]

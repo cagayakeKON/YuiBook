@@ -95,9 +95,12 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   // 别的设备解释过的，不再花钱
   await cloud.freshen(bookId)
   await loadAround(bookId, chapter.index)
+  const loaded = bookNow(bookId)
+  if (running() && loaded?.record.explainLang === native && loaded.explanationState) await dataStore.retryExplanations(bookId)
   // 读进来以后书是新的一份
   const start = bookNow(bookId)
-  if (!start || start.record.explainLang !== native) return null
+  if (!start || start.record.explainLang !== native || !running()) return null
+  if (start.explanationState) throw new Error('storage.cache')
   const all = start.sentences.slice(chapter.from, chapter.from + chapter.count).filter((s) => s !== undefined)
   const group = explainPrefix(bookId, native, chapter.id)
   writes.check(group)
@@ -128,7 +131,11 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   let named = false
   const busy = new Set<Promise<void>>()
   let closed = false
-  const active = () => !closed && running() && !writes.blocked(group)
+  const current = () => {
+    const book = bookNow(bookId)
+    return book?.record.explainLang === native && !book.explanationState
+  }
+  const active = () => !closed && running() && current() && !writes.blocked(group)
   const ask: Ask = async (prompt, how, onText) => {
     writes.check(group)
     if (!active()) throw new Error('stopped')
@@ -186,7 +193,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       cost += got.cost
       await Promise.all(saving)
       // 花了多少现在才知道，再存一次；缺了词的一起补
-      const fixed = new Map((writeError ? [] : await optionalWords({ ask }, job, got.rows, pace)).map((r) => [r.key, r]))
+      const fixed = new Map((writeError || !active() ? [] : await optionalWords({ ask }, job, got.rows, pace)).map((r) => [r.key, r]))
       for (const r of fixed.values()) cost += r.cost - (got.rows.find((x) => x.key === r.key)?.cost ?? 0)
       // 整批都已付费。一句没存下，也要收好其余句子；流式写入失败的补存时改用附有费用的完整结果。
       const streamed = saved.size
@@ -263,7 +270,9 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       return progress(news.reduce((sum, it) => sum + it.cost, 0))
     },
     async step() {
-      if (!bookNow(bookId)) return null
+      const latest = bookNow(bookId)
+      if (!running() || latest?.record.explainLang !== native) return null
+      if (latest.explanationState) throw new Error('storage.cache')
       if (!news.length) writes.check(group)
       if (!named && todo.length) {
         named = true
@@ -325,16 +334,30 @@ function split(list: readonly Sentence[]): Batch[] {
 
 /** 这几种再试也一样，马上说没做成 */
 const HOPELESS = ['explain.full', 'explain.bad', 'explain.blind', 'content', 'openrouter.refused']
+const matchesLanguage = ({ id }: { id: string }): boolean => {
+  const aim = readExplainJob(id)
+  const book = aim && getData().records.books.get(aim.bookId)
+  return !aim || !book || book.explainLang === aim.native
+}
+let stopWatching: (() => void) | undefined
 /** 登记“准备一章的解释”怎么做。要在 queue.start() 以前 */
 export function registerExplain(tools: Omit<ExplainChapterTools, 'stayAwake'> & Partial<ExplainChapterTools>): void {
-  queue.register('explain', { lane: 'paid', hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running) => openExplain(id, { stayAwake, ...tools }, running) })
+  stopWatching?.()
+  stopWatching = dataStore.subscribe((now, old) => {
+    if (now.records.books === old.records.books) return
+    for (const job of Object.values(queue.jobs.getState())) {
+      if (job.kind !== 'explain' || job.state === 'done' || job.state === 'failed' || (job.state === 'paused' && !job.error)) continue
+      if (!matchesLanguage(job)) queue.pause(job.id)
+    }
+  })
+  queue.register('explain', { lane: 'paid', canRun: matchesLanguage, hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running) => openExplain(id, { stayAwake, ...tools }, running) })
 }
 export const startExplain = (aim: ExplainAim, plan: Pick<ExplainPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: explainJob(aim), kind: 'explain', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 /** 弹性档没有空位时，换成快的接着做。做好的都还在 */
 export function hurry(jobId: string): void {
   const aim = readExplainJob(jobId)
   const job = queue.jobs.getState()[jobId]
-  if (!aim || !job) return
+  if (!aim || !job || !matchesLanguage(job)) return
   queue.drop(jobId)
   void queue.add({ id: explainJob({ ...aim, speed: 'fast' }), kind: 'explain', bookId: aim.bookId, done: job.done, total: job.total }, 'first')
 }

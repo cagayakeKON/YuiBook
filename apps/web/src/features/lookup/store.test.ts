@@ -2,23 +2,21 @@ import { expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { lookup, useLookup } from './store.ts'
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), read: vi.fn(), unread: vi.fn(), stored: vi.fn(), paid: vi.fn() }))
+const mocks = vi.hoisted(() => ({ load: vi.fn(), read: vi.fn(), unread: vi.fn(), stored: vi.fn(), paid: vi.fn(), examples: vi.fn(async () => []), shrink: vi.fn(), picture: vi.fn(), language: vi.fn(() => 'en'), book: vi.fn(), retry: vi.fn() }))
 vi.mock('../../data/index.ts', () => ({
   findLocal: () => null,
-  getData: () => ({}),
+  getData: () => ({ library: { book: mocks.book } }),
+  dataStore: { retryExplanations: mocks.retry },
+  nativeLang: mocks.language,
   resolveResult: mocks.read,
   unread: mocks.unread,
   loadChapters: mocks.load,
   run: vi.fn(),
   rememberLookup: vi.fn(),
 }))
-vi.mock('./examples.ts', () => ({ loadExamples: async () => [] }))
-vi.mock('../../engine/explain/index.ts', () => ({ storedAnswer: mocks.stored, askText: mocks.paid, textKey: () => '' }))
-vi.mock('../../platform/index.ts', () => ({
-  shrinkImage: async () => {
-    throw new Error('private image')
-  },
-}))
+vi.mock('./examples.ts', () => ({ loadExamples: mocks.examples }))
+vi.mock('../../engine/explain/index.ts', () => ({ storedAnswer: mocks.stored, askText: mocks.paid, askPicture: mocks.picture, textKey: (_text: string, _at: unknown, native: string) => native, pictureKey: (_image: string, native: string) => native }))
+vi.mock('../../platform/index.ts', () => ({ shrinkImage: mocks.shrink }))
 const old = { type: 'favorite', id: 'first' } as const
 const current = { type: 'favorite', id: 'second' } as const
 test('打开另一条查询后旧章节才返回，不得替换当前结果', async () => {
@@ -62,7 +60,63 @@ test('跨层异常处理保留本地答案读取的原始原因，避免重复�
 })
 test('跨层异常处理记录图片缩小失败，交给已有的选图提示', async () => {
   diagnostics.open('picture')
+  mocks.shrink.mockRejectedValueOnce(new Error('private image'))
   expect(await lookup.askImage(new Blob())).toBe(false)
   expect(diagnostics.export()).toContain('lookup.picture')
   expect(diagnostics.notices.getState()).toEqual([])
+})
+
+test('独立查询发出后切换母语，缓存和结果保留发出时的语言', async () => {
+  const pending = Promise.withResolvers<null>()
+  mocks.stored.mockReturnValueOnce(pending.promise)
+  mocks.language.mockReturnValue('en')
+  mocks.paid.mockResolvedValueOnce({ result: { query: '印', lang: 'ja' } })
+  const work = lookup.ask('印')
+  mocks.language.mockReturnValue('ja')
+  pending.resolve(null)
+  await work
+  expect(mocks.stored).toHaveBeenLastCalledWith('印', null, 'en')
+  expect(mocks.examples).toHaveBeenLastCalledWith('en', true)
+  expect(mocks.paid).toHaveBeenLastCalledWith('印', null, false, 'en')
+  expect(useLookup.getState()).toMatchObject({ status: 'result', key: 'en', ref: { result: { explainLang: 'en' } } })
+})
+test('在书内选字附带出处，手动输入只取解释语言。更改后重试沿用原请求', async () => {
+  const at = { bookId: 'one', sentenceId: 'first' }
+  mocks.language.mockReturnValue('en')
+  mocks.book.mockReturnValue({ id: 'one', record: { explainLang: 'ja' } })
+  mocks.paid.mockRejectedValueOnce(Error('offline'))
+  await lookup.ask('印', { at })
+  expect(mocks.paid).toHaveBeenLastCalledWith('印', at, false, 'ja')
+  mocks.book.mockReturnValue({ id: 'one', record: { explainLang: 'zh-Hans' } })
+  mocks.paid.mockResolvedValue({ result: { query: '印', lang: 'ja' } })
+  await lookup.retry()
+  expect(mocks.paid).toHaveBeenLastCalledWith('印', at, false, 'ja')
+  await lookup.ask('印', { bookId: 'one' })
+  expect(mocks.paid).toHaveBeenLastCalledWith('印', null, false, 'zh-Hans')
+})
+test('缩图时改了当前书的语言，图片查询和缓存仍用原语言。后来打开的结果不会被缩图覆盖', async () => {
+  mocks.book.mockReturnValue({ id: 'one', record: { explainLang: 'ja' } })
+  mocks.shrink.mockResolvedValue('small')
+  mocks.picture.mockResolvedValue({ result: { query: '本日', lang: 'ja' } })
+  const pending = lookup.askImage(new Blob(), 'one')
+  mocks.book.mockReturnValue({ id: 'one', record: { explainLang: 'zh-Hans' } })
+  await pending
+  expect(mocks.picture).toHaveBeenLastCalledWith('small', false, 'ja')
+  await vi.waitFor(() => expect(useLookup.getState()).toMatchObject({ status: 'result', key: 'ja', ref: { result: { explainLang: 'ja' } } }))
+  const late = lookup.askImage(new Blob())
+  lookup.show(current)
+  await late
+  expect(useLookup.getState().ref).toBe(current)
+})
+test('旧解释读取失败和示例读取失败都不能当成未命中付费', async () => {
+  const before = mocks.paid.mock.calls.length
+  mocks.book.mockReturnValue({ id: 'one', record: { explainLang: 'en' }, explanationState: 'failed' })
+  await lookup.ask('印', { bookId: 'one' })
+  expect(useLookup.getState().error).toBe('storage.answer')
+  await lookup.retry()
+  expect(mocks.retry).toHaveBeenCalledWith('one')
+  mocks.examples.mockRejectedValueOnce(Error('read'))
+  await lookup.ask('印')
+  expect(useLookup.getState().error).toBe('storage.answer')
+  expect(mocks.paid).toHaveBeenCalledTimes(before)
 })

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
-import { addFavorite, deleteSentence, editSentence, endOf, favoriteView, fullText, mergeSentence, resetTiming, rewriteBook, sentenceDraft, setTiming, wordDraft, wordText } from '../index.ts'
+import { addFavorite, deleteSentence, editSentence, endOf, favoriteView, fullText, mergeSentence, resetBook, resetTiming, rewriteBook, sentenceDraft, setTiming, wordDraft, wordText } from '../index.ts'
 import { diffLines } from './sentences.ts'
 
 let shelf: TestShelf
@@ -19,6 +19,10 @@ const write = (n: number, lemma: string, meaning: string) => {
   return shelf.run(editSentence({ ...at(n), texts: [s.text], translations: [s.translation], structure: s.structure, words: s.words.map((w) => (w.lemma === lemma ? { ...w, meaning } : w)) }))
 }
 const words = (n: number, bookId = 'yume') => shelf.sentence(n, bookId).words.map((w) => wordText(shelf.sentence(n, bookId), w))
+const switchTo = (explainLang: string) => {
+  const record = shelf.book().record
+  shelf.store.write([{ collection: 'books', id: record.id, record: { ...record, explainLang } }])
+}
 /** 每个词的位置都要落在这一句里，不重叠 */
 const wellFormed = (bookId = 'yume') => {
   shelf.all(bookId).forEach((s, i) => {
@@ -35,6 +39,79 @@ const wellFormed = (bookId = 'yume') => {
 }
 
 describe('改一句', () => {
+  test('打开编辑时的语言不随远程切换改变，没改动的 AI 结果也不会变成手写', () => {
+    const { text, translation, structure, words } = shelf.sentence(2)
+    const from = { native: 'zh-Hans', translation, structure, words }
+    switchTo('en')
+    shelf.run(edit(2, [text], ['English']))
+    shelf.run(editSentence({ ...at(2), from, texts: [text], translations: ['我的译文'], structure, words }))
+    expect(shelf.sentence(2).translation).toBe('English')
+    switchTo('zh-Hans')
+    expect(shelf.sentence(2)).toMatchObject({ translation: '我的译文', structure: '' })
+    expect(shelf.sentence(2).words.every((w) => !w.meaning)).toBe(true)
+  })
+  test('修改译文不丢其他语言的语法、词组和未知字段，恢复原书再撤销也都还在', () => {
+    const { text } = shelf.sentence(2)
+    shelf.run(edit(2, [text], ['中文']))
+    const [record] = shelf.get().records.edits.values()
+    const p = record?.pieces[0]
+    if (!record || !p) throw Error('没有保存修改')
+    const grammar = (meaning: string) => [{ id: 'g', title: '文法', meaning, detail: '', example: '' }]
+    const phrases = [{ at: [0, 2] as [number, number], meaning: '词组' }]
+    const english = { translation: 'English', structure: '', grammar: grammar('grammar'), phrases: [], words: [{ at: p.words[0]?.at ?? ([0, 1] as [number, number]), meaning: 'word', future: true }] }
+    const original = { ...record, extra: 1, pieces: [{ ...p, grammar: grammar('语法'), phrases, future: true, byNative: { en: english } }] }
+    shelf.store.write([{ collection: 'edits', id: record.id, record: original }])
+    switchTo('ja')
+    shelf.run(edit(2, [text], ['日本語']))
+    expect(shelf.sentence(2)).toMatchObject({ grammar: [], translation: '日本語' })
+    expect(shelf.sentence(2).phrases).toBeUndefined()
+    const undo = shelf.run(resetBook({ original: shelf.book().record }))
+    expect(shelf.get().records.edits.size).toBe(0)
+    undo()
+    expect(shelf.get().records.edits.get(record.id)).toMatchObject({ extra: 1, pieces: [{ future: true, byNative: { en: english } }] })
+    switchTo('en')
+    expect(shelf.sentence(2)).toMatchObject({ grammar: grammar('grammar'), translation: 'English' })
+    switchTo('zh-Hans')
+    expect(shelf.sentence(2)).toMatchObject({ grammar: grammar('语法'), phrases, translation: '中文' })
+  })
+  test('旧版手改属于中文。共用原文、读音，但每种语言单独保存译文、结构、词义和注释', () => {
+    const old = shelf.sentence(2)
+    const word = () => shelf.sentence(2).words.find((w) => w.lemma === '瓜実顔')
+    const change = (translation: string, meaning: string, structure: string) => shelf.run(editSentence({ ...at(2), texts: [old.text], translations: [translation], structure, words: shelf.sentence(2).words.map((w) => (w.lemma === '瓜実顔' ? { ...w, meaning, note: meaning, reading: 'よみ' } : w)) }))
+    change('中文译文', '中文词义', '中文结构')
+    switchTo('en')
+    expect(shelf.sentence(2)).toMatchObject({ translation: '', structure: '', grammar: [] })
+    expect(word()).toMatchObject({ meaning: '', note: '', reading: 'よみ' })
+    change('English', 'oval face', 'structure')
+    switchTo('ja')
+    expect(shelf.sentence(2).translation).toBe('')
+    switchTo('zh-Hans')
+    expect(shelf.sentence(2)).toMatchObject({ translation: '中文译文', structure: '中文结构' })
+    expect(word()).toMatchObject({ meaning: '中文词义', note: '中文词义' })
+    switchTo('en')
+    expect(shelf.sentence(2)).toMatchObject({ translation: 'English', structure: 'structure' })
+    expect(word()).toMatchObject({ meaning: 'oval face', note: 'oval face' })
+  })
+  test('拆句、合句各自保留其他语言的手改，撤销还原全部语言', () => {
+    const { text } = shelf.sentence(2)
+    shelf.run(edit(2, [text], ['中文']))
+    write(2, '瓜実顔', '中文词义')
+    switchTo('en')
+    shelf.run(edit(2, [text], ['English']))
+    const split = shelf.run(edit(2, [text.slice(0, 12), text.slice(12)], ['First', 'Second']))
+    expect([2, 3].map((n) => shelf.sentence(n).translation)).toEqual(['First', 'Second'])
+    switchTo('zh-Hans')
+    expect([2, 3].map((n) => shelf.sentence(n).translation)).toEqual(['中文', ''])
+    expect(shelf.sentence(3).words.find((w) => w.lemma === '瓜実顔')?.meaning).toBe('中文词义')
+    const merged = shelf.run(mergeSentence(at(2)))
+    switchTo('en')
+    expect(shelf.sentence(2).translation).toBe('FirstSecond')
+    merged()
+    split()
+    expect(shelf.sentence(2).translation).toBe('English')
+    switchTo('zh-Hans')
+    expect(shelf.sentence(2).translation).toBe('中文')
+  })
   test('改了原文，没有改译文：旧的解释对不上了，等着重新查；自己写过的意思还在', () => {
     const word = (lemma: string) => shelf.sentence(2).words.find((w) => w.lemma === lemma)
     write(2, '瓜実顔', '我写的')

@@ -43,6 +43,12 @@ test('MCP 工具出错时只对外返回通用提示并记录脱敏类别', asyn
 })
 
 describe('存进收藏', () => {
+  test('连接的应用存收藏使用账号母语，不暴露其他设置', async () => {
+    await put('settings', recordSchemas.settings.parse({ id: 'all', updatedAt: now, values: { nativeLang: 'ja', voice: 'private-value' } }))
+    const result = await claude.use('favorites_add', { items: [word('青空')] })
+    expect(JSON.stringify(result)).not.toContain('private-value')
+    expect(await kept('favorites')).toMatchObject([{ text: '青空', explainLang: 'ja' }])
+  })
   test('设备拉得到，写着是谁存的；读音写成书里的样子，和在书里收藏的是同一条', async () => {
     const { said } = await claude.use('favorites_add', { items: [word('蜻蛉', { reading: 'トンボ', partOfSpeech: 'NOUN', example: { text: '蜻蛉が飛ぶ。', translation: '蜻蜓在飞。' } })], tags: ['昆虫'] })
     const id = favoriteId('word', 'ja', '蜻蛉', 'とんぼ')

@@ -2,8 +2,9 @@ import { type LookupResult, lookupRecord, lookupResult, type ResultRef } from '@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, readSample, type TestShelf } from '../../testing/shelf.ts'
 import { cardIn, cardKey } from '../explains/row.ts'
-import { addFavorite, deleteSentence, draftOf, removeBook } from '../index.ts'
-import { byLooked, cardOf, findLocal, grammarIn, lookupHistory, needsCard, partRef, relatedRef, resolveResult, unread, withCard, withSentence } from './results.ts'
+import { addFavorite, deleteSentence, draftOf, rememberLookup, removeBook } from '../index.ts'
+import { indexLibrary } from '../library.ts'
+import { byLooked, cardOf, findLocal, grammarIn, historyRef, lookupHistory, nativeOf, needsCard, partRef, relatedRef, resolveResult, unread, withCard, withSentence } from './results.ts'
 
 let shelf: TestShelf
 let examples: LookupResult[]
@@ -25,7 +26,7 @@ const example = (kind: LookupResult['kind']) => {
 
 describe('不用 AI 就能答的', () => {
   test('书里的词，原形和文中的写法都行', () => {
-    expect(findLocal(shelf.get(), ' 瓜実顔 ')).toEqual({ type: 'word', lang: 'ja', lemma: '瓜実顔' })
+    expect(findLocal(shelf.get(), ' 瓜実顔 ')).toEqual({ type: 'word', lang: 'ja', lemma: '瓜実顔', ...at(2), loose: true })
     const s = shelf.sentence(0, 'alice')
     const w = s.words.find((x) => x.meaning && s.text.slice(...x.at) !== x.lemma)
     if (!w) throw new Error('例句里应该有变过形的词')
@@ -256,4 +257,58 @@ test('历史记录按查询时间排序、忽略大小写和边缘空格、隐�
   expect(lookupHistory(loaded, ' FIRst ').map((x) => x.id)).toEqual(['First'])
   expect(lookupHistory(loaded, 'otheR')).toHaveLength(3)
   expect(byLooked(item('x', 1), item('y', 5))).toBe(4)
+})
+
+describe('解释语言和原文的语言分别处理', () => {
+  test('相同原文只显示最近一次查询。拆词、相近词、语法、词条、收藏都使用查询时的语言', () => {
+    const query = '瓜実顔'
+    const entry = example('word')
+    for (const native of ['zh-Hans', 'en']) {
+      const result = { ...entry, query, explainLang: native }
+      shelf.run(rememberLookup({ lang: result.lang, query, explainLang: native, meaning: result.meaning, ref: { type: 'free', result } }))
+    }
+    const list = lookupHistory(shelf.get())
+    expect(list).toHaveLength(1)
+    const item = list[0]
+    if (!item) throw Error('没有历史记录')
+    const r = open(historyRef(shelf.get(), item))
+    expect(nativeOf(r)).toBe('en')
+    expect(cardOf(r)?.native).toBe('en')
+    expect(r.draft.explainLang).toBe('en')
+    expect(grammarIn(r, { title: '方', meaning: 'way', detail: 'ways', example: '' }).explainLang).toBe('en')
+    expect(findLocal(shelf.get(), query, 'en')).toBeNull()
+    const part = { text: query, lemma: query, reading: '', pos: 'NOUN' as const, meaning: 'oval face' }
+    for (const ref of [partRef(shelf.get(), r, part), relatedRef(shelf.get(), r, part)]) {
+      expect(ref).toMatchObject({ type: 'free', result: { explainLang: 'en', meaning: 'oval face' } })
+    }
+    shelf.run(addFavorite(r.draft))
+    expect(findLocal(shelf.get(), query, 'en')).toEqual({ type: 'favorite', id: r.draft.id })
+    expect(findLocal(shelf.get(), query, 'zh-Hans')).toMatchObject({ type: 'word', bookId: 'yume' })
+  })
+
+  test('更改书的解释语言后，打开历史和收藏保留原译，不能将新语言的句子填进旧结果', () => {
+    const r = open({ type: 'sentence', ...at(2) })
+    shelf.run(rememberLookup({ lang: r.lang, explainLang: 'zh-Hans', query: r.query, meaning: r.meaning.slice(0, 3), ref: r.ref, snapshot: r }))
+    const item = lookupHistory(shelf.get())[0]
+    if (!item) throw Error('没有历史记录')
+    expect(item.snapshot).not.toHaveProperty('place')
+    shelf.run(addFavorite({ ...r.draft, explainLang: undefined }))
+    const book = shelf.book()
+    const library = indexLibrary([{ ...book, record: { ...book.record, explainLang: 'en' }, sentences: book.sentences.map((s) => s && { ...s, translation: 'English' }) }])
+    const state = { ...shelf.get(), library }
+    expect(resolveResult(state, r.ref)?.meaning).toBe('English')
+    for (const ref of [historyRef(state, item), { type: 'favorite' as const, id: r.draft.id }]) {
+      expect(resolveResult(state, ref)).toMatchObject({ place: null, explainLang: 'zh-Hans', meaning: r.meaning })
+    }
+    const old = historyRef(state, { ...item, explainLang: undefined, snapshot: undefined })
+    expect(old).toMatchObject({ type: 'free', saved: true, result: { explainLang: 'zh-Hans', meaning: item.meaning } })
+  })
+
+  test('从书中选词使用选中的句子。其他书、其他语言中的同名词条不能顶替', () => {
+    const picked = at(2)
+    expect(findLocal(shelf.get(), '瓜実顔', 'zh-Hans', picked)).toMatchObject({ ...picked, type: 'word' })
+    expect(findLocal(shelf.get(), '瓜実顔', 'en', picked)).toBeNull()
+    expect(findLocal(shelf.get(), '瓜実顔', 'zh-Hans', at(0))).toBeNull()
+    expect(findLocal(shelf.get(), shelf.sentence(2).text, 'zh-Hans', picked)).toEqual({ ...picked, type: 'sentence' })
+  })
 })

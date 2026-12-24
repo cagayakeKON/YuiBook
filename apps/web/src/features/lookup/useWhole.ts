@@ -2,13 +2,13 @@ import type { ResultRef } from '@yuibook/shared'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type AnswerRow, cardIn, cardKey, cardOf, cardPrefix, contentStore, explainTable, needsCard, type ResultView, withCard } from '../../data/index.ts'
+import { type AnswerRow, cardIn, cardKey, cardOf, cardPrefix, contentStore, dataStore, explainTable, nativeOf, needsCard, type ResultView, withCard } from '../../data/index.ts'
 import { answering, askCard, asking, askPicture, askText, forgetAnswer, keyFor, pictureIn } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
 import { background } from '../../errors.ts'
 import { toast, withUndo } from '../../ui/index.ts'
-import { type Trouble, troubleOf, useConnected, useRedoExplain, useSlow, whyNot } from '../explain/index.ts'
-import { lookup } from './store.ts'
+import { type Trouble, troubleOf, useAutoAsk, useConnected, useRedoExplain, useSlow, whyNot } from '../explain/index.ts'
+import { lookup, useLookup } from './store.ts'
 
 /** 存着的词条或问答。还没有读出来是 null */
 export function useAnswerRows(prefix: string | null): AnswerRow[] | null {
@@ -43,8 +43,13 @@ export function useCard(r: ResultView): Whole {
   const row = name && rows ? cardIn(rows, name) : undefined
   // 自己带着例句的，只有另外查过的才换成新的
   const card = need || r.ref.type === 'free' ? ((now?.redo ? row?.result : undefined) ?? now?.part ?? row?.result) : null
-  const still = r.ref.type === 'favorite'
-  const want = need && rows !== null && !row && !now && !still && connected === true
+  const auto = useAutoAsk(
+    useLookup((s) => s.turn),
+    r.place?.book,
+  )
+  const still = !auto || r.ref.type === 'favorite' || (r.ref.type === 'free' && r.ref.saved === true)
+  const loading = r.place?.book.explanationState
+  const want = need && rows !== null && !row && !now && !still && !loading && connected === true
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次换了样子都是新的对象，只看是不是同一个词
   const ask = useCallback(() => void background(() => askCard(r), { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true }), [key, r.place?.index])
   useEffect(() => {
@@ -63,6 +68,10 @@ export function useCard(r: ResultView): Whole {
   const merged = useMemo(() => (card ? withCard(r, waitsFor ? { ...card, meaning: '' } : card) : r), [r, card, waitsFor])
   const slow = useSlow(busy ? now.since : null)
   const missing = need && rows !== null && !card && !busy
+  if (loading && r.place) {
+    const id = r.place.book.id
+    return { r, asking: loading === 'loading', slow: false, trouble: loading === 'failed' ? 'read' : null, offer: false, ask: () => void dataStore.retryExplanations(id), meaning: r.meaning ? 'here' : loading === 'loading' ? 'waiting' : 'none' }
+  }
   return {
     r: merged,
     asking: busy || want,
@@ -83,7 +92,7 @@ export function useRedoResult(r: ResultView): (() => void) | null {
   const place = r.kind === 'sentence' ? r.place : null
   const s = place?.book.sentences[place.index]
   const picture = r.kind === 'image' && r.image ? pictureIn(r.image) : null
-  if (!connected) return null
+  if (!connected || r.place?.book.explanationState) return null
   if (place && s) return s.explained === 'no' ? null : () => redoSentence(place.book, s)
   // 收藏里存着的结果是那时候的，不换
   if (r.ref.type === 'favorite' && !needsCard(r)) return null
@@ -94,7 +103,7 @@ export function useRedoResult(r: ResultView): (() => void) | null {
     const { ref } = r
     const image = picture && String((await contentStore.read(picture)) ?? '')
     if (picture && !image) throw new Error('explain.bad')
-    const { result, undo } = await (image ? askPicture(image, true) : askText(r.query, null, true))
+    const { result, undo } = await (image ? askPicture(image, true, nativeOf(r)) : askText(r.query, null, true, nativeOf(r)))
     const next: ResultRef = { type: 'free', result }
     lookup.swap(ref, next)
     return async () => {

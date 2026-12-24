@@ -231,6 +231,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   editBook: { path: '/', go: (app) => app.shelf.menu('rasho', 'Edit') },
   cover: { path: '/', go: (app) => app.shelf.menu('rasho', 'Cover') },
   import: { path: '/', go: (app) => app.openImport.click() },
+  importPaste: {
+    path: '/',
+    go: async (app) => {
+      await app.openImport.click()
+      await app.importing.paste.click()
+      await app.importing.text.fill('雨が降っている。')
+    },
+  },
   importFile: {
     path: '/',
     go: async (app) => {
@@ -679,6 +687,10 @@ test.describe('英语界面', () => {
     'shelf',
     'shelfEmpty',
     'import',
+    'importFile',
+    'importPaste',
+    'editBook',
+    'lookupSheet',
     'settings',
     'settingsLook',
     'models',

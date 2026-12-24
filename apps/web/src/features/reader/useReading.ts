@@ -76,7 +76,7 @@ export function useFollow(book: Book, side: boolean, position: Position): { on: 
       return
     }
     if (open && side) {
-      if (open.id !== id) reader.open(id)
+      if (open.id !== id) reader.open(id, null, 'playback')
     } else {
       if (open && open.id !== id) reader.close()
       reader.place(id)
@@ -214,8 +214,9 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
       return player.playBook(book.id, s.index)
     }
     if (following || (mine && tap === 'quiet')) player.stop()
-    const same = useReader.getState().open?.id === s.id
-    if (!same || word !== null) reader.open(s.id, word)
+    const current = useReader.getState().open
+    const same = current?.id === s.id
+    reader.open(s.id, word ?? (same ? current.word : null))
     if (same || following || tap === 'quiet') return
     player.playBook(book.id, s.index, tap === 'once' ? { one: true } : {})
   }

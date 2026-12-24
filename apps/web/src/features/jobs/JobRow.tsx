@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import { nativeLanguages } from '@yuibook/languages'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { faceOf, type Job, type JobKind, useData } from '../../data/index.ts'
@@ -72,6 +73,9 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
   const book = useData((s) => s.library.book(job.bookId))
   // 一章一个任务，不写是哪一章就分不清
   const aim = job.kind === 'explain' ? readExplainJob(job.id) : job.kind === 'speech' ? readSpeechJob(job.id) : null
+  const native = aim && 'native' in aim ? aim.native : null
+  const label = nativeLanguages.find((n) => n.code === native)?.label
+  const mismatch = !!native && !!book && book.record.explainLang !== native
   const chapter = aim && book && book.chapters.length > 1 ? book.chapters.find((c) => c.id === aim.chapterId) : undefined
   const chapterTitle = useChapterTitle()
   const { id, kind, state, cost } = job
@@ -83,7 +87,10 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
     <Root data-testid={ids.jobs.row} data-id={id} data-state={state}>
       {book && <Seal face={faceOf(book)} size={40} />}
       <div className="name">
-        <b>{t(`kind.${kind}`)}</b>
+        <b>
+          {t(`kind.${kind}`)}
+          {label && ` · ${label}`}
+        </b>
         {book && (
           <BookText as="small" className="title" lang={book.lang}>
             {chapter ? chapterTitle(chapter) : book.title}
@@ -92,8 +99,8 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
       </div>
       <div className="buttons">
         {state === 'running' && <IconButton testId={ids.jobs.pause} size="medium" icon="pause" label={t('pause')} onClick={() => queue.pause(id)} />}
-        {state === 'paused' && <IconButton testId={ids.jobs.resume} size="medium" icon="play" label={t('resume')} onClick={() => queue.resume(id)} />}
-        {state === 'failed' && <IconButton testId={ids.jobs.retry} size="medium" icon="retry" label={t('retry')} onClick={() => queue.resume(id)} />}
+        {state === 'paused' && !mismatch && <IconButton testId={ids.jobs.resume} size="medium" icon="play" label={t('resume')} onClick={() => queue.resume(id)} />}
+        {state === 'failed' && !mismatch && <IconButton testId={ids.jobs.retry} size="medium" icon="retry" label={t('retry')} onClick={() => queue.resume(id)} />}
         {state === 'done' ? <IconButton testId={ids.jobs.clear} size="medium" icon="close" label={t('clear')} onClick={() => queue.drop(id)} /> : <IconButton testId={ids.jobs.more} size="medium" icon="more" label={t('common:action.moreOf', { title: t(`kind.${kind}`) })} onClick={menu.open} />}
       </div>
       <div className="detail">
@@ -102,7 +109,8 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
           <span className="state">{detailOf(job, t as unknown as TFunction<'jobs'>)}</span>
           {cost > 0 && <span>{t('spent', { cost })}</span>}
         </small>
-        {job.error === 'explain.full' && (
+        {mismatch && state !== 'done' && <small>{t('switchBack', { language: label ?? native })}</small>}
+        {!mismatch && job.error === 'explain.full' && (
           <Button testId={ids.jobs.hurry} variant="tonal" onClick={() => hurry(id)} sx={{ justifySelf: 'start' }}>
             {t('hurry')}
           </Button>

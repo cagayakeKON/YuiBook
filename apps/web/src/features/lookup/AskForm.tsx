@@ -9,15 +9,16 @@ import { lookup } from './store.ts'
 const Form = styled('form')({ flex: 1, '&[data-hero]': { flex: 'none', width: 'min(720px,100%)' }, '& > .MuiInputBase-root': { width: '100%' } })
 
 /** 打开一张图片去查。打不开时说一声 */
-export function useAskImage(): (file: Blob) => void {
+export function useAskImage(bookId?: string | null): (file: Blob) => void {
   const { t } = useTranslation()
   return (file) =>
-    void lookup.askImage(file).then((ok) => {
+    void lookup.askImage(file, bookId).then((ok) => {
       if (!ok) toast(t('message.badImage'))
     })
 }
 
 interface AskFormProps {
+  bookId?: string | null
   /** 查询首页上的大输入框 */
   hero?: boolean
   value: string
@@ -25,12 +26,12 @@ interface AskFormProps {
   inputRef?: Ref<HTMLTextAreaElement>
 }
 /** 单词、短语、句子、图片都从这一个输入框进来 */
-export function AskForm({ hero = false, value, onChange, inputRef }: AskFormProps) {
+export function AskForm({ hero = false, value, onChange, inputRef, bookId = null }: AskFormProps) {
   const { t } = useTranslation('lookup')
   const narrow = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const file = useRef<HTMLInputElement>(null)
-  const askImage = useAskImage()
-  const submit = () => void lookup.ask(value)
+  const askImage = useAskImage(bookId)
+  const submit = () => void lookup.ask(value, { bookId })
   return (
     <Form
       data-hero={hero ? '' : undefined}

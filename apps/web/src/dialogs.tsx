@@ -7,6 +7,7 @@ import { Button, createDialogStore, toast } from './ui/index.ts'
 export const editSentenceDialog = createDialogStore<{ bookId: string; sentenceId: string }>()
 
 export interface EditFavorite {
+  explainLang?: string
   /** 改哪一条，还没收藏的也可以。没有就是新增 */
   draft?: FavoriteDraft | undefined
   /** 新增时先填上的 */
