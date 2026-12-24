@@ -97,7 +97,12 @@ export async function confirmRecording(): Promise<Undo | null> {
     if (now) prepareAudio(now)
     set({ open: false, ...EMPTY })
     return undo
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === 'storage.unsaved') {
+      // 录音文件已经保存，记录还在等待重试。统一弹窗处理，避免再次提交同一个文件。
+      set({ open: false, ...EMPTY })
+      return null
+    }
     return fail({ code: 'storage' })
   }
 }

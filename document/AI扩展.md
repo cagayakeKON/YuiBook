@@ -97,3 +97,5 @@ apps/web/src/
 ## 来源
 
 - [OpenRouter Agent SDK](https://openrouter.ai/docs/agent-sdk/overview)、[使用工具](https://openrouter.ai/docs/guides/features/tool-calling)
+
+2026-12-24　界面通过 data/commands/cleanup.ts 执行已存内容清理。删除本地解释、朗读及无引用的音频放进同一个事务，失败整批回滚。跨端删除在同步锁内执行同一命令，再等服务端确认。

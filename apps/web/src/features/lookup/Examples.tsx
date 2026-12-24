@@ -3,7 +3,7 @@ import type { LookupResult } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
 import { joinPunctuation } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Pressable, Ruby, Section, SectionHead } from '../../ui/index.ts'
 import { useExamples } from './examples.ts'
 import { PartGlosses } from './PartGlosses.tsx'
@@ -21,7 +21,7 @@ const Grid = styled('div')(({ theme }) => ({
 }))
 const Card = styled(Pressable, { shouldForwardProp: (p) => p !== 'kind' })<{ kind: LookupResult['kind'] }>(({ theme }) => ({
   background: role('paper'),
-  borderRadius: 24,
+  borderRadius: corner.surface,
   padding: 24,
   overflow: 'hidden',
   display: 'flex',
@@ -29,7 +29,7 @@ const Card = styled(Pressable, { shouldForwardProp: (p) => p !== 'kind' })<{ kin
   justifyContent: 'space-between',
   gap: 20,
   minHeight: 180,
-  '& > p': { fontSize: 16, lineHeight: '26px', color: role('on-surface-variant') },
+  '& > p': { fontSize: typeSize.body, lineHeight: '26px', color: role('on-surface-variant') },
   [theme.containerQueries('page').up(620)]: { padding: '28px 32px', minHeight: 220 },
   variants: [
     {
@@ -39,11 +39,11 @@ const Card = styled(Pressable, { shouldForwardProp: (p) => p !== 'kind' })<{ kin
         background: role('primary-container'),
         color: role('on-primary-container'),
         '& > p': { color: 'inherit' },
-        '& > b': { fontSize: 76, lineHeight: 1.35, fontWeight: 600 },
+        '& > b': { fontSize: typeSize.example, lineHeight: 1.35, fontWeight: 600 },
         '--ruby-size': '.24em',
         '--ruby-gap': '.1em',
         '--ruby-color': 'currentColor',
-        [theme.containerQueries('page').up(1500)]: { '& > b': { fontSize: 104 } },
+        [theme.containerQueries('page').up(1500)]: { '& > b': { fontSize: typeSize.exampleWide } },
       },
     },
     { props: { kind: 'phrase' }, style: { gridArea: 'p' } },
@@ -56,7 +56,7 @@ const Card = styled(Pressable, { shouldForwardProp: (p) => p !== 'kind' })<{ kin
         padding: 0,
         [theme.containerQueries('page').up(620)]: { minHeight: 420, padding: 0 },
         '& > svg': { position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' },
-        '& > p': { position: 'absolute', inset: 'auto 12px 12px', background: role('paper'), color: role('on-surface'), borderRadius: 14, padding: '10px 16px', fontSize: 15, lineHeight: '24px', '& > b': { fontWeight: 600, fontSize: 17, marginRight: 12 } },
+        '& > p': { position: 'absolute', inset: 'auto 12px 12px', background: role('paper'), color: role('on-surface'), borderRadius: corner.control, padding: '10px 16px', fontSize: typeSize.bodySmall, lineHeight: '24px', '& > b': { fontWeight: 600, fontSize: typeSize.bodyLarge, marginRight: 12 } },
       },
     },
   ],

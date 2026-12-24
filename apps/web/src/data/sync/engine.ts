@@ -64,12 +64,16 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
         continue
       }
       const local = locals.get(key)
-      const mine: Version<AnyRecord> = { record: local?.record ?? null, at: local?.at ?? 0 }
+      const restoring = base?.seq === 0 && !base.locked
+      const mine: Version<AnyRecord> = { record: local?.record ?? null, at: local?.at ?? (restoring && !base.record ? base.at : 0) }
       const theirs = { record: c.record as AnyRecord | null, at: c.at }
       const was = base && !base.locked ? { record: base.record as AnyRecord | null, at: base.at } : null
       // 从来没有存过的，不算“删掉了”
       const changed = local?.at !== undefined && !(was && same(mine.record, was.record)) && !sameContent(mine.record, theirs.record)
-      const now = changed ? merge(c.collection, was as never, mine as never, theirs as never) : theirs
+      // 备份比已同步版本更旧时，本机在那之后离线做的改动也有效。
+      // 本机完全没有记录（连删除时间也没有）才退回已同步版本。
+      const restored = restoring && was && was.at > theirs.at ? (local?.at === undefined ? was : mine) : null
+      const now = restored ?? (changed ? merge(c.collection, was as never, mine as never, theirs as never) : theirs)
       if (!same(now.record, mine.record)) saves.push({ collection: c.collection, id: c.id, record: now.record, at: now.at, base: mine.record } as Change)
       else already.push({ collection: c.collection, id: c.id })
       // 合出来和服务器的不一样，要交上去。本机的没有变时不会有通知，所以在这里记
@@ -110,7 +114,7 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
     const rows: RecordChange[] = []
     const check = (bases: Map<string, Base>, { collection, id, record, at }: Write) => {
       const base = bases.get(`${collection}/${id}`)
-      if (base?.locked || at === undefined || same(base?.record ?? null, record)) return
+      if (base?.locked || at === undefined || (base?.seq !== 0 && same(base?.record ?? null, record))) return
       rows.push({ collection, id, seq: base?.seq ?? 0, at: Math.max(0, Math.round(at)), record: record as RecordChange['record'] })
     }
     if (keys) {
@@ -120,10 +124,11 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
       const [bases, records] = await Promise.all([table.all(), db.load()])
       for (const [collection, map] of Object.entries(records) as [CollectionName, ReadonlyMap<string, AnyRecord>][]) for (const [id, record] of map) check(bases, { collection, id, record, at: record.updatedAt } as Write)
       // 服务器上有、本机没有的：删掉了。连删掉的记号都没有，是本机丢了，放回来，不能当成删掉
-      const missing = [...bases.values()].filter((b) => b.record && !b.locked && isKnown(b) && !records[b.collection].has(b.id)) as (Base & Key)[]
+      const missing = [...bases.values()].filter((b) => (b.record || b.seq === 0) && !b.locked && isKnown(b) && !records[b.collection].has(b.id)) as (Base & Key)[]
       const found = missing.length ? await db.read(missing) : []
       for (const w of found) check(bases, w)
       const lost = found.flatMap((w) => (w.at === undefined ? [bases.get(keyOf(w)) as Base] : []))
+      for (const b of lost) if (b.seq === 0) check(bases, b as Write)
       await db.save(lost.map(({ collection, id, record, at }) => ({ collection, id, record, at, base: null }) as Change))
     }
     const small = rows.filter((r) => !r.record || bytesOf(JSON.stringify(r.record)) <= RECORD_MAX)
@@ -179,11 +184,10 @@ export function createSync(db: Database, table: SyncTable, remote: Remote) {
           const { epoch, format } = await table.progress()
           if (withPull || again || !epoch || format !== FORMAT) await pull()
           await push()
-          await table.advance({ syncedAt: Date.now() })
           return
         } catch (e) {
           if (again || !(e instanceof ServerTrouble) || e.trouble !== 'restart') throw e
-          await table.clear()
+          await table.restart()
           all = true
         }
       }

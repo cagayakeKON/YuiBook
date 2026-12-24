@@ -11,6 +11,7 @@ import { rowKinds } from './kinds.ts'
 const LOCAL: Record<string, string> = {
   unsent: '记着哪些还没有交，是同步自己用的',
   pieces: '下载到一半的几段，下完就删',
+  cleanup: '本机待清理的任务。清理结果随用户数据同步。',
   unsettled: '等着问这次花了多少钱，问到了就记进 days',
 }
 test('本机的每一张表，不是在同步，就是写明了为什么不用', () => {

@@ -3,7 +3,7 @@ import { language } from '@yuibook/languages'
 import { textPack } from '@yuibook/shared'
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { draftChapters } from './split.ts'
+import { draftChapters, MAX_SENTENCES } from './split.ts'
 
 const ja = language('ja')
 const text = (t: string, more: Partial<Extract<Block, { type: 'text' }>> = {}): Block => ({ type: 'text', style: 'body', text: t, marks: [], indented: false, ...more })
@@ -65,6 +65,19 @@ describe('书稿分成一章章的句子', () => {
 })
 
 describe('太长的章切开', () => {
+  test('四句在同一段也能切成两章，注音跟着句子，不留空章', () => {
+    const block = text('雨が降る。雨が降る。雨が降る。雨が降る。', { marks: [{ at: [10, 11], type: 'ruby', value: 'あめ' }] })
+    const list = draftChapters([chapter([block])], ja, 2)
+    expect(list.map((x) => x.sentences.length)).toEqual([2, 2])
+    expect(list[1]?.sentences[0]).toMatchObject({ paragraph: 1, id: 'c002-0001', marks: [{ at: [0, 1], type: 'ruby', value: 'あめ' }] })
+  })
+  test.each([MAX_SENTENCES - 1, MAX_SENTENCES, MAX_SENTENCES + 1])('单段 %i 句按真实上限切，句子和标题不丢', (n) => {
+    const original = '雨が降る。'.repeat(n)
+    const list = draftChapters([chapter([text(original)])], ja)
+    expect(list).toHaveLength(Math.ceil(n / MAX_SENTENCES))
+    expect(list.every((x) => x.sentences.length > 0 && x.sentences.length <= MAX_SENTENCES && x.title.startsWith('一'))).toBe(true)
+    expect(list.flatMap((x) => x.sentences.map((s) => s.text)).join('')).toBe(original)
+  })
   const lines = (n: number): Block[] => Array.from({ length: n }, (_, i) => text(`${i}番目の文。`))
   test('在场景分隔处切，标上第几份', () => {
     const list = draftChapters([chapter([...lines(55), { type: 'break' }, ...lines(60)], '長い章'), chapter(lines(3), '次')], ja, 80)

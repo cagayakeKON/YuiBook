@@ -5,13 +5,11 @@ import { isOwnFault, type Sounds } from './sounds.ts'
 
 const REFUSED = 3
 export interface AloudPorts {
-  sounds: Pick<Sounds, 'any' | 'ready' | 'find' | 'get' | 'played'>
+  sounds: Pick<Sounds, 'ready' | 'find' | 'get' | 'played'>
   /** 念什么、用哪种声音。没有字的是 null */
   wanted(clip: Clip): Wanted | null
   /** 用户选了系统的声音 */
   bySystem(): boolean
-  /** 有没有密钥。还没有读出来的是 null */
-  hasKey(): boolean | null
   /** 等到知道有没有密钥 */
   keyKnown(): Promise<boolean>
   /** 第一次要花钱以前问一次。答应过的马上是 ai；null 是关掉了，不念了 */
@@ -23,7 +21,7 @@ export interface AloudPorts {
  * 一句用什么声音念。存着的优先；没有就请求；请求不了的：
  * 只听一句时用系统的声音，连续播放时停下，不自己换声音。只有这一句念不了的，这一句用系统的声音。
  */
-export function createAloud({ sounds, wanted, bySystem, hasKey, keyKnown, agree, onFallback }: AloudPorts) {
+export function createAloud({ sounds, wanted, bySystem, keyKnown, agree, onFallback }: AloudPorts) {
   /** 单句循环时，同一句不算好几次 */
   let last = ''
   /** 连着几句被拒绝。一直这样就不是哪一句的毛病，多半是模型不能用了 */
@@ -60,8 +58,7 @@ export function createAloud({ sounds, wanted, bySystem, hasKey, keyKnown, agree,
     if (bySystem()) return 'system'
     const now = sounds.ready(w)
     if (now) return give(w, now)
-    // 没有密钥，也从来没有存过：马上用系统的声音，不隔一拍
-    if (hasKey() === false && !sounds.any()) return 'system'
+    // 启动以后也会从其他设备收到声音。即使没有密钥，也要先查这一句。
     return look(w, alone)
   }
 }

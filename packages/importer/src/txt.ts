@@ -1,12 +1,17 @@
 import type { Block, Chapter, Manuscript, Mark } from './types.ts'
 import { ImportProblem } from './types.ts'
 
-const ENCODINGS = ['utf-8', 'shift_jis', 'euc-jp', 'windows-1252'] as const
+const ENCODINGS = ['shift_jis', 'euc-jp', 'windows-1252'] as const
 
 /** 旧的日语文件常是 Shift_JIS。先试能不能完整读出来，再看假名多不多 */
 export function decodeText(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    // 只有 UTF-8 解不开时才需要比较旧编码。
+  }
   const tries = ENCODINGS.flatMap((name) => {
     try {
       return [{ name, text: new TextDecoder(name, { fatal: true }).decode(bytes) }]
@@ -14,8 +19,6 @@ export function decodeText(bytes: Uint8Array): string {
       return []
     }
   })
-  const utf8 = tries.find((t) => t.name === 'utf-8')
-  if (utf8) return utf8.text
   const kana = (s: string) => (s.slice(0, 20_000).match(/[\u3040-\u30fe]/g)?.length ?? 0) / Math.min(s.length || 1, 20_000)
   const japanese = tries.filter((t) => kana(t.text) > 0.1).sort((a, b) => kana(b.text) - kana(a.text))[0]
   return (japanese ?? tries.find((t) => t.name === 'windows-1252') ?? tries[0])?.text ?? new TextDecoder().decode(bytes)
@@ -78,13 +81,14 @@ export function readTxt(raw: string): Manuscript {
   let title = ''
   const authors: string[] = []
   // 青空文库：开头是书名和作者，然后是两条横线夹着的说明；末尾从“底本：”开始是来源
-  const rule = lines.findIndex((l) => /^-{10,}$/.test(l.trim()))
-  if (rule > 0 && rule < 12) {
+  const divider = (line: string) => /^-{10,}$/.test(line.trim())
+  const rule = lines.findIndex(divider)
+  const second = rule > 0 && rule < 12 ? lines.findIndex((line, i) => i > rule && divider(line)) : -1
+  if (second > rule && lines.slice(rule + 1, second).some((line) => line.trim() === '【テキスト中に現れる記号について】')) {
     const head = lines.slice(0, rule).filter((l) => l.trim())
     title = readLine(head[0] ?? '').text
     if (head.length > 1) authors.push(readLine(head.at(-1) ?? '').text)
-    const second = lines.findIndex((l, i) => i > rule && /^-{10,}$/.test(l.trim()))
-    lines.splice(0, (second > 0 ? second : rule) + 1)
+    lines.splice(0, second + 1)
     const source = lines.findIndex((l) => /^底本：/.test(l.trim()))
     if (source > 0) lines.splice(source)
   }

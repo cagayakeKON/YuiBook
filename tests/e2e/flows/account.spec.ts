@@ -213,7 +213,7 @@ test('服务器停了：照常读，不打扰；退不出去时说清楚', async
   await expect(app.account.notice).toHaveCount(0)
   await app.account.leave.click()
   await app.account.submit.click()
-  await expect(app.account.status).toHaveAttribute('data-state', 'offline')
+  await expect(app.account.status).toHaveAttribute('data-state', 'proxy')
   await app.account.cancel.click()
   await expect(app.account.email).toHaveAttribute('data-id', me)
 })

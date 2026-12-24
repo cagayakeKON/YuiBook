@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { sumOf } from '../../data/index.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { fakeVoice, tone } from '../../testing/voice.ts'
 import { sentenceWanted, wordWanted } from './key.ts'
 
@@ -100,6 +101,8 @@ describe('不多花钱', () => {
   })
   test('存不下了：这次照样能听，说一声；生成一章时停下来', async () => {
     const v = fakeVoice()
+    diagnostics.open('')
+    const put = v.table.put
     v.table.put = async () => Promise.reject(Object.assign(new Error('full'), { name: 'QuotaExceededError' }))
     expect(await v.sounds.get(sentence(1))).toMatchObject({ from: 0 })
     expect(await v.sounds.get(sentence(1))).toMatchObject({ from: 0 })
@@ -107,6 +110,14 @@ describe('不多花钱', () => {
     expect(v.told).toContain('full')
     expect(v.sounds.isFull()).toBe(true)
     await expect(v.sounds.store(sentence(2))).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(v.asked).toHaveLength(1)
+    v.table.put = put
+    const retry = diagnostics.notices.getState().find((n) => n.code === 'storage.paid')?.retry
+    expect(retry).toBeTypeOf('function')
+    await Promise.all([retry?.(), retry?.()])
+    expect(await v.reopen().find(sentence(1))).not.toBeNull()
+    expect(v.asked).toHaveLength(1)
+    expect(v.sounds.isFull()).toBe(false)
   })
   test('别家的模型没有选的那种声音，用它的第一种，存的时候还是算选的那种', async () => {
     const v = fakeVoice()

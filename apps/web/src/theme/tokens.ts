@@ -31,3 +31,27 @@ export const bookFont = (l: Language): string => fonts[l.font]
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
 export const SAFE_BOTTOM = 'env(safe-area-inset-bottom,0px)'
+
+/** 功能界面的字号和圆角。保留现有书页的排版尺寸。 */
+export const typeSize = {
+  captionSmall: 13,
+  caption: 14,
+  bodySmall: 15,
+  body: 16,
+  bodyLarge: 17,
+  subtitle: 18,
+  subtitleLarge: 19,
+  titleSmall: 20,
+  titleMedium: 21,
+  title: 22,
+  titleLarge: 24,
+  headingSmall: 26,
+  heading: 28,
+  headingLarge: 32,
+  displaySmall: 36,
+  display: 38,
+  displayLarge: 40,
+  example: 76,
+  exampleWide: 104,
+} as const
+export const corner = { ...radius, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36 } as const

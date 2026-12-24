@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useParams } from 'react-router'
 import { dataStore } from '../data/index.ts'
+import { report } from '../diagnostics.ts'
 import { openImport } from '../features/import/index.ts'
 import { lookup, useAskImage } from '../features/lookup/index.ts'
 import { onPlaybackError, useSpeechMessages } from '../features/player/index.ts'
@@ -79,9 +80,16 @@ export function useGlobalInput(): void {
       removeEventListener('keydown', key)
     }
   }, [])
-  useEffect(() => onPlaybackError((code) => toast(t(`error.${ERRORS[code]}`))), [t])
+  useEffect(
+    () =>
+      onPlaybackError((code) => {
+        report({ area: 'player', level: 'error', code: 'playback.failed', visible: true })
+        toast(t(`error.${ERRORS[code]}`))
+      }),
+    [t],
+  )
   useEffect(() => {
-    const stop = dataStore.onSaveError(() => toast(t('common:error.storage')))
+    const stop = dataStore.onSaveError(() => report({ code: 'storage.write', area: 'storage', level: 'critical', retry: () => dataStore.retrySave() }))
     return () => void stop()
-  }, [t])
+  }, [])
 }

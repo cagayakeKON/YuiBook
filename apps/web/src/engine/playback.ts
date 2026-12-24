@@ -234,7 +234,15 @@ export function createPlayback(ports: PlaybackPorts) {
   /** 录音已经在手上就马上播，不隔一拍：iPad 上隔了一拍，浏览器就不认这次点击了 */
   function withUrl(url: Sound['url'], me: number, then: (url: string | null) => void) {
     if (url === null || typeof url === 'string') then(url)
-    else url.then((found) => me === turn && then(found))
+    else
+      url.then(
+        (found) => me === turn && then(found),
+        () => {
+          if (me !== turn) return
+          stop()
+          ports.onError('player.away')
+        },
+      )
   }
   const reached = (at: number) => ports.audio.ended() || ports.audio.time() >= at - END_MARGIN
   function record(url: string, from: number, me: number) {

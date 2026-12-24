@@ -6,6 +6,7 @@ import { BYTES_PER_SECOND, type SoundRow } from './row.ts'
 export { BYTES_PER_SECOND, type SoundRow } from './row.ts'
 
 const TYPE = 'audio/mpeg'
+type Audio = Uint8Array<ArrayBuffer> | Blob
 /** 句子的钥匙都以 s/书/声音/ 开头，单词的以 w/ 开头 */
 export const SENTENCES = 's/'
 export const WORDS = 'w/'
@@ -42,14 +43,15 @@ export interface SoundTable {
 
 export function createSoundTable(name: string): SoundTable {
   const db = new Files(name)
-  const bytes = async (file: string): Promise<Uint8Array<ArrayBuffer> | null> => {
+  // 本机生成的存成 ArrayBuffer，别的设备传来的整章可能是 Blob。
+  const read = async (file: string): Promise<Audio | null> => {
     const data = (await db.files.get(file))?.data
-    return data instanceof ArrayBuffer ? new Uint8Array(data) : null
+    return data instanceof Blob ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : null
   }
   const drop = async (files: Iterable<string>) => {
     for (const file of new Set(files)) if (!(await db.sounds.where('file').equals(file).count())) await db.files.delete(file)
   }
-  const save = (file: string, mp3: Uint8Array<ArrayBuffer>) => db.files.put({ path: file, data: mp3.slice().buffer, type: TYPE })
+  const save = (file: string, mp3: Audio) => db.files.put({ path: file, data: mp3 instanceof Blob ? mp3 : mp3.slice().buffer, type: TYPE })
   return {
     get: (key) => db.sounds.get(key),
     under: (prefix) => db.sounds.where('key').startsWith(prefix).toArray(),
@@ -63,7 +65,7 @@ export function createSoundTable(name: string): SoundTable {
       db.transaction('rw', db.files, db.sounds, async () => {
         const old = await db.sounds.get(row.key)
         // 旧的那一份先拿在手上，撤销时还能放回去
-        const before = old && (await bytes(old.file))
+        const before = old && (await read(old.file))
         await save(row.file, mp3)
         await db.sounds.put(row)
         if (old) await drop([old.file])
@@ -84,10 +86,10 @@ export function createSoundTable(name: string): SoundTable {
         if (row) await db.sounds.put({ ...row, ...change(row) })
       }),
     async sound(file) {
-      const here = await bytes(file)
+      const here = await read(file)
       // 别的设备念的，说明先到，声音听的时候才拿
       if (!here) await cloud.need([file])
-      const data = here ?? (await bytes(file))
+      const data = here ?? (await read(file))
       return data && new Blob([data], { type: TYPE })
     },
     async markQuiet(rows) {
@@ -100,23 +102,33 @@ export function createSoundTable(name: string): SoundTable {
         const rows = (await db.sounds.bulkGet([...keys])).filter((r) => r !== undefined).filter((r) => r.file)
         // 已经在同一个文件里了
         if (rows.length < 2 || new Set(rows.map((r) => r.file)).size < 2) return
-        const parts: Uint8Array<ArrayBuffer>[] = []
+        const parts: Audio[] = []
         const moved: SoundRow[] = []
-        const open = new Map<string, Uint8Array<ArrayBuffer> | null>()
+        const open = new Map<string, Audio | null>()
         let at = 0
         for (const row of rows) {
-          if (!open.has(row.file)) open.set(row.file, await bytes(row.file))
-          const part = open.get(row.file)?.subarray(Math.round(row.from * BYTES_PER_SECOND), Math.round(row.to * BYTES_PER_SECOND))
-          if (!part?.length) continue
-          moved.push({ ...row, file, from: at / BYTES_PER_SECOND, to: (at + part.length) / BYTES_PER_SECOND })
+          if (!open.has(row.file)) open.set(row.file, await read(row.file))
+          const source = open.get(row.file)
+          if (!source) continue
+          const from = Math.round(row.from * BYTES_PER_SECOND)
+          const to = Math.round(row.to * BYTES_PER_SECOND)
+          const part = source instanceof Blob ? source.slice(from, to) : source.subarray(from, to)
+          const size = part instanceof Blob ? part.size : part.length
+          if (!size) continue
+          moved.push({ ...row, file, from: at / BYTES_PER_SECOND, to: (at + size) / BYTES_PER_SECOND })
           parts.push(part)
-          at += part.length
+          at += size
         }
-        const whole = new Uint8Array(at)
-        moved.forEach((row, i) => {
-          whole.set(parts[i] as Uint8Array, Math.round(row.from * BYTES_PER_SECOND))
-        })
-        await save(file, whole)
+        if (parts.length < 2) return
+        if (parts.every((part): part is Uint8Array<ArrayBuffer> => !(part instanceof Blob))) {
+          const whole = new Uint8Array(at)
+          let offset = 0
+          for (const part of parts) {
+            whole.set(part, offset)
+            offset += part.length
+          }
+          await save(file, whole)
+        } else await save(file, new Blob(parts, { type: TYPE }))
         await db.sounds.bulkPut(moved)
         await drop(rows.map((r) => r.file))
       })

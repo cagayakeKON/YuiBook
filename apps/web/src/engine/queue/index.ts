@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { type Job, type JobKind, type JobTable, jobTable, nameHere } from '../../data/index.ts'
+import { report } from '../../diagnostics.ts'
 import { isShared, type Lane, nextJobs, type Shared } from './order.ts'
 
 export * from './order.ts'
@@ -9,7 +10,8 @@ export type Progress = Pick<Job, 'done' | 'total'> & { /** 这一份花了多少
 export interface Runner {
   /** 做下一份，返回做到哪里了。都做完了就是 null */
   step(): Promise<Progress | null>
-  close(): void
+  /** 交给下一页以前，等已经发出的请求存完，报上最后的进度和费用。 */
+  close: (() => void) | (() => Promise<Progress | undefined>)
 }
 /** 一种任务怎么做，由各个功能自己登记。排队的人不知道里面是什么 */
 export interface Kind {
@@ -18,7 +20,7 @@ export interface Kind {
   /** 再试也一样的错，马上说没做成，不等 */
   hopeless?(code: string): boolean
   /** 准备好从上次停下的地方接着做。没有东西要做就是 null */
-  open(job: Job): Promise<Runner | null>
+  open(job: Job, running: () => boolean): Promise<Runner | null>
   /** 取消时还要做什么，返回撤销它的函数。不写就只是不做了 */
   cancel?(job: Job): () => void
 }
@@ -65,6 +67,16 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   const here = new Set<string>()
   const elsewhere = new Set<string>()
   const waiters = new Map<string, (() => void)[]>()
+  const writing = new Map<string, Promise<void>>()
+  const operations = new Map<string, number>()
+  let serial = 0
+  const operation = (id: string) => {
+    const n = operations.get(id) ?? ++serial
+    operations.set(id, n)
+    return n
+  }
+  const record = (id: string, code: string) => report({ area: 'jobs', level: 'info', code, operation: operation(id) })
+  const paid = (j: Job) => kinds.get(j.kind)?.lane === 'paid'
   const others = new BroadcastChannel(name)
   // 测试时不要因为它一直不结束
   ;(others as { unref?(): void }).unref?.()
@@ -83,20 +95,97 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     }, true)
     settle(id)
   }
-  /** 存不下也不要紧，做出来的东西在别处，下次打开会重新算 */
-  const write = (id: string, job: Job | null) => {
-    show(id, job)
-    others.postMessage({ id, job } satisfies News)
-    void (job ? table.put(job) : table.remove(id)).catch(() => undefined)
+  const publish = (data: News) => {
+    const old = get(data.id)
+    if ('job' in data) show(data.id, data.job)
+    else if (old) show(data.id, { ...old, ...data.part })
+    others.postMessage(data)
   }
-  /** 只说变了什么。整条一起写的话，这边的进度会盖掉那边刚按的暂停 */
-  const change = (id: string, part: Partial<Job>) => {
+  /** 即使别页的广播还没到，下一次请求前也要服从用户已经按下的暂停或取消。 */
+  const allowed = (row: Job) => {
+    if (!row.permit) return true
+    let action: 'run' | 'pause' | 'cancel' = 'pause'
+    try {
+      action = table.check(row.permit)
+    } catch {
+      report({ area: 'jobs', level: 'critical', code: 'storage.pause', operation: operation(row.id) })
+    }
+    if (action === 'run') return true
+    show(row.id, action === 'cancel' ? null : { ...row, state: 'paused', error: null })
+    return false
+  }
+  /** 重试只修复本机记录，是否重新发请求由用户另行决定。 */
+  const failedWrite = (job: Job, stop: boolean, removed: boolean) => {
+    const { id, permit } = job
+    const current = get(id)
+    if (removed ? !!current : !current || current.permit !== permit) return
+    const code = paid(job) ? (stop ? 'storage.pause' : 'storage.paid') : 'storage.write'
+    if (current && !atRest(current) && paid(job)) {
+      publish({ id, part: { state: 'failed', error: code } })
+      if (permit) {
+        try {
+          table.stop(permit, false)
+        } catch {
+          // 运行许可也写不了时，下面的提示保留到用户重试。
+        }
+      }
+    }
+    report({
+      area: 'jobs',
+      code,
+      level: paid(job) ? 'critical' : 'warning',
+      operation: operation(id),
+      retry: async () => {
+        const latest = get(id)
+        if (removed && !latest) {
+          await table.remove(id)
+          if (permit) table.stop(permit, false)
+        } else if (latest && latest.permit === permit && atRest(latest)) await table.put(latest)
+      },
+    })
+  }
+  /** 暂停、取消先同步撤销运行许可。进度只改这几项，不能盖掉另一页刚按的暂停。 */
+  const save = (data: News): Promise<void> => {
+    const { id } = data
     const old = get(id)
-    if (!old) return
-    show(id, { ...old, ...part })
-    others.postMessage({ id, part } satisfies News)
-    void table.change(id, part).catch(() => undefined)
+    const row = 'job' in data ? data.job : old && { ...old, ...data.part }
+    const job = row ?? old
+    if (!job) return Promise.resolve()
+    const state = 'job' in data ? data.job?.state : data.part.state
+    const stop = !row || (state === 'paused' && !row.error)
+    const store = async () => {
+      let markerFailed = false
+      try {
+        if (paid(job) && row && (state === 'waiting' || (state === 'running' && !row.permit))) {
+          const next = table.allow()
+          if (next) {
+            row.permit = next
+            if ('part' in data) data.part.permit = next
+          }
+          if (old?.permit && old.permit !== next) table.stop(old.permit, false)
+        }
+        if (job.permit && (stop || state === 'done' || state === 'failed')) table.stop(job.permit, !row)
+      } catch {
+        markerFailed = true
+      }
+      publish(data)
+      if (markerFailed && !stop) throw new Error('storage.paid')
+      if (!row) {
+        await table.remove(id)
+        if (job.permit && !markerFailed) table.stop(job.permit, false)
+      } else if ('job' in data || old?.error === 'storage.paid') await table.put(row)
+      else await table.change(id, data.part)
+    }
+    const work = store()
+      .catch(() => failedWrite(job, stop, !row))
+      .finally(() => {
+        if (writing.get(id) === work) writing.delete(id)
+      })
+    writing.set(id, work)
+    return work
   }
+  const write = (id: string, job: Job | null) => save({ id, job })
+  const change = (id: string, part: Partial<Job>) => save({ id, part })
 
   const lockOf = (job: Job) => (kinds.get(job.kind)?.lane === 'paid' ? `${name}.paid` : `${name}.${job.id}`)
   /** 别的标签页在做。等它做完或者关掉了，再看要不要接过来 */
@@ -107,7 +196,12 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       .request(lockOf(job), async () => {
         elsewhere.delete(job.id)
       })
-      .then(pump)
+      .then(pump, () => {
+        // 未取得锁时不能修改另一页的运行许可。
+        elsewhere.delete(job.id)
+        const local = get(job.id)
+        if (local && !atRest(local)) show(job.id, { ...local, state: 'failed', error: 'unknown' })
+      })
   }
   others.addEventListener('message', ({ data }: MessageEvent<News>) => {
     const { id } = data
@@ -121,49 +215,63 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   async function work(id: string, kind: Kind): Promise<void> {
     let runner: Runner | null = null
     let tries = 0
-    const going = () => get(id)?.state === 'running'
-    change(id, { state: 'running', error: null })
+    const going = () => {
+      const job = get(id)
+      return job?.state === 'running' && allowed(job)
+    }
+    const progress = (step: Progress) => change(id, { done: step.done, total: step.total, cost: (get(id)?.cost ?? 0) + (step.cost ?? 0) })
+    if (kind.lane === 'paid') await writing.get(id)
+    const ready = get(id)
+    if (!ready || atRest(ready) || !allowed(ready)) return
+    await change(id, { state: 'running', error: null })
     try {
       while (going()) {
         try {
           const job = get(id)
           if (!job) return
-          runner ??= await kind.open(job)
+          runner ??= await kind.open(job, going)
           if (!going()) return
           const step = await runner?.step()
           tries = 0
-          if (!step) {
-            // 不花钱的做完就不列了，结果在书架上看得到
-            if (going()) kind.lane === 'paid' ? change(id, { state: 'done', done: get(id)?.total ?? 0 }) : write(id, null)
-            return
-          }
-          change(id, { done: step.done, total: step.total, cost: (get(id)?.cost ?? 0) + (step.cost ?? 0) })
+          if (!step) break
+          await progress(step)
         } catch (error) {
           const code = codeOf(error)
           // 刚好在这时暂停或取消了，就不用再说出错
           if (!going()) return
-          const pause = kind.lane !== 'local' && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
+          const pause = kind.lane !== 'local' && code !== 'space' && code !== 'storage' && code !== 'storage.paid' && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
           if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code })
           await wait(pause)
         }
       }
     } finally {
-      runner?.close()
+      const last = await runner?.close()
+      if (last) await progress(last)
     }
+    // 等最后一批在途请求与本机写入都收完，才显示完成或从列表移除。
+    if (going()) await (kind.lane === 'paid' ? change(id, { state: 'done', done: get(id)?.total ?? 0 }) : write(id, null))
   }
   async function perform(job: Job, kind: Kind): Promise<void> {
     const { id } = job
     here.add(id)
-    const mine = navigator.locks
-      ? await navigator.locks.request(lockOf(job), { ifAvailable: true }, async (lock) => {
+    let mine = true
+    try {
+      if (!navigator.locks) await work(id, kind)
+      else
+        mine = await navigator.locks.request(lockOf(job), { ifAvailable: true }, async (lock) => {
           if (lock) await work(id, kind)
           return lock !== null
         })
-      : await work(id, kind).then(() => true)
-    here.delete(id)
-    if (!mine) watch(job)
-    settle(id)
-    pump()
+    } catch (error) {
+      if (!atRest(get(id))) await change(id, { state: 'failed', error: codeOf(error) })
+      else report({ level: 'warning', area: 'jobs', code: 'task.failed', visible: true, operation: operation(id) })
+    } finally {
+      here.delete(id)
+      if (!mine) watch(job)
+      settle(id)
+      if (!get(id)) operations.delete(id)
+      pump()
+    }
   }
   function pump(): void {
     for (const id of nextJobs(all(), { lane: (k) => kinds.get(k)?.lane, here, elsewhere })) {
@@ -173,8 +281,15 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     }
   }
   const again = (list: readonly Job[]) => {
-    for (const j of list) change(j.id, { state: 'waiting', error: null })
+    for (const j of list) {
+      record(j.id, 'task.resume')
+      void change(j.id, { state: 'waiting', error: null })
+    }
     pump()
+  }
+  const pause = (id: string) => {
+    record(id, 'task.pause')
+    void change(id, { state: 'paused', error: null })
   }
   const place = (at: 'first' | 'last') => (at === 'first' ? Math.min(0, ...all().map((j) => j.order)) - 1 : Math.max(0, ...all().map((j) => j.order)) + 1)
 
@@ -185,10 +300,13 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       pump()
     },
     async start() {
-      const rows = await table.all().catch(() => [])
+      const rows = await table.all().catch((cause: unknown) => {
+        throw new Error('storage.queue', { cause })
+      })
       for (const row of rows) {
         // 这时已经加进来的，以新的为准
         if (get(row.id)) continue
+        if ((!atRest(row) || isShared(row.error)) && !allowed(row)) continue
         if (row.state === 'done') void table.remove(row.id).catch(() => undefined)
         // 自己暂停的不动。没有网、没有额度的再试一次；不花钱的没做成也再试一次
         else show(row.id, isShared(row.error) || (row.state === 'failed' && (kinds.get(row.kind)?.lane ?? 'paid') !== 'paid') ? { ...row, state: 'waiting', error: null } : row)
@@ -197,13 +315,14 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       pump()
     },
     add(job, at = 'last') {
+      record(job.id, 'task.add')
       const old = get(job.id)
       if (!old || atRest(old)) write(job.id, { cost: 0, ...old, ...job, state: 'waiting', error: null, order: place(at) })
       const rest = new Promise<void>((done) => waiters.set(job.id, [...(waiters.get(job.id) ?? []), done]))
       pump()
       return rest
     },
-    pause: (id) => change(id, { state: 'paused', error: null }),
+    pause,
     resume(id) {
       const job = get(id)
       if (job) again(isShared(job.error) ? all().filter((j) => j.error === job.error) : [job])
@@ -215,6 +334,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     cancel(id) {
       const old = get(id)
       if (!old) return () => undefined
+      record(id, 'task.cancel')
       const undo = kinds.get(old.kind)?.cancel?.(old)
       write(id, null)
       return () => {
@@ -227,7 +347,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       if (get(id)) write(id, null)
     },
     pauseAll() {
-      for (const j of all()) if (j.state === 'running' || j.state === 'waiting') change(j.id, { state: 'paused', error: null })
+      for (const j of all()) if (j.state === 'running' || j.state === 'waiting') pause(j.id)
     },
     resumeAll: () => again(all().filter((j) => j.state === 'paused')),
     recovered: (reason) => again(all().filter((j) => j.error === reason)),

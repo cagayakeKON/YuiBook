@@ -10,7 +10,7 @@ import { hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
 import { useConnected, useExplained } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
@@ -21,12 +21,12 @@ import { dialog, type Prepare } from './store.ts'
 
 const Section = styled('section')(({ theme }) => ({
   marginTop: 24,
-  '& > header': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 4, '& > h3': { flex: '1 0 auto', fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') } },
+  '& > header': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 4, '& > h3': { flex: '1 0 auto', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') } },
   '& .quick': { display: 'flex', flexWrap: 'wrap', gap: 8, [theme.breakpoints.down('sm')]: { order: 1, width: '100%', marginBottom: 6 } },
 }))
 /** 章多的时候只在这里面滚，上下的都还看得见 */
 const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` }, '& > li > label': { borderRadius: 0 } })
-const Sum = styled('p')({ flex: '1000 1 0', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, color: role('on-surface') } })
+const Sum = styled('p')({ flex: '1000 1 0', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') } })
 
 /** 提前准备几章：解释、朗读，哪几章，快还是省，一共多少钱。点了开始才花钱 */
 export function PrepareDialog() {

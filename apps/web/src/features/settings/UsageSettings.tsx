@@ -6,11 +6,11 @@ import { dateOf, type Measure, type ModelUse, measureOf, PARTS, reportOf, SPANS,
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, IconButton, Pressable, Segmented } from '../../ui/index.ts'
 import { Card, Group } from './parts.tsx'
-import { StoredCard } from './StoredContent.tsx'
-import { useModelName, useNumbers, useUsage } from './useUsage.ts'
+import { ReadFailure, StoredCard } from './StoredContent.tsx'
+import { useModelName, useNumbers, type useUsage } from './useUsage.ts'
 
 const StackedBars = lazy(() => import('../../ui/Chart.tsx'))
 const COLORS: Record<ModelUse, string> = { speech: role('chart-1'), hear: role('chart-2'), text: role('chart-3'), decide: role('chart-4') }
@@ -24,14 +24,14 @@ const Total = styled('div')({
   margin: '12px 0 8px',
   '&[data-blank]': { marginTop: -8 },
   // 换图和表格的按钮跟着这一行，下面的数字多长都不会把它挤走
-  '& .what': { flex: '1 0 100%', display: 'flex', alignItems: 'center', gap: 4, minHeight: 44, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), '& > :last-child:is(.MuiIconButton-root)': { marginLeft: 'auto', marginRight: -10 } },
-  '& b': { fontSize: 36, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em', fontVariantNumeric: 'tabular-nums' },
-  '& small': { fontSize: 14, lineHeight: '22px', paddingBottom: 6, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '& .what': { flex: '1 0 100%', display: 'flex', alignItems: 'center', gap: 4, minHeight: 44, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& > :last-child:is(.MuiIconButton-root)': { marginLeft: 'auto', marginRight: -10 } },
+  '& b': { fontSize: typeSize.displaySmall, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em', fontVariantNumeric: 'tabular-nums' },
+  '& small': { fontSize: typeSize.caption, lineHeight: '22px', paddingBottom: 6, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
 /** 图下面的一段：模型、书、存着的 */
 const Part = styled('section')({ marginTop: 28 })
 const Plot = styled('div')({ minHeight: 220 })
-const Quiet = styled('p')({ display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: 15, lineHeight: '24px', textAlign: 'center', textWrap: 'balance' })
+const Quiet = styled('p')({ display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: typeSize.bodySmall, lineHeight: '24px', textAlign: 'center', textWrap: 'balance' })
 const Uses = styled('div')({
   display: 'grid',
   gridTemplateColumns: '1fr 1fr',
@@ -39,9 +39,9 @@ const Uses = styled('div')({
   marginTop: 12,
   '& > button': { display: 'grid', gridTemplateColumns: '12px minmax(0,1fr)', alignItems: 'center', gap: '2px 10px', minHeight: 64, padding: '10px 14px', borderRadius: radius.field, background: role('paper') },
   '& > button[aria-pressed=true]': { background: role('secondary-container'), color: role('on-secondary-container'), '& small': { color: 'inherit' } },
-  '& i': { width: 12, height: 12, borderRadius: 4 },
-  '& small': { fontSize: 14, lineHeight: '20px', color: role('on-surface-variant') },
-  '& b': { gridColumn: 2, fontSize: 17, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& i': { width: 12, height: 12, borderRadius: corner.joint },
+  '& small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
+  '& b': { gridColumn: 2, fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '@container pane (min-width:560px)': { gridTemplateColumns: 'repeat(4,1fr)' },
 })
 const Row = styled('div')({
@@ -51,10 +51,10 @@ const Row = styled('div')({
   alignItems: 'baseline',
   padding: '14px 18px',
   background: role('paper'),
-  '& > span': { fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
-  '& > b': { fontSize: 16, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
-  '& > small': { gridColumn: '1/-1', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
-  '& > .line': { gridColumn: '1/-1', height: 8, marginTop: 4, borderRadius: 4, '& > i': { display: 'block', height: '100%', minWidth: 4, borderRadius: 4, background: role('primary') } },
+  '& > span': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
+  '& > b': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& > small': { gridColumn: '1/-1', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '& > .line': { gridColumn: '1/-1', height: 8, marginTop: 4, borderRadius: corner.joint, '& > i': { display: 'block', height: '100%', minWidth: 4, borderRadius: corner.joint, background: role('primary') } },
 })
 /** 窄的时候横着滚：日期不动，合计紧跟着日期，最先看得到 */
 const Table = styled('div')({
@@ -63,7 +63,7 @@ const Table = styled('div')({
   borderRadius: radius.field,
   background: role('paper'),
   scrollbarWidth: 'thin',
-  '& table': { width: '100%', borderCollapse: 'collapse', fontSize: 14, lineHeight: '20px', fontVariantNumeric: 'tabular-nums' },
+  '& table': { width: '100%', borderCollapse: 'collapse', fontSize: typeSize.caption, lineHeight: '20px', fontVariantNumeric: 'tabular-nums' },
   '& :is(th,td)': { padding: '0 6px', height: 44, '@container pane (min-width:560px)': { padding: '0 16px' }, textAlign: 'right', fontWeight: 400, whiteSpace: 'nowrap' },
   '& tr > :first-of-type': { position: 'sticky', left: 0, background: 'inherit', textAlign: 'left', paddingLeft: 6 },
   '& tbody tr': { background: role('paper') },
@@ -76,9 +76,9 @@ const Table = styled('div')({
 const Day = styled(Pressable)({ '&&': { display: 'flex', alignItems: 'center', minHeight: 44, padding: '0 12px', borderRadius: radius.small } })
 
 /** 花了多少钱、用了多少 token。每种用途一个颜色，点一天或一种用途，数字跟着变 */
-export function UsageSettings() {
+export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> }) {
   const { t } = useTranslation(['settings', 'common'])
-  const rows = useUsage()
+  const { rows, failed, retry } = usage
   const num = useNumbers()
   const nameOf = useModelName()
   const books = useData((s) => s.records.books)
@@ -90,6 +90,7 @@ export function UsageSettings() {
   const [table, setTable] = useState(false)
   const [now] = useState(Date.now)
   const report = useMemo(() => rows && reportOf(rows, { span, by, use, slot, now }), [rows, span, by, use, slot, now])
+  if (failed) return <ReadFailure retry={retry} usage />
   if (!rows || !report) return null
   /** 一次都没有用过：画面和平时一样，图的位置写明以后这里有什么。没有东西可以换着看，就不放那些开关 */
   const blank = !rows.length

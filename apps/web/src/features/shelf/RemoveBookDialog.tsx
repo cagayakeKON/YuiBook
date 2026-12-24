@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, cloud, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
-import { sentencePrefix } from '../../engine/speech/index.ts'
+import { type Book, cleanup, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, createDialogStore, Dialog, RadioGroup, RadioOption, toast } from '../../ui/index.ts'
 
@@ -13,29 +12,36 @@ interface Kept {
   cost: number
 }
 const dialog = createDialogStore<{ bookId: string; kept: Kept }>()
-/** 别的设备做的也先拿来，再一起删。只删手上有的，云端的还会回来 */
-async function forgetMade(bookId: string): Promise<void> {
-  await cloud.freshen(bookId)
-  await Promise.all([soundTable.remove(sentencePrefix(bookId)), explainTable.removeBook(bookId)])
-}
-
 /** 移除一本书，可以撤销。做过朗读、解释的先问一声要不要留着，因为那是花钱买的 */
 export function useRemoveBook(): (book: Book) => Promise<void> {
   const remove = useRemove()
+  const { t } = useTranslation('common')
   return async (book) => {
-    const [said, explained] = (await Promise.all([soundTable.sizes().catch(() => []), explainTable.sizes().catch(() => [])])).map((all) => all.find((s) => s.bookId === book.id))
-    const kept = { speech: said?.count ?? 0, explain: explained?.count ?? 0, bytes: (said?.bytes ?? 0) + (explained?.bytes ?? 0), cost: (said?.cost ?? 0) + (explained?.cost ?? 0) }
-    if (kept.speech || kept.explain) dialog.open({ bookId: book.id, kept })
-    else remove(book)
+    try {
+      const [said, explained] = (await Promise.all([soundTable.sizes(), explainTable.sizes()])).map((all) => all.find((s) => s.bookId === book.id))
+      const kept = { speech: said?.count ?? 0, explain: explained?.count ?? 0, bytes: (said?.bytes ?? 0) + (explained?.bytes ?? 0), cost: (said?.cost ?? 0) + (explained?.cost ?? 0) }
+      if (kept.speech || kept.explain) dialog.open({ bookId: book.id, kept })
+      else remove(book)
+    } catch {
+      toast(t('error.storage'))
+    }
   }
 }
 function useRemove() {
   const { t } = useTranslation(['shelf', 'common'])
   const favorites = useData((s) => s.records.favorites)
-  return ({ id, title }: Book) => {
+  return ({ id, title }: Book, drop = false) => {
     const count = [...favorites.values()].filter((f) => f.source.from === 'book' && f.source.bookId === id).length
     const undo = run(removeBook({ bookId: id }))
-    toast(count ? t('removedKept', { title, count }) : t('removed', { title }), { label: t('common:action.undo'), run: undo })
+    const pending = drop ? cleanup.defer(id, () => toast(t('remove.failed'))) : null
+    toast(count ? t('removedKept', { title, count }) : t('removed', { title }), {
+      label: t('common:action.undo'),
+      run: () => {
+        pending?.cancel()
+        undo()
+      },
+      discard: pending?.discard,
+    })
   }
 }
 
@@ -51,8 +57,7 @@ function Form({ book, kept }: { book: Book; kept: Kept }) {
   const remove = useRemove()
   const submit = () => {
     dialog.close()
-    remove(book)
-    if (then === 'drop') void forgetMade(book.id).catch(() => undefined)
+    remove(book, then === 'drop')
   }
   return (
     <Dialog

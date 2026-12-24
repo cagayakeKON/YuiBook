@@ -5,19 +5,19 @@ import { useTranslation } from 'react-i18next'
 import { type Book, editSentence, faceOf, run, type Sentence, useData, wordText } from '../../data/index.ts'
 import { editSentenceDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Dialog, Field, Fold, Seal, TextInput, toast } from '../../ui/index.ts'
 import { quietFor, useSentenceActions } from './useSentenceActions.ts'
 
 const Where = styled('span')({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', '& > [lang]': { marginRight: 14 } })
-const Hint = styled('p')({ fontSize: 14, lineHeight: '20px', marginTop: 8, color: role('on-surface-variant'), '&[role=alert]': { color: role('error') } })
+const Hint = styled('p')({ fontSize: typeSize.caption, lineHeight: '20px', marginTop: 8, color: role('on-surface-variant'), '&[role=alert]': { color: role('error') } })
 /** 每个词一行：词、读音、意思 */
 const WordList = styled('ul')(({ theme }) => ({
   display: 'grid',
   gap: 6,
   '& > li': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr)', gap: 6, alignItems: 'center' },
-  '& b': { fontSize: 18, lineHeight: '24px', fontWeight: 600, overflowWrap: 'anywhere' },
-  '& .MuiInputBase-root': { borderRadius: 10, padding: '8px 12px' },
+  '& b': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600, overflowWrap: 'anywhere' },
+  '& .MuiInputBase-root': { borderRadius: corner.chip, padding: '8px 12px' },
   [theme.breakpoints.down('sm')]: {
     '& > li': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', paddingBlock: 6 },
     '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` },
@@ -90,7 +90,7 @@ function Editor({ book, s, open }: { book: Book; s: Sentence; open: boolean }) {
       }
       actions={<SaveActions cancelId={ids.reader.editCancel} saveId={ids.reader.editSave} onCancel={close} />}
     >
-      <Field testId={ids.reader.editText} label={t('edit.text')} value={form.text} onChange={set('text')} lang={lang} book multiline maxRows={8} error={empty} sx={{ fontSize: 19, lineHeight: '32px' }} />
+      <Field testId={ids.reader.editText} label={t('edit.text')} value={form.text} onChange={set('text')} lang={lang} book multiline maxRows={8} error={empty} sx={{ fontSize: typeSize.subtitleLarge, lineHeight: '32px' }} />
       <Hint {...(empty ? { role: 'alert' } : {})}>{empty ? t('edit.empty') : t('edit.textHint')}</Hint>
       <Field testId={ids.reader.editTranslation} label={t('edit.translation')} value={form.translation} onChange={set('translation')} multiline maxRows={8} placeholder={t('edit.optional')} />
       <Field testId={ids.reader.editStructure} label={t('edit.structure')} value={form.structure} onChange={set('structure')} multiline maxRows={8} placeholder={t('edit.optional')} />

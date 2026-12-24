@@ -120,6 +120,27 @@ describe('导入一本书', () => {
 })
 
 describe('中途断了', () => {
+  test('书架记录没有写入时先不做章节，释放线程并保留可继续的任务', async () => {
+    const desk = newDesk()
+    const closed = vi.spyOn(desk, 'close')
+    const chapter = vi.spyOn(desk, 'chapter')
+    const check = vi.spyOn(dataStore, 'confirmed').mockRejectedValue(new Error('storage.unsaved'))
+    try {
+      const { id, finished } = await start(epub('书架写入失败'), desk)
+      await finished
+      expect(jobOf(id)).toMatchObject({ state: 'failed', done: 0, error: 'storage.unsaved' })
+      expect(chapter).not.toHaveBeenCalled()
+      expect(closed).toHaveBeenCalledOnce()
+      expect(getData().content.get(id)?.outline?.pictures).toBe(false)
+      check.mockRestore()
+      await dataStore.retrySave()
+      queue.resume(importJob(id))
+      await vi.waitFor(() => expect(jobOf(id)).toBeUndefined())
+      expect(getData().content.get(id)?.outline?.pictures).toBe(true)
+    } finally {
+      check.mockRestore()
+    }
+  })
   /** 做到第几章时出错 */
   const failing = (at: number, done: number[] = []): Desk & { close(): void } => {
     const desk = newDesk()

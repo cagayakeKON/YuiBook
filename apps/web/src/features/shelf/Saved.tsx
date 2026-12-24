@@ -6,7 +6,7 @@ import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData } f
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, heroSurface, radius, role } from '../../theme/index.ts'
+import { ellipsis, heroSurface, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead } from '../../ui/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
@@ -35,8 +35,8 @@ const Top = styled('div')({
   display: 'flex',
   alignItems: 'center',
   gap: 10,
-  '& > span': { flex: 1, fontWeight: 500, fontSize: 15, ...ellipsis },
-  '& > small': { flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontVariantNumeric: 'tabular-nums', marginRight: 4, opacity: 0.86 },
+  '& > span': { flex: 1, fontWeight: 500, fontSize: typeSize.bodySmall, ...ellipsis },
+  '& > small': { flex: 'none', whiteSpace: 'nowrap', fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums', marginRight: 4, opacity: 0.86 },
   '& > button': { margin: '0 -4px' },
 })
 const Quote = styled(Pressable)(({ theme }) => ({
@@ -56,9 +56,9 @@ const Bottom = styled('div')({
   display: 'flex',
   alignItems: 'center',
   gap: 10,
-  '& > p': { flex: 1, fontSize: 16, lineHeight: '26px' },
-  '& b': { fontSize: 20, fontWeight: 600, marginRight: 10 },
-  '& p > span': { fontSize: 15, marginRight: 12, opacity: 0.86 },
+  '& > p': { flex: 1, fontSize: typeSize.body, lineHeight: '26px' },
+  '& b': { fontSize: typeSize.titleSmall, fontWeight: 600, marginRight: 10 },
+  '& p > span': { fontSize: typeSize.bodySmall, marginRight: 12, opacity: 0.86 },
 })
 
 function QuoteCard({ list }: { list: FavoriteView[] }) {

@@ -3,6 +3,7 @@ export interface Step {
   /** 当时提示条上写的 */
   text: string
   undo(): void
+  discard?: (() => void) | undefined
   /** 再给用户看时，按钮上写什么。没有就不再给看 */
   label?: string | undefined
   /** 提示条还开着时就被后一条顶掉了，用户没来得及按 */
@@ -14,7 +15,7 @@ export function createUndoStack() {
   return {
     push(step: Step) {
       steps.push(step)
-      if (steps.length > MOST) steps.shift()
+      if (steps.length > MOST) steps.shift()?.discard?.()
     },
     /** 后一条提示来了，前一条还没看完 */
     cover(step: Step | undefined) {

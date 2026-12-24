@@ -4,7 +4,7 @@ import { type KeyboardEvent, type MouseEvent, memo, type ReactNode, useMemo } fr
 import { useTranslation } from 'react-i18next'
 import { around, type FavoriteView, faceOf } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, lineClamp, radius, role, wellColor } from '../../theme/index.ts'
+import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, faceStyle, Icon, IconButton, Marked, Pressable, Seal } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 import { clipFor } from './actions.ts'
@@ -19,7 +19,7 @@ const Title = styled('h2')(({ theme }) => ({
   minHeight: 40,
   '& > span': ellipsis,
   '& > small': { ...theme.typography.button, flex: 'none', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
-  '& > svg': { width: 36, height: 36, padding: 7, borderRadius: 18, background: role('surface-container-high'), color: role('on-surface-variant') },
+  '& > svg': { width: 36, height: 36, padding: 7, borderRadius: corner.panel, background: role('surface-container-high'), color: role('on-surface-variant') },
 }))
 const Row = styled('li')({
   display: 'flex',
@@ -46,22 +46,22 @@ const Body = styled(Pressable)(({ theme }) => ({
   borderRadius: radius.joint,
   minHeight: 60,
   backgroundImage: 'none',
-  fontSize: 16,
+  fontSize: typeSize.body,
   scrollMargin: '132px 0 24px',
   overflowWrap: 'anywhere',
   '--quiet-color': `var(--quiet, ${role('on-surface-variant')})`,
-  '& > .word': { gridRow: '1/3', '& > b': { fontSize: 20, lineHeight: '28px', fontWeight: 600 }, '& > small': { display: 'block', fontSize: 14, lineHeight: '24px', color: 'var(--quiet-color)' } },
+  '& > .word': { gridRow: '1/3', '& > b': { fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600 }, '& > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '24px', color: 'var(--quiet-color)' } },
   '& > .meaning': { lineHeight: '28px', ...lineClamp(2) },
-  '& > .line': { gridColumn: 2, fontSize: 15, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { color: role('primary'), fontWeight: 600 } },
-  '& > .extra': { gridColumn: 2, display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 14, lineHeight: '22px', color: 'var(--quiet-color)' },
-  '& > .extra > i': { flex: 'none', padding: '0 9px', borderRadius: 11, background: `var(--tag, ${wellColor})` },
+  '& > .line': { gridColumn: 2, fontSize: typeSize.bodySmall, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { color: role('primary'), fontWeight: 600 } },
+  '& > .extra': { gridColumn: 2, display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: typeSize.caption, lineHeight: '22px', color: 'var(--quiet-color)' },
+  '& > .extra > i': { flex: 'none', padding: '0 9px', borderRadius: corner.pillSmall, background: `var(--tag, ${wellColor})` },
   '& > .extra > span': { ...ellipsis, '& > svg': { display: 'inline', verticalAlign: -2, marginRight: 5 } },
   '& > .extra > i + span': { marginLeft: 4 },
   // 句子和语法比较长，一栏排下来
   '&[data-long]': {
     gridTemplateColumns: 'minmax(0,1fr)',
     '& > *': { gridColumn: '1 !important', gridRow: 'auto !important' },
-    '&[data-kind=sentence] > .word > b': { fontSize: 18, lineHeight: '30px', fontWeight: 500 },
+    '&[data-kind=sentence] > .word > b': { fontSize: typeSize.subtitle, lineHeight: '30px', fontWeight: 500 },
     '&[data-kind=sentence] > .meaning': { color: 'var(--quiet-color)' },
   },
   '&[aria-pressed]': { paddingLeft: 58, borderRadius: 0 },
@@ -76,7 +76,7 @@ const Check = styled('i')({
   top: 16,
   width: 24,
   height: 24,
-  borderRadius: 12,
+  borderRadius: corner.row,
   display: 'grid',
   placeItems: 'center',
   boxShadow: `inset 0 0 0 2px ${role('outline')}`,

@@ -4,18 +4,18 @@
  */
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkImports, sources } from './imports.mjs'
+import { checkTranslations, plural } from './translations.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const src = join(root, 'apps/web/src')
 const locales = join(root, 'packages/locales')
 
-const files = readdirSync(src, { recursive: true, withFileTypes: true })
-  .filter((f) => f.isFile() && /\.tsx?$/.test(f.name) && !f.name.endsWith('.test.ts') && !f.parentPath.includes('testing'))
-  .map((f) => join(f.parentPath, f.name))
+const files = sources()
+const web = [...files].filter(([name]) => name.startsWith('apps/web/src/'))
 /** 去掉注释，免得把说明里的字也算进去 */
-const code = new Map(files.map((f) => [relative(root, f).replaceAll('\\', '/'), readFileSync(f, 'utf8').replace(/(?<!\w)\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '')]))
+const code = new Map(web.map(([file, text]) => [file, text.replace(/(?<!\w)\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '')]))
 
 /** 每种界面语言都要有同样的文字，占位符也要一样 */
 function checkLocales() {
@@ -27,8 +27,6 @@ function checkLocales() {
         .filter((f) => f.endsWith('.json'))
         .map((f) => [f.slice(0, -5), flat(JSON.parse(readFileSync(join(locales, lang, f), 'utf8')))]),
     )
-  // 英语分单数和复数，中文不分，所以去掉结尾再比
-  const plural = (key) => key.replace(/_(zero|one|two|few|many|other)$/, '')
   const holes = (text) => [...new Set([...text.matchAll(/\{\{\s*(\w+)[^}]*\}\}/g)].map((m) => m[1]))].sort().join()
   const base = read('zh-Hans')
   const langs = readdirSync(locales, { withFileTypes: true })
@@ -50,24 +48,8 @@ function checkLocales() {
       for (const [k, v] of mine) if (/[\u4e00-\u9fff]/.test(v)) problems.push(`${lang}/${ns}.json 的 ${k} 还是中文：${v}`)
     }
   }
-  // 代码里没有用到的文字
-  const literals = new Set()
-  const patterns = []
-  for (const text of code.values()) {
-    for (const m of text.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) literals.add((m[1] ?? m[2]).replace(/^\w+:/, ''))
-    for (const m of text.matchAll(/`([^`]*\$\{[^`]*)`/g)) {
-      const body = m[1].replace(/^\w+:/, '')
-      const parts = body.split(/\$\{[^}]*\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      if (parts.join('').replace(/\\/g, '').length > 2) patterns.push(new RegExp(`^${parts.join('.+')}$`))
-    }
-  }
-  for (const [ns, list] of Object.entries(base)) {
-    if (ns === 'pos') continue // 词性由代码拼出来，见 i18n/pos.ts
-    for (const [k] of list) {
-      const key = plural(k)
-      if (!literals.has(key) && !patterns.some((p) => p.test(key))) problems.push(`zh-Hans/${ns}.json 的 ${k} 没有地方用到`)
-    }
-  }
+  const keys = Object.entries(base).flatMap(([ns, entries]) => entries.map(([key]) => `${ns}:${key}`))
+  problems.push(...checkTranslations(web, keys))
   return problems
 }
 
@@ -121,6 +103,7 @@ const results = await Promise.all([
   command('应用的类型', ['tsc', '-p', 'apps/web']),
   command('服务器的类型', ['tsc', '-p', 'apps/server']),
   command('测试和共用代码的类型', ['tsc', '-p', '.']),
+  own('运行时循环和密钥引用', () => checkImports(files)),
   own('翻译', checkLocales),
   own('写死的文字', checkHardCoded),
   own('testid', checkTestIds),

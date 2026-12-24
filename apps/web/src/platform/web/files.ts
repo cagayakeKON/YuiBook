@@ -1,8 +1,11 @@
+import { report } from '../../diagnostics.ts'
+
 export const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text)
     return true
   } catch {
+    report({ area: 'app', code: 'clipboard.failed', level: 'warning', visible: true })
     return false
   }
 }

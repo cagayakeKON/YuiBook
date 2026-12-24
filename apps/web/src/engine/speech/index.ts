@@ -1,8 +1,8 @@
-import { type Book, dataStore, getData, ledger, loadAround, soundTable, useSettings } from '../../data/index.ts'
+import { type Book, cleanup, dataStore, getData, ledger, loadAround, soundTable, useSettings } from '../../data/index.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { costOf, modelFor, SYSTEM_VOICE } from '../models.ts'
 import { catalog, loadCatalog, openrouter, speak, spentOn } from '../openrouter/index.ts'
-import type { Aloud, Clip } from '../playback.ts'
+import type { Aloud, Clip, PlaybackState } from '../playback.ts'
 import { createAhead, type Next } from './ahead.ts'
 import { createAloud } from './aloud.ts'
 import { type Aim, planSpeech, registerSpeech } from './chapter.ts'
@@ -38,10 +38,10 @@ export const speechModel = () => {
 export const sounds = createSounds({
   table: soundTable,
   ledger,
-  speak(ask, patient) {
+  speak(ask, patient, running) {
     // 顺便取一次价格，用来先估多少钱
     void loadCatalog('speech')
-    return speak(ask, patient)
+    return speak(ask, patient, running)
   },
   press,
   model: speechModel,
@@ -49,6 +49,7 @@ export const sounds = createSounds({
   onFull: () => tell('space'),
   onGuess: () => void settle(),
 })
+cleanup.onSpeechCleared(sounds.forget)
 
 /** 打开应用时叫一次，要在 queue.start() 以前 */
 export function startSpeechWork(): void {
@@ -124,7 +125,6 @@ const sayIt = createAloud({
   },
   wanted: wantedOf,
   bySystem: bySystemVoice,
-  hasKey: keyState,
   keyKnown,
   agree,
   onFallback(code) {
@@ -141,6 +141,23 @@ export function aloud(clip: Clip, alone: boolean): Aloud | Promise<Aloud> {
   return loadAround(clip.bookId, chapter.index).then(say, say)
 }
 
+/** 连续播放会预读下一章，单独听一句或收藏时只保留当前章。 */
+export function pinAudio(state: Pick<PlaybackState, 'bookId' | 'index' | 'playing' | 'one' | 'clips' | 'clip'>): () => void {
+  const clip = state.clips?.[state.clip]
+  const id = state.playing ? state.bookId : clip?.bookId
+  const index = state.playing ? state.index : clip?.index
+  if (!id || index === undefined) return () => undefined
+  const book = getData().library.book(id)
+  const chapter = book?.chapterAt(index)
+  if (!chapter) return () => undefined
+  const release = dataStore.pin(id, chapter.id)
+  const next = state.playing && !state.one ? book?.chapters[chapter.index + 1] : undefined
+  const ahead = next && dataStore.pin(id, next.id)
+  return () => {
+    release()
+    ahead?.()
+  }
+}
 /** 从第几句往后做。遇到录音就停 */
 export const createAheadFor = (going: (bookId: string) => boolean) =>
   createAhead({

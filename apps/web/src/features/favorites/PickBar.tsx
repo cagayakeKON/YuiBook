@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { FavoriteView } from '../../data/index.ts'
 import { tagDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { elevation, ellipsis, heroSurface, motion, SAFE_BOTTOM } from '../../theme/index.ts'
+import { corner, elevation, ellipsis, heroSurface, motion, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
 import { useFavoriteActions } from './actions.ts'
 import { favorites } from './store.ts'
@@ -19,10 +19,10 @@ const Bar = styled('div')(({ theme }) => ({
   gap: 2,
   minHeight: 60,
   padding: '0 10px',
-  borderRadius: 30,
+  borderRadius: corner.large,
   boxShadow: elevation.float,
   animation: `enter .26s ${motion.ease}`,
-  '& > b': { flex: 1, fontSize: 15, lineHeight: '20px', fontWeight: 500, paddingLeft: 4, fontVariantNumeric: 'tabular-nums', ...ellipsis },
+  '& > b': { flex: 1, fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500, paddingLeft: 4, fontVariantNumeric: 'tabular-nums', ...ellipsis },
   [theme.breakpoints.down('sm')]: { bottom: `calc(80px + ${SAFE_BOTTOM} + var(--bar-space,0px))` },
 }))
 

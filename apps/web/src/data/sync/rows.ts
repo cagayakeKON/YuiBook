@@ -1,4 +1,4 @@
-import { bytesOf, type CloudRow, explainsOf, PUSH_MAX, ROWS_COUNT, type RowsPulled, type RowsPushed, SHELVES, type ShelvesChanged, same, soundsOf } from '@yuibook/shared'
+import { bytesOf, type CloudRow, cloudRow, explainsOf, fingerprint, PUSH_MAX, ROWS_COUNT, type RowsPulled, type RowsPushed, SHELVES, type ShelvesChanged, same, soundsOf } from '@yuibook/shared'
 import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
 import type { CloudTable } from './cloudTable.ts'
 import type { RowKind } from './kinds.ts'
@@ -19,6 +19,9 @@ const PART = 1_000_000
 const TURNS = 20
 /** 这几格一直跟着。一本书的，打开过那本书才跟 */
 const ALWAYS: readonly string[] = [SHELVES.answers, SHELVES.usage, SHELVES.words]
+/** 单词朗读和词条的旧钥匙可能包含整段原文。只在传输时缩短，已有缓存仍能命中。 */
+const SHORT = '~long/'
+const wireKey = async (key: string) => (key.startsWith(SHORT) || !cloudRow.shape.key.safeParse(key).success ? SHORT + (await fingerprint(key)) : key)
 
 /**
  * 解释、问答、朗读的说明、用量：一行一行地同步。
@@ -42,7 +45,15 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
     )
     const rows = given.filter((r, i) => r.seq > (known[i] ?? 0))
     if (!rows.length) return
-    const keys = rows.map((r) => kind.toHere(r.key))
+    const full = new Map<string, string>()
+    for (const { key, body } of rows) {
+      if (!key.startsWith(SHORT)) continue
+      const original = body ? body[kind.id] : await table.fullKey(shelf, key)
+      if (!body && original === undefined) continue
+      if (typeof original !== 'string' || (await wireKey(original)) !== key) throw new ServerTrouble('broken')
+      full.set(key, original)
+    }
+    const keys = rows.map((r) => kind.toHere(full.get(r.key) ?? r.key))
     const unsent = kind.db.unsent
     const put: Body[] = []
     const gone: string[] = []
@@ -67,7 +78,7 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
       await unsent.bulkDelete(sent)
       await kind.after?.(old)
     })
-    await table.setSeqs(shelf, rows)
+    await table.setSeqs(shelf, rows, full)
     if (put.length || gone.length) tell(kind.name, put, gone)
   }
   async function pull(shelf: string, epoch: string): Promise<void> {
@@ -95,17 +106,22 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
   }
   /** 交一次，返回交了几行 */
   async function send(kind: RowKind, epoch: string, shelf: string, list: Unsent[]): Promise<number> {
-    const keys = list.map((u) => kind.toCloud(u.key))
+    const names = list.map((u) => kind.toCloud(u.key))
+    const keys = await Promise.all(names.map(wireKey))
+    const full = new Map<string, string>()
     const [bodies, seqs, before] = await Promise.all([kind.table.bulkGet(list.map((u) => u.key)), table.seqs(shelf, keys), table.place(shelf)])
     const rows: CloudRow[] = []
     let size = 0
     for (const [i, found] of bodies.entries()) {
       const { [kind.id]: _, ...rest } = found ?? {}
-      const body = found ? rest : null
+      const key = keys[i] as string
+      const name = names[i] as string
+      if (name !== key) full.set(key, name)
+      const body = found ? (name === key ? rest : { ...rest, [kind.id]: name }) : null
       const mine = bytesOf(JSON.stringify(body))
       if (i && size + mine > PART) break
       size += mine
-      rows.push({ key: keys[i] as string, seq: seqs[i] ?? 0, body })
+      rows.push({ key, seq: seqs[i] ?? 0, body })
     }
     // 大得交不上去的，只留在这台设备上
     if (size > PUSH_MAX - 10_000) {
@@ -113,7 +129,7 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
       return rows.length
     }
     const got = await remote.push(epoch, shelf, rows)
-    await table.setSeqs(shelf, got.saved)
+    await table.setSeqs(shelf, got.saved, full)
     const saved = new Set(got.saved.map((s) => s.key))
     await clear(
       kind,
@@ -175,6 +191,15 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
         // 还没有同步过：第一次同步时会一起拉
         if (epoch) await pull(shelf, epoch)
       }
+    },
+    /** 确认另一台设备没有在删除期间又做好了一份。 */
+    async hasBook(bookId: string): Promise<boolean> {
+      for (const kind of kinds) {
+        if (kind.name !== 'sounds' && kind.name !== 'explains') continue
+        const prefix = kind.name === 'sounds' ? `s/${bookId}/` : `${bookId}/`
+        if (await kind.table.where(kind.id).startsWith(prefix).count()) return true
+      }
+      return false
     },
     /** 所有变化到第几号了 */
     seen: () => seen,

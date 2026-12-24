@@ -2,23 +2,44 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { firstDay, ledger, type ModelUse, monthOf, sumOf, type UsageRow } from '../../data/index.ts'
+import { report } from '../../diagnostics.ts'
 import { MODELS } from '../../engine/models.ts'
 import { catalog } from '../../engine/openrouter/index.ts'
 
-/** 12 个月里每天的记录，一边用一边变。null 是还没有读出来 */
-export function useUsage(on = true): UsageRow[] | null {
-  const [rows, setRows] = useState<UsageRow[] | null>(null)
-  useEffect(() => (on ? ledger.watch(firstDay(Date.now()), setRows) : undefined), [on])
-  return rows
-}
-/** 这个月花了多少。没有用过是 null */
-export function useMonth(on: boolean): number | null {
-  const rows = useUsage(on)
-  return useMemo(() => {
+/** 摘要和详情共用一次订阅。读取失败后重新订阅，不能把失败显示成还没用过。 */
+export function useUsage(on = true) {
+  const [{ revision, rows, failed }, set] = useState<{ revision: number; rows: UsageRow[] | null; failed: boolean }>({ revision: 0, rows: null, failed: false })
+  useEffect(() => {
+    if (!on) return
+    let active = true
+    const fail = () => {
+      if (!active) return
+      report({ area: 'settings', level: 'warning', code: 'storage.read', visible: true })
+      set({ revision, rows: null, failed: true })
+    }
+    let stop: (() => void) | undefined
+    try {
+      stop = ledger.watch(
+        firstDay(Date.now()),
+        (rows) => {
+          if (active) set({ revision, rows, failed: false })
+        },
+        fail,
+      )
+    } catch {
+      fail()
+    }
+    return () => {
+      active = false
+      stop?.()
+    }
+  }, [on, revision])
+  const spent = useMemo(() => {
     if (!rows?.length) return null
     const month = monthOf(Date.now())
     return sumOf(rows.filter((r) => r.day.startsWith(month))).cost
   }, [rows])
+  return { rows, spent, failed, retry: () => set((old) => ({ revision: old.revision + 1, rows: null, failed: false })) }
 }
 /** 模型写给人看的名字。以前用过、现在列表里没有的，写它的编号 */
 export function useModelName(): (use: ModelUse, id: string) => string {

@@ -22,6 +22,7 @@ export function createAhead({ sounds, next, allowed, going, rate }: AheadPorts):
   let at = { bookId: '', index: -1 }
   let busy = 0
   const doing = new Set<string>()
+  const missing = new Set<string>()
   const pump = () => {
     const { bookId, index } = at
     let seconds = 0
@@ -36,12 +37,17 @@ export function createAhead({ sounds, next, allowed, going, rate }: AheadPorts):
       seconds += it.seconds
       const w = it.wanted
       if (!w || doing.has(w.key) || sounds.ready(w) || sounds.isHopeless(w)) continue
+      const canBuy = allowed() && !sounds.isFull()
+      if (!canBuy && missing.has(w.key)) continue
       busy++
       doing.add(w.key)
       // 不能花钱的时候，存着的也先拿到手上
-      const work: Promise<unknown> = allowed() && !sounds.isFull() ? sounds.get(w) : sounds.find(w)
+      const work = canBuy ? sounds.get(w) : sounds.find(w)
       work.then(
-        () => over(w.key, true),
+        (piece) => {
+          if (!piece && at.bookId === bookId && at.index === index) missing.add(w.key)
+          over(w.key, true)
+        },
         // 没有网、没有额度：等听到那一句再试一次、再说，这里不接着发
         (error) => over(w.key, isOwnFault(codeOf(error))),
       )
@@ -53,6 +59,7 @@ export function createAhead({ sounds, next, allowed, going, rate }: AheadPorts):
     if (on) pump()
   }
   return (bookId, index) => {
+    if (at.bookId !== bookId || at.index !== index) missing.clear()
     at = { bookId, index }
     pump()
   }

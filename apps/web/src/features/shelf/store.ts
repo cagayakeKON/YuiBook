@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Book } from '../../data/index.ts'
 
-export type ShelfFilter = 'all' | 'ja' | 'en' | 'audio'
+export type ShelfFilter = 'all' | 'audio' | Book['lang']['code']
 interface ShelfState {
   /** 书脊的顺序。换一本书时，两本交换位置，别的不动 */
   order: string[]

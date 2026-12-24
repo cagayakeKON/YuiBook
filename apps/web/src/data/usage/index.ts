@@ -56,7 +56,7 @@ export interface Ledger {
   /** 从这一天起的每一行 */
   since(day: string): Promise<UsageRow[]>
   /** 每次变了都通知，别的标签页里变的也算 */
-  watch(day: string, listener: (rows: UsageRow[]) => void): () => void
+  watch(day: string, listener: (rows: UsageRow[]) => void, failed: () => void): () => void
 }
 
 const NOTHING: Spent = { requests: 0, input: 0, output: 0, cached: 0, reasoning: 0, seconds: 0, cost: 0, guessed: 0, reused: 0, savedCost: 0, savedTokens: 0 }
@@ -109,8 +109,8 @@ export function createLedger(name: string, now: () => number = Date.now): Ledger
         if (real) await plus(it.day, it, { ...real, input: real.input - it.input, output: real.output - it.output, cost: real.cost - it.cost, guessed: -1 })
       }),
     since,
-    watch(day, listener) {
-      const { unsubscribe } = liveQuery(() => since(day)).subscribe({ next: listener, error: () => undefined })
+    watch(day, listener, failed) {
+      const { unsubscribe } = liveQuery(() => since(day)).subscribe({ next: listener, error: failed })
       return unsubscribe
     },
   }

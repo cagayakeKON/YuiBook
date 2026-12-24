@@ -5,7 +5,7 @@ import { type Book, brief, faceOf, getData, pieces, positionOf, useData, wordDra
 import { editFavoriteDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, EmptyLayout, EmptyWords, emptyCard, Pressable, Seal } from '../../ui/index.ts'
 import { useToggleSaved } from '../saving/index.ts'
 
@@ -13,7 +13,7 @@ const Try = styled('div')(({ theme }) => ({
   ...emptyCard(theme),
   flexDirection: 'column',
   gap: 20,
-  '& > p:first-of-type': { display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, lineHeight: '24px', fontWeight: 500, '& > [lang]': { marginRight: 14 } },
+  '& > p:first-of-type': { display: 'flex', alignItems: 'center', gap: 10, fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, '& > [lang]': { marginRight: 14 } },
   '& > p:last-of-type': { opacity: 0.86 },
   '& > div': { flex: 1, alignContent: 'center', fontSize: 'clamp(24px,4.2cqi,64px)', lineHeight: 2, fontWeight: 500, lineBreak: 'strict', textWrap: 'pretty', '&[data-loose]': { lineHeight: 1.7 } },
 }))

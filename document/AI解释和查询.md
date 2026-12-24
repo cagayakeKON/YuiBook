@@ -345,3 +345,11 @@ apps/web/src/
 - [Artificial Analysis：Gemini 4 Hydrogen](https://artificialanalysis.ai/models/gemini-4-hydrogen)、[Gemini 3.5 Flash-Lite](https://artificialanalysis.ai/models/gemini-3-5-flash-lite)
 - Google：[思考](https://ai.google.dev/gemini-api/docs/thinking)、[弹性档](https://ai.google.dev/gemini-api/docs/flex-inference)
 - OpenRouter：[固定格式](https://openrouter.ai/docs/guides/features/structured-outputs)、[边写边传和取消](https://openrouter.ai/docs/api_reference/streaming)；价格 2026-12-23 从它的模型列表取
+
+2026-12-24　打开未载入的章节前分配查询序号。换书、返回或开始其他查询后，上一条的成功和失败均不再改动当前画面。读章失败可重试读取原条目。
+
+## 回答存不下来（2026-12-24）
+
+单句解释、词条、文字和图片查询、追问的回答在写入失败时留在当前页，并提示用户重试保存。再次点开同一项时优先用这份结果。重试只写本机，图片先保存文件，答案里只放文件地址。已经重新查好或撤销的旧结果不会因重试覆盖新版。未保存前关掉页面仍会丢失这些结果。
+
+2026-12-24　本机回答读取失败与未命中分开。保留输入和重试入口，不自动绕过读取调用付费服务。

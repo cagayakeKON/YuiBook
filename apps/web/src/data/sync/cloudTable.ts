@@ -16,7 +16,7 @@ interface Place {
 class Cloud extends Dexie {
   places!: Table<Place, string>
   /** 服务器上的每一行，我们看到的是第几号 */
-  seqs!: Table<{ id: string; seq: number }, string>
+  seqs!: Table<{ id: string; seq: number; full?: string }, string>
   files!: Table<Held, string>
   constructor(name: string) {
     super(name)
@@ -38,8 +38,12 @@ export function createCloudTable(name: string) {
     async seqs(shelf: string, keys: readonly string[]): Promise<number[]> {
       return (await db.seqs.bulkGet(keys.map((k) => idOf(shelf, k)))).map((s) => s?.seq ?? 0)
     },
-    async setSeqs(shelf: string, list: readonly { key: string; seq: number }[]): Promise<void> {
-      await db.seqs.bulkPut(list.map(({ key, seq }) => ({ id: idOf(shelf, key), seq })))
+    /** 删除通知只有短编号，靠上一次存下的对应关系找到本机的长钥匙。 */
+    async fullKey(shelf: string, key: string): Promise<string | undefined> {
+      return (await db.seqs.get(idOf(shelf, key)))?.full
+    },
+    async setSeqs(shelf: string, list: readonly { key: string; seq: number }[], full?: ReadonlyMap<string, string>): Promise<void> {
+      await db.seqs.bulkPut(list.map(({ key, seq }) => ({ id: idOf(shelf, key), seq, ...(full?.has(key) && { full: full.get(key) }) })))
     },
     files: () => db.files.toArray(),
     async putFiles(list: readonly Held[]): Promise<void> {

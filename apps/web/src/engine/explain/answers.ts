@@ -2,6 +2,7 @@ import type { LookupResult } from '@yuibook/shared'
 import { wordClass } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
 import { type AnswerRow, askKey, cardIn, cardKey, cardPrefix, type ExplainTable, imageKey, nameHere, type Talk, talkKey } from '../../data/index.ts'
+import { saveLocally } from '../save.ts'
 import { codeOf } from '../send.ts'
 import type { Answer, Ask } from './ask.ts'
 import { calm } from './calm.ts'
@@ -99,10 +100,33 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     throw new Error('explain.bad')
   }
   const rowOf = (key: string, result: LookupResult | null, { model, cost }: Pick<Answer, 'model' | 'cost'>, talks: Talk[] = []): AnswerRow => ({ key, result, talks, model, cost, madeAt: now() })
-  /** 存不下也不要紧，这次照样能看 */
-  const save = async (rows: AnswerRow[]): Promise<Undo> => {
+  /** 本机存不下时，重看和重试都用这份，不能覆盖后来重新问的。 */
+  const pending = new Map<string, AnswerRow>()
+  const questions = new Map<string, string>()
+  const find = (key: string) => pending.get(key) ?? table.answer(key)
+  const cards = async (prefix: string) => [...Array.from(pending.values()).filter((r) => r.key.startsWith(prefix)), ...(await table.answers(prefix))]
+  const save = async (rows: AnswerRow[], image?: string): Promise<Undo> => {
     keep()
-    return table.putAnswers(rows).catch(() => nothing)
+    let back = nothing
+    for (const row of rows) pending.set(row.key, row)
+    const clear = () => {
+      for (const row of rows) if (pending.get(row.key) === row) pending.delete(row.key)
+    }
+    await saveLocally('lookup', async (retry) => {
+      const current: AnswerRow[] = []
+      for (const row of rows) {
+        if (retry && ((await table.answer(row.key))?.madeAt ?? 0) > row.madeAt) continue
+        if (pending.get(row.key) !== row) continue
+        if (image && row.result?.image === image) row.result = { ...row.result, image: await putPicture(image) }
+        current.push(row)
+      }
+      if (current.length) back = await table.putAnswers(current)
+      clear()
+    })
+    return async () => {
+      clear()
+      await back()
+    }
   }
   const readingFor = (kind: string, r: Pick<LookupResult, 'reading' | 'query'>) => (kind === 'grammar' || r.reading === r.query ? '' : r.reading)
 
@@ -112,7 +136,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     card(want: CardAsk, { bookId, fresh = false }: { bookId: string | null; fresh?: boolean }): Promise<Got> {
       const key = cardKey(want)
       return once(key, fresh, async (show) => {
-        const have = cardIn(await table.answers(cardPrefix(want)).catch(() => []), want)
+        const have = cardIn(await cards(cardPrefix(want)), want)
         if (have?.result && !fresh) return { result: have.result, undo: nothing }
         const known: Known = { kind: want.kind, query: want.text, lang: want.lang, native: want.native, reading: want.reading, pos: want.pos, type: want.type }
         const { result, answer } = await request(cardPrompt(want), known, ABOUT.card, bookId, (part) => show({ part }))
@@ -124,11 +148,11 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     },
     /** 存着的回答。打字查的词，有词条也算 */
     async stored(want: Pick<TextAsk, 'text' | 'native'>, lang: string, place: { bookId: string; sentenceId: string } | null): Promise<LookupResult | null> {
-      const row = await table.answer(askKey(want.native, want.text, place)).catch(() => undefined)
+      const row = await find(askKey(want.native, want.text, place))
       if (row?.result || place) return row?.result ?? null
       for (const kind of ['word', 'phrase'] as const) {
         const name = { native: want.native, lang, kind, text: want.text, reading: '', sort: '' }
-        const found = cardIn(await table.answers(cardPrefix(name)).catch(() => []), name)
+        const found = cardIn(await cards(cardPrefix(name)), name)
         if (found?.result) return found.result
       }
       return null
@@ -137,7 +161,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     text(want: TextAsk, kind: 'word' | 'sentence', { place, bookId, fresh = false }: { place: { bookId: string; sentenceId: string } | null; bookId: string | null; fresh?: boolean }): Promise<Got> {
       const key = askKey(want.native, want.text, place)
       return once(key, fresh, async (show) => {
-        const have = fresh ? undefined : (await table.answer(key).catch(() => undefined))?.result
+        const have = fresh ? undefined : (await find(key))?.result
         if (have) return { result: have, undo: nothing }
         const { result, answer } = await request(textPrompt(want), { kind, query: want.text, native: want.native }, 600 + want.text.length * 40, bookId, (part) => show({ part }))
         show({ part: result })
@@ -146,8 +170,9 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
         if (!place && (result.kind === 'word' || result.kind === 'phrase')) {
           const sort = result.kind === 'word' ? wordClass(result) : ''
           const name = { native: want.native, lang: result.lang, kind: result.kind, text: result.query, reading: readingFor(result.kind, result), sort: sort === 'other' ? '' : sort }
-          const old = cardIn(await table.answers(cardPrefix(name)).catch(() => []), name)
-          if (fresh || !old) rows.push(rowOf(old?.key ?? cardKey(name), result, { ...answer, cost: 0 }))
+          const found = await cards(cardPrefix(name)).catch(() => null)
+          const old = found && cardIn(found, name)
+          if (found && (fresh || !old)) rows.push(rowOf(old?.key ?? cardKey(name), result, { ...answer, cost: 0 }))
         }
         return { result, undo: await save(rows) }
       })
@@ -156,28 +181,35 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     picture(image: string, native: string, fresh = false): Promise<Got> {
       const key = imageKey(native, image)
       return once(key, fresh, async (show) => {
-        const have = fresh ? undefined : (await table.answer(key).catch(() => undefined))?.result
+        const have = fresh ? undefined : (await find(key))?.result
         if (have) return { result: have, undo: nothing }
         const { result, answer } = await request(picturePrompt(native), { kind: 'image', query: '', native, image }, ABOUT.picture, null, (part) => show({ part }), [image])
-        // 存不下图片时，结果照样留着，只是下次看不到图
-        const kept = { ...result, image: await putPicture(image).catch(() => image) }
+        const row = rowOf(key, { ...result, image }, answer)
         show({ part: result })
-        return { result: kept, undo: kept.image === image ? nothing : await save([rowOf(key, kept, answer)]) }
+        const undo = await save([row], image)
+        return { result: row.result ?? result, undo }
       })
     },
     talkOf: (native: string, r: Pick<LookupResult, 'lang' | 'kind' | 'query'>, question: string) => `${talkKey(native, r)}#${question}`,
     /** 接着问，边写边看，问过的留着 */
     talk(r: Pick<LookupResult, 'lang' | 'kind' | 'query' | 'reading' | 'meaning' | 'note'>, question: string, { native, bookId, around }: About): Promise<void> {
       const key = talkKey(native, r)
-      return once(this.talkOf(native, r, question), false, async (show) => {
-        const talks = (await table.answer(key).catch(() => undefined))?.talks ?? []
+      const id = this.talkOf(native, r, question)
+      return once(id, false, async (show) => {
+        const waiting = questions.get(id)
+        if (waiting !== undefined) return show({ text: waiting })
+        const talks = (await table.answer(key))?.talks ?? []
         const answer = await ask(talkPrompt(r, native, around, talks, question), { pace: 'now', bookId, about: ABOUT.talk }, (text) => show({ text }))
         if (answer.finish === 'content') throw new Error('content')
         if (answer.finish === 'cut') throw new Error('openrouter.busy')
         const text = answer.text.trim()
         show({ text })
         keep()
-        await table.changeAnswer(key, (old) => ({ talks: [...old.talks, { question, answer: text }], cost: old.cost + answer.cost, model: answer.model, madeAt: now() }), rowOf(key, null, { model: answer.model, cost: 0 })).catch(() => undefined)
+        questions.set(id, text)
+        await saveLocally('lookup', async () => {
+          await table.changeAnswer(key, (old) => ({ talks: [...old.talks, { question, answer: text }], cost: old.cost + answer.cost, model: answer.model, madeAt: now() }), rowOf(key, null, { model: answer.model, cost: 0 }))
+          questions.delete(id)
+        })
       })
     },
     /** 本来就有答案的问题，也和问过的放在一起 */

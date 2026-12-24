@@ -1,7 +1,8 @@
-import { type Book, type Chapter, cloud, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
+import { type Book, type Chapter, cloud, dataStore, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
 import { stayAwake } from '../../platform/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
+import { explanationWrites as writes } from '../save.ts'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
 import { fillWords, makeBatch, refusedRow } from './make.ts'
@@ -85,7 +86,7 @@ const bookNow = (bookId: string) => {
   return book?.record.removedAt === null ? book : undefined
 }
 /** 从还没有的那几句接着做：正在读的地方往后，最后补前面的 */
-export async function openExplain(id: string, { ask, table, names, keep, stayAwake, now = Date.now }: ExplainChapterTools): Promise<Runner | null> {
+export async function openExplain(id: string, { ask: request, table, names, keep, stayAwake, now = Date.now }: ExplainChapterTools, running: () => boolean = () => true): Promise<Runner | null> {
   const aim = readExplainJob(id)
   const chapter = aim && bookNow(aim.bookId)?.chapters.find((c) => c.id === aim.chapterId)
   if (!aim || !chapter?.done) return null
@@ -97,7 +98,9 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
   const start = bookNow(bookId)
   if (!start || start.record.explainLang !== native) return null
   const all = start.sentences.slice(chapter.from, chapter.from + chapter.count).filter((s) => s !== undefined)
-  const have = new Map((await table.under(explainPrefix(bookId, native, chapter.id))).map((r) => [r.key, r]))
+  const group = explainPrefix(bookId, native, chapter.id)
+  writes.check(group)
+  const have = new Map((await table.under(group)).map((r) => [r.key, r]))
   const keyOf = (s: Sentence) => explainKey(bookId, native, s)
   const wanted = all.filter((s) => hasLetters(s.text))
   const isLeft = (s: Sentence) => (since ? (have.get(keyOf(s))?.madeAt ?? 0) < since : s.explained === 'no' && !have.has(keyOf(s)))
@@ -109,18 +112,27 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
   const tries = new Map<string, number>()
   const mine = new Set<string>()
   /** 单独点过的那一句先做好了，不盖掉 */
-  const save = async (row: ExplainRow) => {
-    const old = mine.has(row.key) ? undefined : await table.get(row.key)
-    if (old && old.madeAt >= since) return
-    mine.add(row.key)
-    await table.put([row])
-  }
+  const save = (row: ExplainRow, final?: Map<string, ExplainRow>) =>
+    writes.save(group, async (retry) => {
+      const result = final?.get(row.key) ?? row
+      const old = !retry && mine.has(row.key) ? undefined : await table.get(row.key)
+      if (old && (retry ? old.madeAt > result.madeAt : old.madeAt >= since)) return
+      await table.put([result])
+      mine.add(row.key)
+    })
 
   let done = wanted.length - left.length
   let made = done
   let reason = ''
   let named = false
-  let busy = 0
+  const busy = new Set<Promise<void>>()
+  let closed = false
+  const active = () => !closed && running() && !writes.blocked(group)
+  const ask: Ask = async (prompt, how, onText) => {
+    writes.check(group)
+    if (!active()) throw new Error('stopped')
+    return request(prompt, { ...how, running: active }, onText)
+  }
   const news: News[] = []
   let wake: (() => void) | null = null
   const tell = (n: News) => {
@@ -129,6 +141,8 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
   }
   const sleep = stayAwake()
   if (todo.length) keep()
+  // 每一批发出前都要读最新的正文，直到最后一批写完。期间用户可能在读其他章节。
+  const release = dataStore.pin(bookId, chapter.id)
 
   async function run(batch: Batch): Promise<void> {
     const book = bookNow(bookId)
@@ -143,6 +157,9 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
     const job = batch.narrow ? bare(whole) : whole
     const saved = new Set<number>()
     const saving: Promise<void>[] = []
+    const final = new Map<string, ExplainRow>()
+    const unsaved = new Set<string>()
+    let writeError: unknown
     const pace = speed
     let cost = 0
     const failed = new Map<number, string>()
@@ -150,28 +167,56 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
       const got = await makeBatch({ ask, now }, job, pace, {
         // 来一句存一句，断了只补没有的
         onRow(row, index) {
-          saved.add(index)
-          saving.push(save(row).then(() => tell({ done: 1, cost: 0 })))
+          // 整批可能还要几十秒才回来，写入失败要当场接住。
+          saving.push(
+            save(row, final).then(
+              () => {
+                saved.add(index)
+                tell({ done: 1, cost: 0 })
+              },
+              (error: Error) => {
+                unsaved.add(row.key)
+                writeError ??= error
+              },
+            ),
+          )
         },
       })
+      cost += got.cost
       await Promise.all(saving)
-      cost += got.rows.reduce((n, r) => n + r.cost, 0)
       // 花了多少现在才知道，再存一次；缺了词的一起补
-      const fixed = new Map((await fillWords({ ask }, job, got.rows, pace).catch(() => [])).map((r) => [r.key, r]))
+      const fixed = new Map((writeError ? [] : await fillWords({ ask }, job, got.rows, pace).catch(() => [])).map((r) => [r.key, r]))
       for (const r of fixed.values()) cost += r.cost - (got.rows.find((x) => x.key === r.key)?.cost ?? 0)
-      for (const r of got.rows) await save(fixed.get(r.key) ?? r)
-      const more = got.rows.length - saved.size
+      // 整批都已付费。一句没存下，也要收好其余句子；流式写入失败的补存时改用附有费用的完整结果。
+      const streamed = saved.size
+      for (const r of got.rows) {
+        const row = fixed.get(r.key) ?? r
+        final.set(row.key, row)
+        if (unsaved.has(row.key) && !mine.has(row.key)) continue
+        try {
+          await save(row)
+          const index = list.findIndex((s) => s.id === row.sentenceId)
+          if (index >= 0) saved.add(index)
+        } catch (error) {
+          writeError ??= error
+        }
+      }
+      const more = saved.size - streamed
       if (more > 0) tell({ done: more, cost: 0 })
+      if (writeError) throw writeError
       made += got.rows.length
       for (const [index, code] of got.failed) if (!saved.has(index)) failed.set(index, code)
     } catch (error) {
-      await Promise.all(saving).catch(() => undefined)
+      await Promise.all(saving)
       made += saved.size
-      const code = codeOf(error)
+      const cause = writeError ?? error
+      const code = codeOf(cause)
       if (code !== 'content') {
-        todo.unshift({ ...batch, list: list.filter((_, i) => !saved.has(i)) })
+        const missing = list.filter((_, i) => !saved.has(i))
+        if (missing.length) todo.unshift({ ...batch, list: missing })
+        if (cost) tell({ done: 0, cost })
         // 弹性档没有空位。不自己换成快的，因为贵一倍
-        return tell({ done: 0, cost, error: code === 'openrouter.busy' && speed === 'flex' ? new Error('explain.full') : error })
+        return tell({ done: 0, cost: 0, error: code === 'openrouter.busy' && speed === 'flex' ? new Error('explain.full') : cause })
       }
       list.forEach((_, i) => {
         if (!saved.has(i)) failed.set(i, code)
@@ -186,7 +231,7 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
     const [only] = refused
     if (refused.length === 1 && only && narrow) {
       for (const row of refusedRow(job, list.indexOf(only), now())) await save(row)
-      reason = 'content'
+      reason ||= 'content'
       tell({ done: 1, cost: 0 })
     } else if (refused.length) {
       const half = Math.ceil(refused.length / 2)
@@ -200,37 +245,50 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
       const n = (tries.get(s.id) ?? 0) + 1
       tries.set(s.id, n)
       if (n < TRIES) again.push(s)
-      else {
-        reason = code
-        tell({ done: 1, cost: 0 })
-      }
+      else reason = code
     }
     if (again.length) todo.push({ list: again.sort((a, b) => a.index - b.index) })
   }
 
   const progress = (cost: number): Progress => ({ done: Math.min(done, wanted.length), total: wanted.length, cost })
   return {
-    close: sleep,
+    async close() {
+      closed = true
+      await Promise.all(busy)
+      release()
+      sleep()
+      if (!news.length) return
+      for (const it of news) done += it.done
+      return progress(news.reduce((sum, it) => sum + it.cost, 0))
+    },
     async step() {
       if (!bookNow(bookId)) return null
+      if (!news.length) writes.check(group)
       if (!named && todo.length) {
         named = true
         const book = bookNow(bookId)
         // 问不到也不要紧，前面几句里多半看得出是谁
-        return progress(book ? await names.prepare(book).catch(() => 0) : 0)
+        return progress(
+          book
+            ? await names.prepare(book, active).catch((error) => {
+                if (codeOf(error) === 'storage.paid') throw error
+                return 0
+              })
+            : 0,
+        )
       }
-      while (busy < AT_ONCE && todo.length) {
+      while (!news.length && busy.size < AT_ONCE && todo.length && active()) {
         const batch = todo.shift()
         if (!batch) break
-        busy++
-        void run(batch)
+        const work = run(batch)
           .catch((error) => tell({ done: 0, cost: 0, error }))
           .finally(() => {
-            busy--
+            busy.delete(work)
             wake?.()
           })
+        busy.add(work)
       }
-      if (!news.length && busy)
+      if (!news.length && busy.size)
         await new Promise<void>((go) => {
           wake = go
         })
@@ -241,8 +299,8 @@ export async function openExplain(id: string, { ask, table, names, keep, stayAwa
         if (it.error) throw it.error
         return progress(it.cost)
       }
-      if (busy || todo.length) return progress(0)
-      if (!made && reason) throw new Error(reason)
+      if (busy.size || todo.length) return progress(0)
+      if (reason && (!made || reason !== 'content')) throw new Error(reason)
       // 没有字的句子也记一行，不用读正文就数得清一章做完没有
       const quiet = all.filter((s) => !hasLetters(s.text) && !have.has(keyOf(s)))
       if (quiet.length) await table.put(quiet.map((s) => ({ key: keyOf(s), bookId, native, sentenceId: s.id, text: s.text, translation: s.text, structure: '', words: [], phrases: [], grammar: [], model: '', prompt: 0, flex: false, cost: 0, madeAt: now() })))
@@ -266,7 +324,7 @@ function split(list: readonly Sentence[]): Batch[] {
 const HOPELESS = ['explain.full', 'explain.bad', 'explain.blind', 'content', 'openrouter.refused']
 /** 登记“准备一章的解释”怎么做。要在 queue.start() 以前 */
 export function registerExplain(tools: Omit<ExplainChapterTools, 'stayAwake'> & Partial<ExplainChapterTools>): void {
-  queue.register('explain', { lane: 'paid', hopeless: (code) => HOPELESS.includes(code), open: ({ id }) => openExplain(id, { stayAwake, ...tools }) })
+  queue.register('explain', { lane: 'paid', hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running) => openExplain(id, { stayAwake, ...tools }, running) })
 }
 export const startExplain = (aim: ExplainAim, plan: Pick<ExplainPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: explainJob(aim), kind: 'explain', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 /** 弹性档没有空位时，换成快的接着做。做好的都还在 */

@@ -1,14 +1,14 @@
 import { styled } from '@mui/material/styles'
 import type { ReactNode } from 'react'
-import { joinedRows, radius, role } from '../../theme/index.ts'
+import { joinedRows, radius, role, typeSize } from '../../theme/index.ts'
 import { Icon, Pressable } from '../../ui/index.ts'
 
-export const Lead = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', marginBottom: 16 })
+export const Lead = styled('p')({ fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', marginBottom: 16 })
 /** 前面还有别的东西的一组，隔开一点 */
 export const Block = styled('section')({ marginTop: 24 })
 /** 几行连成一张卡 */
 export const Card = styled('div')(joinedRows(radius.field, radius.joint))
-export const Group = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '24px 0 8px', '&:first-of-type': { marginTop: 0 } })
+export const Group = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '24px 0 8px', '&:first-of-type': { marginTop: 0 } })
 
 const Root = styled('div')({
   display: 'flex',
@@ -19,7 +19,7 @@ const Root = styled('div')({
   minHeight: 72,
   padding: '14px 12px 14px 18px',
   background: role('paper'),
-  '& > p': { flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere', fontSize: 16, lineHeight: '24px', fontWeight: 500, '& > small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' } },
+  '& > p': { flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, '& > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' } },
 })
 interface LineProps {
   title: string
@@ -48,12 +48,12 @@ const Tap = styled(Pressable)({
   padding: '14px 16px 14px 18px',
   borderRadius: 0,
   background: role('paper'),
-  fontSize: 16,
+  fontSize: typeSize.body,
   lineHeight: '24px',
   fontWeight: 500,
   '&[data-bad]': { color: role('error') },
   '& > span:first-of-type': { flex: 1, minWidth: 0 },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant') },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant') },
 })
 /** 点了去别处的一行 */
 export const TapLine = ({ testId, title, hint, bad, onClick }: { testId: string; title: string; hint?: string; bad?: boolean; onClick(): void }) => (

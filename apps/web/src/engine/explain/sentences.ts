@@ -1,6 +1,7 @@
-import type { Explained } from '@yuibook/shared'
+import { chapterOf, type Explained } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
-import { type ExplainRow, type ExplainTable, nameHere } from '../../data/index.ts'
+import { type ExplainRow, type ExplainTable, explainPrefix, nameHere } from '../../data/index.ts'
+import { explanationWrites as writes } from '../save.ts'
 import { codeOf } from '../send.ts'
 import type { Ask } from './ask.ts'
 import { calm } from './calm.ts'
@@ -83,29 +84,52 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
   const underway = new Map<string, Promise<ExplainRow | null>>()
   const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(nameHere(`yuibook.explain.${key}`), work) as Promise<T>) : work())
 
+  const pending = new Map<string, ExplainRow>()
   const save = async (row: ExplainRow): Promise<() => Promise<void>> => {
     if (!kept) keep()
     kept = true
-    try {
-      const back = await table.put([row])
-      shown()
-      return back
-    } catch {
-      hold(row)
-      return async () => undefined
+    let back: (() => Promise<void>) | undefined
+    pending.set(row.key, row)
+    const clear = () => {
+      if (pending.get(row.key) === row) pending.delete(row.key)
+    }
+    const group = explainPrefix(row.bookId, row.native, chapterOf(row.sentenceId))
+    await writes
+      .save(
+        group,
+        async (retry) => {
+          if (retry && ((await table.get(row.key))?.madeAt ?? 0) > row.madeAt) return clear()
+          if (pending.get(row.key) !== row) return
+          back = await table.put([row])
+          clear()
+          shown()
+        },
+        'storage.answer',
+      )
+      .catch(() => hold(row))
+    return async () => {
+      clear()
+      await back?.()
+    }
+  }
+  const askFor = (job: Job): Ask => {
+    const group = explainPrefix(job.bookId, job.native, chapterOf(job.lines[0]?.id ?? ''))
+    return (prompt, how, stream) => {
+      writes.check(group)
+      return ask(prompt, { ...how, running: () => !writes.blocked(group) }, stream)
     }
   }
   /** 问一句。写错了再问一次，缺词的只补缺的 */
   async function request(job: Job, onPart: (read: Read) => void): Promise<ExplainRow> {
     let code = 'explain.bad'
     for (let n = 0; n < TRIES; n++) {
-      const { rows, failed } = await makeBatch({ ask, now }, n && code === 'content' ? bare(job) : job, 'now', { onPart }).catch((error) => {
+      const { rows, failed } = await makeBatch({ ask: askFor(job), now }, n && code === 'content' ? bare(job) : job, 'now', { onPart }).catch((error) => {
         if (codeOf(error) !== 'content') throw error
         return { rows: [], failed: new Map([[0, 'content']]) }
       })
       const [row] = rows
       // 补不到也不要紧，有的先给
-      if (row) return (await fillWords({ ask }, job, [row], 'now').catch(() => []))[0] ?? row
+      if (row) return (await fillWords({ ask: askFor(job) }, job, [row], 'now').catch(() => []))[0] ?? row
       code = failed.get(0) ?? code
       if (code !== 'explain.bad' && code !== 'content') break
     }
@@ -135,7 +159,7 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
     const work = new Promise<ExplainRow | null>((done) => {
       const go = () =>
         alone(key, async () => {
-          const have = fresh ? undefined : await table.get(key)
+          const have = fresh ? undefined : (pending.get(key) ?? (await table.get(key)))
           // 排队的时候，别的标签页或者整章的任务可能已经做好了
           if (have) {
             shown()
@@ -230,7 +254,7 @@ export function createExplainer({ table, ask, keep, shown, hold, now = Date.now 
       if (!row?.words.length) return void (await this.redo(key, prepare))
       set(key, { state: 'ask', since: now(), redo: true })
       const work = prepare().then(async (job) => {
-        for (const filled of job ? await fillWords({ ask }, job, [row], 'now') : []) await save(filled)
+        for (const filled of job ? await fillWords({ ask: askFor(job) }, job, [row], 'now') : []) await save(filled)
         return null
       })
       underway.set(key, work)

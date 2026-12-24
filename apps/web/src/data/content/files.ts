@@ -26,6 +26,7 @@ export class Files extends Dexie {
   explains!: Table<ExplainRow, string>
   answers!: Table<AnswerRow, string>
   unsent!: Table<Unsent, string>
+  cleanup!: Table<{ bookId: string; removedAt: number }, string>
   pieces!: Table<Piece, string>
   /** 从服务器拿来的用 fromServer 写，不算“还没有交上去” */
   constructor(name: string, { fromServer = false } = {}) {
@@ -34,6 +35,7 @@ export class Files extends Dexie {
     this.version(2).stores({ files: 'path', sounds: 'key, file' })
     this.version(3).stores({ files: 'path', sounds: 'key, file', explains: 'key, madeAt', answers: 'key' })
     this.version(4).stores({ files: 'path', sounds: 'key, file', explains: 'key, madeAt', answers: 'key', unsent: 'id, table', pieces: 'id, path' })
+    this.version(5).stores({ cleanup: 'bookId' })
     if (!fromServer) rememberUnsent(this, ['files', 'sounds', 'explains', 'answers'])
   }
 }

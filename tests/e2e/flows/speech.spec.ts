@@ -134,7 +134,9 @@ test('生成一章：先说清楚多少钱，做完以后整章都有，再来�
   await expect(app.shelf.book('rasho')).toHaveCount(0)
   await app.undo.click()
   await app.shelf.menu('rasho', 'Remove')
-  await expect(app.removing.dialog).toBeHidden()
+  // 撤销应恢复付费内容，第二次移除仍需确认。
+  await expect(app.removing.dialog).toBeVisible()
+  await app.removing.submit.click()
   await expect(app.shelf.book('rasho')).toHaveCount(0)
 })
 

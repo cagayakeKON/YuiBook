@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { removedSamples, restoreSamples, run, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, Pressable, toast } from '../../ui/index.ts'
 import { openImport } from '../import/index.ts'
 import { SpineRow } from './Spines.tsx'
@@ -26,7 +26,7 @@ const Drop = styled(Pressable)(({ theme }) => ({
   color: role('on-hero'),
   '&::before': { content: '""', position: 'absolute', inset: 16, borderRadius: radius.inner, border: '2px dashed currentColor', opacity: 0.32, transition: 'opacity .2s' },
   '@media (hover: hover)': { '&:hover::before': { opacity: 0.7 } },
-  '& > svg': { width: 72, height: 72, padding: 20, borderRadius: 36, background: role('hero-2') },
+  '& > svg': { width: 72, height: 72, padding: 20, borderRadius: corner.round, background: role('hero-2') },
   '& > span': { ...theme.typography.h4, textWrap: 'balance' },
   // 触屏上不能拖文件进来，写“导入小说”
   '& > .tap': { display: 'none' },
@@ -40,9 +40,9 @@ const Drop = styled(Pressable)(({ theme }) => ({
 }))
 const Words = styled('div')(({ theme }) => ({
   '& > h1': theme.typography.h1,
-  '& > p': { fontSize: 17, lineHeight: '30px', color: role('on-surface-variant'), margin: '10px 0 24px', maxWidth: '26em', textWrap: 'pretty' },
+  '& > p': { fontSize: typeSize.bodyLarge, lineHeight: '30px', color: role('on-surface-variant'), margin: '10px 0 24px', maxWidth: '26em', textWrap: 'pretty' },
   [theme.containerQueries('page').up(620)]: { flex: 1 },
-  [theme.containerQueries('page').up(940)]: { paddingTop: 12, '& > h1': { fontSize: 32, lineHeight: '44px' } },
+  [theme.containerQueries('page').up(940)]: { paddingTop: 12, '& > h1': { fontSize: typeSize.headingLarge, lineHeight: '44px' } },
 }))
 /** 书脊的位置，淡淡的几条 */
 const Place = styled('i')(({ theme }) => ({
@@ -50,7 +50,7 @@ const Place = styled('i')(({ theme }) => ({
   height: 'calc(100% - var(--short)*7px)',
   borderRadius: radius.small,
   background: role('surface-container'),
-  [theme.containerQueries('page').up(940)]: { flex: 'none', width: 'clamp(56px,5.6cqi,104px)', height: 'calc(100% - var(--short)*12px)', borderRadius: 10 },
+  [theme.containerQueries('page').up(940)]: { flex: 'none', width: 'clamp(56px,5.6cqi,104px)', height: 'calc(100% - var(--short)*12px)', borderRadius: corner.chip },
 }))
 const SHORT = [1, 3, 0, 2, 1]
 

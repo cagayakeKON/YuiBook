@@ -5,8 +5,9 @@ import { soundWave, stayAwake } from '../../platform/index.ts'
 import { type Recognized, recognize } from '../deepgram/index.ts'
 import { costOf, modelFor } from '../models.ts'
 import { type Answer, decide, type Question } from '../openrouter/decide.ts'
-import { openrouter } from '../openrouter/index.ts'
+import { hasKey } from '../openrouter/index.ts'
 import { isShared, type Progress, queue, type Runner } from '../queue/index.ts'
+import { paidWrites, saveLocally } from '../save.ts'
 import { nearOf, nextChapter, orOffline } from '../text/importing.ts'
 import { YES } from './ask.ts'
 import { type Cutter, checkSound, openSound } from './cut/index.ts'
@@ -20,10 +21,10 @@ export interface Tools {
   openSound(file: Blob): Promise<Cutter>
   checkSound(file: Blob): Promise<boolean>
   wave(sound: Blob): Promise<{ samples: Float32Array; rate: number } | null>
-  recognize(sound: Blob, model: string, hearing: { code: string; tidy: boolean }): Promise<Recognized[]>
+  recognize(sound: Blob, model: string, hearing: { code: string; tidy: boolean }, running: () => boolean): Promise<Recognized[]>
   /** 填了决策模型的密钥没有。没有也能对齐，只是拿不准的几句没有时间 */
   canAsk(): Promise<boolean>
-  decide(question: Question): Promise<Answer>
+  decide(question: Question, running: () => boolean): Promise<Answer>
   /** 做的时候不让屏幕自己锁上。返回的函数取消 */
   stayAwake(): () => void
   /** 同时识别几段 */
@@ -35,7 +36,7 @@ const REAL: Omit<Tools, 'openEar'> = {
   checkSound,
   wave: soundWave,
   recognize,
-  canAsk: async () => (await openrouter.secret()) !== null,
+  canAsk: hasKey,
   decide,
   stayAwake,
   // 平板的内存和上传都慢一些
@@ -47,7 +48,7 @@ const REAL: Omit<Tools, 'openEar'> = {
 export const alignJob = (bookId: string): string => `align/${bookId}`
 
 /** 花了多少记进用量。记不下来也不要紧，不能因为它停下 */
-const spent = (use: 'hear' | 'decide', bookId: string, what: Partial<Spent>, model = modelFor(use).id): void => void ledger.add({ use, model, bookId }, { requests: 1, ...what }).catch(() => undefined)
+const spent = (use: 'hear' | 'decide', bookId: string, what: Partial<Spent>, model = modelFor(use).id): void => void saveLocally('usage', () => ledger.add({ use, model, bookId }, { requests: 1, ...what }))
 /** 识别这么多秒多少美元。不知道价格是 0 */
 const hearPrice = (model: string, seconds: number): number => ((costOf('hear', model, null)?.dollars ?? 0) * seconds) / 3600
 
@@ -115,6 +116,7 @@ export async function planAlign(book: Book, tools: Pick<Tools, 'checkSound' | 'p
 
 /** 正在识别的。暂停时已经发出去的会做完、存好，接着做时等它就行，不会再发一次 */
 const underway = new Map<string, Promise<HeardPack>>()
+const writes = paidWrites('align')
 /** 解声音一个一个来 */
 let waving: Promise<unknown> = Promise.resolve()
 
@@ -136,16 +138,19 @@ async function pausesIn(cutter: Cutter, from: number, to: number, wave: Tools['w
   }
   return out
 }
-function hearPiece(bookId: string, path: string, { from, to }: { from: number; to: number }, cutter: Cutter, hearing: { code: string; tidy: boolean }, { recognize, wave }: Tools): Promise<HeardPack> {
+function hearPiece(bookId: string, folder: string, index: number, { from, to }: { from: number; to: number }, cutter: Cutter, hearing: { code: string; tidy: boolean }, { recognize, wave }: Tools, running: () => boolean): Promise<HeardPack> {
+  const path = pathOf(folder, index)
   const old = underway.get(path)
   if (old) return old
   const work = (async () => {
     const [a, b] = [Math.max(0, from - EXTRA), to + EXTRA]
     const model = modelFor('hear').id
     const { sound, at } = await cutter.cut(a, b)
+    writes.check(folder)
+    if (!running()) throw new Error('stopped')
     // 找不出停顿也能用，只是起点没有那么准
     const [words, pauses] = await Promise.all([
-      recognize(sound, model, hearing).then((found) => {
+      recognize(sound, model, hearing, running).then((found) => {
         spent('hear', bookId, { seconds: b - at, cost: hearPrice(model, b - at) }, model)
         return found
       }),
@@ -153,7 +158,7 @@ function hearPiece(bookId: string, path: string, { from, to }: { from: number; t
     ])
     const round = (n: number) => Math.round((n + at) * 1000) / 1000
     const piece: HeardPack = { version: 1, from, to, model, words: words.map((w) => [w.word, round(w.from), round(w.to)]), pauses }
-    await contentStore.put(path, piece)
+    await writes.save(folder, () => contentStore.put(path, piece))
     return piece
   })().finally(() => underway.delete(path))
   underway.set(path, work)
@@ -175,7 +180,9 @@ export function secondOf(sentence: number, before: readonly number[], duration: 
   return Math.max(0, Math.min(duration, t0 + ((t1 - t0) * (at(sentence) - at(n0))) / Math.max(0.001, at(n1) - at(n0))))
 }
 
-async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
+async function openAlign(bookId: string, tools: Tools, running: () => boolean): Promise<Runner | null> {
+  // 付费前确认本机写入。重试时即使内存里的录音已标为对齐，也要先核对落盘结果。
+  await dataStore.confirmed()
   const book = getData().library.book(bookId)
   const audio = book?.recording?.audio
   const { hearing } = book?.lang ?? {}
@@ -187,6 +194,7 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
   const { record, chapters } = book
   const pieces = piecesOf(audio.duration)
   const [heardAt, askedAt] = [folderOf(bookId, 'heard', audio.file), folderOf(bookId, 'asked', audio.file)]
+  writes.check(heardAt)
   const content = () => getData().content.get(bookId)
   const outline = outlineOf(content() ?? { outline: null, text: [], explain: [], timing: {} }, book.lang)
   /** 每句前面一共要念几秒 */
@@ -201,7 +209,8 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
   let found = false
   /** 有几句没有问成，是为什么 */
   let unasked: string | null = null
-  const still = () => getData().library.book(bookId)?.recording?.audio.id === audio.id
+  const still = () => running() && getData().library.book(bookId)?.recording?.audio.id === audio.id
+  const canSend = () => still() && !writes.blocked(heardAt)
   const packsNow = () => content()?.timing[audio.id] ?? []
   for (const p of packsNow()) if (p.by === 'align') written[chapters.findIndex((c) => c.id === p.chapter)] = true
 
@@ -235,7 +244,7 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
       if (!piece) return
       going.set(
         index,
-        hearPiece(bookId, pathOf(heardAt, index), piece, cutter, hearing, tools).then(
+        hearPiece(bookId, heardAt, index, piece, cutter, hearing, tools, canSend).then(
           (done) => ({ index, piece: done }),
           (error) => ({ index, error }),
         ),
@@ -245,22 +254,24 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
   /** 问一章里没把握的几句。问过的存着，断了不用重问 */
   const askAll = async (asks: Awaited<ReturnType<Ear['chapter']>>['asks']): Promise<number> => {
     let cost = 0
-    for (let i = 0; i < asks.length; i += ASK_AT_ONCE) {
+    for (let i = 0; i < asks.length && still(); i += ASK_AT_ONCE) {
+      writes.check(heardAt)
       const results = await Promise.allSettled(
         asks.slice(i, i + ASK_AT_ONCE).map(async ({ key, question }) => {
-          const answer = await tools.decide(question)
+          const answer = await tools.decide(question, canSend)
           const { choice: _, ...tokens } = answer
           spent('decide', bookId, tokens)
           cost += answer.cost
           const here = answer.choice === YES
-          await contentStore.put(`${askedAt}/${key}.json`, { version: 1, model: modelFor('decide').id, here })
+          const pack = { version: 1, model: modelFor('decide').id, here }
+          await writes.save(heardAt, () => contentStore.put(`${askedAt}/${key}.json`, pack))
           await ear.answer({ [key]: here })
         }),
       )
       for (const r of results) {
         if (r.status === 'fulfilled') continue
         const code = r.reason instanceof Error ? r.reason.message : 'unknown'
-        if (isShared(code)) throw r.reason
+        if (code === 'storage.paid' || isShared(code)) throw r.reason
         unasked = code
       }
     }
@@ -274,6 +285,7 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
     let cost = 0
     if (timed.asks.length && (await tools.canAsk())) {
       cost = await askAll(timed.asks)
+      if (!still()) return cost
       timed = await ear.chapter(index)
     }
     const { starts, ends } = timed
@@ -284,9 +296,12 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
     const changed = packs.filter((p) => JSON.stringify(p) !== JSON.stringify(old.get(p.chapter)))
     const now = content()
     if (now && still() && changed.length) {
-      await contentStore.putAll(Object.fromEntries(changed.map((p) => [`books/${bookId}/timing/${audio.id}/${p.chapter}.json`, p])))
-      const latest = content() ?? now
-      dataStore.setContent([[bookId, { ...latest, timing: { ...latest.timing, [audio.id]: packs } }]])
+      await writes.save(heardAt, async () => {
+        if (getData().library.book(bookId)?.recording?.audio.id !== audio.id) return
+        await contentStore.putAll(Object.fromEntries(changed.map((p) => [`books/${bookId}/timing/${audio.id}/${p.chapter}.json`, p])))
+        const latest = content() ?? now
+        dataStore.setContent([[bookId, { ...latest, timing: { ...latest.timing, [audio.id]: packs } }]])
+      })
     }
     written[index] = true
     ready.delete(index)
@@ -300,8 +315,9 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
     let cost = 0
     for (const [i, c] of chapters.entries()) if (c.count && still()) cost += await finish(i)
     if (unasked) throw new Error(unasked)
-    if (!still()) return null
+    if (!still()) return progress(cost)
     run(setAudio({ bookId, audio: { ...audio, timing: 'align' } }))
+    await dataStore.confirmed()
     return cost ? progress(cost) : null
   }
 
@@ -326,8 +342,20 @@ async function openAlign(bookId: string, tools: Tools): Promise<Runner | null> {
     throw error
   }
   return {
-    close,
+    async close() {
+      const rest = await Promise.all(going.values())
+      close()
+      if (!rest.length) return
+      let cost = 0
+      for (const { index, piece } of rest) {
+        if (!piece) continue
+        heard[index] = true
+        cost += hearPrice(piece.model, piece.to - piece.from)
+      }
+      return progress(cost)
+    },
     async step() {
+      writes.check(heardAt)
       if (!still()) return null
       const near = nearOf(bookId)
       if (heard.every(Boolean) && !ready.size) return conclude()
@@ -359,9 +387,9 @@ export function registerAlign(openEar: Tools['openEar'], fake: Partial<Omit<Tool
   const tools: Tools = Object.defineProperties({ openEar } as Tools, { ...Object.getOwnPropertyDescriptors(REAL), ...Object.getOwnPropertyDescriptors(fake) })
   queue.register('align', {
     lane: 'paid',
-    hopeless: (code) => code.startsWith('align.') || code.endsWith('.refused'),
-    async open({ bookId }) {
-      const runner = await orOffline(openAlign(bookId, tools))
+    hopeless: (code) => code === 'storage.unsaved' || code.startsWith('align.') || code.endsWith('.refused'),
+    async open({ bookId }, running) {
+      const runner = await orOffline(openAlign(bookId, tools, running))
       return runner && { step: () => orOffline(runner.step()), close: runner.close }
     },
   })

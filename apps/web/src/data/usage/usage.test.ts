@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { createSettler } from '../../engine/speech/settling.ts'
 import { createLedger, dayOf, type Real, sumOf } from './index.ts'
 
@@ -35,11 +36,42 @@ test('日期是当地的，不是格林威治的', () => {
 test('变了就通知', async () => {
   const { ledger } = open()
   const seen: number[] = []
-  const stop = ledger.watch('0000', (rows) => seen.push(rows.length))
+  const stop = ledger.watch(
+    '0000',
+    (rows) => seen.push(rows.length),
+    () => expect.fail('用量订阅读取失败'),
+  )
   await vi.waitFor(() => expect(seen).toEqual([0]))
   await ledger.add(speech('b1'), { requests: 1 })
   await vi.waitFor(() => expect(seen.at(-1)).toBe(1))
   stop()
+})
+
+test('用量订阅读取失败时通知调用者，取消后重新订阅能看到原来的记录', async () => {
+  const { ledger } = open()
+  await ledger.add(speech('b1'), { requests: 1 })
+  const original = IDBIndex.prototype.getAll
+  const read = vi.spyOn(IDBIndex.prototype, 'getAll').mockImplementation(function (this: IDBIndex, ...args) {
+    if (this.name === 'day' && this.objectStore.name === 'days') throw new DOMException('read', 'UnknownError')
+    return original.apply(this, args)
+  })
+  const failed = vi.fn()
+  const seen = vi.fn()
+  const stop = ledger.watch('0000', seen, failed)
+  try {
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce())
+    expect(seen).not.toHaveBeenCalled()
+  } finally {
+    stop()
+    read.mockRestore()
+  }
+  const again = ledger.watch('0000', seen, failed)
+  try {
+    await vi.waitFor(() => expect(seen).toHaveBeenCalledWith([expect.objectContaining({ bookId: 'b1', requests: 1 })]))
+    expect(failed).toHaveBeenCalledOnce()
+  } finally {
+    again()
+  }
 })
 
 describe('先估，再换成实际的', () => {
@@ -70,6 +102,20 @@ describe('先估，再换成实际的', () => {
       ['sound-b', { input: 30, output: 60, cost: 0.02 }],
     ])
     expect(await ledger.unsettled()).toEqual([])
+  })
+  test('已经问到的用量写入失败，重试只补存，不再向供应商查询', async () => {
+    diagnostics.open('')
+    const ask = vi.fn(async () => real)
+    const { ledger, all, settle, guess } = setup(ask)
+    await guess('a')
+    vi.spyOn(ledger, 'settle').mockRejectedValueOnce(new Error('disk'))
+    await settle()
+    await settle()
+    expect(ask).toHaveBeenCalledTimes(1)
+    const notice = diagnostics.notices.getState()[0]
+    expect(notice?.code).toBe('storage.usage')
+    await notice?.retry?.()
+    expect(sumOf(await all())).toMatchObject({ requests: 1, guessed: 0, output: 60 })
   })
   test('刚做完的对方还没有记好，过一会儿再问', async () => {
     let times = 0

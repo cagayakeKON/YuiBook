@@ -62,7 +62,13 @@ export function japanese(plain: Dictionary): Analyzer {
       const entries = collect(lines, (text) => cut(text, plain), flat)
       known.clear()
       for (const e of entries) known.set(e.surface, readingOf(cut(e.surface, plain)))
-      dictionary = entries.length ? plain.extend(entries) : plain
+      try {
+        dictionary = entries.length ? plain.extend(entries) : plain
+      } catch {
+        // 个别写法不能加入词典时仍可导入，原句的注音由 words 直接读。
+        dictionary = plain
+        known.clear()
+      }
     },
     words(line) {
       const tokens = fuse(cut(line.text, dictionary), line)
@@ -132,7 +138,7 @@ function collect(lines: Line[], cut: (text: string) => Token[], flat: boolean): 
     // 雪ノ下雪乃 是已经收下的两个词接起来的
     if (splits(surface, reading)) continue
     taken.set(surface, reading)
-    const person = tokens.every((t) => t.pos[2] === '人名') || new RegExp(`${surface}(?:さん|くん|君|ちゃん|様|さま|先生|先輩)`).test(all) || entries.some((e) => e.kind === '人名' && surface.startsWith(e.surface))
+    const person = tokens.every((t) => t.pos[2] === '人名') || ['さん', 'くん', '君', 'ちゃん', '様', 'さま', '先生', '先輩'].some((suffix) => all.includes(surface + suffix)) || entries.some((e) => e.kind === '人名' && surface.startsWith(e.surface))
     entries.push({ surface, kind: person ? '人名' : '名詞', reading })
   }
   return entries

@@ -9,7 +9,23 @@ import { editFavoriteDialog, editSentenceDialog, manageTagsDialog, tagDialog } f
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, fadeBelow, radius, role } from '../../theme/index.ts'
-import { ActionMenu, Button, FootNote, IconButton, type MenuControl, Nothing, Page, Panel, Pick, SearchField, Segmented, useKeepScroll, useMenu, usePageColors, useToastLift } from '../../ui/index.ts'
+import {
+  ActionMenu,
+  Button,
+  FootNote,
+  IconButton,
+  type MenuControl,
+  Nothing,
+  Page,
+  Panel,
+  Pick,
+  SearchField,
+  Segmented,
+  useKeepScroll,
+  useMenu,
+  usePageColors,
+  useToastLift,
+} from '../../ui/index.ts'
 import { LookupView, lookup, lookupScroll, ResultPlace, useAsk, useLookup, useOpenResult, useShownResult } from '../lookup/index.ts'
 import { useFavoriteActions } from './actions.ts'
 import { EmptyFavorites } from './EmptyFavorites.tsx'
@@ -34,7 +50,13 @@ const Detail = styled(Panel)({
   '--action-pad': '18px',
   '--columns-pad': '20px',
 })
-const Head = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'center', gap: 8, minHeight: 60, '& > h1': { ...theme.typography.h1, flex: 1, ...ellipsis } }))
+const Head = styled('div')(({ theme }) => ({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  minHeight: 60,
+  '& > h1': { ...theme.typography.h1, flex: 1, ...ellipsis },
+}))
 const DetailBody = styled('div')({ padding: '8px 8px 64px' })
 /** 往下翻时筛选留在上面；手机上只留种类那一行 */
 const Filters = styled('div')(({ theme }) => ({
@@ -64,11 +86,27 @@ function RowMenu({ v, control }: { v: FavoriteView | null; control: MenuControl 
       groups={[
         [
           v.kind === 'sentence' && place && s
-            ? { testId: ids.favorites.menuEdit, icon: 'edit', label: t('menu.editSentence'), onSelect: () => editSentenceDialog.open({ bookId: place.book.id, sentenceId: s.id }) }
-            : { testId: ids.favorites.menuEdit, icon: 'edit', label: t('menu.edit'), onSelect: () => editFavoriteDialog.open({ draft: v.record, onSaved: favorites.select }) },
+            ? {
+                testId: ids.favorites.menuEdit,
+                icon: 'edit',
+                label: t('menu.editSentence'),
+                onSelect: () => editSentenceDialog.open({ bookId: place.book.id, sentenceId: s.id }),
+              }
+            : {
+                testId: ids.favorites.menuEdit,
+                icon: 'edit',
+                label: t('menu.edit'),
+                onSelect: () => editFavoriteDialog.open({ draft: v.record, onSaved: favorites.select }),
+              },
           { testId: ids.favorites.menuTag, icon: 'tag', label: t('menu.tag'), onSelect: () => tagDialog.open({ ids: [v.id] }) },
           { testId: ids.favorites.menuCopy, icon: 'copy', label: t('menu.copy'), onSelect: () => void copyOne(v) },
-          place && s && { testId: ids.favorites.menuGoTo, icon: 'book', label: t('menu.goToBook'), onSelect: () => go(paths.read(place.book.id), { state: { sentenceId: s.id } }) },
+          place &&
+            s && {
+              testId: ids.favorites.menuGoTo,
+              icon: 'book',
+              label: t('menu.goToBook'),
+              onSelect: () => go(paths.read(place.book.id), { state: { sentenceId: s.id } }),
+            },
         ],
         [{ testId: ids.favorites.menuSelect, icon: 'select', label: t('menu.select'), onSelect: () => favorites.startPicking(v.id) }],
         [{ testId: ids.favorites.menuRemove, icon: 'delete', label: t('menu.remove'), danger: true, onSelect: () => remove(v) }],
@@ -88,6 +126,10 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
   const apps = useMemo(() => [...new Set(all.flatMap((v) => v.record.by ?? []))], [all])
   const only = filter.bookId ? `book:${filter.bookId}` : filter.tagId ? `tag:${filter.tagId}` : filter.by ? `by:${filter.by}` : 'all'
   const sorted = (order: 'recent' | 'book') => (filter.order === order ? { icon: 'check' as const } : {})
+  const kinds = (['all', ...favoriteKinds] as const).map((kind) => {
+    const count = kind === 'all' ? all.length : all.filter((v) => v.kind === kind).length
+    return { value: kind, label: t(`common:kind.${kind}`), count }
+  })
   return (
     <>
       <Head>
@@ -142,8 +184,15 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
         />
       </Head>
       <Filters>
-        <SearchField testId={ids.favorites.search} label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={filter.query} onChange={(query) => favorites.filter({ query })} />
-        <Segmented testId={ids.favorites.kind} label={t('kinds')} value={filter.kind} onChange={(kind) => favorites.filter({ kind })} options={(['all', ...favoriteKinds] as const).map((k) => ({ value: k, label: t(`common:kind.${k}`), count: k === 'all' ? all.length : all.filter((v) => v.kind === k).length }))} />
+        <SearchField
+          testId={ids.favorites.search}
+          label={t('search')}
+          placeholder={t('searchHint')}
+          clearLabel={t('common:action.clear')}
+          value={filter.query}
+          onChange={(query) => favorites.filter({ query })}
+        />
+        <Segmented testId={ids.favorites.kind} label={t('kinds')} value={filter.kind} onChange={(kind) => favorites.filter({ kind })} options={kinds} />
       </Filters>
     </>
   )

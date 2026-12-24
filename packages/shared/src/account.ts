@@ -38,7 +38,7 @@ export const problems = [
   'broken',
 ] as const
 export type Problem = (typeof problems)[number]
-export const problemReply = z.object({ problem: z.enum(problems) })
+export const problemReply = z.object({ problem: z.enum(problems), rejected: z.object({ collection: z.string(), id: z.string() }).optional() })
 
 export const signedIn = z.object({ id: z.string(), email: z.string() })
 export const device = z.object({ id: z.string(), kind: z.enum(deviceKinds).catch('other'), seenAt: z.number(), current: z.boolean() })

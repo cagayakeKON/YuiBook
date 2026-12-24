@@ -35,8 +35,8 @@ describe('一个账号一套存储', () => {
     expect(() => claim(claim(first, a), b)).toThrow('space.taken')
     expect(() => claim(enter(enter(first, a), null), a)).toThrow('space.taken')
   })
-  test('存的东西坏了，用最早的那一套，不乱开', () => {
-    for (const bad of ['', '{', '{}', '{"now":"s9","all":[{"key":"","account":null}],"next":1}', '{"now":"../x","all":[{"key":"../x","account":null}],"next":1}']) expect(readSpaces(bad)).toEqual(first)
+  test('损坏的映射不能当访客打开', () => {
+    for (const bad of ['', '{', '{}', '{"now":"s9","all":[{"key":"","account":null}],"next":1}', '{"now":"../x","all":[{"key":"../x","account":null}],"next":1}']) expect(() => readSpaces(bad)).toThrow('space.invalid')
   })
 })
 
@@ -58,13 +58,13 @@ describe('名字', () => {
     vi.stubGlobal('name', 's1')
     expect(await nameIn()).toBe('yuibook-content-s1')
   })
-  test('浏览器不让用 localStorage 时，照样打得开', async () => {
+  test('无法读取映射时不暴露原库', async () => {
     vi.stubGlobal('localStorage', {
       getItem: () => {
         throw new Error('SecurityError')
       },
     })
-    expect(await nameIn()).toBe('yuibook-content')
+    expect(await nameIn()).not.toBe('yuibook-content')
   })
   test('代码里没有哪个存储的名字忘了分账号', async () => {
     const root = new URL('../', import.meta.url)
@@ -72,4 +72,14 @@ describe('名字', () => {
     const found = await Promise.all(files.map(async (f) => (await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8')).split('\n').flatMap((line) => (/['"`]yuibook(['"`]|[-.])/.test(line) && !line.includes('nameHere(') ? [`${f}: ${line.trim()}`] : []))))
     expect(found.flat()).toEqual([])
   })
+})
+
+test('拒绝重复的库、账号或会复用旧库的计数器', () => {
+  const s = enter(first, a)
+  for (const next of [
+    { ...s, next: 1 },
+    { ...s, all: [...s.all, { key: 's1', account: 'b' }] },
+    { ...s, all: [...s.all, { key: 's2', account: 'a' }], next: 3 },
+  ])
+    expect(() => readSpaces(JSON.stringify(next))).toThrow('space.invalid')
 })

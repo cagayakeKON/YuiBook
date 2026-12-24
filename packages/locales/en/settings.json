@@ -140,6 +140,7 @@
   "voice": "Voice",
   "voicePick": "Change",
   "usage": {
+    "readFailed": "Couldn’t load usage records",
     "by": "Show cost or tokens",
     "money": "Cost",
     "tokens": "Tokens",
@@ -202,6 +203,7 @@
       "remove": "Delete",
       "removed": "Deleted",
       "failed": "Couldn’t delete it. Please try again.",
+      "readFailed": "Couldn’t check how much space saved explanations and audio use. Please try again.",
       "none": "Nothing is saved any more.",
       "restRow_one": "{{count, number}} item, {{size, megabytes}} MB, cost about ${{cost, fine}}",
       "restRow_other": "{{count, number}} items, {{size, megabytes}} MB, cost about ${{cost, fine}}",

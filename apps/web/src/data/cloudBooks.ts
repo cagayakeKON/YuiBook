@@ -30,40 +30,44 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
   if (!from.success || !to.success || !bookId) return
   const moves = movesBetween(from.data, to.data)
   if (!moves.size) return
-  run(moveSentences({ bookId, moves: Object.fromEntries(moves), theirs: to.data }))
   const { chapter } = to.data
   const db = new Files(CONTENT_DB)
   const swap = <R extends { key: string }>(rows: R[], next: (row: R) => R): [string[], R[]] => [rows.map((r) => r.key), rows.map(next)]
-  await db.transaction('rw', db.explains, db.sounds, db.files, async () => {
-    const explains = await db.explains
-      .where('key')
-      .startsWith(`${bookId}/`)
-      .filter((r) => moves.has(r.sentenceId))
-      .toArray()
-    const [old, moved] = swap<ExplainRow>(explains, (r) => {
-      const id = movedId(moves, r.sentenceId)
-      return { ...r, sentenceId: id, key: explainKey(bookId, r.native, { id, text: r.text }) }
+  try {
+    await db.transaction('rw', db.explains, db.sounds, db.files, async () => {
+      const explains = await db.explains
+        .where('key')
+        .startsWith(`${bookId}/`)
+        .filter((r) => moves.has(r.sentenceId))
+        .toArray()
+      const [old, moved] = swap<ExplainRow>(explains, (r) => {
+        const id = movedId(moves, r.sentenceId)
+        return { ...r, sentenceId: id, key: explainKey(bookId, r.native, { id, text: r.text }) }
+      })
+      await db.explains.bulkDelete(old)
+      await db.explains.bulkPut(moved)
+      const sounds = await db.sounds
+        .where('key')
+        .startsWith(`s/${bookId}/`)
+        .filter((r) => moves.has(r.key.split('/').at(-1) ?? ''))
+        .toArray()
+      const [quiet, said] = swap(sounds, (r) => ({ ...r, key: r.key.replace(/[^/]+$/, (id) => movedId(moves, id)) }))
+      await db.sounds.bulkDelete(quiet)
+      await db.sounds.bulkPut(said)
+      // 时间是这台设备按自己的分句记的
+      const timed = await db.files
+        .where('path')
+        .startsWith(`books/${bookId}/timing/`)
+        .filter((f) => f.path.endsWith(`/${chapter}.json`))
+        .toArray()
+      const rename = (all: Record<string, number> = {}) => Object.fromEntries(Object.entries(all).map(([id, at]) => [movedId(moves, id), at]))
+      await db.files.bulkPut(timed.map((f) => ({ ...f, data: { ...(f.data as object), starts: rename((f.data as { starts?: Record<string, number> }).starts), ends: rename((f.data as { ends?: Record<string, number> }).ends) } })))
     })
-    await db.explains.bulkDelete(old)
-    await db.explains.bulkPut(moved)
-    const sounds = await db.sounds
-      .where('key')
-      .startsWith(`s/${bookId}/`)
-      .filter((r) => moves.has(r.key.split('/').at(-1) ?? ''))
-      .toArray()
-    const [quiet, said] = swap(sounds, (r) => ({ ...r, key: r.key.replace(/[^/]+$/, (id) => movedId(moves, id)) }))
-    await db.sounds.bulkDelete(quiet)
-    await db.sounds.bulkPut(said)
-    // 时间是这台设备按自己的分句记的
-    const timed = await db.files
-      .where('path')
-      .startsWith(`books/${bookId}/timing/`)
-      .filter((f) => f.path.endsWith(`/${chapter}.json`))
-      .toArray()
-    const rename = (all: Record<string, number> = {}) => Object.fromEntries(Object.entries(all).map(([id, at]) => [movedId(moves, id), at]))
-    await db.files.bulkPut(timed.map((f) => ({ ...f, data: { ...(f.data as object), starts: rename((f.data as { starts?: Record<string, number> }).starts), ends: rename((f.data as { ends?: Record<string, number> }).ends) } })))
-  })
-  db.close()
+  } finally {
+    db.close()
+  }
+  // 缓存写失败会重试，本次不能提前移动进度、书签和原文修改。
+  run(moveSentences({ bookId, moves: Object.fromEntries(moves), theirs: to.data }))
 }
 
 /** 读进内存的那些重新读一遍：目录、时间、已经打开的几章。一次换掉，不会闪 */

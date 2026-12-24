@@ -180,3 +180,23 @@ describe('两个服务各自怎么问', () => {
     expect(openrouter.connection.getState().state).not.toBe('on')
   })
 })
+test('设置能查询连接状态，不能从服务接口读出密钥', () => {
+  expect(openrouter).not.toHaveProperty('secret')
+  expect(deepgram).not.toHaveProperty('secret')
+})
+
+test('无法打开密钥库有明确原因。移除失败必须保留连接状态并阻断后续请求', async () => {
+  const vault = newVault()
+  const it = keyed('openrouter', async () => ({ usage: null }), vault)
+  const read = vi.spyOn(vault, 'tails').mockRejectedValueOnce(Error('blocked'))
+  await it.look()
+  expect(it.connection.getState().problem).toBe('storage')
+  read.mockRestore()
+  await it.connect(KEY)
+  vi.spyOn(vault, 'remove').mockRejectedValueOnce(Error('blocked'))
+  await expect(it.disconnect()).rejects.toThrow()
+  expect(it.connection.getState()).toMatchObject({ state: 'on', problem: 'storage' })
+  expect(await it.secret()).toBeNull()
+  await it.disconnect()
+  expect(await vault.read('openrouter')).toBeNull()
+})

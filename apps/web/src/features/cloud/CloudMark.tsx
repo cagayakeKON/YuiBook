@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import type { Book } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { elevation, hitArea, role } from '../../theme/index.ts'
+import { elevation, hitArea, role, typeSize } from '../../theme/index.ts'
 import { Icon, type IconName, Pressable, Ring } from '../../ui/index.ts'
 import { type CloudBook, useCloudBook } from './useCloudBook.ts'
 
@@ -40,7 +40,7 @@ const Text = styled(Pressable)({
   width: 'fit-content',
   margin: '-4px 0 10px',
   color: role('primary'),
-  fontSize: 14,
+  fontSize: typeSize.caption,
   lineHeight: '22px',
   fontWeight: 500,
   whiteSpace: 'nowrap',
@@ -49,7 +49,7 @@ const Text = styled(Pressable)({
   // 封面下面的一句：平时和作者名一样淡，不带图标，封面角上已经有了
   '&[data-under]': {
     margin: 0,
-    fontSize: 13,
+    fontSize: typeSize.captionSmall,
     lineHeight: '20px',
     fontWeight: 400, // 上面挨着“更多操作”，只往下放大
     '&::after': { inset: '-2px -4px -24px' },

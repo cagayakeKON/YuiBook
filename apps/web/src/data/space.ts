@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 /**
  * 一个账号在这台设备上用一套存储，没登录时也是一套，互相看不到。
  * 记录、内容、任务、用量、密钥、设置，名字都从 nameHere 取，换账号时一起换。
@@ -40,36 +41,104 @@ export function claim(s: Spaces, who: Who): Spaces {
   return { ...s, all: s.all.map((x) => (x.key === s.now ? { ...x, ...labelOf(who) } : x)) }
 }
 export function readSpaces(text: string | null): Spaces {
+  if (text === null) return FIRST
   try {
-    const s = JSON.parse(text ?? '') as Spaces
-    const right = Array.isArray(s.all) && Number.isInteger(s.next) && s.all.every((x) => /^(s\d+)?$/.test(x.key)) && s.all.some((x) => x.key === s.now)
-    return right ? s : FIRST
+    const s = JSON.parse(text) as Spaces
+    if (
+      Array.isArray(s.all) &&
+      Number.isSafeInteger(s.next) &&
+      s.next > 0 &&
+      s.all.some((x) => x.key === s.now) &&
+      s.all.some((x) => x.key === '') &&
+      new Set(s.all.map((x) => x.key)).size === s.all.length &&
+      new Set(s.all.map((x) => x.account)).size === s.all.length &&
+      s.all.every((x) => typeof x.key === 'string' && (x.key === '' || (/^s[1-9]\d*$/.test(x.key) && Number(x.key.slice(1)) < s.next)) && (x.account === null || (typeof x.account === 'string' && x.account.length > 0 && typeof x.email === 'string')))
+    )
+      return s
   } catch {
-    return FIRST
+    // 交给启动检查尝试恢复
   }
+  throw new Error('space.invalid')
 }
 
 const KEY = 'yuibook.spaces'
-const stored = (): Spaces => {
+const stored = (): Spaces => readSpaces(localStorage.getItem(KEY))
+function initial(): Spaces | null {
   try {
-    return readSpaces(localStorage.getItem(KEY))
+    return typeof localStorage === 'undefined' ? FIRST : stored()
   } catch {
-    return FIRST
+    return null
   }
 }
-/**
- * 这一页打开时用的是哪一套。换账号要重新载入页面，所以中途不会变。
- * 后台线程读不到 localStorage，由开它的那一页写在线程的名字里。
- */
-export const SPACE: string = typeof localStorage === 'undefined' ? (/^s\d+$/.exec((globalThis as { name?: string }).name ?? '')?.[0] ?? '') : stored().now
+let opened = initial()
+/** 不能确认归属时不接触原始库。后台线程使用主页面传来的名字。 */
+export const SPACE: string = opened === null ? 'blocked' : typeof localStorage === 'undefined' ? (/^s\d+$/.exec((globalThis as { name?: string }).name ?? '')?.[0] ?? '') : opened.now
 export const nameHere = (name: string): string => (SPACE ? `${name}-${SPACE}` : name)
-
 export function accountHere(): Who | null {
-  const here = stored().all.find((x) => x.key === SPACE)
+  const here = opened?.all.find((x) => x.key === SPACE)
   return here?.account ? { id: here.account, email: here.email ?? '' } : null
 }
 export const spaces = stored
-/** 另一个标签页换了账号，这一页还停在原来那一套 */
-export const movedElsewhere = (): boolean => stored().now !== SPACE
-/** 改好以后，调用的人要重新载入页面 */
-export const changeSpace = (change: (s: Spaces) => Spaces): void => localStorage.setItem(KEY, JSON.stringify(change(stored())))
+const same = (a: Spaces | null, b: Spaces) => JSON.stringify(a) === JSON.stringify(b)
+export function movedElsewhere(): boolean {
+  try {
+    return !same(opened, stored())
+  } catch {
+    return true
+  }
+}
+
+/** 全设备唯一的归属表。localStorage 只供页面初始化时同步选名，不能单独作为归属依据。 */
+async function registry(change?: (s: Spaces) => Spaces) {
+  // 老版本仅在登录后打开同步库。首次升级时不能把遗失归属的旧库当作访客。
+  const legacy = (await Dexie.getDatabaseNames()).some((name) => {
+    const local = /^yuibook-(sync|cloud|content|jobs|usage|vault)(?:-(s[1-9]\d*))?$/.exec(name)
+    const rx = /^rxdb-dexie-yuibook-(s[1-9]\d*)--/.exec(name)
+    if (!local && !rx) return false
+    const key = local?.[2] ?? rx?.[1] ?? ''
+    const space = opened?.all.find((s) => s.key === key)
+    return !space || ((local?.[1] === 'sync' || local?.[1] === 'cloud') && !space.account)
+  })
+  const db = new Dexie('yuibook.registry')
+  db.version(1).stores({ spaces: 'id' })
+  try {
+    const table = db.table<{ id: string; text: string }, string>('spaces')
+    return await db.transaction('rw', table, async () => {
+      const row = await table.get('current')
+      if (!row && legacy) throw new Error('space.invalid')
+      const saved = row ? readSpaces(row.text) : null
+      let current: Spaces
+      try {
+        current = stored()
+      } catch (error) {
+        if (!saved || change) throw error
+        localStorage.setItem(KEY, JSON.stringify(saved))
+        throw new Error('space.restored')
+      }
+      if (saved && !same(saved, current)) {
+        if (change) throw new Error('space.changed')
+        localStorage.setItem(KEY, JSON.stringify(saved))
+        throw new Error('space.restored')
+      }
+      if (!same(opened, current) || SPACE !== current.now) throw new Error('space.changed')
+      const next = change ? change(current) : current
+      if (!row || change) await table.put({ id: 'current', text: JSON.stringify(next) })
+      return next
+    })
+  } finally {
+    db.close()
+  }
+}
+export async function verifySpace(): Promise<void> {
+  if (typeof window !== 'undefined' || typeof localStorage !== 'undefined') await registry()
+}
+export async function changeSpace(change: (s: Spaces) => Spaces): Promise<void> {
+  const next = await registry(change)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+    opened = next
+  } catch {
+    opened = null
+    throw new Error('space.changed')
+  }
+}

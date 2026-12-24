@@ -2,9 +2,9 @@ import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
 import { type ComponentProps, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedLemmas, tailFrom, useDataShallow } from '../../data/index.ts'
+import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { fonts, onWebKit, role, wordColors } from '../../theme/index.ts'
+import { corner, fonts, onWebKit, role, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
 import { Figure, InlineImage } from './Figure.tsx'
 import { reader } from './store.ts'
@@ -48,7 +48,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
   '& .tail': { whiteSpace: 'nowrap' },
   '& [data-sentence]': {
-    borderRadius: 6,
+    borderRadius: corner.book,
     transition: 'background .2s',
     boxDecorationBreak: 'clone',
     WebkitBoxDecorationBreak: 'clone',
@@ -65,7 +65,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& [data-open] [data-word]': {
     color: 'var(--word, inherit)',
     ...wordColors(),
-    '&[data-on]': { background: role('primary-container'), borderRadius: 4 },
+    '&[data-on]': { background: role('primary-container'), borderRadius: corner.joint },
   },
   // 往下滚：跟着页面往下排
   '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) 40vh', '& > .lead': { display: 'none' } },
@@ -116,7 +116,7 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
     const from = at
     at += p.text.length
     return p.word ? (
-      <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={saved.has(p.word.lemma) || undefined} data-on={(open && word === p.n) || undefined}>
+      <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={wordSaved(saved, p.word) || undefined} data-on={(open && word === p.n) || undefined}>
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
       </span>
     ) : (
@@ -160,7 +160,7 @@ interface FlowProps {
 }
 export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, ruby, on, open, word, inline }: FlowProps) {
   const { t } = useTranslation('reader')
-  const saved = useDataShallow((s) => savedLemmas(s, book.lang.code))
+  const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
   const sentence = (s: Sentence, i: number, block: readonly Sentence[]) => {
     const mine = s.index === open

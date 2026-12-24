@@ -98,6 +98,21 @@ describe('连上', () => {
 })
 
 describe('不让连的', () => {
+  test('登记和授权遇到数据库故障时报告服务端错误，日志只写路由和错误类别', async () => {
+    const { query } = await asked(new Outside(server, 'Claude', CLAUDE))
+    server.db.exec(`
+      DELETE FROM oauthConsent;
+      CREATE TEMP TRIGGER registrationFailed BEFORE INSERT ON oauthClient BEGIN SELECT RAISE(ABORT, 'private failure details'); END;
+      CREATE TEMP TRIGGER consentFailed BEFORE INSERT ON oauthConsent BEGIN SELECT RAISE(ABORT, 'private failure details'); END;
+    `)
+    const registered = await yui.send('POST', '/api/apps/manual', { name: '我的应用', redirect: GEMINI })
+    const allowed = await yui.send('POST', '/api/apps/answer', { query, allow: true, scopes: ['records:read'] })
+    for (const reply of [registered, allowed]) expect([reply.status, reply.body]).toEqual([500, { problem: 'broken' }])
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
+    expect(logged).toContain('POST /api/apps/manual')
+    expect(logged).toContain('POST /api/apps/answer')
+    expect(logged).not.toContain('private failure details')
+  })
   test('要跳到不认识的网站的，不给登记；一分钟最多五个', async () => {
     const register = (redirect: unknown) => server.app.request(`${URL_HERE}/api/auth/oauth2/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: redirect, token_endpoint_auth_method: 'none' }) })
     for (const bad of [['https://evil.example/cb'], ['http://claude.ai/cb'], [CLAUDE, 'https://evil.example/cb']]) expect((await register(bad)).status, String(bad)).toBe(400)
@@ -210,6 +225,20 @@ describe('令牌', () => {
     expect((await call(body.access_token)).status).toBe(200)
     await new Device(server).useLink(codeOf(server.accounts.resetLink({ email: EMAIL })), undefined, `${PASSWORD}2`)
     expect((await call(body.access_token)).status).toBe(401)
+    expect(count('oauthRefreshToken')).toBe(0)
+  })
+  test('重设密码最后断开授权失败，前面的修改全部回滚，原链接可以重试', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui)
+    const code = codeOf(server.accounts.resetLink({ email: EMAIL }))
+    server.db.exec("CREATE TEMP TRIGGER revokeFailed BEFORE DELETE ON oauthConsent BEGIN SELECT RAISE(ABORT, 'revoke failed'); END")
+    await expect(server.accounts.useLink(code, undefined, `${PASSWORD}2`)).rejects.toThrow('revoke failed')
+    server.db.exec('DROP TRIGGER revokeFailed')
+    expect((await yui.account()).email).toBe(EMAIL)
+    expect((await new Device(server).signIn(EMAIL)).status).toBe(200)
+    expect((await app.use('books_list')).said).toEqual([])
+    expect((await new Device(server).useLink(code, undefined, `${PASSWORD}2`)).status).toBe(200)
+    expect(count('oauthConsent')).toBe(0)
     expect(count('oauthRefreshToken')).toBe(0)
   })
   test('登记了一天没有人同意的删掉，连着的留下', async () => {

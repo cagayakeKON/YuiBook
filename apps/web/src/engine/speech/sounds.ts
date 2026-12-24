@@ -1,10 +1,12 @@
 import { language } from '@yuibook/languages'
+import { chapterOf } from '@yuibook/shared'
 import { BYTES_PER_SECOND, type Ledger, nameHere, type SoundRow, type SoundTable } from '../../data/index.ts'
 import { type Price, tokensOf } from '../models.ts'
 import type { Said } from '../openrouter/speak.ts'
 import type { Piece } from '../playback.ts'
+import { paidWrites, saveLocally } from '../save.ts'
 import { codeOf } from '../send.ts'
-import type { Wanted } from './key.ts'
+import { sentencePrefix, type Wanted } from './key.ts'
 import type { Press } from './press.ts'
 
 /** Gemini 的声音，1 秒 25 个 token */
@@ -20,7 +22,7 @@ export const isOwnFault = (code: string): boolean => OWN.includes(code)
 export interface SoundTools {
   table: SoundTable
   ledger: Ledger
-  speak(ask: { model: string; voice: string; text: string; style: string }, patient: boolean): Promise<Said>
+  speak(ask: { model: string; voice: string; text: string; style: string }, patient: boolean, running: () => boolean): Promise<Said>
   press: Press['press']
   /** 用哪个模型，这个模型叫得出的声音。不知道有哪些时是空的 */
   model(): { id: string; voices: readonly string[]; price: Price | null }
@@ -48,7 +50,12 @@ export function createSounds(tools: SoundTools) {
   /** 这次打开以后，念不了的那几句。不反复花钱去试 */
   const hopeless = new Map<string, string>()
   let any = false
-  let full = false
+  const writes = paidWrites('speech')
+  const scope = (w: Wanted) => {
+    if (!w.bookId) return w.key
+    const prefix = sentencePrefix(w.bookId, w.voice)
+    return prefix + chapterOf(w.key.slice(prefix.length))
+  }
   void table.any().then(
     (found) => {
       any ||= found
@@ -106,14 +113,16 @@ export function createSounds(tools: SoundTools) {
   /** 请求一次，存好。钱已经花了的都记下来，坏的也记 */
   async function request(w: Wanted, text: string, patient: boolean): Promise<{ row: SoundRow; back: () => Promise<void> }> {
     const { speech } = language(w.lang)
+    const group = scope(w)
     let code = 'speech.bad'
     for (let n = 0; n < TRIES; n++) {
+      writes.check(group)
       const { id: model, voices, price } = tools.model()
       // 换了别家的模型，没有选的那种声音，就用它的第一种
       const voice = voices.length && !voices.includes(w.voice) ? (voices[0] as string) : w.voice
       let said: Said
       try {
-        said = await tools.speak({ model, voice, text, style: speech.style }, patient)
+        said = await tools.speak({ model, voice, text, style: speech.style }, patient, () => !writes.blocked(group))
       } catch (error) {
         code = codeOf(error)
         if (!isOwnFault(code)) throw error
@@ -124,19 +133,21 @@ export function createSounds(tools: SoundTools) {
       const output = Math.ceil(seconds * TOKENS_PER_SECOND)
       const cost = price ? input * price.input + output * price.output : 0
       const what = { use: 'speech' as const, model, bookId: w.bookId }
-      // 记不下来也不要紧，声音照样能用
-      await ledger.add(what, { requests: 1, input, output, seconds, cost, guessed: 1 }, said.id ? { id: said.id, sound: w.key } : undefined).then(tools.onGuess, () => undefined)
+      await saveLocally('usage', async () => {
+        await ledger.add(what, { requests: 1, input, output, seconds, cost, guessed: 1 }, said.id ? { id: said.id, sound: w.key } : undefined)
+        tools.onGuess()
+      })
       if (!mp3) continue
       const at = now()
       const row: SoundRow = { key: w.key, lang: w.lang, voice: w.voice, model, text, file: `${w.file}-${at.toString(36)}.mp3`, from: 0, to: mp3.length / BYTES_PER_SECOND, input, output, cost, uses: 0, madeAt: at }
-      const back = await save(row, mp3, patient)
+      const back = await save(row, mp3, patient, group)
       return { row, back }
     }
     hopeless.set(nameOf(w), code)
     throw new Error(code)
   }
   /** 先存好再播放。人正等着听、又存不下的，这次先放在手上，不白花钱 */
-  async function save(row: SoundRow, mp3: Uint8Array<ArrayBuffer>, patient: boolean): Promise<() => Promise<void>> {
+  async function save(row: SoundRow, mp3: Uint8Array<ArrayBuffer>, patient: boolean, group: string): Promise<() => Promise<void>> {
     if (!any) tools.keep()
     any = true
     const old = hand.get(row.key)
@@ -144,19 +155,23 @@ export function createSounds(tools: SoundTools) {
       keepUrl(row.file, new Blob([mp3], { type: 'audio/mpeg' }))
       hand.set(row.key, row)
     }
+    let back: (() => Promise<void>) | undefined
+    let undone = false
     try {
-      const back = await table.put(row, mp3)
-      if (!patient) hold()
-      return async () => {
-        await back()
-        hand.delete(row.key)
-      }
+      await writes.save(group, async (retry) => {
+        if (retry && (undone || ((await table.get(row.key))?.madeAt ?? 0) > row.madeAt)) return
+        back = await table.put(row, mp3)
+      })
     } catch (error) {
-      full = true
       if (patient) throw error
       tools.onFull()
-      hold()
-      return async () => void (old ? hand.set(row.key, old) : hand.delete(row.key))
+    }
+    if (!patient) hold()
+    return async () => {
+      undone = true
+      await back?.()
+      if (old && !back) hand.set(row.key, old)
+      else hand.delete(row.key)
     }
   }
   /** 同一个声音，几个标签页也只有一个在要 */
@@ -180,10 +195,8 @@ export function createSounds(tools: SoundTools) {
   }
 
   return {
-    /** 存过东西没有。没有存过就不用去查 */
-    any: () => any,
     /** 这台设备存不下了。不要再提前做 */
-    isFull: () => full,
+    isFull: writes.pending,
     ready,
     isUnderway: (w: Wanted): boolean => underway.has(nameOf(w)),
     isHopeless: (w: Wanted): boolean => hopeless.has(nameOf(w)),
@@ -224,7 +237,7 @@ export function createSounds(tools: SoundTools) {
       if (!row) return
       hand.set(w.key, { ...row, uses: row.uses + 1 })
       await table.change(w.key, (r) => ({ uses: r.uses + 1 }))
-      if (row.uses > 0) await ledger.add({ use: 'speech', model: row.model, bookId: w.bookId }, { reused: 1, savedCost: row.cost, savedTokens: row.input + row.output })
+      if (row.uses > 0) await saveLocally('usage', () => ledger.add({ use: 'speech', model: row.model, bookId: w.bookId }, { reused: 1, savedCost: row.cost, savedTokens: row.input + row.output }))
     },
     /** 存着的变了（接成了一个文件，或者删掉了），手上的不要了 */
     forget(prefix: string): void {

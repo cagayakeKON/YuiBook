@@ -212,6 +212,70 @@ describe('出了别的事', () => {
     await phone.meet()
     for (const d of [ipad, phone]) expect([...d.store.getState().records.favorites.keys()].sort()).toEqual(['new', 'old'])
   })
+  test('旧备份中有写过笔记的收藏，后来删掉的笔记和收藏在两台都不会复活', async () => {
+    const [ipad, phone] = await two()
+    ipad.run(setNote({ favorite: draft('gone', '删'), text: '旧笔记' }))
+    await ipad.meet()
+    await phone.meet()
+    const backup = server.db.prepare('SELECT * FROM records').all() as Record<string, unknown>[]
+    ipad.run(removeFavorites({ ids: ['gone'] }))
+    await ipad.meet()
+    server.db.exec('DELETE FROM records')
+    for (const r of backup) server.db.prepare('INSERT INTO records (account, collection, id, seq, at, body) VALUES (@account, @collection, @id, @seq, @at, @body)').run(r)
+    server.db.exec("UPDATE facts SET value = 'restored' WHERE name = 'epoch'")
+
+    // 已经同步过删除的设备先来，仍有旧笔记的设备后到。
+    await ipad.meet()
+    await phone.meet()
+    await ipad.meet()
+    for (const d of [ipad, phone]) {
+      expect(d.get('notes', 'gone')).toBeUndefined()
+      expect(d.get('favorites', 'gone')).toBeUndefined()
+      expect(await d.sync.waiting()).toBe(0)
+    }
+  })
+  test('旧备份早于上次同步，保留之后离线删除的笔记和离线修改设置时没动的主题', async () => {
+    const [ipad, phone] = await two()
+    const note = (text: string) => setNote({ favorite: draft('w', '女'), text })
+    const settings = (updatedAt: number, theme: string, voice: string) => put('settings', { id: 'prefs', v: 1, updatedAt, values: { theme, voice } })
+    ipad.run(note('旧'))
+    ipad.write(settings(1, 'light', 'a'))
+    await ipad.meet()
+    const backup = server.db.prepare('SELECT * FROM records').all() as Record<string, unknown>[]
+    ipad.run(note('新'))
+    ipad.write(settings(2, 'dark', 'a'))
+    await ipad.meet()
+    await phone.meet()
+    ipad.run(removeFavorites({ ids: ['w'] }))
+    ipad.write(settings(3, 'dark', 'b'))
+    server.db.exec("DELETE FROM records; UPDATE facts SET value = 'restored' WHERE name = 'epoch'")
+    for (const r of backup) server.db.prepare('INSERT INTO records (account, collection, id, seq, at, body) VALUES (@account, @collection, @id, @seq, @at, @body)').run(r)
+    await ipad.meet()
+    await phone.meet()
+    await ipad.meet()
+    for (const d of [ipad, phone]) {
+      expect.soft(d.get('notes', 'w')).toBeUndefined()
+      expect.soft(d.get('favorites', 'w')).toBeUndefined()
+      expect.soft(d.get('settings', 'prefs')?.values).toEqual({ theme: 'dark', voice: 'b' })
+      expect(await d.sync.waiting()).toBe(0)
+    }
+  })
+  test('从空备份恢复后，保留已同步的删除，让拿着旧笔记的设备也能删掉', async () => {
+    const [ipad, phone] = await two()
+    ipad.run(setNote({ favorite: draft('gone', '删'), text: '旧笔记' }))
+    await ipad.meet()
+    await phone.meet()
+    ipad.run(removeFavorites({ ids: ['gone'] }))
+    await ipad.meet()
+    server.db.exec("DELETE FROM records; UPDATE facts SET value = 'restored' WHERE name = 'epoch'")
+    await ipad.meet()
+    await phone.meet()
+    await ipad.meet()
+    for (const d of [ipad, phone]) {
+      expect(d.get('notes', 'gone')).toBeUndefined()
+      expect(d.get('favorites', 'gone')).toBeUndefined()
+    }
+  })
   test('比这个应用新的格式：不显示，也不会被旧的盖掉', async () => {
     const [ipad, phone] = await two()
     ipad.write(put('notes', { id: 'n', v: 1, updatedAt: 1, text: '原来' }))

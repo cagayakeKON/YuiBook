@@ -1,9 +1,9 @@
-import { type LookupResult, lookupResult, type ResultRef } from '@yuibook/shared'
+import { type LookupResult, lookupRecord, lookupResult, type ResultRef } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, readSample, type TestShelf } from '../../testing/shelf.ts'
 import { cardIn, cardKey } from '../explains/row.ts'
 import { addFavorite, deleteSentence, draftOf, removeBook } from '../index.ts'
-import { cardOf, findLocal, grammarIn, needsCard, partRef, relatedRef, resolveResult, withCard, withSentence } from './results.ts'
+import { byLooked, cardOf, findLocal, grammarIn, lookupHistory, needsCard, partRef, relatedRef, resolveResult, unread, withCard, withSentence } from './results.ts'
 
 let shelf: TestShelf
 let examples: LookupResult[]
@@ -155,6 +155,52 @@ describe('词条放进结果里', () => {
     if (!found) throw new Error('例句里应该有这个词')
     return open(partRef(shelf.get(), open({ type: 'sentence', bookId: 'yume', sentenceId: found.id }), open({ type: 'sentence', bookId: 'yume', sentenceId: found.id }).parts.find((p) => p.lemma === '瓜実顔') ?? { text: '', lemma: '', meaning: '', pos: 'X' }))
   }
+  test('有例句的简略结果只补不同的例句，重复的合并，保留用户看到的解释', () => {
+    const item = { text: '瓜実顔だ。', translation: '瓜子脸。', meaning: '' }
+    const r = open({ type: 'free', result: card({ pos: 'X', type: 'phrase', meaning: '原意', reading: '', senses: [item] }) })
+    expect(cardOf(r)).toMatchObject({ kind: 'phrase', sort: '' })
+    const more = withCard(r, card({ related: [], pos: 'NOUN' }))
+    expect(more).toMatchObject({ meaning: '原意', reading: 'うりざねがお', pos: 'NOUN', type: 'phrase', related: r.related })
+    expect(more.senses[0]).toEqual({ ...item, meaning: '原意' })
+    expect(withCard(r, card({ senses: [{ ...item, meaning: '新意' }] })).senses).toHaveLength(1)
+    expect(withCard(more, card({ meaning: '' })).meaning).toBe('原意')
+  })
+  test('词条键不使用语法、英文或与原文相同的读音，整句与图片不查词条', () => {
+    const key = (fields: object) => cardOf(open({ type: 'free', result: card(fields) }))
+    expect(key({ kind: 'grammar' })).toMatchObject({ sort: '', reading: '' })
+    expect(key({ lang: 'en', query: 'rain', reading: 'reɪn' })).toMatchObject({ reading: '' })
+    expect(key({ reading: '瓜実顔' })).toMatchObject({ reading: '' })
+    expect(key({ kind: 'sentence' })).toBeNull()
+    expect(key({ kind: 'image' })).toBeNull()
+    expect(needsCard(open({ type: 'free', result: card({ kind: 'grammar', senses: [] }) }))).toBe(false)
+  })
+  test('直接打开、另查、已收藏三种来源的词条各自保留原句上下文', () => {
+    const r = opened()
+    const draft = { ...r.draft, meaning: '' }
+    expect(withCard({ ...r, draft }, card()).draft.meaning).toBe('')
+    expect(withCard({ ...r, draft, here: false }, card()).draft.meaning).toBe('瓜子脸')
+    shelf.run(addFavorite(r.draft))
+    const saved = open({ type: 'favorite', id: r.draft.id })
+    expect(withCard(saved, card()).draft).toEqual(saved.draft)
+    const line = open({ type: 'sentence', ...at(0) })
+    expect(withCard(line, card()).parts).toBe(line.parts)
+    const bare = withSentence(line, { ...shelf.sentence(0), words: shelf.sentence(0).words.slice(1), structure: '', grammar: [] })
+    expect(bare.note).toBe(line.note)
+    expect(bare.grammar).toBe(line.grammar)
+    expect(bare.parts[0]?.bare).toBe(true)
+  })
+  test('未收进词典的词保留读音、词类和出处，变形的读音不能当原形的读音', () => {
+    const r = open({ type: 'free', result: card({ senses: [] }) })
+    const p = { text: '新奇語', lemma: '新奇語', reading: 'しんきご', pos: 'NOUN' as const, type: 'place', meaning: '示例' }
+    expect(partRef(shelf.get(), r, p)).toMatchObject({ type: 'free', result: { reading: p.reading, type: 'place', senses: [] } })
+    expect(partRef(shelf.get(), r, { ...p, text: '新奇語たち' })).toMatchObject({ type: 'free', result: { reading: '' } })
+    expect(relatedRef(shelf.get(), r, p)).toMatchObject({ type: 'free', result: { reading: p.reading } })
+    const s = shelf.sentence(0, 'alice')
+    const inflected = s.words.find((w) => w.meaning && s.text.slice(...w.at) !== w.lemma)
+    if (!inflected) throw new Error('没有变形')
+    const word = s.text.slice(...inflected.at)
+    expect(partRef(shelf.get(), { ...r, lang: 'en' }, { ...p, text: word, lemma: word })).toMatchObject({ type: 'word', lemma: inflected.lemma })
+  })
   test('从句子里点开的：最上面还是这一句里的意思，下面接上一般的意思和例句', () => {
     const r = opened()
     expect(needsCard(r)).toBe(true)
@@ -182,4 +228,32 @@ describe('词条放进结果里', () => {
     expect(cardIn([row('からい')], { ...name, reading: '', sort: '' })?.result?.reading).toBe('からい')
     expect(cardIn([row('')], name)).toBeDefined()
   })
+})
+
+test('未读入章节保留引用，收藏也能找到同一章；书中位置不存在则不要求读取', () => {
+  const here = at(0)
+  const result = open({ type: 'sentence', ...here })
+  shelf.run(addFavorite(result.draft))
+  expect(open({ type: 'favorite', id: result.draft.id })).toMatchObject({ kind: 'sentence', query: result.query })
+  const state = shelf.get()
+  const chapter = shelf.book().chapterAt(0)
+  if (!chapter) throw new Error('没有第一章')
+  const sentence = { type: 'sentence', ...here } as const
+  expect(unread(state, sentence)).toBeNull()
+  chapter.blocks = null
+  const refs: ResultRef[] = [sentence, { type: 'word', lang: 'ja', lemma: '夢', ...here }, { type: 'grammar', id: 'g', ...here }, { type: 'favorite', id: result.draft.id }]
+  for (const ref of refs) expect(unread(state, ref)).toEqual({ bookId: 'yume', chapter: chapter.id })
+  expect(unread(state, { type: 'free', result: example('word') })).toBeNull()
+  expect(unread(state, { type: 'favorite', id: 'missing' })).toBeNull()
+  expect(unread(state, { ...sentence, sentenceId: 'missing' })).toBeNull()
+})
+test('历史记录按查询时间排序、忽略大小写和边缘空格、隐藏已失效的引用', () => {
+  const item = (id: string, updatedAt: number, lookedAt?: number) => lookupRecord.parse({ id, v: 1, updatedAt, lookedAt, query: id, meaning: 'Other', lang: 'en', ref: { type: 'free', result: example('word') } })
+  const rows = [item('First', 4, 1), item('Second', 3), item('Third', 2, 5), { ...item('Gone', 7), ref: { type: 'favorite' as const, id: 'missing' } }]
+  const state = shelf.get()
+  const loaded = { ...state, records: { ...state.records, lookups: new Map(rows.map((x) => [x.id, x])) } }
+  expect(lookupHistory(loaded).map((x) => x.id)).toEqual(['Third', 'Second', 'First'])
+  expect(lookupHistory(loaded, ' FIRst ').map((x) => x.id)).toEqual(['First'])
+  expect(lookupHistory(loaded, 'otheR')).toHaveLength(3)
+  expect(byLooked(item('x', 1), item('y', 5))).toBe(4)
 })

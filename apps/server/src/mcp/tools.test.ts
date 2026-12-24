@@ -1,4 +1,4 @@
-import { type CollectionName, chapterId, editId, favoriteId, partHashOf, pulled, recordSchemas, sentenceId, shapes } from '@yuibook/shared'
+import { bytesOf, type CollectionName, chapterId, editId, favoriteId, partHashOf, pulled, RECORD_MAX, recordSchemas, sentenceId, shapes } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Device, joined, type Server, startServer } from '../testing/device.ts'
 import { CHATGPT, CLAUDE, Outside } from '../testing/outside.ts'
@@ -51,6 +51,17 @@ describe('存进收藏', () => {
     expect((await kept('favorites')).find((f) => f.id === mine.id)).toEqual(mine)
     expect((await claude.use('favorites_add', { items: [word('秋')], tags: ['又一个'] })).said).toEqual({ alreadySaved: ['秋'] })
     expect((await kept('tags')).map((t) => ('name' in t ? t.name : ''))).toEqual(['新的'])
+  })
+  test('碰到新版收藏不覆盖，其他单词照常存，只记实际写入的数量', async () => {
+    const future = { ...favorite('春'), v: 2, more: '新版的内容' }
+    await put('favorites', future)
+    const { said } = await claude.use('favorites_add', { items: [word('春'), word('秋')] })
+    expect(said).toMatchObject({ saved: [{ text: '秋' }], notSaved: [{ text: '春' }] })
+    expect((await pull()).changes.find((r) => r.id === future.id)).toMatchObject({ seq: 1, record: future })
+    expect(await changes()).toMatchObject([{ count: 1 }])
+    await claude.use('favorites_add', { items: [word('春')], tags: ['不该创建'] })
+    expect(await kept('tags')).toEqual([])
+    expect(await changes()).toHaveLength(1)
   })
   test('有一个不对，只有那一个没存；格式不对的整个退回去，说哪里不对', async () => {
     expect((await claude.use('favorites_add', { items: [word('秋'), word('冬', { meaning: ' ' })] })).said).toMatchObject({ saved: [{ text: '秋' }], notSaved: [{ text: '冬', reason: 'meaning is empty' }] })
@@ -130,6 +141,24 @@ describe('改已有的', () => {
     expect((await claude.use('note_set', { id: 'word:ja:没有', text: '三' })).said).toContain('no saved item')
     expect((await kept('notes')).map((n) => ('text' in n ? n.text : '')).sort()).toEqual(['二', '我写的'].sort())
   })
+  test('遇到新版笔记不能当成还没写过，收藏本身也不动', async () => {
+    const a = favorite('春')
+    await put('favorites', a)
+    const note = { id: a.id, updatedAt: now, v: 2, text: '我的笔记', more: '新版的内容' }
+    await put('notes', note)
+    const before = await pull()
+    expect(await claude.use('note_set', { id: a.id, text: '覆盖' })).toMatchObject({ wrong: true, said: expect.stringContaining('left unchanged') })
+    expect(await pull()).toEqual(before)
+    expect(await changes()).toEqual([])
+  })
+  test('加标签后收藏超过单条上限，不写入，也不留下新标签', async () => {
+    const a = favorite('春')
+    a.detail = 'x'.repeat(RECORD_MAX - bytesOf(JSON.stringify(a)))
+    await put('favorites', a)
+    expect(await claude.use('favorite_tag', { ids: [a.id], add: ['季节'] })).toMatchObject({ wrong: true, said: expect.stringContaining('too large') })
+    expect((await pull()).seq).toBe(1)
+    expect(await changes()).toEqual([])
+  })
   test('加标签、去掉标签', async () => {
     const a = favorite('蜻蛉')
     await put('favorites', a)
@@ -142,6 +171,23 @@ describe('改已有的', () => {
 
 describe('撤销', () => {
   const undo = async (id: string) => yui.send('POST', `/api/apps/changes/${id}/undo`)
+  test('另一批收藏复用了标签，只撤销这一批收藏和不再使用的标签', async () => {
+    await claude.use('favorites_add', { items: [word('風')], tags: ['天气', '风'] })
+    const [first] = await changes()
+    await claude.use('favorites_add', { items: [word('雨')], tags: ['天气'] })
+    expect((await undo(first.id)).body).toEqual({ kept: 1 })
+    const tags = await kept('tags')
+    expect(tags).toMatchObject([{ name: '天气' }])
+    expect(await kept('favorites')).toMatchObject([{ text: '雨', tags: [tags[0]?.id] }])
+  })
+  test('本批收藏后来改过，要保留它使用的标签', async () => {
+    await claude.use('favorites_add', { items: [word('風')], tags: ['天气'] })
+    const { epoch, changes: rows } = await pull()
+    const f = rows.find((row) => row.collection === 'favorites')
+    await yui.send('POST', '/api/sync/push', { epoch, changes: [{ ...f, at: now + 5000, record: { ...f?.record, updatedAt: now + 5000, own: { meaning: '风' } } }] })
+    expect((await undo((await changes())[0].id)).body).toEqual({ kept: 2 })
+    expect(await kept('tags')).toMatchObject([{ name: '天气' }])
+  })
   test('存的一次一起撤销，新建的标签也去掉；设置里写着存了几条', async () => {
     await claude.use('favorites_add', { items: [word('蜻蛉'), word('秋')], tags: ['昆虫'] })
     const [change] = await changes()

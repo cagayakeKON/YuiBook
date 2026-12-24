@@ -55,8 +55,8 @@ export function memoryTable(): SyncTable {
     async put(list) {
       for (const b of list) bases.set(b.key, structuredClone(b))
     },
-    async clear() {
-      bases.clear()
+    async restart() {
+      for (const b of bases.values()) b.seq = 0
       now = nothing
     },
   }

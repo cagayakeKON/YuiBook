@@ -13,7 +13,6 @@
   "fromOwn": "Added by you",
   "fromApp": "Saved by {{by, before}}",
   "apps": "Saved by",
-  "list": "Favorites",
   "detail": "Details",
   "notFound": "Nothing in favorites matches “{{query}}”",
   "none": {

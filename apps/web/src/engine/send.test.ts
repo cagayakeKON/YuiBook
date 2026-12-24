@@ -30,6 +30,31 @@ test('忙的时候等一会儿再发，对方说了要等多久就听它的', as
   expect(got).toHaveLength(3)
   expect(waits).toEqual([9000, 6000])
 })
+test('等着重试时任务暂停，不再发新的请求', async () => {
+  const got = answers(429, 200)
+  let running = true
+  const stop = async () => {
+    running = false
+  }
+  await expect(send('https://x.test', {}, { ...how, running: () => running }, stop)).rejects.toThrow('stopped')
+  expect(got).toHaveLength(1)
+})
+test.each(['send', 'stream'])('OpenRouter 的 %s 遇到并发预算不足时按提示等待，余额不足才停止', async (mode) => {
+  const options: Sending = { ...how, service: 'openrouter' }
+  const request = () => (mode === 'send' ? send('https://x.test', {}, options, wait) : stream('https://x.test', {}, options, () => true, wait))
+  waits.length = 0
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 402, metadata: { reason: 'openrouter_in_flight_budget' } } }), { status: 402, headers: { 'retry-after': '3' } }))
+    .mockResolvedValueOnce(new Response('data: {}\n'))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 402, message: 'Insufficient credits' } }), { status: 402 }))
+  vi.stubGlobal('fetch', fetch)
+
+  await request()
+  await expect(request()).rejects.toThrow('openrouter.credit')
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(waits).toEqual([3000])
+})
 test.each([
   [401, 'deepgram.key'],
   [403, 'deepgram.key'],

@@ -1,6 +1,6 @@
 import { type CSSObject, styled, type Theme } from '@mui/material/styles'
 import type { CSSProperties, ReactNode } from 'react'
-import { heroSurface, radius, role } from '../../theme/index.ts'
+import { heroSurface, radius, role, typeSize } from '../../theme/index.ts'
 
 /**
  * 结果最上面的一大块。正在查、没查到、查到了，用的是同一套版面，
@@ -30,7 +30,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--ruby-color': `color-mix(in srgb, ${role('on-hero')} 90%, transparent)`,
   // 大印记：窄的时候贴在右上角，宽的时候占一栏
   '& > i': { position: 'absolute', right: -20, top: -20, width: 'min(40cqi,180px) !important' },
-  '& > p': { fontSize: 17, lineHeight: '30px', textWrap: 'pretty', whiteSpace: 'pre-line', alignSelf: 'end' },
+  '& > p': { fontSize: typeSize.bodyLarge, lineHeight: '30px', textWrap: 'pretty', whiteSpace: 'pre-line', alignSelf: 'end' },
   ...wide(theme, {
     gridTemplateColumns: 'minmax(0,1fr) auto',
     alignItems: 'center',
@@ -55,7 +55,7 @@ export const SentenceCard = styled('div')(({ theme }) => ({
   background: role('paper'),
   padding: '24px 20px',
   '--gloss-top': '12px',
-  '& h1': { fontSize: 28, lineHeight: 1.7, fontWeight: 500, overflowWrap: 'anywhere' },
+  '& h1': { fontSize: typeSize.heading, lineHeight: 1.7, fontWeight: 500, overflowWrap: 'anywhere' },
   ...wide(theme, { padding: '36px 40px 40px', '--gloss-text': 'clamp(28px,3.4cqi,46px)', '--gloss-gap': '24px 6px' }),
   [theme.containerQueries('page').up(1100)]: { padding: '44px 56px 48px' },
 }))
@@ -79,7 +79,7 @@ export const Picture = styled('div')(({ theme }) => ({
   '&[data-own]': { display: 'grid', alignItems: 'center' },
   '& > img': { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
   // 图上的一行字，指着右边那一行时亮起来
-  '& u': { position: 'absolute', borderRadius: 6, transition: 'background .2s, box-shadow .2s' },
+  '& u': { position: 'absolute', borderRadius: radius.book, transition: 'background .2s, box-shadow .2s' },
   '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
   [theme.containerQueries('page').up(860)]: { minHeight: '100%', '& > img': { aspectRatio: '4/3', height: 'auto' } },
 }))
@@ -89,21 +89,21 @@ export const Label = styled('p')(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
   gap: 10,
-  fontSize: 15,
+  fontSize: typeSize.bodySmall,
   lineHeight: '24px',
   fontWeight: 500,
   marginBottom: 12,
   '& > [lang]': { marginRight: 14 },
   '[data-hero] &': { opacity: 0.86 },
-  ...wide(theme, { fontSize: 16 }),
+  ...wide(theme, { fontSize: typeSize.body }),
 }))
 export const Meaning = styled('p')(({ theme }) => ({
-  fontSize: 20,
+  fontSize: typeSize.titleSmall,
   lineHeight: '32px',
   textWrap: 'pretty',
   margin: 'var(--meaning-gap,22px 0 24px)',
   '[data-hero] &': { margin: '6px 0 24px' },
-  ...wide(theme, { fontSize: 22, lineHeight: '36px' }),
+  ...wide(theme, { fontSize: typeSize.title, lineHeight: '36px' }),
 }))
 export const Actions = styled('div')(({ theme }) => ({
   display: 'flex',
@@ -136,7 +136,7 @@ export function TwoColumns({ main, aside }: { main: ReactNode; aside: ReactNode 
   )
 }
 const Block = styled('section')(({ theme }) => ({
-  '& > h2': { ...theme.typography.h4, color: role('on-surface-variant'), marginBottom: 12, '& > small': { fontSize: 14, marginLeft: 10, fontWeight: 400 } },
+  '& > h2': { ...theme.typography.h4, color: role('on-surface-variant'), marginBottom: 12, '& > small': { fontSize: typeSize.caption, marginLeft: 10, fontWeight: 400 } },
 }))
 export function Part({ title, hint, children }: { title: string; hint?: string | undefined; children: ReactNode }) {
   return (

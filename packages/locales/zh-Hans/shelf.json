@@ -94,7 +94,8 @@
     "keep": "留着这些",
     "keepHint": "占 {{size, megabytes}} MB。再导入同一个文件，就能接着用。",
     "drop": "一起删掉",
-    "dropHint": "当时花了约 {{cost, fine}} 美元。以后再用，要重新花钱做。"
+    "failed": "未能清理付费内容，下次打开时会重试。",
+    "dropHint": "当时花了约 {{cost, fine}} 美元。撤销期间保留。清理后再用要重新付费。"
   },
   "cloud": {
     "audio": "在云端，录音 {{size, megabytes}} MB",

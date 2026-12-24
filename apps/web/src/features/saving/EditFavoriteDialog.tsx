@@ -1,23 +1,23 @@
 import { styled } from '@mui/material/styles'
-import { detectLanguage } from '@yuibook/languages'
+import { defaultLanguage, detectLanguage } from '@yuibook/languages'
 import { favoriteKinds } from '@yuibook/shared'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, run, saveFavorite, useData } from '../../data/index.ts'
 import { type EditFavorite, editFavoriteDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { BookText, Dialog, Field, FieldRow, Seal, Segmented, toast } from '../../ui/index.ts'
 import { TagChips } from './Tags.tsx'
 
 const Head = styled('div')({
-  '& > b': { display: 'block', fontSize: 32, lineHeight: '48px', fontWeight: 600, overflowWrap: 'anywhere', color: role('on-surface') },
-  '& > p': { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant') },
+  '& > b': { display: 'block', fontSize: typeSize.headingLarge, lineHeight: '48px', fontWeight: 600, overflowWrap: 'anywhere', color: role('on-surface') },
+  '& > p': { display: 'flex', alignItems: 'center', gap: 8, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
   '& > p > [lang]': { marginRight: 8 },
 })
 const Kinds = styled(Segmented<FavoriteForm['kind']>)({ display: 'flex', margin: '18px 0 -2px' })
 const TagsLabel = styled('p')(({ theme }) => ({ ...theme.typography.body2, color: role('on-surface-variant'), margin: '18px 0 10px' }))
-const Hint = styled('p')({ fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), marginTop: 14, '&:empty': { marginTop: 0 }, '&[role=alert]': { color: role('error') } })
+const Hint = styled('p')({ fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), marginTop: 14, '&:empty': { marginTop: 0 }, '&[role=alert]': { color: role('error') } })
 
 const BLANK: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
 
@@ -71,7 +71,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
     toast(old ? t('common:message.saved') : t('common:message.favorited'), { label: t('common:action.undo'), run: undo })
     onSaved?.(target.id)
   }
-  const lang = form.text.trim() ? detectLanguage(form.text).code : 'ja'
+  const lang = form.text.trim() ? detectLanguage(form.text).code : defaultLanguage.code
   const place = fixed && old ? favoritePlace(state.library, old) : null
   const hint = empty ? t('edit.empty') : known ? t('edit.known') : from ? t('edit.inBook', { title: from.title }) : ''
   const field = (key: 'reading' | 'meaning' | 'example' | 'translation', testId: string, label: string, book = false) => <Field testId={testId} label={label} value={form[key]} onChange={(v) => change({ [key]: v })} multiline maxRows={8} {...(book ? { lang, book } : {})} />
@@ -108,7 +108,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
             maxRows={8}
             error={empty}
             placeholder={t('edit.contentHint')}
-            sx={form.kind === 'sentence' ? { fontSize: 19, lineHeight: '32px' } : { fontSize: 24, lineHeight: '36px', py: 3.5 }}
+            sx={form.kind === 'sentence' ? { fontSize: typeSize.subtitleLarge, lineHeight: '32px' } : { fontSize: typeSize.titleLarge, lineHeight: '36px', py: 3.5 }}
           />
         </div>
       )}

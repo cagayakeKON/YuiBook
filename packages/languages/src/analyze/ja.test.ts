@@ -93,6 +93,16 @@ describe('书里的注音', () => {
 })
 
 describe('先看完整本', () => {
+  test.each([
+    ['C++', 'しーぷらぷら'],
+    ['A,B', 'えーびー'],
+    ['A"B', 'えーびー'],
+    ['[X]', 'えっくす'],
+  ])('注音里的 %s 照原文学习，不解释成正则或额外的字段', async (surface, reading) => {
+    const { text, words } = await wordsOf(`｜${surface}《${reading}》です。`)
+    expect(text).toBe(`${surface}です。`)
+    expect(words[0]).toMatchObject({ reading, at: [0, surface.length] })
+  })
   const names = ['比《ひ》企《き》谷《がや》くん。', '雪《ゆき》ノ《の》下《した》さん。', '雪《ゆき》乃《の》さん。']
   test('没注音的地方也用同样的读法，切成两半的名字接回来', async () => {
     const { text, words } = await wordsOf('比企谷は雪ノ下と話した。', names)

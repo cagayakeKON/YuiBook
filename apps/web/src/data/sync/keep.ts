@@ -1,4 +1,5 @@
 import type { Rung } from '@yuibook/shared'
+import { report } from '../../diagnostics.ts'
 import { type Trouble, troubleOf } from './server.ts'
 
 export interface SyncState {
@@ -7,7 +8,7 @@ export interface SyncState {
   /** 做得久了才算，一闪而过的不显示 */
   working: boolean
   trouble: Trouble | null
-  /** 还有几处没有交上去。只在交不上去的时候数 */
+  /** 还有几处没有交上去，包括排着队的大文件 */
   waiting: number
   /** 太大、只能留在这台设备上的有几条 */
   held: number
@@ -29,6 +30,7 @@ export interface Whole {
   run(pull?: boolean): Promise<void>
   /** 还有几处没有交上去 */
   waiting(): Promise<number>
+  complete?(at: number): Promise<void>
   /** 太大、交不上去的有几条 */
   held(): number
   /** 服务器那边有没有还没拉的 */
@@ -66,7 +68,13 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
     clearTimeout(timer)
     timer = setTimeout(() => void go(pull), wait)
   }
-  const count = async () => set({ waiting: await sync.waiting().catch(() => 0) })
+  const count = async () => {
+    try {
+      set({ waiting: await sync.waiting() })
+    } catch {
+      report({ area: 'sync', level: 'warning', code: 'storage.read', recovering: true })
+    }
+  }
   const hangUp = () => {
     closeBell?.()
     closeBell = null
@@ -95,12 +103,21 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
       wantsPull = false
       const slow = setTimeout(() => set({ working: true }), SLOW)
       try {
-        await alone(() => sync.run(pull))
+        await alone(async () => {
+          await sync.run(pull)
+          const waiting = await sync.waiting()
+          const at = Date.now()
+          const held = sync.held()
+          const complete = !waiting && !held
+          if (complete) await sync.complete?.(at)
+          set({ trouble: null, waiting, held, ...(complete && { at }) })
+          report({ area: 'sync', level: 'info', code: complete ? 'sync.done' : 'sync.pending' })
+        })
         fails = 0
-        set({ trouble: null, waiting: 0, held: sync.held(), at: Date.now() })
         listen()
       } catch (e) {
         const trouble = troubleOf(e)
+        report({ area: 'sync', level: 'warning', code: trouble === 'offline' ? 'sync.offline' : 'sync.failed', visible: true })
         wantsPull = true
         more = false
         await count()

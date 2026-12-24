@@ -36,6 +36,7 @@
     "submit": "Save and sign in"
   },
   "keep": {
+    "personal": "This device has personal data such as searches, notes, bookmarks, recordings, AI results or settings. Adding it to your account will share it across your devices.",
     "title": "Add these to your account?",
     "both": "Books of your own on this device: {{books, number}}. Favorites: {{favorites, number}}. Once added, your other devices can see them too.",
     "books": "Books of your own on this device: {{books, number}}. Once added, your other devices can see them too.",
@@ -68,6 +69,8 @@
     "unreachable": "Can't reach the server. ",
     "failed": "Sync didn't finish. ",
     "waiting_one": "{{count, number}} change is saved here and will sync later.",
+    "pending_one": "{{count, number}} change is still waiting to upload.",
+    "pending_other": "{{count, number}} changes are still waiting to upload.",
     "waiting_other": "{{count, number}} changes are saved here and will sync later.",
     "later": "Sync will resume on its own.",
     "expired_one": "{{count, number}} change is saved here. Sign in to sync it.",
@@ -121,6 +124,9 @@
     "taken": "This email already has an account. Just sign in.",
     "signedOut": "You have been signed out. Sign in again.",
     "offline": "Can't reach the server. Check your connection and try again.",
+    "timeout": "The server took too long to respond. Try again later.",
+    "proxy": "The gateway couldn’t reach the sync service. Try again later.",
+    "protocol": "Unrecognized server response. Check the service address and version.",
     "broken": "Something went wrong on the server. Try again in a while.",
     "full": "Your cloud space is full. Delete some books from the cloud and try again."
   },
@@ -142,7 +148,7 @@
     "ask": "Delete “{{title}}” for good?",
     "askLead": "The text, recording, explanations and speech are deleted from the cloud and every device. This can’t be undone. Explanations and speech cost money to make again. Favorites and notes stay.",
     "deleted": "Deleted “{{title}}”",
-    "failed": "That didn’t work. Try again in a while",
+    "failed": "Deletion couldn’t be confirmed. Some content may already be gone. Check your connection and try again.",
     "none": "No books in the cloud yet."
   }
 }

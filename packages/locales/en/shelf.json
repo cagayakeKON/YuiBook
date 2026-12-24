@@ -100,7 +100,8 @@
     "keep": "Keep them",
     "keepHint": "Takes {{size, megabytes}} MB. Import the same file again to pick up where you left off.",
     "drop": "Delete them too",
-    "dropHint": "They cost about ${{cost, fine}}. Making them again later means paying again."
+    "failed": "Could not clear paid content. Will retry on next launch.",
+    "dropHint": "Original cost: ${{cost, fine}}. Kept while undo is available. Generating it again after cleanup costs money."
   },
   "cloud": {
     "audio": "In the cloud, {{size, megabytes}} MB recording",

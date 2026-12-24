@@ -28,8 +28,8 @@ export interface SyncTable {
   find(keys: string[]): Promise<Map<string, Base>>
   all(): Promise<Map<string, Base>>
   put(bases: Base[]): Promise<void>
-  /** 服务器换了一份数据库，以前看到的都不算 */
-  clear(): Promise<void>
+  /** 换过数据库，序号作废。保留上次见过的内容和删除时间，直到和备份比过。 */
+  restart(): Promise<void>
 }
 
 class Bases extends Dexie {
@@ -59,9 +59,9 @@ export function createSyncTable(name: string): SyncTable {
     async put(bases) {
       await db.bases.bulkPut(bases)
     },
-    clear: () =>
+    restart: () =>
       db.transaction('rw', db.bases, db.progress, async () => {
-        await db.bases.clear()
+        await db.bases.toCollection().modify({ seq: 0 })
         await db.progress.clear()
       }),
   }

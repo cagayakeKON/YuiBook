@@ -5,7 +5,7 @@ import { type AppScope, addNew, aiMayNote, chapterOf, type FavoriteRecord, favor
 import { z } from 'zod'
 import type { Caller } from '../apps/apps.ts'
 import type { Files } from '../sync/files.ts'
-import type { Records, Writing } from '../sync/records.ts'
+import { type Records, RecordTooLarge, UnknownRecord, type Writing } from '../sync/records.ts'
 import { type Changes, TooMany } from './changes.ts'
 import { NotReadable, readingIn } from './reading.ts'
 
@@ -18,6 +18,7 @@ const tagName = z.string().trim().min(1).max(40)
 
 /** 正文一次最多给几句 */
 const AT_ONCE = 40
+const LOCKED = 'This server cannot read the existing record. It was left unchanged. Check for a server update.'
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10)
 const says = (value: unknown, isError = false) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }], ...(isError && { isError }) })
 const has = (text: string, query: string): boolean => text.toLowerCase().includes(query.toLowerCase())
@@ -57,6 +58,8 @@ export function mcpServer(who: Caller, { records, files, changes }: { records: R
         return says(await tool.run(input as z.output<S>))
       } catch (e) {
         if (e instanceof NotReadable) return says(e.message, true)
+        if (e instanceof UnknownRecord) return says(LOCKED, true)
+        if (e instanceof RecordTooLarge) return says('This would make a record too large. Nothing was changed.', true)
         if (e instanceof TooMany) return says('Too many changes in the last hour. Wait before saving more, and tell the user.', true)
         throw e
       }
@@ -204,6 +207,11 @@ export function mcpServer(who: Caller, { records, files, changes }: { records: R
           { by: who.name, now },
         )
         had = done.had.map((h) => old.get(h)?.text ?? h)
+        done.added = done.added.filter(({ id, text }) => {
+          if (!records.locked(who.account, 'favorites', id)) return true
+          wrong.push({ text, reason: LOCKED })
+          return false
+        })
         if (!done.added.length) return null
         return { kind: done.added.every((f) => f.kind === 'word') ? 'words' : 'add', writes: [...made.writes, ...done.added.map((record): Writing => ({ collection: 'favorites', record }))], count: done.added.length }
       })

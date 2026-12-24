@@ -4,16 +4,18 @@ import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { openDb } from './db/index.ts'
+import { scheduleSweeps } from './sync/files.ts'
 
 const config = readConfig(process.env)
 mkdirSync(config.data, { recursive: true })
 const db = openDb(join(config.data, 'yuibook.db'))
 const { app, files } = await createApp(db, config)
 files.sweep()
-setInterval(files.sweep, 24 * 3600_000).unref()
+const stopSweeps = scheduleSweeps(files.sweep)
 const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务在 ${config.port} 端口，应用的网址是 ${config.url}`))
 
 const stop = () => {
+  stopSweeps()
   server.close(() => {
     db.close()
     process.exit(0)

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, role } from '../../theme/index.ts'
+import { bookFont, corner, fonts, role, typeSize } from '../../theme/index.ts'
 import { Floating, Icon, IconButton, Switch, Tiles } from '../../ui/index.ts'
 import { setDark, useDark } from '../settings/index.ts'
 
@@ -23,13 +23,13 @@ const Size = styled('div')({
   gap: 6,
   height: 60,
   padding: '0 6px',
-  borderRadius: 18,
+  borderRadius: corner.panel,
   background: role('surface-container'),
   '--icon-fg': role('on-surface'),
-  '& > button': { width: 60, height: 48, borderRadius: 14, fontWeight: 600 },
-  '& > u': { flex: 1, display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none', '& > i': { flex: 1, height: 6, borderRadius: 2, background: role('outline-variant') }, '& > i[data-on]': { height: 18, borderRadius: 3, background: role('accent') } },
+  '& > button': { width: 60, height: 48, borderRadius: corner.control, fontWeight: 600 },
+  '& > u': { flex: 1, display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none', '& > i': { flex: 1, height: 6, borderRadius: corner.tick, background: role('outline-variant') }, '& > i[data-on]': { height: 18, borderRadius: corner.indicator, background: role('accent') } },
 })
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, padding: '0 8px 0 10px', fontSize: 15, lineHeight: '20px', fontWeight: 500 })
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, padding: '0 8px 0 10px', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
 
 const SIZES = Array.from({ length: ZOOM.max - ZOOM.min + 1 }, (_, i) => ZOOM.min + i)
 export function ReadingSettings({ lang, tall }: { lang: Language; tall: boolean }) {

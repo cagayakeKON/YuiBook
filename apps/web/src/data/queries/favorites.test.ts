@@ -1,10 +1,11 @@
-import type { FavoriteRecord } from '@yuibook/shared'
+import type { FavoriteRecord, Word } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { put } from '../commands/core.ts'
 import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
+import { indexLibrary } from '../library.ts'
 import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
-import { allFavorites, allTags, asTable, type FavoriteFilter, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, sentenceDraft, wordDraft } from './favorites.ts'
+import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, wordDraft, wordSaved } from './favorites.ts'
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -24,6 +25,28 @@ const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2])
 }
 
 describe('一条收藏的样子', () => {
+  test.each([
+    ['からい', 'つらい'],
+    ['つらい', 'からい'],
+  ])('先出现的是 %s 时，辛い的两种读音各自收藏、标记、保存笔记', (a, b) => {
+    const words: Word[] = [a, b].map((reading, i) => ({ ...(shelf.sentence(0).words[0] as Word), at: [i * 3, i * 3 + 2], pos: 'ADJ', lemma: '辛い', lemmaReading: reading, reading, meaning: reading }))
+    const book = { ...shelf.book(), sentences: [{ ...shelf.sentence(0), text: '辛い、辛い。', words }] }
+    const library = indexLibrary([book])
+    const drafts = words.map((w) => wordDraft(library, { book, index: 0 }, w))
+    expect(drafts.map((d) => d.id)).toEqual([`word:ja:辛い:${a}`, `word:ja:辛い:${b}`])
+    const [first, second] = drafts
+    if (!first || !second) throw new Error('两条收藏')
+    shelf.run(setNote({ favorite: first, text: a }))
+    const marked = savedWords(shelf.get(), 'ja')
+    expect(words.map((w) => wordSaved(marked, w))).toEqual([true, false])
+    shelf.run(setNote({ favorite: second, text: b }))
+    for (const draft of drafts) {
+      const view = favoriteView({ library, records: shelf.get().records }, shelf.get().records.favorites.get(draft.id) as FavoriteRecord)
+      expect(view.reading).toBe(draft.reading)
+      expect(view.note).toBe(draft.reading)
+      expect(view.line.filter((x) => x.mark)).toEqual([{ mark: true, text: '辛い' }])
+    }
+  })
   test('单词带着读音、意思和标出来的原句', () => {
     const v = find('瓜実顔')
     expect(v).toMatchObject({ kind: 'word', bookTitle: '夢十夜', reading: 'うりざねがお' })

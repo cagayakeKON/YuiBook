@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, createTag, getData, run, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { hitArea, role } from '../../theme/index.ts'
+import { corner, hitArea, role } from '../../theme/index.ts'
 import { Icon, TextInput, ToggleChip } from '../../ui/index.ts'
 
 export const TAG_LENGTH = 12
@@ -17,7 +17,7 @@ const NewTag = styled('label')(({ theme }) => ({
   gap: 6,
   height: 36,
   padding: '0 14px 0 10px',
-  borderRadius: 18,
+  borderRadius: corner.panel,
   color: role('on-surface-variant'),
   boxShadow: `inset 0 0 0 1px ${role('outline-variant')}`,
   cursor: 'text',

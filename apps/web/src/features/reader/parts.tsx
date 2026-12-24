@@ -14,13 +14,18 @@ import { useOpenResult } from '../lookup/index.ts'
 import { SaveButton, useNote } from '../saving/index.ts'
 
 /**
- * 一句里要列出来的词：同样的写法只列一次。没有意思的助词不列，除非点的就是它。
+ * 一句里要列出来的词：写法和读音都一样的只列一次。没有意思的助词不列，除非点的就是它。
  * 词组单独列，放在它的第一个词前面。
  */
 export function listed(s: Sentence, picked: number | null): { main: { word: Word; text: string }[]; particles: { word: Word; text: string }[] } {
   const seen = new Set<string>()
   const on = picked === null ? undefined : s.words[picked]
-  const all = s.words.map((word) => ({ word, text: wordText(s, word) })).filter(({ text, word }) => hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on) && !seen.has(text) && seen.add(text))
+  const all = s.words
+    .map((word) => ({ word, text: wordText(s, word) }))
+    .filter(({ text, word }) => {
+      const key = `${text}\0${word.lemmaReading ?? ''}`
+      return hasLetters(text) && (word.meaning || !isFunctionWord(word) || word === on) && !seen.has(key) && seen.add(key)
+    })
   return { main: all.filter((x) => !isFunctionWord(x.word)), particles: all.filter((x) => isFunctionWord(x.word)) }
 }
 export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.index })
@@ -53,7 +58,7 @@ export function WordMeaning({ ex, book, word, meaning }: { ex: Explaining; book:
 const Link = styled(Pressable)({ display: 'inline', verticalAlign: 'baseline', borderRadius: radius.small, font: 'inherit', color: 'inherit', userSelect: 'text' })
 const useOpenWord = (book: Book, s: Sentence, word: Word) => {
   const open = useOpenResult()
-  return () => void open({ type: 'word', lang: book.lang.code, lemma: word.lemma, bookId: book.id, sentenceId: s.id })
+  return () => void open({ type: 'word', lang: book.lang.code, lemma: word.lemma, reading: word.lemmaReading, bookId: book.id, sentenceId: s.id })
 }
 /** 解析里的词，点了去看这个词的全部内容 */
 export function WordLink({ book, s, word, text, className }: { book: Book; s: Sentence; word: Word; text: string; className?: string }) {

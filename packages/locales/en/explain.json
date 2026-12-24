@@ -6,6 +6,7 @@
   "slow": "Slower than usual, still working…",
   "ready": "Ready",
   "trouble": {
+    "read": "Could not read local content. Try again.",
     "key": "Connect AI and tapping a sentence explains it. Readings and dictionary forms already work.",
     "offline": "You’re offline. Saved explanations still work. This one is looked up once you’re back online.",
     "busy": "It’s too busy right now. Nothing came back.",
@@ -18,6 +19,7 @@
     "bad": "The answer that came back was incomplete."
   },
   "why": {
+    "read": "Local content unavailable",
     "key": "AI isn’t connected yet",
     "offline": "You’re offline",
     "busy": "OpenRouter is busy right now",

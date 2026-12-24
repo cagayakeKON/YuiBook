@@ -54,6 +54,17 @@ describe('用邀请链接注册', () => {
     const left = codes[replies.findIndex((r) => r.status === 409)] as string
     expect((await new Device(server).useLink(left, 'next@example.com')).status).toBe(200)
   })
+  test('注册写到一半出错，账号和链接一起回滚，不靠再写一次来补救', async () => {
+    const code = invite()
+    server.db.exec(`
+      CREATE TEMP TRIGGER credentialFailed BEFORE INSERT ON account BEGIN SELECT RAISE(ABORT, 'credential failed'); END;
+      CREATE TEMP TRIGGER cleanupFailed BEFORE DELETE ON user BEGIN SELECT RAISE(ABORT, 'cleanup failed'); END;
+    `)
+    await expect(server.accounts.useLink(code, 'yui@example.com', PASSWORD)).rejects.toThrow()
+    expect(users()).toBe(0)
+    server.db.exec('DROP TRIGGER credentialFailed; DROP TRIGGER cleanupFailed')
+    expect((await new Device(server).useLink(code, 'yui@example.com')).status).toBe(200)
+  })
   test('没有链接就注册不了；用不到的接口都没有开', async () => {
     const yui = new Device(server)
     for (const path of ['sign-up/email', 'request-password-reset', 'reset-password', 'update-user', 'change-email', 'delete-user', 'link-social', 'sign-in/social']) expect((await yui.send('POST', `/api/auth/${path}`, { email: 'a@example.com', password: PASSWORD, name: 'a' })).status, path).toBe(404)
@@ -170,6 +181,27 @@ describe('密码', () => {
     const code = codeOf(server.accounts.resetLink({ email: 'YUI@example.com' }))
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + DAY + 1 })
     expect((await new Device(server).useLink(code)).status).toBe(410)
+  })
+  test('重设密码时清理设备失败，原密码、设备和链接还有效', async () => {
+    const email = 'yui@example.com'
+    const yui = await joined(server, email)
+    const code = codeOf(server.accounts.resetLink({ email }))
+    server.db.exec("CREATE TEMP TRIGGER sessionFailed BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'session failed'); END")
+    await expect(server.accounts.useLink(code, undefined, 'a brand new one')).rejects.toThrow()
+    server.db.exec('DROP TRIGGER sessionFailed')
+    expect((await yui.account()).email).toBe(email)
+    expect((await new Device(server).signIn(email)).status).toBe(200)
+    expect((await new Device(server).useLink(code, undefined, 'a brand new one')).status).toBe(200)
+    expect((await yui.send('GET', '/api/account')).status).toBe(401)
+  })
+  test('生成新重设链接失败时，旧链接仍能用', async () => {
+    const email = 'yui@example.com'
+    await joined(server, email)
+    const code = codeOf(server.accounts.resetLink({ email }))
+    server.db.exec("CREATE TEMP TRIGGER linkFailed BEFORE INSERT ON links BEGIN SELECT RAISE(ABORT, 'link failed'); END")
+    expect(() => server.accounts.resetLink({ email })).toThrow('link failed')
+    server.db.exec('DROP TRIGGER linkFailed')
+    expect((await new Device(server).useLink(code, undefined, 'a brand new one')).status).toBe(200)
   })
 })
 

@@ -5,13 +5,14 @@ import { useAccount } from '../../data/account.ts'
 import type { Job } from '../../data/index.ts'
 import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, FootNote, Notice } from '../../ui/index.ts'
 import { accountDialog } from '../account/index.ts'
 import { openCloudSpace, openSettings, serviceNames } from '../settings/index.ts'
 import { JobRow } from './JobRow.tsx'
 
 const useOpen = create<{ open: boolean }>(() => ({ open: false }))
+export const jobsVisible = () => useOpen.getState().open
 export const openJobs = (): void => useOpen.setState({ open: true })
 /** 都做完了，看过一眼就不用再留着 */
 function close(): void {
@@ -20,8 +21,8 @@ function close(): void {
   if (all.every((j) => j.state === 'done')) for (const j of all) queue.drop(j.id)
 }
 
-const Heading = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '20px 0 8px' })
-const None = styled('p')({ padding: '28px 0 12px', fontSize: 16, lineHeight: '24px', color: role('on-surface-variant') })
+const Heading = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '20px 0 8px' })
+const None = styled('p')({ padding: '28px 0 12px', fontSize: typeSize.body, lineHeight: '24px', color: role('on-surface-variant') })
 
 const GROUPS: { name: 'running' | 'stopped' | 'waiting' | 'done'; has(job: Job): boolean }[] = [
   { name: 'running', has: (j) => j.state === 'running' },

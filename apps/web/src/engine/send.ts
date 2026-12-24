@@ -14,6 +14,8 @@ export interface Sending {
   timeout: number
   /** 对方忙的时候，每次等多久再发。人正等着听的，不能等太久 */
   waits?: readonly number[]
+  /** 已经发出的请求正常接收，暂停或取消后不再发下一次。 */
+  running?(): boolean
 }
 /** 出错的代码。不是我们认识的样子就是 unknown，免得把对方说的话写到画面上 */
 export const codeOf = (error: unknown): string => (error instanceof Error && /^[a-z]+(\.[a-z]+)?$/i.test(error.message) ? error.message : 'unknown')
@@ -35,18 +37,23 @@ const ABOUT_CONTENT = /prohibited|safety|blocked|content.?filter|flagged|moderat
 /** 回答说不行：分清是哪一种 */
 async function check(r: Response, service: Sending['service']): Promise<Response> {
   if (r.ok) return r
-  const about = r.status === 400 || r.status === 403 ? await r.text().catch(() => '') : ''
-  if (ABOUT_CONTENT.test(about)) throw new Refused('content')
+  const retryAfter = () => Math.min(60, Number(r.headers.get('retry-after')) || 0) * 1000
+  if (service === 'openrouter' && r.status === 402) {
+    const reason = await r.text().catch(() => '')
+    if (/\bopenrouter_in_flight_budget\b/.test(reason)) throw new Busy(retryAfter())
+  }
+  if ((r.status === 400 || r.status === 403) && ABOUT_CONTENT.test(await r.text().catch(() => ''))) throw new Refused('content')
   const shared = SHARED_STATUS[r.status]
   if (shared) throw new Refused(`${service}.${shared}`)
   if (r.status !== 408 && r.status !== 429 && r.status < 500) throw new Refused(`${service}.refused`)
-  throw new Busy(Math.min(60, Number(r.headers.get('retry-after')) || 0) * 1000)
+  throw new Busy(retryAfter())
 }
 
 /** 做一次，忙的时候等一会儿再做；别的问题变成代码 */
-async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS }: Sending, wait: Wait): Promise<T> {
+async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS, running }: Sending, wait: Wait): Promise<T> {
   for (let tries = 0; ; tries++) {
     const key = await secret()
+    if (running && !running()) throw new Error('stopped')
     if (!key) throw new Error(`${service}.key`)
     let after = 0
     try {

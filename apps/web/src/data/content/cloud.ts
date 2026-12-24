@@ -8,6 +8,8 @@ export interface CloudFiles {
   has(path: string): boolean
   /** 看看别的设备解释过、念过这本书的哪几句。连不上就按手上有的来 */
   freshen(bookId: string): Promise<void>
+  /** 清理已同步的内容前，先在同步锁内读齐其他设备的记录。 */
+  forCleanup?(bookId: string | null, job: () => Promise<void>): Promise<void>
   /** 不下载、边下边听的地址 */
   listen(path: string): Promise<string | null>
 }

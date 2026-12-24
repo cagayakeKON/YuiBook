@@ -1,7 +1,7 @@
 import { readEpub } from './epub/index.ts'
 import { decodeText, readTxt } from './txt.ts'
 import { ImportProblem, type Manuscript } from './types.ts'
-import type { Limits } from './zip.ts'
+import { LIMITS, type Limits } from './zip.ts'
 
 export { OBJECT } from './epub/page.ts'
 export { decodeText, readTxt } from './txt.ts'
@@ -17,7 +17,8 @@ export function formatOf(bytes: Uint8Array): 'epub' | 'txt' | null {
   return utf16 || !bytes.subarray(0, 4096).includes(0) ? 'txt' : null
 }
 
-export function readBook(bytes: Uint8Array<ArrayBuffer>, limits?: Limits): Manuscript {
+export function readBook(bytes: Uint8Array<ArrayBuffer>, limits: Limits = LIMITS): Manuscript {
+  if (bytes.byteLength > limits.file) throw new ImportProblem('tooBig', 'file')
   const format = formatOf(bytes)
   if (!format) throw new ImportProblem('format')
   return format === 'epub' ? readEpub(bytes, limits) : readTxt(decodeText(bytes))

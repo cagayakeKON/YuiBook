@@ -1,5 +1,6 @@
 import { bookmarkId, type CollectionName, type RecordOf, recordSchemas } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import type { SampleBook } from '../content/index.ts'
 import * as commands from '../index.ts'
@@ -150,6 +151,21 @@ test('撤销以前别的设备也改了同一条：只还原自己改的那一�
   undo()
   expect(shelf.book('yume').record).toMatchObject({ title: '夢十夜', voice: 'ai' })
 })
+test('书名后来被另一台改成 B，撤销本机的 A 保留 B，作者照常还原', () => {
+  const author = shelf.book().record.author
+  const undo = shelf.run(commands.updateBook({ bookId: 'yume', title: 'A', author: '另一个人' }))
+  shelf.store.write([put('books', { ...shelf.book().record, title: 'B', updatedAt: 9e14 })])
+  undo()
+  expect(shelf.book().record).toMatchObject({ title: 'B', author })
+})
+test('另一台改了新加的收藏，撤销新增不删除别处的修改', () => {
+  const draft = ownFavorite()
+  const undo = shelf.run(commands.addFavorite(draft))
+  const before = shelf.get().records.favorites.get(draft.id) as RecordOf['favorites']
+  shelf.store.write([put('favorites', { ...before, meaning: '别处改的', updatedAt: 9e14 })])
+  undo()
+  expect(shelf.get().records.favorites.get(draft.id)?.meaning).toBe('别处改的')
+})
 test('撤销以前别的设备把它删了：不放回来', () => {
   shelf.run(commands.addFavorite(ownFavorite()))
   const { id } = ownFavorite()
@@ -232,4 +248,19 @@ test('别的设备已经加过的书，这里再导入：那边的书名、封�
   shelf.run(commands.removeBook({ bookId: 'shared' }))
   shelf.run(commands.addBook({ book: { ...there, title: '文件里的书名' } }))
   expect(shelf.get().records.books.get('shared')).toMatchObject({ title: '文件里的书名', removedAt: null })
+})
+
+test('记录改书、笔记和撤销操作，不记内容或频繁的阅读位置', () => {
+  diagnostics.open('check')
+  shelf.run(commands.openBook({ bookId: 'yume' }))
+  shelf.run(commands.setProgress({ ...at(3), on: 'ipad' }))
+  const undo = shelf.run(commands.updateBook({ bookId: 'yume', title: 'Private book title', author: 'private author' }))
+  undo()
+  shelf.run(commands.setNote({ favorite: wordOf(), text: 'private note' }))
+  const text = diagnostics.export()
+  expect(text).toContain('book.update')
+  expect(text).toContain('reader.open')
+  expect(text).toContain('note.set')
+  expect(text).toContain('action.undo')
+  expect(text).not.toMatch(/private|yume|progress.set/i)
 })

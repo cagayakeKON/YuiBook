@@ -121,7 +121,7 @@ describe('几台设备随便改、随便断网', () => {
           w.db.close()
         }
       }),
-      { numRuns: 400 },
+      { numRuns: process.env.YUI_SYNC_STRESS ? 2000 : 400 },
     )
   }, 60_000)
 
@@ -147,7 +147,7 @@ describe('几台设备随便改、随便断网', () => {
           w.db.close()
         }
       }),
-      { numRuns: 200 },
+      { numRuns: process.env.YUI_SYNC_STRESS ? 2000 : 200 },
     )
   }, 60_000)
 })

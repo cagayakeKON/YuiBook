@@ -1,3 +1,4 @@
+import { LIMITS } from '@yuibook/importer'
 import { NATIVE } from '@yuibook/languages'
 import { type BookCover, type BookLook, bookRecord, fingerprint, type Outline } from '@yuibook/shared'
 import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, removeBook, run, type Undo } from '../../data/index.ts'
@@ -71,6 +72,12 @@ async function reopen(bookId: string, lang: string, open: OpenDesk): Promise<Ret
 
 /** 一章一章做，做完一章存一章。什么时候断都行，下次从没做的章接着 */
 async function openImport(bookId: string, open: OpenDesk): Promise<Runner | null> {
+  // addBook 先更新内存。书架记录确认存好以前，不要写章节或把任务当作完成。
+  // 失败由统一的保存提示处理，重试能从已存的原文件重新打开。
+  await dataStore.confirmed().catch((error) => {
+    forget(bookId)
+    throw error
+  })
   const record = getData().records.books.get(bookId)
   if (!record || !alive(bookId)) return null
   // 可能是别的标签页做到一半的，以存好的为准
@@ -213,4 +220,7 @@ export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>)
 }
 
 /** 存得下吗？原文件、图片和正文加起来大约是文件的两倍 */
-export const spaceShort = (file: Blob, preview: Preview): Promise<number> => shortOf(file.size * 2 + preview.characters * 45)
+export const spaceShort = (file: Blob, preview?: Preview): Promise<number> => {
+  if (file.size > LIMITS.file) throw new Error('tooBig')
+  return shortOf(file.size * 2 + (preview?.characters ?? 0) * 45)
+}

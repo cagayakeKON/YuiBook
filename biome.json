@@ -370,7 +370,11 @@
       }
     },
     {
-      "includes": ["**/*.test.ts", "apps/web/src/testing/**"],
+      "includes": ["apps/web/src/features/import/ImportDialog.tsx", "apps/web/src/features/favorites/FavoritesPage.tsx", "apps/web/src/features/settings/SettingsDialog.tsx", "scripts/check*.mjs", "scripts/imports.mjs", "scripts/translations.mjs"],
+      "formatter": { "lineWidth": 160 }
+    },
+    {
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "apps/web/src/testing/**"],
       "linter": {
         "rules": {
           "style": {

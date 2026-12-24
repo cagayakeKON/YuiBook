@@ -31,7 +31,6 @@ export function AppSettings() {
       } catch (e) {
         const text = whyNot(troubleOf(e), account)
         setWhy(text)
-        toast(text)
       }
     },
     [account],
@@ -59,6 +58,7 @@ export function AppSettings() {
   const copy = async () => toast((await copyText(view.address)) ? t('address.copied') : t('common:message.copyFailed'))
   return (
     <>
+      {why && <Lead role="alert">{why}</Lead>}
       <Card>
         <Line title={t('door.title')} hint={t('door.hint')}>
           <Switch testId={ids.apps.door} label={t('door.title')} checked={view.open} onChange={(open) => void doing(() => connected.open(open))} />

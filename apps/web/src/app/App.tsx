@@ -15,6 +15,7 @@ import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
 import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { placeChanged, Toaster } from '../ui/index.ts'
+import { Alerts } from './Alerts.tsx'
 import { Problem } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
 import { ShelfBar, Shell } from './Shell.tsx'
@@ -46,6 +47,7 @@ function Root() {
       <AccountDialog />
       <VoiceDialog />
       <SpeechDialog />
+      <Alerts />
       <Toaster testId={ids.app.toast} />
     </>
   )

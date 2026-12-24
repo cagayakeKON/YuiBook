@@ -19,6 +19,8 @@ export interface Job {
   error: string | null
   /** 小的先做 */
   order: number
+  /** 本次付费任务的运行许可。旧版本的任务没有。 */
+  permit?: string
 }
 export interface JobTable {
   all(): Promise<Job[]>
@@ -26,6 +28,10 @@ export interface JobTable {
   /** 只改这几项，别的标签页同时改的别的项不会被盖掉 */
   change(id: string, part: Partial<Job>): Promise<void>
   remove(id: string): Promise<void>
+  /** 与任务表分开存。暂停时同步撤销，即使任务表写入失败，下次也不会自动继续付费。 */
+  allow(): string | undefined
+  check(permit: string): 'run' | 'pause' | 'cancel'
+  stop(permit: string, cancel: boolean): void
 }
 
 class Jobs extends Dexie {
@@ -38,6 +44,7 @@ class Jobs extends Dexie {
 /** 任务表只在这台设备上，不同步 */
 export function createJobTable(name: string): JobTable {
   const { jobs } = new Jobs(name)
+  const key = (permit: string) => `${name}.paid.${permit}`
   return {
     all: () => jobs.toArray(),
     async put(job) {
@@ -47,5 +54,19 @@ export function createJobTable(name: string): JobTable {
       await jobs.update(id, part)
     },
     remove: (id) => jobs.delete(id),
+    allow() {
+      if (!globalThis.localStorage && typeof window === 'undefined') return undefined
+      const permit = crypto.randomUUID()
+      localStorage.setItem(key(permit), '1')
+      return permit
+    },
+    check(permit) {
+      const marker = localStorage.getItem(key(permit))
+      return marker === '1' ? 'run' : marker === 'x' ? 'cancel' : 'pause'
+    },
+    stop(permit, cancel) {
+      if (cancel) localStorage.setItem(key(permit), 'x')
+      else localStorage.removeItem(key(permit))
+    },
   }
 }

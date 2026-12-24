@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { nameHere } from '../data/space.ts'
+import { report } from '../diagnostics.ts'
 import { createVault, type Vault } from '../platform/web/vault.ts'
 
 export type Service = 'openrouter' | 'deepgram'
@@ -40,6 +41,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
   const connection = createStore<Connection>(() => ({ ...NONE, state: 'loading' }))
   /** 问到一半又换了一把，前面那次的回答不要 */
   let turn = 0
+  let blocked = false
   const others = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(nameHere(`yuibook.keys.${service}`))
   // 测试时不要因为它一直不结束
   ;(others as { unref?(): void } | null)?.unref?.()
@@ -47,12 +49,16 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
   const stored = () =>
     vault.tails().then(
       (all) => all[service],
-      () => undefined,
+      () => {
+        report({ area: 'settings', level: 'warning', code: 'keys.failed', visible: true })
+        return null
+      },
     )
   const refresh = async () => {
     const mine = ++turn
     const tail = await stored()
     if (mine !== turn) return
+    if (tail === null || blocked) return connection.setState({ state: connection.getState().state === 'on' ? 'on' : 'none', problem: 'storage' })
     if (tail === undefined) return connection.setState(NONE)
     const old = connection.getState()
     connection.setState({ state: 'on', tail, ...(old.tail === tail ? {} : { usage: null, problem: null }) })
@@ -67,7 +73,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     async look() {
       const mine = turn
       const tail = await stored()
-      if (mine === turn && connection.getState().state === 'loading') connection.setState(tail === undefined ? NONE : { state: 'on', tail })
+      if (mine === turn && connection.getState().state === 'loading') connection.setState(tail === null ? { ...NONE, problem: 'storage' } : tail === undefined ? NONE : { state: 'on', tail })
     },
     async connect(typed) {
       const mine = ++turn
@@ -81,13 +87,21 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
       } catch {
         return 'storage'
       }
-      if (mine === turn) connection.setState({ state: 'on', tail: secret.slice(-4), usage: found.usage, problem: null })
+      if (mine === turn) {
+        blocked = false
+        connection.setState({ state: 'on', tail: secret.slice(-4), usage: found.usage, problem: null })
+      }
       tell()
       return null
     },
     async disconnect() {
       turn++
-      const back = await vault.remove(service)
+      blocked = true
+      const back = await vault.remove(service).catch((e) => {
+        connection.setState({ problem: 'storage' })
+        throw e
+      })
+      blocked = false
       connection.setState(NONE)
       tell()
       return async () => {
@@ -96,7 +110,13 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
         await refresh()
       }
     },
-    secret: () => vault.read(service).catch(() => null),
+    secret: async () =>
+      blocked
+        ? null
+        : vault.read(service).catch(() => {
+            report({ area: 'settings', level: 'warning', code: 'keys.failed', visible: true })
+            return null
+          }),
   }
 }
 const shared = createVault(nameHere('yuibook-vault'))

@@ -5,14 +5,15 @@ import { useTranslation } from 'react-i18next'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
-import { troubleOf } from '../../data/sync/server.ts'
+import { isNetwork, troubleOf } from '../../data/sync/server.ts'
 import { ids } from '../../testids.ts'
+import { typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, whyNot } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
 
-const Title = styled('h3')({ fontSize: 18, lineHeight: '26px', fontWeight: 500, marginBottom: 6 })
+const Title = styled('h3')({ fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500, marginBottom: 6 })
 /** 刚用过。服务器五分钟才记一次，太细了不准 */
 const JUST = 6 * 60_000
 
@@ -80,15 +81,18 @@ export function AccountSettings() {
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {
   const { t } = useTranslation('account')
-  const { at, working, trouble, waiting } = useSync()
+  const { at, working, trouble, waiting, held } = useSync()
   const status = () => {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
-    if (working || (at === null && !trouble)) return t('sync.working')
+    if (working || (at === null && !trouble && !waiting && !held)) return t('sync.working')
+    if (trouble && isNetwork(trouble) && trouble !== 'offline') return [whyNot(trouble, t), waiting ? t('sync.pending', { count: waiting }) : t('sync.later')].join(' ')
     if (trouble) return `${t(trouble !== 'offline' ? 'sync.failed' : navigator.onLine ? 'sync.unreachable' : 'sync.offline')}${waiting ? t('sync.waiting', { count: waiting }) : t('sync.later')}`
+    if (held && !waiting) return t('sync.held', { count: held })
+    if (waiting) return t('sync.pending', { count: waiting })
     return Date.now() - (at ?? 0) < 60_000 ? t('sync.now') : t('sync.at', { at })
   }
   return (
-    <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
+    <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (waiting || held ? 'pending' : at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
       {!expired && (
         <Button testId={ids.account.syncNow} variant="tonal" disabled={working} onClick={() => void syncNow()}>
           {t('sync.button')}
@@ -101,7 +105,7 @@ function SyncLine({ expired }: { expired: boolean }) {
 function Elsewhere() {
   const { t } = useTranslation('account')
   const books = useData(booksElsewhere)
-  const held = useSync((s) => s.held)
+  const held = useSync((s) => (s.waiting || s.trouble ? s.held : 0))
   return (
     <>
       {books > 0 && (

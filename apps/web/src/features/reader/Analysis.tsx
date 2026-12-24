@@ -4,7 +4,7 @@ import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEff
 import { useTranslation } from 'react-i18next'
 import { type Book, phraseOf, type Sentence, useSettings, wordText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { hideScrollbar, motion, radius, role, wordColors } from '../../theme/index.ts'
+import { corner, hideScrollbar, motion, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { BookText, Button, IconButton, SkeletonLines, Surface } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
 import { SaveButton } from '../saving/index.ts'
@@ -89,7 +89,7 @@ const Particles = styled('div')({
   color: role('on-surface-variant'),
   '& b': { fontSize: '1.15em', lineHeight: 1, fontWeight: 500, color: role('on-surface') },
   '& > span': { whiteSpace: 'nowrap', marginRight: 16, display: 'inline-block', '& > button': { marginLeft: 2 } },
-  '& > span[data-on]': { borderRadius: 6, background: role('primary-container'), boxShadow: `0 0 0 4px ${role('primary-container')}` },
+  '& > span[data-on]': { borderRadius: corner.book, background: role('primary-container'), boxShadow: `0 0 0 4px ${role('primary-container')}` },
 })
 const Structure = styled('div')({ background: role('paper'), borderRadius: radius.inner, padding: '16px 20px', lineHeight: 1.8 })
 const GrammarList = styled('div')({
@@ -167,7 +167,7 @@ export function Analysis({ book, s: stored, word, onListen, onListenOnce, onEdit
     <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
       <Grip onResize={onResize} onResized={onResized} />
       <Top>
-        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant="accent" icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: 15 }}>
+        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} variant="accent" icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, p: '0 18px 0 16px', fontSize: typeSize.bodySmall }}>
           {t(once ? 'listenOnce' : 'listenFromHere')}
         </Button>
         {once ? <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} /> : <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} onClick={onListenOnce} />}
@@ -242,7 +242,7 @@ const GripRoot = styled('div')({
   placeItems: 'center',
   touchAction: 'none',
   cursor: 'col-resize',
-  '&::after': { content: '""', width: 4, height: 48, borderRadius: 3, background: role('outline-variant'), transition: 'height .2s, background .2s' },
+  '&::after': { content: '""', width: 4, height: 48, borderRadius: corner.indicator, background: role('outline-variant'), transition: 'height .2s, background .2s' },
   '&:hover::after, &[data-held]::after': { height: 72, background: role('on-surface-variant') },
 })
 const STEP = 0.03

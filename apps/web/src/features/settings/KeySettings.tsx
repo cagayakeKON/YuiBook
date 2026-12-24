@@ -2,10 +2,11 @@ import { styled } from '@mui/material/styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
+import { report } from '../../diagnostics.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { type KeyProblem, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Bar, Button, Field, FootNote, LinkButton, toast } from '../../ui/index.ts'
 import { Card, Lead } from './parts.tsx'
 import { NAMES } from './store.ts'
@@ -13,8 +14,8 @@ import { NAMES } from './store.ts'
 const Row = styled('div')({
   padding: '14px 12px 14px 18px',
   background: role('paper'),
-  '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 } },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
+  '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 } },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
   '& > .used': { display: 'grid', gap: 6, padding: '10px 6px 0 0' },
   '& .wrong': { color: role('error') },
 })
@@ -61,8 +62,20 @@ function KeyRow({ id }: { id: Id }) {
     else forget()
   }
   const disconnect = async () => {
-    const undo = await it.disconnect()
-    toast(t('keys.disconnected', { service }), { label: t('common:action.undo'), run: () => void undo() })
+    try {
+      const undo = await it.disconnect()
+      toast(t('keys.disconnected', { service }), { label: t('common:action.undo'), run: () => void undo().catch(() => report({ area: 'settings', level: 'error', code: 'keys.failed' })) })
+    } catch {
+      report({
+        area: 'settings',
+        level: 'critical',
+        code: 'keys.remove',
+        operation: id === 'openrouter' ? 1 : 2,
+        retry: async () => {
+          await it.disconnect()
+        },
+      })
+    }
   }
   const on = state === 'on'
   const limit = usage?.limit ?? null
@@ -83,7 +96,7 @@ function KeyRow({ id }: { id: Id }) {
           </Button>
         )}
       </div>
-      {on && problem && (
+      {problem && (
         <div className="used">
           <small className={problem === 'unknown' ? 'wrong' : ''}>{t(`keys.later.${problem}`, { service })}</small>
         </div>

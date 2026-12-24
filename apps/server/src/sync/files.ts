@@ -7,6 +7,7 @@ import { gunzip } from 'node:zlib'
 import { type CloudFile, type CloudSpace, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, same } from '@yuibook/shared'
 import { Refused } from '../auth/accounts.ts'
 import { type Db, epochOf } from '../db/index.ts'
+import { report } from '../errors.ts'
 
 interface Row {
   path: string
@@ -23,6 +24,23 @@ interface Part {
 const PAGE = 500
 /** 没有文件在用的段再留这么久：传了一半的能接着传，误删的来得及再用 */
 const KEEP = 7 * 24 * 3600_000
+const HOUR = 3600_000
+
+/** 服务启动时先检查一次。运行中的清理失败只影响下一次重试，服务继续工作。 */
+export function scheduleSweeps(sweep: () => void): () => void {
+  const next = (hours: number) => setTimeout(run, hours * HOUR).unref()
+  const run = () => {
+    try {
+      sweep()
+      timer = next(24)
+    } catch (error) {
+      report('files.sweep', error)
+      timer = next(1)
+    }
+  }
+  let timer = next(24)
+  return () => clearTimeout(timer)
+}
 const unpack = promisify(gunzip)
 const fileOf = ({ path, seq, size, type, parts }: Row): CloudFile => ({ path, seq, file: parts === null ? null : { size, type, parts: JSON.parse(parts) } })
 /** 第几段有多大：都是一整段，除了最后一段 */
@@ -36,15 +54,19 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
   const numbered = db.prepare<[string, number], Row>('SELECT path, seq, size, type, parts FROM files WHERE account = ? AND seq = ?')
   const put = db.prepare('INSERT INTO files (account, path, seq, size, type, parts) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account, path) DO UPDATE SET seq = excluded.seq, size = excluded.size, type = excluded.type, parts = excluded.parts')
   const part = db.prepare<[string, string], Part>('SELECT hash, size, packed FROM parts WHERE account = ? AND hash = ?')
-  const addPart = db.prepare('INSERT INTO parts (account, hash, size, packed, free_since) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, hash) DO UPDATE SET size = excluded.size, packed = excluded.packed')
-  const dropPart = db.prepare('DELETE FROM parts WHERE account = ? AND hash = ?')
+  // 补传的段可能已经有文件在用，即使还没再次交清单也不能清掉。
+  const addPart = db.prepare(`INSERT INTO parts (account, hash, size, packed, free_since)
+    VALUES (@account, @hash, @size, @packed, CASE WHEN NOT EXISTS (SELECT 1 FROM file_parts WHERE account = @account AND hash = @hash) THEN @now END)
+    ON CONFLICT (account, hash) DO UPDATE SET size = excluded.size, packed = excluded.packed, free_since = excluded.free_since`)
+  const dropPart = db.prepare('DELETE FROM parts WHERE account = ? AND hash = ? AND free_since IS NOT NULL')
+  const linked = db.prepare('SELECT 1 FROM file_parts WHERE account = ? AND hash = ? LIMIT 1')
   const used = db.prepare<[string], { bytes: number | null }>('SELECT sum(packed) AS bytes FROM parts WHERE account = ?')
   const inUse = db.prepare<[string], { bytes: number | null }>('SELECT sum(packed) AS bytes FROM parts WHERE account = ? AND free_since IS NULL')
   const freeOf = db.prepare<[string], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE account = ? AND free_since IS NOT NULL')
   const freeBefore = db.prepare<[number], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE free_since < ?')
   const link = db.prepare('INSERT OR IGNORE INTO file_parts (account, hash, path) VALUES (?, ?, ?)')
   const unlink = db.prepare('DELETE FROM file_parts WHERE account = ? AND path = ?')
-  const taken = db.prepare('UPDATE parts SET free_since = NULL WHERE account = ? AND hash = ?')
+  const taken = db.prepare('UPDATE parts SET free_since = NULL WHERE account = ? AND hash = ? AND free_since IS NOT NULL')
   const freed = db.prepare('UPDATE parts SET free_since = ? WHERE account = ? AND hash = ? AND free_since IS NULL AND NOT EXISTS (SELECT 1 FROM file_parts f WHERE f.account = parts.account AND f.hash = parts.hash)')
 
   const topOf = (account: string): number => top.get(account)?.seq ?? 0
@@ -53,13 +75,22 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
   }
   const placeOf = (account: string, hash: string): string => join(folder, account, hash.slice(0, 2), hash)
   const has = (account: string, hash: string): boolean => part.get(account, hash) !== undefined && existsSync(placeOf(account, hash))
-  /** 数据库和硬盘一起动，中间不让别的请求插进来 */
-  const clear = db.transaction((list: readonly { account: string; hash: string }[]) => {
+  /** 每一段单独核对、提交。某一段失败，其他段已经删掉的文件不能跟着数据库一起回滚。 */
+  const remove = db.transaction((account: string, hash: string) => {
+    if (linked.get(account, hash)) taken.run(account, hash)
+    else if (dropPart.run(account, hash).changes) rmSync(placeOf(account, hash), { force: true })
+  }).immediate
+  const clear = (list: readonly { account: string; hash: string }[]) => {
+    let failure: unknown
     for (const { account, hash } of list) {
-      dropPart.run(account, hash)
-      rmSync(placeOf(account, hash), { force: true })
+      try {
+        remove(account, hash)
+      } catch (error) {
+        failure ??= error
+      }
     }
-  })
+    if (failure) throw failure
+  }
   /** 放不放得下。不够时先删没有文件在用的 */
   const makeRoom = (account: string, more: number, keep: readonly string[] = []) => {
     if ((used.get(account)?.bytes ?? 0) + more <= limit) return
@@ -68,22 +99,37 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     if ((used.get(account)?.bytes ?? 0) - back + more > limit) throw new Refused('full')
     clear(free)
   }
+  // 预查清单后还有别的上传。临时文件写完再核对一次，查额度和登记这段之间不能插进另一笔。
+  const finishPart = db.transaction((account: string, hash: string, size: number, packed: number, half: string): boolean => {
+    if (has(account, hash)) return false
+    const more = packed - (part.get(account, hash)?.packed ?? 0)
+    if ((used.get(account)?.bytes ?? 0) + more > limit) throw new Refused('full')
+    addPart.run({ account, hash, size, packed, now: now() })
+    renameSync(half, placeOf(account, hash))
+    return true
+  }).immediate
+  const bind = (account: string, path: string, parts: readonly string[]) => {
+    for (const hash of new Set(parts)) {
+      link.run(account, hash, path)
+      taken.run(account, hash)
+    }
+  }
   /** 换成这几段。原来的段没有别的文件用了，就开始算它空着 */
   const replace = (account: string, path: string, seq: number, next: { size: number; type: string; parts: readonly string[] } | null) => {
     const old: string[] = JSON.parse(one.get(account, path)?.parts ?? '[]')
     put.run(account, path, seq, next?.size ?? 0, next?.type ?? '', next && JSON.stringify(next.parts))
     unlink.run(account, path)
-    for (const hash of new Set(next?.parts)) {
-      link.run(account, hash, path)
-      taken.run(account, hash)
-    }
+    if (next) bind(account, path, next.parts)
     for (const hash of new Set(old)) freed.run(now(), account, hash)
   }
 
   async function readPart(account: string, hash: string): Promise<{ bytes: Buffer<ArrayBuffer>; packed: boolean }> {
     const found = part.get(account, hash)
-    const bytes = found && (await readFile(placeOf(account, hash)).catch(() => null))
-    if (!bytes) throw new Refused('notFound')
+    if (!found) throw new Refused('notFound')
+    const bytes = await readFile(placeOf(account, hash)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') throw new Refused('notFound')
+      throw e
+    })
     return { bytes, packed: found.packed < found.size }
   }
   /** 一段里的一截。只要两个字节时不用读整段 */
@@ -100,6 +146,30 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     }
   }
 
+  const prepare = db.transaction((account: string, { epoch: known, path, seq, size, type, parts }: FileSave): FileSaved => {
+    check(account, known, 0)
+    if (parts.length !== Math.ceil(size / PART)) throw new Refused('badRequest')
+    const found = one.get(account, path)
+    const there = found && fileOf(found)
+    const next = { size, type, parts }
+    const isSame = same(there?.file, next)
+    if ((there?.seq ?? 0) !== seq && !isSame) {
+      if (!there) throw new Refused('restart')
+      return { state: 'other', file: there }
+    }
+    const missing = [...new Set(parts)].filter((hash) => !has(account, hash))
+    if (missing.length) return { state: 'missing', parts: missing }
+    const from = topOf(account)
+    if (parts.some((hash, n) => part.get(account, hash)?.size !== sizeOf(size, n))) throw new Refused('badRequest')
+    if (there && isSame) {
+      // 从备份恢复后，清单还在，段可能是刚补传的。补回引用，保留清单原来的序号。
+      bind(account, path, parts)
+      return { state: 'saved', seq: there.seq, from }
+    }
+    replace(account, path, from + 1, next)
+    return { state: 'saved', seq: from + 1, from }
+  }).immediate as (account: string, file: FileSave) => FileSaved
+
   return {
     topOf,
     space: (account: string): CloudSpace => ({ used: inUse.get(account)?.bytes ?? 0, limit }),
@@ -114,33 +184,15 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       return found ? fileOf(found) : null
     },
     /** 存一个文件：段都在了才存。硬盘上没有的也算缺，丢过文件时重传一遍就补上了 */
-    save: db.transaction((account: string, { epoch: known, path, seq, size, type, parts }: FileSave): FileSaved => {
-      check(account, known, 0)
-      if (parts.length !== Math.ceil(size / PART)) throw new Refused('badRequest')
-      const found = one.get(account, path)
-      const there = found && fileOf(found)
-      const next = { size, type, parts }
-      const isSame = same(there?.file, next)
-      if ((there?.seq ?? 0) !== seq && !isSame) {
-        if (!there) throw new Refused('restart')
-        return { state: 'other', file: there }
+    save(account: string, file: FileSave): FileSaved {
+      const result = prepare(account, file)
+      if (result.state === 'missing') {
+        // 清理硬盘放在清单事务之外。已有记录但硬盘上丢了的，补传时按实际差额检查。
+        const more = result.parts.reduce((sum, hash) => sum + (part.get(account, hash) ? 0 : sizeOf(file.size, file.parts.indexOf(hash))), 0)
+        makeRoom(account, more, file.parts)
       }
-      const missing = [...new Set(parts)].filter((hash) => !has(account, hash))
-      if (missing.length) {
-        // 先看放不放得下，免得传了一大半才说满了
-        makeRoom(
-          account,
-          missing.reduce((sum, hash) => sum + sizeOf(size, parts.indexOf(hash)), 0),
-          parts,
-        )
-        return { state: 'missing', parts: missing }
-      }
-      const from = topOf(account)
-      if (there && isSame) return { state: 'saved', seq: there.seq, from }
-      if (parts.some((hash, n) => part.get(account, hash)?.size !== sizeOf(size, n))) throw new Refused('badRequest')
-      replace(account, path, from + 1, next)
-      return { state: 'saved', seq: from + 1, from }
-    }).immediate as (account: string, file: FileSave) => FileSaved,
+      return result
+    },
     /** 删掉。后来别的设备又换过的不删 */
     drop: db.transaction((account: string, known: string, files: readonly { path: string; seq: number }[]): FilesDropped => {
       check(account, known, 0)
@@ -164,18 +216,16 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       if (!raw?.byteLength || raw.byteLength > PART || createHash('sha256').update(raw).digest('hex') !== hash) throw new Refused('badRequest')
       // 压了反而更大的，存原来的
       const kept = bytes.byteLength < raw.byteLength ? bytes : raw
-      makeRoom(account, kept.byteLength, [hash])
       const place = placeOf(account, hash)
       mkdirSync(join(place, '..'), { recursive: true })
       const half = `${place}.${randomUUID()}`
+      let saved = false
       try {
         await writeFile(half, kept, { flush: true })
-        renameSync(half, place)
-      } catch (e) {
-        await rm(half, { force: true })
-        throw e
+        saved = finishPart(account, hash, raw.byteLength, kept.byteLength, half)
+      } finally {
+        if (!saved) await rm(half, { force: true })
       }
-      addPart.run(account, hash, raw.byteLength, kept.byteLength, now())
     },
     readPart,
     /** 一整个小文件，正文这样的。没有就是 null */

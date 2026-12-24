@@ -1,5 +1,6 @@
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
+import { createCleanup } from './commands/cleanup.ts'
 import { type Call, createRunner, type Undo } from './commands/core.ts'
 import { fillFavorites } from './commands/favorites.ts'
 import { CONTENT_DB, createContentStore } from './content/index.ts'
@@ -56,6 +57,7 @@ export const clearPieces = contentStore.clearPieces
 export const soundTable = createSoundTable(CONTENT_DB)
 export const explainTable = createExplainTable(CONTENT_DB)
 export const ledger = createLedger(nameHere('yuibook-usage'))
+export const cleanup = createCleanup(dataStore, explainTable.arrived)
 const runner = createRunner(dataStore)
 /** 执行一个改动，返回撤销它的函数 */
 export const run = (call: Call): Undo => runner(call)

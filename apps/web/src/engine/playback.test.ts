@@ -90,6 +90,30 @@ beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
 describe('有录音', () => {
+  test.each(['book', 'clip'])('取录音地址失败，%s 停下告知用户，不启动付费朗读', async (mode) => {
+    const { player, errors, spoken } = setup(withSounds([[0, 1, Promise.reject(new Error('disk'))]]))
+    if (mode === 'book') player.playBook('book', 0)
+    else player.playClips([{ bookId: 'book', index: 0, text: '一句', lang: 'ja' }])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(player.getState()).toMatchObject({ playing: false, clips: null, making: false })
+    expect(errors).toEqual(['player.away'])
+    expect(spoken).toEqual([])
+  })
+  test('换到下一句以后，旧地址失败不会中断新录音', async () => {
+    const old = Promise.withResolvers<string>()
+    const { player, errors, audio } = setup(
+      withSounds([
+        [0, 1, old.promise],
+        [1, 2, 'ok.mp3'],
+      ]),
+    )
+    player.playBook('book', 0)
+    player.playBook('book', 1)
+    old.reject(new Error('disk'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(errors).toEqual([])
+    expect(audio.s).toMatchObject({ playing: true, url: 'ok.mp3' })
+  })
   test('从点的那句开始，读到哪一句就记到哪一句，读完停下', async () => {
     const { player, audio, heard, reach } = setup()
     player.playBook('book', 1)

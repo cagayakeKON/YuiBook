@@ -10,9 +10,10 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
 import { Problem } from './app/Problem.tsx'
 import { Providers } from './app/Providers.tsx'
-import { watchAccount } from './data/account.ts'
-import { useSettings } from './data/index.ts'
+import { logHere, watchAccount } from './data/account.ts'
+import { cleanup, useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
+import { report } from './diagnostics.ts'
 import { cleanRecordings, openEar, registerAlign } from './engine/align/index.ts'
 import { registerCloud, startCloudWork } from './engine/cloud/index.ts'
 import { startExplainWork } from './engine/explain/index.ts'
@@ -24,31 +25,41 @@ import { startI18n } from './i18n/index.ts'
 import { deviceKind } from './platform/index.ts'
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
-await startI18n(useSettings.getState().uiLanguage)
-startData(deviceKind()).then(
-  () => {
-    root.render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    )
-    watchAccount(deviceKind())
-    registerImport(openDesk)
-    registerAlign(openEar)
-    registerCloud()
-    startSpeechWork()
-    startExplainWork()
-    watchServices()
-    void queue.start().then(() => {
-      resumeImports()
-      startCloudWork()
-    })
-    void cleanRecordings().catch(() => undefined)
-  },
-  () =>
-    root.render(
-      <Providers>
-        <Problem start />
-      </Providers>,
-    ),
-)
+window.addEventListener('error', (e) => {
+  if (e.error) report({ area: 'app', code: 'app.error', level: 'critical' })
+})
+window.addEventListener('unhandledrejection', () => report({ area: 'app', code: 'app.rejection', level: 'critical' }))
+async function start() {
+  await startI18n(useSettings.getState().uiLanguage)
+  await startData(deviceKind())
+  logHere()
+  watchAccount(deviceKind())
+  void cleanup.resume().catch(() => report({ area: 'storage', code: 'storage.cleanup', level: 'error' }))
+  registerImport(openDesk)
+  registerAlign(openEar)
+  registerCloud()
+  startSpeechWork()
+  startExplainWork()
+  watchServices()
+  await queue.start()
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+  report({ area: 'app', code: 'app.ready', level: 'info' })
+  resumeImports()
+  startCloudWork()
+  void cleanRecordings().catch(() => report({ area: 'storage', level: 'warning', code: 'storage.cleanup', recovering: true }))
+}
+void start().catch(async (error: unknown) => {
+  const space = error instanceof Error && error.message.startsWith('space.')
+  const jobs = error instanceof Error && error.message === 'storage.queue'
+  report({ area: 'app', code: space ? 'storage.space' : jobs ? 'storage.queue' : 'app.start', level: 'critical', visible: true })
+  await startI18n(useSettings.getState().uiLanguage).catch(() => undefined)
+  root.render(
+    <Providers>
+      <Problem start space={space} jobs={jobs} />
+    </Providers>,
+  )
+})

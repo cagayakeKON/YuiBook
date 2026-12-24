@@ -10,7 +10,7 @@ import { grammarDraft, sentenceDraft, wordDraft } from './queries/favorites.ts'
 import { firstChapter, positionOf, recentBooks } from './queries/shelf.ts'
 import { screenOf, useSettings } from './settings.ts'
 import { followSettings } from './settingsSync.ts'
-import { nameHere } from './space.ts'
+import { nameHere, verifySpace } from './space.ts'
 import { onArrive, openSync } from './sync/index.ts'
 
 export const sampleRecord = (b: SampleBook, order = 0): BookRecord =>
@@ -86,6 +86,7 @@ async function neverHad<K extends Key>(db: Database, wanted: K[]): Promise<K[]> 
 
 /** 打开本机数据。第一次用时放上六本示例书和一些示例收藏 */
 export async function startData(device: DeviceKind): Promise<void> {
+  await verifySpace()
   const db = await openDatabase(nameHere('yuibook'), getRxStorageDexie())
   await dataStore.open(db)
   followSettings(screenOf(device))

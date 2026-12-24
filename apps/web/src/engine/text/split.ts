@@ -62,9 +62,17 @@ function rank(p: Paragraph | undefined, before: Paragraph | undefined): number {
   if (p?.block?.type === 'text' && p.block.style === 'heading') return 3
   return p?.block?.type === 'image' && p.block.size === 'page' ? 2 : 1
 }
-function parts(list: Paragraph[], max: number): Paragraph[][] {
-  const total = list.reduce((n, p) => n + p.sentences.length, 0)
-  if (total <= max) return [list]
+function parts(paragraphs: Paragraph[], max: number): Paragraph[][] {
+  if (!Number.isSafeInteger(max) || max < 1) throw new RangeError('max')
+  const total = paragraphs.reduce((n, p) => n + p.sentences.length, 0)
+  if (total <= max) return [paragraphs]
+  // 单段超限时按整句均分。注音已在分句时换成了句内坐标。
+  const list = paragraphs.flatMap((p) => {
+    if (p.sentences.length <= max) return [p]
+    const count = Math.ceil(p.sentences.length / max)
+    const at = (i: number) => Math.floor((p.sentences.length * i) / count)
+    return Array.from({ length: count }, (_, i) => ({ ...p, sentences: p.sentences.slice(at(i), at(i + 1)) }))
+  })
   const want = total / Math.ceil(total / (max * 0.9))
   const out: Paragraph[][] = []
   let from = 0
@@ -90,7 +98,7 @@ function parts(list: Paragraph[], max: number): Paragraph[][] {
         best = i
       }
     }
-    // 一段就超过上限的，只好整段留着
+    // 下一段放不下时，即使这一份还很短，也要在有正文的段后切。
     if (best < 0)
       best = Math.max(
         from + 1,
@@ -99,7 +107,7 @@ function parts(list: Paragraph[], max: number): Paragraph[][] {
     out.push(list.slice(from, best))
     from = best
   }
-  out.push(list.slice(from))
+  if (from < list.length) out.push(list.slice(from))
   return out
 }
 

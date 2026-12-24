@@ -1,9 +1,15 @@
 import { type DeviceKind, HEADERS, type Problem, problemReply } from '@yuibook/shared'
 import type { z } from 'zod'
+import { report } from '../../diagnostics.ts'
 import { accountHere } from '../space.ts'
 
-/** 服务器说不行的原因。offline 是连不上：没有网络，或者服务器停了 */
-export type Trouble = Problem | 'offline'
+export type NetworkTrouble = 'offline' | 'timeout' | 'proxy' | 'protocol'
+export type Trouble = Problem | NetworkTrouble
+export const isNetwork = (code: Trouble): code is NetworkTrouble => code === 'offline' || code === 'timeout' || code === 'proxy' || code === 'protocol'
+function network(code: NetworkTrouble): ServerTrouble {
+  report({ area: 'network', code, level: 'error', visible: true })
+  return new ServerTrouble(code)
+}
 export class ServerTrouble extends Error {
   readonly trouble: Trouble
   constructor(trouble: Trouble) {
@@ -30,8 +36,7 @@ interface How {
 /** 每次都说明这一页是哪个账号：另一个标签页换了账号时，服务器不会把别人的给这一页 */
 async function reach<T>(method: Method, path: string, body: { type: string; data: string | Uint8Array<ArrayBuffer> } | null, read: (reply: Response) => Promise<T>, { anyone = false, patience = PATIENCE }: How): Promise<T> {
   const me = anyone ? null : accountHere()
-  let reply: Response
-  let found: T | null = null
+  let reply: Response | undefined
   let said: unknown
   try {
     reply = await fetch(path, {
@@ -40,22 +45,24 @@ async function reach<T>(method: Method, path: string, body: { type: string; data
       ...(body && { body: body.data }),
       signal: AbortSignal.timeout(patience),
     })
-    if (reply.ok) found = await read(reply)
-    else said = JSON.parse(await reply.text())
-  } catch {
-    throw new ServerTrouble('offline')
+    if (reply.ok) return await read(reply)
+    said = JSON.parse(await reply.text())
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw network('timeout')
+    if (error instanceof SyntaxError) throw network(reply?.ok ? 'protocol' : 'proxy')
+    throw network('offline')
   }
-  if (reply.ok) return found as T
   // 不是我们的服务器回答的，例如前面的 Caddy 说服务停了
   const why = problemReply.safeParse(said)
-  throw new ServerTrouble(why.success ? why.data.problem : 'offline')
+  if (why.success) throw new ServerTrouble(why.data.problem)
+  throw network(reply.status >= 502 && reply.status <= 504 ? 'proxy' : 'protocol')
 }
 /** 问同步服务一件事。只有 data/ 能用它 */
 export async function askServer<T extends z.ZodType | null>(schema: T, method: Method, path: string, body?: unknown, how: How = {}): Promise<T extends z.ZodType ? z.output<T> : null> {
   const found = await reach(method, path, body === undefined ? null : { type: 'application/json', data: JSON.stringify(body) }, async (reply) => JSON.parse((await reply.text()) || 'null') as unknown, how)
   if (!schema) return null as never
   const read = schema.safeParse(found)
-  if (!read.success) throw new ServerTrouble('offline')
+  if (!read.success) throw network('protocol')
   return read.data as never
 }
 /** 传一段、取一段文件 */

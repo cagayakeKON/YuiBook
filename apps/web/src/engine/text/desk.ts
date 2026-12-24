@@ -6,7 +6,7 @@ import { guess, likenessOf } from './guess.ts'
 import { type Draft, draftChapters } from './split.ts'
 
 /** 读取规则的版本。改了会影响分章分句的地方就加一 */
-export const PARSER = 1
+export const PARSER = 2
 
 /** 选好文件马上看到的样子 */
 export interface Preview {

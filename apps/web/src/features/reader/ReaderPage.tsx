@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, bodyOf, type Chapter, cloud, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
@@ -115,6 +115,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     if (aside) toast(t('sound:aside'))
   }, [aside, t])
   const now = playing ? reading : at < 0 ? chapter.from : at
+  useEffect(() => dataStore.pin(book.id, chapter.id), [book.id, chapter.id])
   // 这一章做好了就读进来，前后各准备一章
   // 还在云端、这次没有拿到的，连上以后再拿
   const synced = useSync((s) => (chapter.blocks ? null : s.at))

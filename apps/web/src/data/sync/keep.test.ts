@@ -1,5 +1,6 @@
 import type { Rung } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { diagnostics } from '../../diagnostics.ts'
 import { keepSynced, type SyncState } from './keep.ts'
 import { ServerTrouble, type Trouble } from './server.ts'
 
@@ -9,7 +10,7 @@ afterEach(() => void vi.useRealTimers())
 function setup(from: { trouble?: Trouble; took?: number; waiting?: number } = {}) {
   /** 每次对的时候要不要拉 */
   const runs: boolean[] = []
-  const world = { trouble: null as Trouble | null, visible: true, seen: 0, waiting: 0, took: 0, signedOut: 0, bells: 0, closed: 0, ...from }
+  const world = { trouble: null as Trouble | null, visible: true, seen: 0, held: 0, broken: false, waiting: 0, took: 0, signedOut: 0, bells: 0, closed: 0, ...from }
   let state: SyncState = { at: null, working: false, trouble: null, waiting: 0, held: 0 }
   const shown: Partial<SyncState>[] = []
   let ring: (now: Rung) => void = () => {}
@@ -22,8 +23,11 @@ function setup(from: { trouble?: Trouble; took?: number; waiting?: number } = {}
         if (world.took) await new Promise((r) => setTimeout(r, world.took))
         if (world.trouble) throw new ServerTrouble(world.trouble)
       },
-      waiting: async () => world.waiting,
-      held: () => 0,
+      waiting: async () => {
+        if (world.broken) throw Error('storage')
+        return world.waiting
+      },
+      held: () => world.held,
       isBehind: ({ records }) => records !== world.seen,
       onChange(listener) {
         change = listener
@@ -52,6 +56,19 @@ function setup(from: { trouble?: Trouble; took?: number; waiting?: number } = {}
 }
 
 describe('什么时候同步', () => {
+  test('记录交完了但仍有文件没上传，保留上次全部同步的时间和待传数', async () => {
+    const s = setup({ waiting: 3 })
+    await s.wait(0)
+    expect(s.state()).toMatchObject({ waiting: 3, at: null, trouble: null })
+    s.world.waiting = 0
+    await s.keeper.now()
+    const at = s.state().at
+    expect(at).not.toBeNull()
+    await s.wait(1000)
+    s.world.waiting = 1
+    await s.keeper.now()
+    expect(s.state()).toMatchObject({ waiting: 1, at })
+  })
   test('打开时对一遍，之后没有事就不再问', async () => {
     const s = setup()
     await s.wait(3600_000)
@@ -146,6 +163,7 @@ describe('连不上时', () => {
     await s.wait(300_000)
     expect(s.runs).toHaveLength(6)
     s.world.trouble = null
+    s.world.waiting = 0
     await s.keeper.now()
     expect(s.runs).toHaveLength(7)
     expect(s.state()).toMatchObject({ trouble: null, waiting: 0 })
@@ -207,4 +225,30 @@ describe('离开和回来', () => {
     await s.wait(60_000)
     expect(s.runs).toHaveLength(1)
   })
+})
+
+test('待传数读取也出错时，不能把未传的记录数改为零，后台重试不弹提示', async () => {
+  diagnostics.open('test')
+  const s = setup({ waiting: 3 })
+  await s.wait(0)
+  s.world.trouble = 'offline'
+  s.world.broken = true
+  await s.keeper.now()
+  expect(s.state()).toMatchObject({ waiting: 3, trouble: 'offline' })
+  expect(diagnostics.notices.getState()).toHaveLength(0)
+  expect(diagnostics.export()).toContain('sync.offline')
+  s.world.trouble = null
+  s.world.broken = false
+  s.world.waiting = 0
+  await s.keeper.now()
+  expect(diagnostics.export()).toContain('sync.done')
+})
+test('有超限记录时不更新时间，恢复后才显示全部同步', async () => {
+  const s = setup()
+  s.world.held = 1
+  await s.wait(0)
+  expect(s.state()).toMatchObject({ at: null, held: 1 })
+  s.world.held = 0
+  await s.keeper.now()
+  expect(s.state().at).not.toBeNull()
 })

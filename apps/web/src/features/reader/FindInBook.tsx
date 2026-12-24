@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { allFavorites, around, type Book, brief, markText, useData } from '../../data/index.ts'
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, lineClamp, role } from '../../theme/index.ts'
+import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Floating, Icon, Marked, Pressable, SearchField } from '../../ui/index.ts'
-import { useFound } from '../finding/index.ts'
+import { Incomplete, useFound } from '../finding/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { SaveButton } from '../saving/index.ts'
 
@@ -20,25 +20,25 @@ const Root = styled(Floating)({
   padding: '10px 10px 0',
   overflow: 'hidden',
   // 面板本身就是白纸，输入框选中时也保持灰底
-  '&& > .MuiInputBase-root': { flex: 'none', minHeight: 48, fontSize: 16, '&.Mui-focused': { background: role('surface-container') } },
+  '&& > .MuiInputBase-root': { flex: 'none', minHeight: 48, fontSize: typeSize.body, '&.Mui-focused': { background: role('surface-container') } },
   '&[data-tall]': { right: 12, top: 64, maxHeight: 'calc(100dvh - 220px)' },
   '@media (max-height:480px)': { top: 60, maxHeight: 'calc(100dvh - 76px)' },
 })
-const List = styled('div')({ flex: 1, minHeight: 0, overflow: 'hidden auto', scrollbarWidth: 'thin', paddingBottom: 12, '& > p': { padding: '12px 12px 6px', fontSize: 14, lineHeight: '22px', color: role('on-surface-variant') }, '& li': { display: 'flex', alignItems: 'center' } })
+const List = styled('div')({ flex: 1, minHeight: 0, overflow: 'hidden auto', scrollbarWidth: 'thin', paddingBottom: 12, '& > p': { padding: '12px 12px 6px', fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant') }, '& li': { display: 'flex', alignItems: 'center' } })
 const Row = styled(Pressable)({
   flex: 1,
   display: 'flex',
   gap: 12,
   padding: '9px 12px',
   minHeight: 52,
-  borderRadius: 14,
-  '& > small': { flex: 'none', minWidth: 24, fontSize: 14, lineHeight: '28px', fontWeight: 500, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textAlign: 'right' },
+  borderRadius: corner.control,
+  '& > small': { flex: 'none', minWidth: 24, fontSize: typeSize.caption, lineHeight: '28px', fontWeight: 500, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textAlign: 'right' },
   '& > span': { flex: 1 },
-  '& b': { fontSize: 17, lineHeight: '28px', fontWeight: 600, ...lineClamp(2) },
-  '& i, & em': { display: 'block', fontSize: 14, lineHeight: '22px', ...ellipsis },
+  '& b': { fontSize: typeSize.bodyLarge, lineHeight: '28px', fontWeight: 600, ...lineClamp(2) },
+  '& i, & em': { display: 'block', fontSize: typeSize.caption, lineHeight: '22px', ...ellipsis },
   '& i': { color: role('on-surface-variant') },
   '& em > svg': { display: 'inline-block', width: 15, height: 15, verticalAlign: -2, marginRight: 6 },
-  '& mark': { color: role('primary'), background: role('primary-container'), borderRadius: 4, boxShadow: `0 0 0 2px ${role('primary-container')}` },
+  '& mark': { color: role('primary'), background: role('primary-container'), borderRadius: corner.joint, boxShadow: `0 0 0 2px ${role('primary-container')}` },
 })
 const MAX = 100
 
@@ -56,19 +56,19 @@ export function FindInBook({ book, tall, onGo }: { book: Book; tall: boolean; on
   }, [])
   const q = query.trim()
   const only = useMemo(() => [book], [book])
-  const found = useFound(only, q)
+  const { list: found, incomplete, retry } = useFound(only, q)
   const saved = q
     ? []
     : allFavorites({ library, records })
         .flatMap((f) => (f.place && f.book === book ? [{ ...f, place: f.place }] : []))
         .sort((a, b) => a.place.index - b.place.index || Number(b.kind === 'sentence') - Number(a.kind === 'sentence'))
   return (
-    <Root role="dialog" aria-label={t('find')} data-testid={ids.reader.findPanel} data-state={q ? (found.length ? 'ready' : 'empty') : saved.length ? 'ready' : 'empty'} data-tall={tall ? '' : undefined}>
+    <Root role="dialog" aria-label={t('find')} data-testid={ids.reader.findPanel} data-state={incomplete ? 'error' : q ? (found.length ? 'ready' : 'empty') : saved.length ? 'ready' : 'empty'} data-tall={tall ? '' : undefined}>
       <SearchField testId={ids.reader.findInput} label={t('find')} placeholder={t('find')} value={query} onChange={setQuery} clearLabel={t('common:action.clear')} inputRef={input} />
       <List>
         {q ? (
           <>
-            <p>{found.length ? t('inBook.found', { count: found.length }) : t('inBook.none', { query: q })}</p>
+            {incomplete ? <Incomplete retry={retry} /> : <p>{found.length ? t('inBook.found', { count: found.length }) : t('inBook.none', { query: q })}</p>}
             {!found.length && (
               <Button testId={ids.reader.findLookUp} variant="tonal" icon="ask" onClick={() => ask(q)} sx={{ m: '6px 12px 8px' }}>
                 {t('common:action.lookUp')}

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { getData } from '../../data/index.ts'
 import { STOCK_LOOKS } from '../../data/look.ts'
+import { report } from '../../diagnostics.ts'
 import { bookIdOf, type Desk, freeId, importBook, openDesk, type Preview, spaceShort } from '../../engine/text/index.ts'
 import { coverImage } from '../../platform/index.ts'
 import { seedFromPixels } from '../../theme/index.ts'
@@ -13,7 +14,7 @@ interface ImportState {
   /** 正在读选好的文件，或者正在放上书架 */
   step: 'idle' | 'reading' | 'starting'
   /** 选好的文件。没有的话就是粘贴正文 */
-  file: { name: string; blob: Blob } | null
+  file: { name: string; blob: Blob; id?: string } | null
   preview: Preview | null
   cover: { image: string; pixels: Uint8ClampedArray } | null
   title: string
@@ -43,22 +44,35 @@ const problemOf = (error: unknown): Message => {
   return { code: PROBLEMS.find((p) => p === code) ?? 'storage' }
 }
 
+const failed = () => report({ area: 'import', code: 'import.failed', level: 'error', visible: useImport.getState().open })
 export async function chooseFile(file: File): Promise<void> {
+  report({ area: 'import', code: 'import.start', level: 'info' })
   const mine = ++turn
   closeDesk()
   useImport.setState({ ...EMPTY, open: true, step: 'reading', file: { name: file.name, blob: file } })
-  const opened = openDesk()
-  desk = opened
   try {
-    const preview = await opened.open(new Uint8Array(await file.arrayBuffer()))
+    const short = await spaceShort(file)
+    if (mine !== turn) return
+    if (short > 0) {
+      failed()
+      useImport.setState({ ...EMPTY, message: { code: 'space', size: Math.ceil(short / 1e6) } })
+      return
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const id = await bookIdOf(bytes)
+    if (mine !== turn) return
+    const opened = openDesk()
+    desk = opened
+    const preview = await opened.open(bytes)
     const picture = await opened.cover()
     // 打不开的封面就当没有，用书名做一个
     const cover = picture && (await coverImage(new Blob([picture.bytes], { type: picture.type })).catch(() => null))
     if (mine !== turn) return
-    useImport.setState({ step: 'idle', preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
+    useImport.setState({ step: 'idle', file: { name: file.name, blob: file, id }, preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
   } catch (error) {
     if (mine !== turn) return
     closeDesk()
+    failed()
     const code = problemOf(error)
     useImport.setState({ ...EMPTY, message: code.code === 'storage' ? { code: 'broken' } : code })
   }
@@ -79,27 +93,33 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
   const { step, file, text, cover, author } = useImport.getState()
   if (step !== 'idle') return null
   const fail = (message: Message) => {
+    if (message.code !== 'language' && message.code !== 'noText') failed()
     useImport.setState({ step: 'idle', message })
     return null
   }
   if (!file && !text.trim()) return fail({ code: 'noText' })
   if (!lang) return fail({ code: 'language' })
+  if (!file) report({ area: 'import', code: 'import.start', level: 'info' })
   useImport.setState({ step: 'starting', message: null, existing: null })
   let mine = desk
+  let handedOff = false
   try {
     const source = file?.blob ?? new Blob([text], { type: 'text/plain' })
-    const bytes = new Uint8Array(await source.arrayBuffer())
-    const same = await bookIdOf(bytes)
+    let { preview } = useImport.getState()
+    let same = file?.id
+    if (!same || !mine || !preview) {
+      const short = await spaceShort(source)
+      if (short > 0) return fail({ code: 'space', size: Math.ceil(short / 1e6) })
+      const bytes = new Uint8Array(await source.arrayBuffer())
+      same = await bookIdOf(bytes)
+      mine = openDesk()
+      preview = await mine.open(bytes)
+    }
     const old = getData().records.books.get(same)
     // 书架上有、正文却在别的设备上的，照常导入：给这台设备补上正文
     if (old && old.removedAt === null && getData().content.has(same) && !again) {
       useImport.setState({ step: 'idle', existing: same })
       return null
-    }
-    let { preview } = useImport.getState()
-    if (!mine || !preview) {
-      mine = openDesk()
-      preview = await mine.open(bytes)
     }
     const short = await spaceShort(source, preview)
     if (short > 0) return fail({ code: 'space', size: Math.ceil(short / 1e6) })
@@ -108,12 +128,15 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     const { seed, shape } = STOCK_LOOKS.pick(title)
     await importBook({ id, file: source, title, author: author.trim(), lang, cover: cover ? { kind: 'image', image: cover.image } : { kind: 'title', image: '' }, look: { seed: cover ? seedFromPixels(cover.pixels) : seed, shape } }, mine)
     // 书已经交给后台，由它关掉
+    handedOff = true
     desk = null
     turn++
     useImport.setState({ open: false, ...EMPTY })
+    report({ area: 'import', code: 'import.done', level: 'info' })
     return id
   } catch (error) {
-    if (mine !== desk) mine?.close()
     return fail(problemOf(error))
+  } finally {
+    if (!handedOff && mine !== desk) mine?.close()
   }
 }

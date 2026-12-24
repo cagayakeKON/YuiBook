@@ -37,3 +37,21 @@ test('只记最近的 30 步', () => {
   while (stack.undo()) count++
   expect(count).toBe(30)
 })
+
+test('撤销不会清理付费内容，只有离开撤销历史才清理', () => {
+  const stack = createUndoStack()
+  let count = 0
+  const remove = {
+    text: '移除',
+    undo: () => {},
+    discard: () => {
+      count++
+    },
+  }
+  stack.push(remove)
+  stack.undo()
+  expect(count).toBe(0)
+  stack.push(remove)
+  for (let i = 0; i < 30; i++) stack.push({ text: 'a', undo: () => {} })
+  expect(count).toBe(1)
+})

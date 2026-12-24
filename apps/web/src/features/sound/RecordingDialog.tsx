@@ -5,7 +5,7 @@ import { type Book, useData } from '../../data/index.ts'
 import type { LyricReport } from '../../engine/align/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, radius, role } from '../../theme/index.ts'
+import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Dialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
 import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, useRecordingForm } from './store.ts'
 import { useRecording } from './useRecording.ts'
@@ -21,12 +21,12 @@ const FileRow = styled('div')(({ theme }) => ({
   borderRadius: radius.field,
   background: role('surface-container'),
   '& > svg': { color: role('on-surface-variant') },
-  '& > div > b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, ...ellipsis },
-  '& > div > small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textWrap: 'pretty' },
+  '& > div > b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, ...ellipsis },
+  '& > div > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', textWrap: 'pretty' },
   '& > span': { display: 'flex', alignItems: 'center', gap: 4 },
   [theme.breakpoints.down(420)]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingLeft: 14, '& > svg': { display: 'none' } },
 }))
-const Status = styled('div')({ margin: '16px 0 0', fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', '&[data-look=error]': { color: role('error') } })
+const Status = styled('div')({ margin: '16px 0 0', fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', '&[data-look=error]': { color: role('error') } })
 const Bad = styled('ol')({
   marginTop: 10,
   maxHeight: 'min(30vh,240px)',
@@ -36,9 +36,9 @@ const Bad = styled('ol')({
   borderRadius: radius.field,
   background: role('surface-container'),
   color: role('on-surface'),
-  '& > li': { padding: '8px 0', fontSize: 16, lineHeight: '24px' },
+  '& > li': { padding: '8px 0', fontSize: typeSize.body, lineHeight: '24px' },
   '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
 /** 最多列出这么多行，再多也看不过来 */
 const SHOWN = 30

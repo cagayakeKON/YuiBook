@@ -1,4 +1,4 @@
-import { bytesOf, PUSH_MAX, type Pulled, type Pushed, type RecordChange } from '@yuibook/shared'
+import { bytesOf, PUSH_MAX, type Pulled, type Pushed, RECORD_MAX, type RecordChange } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Device, joined, type Server, startServer, URL_HERE } from '../testing/device.ts'
 
@@ -138,6 +138,20 @@ describe('账号之间', () => {
 })
 
 describe('收不下的', () => {
+  test('单条记录按 UTF-8 字节限制，正好够的能存，多一个字节整批退回', async () => {
+    const d = await joined(server, 'yui@example.com')
+    const size = (c: RecordChange) => bytesOf(JSON.stringify(c.record))
+    const left = RECORD_MAX - size(note('a', ''))
+    const text = '雨'.repeat(Math.floor(left / 3)) + 'x'.repeat(left % 3)
+    const fits = note('a', text)
+    const tooBig = note('b', `${text}x`)
+    expect([size(fits), size(tooBig)]).toEqual([RECORD_MAX, RECORD_MAX + 1])
+    expect((await push(d, fits)).status).toBe(200)
+    const reply = await push(d, note('c', '不能单独留下'), tooBig)
+    expect([reply.status, reply.body.problem]).toEqual([400, 'badRequest'])
+    expect(reply.body).toMatchObject({ rejected: { collection: 'notes', id: 'b' } })
+    expect((await pull(d, 1)).body.changes).toEqual([])
+  })
   test('格式不对、太多、太大，整个不收，什么都不留下', async () => {
     const yui = await joined(server, 'yui@example.com')
     const epoch = await epochOf(yui)

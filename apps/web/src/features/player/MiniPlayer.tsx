@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { endOf, faceOf, timelineOf, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, wearColors } from '../../theme/index.ts'
+import { corner, elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, typeSize, wearColors } from '../../theme/index.ts'
 import { BookText, IconButton, Pressable, Seal } from '../../ui/index.ts'
 import { player, usePlayer } from './player.ts'
 
@@ -29,7 +29,7 @@ const Bar = styled('div')(({ theme }) => ({
   overflow: 'hidden',
   '--seal': '38px',
   '& > u': { position: 'absolute', left: 0, bottom: 0, height: 3, background: role('accent') },
-  [theme.breakpoints.up('sm')]: { left: rail.narrow + 24, right: 40, bottom: 24, height: 72, borderRadius: 36, gap: 14, padding: '0 12px 0 16px', '--seal': '44px' },
+  [theme.breakpoints.up('sm')]: { left: rail.narrow + 24, right: 40, bottom: 24, height: 72, borderRadius: corner.round, gap: 14, padding: '0 12px 0 16px', '--seal': '44px' },
   [theme.breakpoints.up('lg')]: { left: `calc(var(--rail) + 24px)` },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 12, height: 60 },
 }))
@@ -41,9 +41,9 @@ const Line = styled(Pressable)(({ theme }) => ({
   flexDirection: 'column',
   justifyContent: 'center',
   alignItems: 'stretch',
-  '& > b': { fontWeight: 600, fontSize: 16, lineHeight: '24px', ...ellipsis },
-  '& > small': { fontSize: 14, lineHeight: '20px', opacity: 0.86, ...ellipsis },
-  [theme.breakpoints.up('sm')]: { '& > b': { fontSize: 17, lineHeight: '26px' } },
+  '& > b': { fontWeight: 600, fontSize: typeSize.body, lineHeight: '24px', ...ellipsis },
+  '& > small': { fontSize: typeSize.caption, lineHeight: '20px', opacity: 0.86, ...ellipsis },
+  [theme.breakpoints.up('sm')]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '26px' } },
 }))
 const Controls = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'center', gap: 4, [theme.breakpoints.down('sm')]: { '& > .skip': { display: 'none' } } }))
 
@@ -90,7 +90,7 @@ export function MiniPlayer() {
       </Line>
       <Controls>
         <IconButton className="skip" testId={ids.player.miniPrevious} size="medium" icon="previous" label={t('previous')} onClick={() => player.step(-1)} />
-        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} icon={active ? 'pause' : 'play'} label={active ? t('pause') : t('play')} onClick={player.toggle} sx={active ? { borderRadius: 16 } : {}} />
+        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} icon={active ? 'pause' : 'play'} label={active ? t('pause') : t('play')} onClick={player.toggle} sx={active ? { borderRadius: corner.field } : {}} />
         <IconButton className="skip" testId={ids.player.miniNext} size="medium" icon="next" label={t('next')} onClick={() => player.step(1)} />
         <IconButton testId={ids.player.miniClose} size="medium" icon="close" label={t('close')} onClick={player.dismiss} />
       </Controls>

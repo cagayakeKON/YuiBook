@@ -1,6 +1,7 @@
 import { bookOf, type CloudSpace, cloudSpace, fileSaved, filesDropped, filesPulled, pulled, pushed, type Rung, rowsPulled, rowsPushed, rung, shelvesChanged } from '@yuibook/shared'
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
+import { report } from '../../diagnostics.ts'
 import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
@@ -68,8 +69,15 @@ export const spaceLeft = (): Promise<CloudSpace> => askServer(cloudSpace, 'GET',
 function openBell(onRing: (now: Rung) => void, onEnd: () => void): () => void {
   const source = new EventSource('/api/sync/stream')
   source.onmessage = (e) => {
-    const now = rung.safeParse(JSON.parse(e.data))
+    let message: unknown
+    try {
+      message = JSON.parse(e.data)
+    } catch {
+      // 忽略格式错误的推送，后续有效推送或回到前台时再同步。
+    }
+    const now = rung.safeParse(message)
     if (now.success) onRing(now.data)
+    else report({ area: 'sync', level: 'warning', code: 'protocol', recovering: true })
   }
   // 断一下的浏览器会自己接上。服务器说不行的，它就不再试了
   source.onerror = () => source.readyState === EventSource.CLOSED && onEnd()
@@ -150,34 +158,6 @@ async function fits(): Promise<boolean> {
   refused = 0
   return true
 }
-/** 小文件在后面悄悄传，不挡着收藏和进度的同步。几个标签页只有一个在传 */
-let sending = false
-let sendAgain = false
-function sendFiles(): void {
-  const mine = files
-  if (!mine) return
-  sendAgain = true
-  if (sending) return
-  sending = true
-  void (async () => {
-    while (sendAgain && files === mine) {
-      sendAgain = false
-      const work = async (lock?: Lock | null) => {
-        if (lock === null) return
-        await mine.pushSmall()
-        if (useCloud.getState().full && (await fits())) useCloud.setState({ full: false })
-      }
-      await (navigator.locks ? navigator.locks.request(nameHere('yuibook.files'), { ifAvailable: true }, work) : work())
-    }
-  })()
-    .catch((e: unknown) => {
-      // 连不上、要重新登录的，下次对一遍时会知道
-      if (troubleOf(e) === 'full') useCloud.setState({ full: true })
-    })
-    .finally(() => {
-      sending = false
-    })
-}
 
 function begin(): void {
   const [base, about, lost, me] = [db, ports, onSignedOut, accountHere()]
@@ -228,10 +208,21 @@ function begin(): void {
       await fileSync.run(pull)
       about.onDone()
       for (const f of [...ends]) f()
-      sendFiles()
       if (reading) void fill(reading)
+      // 同一轮已经拿着标签页之间的同步锁。等小文件交完，失败也走同一条重试路径。
+      try {
+        await fileSync.pushSmall()
+        if (useCloud.getState().full && (await fits())) useCloud.setState({ full: false })
+      } catch (e) {
+        if (troubleOf(e) === 'full') useCloud.setState({ full: true })
+        throw e
+      }
     },
-    waiting: () => records.waiting(),
+    async waiting() {
+      const counts = await Promise.all([records.waiting(), fileSync.waiting(), content.unsent.where('table').notEqual('files').count(), usage.unsent.count()])
+      return counts.reduce((n, x) => n + x, 0)
+    },
+    complete: (syncedAt: number) => table.advance({ syncedAt }),
     held: () => records.held(),
     isBehind: (now: Rung) => now.records !== records.seen() || now.rows !== rows?.seen() || now.files !== fileSync.seen(),
     onChange(listener: (often: boolean) => void) {
@@ -241,7 +232,7 @@ function begin(): void {
           let first = true
           const { unsubscribe } = liveQuery(() => d.unsent.count()).subscribe({
             next(left) {
-              if (!first && left) listener(true)
+              if (!first && (left || useSync.getState().waiting)) listener(true)
               first = false
             },
             error: () => undefined,
@@ -263,6 +254,17 @@ function begin(): void {
     under: (prefix) => fileSync.under(prefix),
     has: (path) => !!fileSync.find(path)?.file,
     freshen,
+    forCleanup: (bookId, job) =>
+      alone(async () => {
+        const active = rows
+        if (!active || stopped) throw new ServerTrouble('offline')
+        // watch 在首次同步前只会登记书号。先确认账号、书架和初始游标，再拉取该书。
+        await records.run()
+        await active.run()
+        if (bookId !== null) await active.watch(bookId)
+        if (active !== rows || stopped) throw new ServerTrouble('signedOut')
+        await job()
+      }),
     async listen(path) {
       await opened
       const found = fileSync.find(path)
@@ -343,8 +345,17 @@ export function uploadBook(bookId: string): Transfer {
 }
 export const downloadBook = (bookId: string): Transfer => mustSync().download(bookId)
 /** 从云端和本机彻底删掉一本书的文件 */
-export async function forgetBook(bookId: string): Promise<void> {
-  await mustSync().forget(bookId)
+export async function forgetBook(bookId: string, removeRows: () => Promise<void>): Promise<void> {
+  await alone(async () => {
+    const current = mustSync()
+    const made = rows
+    if (!made || ports?.isLive(bookId)) throw new ServerTrouble('broken')
+    await made.watch(bookId)
+    await removeRows()
+    await made.run()
+    if (await made.hasBook(bookId)) throw new ServerTrouble('broken')
+    await current.forget(bookId)
+  })
   void syncNow()
 }
 /** 传文件时出的错，换成任务认得的说法 */

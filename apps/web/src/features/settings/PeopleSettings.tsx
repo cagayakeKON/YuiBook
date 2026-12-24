@@ -6,7 +6,7 @@ import { admin, useAccount } from '../../data/account.ts'
 import { troubleOf } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, toast } from '../../ui/index.ts'
 import { whyNot } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line } from './parts.tsx'
@@ -22,9 +22,9 @@ const Made = styled('div')({
   color: role('on-primary-container'),
   '--tonal-bg': role('paper'),
   '--tonal-fg': role('primary'),
-  '& b': { fontSize: 14, lineHeight: '20px', fontWeight: 500 },
-  '& code': { font: 'inherit', fontSize: 15, lineHeight: '22px', overflowWrap: 'anywhere', userSelect: 'all' },
-  '& small': { fontSize: 14, lineHeight: '20px' },
+  '& b': { fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500 },
+  '& code': { font: 'inherit', fontSize: typeSize.bodySmall, lineHeight: '22px', overflowWrap: 'anywhere', userSelect: 'all' },
+  '& small': { fontSize: typeSize.caption, lineHeight: '20px' },
 })
 
 /** 管理员：做邀请链接、收回、帮人重设密码 */

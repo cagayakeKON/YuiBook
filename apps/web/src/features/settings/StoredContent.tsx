@@ -1,12 +1,11 @@
 import { styled } from '@mui/material/styles'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cloud, explainTable, type Spent, soundTable, useData, WORDS } from '../../data/index.ts'
-import { removeAnswers } from '../../engine/explain/index.ts'
-import { sentencePrefix, sounds } from '../../engine/speech/index.ts'
+import { cleanup, explainTable, type Spent, soundTable, useData } from '../../data/index.ts'
+import { report } from '../../diagnostics.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
-import { Button, createDialogStore, Dialog, toast } from '../../ui/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
+import { Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
 import { tidyStored } from './store.ts'
 
@@ -19,20 +18,55 @@ interface Kept {
   bytes: number
   cost: number
 }
-/** 每本书存了多少解释、多少朗读。删掉以后再数一遍 */
-function useStored(): [Kept[] | null, () => void] {
-  const [all, setAll] = useState<Kept[] | null>(null)
-  const look = useCallback(() => {
-    void Promise.all([explainTable.sizes().catch(() => []), soundTable.sizes().catch(() => [])]).then(([explains, said]) => setAll([...explains.map((s) => ({ ...s, kind: 'explain' as const })), ...said.map((s) => ({ ...s, kind: 'speech' as const }))]))
-  }, [])
-  useEffect(look, [look])
-  return [all, look]
+type Stored = Kept[] | null | 'failed'
+/** 解释和朗读都读完才知道总数。旧请求不能覆盖刚刷新的一次。 */
+function useStored(): [Stored, () => void] {
+  const [{ revision, rows }, set] = useState<{ revision: number; rows: Stored }>({ revision: 0, rows: null })
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        const [explains, said] = await Promise.all([explainTable.sizes(), soundTable.sizes()])
+        if (!active) return
+        const rows: Kept[] = [...explains.map((s) => ({ ...s, kind: 'explain' as const })), ...said.map((s) => ({ ...s, kind: 'speech' as const }))]
+        set({ revision, rows })
+      } catch {
+        if (!active) return
+        report({ area: 'settings', level: 'warning', code: 'storage.read', visible: true })
+        set({ revision, rows: 'failed' })
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [revision])
+  return [rows, () => set((previous) => ({ revision: previous.revision + 1, rows: null }))]
+}
+
+export function ReadFailure({ retry, usage = false }: { retry(): void; usage?: boolean }) {
+  const { t } = useTranslation(['settings', 'common'])
+  return (
+    <Notice
+      testId={ids.settings.storedFailure}
+      bad
+      title={t(usage ? 'section.usage' : 'usage.stored.title')}
+      action={
+        <Button testId={ids.settings.storedRetry} variant="tonal" onClick={retry}>
+          {t('common:action.retry')}
+        </Button>
+      }
+    >
+      {t(usage ? 'usage.readFailed' : 'usage.stored.readFailed')}
+    </Notice>
+  )
 }
 
 /** 存下来的内容：再听了几次没花钱，占多少空间 */
 export function StoredCard({ saved }: { saved?: Spent }) {
   const { t } = useTranslation('settings')
-  const [all] = useStored()
+  const [all, look] = useStored()
+  if (all === 'failed') return <ReadFailure retry={look} />
   if (!all?.length) return null
   const bytes = all.reduce((n, s) => n + s.bytes, 0)
   return (
@@ -58,8 +92,8 @@ const Row = styled('div')({
   alignItems: 'center',
   padding: '12px 10px 12px 18px',
   background: role('paper'),
-  '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
 const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 /** 整理：一本一本删。是花钱买的，所以先问一次 */
@@ -67,6 +101,7 @@ export function StoredContent() {
   const { t } = useTranslation('settings')
   const [all, look] = useStored()
   const books = useData((s) => s.records.books)
+  if (all === 'failed') return <ReadFailure retry={look} />
   const titleOf = ({ kind, bookId }: Kept) => (bookId === null ? t(`usage.stored.${kind}.rest`) : (books.get(bookId)?.title ?? t('usage.goneBook')))
   return (
     <>
@@ -98,14 +133,6 @@ export function StoredContent() {
     </>
   )
 }
-async function forget({ kind, bookId }: Kept): Promise<void> {
-  // 别的设备做的也先拿来，再一起删
-  if (bookId !== null) await cloud.freshen(bookId)
-  if (kind === 'explain') return bookId === null ? removeAnswers() : explainTable.removeBook(bookId)
-  const prefix = bookId === null ? WORDS : sentencePrefix(bookId)
-  await soundTable.remove(prefix)
-  sounds.forget(prefix)
-}
 function RemoveDialog() {
   const { t } = useTranslation(['settings', 'common'])
   const { value, open } = dialog.use()
@@ -113,9 +140,10 @@ function RemoveDialog() {
   const remove = async () => {
     dialog.close()
     try {
-      await forget(value)
+      await cleanup.clear(value.bookId, value.kind)
       toast(t('usage.stored.removed'))
     } catch {
+      report({ area: 'settings', level: 'error', code: 'storage.cleanup', visible: true })
       toast(t('usage.stored.failed'))
     }
     value.done()

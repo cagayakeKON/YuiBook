@@ -1,0 +1,231 @@
+import { createStore } from 'zustand/vanilla'
+
+const areas = ['app', 'account', 'sync', 'storage', 'import', 'jobs', 'speech', 'lookup', 'usage', 'align', 'explain', 'player', 'search', 'settings', 'network', 'worker', 'reader', 'shelf'] as const
+const levels = ['info', 'warning', 'error', 'critical'] as const
+const actions = new Set([
+  'book.add',
+  'book.update',
+  'book.cover',
+  'book.remove',
+  'book.restoreSamples',
+  'book.reset',
+  'book.audio',
+  'book.restart',
+  'book.finish',
+  'bookmark.add',
+  'bookmark.remove',
+  'favorite.add',
+  'favorite.remove',
+  'favorite.save',
+  'favorite.tag',
+  'note.set',
+  'note.choose',
+  'tag.save',
+  'tag.create',
+  'sentence.edit',
+  'sentence.merge',
+  'sentence.delete',
+  'book.rewrite',
+  'timing.set',
+  'settings.change',
+  'lookup.clear',
+  'action.undo',
+])
+const codes = new Set([
+  ...actions,
+  'unknown',
+  'clipboard.failed',
+  'app.start',
+  'app.ready',
+  'app.render',
+  'app.error',
+  'app.rejection',
+  'app.reload',
+  'app.download',
+  'app.storage',
+  'storage.queue',
+  'storage.read',
+  'storage.pause',
+  'storage.paid',
+  'storage.answer',
+  'storage.usage',
+  'storage.write',
+  'storage.retry',
+  'storage.saved',
+  'storage.space',
+  'storage.cleanup',
+  'task.add',
+  'task.pause',
+  'task.resume',
+  'task.cancel',
+  'task.done',
+  'task.failed',
+  'task.wait',
+  'task.start',
+  'sync.undo',
+  'sync.pending',
+  'sync.failed',
+  'sync.done',
+  'sync.offline',
+  'account.change',
+  'account.signIn',
+  'account.signOut',
+  'account.failed',
+  'search.failed',
+  'reader.open',
+  'playback.failed',
+  'lookup.failed',
+  'import.failed',
+  'import.start',
+  'import.done',
+  'keys.failed',
+  'keys.remove',
+  'offline',
+  'timeout',
+  'protocol',
+  'proxy',
+  'broken',
+  'signedOut',
+  'otherAccount',
+  'full',
+  'notFound',
+  'badRequest',
+  'restart',
+  'notAdmin',
+  'tooFast',
+  'openrouter.key',
+  'openrouter.busy',
+  'openrouter.credit',
+  'openrouter.refused',
+  'deepgram.key',
+  'deepgram.busy',
+  'deepgram.credit',
+  'deepgram.refused',
+  'space',
+  'speech.bad',
+  'speech.lost',
+  'explain.bad',
+  'explain.full',
+  'content',
+  'align.format',
+  'align.sound',
+  'align.nothing',
+  'cloud.gone',
+  'cloud.broken',
+  'worker.closed',
+  'worker.failed',
+])
+type Level = (typeof levels)[number]
+type Area = (typeof areas)[number]
+type Entry = { time: number; area: Area; level: Level; code: string; operation?: number }
+export interface Notice {
+  code: string
+  area: Area
+  level: Level
+  visible?: boolean
+  recovering?: boolean
+  retry?: (() => Promise<void>) | undefined
+  operation?: number
+}
+type Local = Pick<Storage, 'getItem' | 'setItem'>
+const WEEK = 7 * 86400000
+/** 日志只接受固定的分类和错误码，磁盘读回的记录也重新过滤。 */
+function clean(row: Entry): Entry {
+  const { time, level, area, operation } = row
+  return { time, level: levels.includes(level) ? level : 'error', area: areas.includes(area) ? area : 'app', code: codes.has(row.code) ? row.code : 'unknown', ...(Number.isSafeInteger(operation) ? { operation } : {}) }
+}
+export function createDiagnostics(now = Date.now) {
+  let events: Entry[] = []
+  let local: Local | undefined
+  let name = ''
+  let last: string | null = null
+  const refresh = () => {
+    if (!local) return
+    try {
+      const raw = local.getItem(name)
+      if (raw === last) return
+      last = raw
+      const rows: unknown = JSON.parse(raw ?? '[]')
+      if (Array.isArray(rows)) events = rows.filter((r) => r && Number.isSafeInteger(r.time)).map(clean)
+    } catch {
+      // 无法读取已有记录时仍可导出本页日志。
+    }
+  }
+  const notices = createStore<Notice[]>(() => [])
+  const trim = () => {
+    const at = now()
+    events = events.filter((e) => e.time > at - WEEK && e.time <= at).slice(-1000)
+  }
+  const persist = () => {
+    trim()
+    try {
+      if (local) {
+        last = JSON.stringify(events)
+        local.setItem(name, last)
+      }
+    } catch {
+      local = undefined
+    }
+  }
+  const open = (key: string, target?: Local) => {
+    name = key
+    events = []
+    notices.setState([], true)
+    local = target
+    last = null
+    refresh()
+    persist()
+  }
+  const report = (event: Notice) => {
+    const entry = clean({ ...event, time: now() })
+    refresh()
+    events.push(entry)
+    persist()
+    if (entry.level === 'info' || event.visible || event.recovering) return
+    const pending = notices.getState()
+    if (pending.some((n) => n.area === entry.area && n.code === entry.code && n.level === entry.level && n.operation === entry.operation)) return
+    const next = { ...entry, retry: event.retry }
+    const before = entry.level === 'critical' ? pending.findIndex((n) => n.level !== 'critical') : -1
+    notices.setState(before < 0 ? [...pending, next] : [...pending.slice(0, before), next, ...pending.slice(before)], true)
+  }
+  return {
+    open,
+    report,
+    notices,
+    dismiss: (notice = notices.getState()[0]) =>
+      notices.setState(
+        notices.getState().filter((n) => n !== notice),
+        true,
+      ),
+    export() {
+      refresh()
+      trim()
+      return JSON.stringify({ version: 1, events }, null, 2)
+    },
+  }
+}
+export const diagnostics = createDiagnostics()
+export const report = diagnostics.report
+/** 只接受命令名，不读取参数。阅读进度与分词点击不写日志。 */
+export function recordAction(name: string) {
+  if (name === 'book.open') return report({ area: 'reader', code: 'reader.open', level: 'info' })
+  if (actions.has(name)) report({ area: name === 'settings.change' ? 'settings' : 'storage', code: name, level: 'info' })
+}
+export function openDiagnostics(key: string) {
+  try {
+    diagnostics.open(key, localStorage)
+  } catch {
+    diagnostics.open('')
+  }
+}
+export function downloadLog(): void {
+  const url = URL.createObjectURL(new Blob([diagnostics.export()], { type: 'application/json' }))
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `YuiBook-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    link.click()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+}

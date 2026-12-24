@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { editSentence, getData, loadAround, removeBook, run, sumOf } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { readSample } from '../../testing/shelf.ts'
 import { fakeVoice, tone } from '../../testing/voice.ts'
 import { queue } from '../queue/index.ts'
@@ -49,6 +50,32 @@ test('编号里写着要做什么，书名里有斜线也读得回来', () => {
 })
 
 describe('生成一章', () => {
+  test('朗读存不下来，停在第一批，只有补存才解除同章的付费限制', async () => {
+    const v = quick()
+    const aim = aimAt('rasho')
+    diagnostics.open('')
+    const put = v.table.put
+    v.table.put = async () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    registerSpeech(toolsOf(v))
+    await startSpeech(aim, { left: 99, total: 99 })
+    expect(queue.jobs.getState()[speechJob(aim)]?.state).toBe('failed')
+    const n = v.asked.length
+    expect(n).toBeGreaterThan(0)
+    expect(n).toBeLessThanOrEqual(4)
+    expect(diagnostics.notices.getState().filter((x) => x.code === 'storage.paid')).toHaveLength(1)
+    diagnostics.dismiss()
+    v.table.put = put
+    await startSpeech(aim, { left: 99, total: 99 })
+    expect(v.asked).toHaveLength(n)
+    const retry = diagnostics.notices.getState().find((x) => x.code === 'storage.paid')?.retry
+    expect(retry).toBeTypeOf('function')
+    await retry?.()
+    expect(await v.table.under('s/rasho/')).toHaveLength(n)
+    expect(v.asked).toHaveLength(n)
+    queue.drop(speechJob(aim))
+  })
   test('做完以后整章接成一个文件，每句还是自己的文字；再来一次不请求', async () => {
     const v = quick()
     const aim = aimAt('rasho')

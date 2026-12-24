@@ -364,6 +364,9 @@ export function createLibraryBuilder() {
       cache.set(record.id, { deps, book })
       books.push(book)
     }
+    const live = new Set(books.map((b) => b.id))
+    for (const id of cache.keys()) if (!live.has(id)) cache.delete(id)
+    for (const key of chapters.keys()) if (!live.has(key.slice(0, key.indexOf('/')))) chapters.delete(key)
     books.sort((a, b) => a.record.addedAt - b.record.addedAt)
     if (last && same(last.books, books)) return last
     last = indexLibrary(books)

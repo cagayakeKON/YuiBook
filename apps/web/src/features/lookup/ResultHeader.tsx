@@ -8,7 +8,7 @@ import { usePosLabel } from '../../i18n/pos.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role, visuallyHidden } from '../../theme/index.ts'
+import { radius, role, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { ActionMenu, Bone, BookText, Button, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
 import { clipOf, player, SpeakButton } from '../player/index.ts'
@@ -78,8 +78,8 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
   )
 }
 
-const Reading = styled('p')({ fontSize: 18, lineHeight: '28px', opacity: 0.9 })
-const Where = styled('small')({ display: 'block', fontSize: 14, lineHeight: '20px', opacity: 0.8 })
+const Reading = styled('p')({ fontSize: typeSize.subtitle, lineHeight: '28px', opacity: 0.9 })
+const Where = styled('small')({ display: 'block', fontSize: typeSize.caption, lineHeight: '20px', opacity: 0.8 })
 function WordHeader({ whole, writing }: { whole: Whole; writing: boolean }) {
   const { r, meaning } = whole
   const { t } = useTranslation(['lookup', 'common'])
@@ -153,8 +153,8 @@ const Line = styled(Pressable)({
   minHeight: 48,
   padding: '4px 12px',
   borderRadius: radius.row,
-  '& > b': { fontWeight: 600, fontSize: 18, lineHeight: '28px' },
-  '& > span:last-of-type': { fontSize: 15, color: role('on-surface-variant'), textAlign: 'right' },
+  '& > b': { fontWeight: 600, fontSize: typeSize.subtitle, lineHeight: '28px' },
+  '& > span:last-of-type': { fontSize: typeSize.bodySmall, color: role('on-surface-variant'), textAlign: 'right' },
   '&[data-on]': { backgroundColor: role('secondary-container') },
 })
 function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {

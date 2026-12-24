@@ -13,6 +13,8 @@ export interface Job extends Batch {
 /** 一批的结果：做好的，和没有做好的那几句是为什么 */
 export interface Made {
   rows: ExplainRow[]
+  /** 整次请求的费用，包括没有写对的句子 */
+  cost: number
   /** 第几句 → 出错的代码 */
   failed: Map<number, string>
 }
@@ -59,7 +61,7 @@ export async function makeBatch({ ask, now }: Making, job: Job, pace: Pace, { on
     // 断了的是没收到，写完了还没有它的才是写错了
     else failed.set(index, answer.finish === 'content' ? 'content' : answer.finish === 'cut' ? (globalThis.navigator?.onLine === false ? 'offline' : 'openrouter.busy') : 'explain.bad')
   })
-  return { rows, failed }
+  return { rows, failed, cost: answer.cost }
 }
 
 /** 只补缺的那几个词，几句一起问。没有补到的就算了，不再问。返回变了的那几行 */

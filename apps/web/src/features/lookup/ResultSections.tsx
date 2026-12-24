@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, grammarIn, markText, type ResultView, relatedRef, stripLengths, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, SkeletonLines, Strip } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
-import { useFarPlaces } from '../finding/index.ts'
+import { Incomplete, useFarPlaces } from '../finding/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { Part, Sheet } from './Cards.tsx'
@@ -18,14 +18,14 @@ import type { Whole } from './useWhole.ts'
 const Entry = styled('div')(({ theme }) => ({
   position: 'relative',
   '& + &': { borderTop: `1px solid ${role('outline-variant')}`, paddingTop: 28 },
-  '& > q': { display: 'block', fontSize: 20, lineHeight: 2, fontWeight: 500, lineBreak: 'strict', textAlign: 'justify', '&[data-loose]': { lineHeight: 1.75, textAlign: 'left' } },
+  '& > q': { display: 'block', fontSize: typeSize.titleSmall, lineHeight: 2, fontWeight: 500, lineBreak: 'strict', textAlign: 'justify', '&[data-loose]': { lineHeight: 1.75, textAlign: 'left' } },
   '& > q > span': { color: role('on-surface-variant'), opacity: 0.8 },
-  '& mark': { background: role('primary-container'), borderRadius: 4, boxShadow: `0 0 0 3px ${role('primary-container')}` },
-  '& > p': { fontSize: 16, lineHeight: '28px', marginTop: 8, color: role('on-surface-variant') },
+  '& mark': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `0 0 0 3px ${role('primary-container')}` },
+  '& > p': { fontSize: typeSize.body, lineHeight: '28px', marginTop: 8, color: role('on-surface-variant') },
   // 例句：意思在上，右上角能听
-  '& > h3': { fontSize: 16, lineHeight: '26px', fontWeight: 500, marginBottom: 4 },
+  '& > h3': { fontSize: typeSize.body, lineHeight: '26px', fontWeight: 500, marginBottom: 4 },
   '&[data-sense]': { paddingRight: 52, '& > p': { marginTop: 2 }, '& > button': { position: 'absolute', right: 0, top: 0 }, '& + & > button': { top: 28 } },
-  [theme.containerQueries('page').up(620)]: { '& > q': { fontSize: 22 } },
+  [theme.containerQueries('page').up(620)]: { '& > q': { fontSize: typeSize.title } },
 }))
 const Place = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 })
 const PlaceLink = styled(Pressable)({
@@ -33,7 +33,7 @@ const PlaceLink = styled(Pressable)({
   alignItems: 'center',
   gap: 2,
   minHeight: 44,
-  fontSize: 15,
+  fontSize: typeSize.bodySmall,
   lineHeight: '22px',
   fontWeight: 500,
   padding: '0 8px 0 4px',
@@ -72,14 +72,15 @@ const MOST = 6
 export function Sources({ r }: { r: ResultView }) {
   const { t } = useTranslation(['lookup', 'common'])
   const go = useGo()
-  const far = useFarPlaces(r.lang, r.kind === 'word' ? r.query : null)
-  if (!r.occurrences.length) return null
+  const { list: far, incomplete, retry } = useFarPlaces(r.lang, r.kind === 'word' ? r.query : null)
+  if (!r.occurrences.length) return incomplete ? <Incomplete retry={retry} /> : null
   const total = r.total + far.length
   // 每一处的意思都和最上面写的一样时，不再重复
   const varied = r.kind === 'word' && r.occurrences.some((o) => o.meaning && o.meaning !== r.meaning)
   return (
     <Part title={t('section.source')} hint={total > 1 ? t('section.places', { count: total }) : undefined}>
       <Sheet>
+        {incomplete && <Incomplete retry={retry} />}
         {r.occurrences.map(({ place: { book, index }, line, meaning }) => {
           const s = book.sentences[index]
           if (!s) return null
@@ -201,8 +202,8 @@ const GrammarList = styled('ul')({
   '& > li': { display: 'flex', alignItems: 'flex-start', gap: 8, padding: '16px 0', borderTop: `1px solid ${role('outline-variant')}` },
   '& > li:last-of-type': { borderBottom: `1px solid ${role('outline-variant')}` },
   '& > li > div': { flex: 1 },
-  '& b': { fontSize: 19, lineHeight: '28px', fontWeight: 600, marginRight: 12 },
-  '& p': { fontSize: 15, lineHeight: '26px', color: role('on-surface-variant'), marginTop: 4 },
+  '& b': { fontSize: typeSize.subtitleLarge, lineHeight: '28px', fontWeight: 600, marginRight: 12 },
+  '& p': { fontSize: typeSize.bodySmall, lineHeight: '26px', color: role('on-surface-variant'), marginTop: 4 },
   '& > li > button': { margin: '-8px -10px 0 0' },
 })
 export function GrammarSection({ r }: { r: ResultView }) {
@@ -227,7 +228,7 @@ export function GrammarSection({ r }: { r: ResultView }) {
     </Part>
   )
 }
-const Text = styled('p')({ fontSize: 16, lineHeight: '29px', textWrap: 'pretty', '& + &': { color: role('on-surface-variant'), marginTop: 8 } })
+const Text = styled('p')({ fontSize: typeSize.body, lineHeight: '29px', textWrap: 'pretty', '& + &': { color: role('on-surface-variant'), marginTop: 8 } })
 export function Explanation({ r }: { r: ResultView }) {
   const { t } = useTranslation('lookup')
   // 自由查的词，说明已经写在最上面那一块里了

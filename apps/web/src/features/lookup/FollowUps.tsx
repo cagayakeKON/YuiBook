@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { nativeOf, type ResultView, run, setNote, type Talk, talkKey, useData } from '../../data/index.ts'
 import { type Answering, answering, askMore, dropTalk, forgetAnswer, keepTalk, talkIn } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, IconButton, Pressable, TextInput, toast } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Part } from './Cards.tsx'
@@ -31,7 +31,7 @@ const Suggestion = styled(Pressable)({
   margin: '0 -12px',
   padding: 12,
   minHeight: 52,
-  fontSize: 16,
+  fontSize: typeSize.body,
   lineHeight: '24px',
   '& > svg': { color: role('on-surface-variant') },
 })

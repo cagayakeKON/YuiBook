@@ -13,7 +13,6 @@
   "fromOwn": "自己加的",
   "fromApp": "{{by, before}}存的",
   "apps": "谁存的",
-  "list": "收藏的内容",
   "detail": "详情",
   "notFound": "收藏里没有「{{query}}」",
   "none": {

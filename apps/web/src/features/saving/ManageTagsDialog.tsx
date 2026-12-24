@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { allTags, getData, run, saveTags } from '../../data/index.ts'
 import { manageTagsDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { joinedRows, radius, role } from '../../theme/index.ts'
+import { joinedRows, radius, role, typeSize } from '../../theme/index.ts'
 import { Dialog, Icon, IconButton, TextInput, toast } from '../../ui/index.ts'
 import { TAG_LENGTH } from './Tags.tsx'
 
@@ -16,7 +16,7 @@ const List = styled('ul')({
   '& > li:last-of-type > svg': { opacity: 0.6 },
   '& > li:focus-within': { boxShadow: `inset 0 0 0 2px ${role('primary')}` },
   '& .MuiInputBase-root': { flex: 1, padding: '12px 0' },
-  '& small': { fontSize: 14, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+  '& small': { fontSize: typeSize.caption, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
 })
 interface Row {
   id: string

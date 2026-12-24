@@ -22,9 +22,9 @@ const hashOf = (code: string) => createHash('sha256').update(code).digest('hex')
 export function linksIn(db: Db, url: string) {
   const insert = db.prepare('INSERT INTO links (id, hash, kind, admin, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
   const find = db.prepare<[string, number], Link>('SELECT * FROM links WHERE hash = ? AND used_at IS NULL AND expires_at > ?')
-  const take = db.prepare('UPDATE links SET used_at = ? WHERE id = ? AND used_at IS NULL')
+  const take = db.prepare('UPDATE links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?')
   return {
-    create(wanted: Wanted, now = Date.now()): NewLink {
+    create: db.transaction((wanted: Wanted, now = Date.now()): NewLink => {
       const id = randomUUID()
       const code = randomBytes(24).toString('base64url')
       const expiresAt = now + LASTS[wanted.kind]
@@ -33,12 +33,10 @@ export function linksIn(db: Db, url: string) {
       insert.run(id, hashOf(code), wanted.kind, wanted.kind === 'invite' && wanted.admin ? 1 : 0, wanted.kind === 'reset' ? wanted.userId : null, now, expiresAt)
       // 写在 # 后面，浏览器不会发给服务器，也就不会进访问记录
       return { id, url: `${url}/link#${code}`, expiresAt }
-    },
+    }).immediate,
     find: (code: string, now = Date.now()): Link | undefined => find.get(hashOf(code), now),
     /** 占住。两个人同时用一个链接，只有一个人占得到 */
-    take: (link: Link, now = Date.now()): boolean => take.run(now, link.id).changes === 1,
-    /** 没有做成，还给它 */
-    giveBack: (link: Link): void => void db.prepare('UPDATE links SET used_at = NULL WHERE id = ?').run(link.id),
+    take: (link: Link, now = Date.now()): boolean => take.run(now, link.id, now).changes === 1,
     invites: (now = Date.now()): Link[] => db.prepare<[number], Link>("SELECT * FROM links WHERE kind = 'invite' AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC").all(now),
     removeInvite: (id: string): boolean => db.prepare("DELETE FROM links WHERE id = ? AND kind = 'invite' AND used_at IS NULL").run(id).changes === 1,
   }

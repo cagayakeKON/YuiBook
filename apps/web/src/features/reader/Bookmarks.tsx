@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, type Bookmark, percentOf } from '../../data/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, lineClamp, role } from '../../theme/index.ts'
+import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Icon, IconButton, Pressable } from '../../ui/index.ts'
 
 const Item = styled('li')({ display: 'flex', alignItems: 'center', gap: 2 })
@@ -13,11 +13,11 @@ const Row = styled(Pressable)({
   display: 'block',
   padding: '10px 14px',
   minHeight: 52,
-  borderRadius: 14,
-  '& > b': { fontSize: 17, lineHeight: '28px', fontWeight: 600, ...lineClamp(2) },
-  '& > small': { display: 'flex', gap: 12, fontSize: 14, lineHeight: '22px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > span': ellipsis },
+  borderRadius: corner.control,
+  '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '28px', fontWeight: 600, ...lineClamp(2) },
+  '& > small': { display: 'flex', gap: 12, fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > span': ellipsis },
 })
-const Empty = styled('p')({ display: 'flex', gap: 12, padding: '14px 14px 16px', fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty' })
+const Empty = styled('p')({ display: 'flex', gap: 12, padding: '14px 14px 16px', fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty' })
 
 /** 这本书里的书签。点一下就过去 */
 export function Bookmarks({ book, all, onGo, onRemove }: { book: Book; all: Bookmark[]; onGo(index: number): void; onRemove(mark: Bookmark): void }) {

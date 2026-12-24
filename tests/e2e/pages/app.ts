@@ -25,6 +25,10 @@ export class App extends Base {
     this.jobs = new Jobs(page)
     this.usage = new Usage(page)
   }
+  readonly logDownload = this.get(ids.app.logDownload)
+  readonly critical = this.get(ids.app.critical)
+  readonly criticalClose = this.get(ids.app.criticalClose)
+  readonly reload = this.get(ids.app.reload)
   readonly problem = this.get(ids.app.error)
   readonly toast = this.get(ids.app.toast)
   readonly undo = this.get(partOf.action(ids.app.toast))
@@ -107,9 +111,9 @@ export class App extends Base {
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     close: this.get(ids.settings.close),
     back: this.get(ids.settings.back),
-    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage') => this.get(ids.settings.section, id),
+    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics') => this.get(ids.settings.section, id),
     /** 打开设置，走到这一类 */
-    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage') => {
+    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics') => {
       await this.settings.open.click()
       await this.settings.section(id).click()
     },

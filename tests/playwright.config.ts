@@ -30,7 +30,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: [
-    { command: 'pnpm --filter @yuibook/web preview', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..', env: { YUIBOOK_PORT: serverEnv.YUIBOOK_PORT } },
+    { command: 'pnpm --filter @yuibook/web preview --bypass-lock', url: `http://localhost:${port}`, reuseExistingServer: false, cwd: '..', env: { YUIBOOK_PORT: serverEnv.YUIBOOK_PORT } },
     { command: 'node fakes/startServer.ts', url: `http://localhost:${serverEnv.YUIBOOK_PORT}/api/health`, reuseExistingServer: false },
   ],
   projects: [

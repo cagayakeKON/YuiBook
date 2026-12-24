@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, percentOf, positionOf, useDataShallow } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, radius, role } from '../../theme/index.ts'
+import { bookFont, corner, radius, role, typeSize } from '../../theme/index.ts'
 import { type BookFace, faceStyle, Pressable } from '../../ui/index.ts'
 import { bookActions } from './actions.ts'
 
@@ -42,23 +42,23 @@ const Spine = styled(Pressable)(({ theme }) => ({
     width: 'fit-content',
     writingMode: 'vertical-rl',
     fontWeight: 600,
-    fontSize: 15,
+    fontSize: typeSize.bodySmall,
     lineHeight: '18px',
     letterSpacing: '.08em',
     textShadow: '0 1px 8px #000a',
     overflow: 'hidden',
   },
-  '&[data-level] > b': { fontSize: 14, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
+  '&[data-level] > b': { fontSize: typeSize.caption, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
   '& > small': { display: 'none' },
   '&[data-plain]': { background: role('hero'), color: role('on-hero'), '&::before': { background: 'linear-gradient(90deg,#fff2 0 1px,#0002 2px 4px,transparent 10px)' } },
   '@media (hover: hover)': { '&:hover': { translate: '0 -8px' } },
   '&:active': { translate: '0 -3px' },
-  [theme.containerQueries('page').up(620)]: { '& > b': { fontSize: 17, lineHeight: '20px' }, '&[data-level] > b': { fontSize: 16, lineHeight: '19px' } },
+  [theme.containerQueries('page').up(620)]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '20px' }, '&[data-level] > b': { fontSize: typeSize.body, lineHeight: '19px' } },
   [theme.containerQueries('page').up(940)]: {
     flex: 'none',
     width: 'clamp(56px,5.6cqi,104px)',
     height: 'calc(100% - var(--short)*12px)',
-    borderRadius: 10,
+    borderRadius: corner.chip,
     '& > b': { inset: '24px 0 20px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
     '&[data-level] > b': { fontSize: 'clamp(17px,1.5cqi,23px)', lineHeight: 1.2 },
     '& > small': {
@@ -68,7 +68,7 @@ const Spine = styled(Pressable)(({ theme }) => ({
       inset: 'auto 0 16px',
       textAlign: 'center',
       fontFamily: theme.typography.fontFamily,
-      fontSize: 14,
+      fontSize: typeSize.caption,
       lineHeight: '20px',
       fontWeight: 500,
       fontVariantNumeric: 'tabular-nums',

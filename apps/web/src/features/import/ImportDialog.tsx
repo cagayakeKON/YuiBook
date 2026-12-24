@@ -1,17 +1,32 @@
 import { styled } from '@mui/material/styles'
-import { language } from '@yuibook/languages'
+import { defaultLanguage, language, languages } from '@yuibook/languages'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STOCK_LOOKS } from '../../data/look.ts'
 import { guess, likenessOf, unlikely } from '../../engine/text/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, ellipsis, lineClamp, radius, role } from '../../theme/index.ts'
+import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
 import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Segmented } from '../../ui/index.ts'
 import { chooseFile, clearFile, closeImport, confirmImport, type Message, setImport, useImport } from './store.ts'
 
-const Status = styled('p')({ marginTop: 10, fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '&[data-look=error]': { color: role('error') } })
-const Language = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', margin: '20px 0 0', '& > b': { flex: '1 0 100%', fontSize: 16, lineHeight: '24px', fontWeight: 500 }, '& > p': { margin: 0, flex: '1 1 200px' } })
+const Status = styled('p')({
+  marginTop: 10,
+  fontSize: typeSize.caption,
+  lineHeight: '20px',
+  color: role('on-surface-variant'),
+  fontVariantNumeric: 'tabular-nums',
+  '&[data-look=error]': { color: role('error') },
+})
+const Language = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '8px 16px',
+  margin: '20px 0 0',
+  '& > b': { flex: '1 0 100%', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  '& > p': { margin: 0, flex: '1 1 200px' },
+})
 const Chapters = styled('div')({
   borderRadius: radius.field,
   background: role('surface-container'),
@@ -20,11 +35,27 @@ const Chapters = styled('div')({
   scrollbarWidth: 'thin',
   padding: '10px 18px',
   marginTop: 16,
-  '& li': { display: 'flex', gap: 12, fontSize: 15, lineHeight: '30px', '& > span': { flex: 1, ...ellipsis }, '& > small': { flex: 'none', fontSize: 14, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' } },
+  '& li': {
+    display: 'flex',
+    gap: 12,
+    fontSize: typeSize.bodySmall,
+    lineHeight: '30px',
+    '& > span': { flex: 1, ...ellipsis },
+    '& > small': { flex: 'none', fontSize: typeSize.caption, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  },
   '& li:not([data-kind=body])': { color: role('on-surface-variant') },
 })
-const Opening = styled('div')({ margin: '12px 0 0', fontSize: 16, lineHeight: '26px', '& > *': { display: 'block', ...lineClamp(2) } })
-const Existing = styled('div')({ marginTop: 14, padding: '14px 18px', borderRadius: radius.field, background: role('primary-container'), color: role('on-primary-container'), fontSize: 15, lineHeight: '24px', '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 } })
+const Opening = styled('div')({ margin: '12px 0 0', fontSize: typeSize.body, lineHeight: '26px', '& > *': { display: 'block', ...lineClamp(2) } })
+const Existing = styled('div')({
+  marginTop: 14,
+  padding: '14px 18px',
+  borderRadius: radius.field,
+  background: role('primary-container'),
+  color: role('on-primary-container'),
+  fontSize: typeSize.bodySmall,
+  lineHeight: '24px',
+  '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+})
 
 export function ImportDialog() {
   const { t } = useTranslation(['import', 'common'])
@@ -48,7 +79,7 @@ export function ImportDialog() {
     title: name || t('titlePreview'),
     section: '',
     author: '',
-    lang: language(lang ?? 'ja'),
+    lang: language(lang ?? defaultLanguage.code),
     look: { ...STOCK_LOOKS.pick(name), focus: null, title: 'top' },
     cover: cover ? 'image' : 'title',
     image: cover?.image ?? '',
@@ -61,10 +92,16 @@ export function ImportDialog() {
     if (m.code === 'space') return t('problem.space', { size: m.size })
     return t(`problem.${m.code}`)
   }
-  const languageName = (code: string) => t(`common:language.${code as 'ja' | 'en'}`)
+  const languageName = (code: string) => t(`common:language.${code as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)
   const lost = preview ? Object.values(preview.lost).some((n) => n > 0) : false
-  const hint =
-    message?.code === 'language' ? say(message) : lang && unlikely(likeness, lang) && (preview || body.trim()) ? t('language.unlikely', { language: languageName(lang) }) : guessed && !picked ? t('language.guessed', { language: languageName(guessed) }) : lang || !(preview || body.trim()) ? '' : t('language.unknown')
+  const languageHint = () => {
+    if (message?.code === 'language') return say(message)
+    const hasText = preview || body.trim()
+    if (lang && hasText && unlikely(likeness, lang)) return t('language.unlikely', { language: languageName(lang) })
+    if (guessed && !picked) return t('language.guessed', { language: languageName(guessed) })
+    return !lang && hasText ? t('language.unknown') : ''
+  }
+  const hint = languageHint()
   return (
     <Dialog
       testId={ids.import.dialog}
@@ -105,10 +142,7 @@ export function ImportDialog() {
           label={t('language.title')}
           value={lang ?? ''}
           onChange={(v) => setImport({ picked: v, message: null })}
-          options={[
-            { value: 'ja', label: languageName('ja') },
-            { value: 'en', label: languageName('en') },
-          ]}
+          options={languages.map(({ code }) => ({ value: code, label: languageName(code) }))}
         />
         {hint && (
           <Status data-look={message?.code === 'language' ? 'error' : undefined} role={message?.code === 'language' ? 'alert' : undefined}>
@@ -118,7 +152,14 @@ export function ImportDialog() {
       </Language>
       <FieldRow>
         <Field testId={ids.import.title} label={t('name')} value={title} onChange={(v) => setImport({ title: v })} lang={face.lang.code} maxLength={80} />
-        <Field testId={ids.import.author} label={t('author')} value={author} onChange={(v) => setImport({ author: v })} lang={face.lang.code} placeholder={t('optional')} />
+        <Field
+          testId={ids.import.author}
+          label={t('author')}
+          value={author}
+          onChange={(v) => setImport({ author: v })}
+          lang={face.lang.code}
+          placeholder={t('optional')}
+        />
       </FieldRow>
       {preview ? (
         <>
@@ -143,7 +184,16 @@ export function ImportDialog() {
           </Opening>
         </>
       ) : (
-        !file && <Field testId={ids.import.text} label={t('body')} value={text} onChange={(v) => setImport({ text: v, message: null })} lang={face.lang.code} area="min(34vh,240px)" />
+        !file && (
+          <Field
+            testId={ids.import.text}
+            label={t('body')}
+            value={text}
+            onChange={(v) => setImport({ text: v, message: null })}
+            lang={face.lang.code}
+            area="min(34vh,240px)"
+          />
+        )
       )}
       {existing && (
         <Existing role="alert">
@@ -165,7 +215,12 @@ export function ImportDialog() {
           </div>
         </Existing>
       )}
-      <Status role="status" data-testid={ids.import.status} data-state={message && message.code !== 'language' ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={message && message.code !== 'language' ? 'error' : undefined}>
+      <Status
+        role="status"
+        data-testid={ids.import.status}
+        data-state={message && message.code !== 'language' ? 'error' : step === 'idle' ? 'ready' : 'loading'}
+        data-look={message && message.code !== 'language' ? 'error' : undefined}
+      >
         {message && message.code !== 'language'
           ? say(message)
           : step !== 'idle'

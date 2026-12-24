@@ -1,6 +1,8 @@
-import { type AudioTrack, chapterOf, fingerprint, type OutlineChapter, sentenceId, type TimingPack, timingPack } from '@yuibook/shared'
+import { type AudioTrack, chapterOf, type OutlineChapter, sentenceId, type TimingPack, timingPack } from '@yuibook/shared'
 import { type Book, cloud, contentStore, dataStore, getData, nameHere, run, setAudio, type Undo } from '../../data/index.ts'
 import { outlineOf } from '../../data/library.ts'
+import { markOf } from './ids.ts'
+import { writeLrc } from './lrc.ts'
 import type { Matched } from './match.ts'
 
 export interface NewRecording {
@@ -12,6 +14,14 @@ export interface NewRecording {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100
+
+/** 原文只读一次。未加载的章按句子编号取原文，用户改过、拆分和合并的句子已经在书里。 */
+export async function lyricsFor(book: Book): Promise<string> {
+  const packs = await contentStore.loadText(book.record, book.record.chapters)
+  const original = new Map(packs.flatMap((p) => p.sentences.map((s) => [s.id, s.text] as const)))
+  const sentences = book.ids.map((id, i) => book.sentences[i] ?? { id, until: id, text: original.get(id) ?? '' })
+  return writeLrc({ ...book, sentences }, await markOf(packs))
+}
 /** 按句子长短估计每句从哪里开始。已经对好的章不动，其余的分剩下的时间 */
 export function estimated(chapters: readonly OutlineChapter[], duration: number, known: ReadonlyMap<string, TimingPack> = new Map()): TimingPack[] {
   const out: TimingPack[] = []
@@ -59,6 +69,54 @@ function fromLyrics(chapters: readonly OutlineChapter[], duration: number, { sta
 /** 存录音和清理旧录音不能同时做，别的标签页也算 */
 const alone = <T>(job: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request(nameHere('yuibook.sound'), job) as Promise<T>) : job())
 
+// 同一页的撤销历史和待重试的记录会一直保留到关闭。其他页面不能提前清理录音。
+const keep = nameHere('yuibook.sound.keep')
+let guarded = false
+async function keepUntilClose() {
+  if (!navigator.locks || guarded) return
+  const started = Promise.withResolvers<void>()
+  void navigator.locks
+    .request(keep, { mode: 'shared' }, () => {
+      guarded = true
+      started.resolve()
+      return new Promise<void>((resolve) => {
+        addEventListener(
+          'pagehide',
+          () => {
+            guarded = false
+            resolve()
+          },
+          { once: true },
+        )
+      })
+    })
+    .catch(started.reject)
+  await started.promise
+}
+
+const cleanWhenSafe = (work: () => Promise<void>) =>
+  alone(async () => {
+    try {
+      await dataStore.confirmed()
+    } catch (error) {
+      // 待重试的记录由统一弹窗处理，不能用内存中的新版本清掉旧录音。
+      if (error instanceof Error && error.message === 'storage.unsaved') return
+      throw error
+    }
+    if (!navigator.locks) return work()
+    await navigator.locks.request(keep, { ifAvailable: true }, async (lock) => {
+      if (lock) await work()
+    })
+  })
+
+async function saveAudio(bookId: string, audio: AudioTrack | null): Promise<Undo> {
+  await keepUntilClose()
+  const undo = run(setAudio({ bookId, audio }))
+  await dataStore.confirmed()
+  return undo
+}
+export const detachRecording = (bookId: string) => alone(() => saveAudio(bookId, null))
+
 /** 配上录音，歌词可有可无。录音原样保存，不处理。返回撤销它的函数 */
 export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<Undo> =>
   alone(async () => {
@@ -66,15 +124,14 @@ export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<
     // 录音在别的设备上、这里没有的，不能沿用
     const old = book.recording && book.record.audio
     if (!content) throw new Error('content.missing')
-    const short = async (text: string) => (await fingerprint(text)).slice(0, 12)
+    // 每次配录音或歌词都单独存时间。文件名、大小和时长都相同，也可能是不同的录音。
+    const id = `user-${crypto.randomUUID()}`
     let audio: Omit<AudioTrack, 'id' | 'timing'>
     if (sound) {
       const { file, duration } = sound
-      audio = { name: file.name, file: `audio/user-${await short(`${file.name}/${file.size}/${duration}`)}`, duration }
+      audio = { name: file.name, file: `audio/${id}`, duration }
     } else if (old) audio = { name: old.name, file: old.file, duration: old.duration }
     else throw new Error('audio.missing')
-    // 同一个录音换一份歌词，时间另外存一份，撤销时原来的还在
-    const id = `user-${await short(`${audio.name}/${audio.file}/${audio.duration}/${lyrics ? await lyrics.file.text() : ''}`)}`
     const chapters = outlineOf(content, book.lang)
     const packs = lyrics ? fromLyrics(chapters, audio.duration, lyrics.found) : estimated(chapters, audio.duration)
     if (sound) await contentStore.putFile(`books/${book.id}/${audio.file}`, sound.file)
@@ -83,9 +140,7 @@ export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<
     // 存的这一会儿里，书的内容可能变了，重新取一次
     const now = getData().content.get(book.id) ?? content
     dataStore.setContent([[book.id, { ...now, timing: { ...now.timing, [id]: packs } }]])
-    const undo = run(setAudio({ bookId: book.id, audio: { ...audio, id, timing: lyrics ? 'lyrics' : 'estimate' } }))
-    await dataStore.settled()
-    return undo
+    return saveAudio(book.id, { ...audio, id, timing: lyrics ? 'lyrics' : 'estimate' })
   })
 
 /** 不是现在这个录音的：换掉、移除了的 */
@@ -104,7 +159,7 @@ function unusedIn(paths: readonly string[], has: (path: string) => boolean): str
 }
 /** 换掉、移除了的录音占好几百 MB。关掉应用以后已经不能撤销了，下次打开时删掉 */
 export const cleanRecordings = (): Promise<void> =>
-  alone(async () => {
+  cleanWhenSafe(async () => {
     const paths = await contentStore.list('books/')
     const here = new Set(paths)
     const unused = unusedIn(paths, (path) => here.has(path) || cloud.has(path))
@@ -113,9 +168,10 @@ export const cleanRecordings = (): Promise<void> =>
 /** 换掉这么久了，在换的那台设备上也早就不能撤销了 */
 const SETTLED = 24 * 3600_000
 /** 云端也不留换掉了的录音。要在和服务器对过一遍以后：记录旧的话，会把别的设备新配的当成没用的 */
-export async function cleanCloud(now = Date.now()): Promise<void> {
-  const { books } = getData().records
-  const old = (path: string) => (books.get(path.split('/')[1] ?? '')?.updatedAt ?? now) < now - SETTLED
-  const unused = unusedIn(cloud.under('books/').filter(old), cloud.has)
-  if (unused.length) await contentStore.remove(unused)
-}
+export const cleanCloud = (now = Date.now()): Promise<void> =>
+  cleanWhenSafe(async () => {
+    const { books } = getData().records
+    const old = (path: string) => (books.get(path.split('/')[1] ?? '')?.updatedAt ?? now) < now - SETTLED
+    const unused = unusedIn(cloud.under('books/').filter(old), cloud.has)
+    if (unused.length) await contentStore.remove(unused)
+  })

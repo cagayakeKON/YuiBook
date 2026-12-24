@@ -4,7 +4,7 @@ import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { bookFont, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
 import { reader, useReader } from './store.ts'
 
@@ -39,10 +39,20 @@ const Root = styled('header')({
   '&[data-scroll]': { top: 0, padding: '0 14px 0 8px', background: role('surface'), '&[data-over]': { background: 'none' } },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
 })
-const Title = styled('span')({ fontSize: 15, lineHeight: '24px', fontWeight: 500, paddingRight: 12, transition: 'opacity .2s', ...ellipsis, '[data-over] &': { opacity: 0 } })
+const Title = styled('span')({ fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, paddingRight: 12, transition: 'opacity .2s', ...ellipsis, '[data-over] &': { opacity: 0 } })
 /** 写着现在这一章，点开是目录和书签。只有一章的书写着书名，点开是书签 */
-const ChapterButton = styled(Button)({ flex: '0 1 auto', height: 44, minWidth: 0, padding: '0 6px 0 10px', fontSize: 15, fontWeight: 500, color: 'inherit', '& > span:first-of-type:not(.MuiButton-endIcon)': ellipsis, '& > .MuiButton-endIcon': { flex: 'none', marginLeft: 2, '& > svg': { width: 18, height: 18 } } })
-const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:339px)': { display: 'none' } } })
+const ChapterButton = styled(Button)({
+  flex: '0 1 auto',
+  height: 44,
+  minWidth: 0,
+  padding: '0 6px 0 10px',
+  fontSize: typeSize.bodySmall,
+  fontWeight: 500,
+  color: 'inherit',
+  '& > span:first-of-type:not(.MuiButton-endIcon)': ellipsis,
+  '& > .MuiButton-endIcon': { flex: 'none', marginLeft: 2, '& > svg': { width: 18, height: 18 } },
+})
+const Folio = styled('span')({ display: 'flex', alignItems: 'center', marginRight: 6, fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', '.end > &[data-percent]': { '@media (max-width:339px)': { display: 'none' } } })
 const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
 
 /** 比这窄就是手机，或者手机横着、旁边开着解析 */

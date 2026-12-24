@@ -7,7 +7,7 @@ import { queue } from '../../engine/queue/index.ts'
 import { chaptersOf, importJob } from '../../engine/text/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, lineClamp, role } from '../../theme/index.ts'
+import { bookFont, corner, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { Button, Floating, Pressable, Segmented } from '../../ui/index.ts'
 import { ChapterButton } from '../prepare/index.ts'
 import { type Pop, reader } from './store.ts'
@@ -32,17 +32,17 @@ const Row = styled(Pressable)({
   gap: 12,
   padding: '12px 14px',
   minHeight: 48,
-  borderRadius: 14,
-  '& > b': { flex: 1, fontSize: 17, lineHeight: '26px', fontWeight: 600, ...lineClamp(2) },
-  '& > small': { flex: 'none', fontSize: 14, lineHeight: '26px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
-  '&[data-kind=front] > b, &[data-kind=back] > b': { fontSize: 15, fontWeight: 400, color: role('on-surface-variant') },
+  borderRadius: corner.control,
+  '& > b': { flex: 1, fontSize: typeSize.bodyLarge, lineHeight: '26px', fontWeight: 600, ...lineClamp(2) },
+  '& > small': { flex: 'none', fontSize: typeSize.caption, lineHeight: '26px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '&[data-kind=front] > b, &[data-kind=back] > b': { fontSize: typeSize.bodySmall, fontWeight: 400, color: role('on-surface-variant') },
   '&[aria-current]': { background: role('primary-container'), color: role('on-primary-container'), '& > b, & > small': { color: 'inherit' } },
 })
 const Item = styled('li')({ display: 'flex', alignItems: 'center', gap: 2 })
 /** 目录和书签两页。只有一章的书没有目录，只有书签 */
 const Tabs = styled('div')({ position: 'sticky', top: -10, zIndex: 1, margin: '-10px -10px 6px', padding: '10px 10px 6px', background: 'inherit', '& > .MuiToggleButtonGroup-root': { display: 'flex', '& > .MuiToggleButton-root': { flex: 1 } } })
 
-const Heading = styled('h2')({ padding: '8px 14px 4px', fontSize: 14, lineHeight: '22px', fontWeight: 500, color: role('on-surface-variant') })
+const Heading = styled('h2')({ padding: '8px 14px 4px', fontSize: typeSize.caption, lineHeight: '22px', fontWeight: 500, color: role('on-surface-variant') })
 
 /** 目录。正文在前，彩页、版权页这些放在最后 */
 export function Contents({ book, chapter, at, tall, marking, bookmarks, children }: { book: Book; chapter: Chapter; at: number; tall: boolean; marking: boolean; bookmarks: number; children: ReactNode }) {
@@ -117,9 +117,9 @@ const Wait = styled('div')({
   gap: 10,
   padding: 24,
   textAlign: 'center',
-  fontSize: 17,
+  fontSize: typeSize.bodyLarge,
   color: role('on-surface-variant'),
-  '& > b': { fontSize: 20, lineHeight: '30px', fontWeight: 600, color: role('on-surface') },
+  '& > b': { fontSize: typeSize.titleSmall, lineHeight: '30px', fontWeight: 600, color: role('on-surface') },
 })
 /** 翻到的一章还没有分好词。做好以后会自己换成正文 */
 export function Preparing({ book, chapter }: { book: Book; chapter: Chapter }) {

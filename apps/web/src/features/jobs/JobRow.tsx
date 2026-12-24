@@ -9,7 +9,7 @@ import { chaptersOf } from '../../engine/text/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, radius, role } from '../../theme/index.ts'
+import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Bar, BookText, Button, IconButton, Seal, toast, useMenu } from '../../ui/index.ts'
 import { serviceNames } from '../settings/index.ts'
 
@@ -25,8 +25,8 @@ const Root = styled('li')({
   '&:last-of-type': { borderBottomLeftRadius: radius.field, borderBottomRightRadius: radius.field },
   '& + &': { marginTop: 2 },
   '& > .name': { gridColumn: 2, display: 'grid', gap: 2 },
-  '& b': { fontSize: 16, lineHeight: '24px', fontWeight: 500, ...ellipsis },
-  '& small': { fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  '& b': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, ...ellipsis },
+  '& small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '& .title': { ...ellipsis },
   '& > .buttons': { display: 'flex' },
   // 进度和说明占满一行，手机上也不挤

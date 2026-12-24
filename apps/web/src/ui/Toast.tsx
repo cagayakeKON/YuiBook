@@ -8,6 +8,7 @@ import { createUndoStack, type Step } from './undoStack.ts'
 interface Action {
   label: string
   run(): void
+  discard?: (() => void) | undefined
   /** 按钮不是“撤销”、但也能反悔的，写上怎么反悔，给 Ctrl Z 用 */
   undo?(): void
   /** 按钮不是反悔，是去看看、接着改。提示消失就没有了，不记进撤销里 */
@@ -31,19 +32,16 @@ const show = (text: string, action?: Action, step?: Step) => useToast.setState((
 export function toast(text: string, action?: Action) {
   const now = useToast.getState()
   if (now.open) stack.cover(now.step)
-  const step: Step | undefined = action && !action.passing ? { text, undo: action.undo ?? action.run, label: action.undo ? undefined : action.label } : undefined
+  const step: Step | undefined = action && !action.passing ? { text, discard: action.discard, undo: action.undo ?? action.run, label: action.undo ? undefined : action.label } : undefined
   if (step) stack.push(step)
   show(text, action, step)
 }
+export const useToastOpen = () => useToast((s) => s.open)
+export const toastOpen = () => useToast.getState().open
 export const closeToast = () => useToast.setState({ open: false })
 /** 键盘上的撤销和提示里的是同一个。提示消失以后也能一步步退回去，那时用 done 说一声 */
 export function undoToast(done?: string): boolean {
-  const { open, action } = useToast.getState()
-  if (open && action?.passing) {
-    closeToast()
-    action.run()
-    return true
-  }
+  const { open } = useToast.getState()
   closeToast()
   const back = stack.undo()
   if (!back) return false

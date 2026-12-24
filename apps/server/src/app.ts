@@ -12,11 +12,12 @@ import { linksIn } from './auth/links.ts'
 import { accountRoutes, type Env, signedInOnly } from './auth/routes.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
+import { report } from './errors.ts'
 import { changesIn } from './mcp/changes.ts'
 import { createBell } from './sync/bell.ts'
 import { cloudRoutes } from './sync/cloud.ts'
 import { filesIn } from './sync/files.ts'
-import { recordsIn } from './sync/records.ts'
+import { RecordTooLarge, recordsIn } from './sync/records.ts'
 import { syncRoutes } from './sync/routes.ts'
 import { rowsIn } from './sync/rows.ts'
 
@@ -64,9 +65,10 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
   app.route('/', appRoutes({ auth, apps, records, files, changes, mine, url: config.url, appSites: config.appSites }))
   app.notFound((c) => refuse(c, 'notFound'))
   app.onError((e, c) => {
+    if (e instanceof RecordTooLarge) return c.json({ problem: e.problem, rejected: e.rejected }, STATUS[e.problem])
     if (e instanceof Refused) return refuse(c, e.problem)
     // 只记是哪里出错，不记请求里的内容
-    console.error(`${c.req.method} ${routePath(c)}`, e instanceof Error ? e.stack : 'unknown')
+    report(`${c.req.method} ${routePath(c)}`, e)
     return refuse(c, 'broken')
   })
   return { app, accounts, files }

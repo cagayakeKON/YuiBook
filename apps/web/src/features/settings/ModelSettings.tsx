@@ -7,7 +7,7 @@ import { deepgram } from '../../engine/deepgram/index.ts'
 import { chosenModel, defaultModel, MODELS, modelName, SYSTEM_VOICE, USES } from '../../engine/models.ts'
 import { catalog, loadCatalog, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, Tag, toast } from '../../ui/index.ts'
 import { Card, Lead } from './parts.tsx'
 import { NAMES, pickModel, showSection } from './store.ts'
@@ -17,11 +17,11 @@ const ICONS: Record<ModelUse, IconName> = { text: 'spark', speech: 'speak', hear
 
 const Row = styled(Pressable)({
   '&&': { display: 'grid', gridTemplateColumns: '44px minmax(0,1fr) 20px', gap: '0 14px', alignItems: 'center', width: '100%', padding: '14px 14px 14px 16px', borderRadius: 'inherit' },
-  '& .icon': { display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: 22, background: role('secondary-container'), color: role('on-secondary-container') },
+  '& .icon': { display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: corner.pill, background: role('secondary-container'), color: role('on-secondary-container') },
   '& .what': { display: 'grid', gap: '6px 16px', alignItems: 'center' },
-  '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
-  '& .now': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', fontSize: 15, lineHeight: '22px', overflowWrap: 'anywhere' },
+  '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
+  '& .now': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', fontSize: typeSize.bodySmall, lineHeight: '22px', overflowWrap: 'anywhere' },
   '& .wrong': { color: role('error') },
   '@container pane (min-width:560px)': { '& .what': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,.8fr)' }, '& .now': { justifyContent: 'flex-end', textAlign: 'right' }, '& .wrong': { gridColumn: '1/-1' } },
 })

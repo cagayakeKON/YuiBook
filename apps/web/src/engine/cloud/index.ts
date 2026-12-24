@@ -76,9 +76,9 @@ export function startCloudWork(): void {
     if (big !== old.big) enqueue(big)
     if (old.full && !full) queue.recovered('cloud.full')
   })
-  useSync.subscribe(({ at }, old) => {
-    // 刚对好一遍：网络和登录都是好的
-    if (at === old.at) return
+  useSync.subscribe(({ at, waiting, trouble, working }, old) => {
+    // 大文件仍在排队时不用等全部传完，网络和账号恢复就要继续。
+    if (trouble || working || (at === old.at && waiting === old.waiting && !old.working && !old.trouble)) return
     queue.recovered('cloud.signedOut')
     queue.recovered('offline')
   })

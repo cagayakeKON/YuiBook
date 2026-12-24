@@ -2,10 +2,10 @@ import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { chooseNote, run } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, toast } from '../../ui/index.ts'
 
-const Title = styled('h3')({ fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), marginBottom: 8 })
+const Title = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), marginBottom: 8 })
 /** 宽的时候两份并排，窄的时候上下 */
 const Pair = styled('div')({ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,230px),1fr))', borderRadius: radius.inner, overflow: 'hidden' })
 const Note = styled('article')({
@@ -16,8 +16,8 @@ const Note = styled('article')({
   borderRadius: radius.joint,
   padding: '16px 18px',
   background: role('paper'),
-  '& > small': { fontSize: 14, lineHeight: '20px', color: role('on-surface-variant') },
-  '& > p': { flex: 1, fontSize: 16, lineHeight: '26px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+  '& > small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
+  '& > p': { flex: 1, fontSize: typeSize.body, lineHeight: '26px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
 })
 
 /** 两台设备没有连上时各写了一份：并排放着，选一份，或者接在一起 */

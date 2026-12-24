@@ -2,8 +2,10 @@ import 'fake-indexeddb/auto'
 import { makeEpub } from '@yuibook/importer/testing'
 import { testDictionary } from '@yuibook/languages/testing'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { contentStore, getData, removeBook, run, setAudio, setProgress, timingOf } from '../../data/index.ts'
+import { contentStore, dataStore, getData, removeBook, run, setAudio, setProgress, timingOf } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
+import { diagnostics } from '../../diagnostics.ts'
+import { shelve } from '../../testing/book.ts'
 import { narrate, waveOf } from '../../testing/narrate.ts'
 import { readSample } from '../../testing/shelf.ts'
 import type { Recognized } from '../deepgram/index.ts'
@@ -118,6 +120,40 @@ test('从头做到尾：每一句都有准的时间，记下花了多少，重�
   expect(alignable(book())).toBe(false)
 })
 describe('做到一半', () => {
+  test('书架记录没有写入时不会发出付费识别请求，也不自动重试', async () => {
+    const check = vi.spyOn(dataStore, 'confirmed').mockRejectedValue(new Error('storage.unsaved'))
+    try {
+      await startAlign(BOOK)
+      expect(job()).toMatchObject({ state: 'failed', error: 'storage.unsaved' })
+      expect(check).toHaveBeenCalledOnce()
+      expect(heard).toHaveLength(0)
+      expect(asked).toHaveLength(0)
+    } finally {
+      check.mockRestore()
+    }
+  })
+  test('录音时间标记没有写入就不能说做完，补存后重试不再付费', async () => {
+    const confirm = dataStore.confirmed.bind(dataStore)
+    const check = vi.spyOn(dataStore, 'confirmed').mockImplementation(async () => {
+      await confirm()
+      if (book().record.audio?.timing === 'align') throw new Error('storage.unsaved')
+    })
+    try {
+      await startAlign(BOOK)
+      expect(job()).toMatchObject({ state: 'failed', error: 'storage.unsaved' })
+      const counts = [heard.length, asked.length]
+      expect(heard.length).toBeGreaterThan(0)
+      await startAlign(BOOK)
+      expect(job()).toMatchObject({ state: 'failed', error: 'storage.unsaved' })
+      check.mockRestore()
+      await dataStore.retrySave()
+      await startAlign(BOOK)
+      expect(job()?.state).toBe('done')
+      expect([heard.length, asked.length]).toEqual(counts)
+    } finally {
+      check.mockRestore()
+    }
+  })
   test('正在读的那一章先做好，别的章夹在中间重新估计，时间不会倒退', async () => {
     const { chapters } = book()
     const third = chapters[2]
@@ -175,6 +211,32 @@ describe('做到一半', () => {
   })
 })
 describe('本机没把握的句子', () => {
+  test.each(['pause', 'cancel'] as const)('第一批判断发出后 %s，收好已付费的回答，不再发下一批', async (action) => {
+    const id = `many-${action}`
+    const jobId = alignJob(id)
+    // 一句读对、下一句有一半读错。用不同的开头区分每句话。
+    const lines = [...'あかさたなはまやらわいきしちにひみりうくすつぬふむゆるえけせてねのほもよろ'].map((c) => `${c}はあしたのあさにひとりでがっこうにいきます${c}`)
+    await shelve(id, [lines])
+    const target = getData().library.book(id)
+    if (!target) throw new Error('没有这本书')
+    spoken = narrate(lines.map((line, n) => (n % 2 ? line.replace(/(.)./g, '$1ぬ') : line)))
+    await attachRecording({ book: target, sound: { file: new File(['x'], 'many.mp3'), duration: spoken.end + 3 }, lyrics: null })
+    decide = async () => {
+      if (asked.length === 8) queue[action](jobId)
+      return { choice: 'here', cost: 0.001 }
+    }
+
+    await startAlign(id)
+    expect(asked).toHaveLength(8)
+    expect(await contentStore.list(`books/${id}/asked/`)).toHaveLength(8)
+    expect(queue.jobs.getState()[jobId]?.state).toBe(action === 'pause' ? 'paused' : undefined)
+    expect(getData().library.book(id)?.recording?.audio.timing).toBe('estimate')
+
+    await startAlign(id)
+    expect(asked.length).toBeGreaterThan(8)
+    expect(new Set(asked.map((q) => q.state.target)).size).toBe(asked.length)
+    expect(queue.jobs.getState()[jobId]?.state).toBe('done')
+  })
   /** 把一句短的念成别的，两边都不像 */
   const garble = () => {
     const { ids, sentences } = book()
@@ -184,6 +246,34 @@ describe('本机没把握的句子', () => {
     spoken.words = spoken.words.map((w) => (w.from >= from && w.to <= to && k++ % 2 ? { ...w, word: 'ぬ' } : w))
     return n
   }
+  test.each(['heard', 'asked'])('%s 存不下来，停下保留所有已付费结果，补存和继续都不重问', async (kind) => {
+    diagnostics.open('')
+    garble()
+    const put = contentStore.put.bind(contentStore)
+    const broken = vi.spyOn(contentStore, 'put').mockImplementation(async (path, value) => {
+      if (path.includes(`/${kind}/`)) throw new DOMException('full', 'QuotaExceededError')
+      return put(path, value)
+    })
+    try {
+      await startAlign(BOOK)
+      expect(job()?.state).toBe('failed')
+      if (kind === 'heard') expect(heard.length).toBeLessThanOrEqual(3)
+      else expect(asked).toHaveLength(1)
+      const counts = [heard.length, asked.length]
+      const retry = diagnostics.notices.getState().find((n) => n.code === 'storage.paid')?.retry
+      expect(retry).toBeTypeOf('function')
+      broken.mockRestore()
+      await retry?.()
+      expect([heard.length, asked.length]).toEqual(counts)
+      expect(await files(kind)).toBe(kind === 'heard' ? heard.length : asked.length)
+      await startAlign(BOOK)
+      expect(job()?.state).toBe('done')
+      expect(asked).toHaveLength(1)
+      expect(new Set(heard).size).toBe(heard.length)
+    } finally {
+      broken.mockRestore()
+    }
+  })
   test('问决策模型，说是就用', async () => {
     const n = garble()
     await startAlign(BOOK)

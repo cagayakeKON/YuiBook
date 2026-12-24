@@ -28,9 +28,10 @@ export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
 }
 
 /** 书里有没有这个词。有就用它的原句、读音和意思 */
-export function knownWord(state: State, text: string): FavoriteDraft | null {
+export function knownWord(state: State, text: string, reading = ''): FavoriteDraft | null {
   const entry = text.trim() ? state.library.find(null, text.trim()) : undefined
-  const at = entry?.places.find((p) => p.word.meaning) ?? entry?.places[0]
+  const choices = entry?.places.filter((p) => !reading || !p.word.lemmaReading || reading === p.word.lemmaReading)
+  const at = choices?.find((p) => p.word.meaning) ?? choices?.[0]
   return at ? wordDraft(state.library, { book: at.book, index: at.index }, at.word) : null
 }
 
@@ -39,7 +40,7 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft):
   const text = form.text.replace(/\s*\n\s*/g, ' ').trim()
   const reading = form.kind === 'word' ? form.reading.trim() : ''
   const meaning = form.meaning.trim()
-  const known = base ? (isFromBook(base) ? base : null) : form.kind === 'word' ? knownWord(state, text) : null
+  const known = base ? (isFromBook(base) ? base : null) : form.kind === 'word' ? knownWord(state, text, reading) : null
   if (known) {
     const o = original(state, known)
     return {

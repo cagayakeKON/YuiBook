@@ -7,7 +7,7 @@ import { clock } from '../../engine/time.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, ellipsis, radius, role, shapeMask } from '../../theme/index.ts'
+import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
 import { artStyle, BookText, Button, Pressable, Strip, titleLength, titleStyle } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { listen, useIsPlaying } from '../player/index.ts'
@@ -27,7 +27,7 @@ const Art = styled(Pressable)(({ theme }) => ({
   ':root[data-swap] &': { viewTransitionName: 'var(--swap-name)' },
   '&::before': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(100deg,#0007,transparent 46%)' },
   '& > b': { position: 'absolute', left: 24, top: 24, fontWeight: 600, textShadow: '0 2px 20px #0009', overflow: 'hidden' },
-  '& > i': { position: 'absolute', right: 20, bottom: 14, fontSize: 15, lineHeight: '24px', fontWeight: 500, letterSpacing: '.06em', textShadow: '0 1px 10px #000c' },
+  '& > i': { position: 'absolute', right: 20, bottom: 14, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, letterSpacing: '.06em', textShadow: '0 1px 10px #000c' },
   '&[data-title=vertical] > b, &[data-title=bottom] > b': {
     writingMode: 'vertical-rl',
     lineHeight: 1.1,
@@ -48,7 +48,7 @@ const Art = styled(Pressable)(({ theme }) => ({
     height: '100%',
     borderRadius: `${radius.outer}px 0 0 ${radius.outer}px`,
     '& > b': { left: '7%', top: '7%' },
-    '& > i': { right: '7%', bottom: '5%', fontSize: 16 },
+    '& > i': { right: '7%', bottom: '5%', fontSize: typeSize.body },
     '&[data-title=vertical] > b, &[data-title=bottom] > b': { fontSize: 'max(4.6cqh,min(11cqh,calc(60cqh/var(--len))))', maxHeight: '86%' },
     '&[data-title=level] > b': { right: '8%', fontSize: 'min(8.5cqh,10.5cqw)' },
     '&::after': { content: '""', position: 'absolute', inset: '0 0 0 auto', width: 28, background: 'linear-gradient(90deg,transparent,#0000003d)' },
@@ -58,13 +58,13 @@ const Where = styled('p')(({ theme }) => ({
   display: 'flex',
   justifyContent: 'space-between',
   gap: 16,
-  fontSize: 14,
+  fontSize: typeSize.caption,
   lineHeight: '22px',
   fontWeight: 500,
   color: role('on-surface-variant'),
   fontVariantNumeric: 'tabular-nums',
   marginBottom: 10,
-  '& > :first-of-type': { fontSize: 15, ...ellipsis },
+  '& > :first-of-type': { fontSize: typeSize.bodySmall, ...ellipsis },
   '& > :last-child': { flex: 'none' },
   [theme.containerQueries('page').up(620)]: { marginBottom: 18 },
   '@media (max-height:560px) and (min-width:600px)': { marginBottom: 8 },
@@ -74,7 +74,7 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
   height: 190,
   overflow: 'hidden',
   color: role('on-surface'),
-  fontSize: 19,
+  fontSize: typeSize.subtitleLarge,
   fontWeight: 500,
   lineHeight: 'var(--leading)',
   textAlign: 'justify',
@@ -85,7 +85,7 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
   '& > span': { display: 'block', textIndent: 'var(--indent)' },
   '& > span[data-flush]': { textIndent: 0 },
   '& [data-when=before], & [data-when=after]': { color: role('on-surface-variant') },
-  '& [data-when=here]': { background: role('secondary-container'), color: role('on-secondary-container'), borderRadius: 6, padding: '.22em 0', boxDecorationBreak: 'clone' },
+  '& [data-when=here]': { background: role('secondary-container'), color: role('on-secondary-container'), borderRadius: corner.book, padding: '.22em 0', boxDecorationBreak: 'clone' },
   '&[data-loose]': { textAlign: 'left' },
   [theme.containerQueries('page').up(620)]: { flex: 1, height: 'auto', fontSize: 'clamp(18px,2.35cqi,27px)' },
   [theme.containerQueries('page').up(940)]: { fontSize: 'clamp(19px,1.9cqi,27px)' },

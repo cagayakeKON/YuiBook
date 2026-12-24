@@ -6,7 +6,8 @@ export { NATIVE, type Native, native } from './native.ts'
 export type { Language } from './types.ts'
 
 /** 加一种语言：写一个文件，加进这里 */
-export const languages: readonly Language[] = [ja, en]
+export const languages = [ja, en] as const
+export const defaultLanguage = languages[0]
 
 export function language(code: string): Language {
   const found = languages.find((l) => l.code === code)

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, endOf, timelineOf } from '../../data/index.ts'
 import { barsOf, clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, radius, role } from '../../theme/index.ts'
+import { corner, ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 
@@ -21,11 +21,11 @@ const Rail = styled('div')({
   touchAction: 'none',
   borderRadius: radius.small,
   '&:hover, &[data-held]': { '--tall': '12px' },
-  '& > i': { flex: 'var(--seconds) 1 0', height: 'var(--tall)', borderRadius: 2, background: 'var(--rest)', transition: 'background-color .15s, height .15s' },
+  '& > i': { flex: 'var(--seconds) 1 0', height: 'var(--tall)', borderRadius: corner.tick, background: 'var(--rest)', transition: 'background-color .15s, height .15s' },
   '& > i:first-of-type': { borderRadius: '4px 2px 2px 4px' },
   '& > i:last-of-type': { borderRadius: '2px 4px 4px 2px' },
   '& > i[data-at=done]': { background: role('on-hero') },
-  '& > i[data-at=here]': { height: 20, borderRadius: 4, background: role('accent') },
+  '& > i[data-at=here]': { height: 20, borderRadius: corner.joint, background: role('accent') },
   '&[data-playing] > i[data-at=here]': { background: `linear-gradient(90deg,${role('accent')} var(--part,0%),color-mix(in srgb,${role('accent')} 58%,${role('hero')}) 0)` },
   '& > i[data-hover]': { height: 16, background: role('on-hero') },
   // 句子很多时一段一段挨在一起
@@ -41,11 +41,11 @@ const Tip = styled('div')({
   borderRadius: radius.row,
   background: role('inverse-surface'),
   color: role('inverse-on-surface'),
-  fontSize: 15,
+  fontSize: typeSize.bodySmall,
   lineHeight: 1.6,
   pointerEvents: 'none',
   ...ellipsis,
-  '& > small': { fontSize: 13, marginRight: 8, opacity: 0.8 },
+  '& > small': { fontSize: typeSize.captionSmall, marginRight: 8, opacity: 0.8 },
 })
 
 /** 每一小段是一句话，长短按时间；一章句子太多时几句合成一段。点或拖，总是落到一句的开头 */

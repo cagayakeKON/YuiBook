@@ -1,12 +1,14 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { connectCloud } from '../../data/content/cloud.ts'
-import { contentStore, explainPrefix, explainTable, getData, loadAround, sumOf } from '../../data/index.ts'
+import { contentStore, explainPrefix, explainTable, getData, loadAround, loadChapters, sumOf } from '../../data/index.ts'
+import { createJobTable } from '../../data/jobs/index.ts'
 import { startData } from '../../data/start.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { shelve } from '../../testing/book.ts'
 import { answerTo, type FakeText, fakeText, textOf } from '../../testing/explain.ts'
 import { readSample } from '../../testing/shelf.ts'
-import { queue } from '../queue/index.ts'
+import { createQueue, queue } from '../queue/index.ts'
 import { costPerLetter, type ExplainAim, type ExplainChapterTools, explainedIn, explainJob, hurry, openExplain, planExplain, readExplainJob, registerExplain, startExplain } from './chapter.ts'
 import { countNames, createNames } from './names.ts'
 
@@ -114,6 +116,18 @@ describe('准备一章', () => {
     const sent = asked(t).flat().length
     expect(sent - 200).toBeLessThanOrEqual(20 * 4 * 20)
   })
+  test('准备整章时，用户跳读许多章也不丢失正在处理的正文。结束后允许释放', async () => {
+    const t = fakeText()
+    const id = await fresh([LINES.slice(0, 2), ...Array.from({ length: 18 }, () => ['雨/NOUN'])])
+    const it = await openExplain(explainJob(aimAt(id)), toolsOf(t))
+    const chapters = book(id).chapters.map((c) => c.id)
+    await loadChapters(id, chapters.slice(2, 16))
+    while (await it?.step());
+    await it?.close()
+    expect(await rowsOf(t, id)).toHaveLength(2)
+    await loadChapters(id, chapters.slice(16))
+    expect(book(id).sentences[0]).toBeUndefined()
+  })
   test('从正在读的地方往后做，最后补前面的', async () => {
     const t = fakeText()
     const id = await fresh()
@@ -122,6 +136,35 @@ describe('准备一章', () => {
     run(setProgress({ bookId: id, sentenceId: 'c001-0041' }))
     await finish(t, aimAt(id))
     expect(asked(t).map((x) => x[0])).toEqual([41, 61, 1, 22])
+  })
+  test.each(['本页', '另一页'])('暂停后立即在%s继续，先存完在途的两批，整章只付两次钱', async (where) => {
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 26)])
+    const key = explainJob(aimAt(id))
+    const name = `jobs-${id}`
+    const here = createQueue(createJobTable(name), name)
+    const there = createQueue(createJobTable(name), name)
+    for (const tab of [here, there]) tab.register('explain', { lane: 'paid', open: ({ id }, running) => openExplain(id, toolsOf(t), running) })
+    const next = where === '本页' ? here : there
+    const first = Promise.withResolvers<void>()
+    const second = Promise.withResolvers<void>()
+    t.service.answer = async (ask) => {
+      await (t.asked.length === 1 ? first : second).promise
+      return { text: answerTo(textOf(ask)) }
+    }
+    const rest = here.add({ id: key, bookId: id, kind: 'explain', done: 0, total: 21 })
+    await vi.waitFor(() => expect(t.asked).toHaveLength(2))
+    here.pause(key)
+    first.resolve()
+    await vi.waitFor(() => expect(next.jobs.getState()[key]?.done).toBeGreaterThan(0))
+    next.resume(key)
+    await vi.waitFor(async () => expect(await rowsOf(t, id)).toHaveLength(20))
+    second.resolve()
+    await rest
+    await vi.waitFor(() => expect(next.jobs.getState()[key]?.state).toBe('done'))
+    expect(asked(t).flat()).toEqual(Array.from({ length: 21 }, (_, i) => i + 6))
+    expect(await rowsOf(t, id)).toHaveLength(21)
+    expect(next.jobs.getState()[key]?.cost).toBeCloseTo(0.02)
   })
   test('一批里有一句被拒绝：对半分开找出来，另外 19 句都有，下次不再问', async () => {
     const t = fakeText()
@@ -152,9 +195,100 @@ describe('准备一章', () => {
     const t = fakeText()
     const id = await fresh([LINES.slice(5, 10)])
     t.service.answer = async (ask) => ({ text: answerTo(textOf(ask), (text) => (text.includes('第8日') ? { translation: '雨が降っているのだ。' } : {})) })
-    await finish(t, aimAt(id))
+    await expect(finish(t, aimAt(id))).rejects.toThrow('explain.bad')
     expect(t.asked).toHaveLength(3)
     expect(await rowsOf(t, id)).toHaveLength(4)
+  })
+  test('流式收到两句，只有一句存好时任务停下，重试只补存，继续不重问', async () => {
+    diagnostics.open('')
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 7)])
+    const aim = aimAt(id)
+    const put = t.table.put
+    t.table.put = async (rows) => {
+      if (rows[0]?.sentenceId === 'c001-0002') throw new DOMException('full', 'QuotaExceededError')
+      return put(rows)
+    }
+    t.service.answer = async (ask, onText) => {
+      const text = answerTo(textOf(ask))
+      onText(text)
+      return { text }
+    }
+    registerExplain(toolsOf(t))
+    await startExplain(aim, { left: 2, total: 2 })
+    expect(queue.jobs.getState()[explainJob(aim)]).toMatchObject({ state: 'failed', done: 1, total: 2, error: 'space' })
+    expect(await rowsOf(t, id)).toHaveLength(1)
+    expect(asked(t)).toEqual([[6, 7]])
+
+    t.table.put = put
+    const retry = diagnostics.notices.getState().find((n) => n.code === 'storage.paid')?.retry
+    expect(retry).toBeTypeOf('function')
+    await retry?.()
+    expect(await rowsOf(t, id)).toHaveLength(2)
+    expect((await rowsOf(t, id)).every((row) => row.cost > 0 && row.model === 'google/text')).toBe(true)
+    await startExplain(aim, { left: 1, total: 2 })
+    expect(asked(t)).toEqual([[6, 7]])
+    expect(await rowsOf(t, id)).toHaveLength(2)
+    expect(queue.jobs.getState()[explainJob(aim)]).toMatchObject({ state: 'done', done: 2 })
+  })
+  test('非流式整批写入失败，保留后面几句的回答，重试到一半也不重复已成功的写入', async () => {
+    diagnostics.open('')
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 9)])
+    const aim = aimAt(id)
+    const put = t.table.put
+    t.table.put = async () => {
+      throw new Error('disk')
+    }
+    registerExplain(toolsOf(t))
+    await startExplain(aim, { left: 4, total: 4 })
+    expect(queue.jobs.getState()[explainJob(aim)]?.state).toBe('failed')
+    const retry = diagnostics.notices.getState()[0]?.retry
+    const saved: string[] = []
+    let failed = false
+    t.table.put = async (rows) => {
+      if (!failed && saved.length) {
+        failed = true
+        throw new Error('disk')
+      }
+      saved.push(...rows.map((r) => r.key))
+      return put(rows)
+    }
+    await expect(retry?.()).rejects.toThrow('disk')
+    await retry?.()
+    expect(saved).toHaveLength(4)
+    expect(new Set(saved).size).toBe(4)
+    expect(t.asked).toHaveLength(1)
+  })
+  test('整批返回时其中一句写入失败，进度仍算上后面存好的句子', async () => {
+    diagnostics.open('')
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 9)])
+    const aim = aimAt(id)
+    vi.spyOn(t.table, 'put').mockRejectedValueOnce(new Error('disk'))
+    registerExplain(toolsOf(t))
+    await startExplain(aim, { left: 4, total: 4 })
+    expect(queue.jobs.getState()[explainJob(aim)]).toMatchObject({ state: 'failed', done: 3 })
+    await diagnostics.notices.getState()[0]?.retry?.()
+    expect(await rowsOf(t, id)).toHaveLength(4)
+    expect(t.asked).toHaveLength(1)
+  })
+  test('流式回答结束前就补存成功，回答结束仍补全费用', async () => {
+    diagnostics.open('')
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 7)])
+    vi.spyOn(t.table, 'put').mockRejectedValueOnce(new Error('disk'))
+    t.service.answer = async (ask, onText) => {
+      const text = answerTo(textOf(ask))
+      onText(text)
+      await vi.waitFor(() => expect(diagnostics.notices.getState()[0]?.retry).toBeTypeOf('function'))
+      await diagnostics.notices.getState()[0]?.retry?.()
+      return { text }
+    }
+    registerExplain(toolsOf(t))
+    await startExplain(aimAt(id), { left: 2, total: 2 })
+    expect((await rowsOf(t, id)).every((row) => row.cost > 0)).toBe(true)
+    expect(t.asked).toHaveLength(1)
   })
   test('一句都没有做成，说没做成', async () => {
     const t = fakeText()
@@ -288,6 +422,19 @@ describe('人名怎么翻', () => {
     const id = await fresh([LINES.slice(5, 10)])
     await finish(t, aimAt(id), { names: { of: async () => [], prepare: () => Promise.reject(new Error('offline')) } })
     expect(await rowsOf(t, id)).toHaveLength(5)
+  })
+  test('人名翻译收费后缓存失败，停止后续请求，弹窗只补存人名表', async () => {
+    diagnostics.open('')
+    const t = fakeText()
+    const id = await fresh([NAMED])
+    const files = { ...contentStore, put: vi.fn(contentStore.put).mockRejectedValueOnce(new Error('disk')) }
+    registerExplain(toolsOf(t, { names: createNames(t.ask, files) }))
+    const aim = aimAt(id)
+    await startExplain(aim, { left: 3, total: 3 })
+    expect(queue.jobs.getState()[explainJob(aim)]?.state).toBe('failed')
+    await diagnostics.notices.getState()[0]?.retry?.()
+    expect(files.put).toHaveBeenCalledTimes(2)
+    expect(t.asked).toHaveLength(1)
   })
 })
 test('应用自己用的那张表和画面连着', async () => {

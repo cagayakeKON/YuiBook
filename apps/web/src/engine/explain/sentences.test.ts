@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { explainKey, sumOf } from '../../data/index.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { answerTo, type FakeText, fakeText, GLASSES, jobOf, LOCK, lineOf, PHONE, TACT, textOf } from '../../testing/explain.ts'
 import type { Line } from './prompt.ts'
 import { createExplainer, type Explainer } from './sentences.ts'
@@ -173,10 +174,26 @@ describe('没有做成', () => {
     expect(failure(PHONE)?.code).toBe('openrouter.busy')
     expect(t.asked).toHaveLength(1)
   })
+  test('单句存不下，重复点仍能看，重试保存不再花钱', async () => {
+    diagnostics.open('')
+    vi.spyOn(t.table, 'put').mockRejectedValueOnce(new Error('disk'))
+    await get(PHONE)
+    const notice = diagnostics.notices.getState()[0]
+    expect(notice?.code).toBe('storage.answer')
+    expect((await get(PHONE))?.translation).toBe('第1句的译文')
+    diagnostics.dismiss()
+    expect(await get(GLASSES)).toBeNull()
+    expect(diagnostics.notices.getState()[0]?.retry).toBe(notice?.retry)
+    await notice?.retry?.()
+    expect((await t.table.get(keyOf(PHONE)))?.translation).toBe('第1句的译文')
+    expect(t.asked).toHaveLength(1)
+  })
   test('存不下时，这次还是看得到', async () => {
-    e = createExplainer({ table: { get: async () => undefined, put: () => Promise.reject(new Error('full')) }, ask: t.ask, now: t.now, keep: () => undefined, shown: () => undefined, hold: (row) => held.push(row.translation) })
+    diagnostics.open('')
+    vi.spyOn(t.table, 'put').mockRejectedValueOnce(new Error('full'))
     await get(PHONE)
     expect(held).toEqual(['第1句的译文'])
+    await diagnostics.notices.getState()[0]?.retry?.()
   })
 })
 

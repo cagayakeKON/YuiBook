@@ -28,14 +28,47 @@ export function createDataStore() {
   const missed = new Map<string, Key>()
   /** 没有存进去的：库里还是哪个样子。下次再存时和它比，不然这次改的会当成别处改的 */
   const unsaved = new Map<string, RecordOf[CollectionName] | null>()
+  const retry = new Map<string, Write>()
   const failed = new Set<(error: unknown) => void>()
   /** 正在读的章，同一章不读两次 */
   const reading = new Map<string, Promise<void>>()
 
+  const recency = new Map<string, number>()
+  const pins = new Set<{ book: string; chapter: string }>()
+  let serial = 0
+  /** 按章重新加载的正文和解释可以淘汰，样书及本次显式请求要保留。 */
+  function shrink(content: Map<string, BookContent>, bookId: string, requested: readonly string[]) {
+    const keep = new Set(requested.map((c) => `${bookId}/${c}`))
+    for (const pin of pins) keep.add(`${pin.book}/${pin.chapter}`)
+    const rows = [...content].flatMap(([id, c]) => (c.outline ? c.text.map((p) => ({ id, chapter: p.chapter, key: `${id}/${p.chapter}` })) : []))
+    if (rows.length <= 12) return
+    const counts = new Map<string, number>()
+    const evict = new Map<string, Set<string>>()
+    rows.sort((a, b) => (recency.get(b.key) ?? 0) - (recency.get(a.key) ?? 0))
+    let total = 0
+    for (const { id, chapter, key } of rows) {
+      const count = counts.get(id) ?? 0
+      if (keep.has(key) || reading.has(key) || (total < 36 && count < 12)) {
+        counts.set(id, count + 1)
+        total++
+        continue
+      }
+      const gone = evict.get(id) ?? new Set<string>()
+      gone.add(chapter)
+      evict.set(id, gone)
+      recency.delete(key)
+    }
+    for (const [id, gone] of evict) {
+      const old = content.get(id)
+      if (!old) continue
+      const keepPack = (p: { chapter: string }) => !gone.has(p.chapter)
+      content.set(id, { ...old, text: old.text.filter(keepPack), explain: old.explain.filter(keepPack), rows: Object.fromEntries(Object.entries(old.rows ?? {}).filter(([c]) => !gone.has(c))) })
+    }
+  }
   const keyOf = (w: Key) => `${w.collection}/${w.id}`
   const recordOf = (w: Key) => (store.getState().records[w.collection] as ReadonlyMap<string, RecordOf[CollectionName]>).get(w.id) ?? null
   /** 别处改的，放到画面上。和现在一样的不用重画 */
-  const take = (writes: Write[]) => apply(writes.filter((w) => !pending.has(keyOf(w)) && !same(recordOf(w), w.record)))
+  const take = (writes: Write[]) => apply(writes.filter((w) => !pending.has(keyOf(w)) && !unsaved.has(keyOf(w)) && !same(recordOf(w), w.record)))
   const refresh = async (from: Database, keys: Key[]) => {
     if (keys.length) take(await from.read(keys))
   }
@@ -85,9 +118,13 @@ export function createDataStore() {
         .then(() => target.save(changes.map((c) => ({ ...c, base: unsaved.has(keyOf(c)) ? (unsaved.get(keyOf(c)) ?? null) : c.base }))))
         .then(
           () => {
-            for (const w of writes) unsaved.delete(keyOf(w))
+            for (const w of writes) {
+              unsaved.delete(keyOf(w))
+              retry.delete(keyOf(w))
+            }
           },
           (error) => {
+            for (const w of writes) retry.set(keyOf(w), w)
             for (const c of changes) if (!unsaved.has(keyOf(c))) unsaved.set(keyOf(c), c.base)
             for (const f of failed) f(error)
           },
@@ -109,8 +146,14 @@ export function createDataStore() {
           return refresh(target, late).catch(() => undefined)
         })
     },
-    setContent(entries: [string, BookContent][]) {
+    pin(book: string, chapter: string) {
+      const pin = { book, chapter }
+      pins.add(pin)
+      return () => void pins.delete(pin)
+    },
+    setContent(entries: [string, BookContent][], active?: { bookId: string; chapters: readonly string[] }) {
       const content = new Map([...store.getState().content, ...entries])
+      if (active) shrink(content, active.bookId, active.chapters)
       store.setState({ content, library: build(store.getState().records, content) })
     },
     /** 有几句刚解释好，或者换回了原来的。没有读进来的章不用管，读的时候会一起读出来 */
@@ -150,6 +193,7 @@ export function createDataStore() {
       const book = store.getState().records.books.get(bookId)
       const now = store.getState().content.get(bookId)
       if (!book || !now?.outline) return
+      for (const id of chapters) recency.set(`${bookId}/${id}`, ++serial)
       const have = new Set(now.text.map((p) => p.chapter))
       const ready = new Set(now.outline.chapters.filter((c) => c.done).map((c) => c.id))
       const wanted = chapters.filter((c) => ready.has(c) && !have.has(c))
@@ -160,7 +204,7 @@ export function createDataStore() {
           .then((got) => {
             const { content } = store.getState()
             const old = content.get(bookId)
-            if (old) this.setContent([[bookId, { ...old, text: [...old.text, ...got.text], explain: [...old.explain, ...got.explain], rows: { ...old.rows, ...got.rows } }]])
+            if (old) this.setContent([[bookId, { ...old, text: [...old.text, ...got.text], explain: [...old.explain, ...got.explain], rows: { ...old.rows, ...got.rows } }]], { bookId, chapters })
           })
           .finally(() => {
             for (const c of fresh) reading.delete(`${bookId}/${c}`)
@@ -169,10 +213,30 @@ export function createDataStore() {
       }
       await Promise.all(wanted.map((c) => reading.get(`${bookId}/${c}`)))
     },
-    /** 等所有改动都存好 */
+    /** 切换账号、删除关联文件等操作必须先确认写入成功。 */
+    async confirmed() {
+      while (true) {
+        const q = queue
+        await q
+        if (q === queue) break
+      }
+      if (unsaved.size) {
+        const error = new Error('storage.unsaved')
+        for (const f of failed) f(error)
+        throw error
+      }
+    },
+    async retrySave() {
+      await queue
+      const writes = [...retry.values()].filter((w) => !pending.has(keyOf(w)))
+      if (writes.length) this.write(writes)
+      await this.confirmed()
+    },
+    /** 等待队列空闲，失败项保留到下次重试。 */
     settled: () => queue,
     onSaveError(listener: (error: unknown) => void) {
       failed.add(listener)
+      if (unsaved.size) listener(new Error('storage.unsaved'))
       return () => failed.delete(listener)
     },
   }

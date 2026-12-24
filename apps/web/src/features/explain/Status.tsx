@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { canRetry, inSettings, type Trouble } from '../../i18n/trouble.ts'
 import { ids } from '../../testids.ts'
-import { role, visuallyHidden } from '../../theme/index.ts'
+import { role, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { Button, Spin } from '../../ui/index.ts'
 import { openSettings } from '../settings/index.ts'
 
@@ -37,7 +37,7 @@ export function Spoken({ asking, slow, done }: { asking: boolean; slow: boolean;
   return <Hidden role="status">{asking ? t(slow ? 'slow' : 'asking') : done ? t('ready') : ''}</Hidden>
 }
 
-const Buttons = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: 8, margin: 'var(--help-margin, 8px 0 14px)', '& > button': { height: 44, fontSize: 15 } })
+const Buttons = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: 8, margin: 'var(--help-margin, 8px 0 14px)', '& > button': { height: 44, fontSize: typeSize.bodySmall } })
 /** 没有做成时能按的。解决的办法放在最前面 */
 export function TroubleButtons({ trouble, onRetry, children }: { trouble: Trouble; onRetry(): void; children?: ReactNode }) {
   const { t } = useTranslation('explain')

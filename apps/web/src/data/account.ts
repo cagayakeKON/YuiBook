@@ -1,8 +1,10 @@
 import { type Account, account, type DeviceKind, type LinkInfo, linkInfo, type NewLink, newLink, type People, people, signedIn } from '@yuibook/shared'
 import { z } from 'zod'
 import { create } from 'zustand'
-import { dataStore } from './index.ts'
-import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, spaces, type Who } from './space.ts'
+import { openDiagnostics, report } from '../diagnostics.ts'
+import { CONTENT_DB, Files } from './content/files.ts'
+import { dataStore, ledger } from './index.ts'
+import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, spaces, type Who } from './space.ts'
 import { startSync, syncNow } from './sync/index.ts'
 import { askServer, type Trouble, thisIs, troubleOf } from './sync/server.ts'
 
@@ -29,12 +31,24 @@ export async function refreshAccount(): Promise<void> {
   }
 }
 /** 打开应用时：别的标签页换了账号，这一页也跟着换 */
+export function logHere() {
+  const id = accountHere()?.id
+  openDiagnostics(nameHere('yuibook.diagnostics') + (id ? `/account/${id}` : '/guest'))
+}
 export function watchAccount(device: DeviceKind): void {
   thisIs(device)
   // 没有网络时也开始：连上了自己会接着做
   if (accountHere()) startSync(refreshAccount)
   void refreshAccount()
-  addEventListener('storage', () => movedElsewhere() && location.reload())
+  addEventListener('storage', () => {
+    if (movedElsewhere())
+      void dataStore.confirmed().then(
+        () => location.reload(),
+        () => {
+          /* 保存失败由统一提示提供重试，保留当前页 */
+        },
+      )
+  })
 }
 
 const session = z.object({ user: signedIn })
@@ -49,21 +63,38 @@ export const openLink = async (code: string, password: string, email?: string): 
 export interface Own {
   books: number
   favorites: number
+  personal: boolean
 }
-function own(): Own {
-  const { books, favorites } = dataStore.getState().records
-  return { books: [...books.values()].filter((b) => !b.sample && b.removedAt === null).length, favorites: [...favorites.values()].filter((f) => !f.sample).length }
+async function own(): Promise<Own> {
+  const r = dataStore.getState().records
+  const { books, favorites } = r
+  const changed = [...books.values(), ...r.tags.values(), ...r.notes.values(), ...favorites.values()].some((row) => row.updatedAt > 0)
+  const personal = changed || [r.lookups, r.progress, r.bookmarks, r.edits, r.timing_edits, r.words, r.settings].some((rows) => rows.size > 0) || (await hasStoredContent())
+  return { personal, books: [...books.values()].filter((b) => !b.sample && b.removedAt === null).length, favorites: [...favorites.values()].filter((f) => !f.sample).length }
+}
+async function hasStoredContent(): Promise<boolean> {
+  const db = new Files(CONTENT_DB)
+  try {
+    const counts = await Promise.all([db.files.count(), db.sounds.count(), db.explains.count(), db.answers.count()])
+    return counts.some((n) => n > 0) || (await ledger.since('')).length > 0
+  } finally {
+    db.close()
+  }
 }
 async function moveTo(who: Who | null): Promise<'moving'> {
   // 存完再走。换账号要重新打开页面
-  await dataStore.settled()
-  changeSpace((s) => enter(s, who))
+  await dataStore.confirmed()
+  report({ area: 'account', code: who ? 'account.change' : 'account.signOut', level: 'info' })
+  await changeSpace((s) => enter(s, who))
   location.assign('/')
   return 'moving'
 }
 /** 把现在这一套归到这个账号，不用复制，也不用重新打开 */
 export async function keepHere(who: Who): Promise<void> {
-  changeSpace((s) => claim(s, who))
+  await dataStore.confirmed()
+  await changeSpace((s) => claim(s, who))
+  logHere()
+  report({ area: 'account', code: 'account.signIn', level: 'info' })
   useAccount.setState({ here: accountHere() })
   await refreshAccount()
 }
@@ -81,8 +112,8 @@ export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
     return 'done'
   }
   if (here || hasSpace(spaces(), who.id)) return moveTo(who)
-  const mine = own()
-  if (mine.books || mine.favorites) return mine
+  const mine = await own()
+  if (mine.books || mine.favorites || mine.personal) return mine
   await keepHere(who)
   return 'done'
 }
@@ -92,7 +123,7 @@ export const giveUp = (): Promise<unknown> => askServer(null, 'POST', '/api/auth
 export async function signOut(): Promise<'moving'> {
   try {
     // 刚改的先交上去。交不了的留在这台设备上，下次登录再交
-    await dataStore.settled()
+    await dataStore.confirmed()
     await syncNow()
     await askServer(null, 'POST', '/api/auth/sign-out', {})
   } catch (e) {

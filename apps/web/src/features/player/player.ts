@@ -4,28 +4,28 @@ import { useShallow } from 'zustand/react/shallow'
 import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
 import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
-import { aloud, createAheadFor, sounds, wantedOf } from '../../engine/speech/index.ts'
+import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
 import { bindMediaSession, createAudio, deviceKind, silence, speak } from '../../platform/index.ts'
+import { createRecordingUrls } from './recordings.ts'
 
 /** 录音的地址。从本机取要一点时间，所以打开书时先取好 */
-const urls = new Map<string, string | null | Promise<string | null>>()
+function activeRecording(): string | undefined {
+  const current = player.getState()
+  const id = current.clips?.[current.clip]?.bookId ?? (current.playing ? current.bookId : null)
+  const audio = id && getData().library.book(id)?.recording?.audio
+  return audio ? `${id}/${audio.id}` : undefined
+}
+const urls = createRecordingUrls(activeRecording)
 function recordingUrl(book: Book): Sound['url'] {
   const audio = book.recording?.audio
   if (!audio || !usesRecording(book)) return null
   const key = `${book.id}/${audio.id}`
-  const known = urls.get(key)
-  if (known !== undefined) return known
-  const wait = contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file).then((url) => {
-    urls.set(key, url)
-    return url
-  })
-  urls.set(key, wait)
-  return wait
+  return urls.get(key, () => contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file))
 }
 /** 录音下载好了，或者刚刚才在云端找到：下次重新取地址。正在播放的不换 */
 useCloud.subscribe(({ books }, old) => {
   if (books === old.books) return
-  for (const [key, url] of urls) if ((url === null || (typeof url === 'string' && !url.startsWith('blob:'))) && !isPlaying(key.split('/')[0] ?? '')) urls.delete(key)
+  urls.refresh()
 })
 /** 打开书时叫一次，点播放时就不用等 */
 export const prepareAudio = (book: Book): void => void recordingUrl(book)
@@ -88,8 +88,21 @@ export const player = createPlayback({
     for (const f of stuck) f({ bookId, index, code })
   },
 })
+let release = pinAudio(player.getState())
+player.subscribe((now, old) => {
+  if (now.bookId === old.bookId && now.index === old.index && now.playing === old.playing && now.one === old.one && now.clips === old.clips && now.clip === old.clip) return
+  urls.expire()
+  release()
+  release = pinAudio(now)
+})
 // 正在听的书对齐好了一章，马上跟上
 dataStore.subscribe(({ library }, { library: old }) => {
+  if (library !== old)
+    urls.prune((key) => {
+      const at = key.lastIndexOf('/')
+      const book = library.book(key.slice(0, at))
+      return !book || book.record.removedAt !== null || book.recording?.audio?.id !== key.slice(at + 1)
+    })
   const { bookId, playing } = player.getState()
   if (playing && bookId && library.book(bookId)?.recording !== old.book(bookId)?.recording) player.follow()
 })

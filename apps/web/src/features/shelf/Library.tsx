@@ -1,26 +1,22 @@
 import { styled } from '@mui/material/styles'
+import { defaultLanguage, languages } from '@yuibook/languages'
 import { type CSSProperties, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { around, type Book, faceOf, findBooks, markText, positionOf, recentBooks, removedSamples, restoreSamples, run, stripLengths, useData, useDataShallow } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { elevation, lineClamp, radius, role } from '../../theme/index.ts'
+import { elevation, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Cover, FootNote, faceStyle, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useWidth } from '../../ui/index.ts'
 import { CloudBadge, CloudText } from '../cloud/index.ts'
-import { useFound } from '../finding/index.ts'
+import { Incomplete, useFound } from '../finding/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { bookActions } from './actions.ts'
 import { shelfColumns } from './columns.ts'
 import { ImportState } from './ImportState.tsx'
 import { type ShelfFilter, setShelf, useShelf } from './store.ts'
 
-const FILTERS: Record<ShelfFilter, (b: Book) => boolean> = {
-  all: () => true,
-  ja: (b) => b.lang.code === 'ja',
-  en: (b) => b.lang.code === 'en',
-  audio: (b) => b.recording !== null,
-}
+const matches = (filter: ShelfFilter) => (book: Book) => filter === 'all' || (filter === 'audio' ? book.recording !== null : book.lang.code === filter)
 const SHOWN = 8
 
 const Head = styled(SectionHead)(({ theme }) => ({
@@ -43,9 +39,9 @@ const Item = styled('article')(({ theme }) => ({
   width: 'calc((100% - var(--gap)*(var(--columns) - 1))/var(--columns) - .1px)',
   position: 'relative',
   '& > [data-strip]': { marginTop: 12 },
-  '& strong': { fontWeight: 600, fontSize: 17, lineHeight: '24px', ...lineClamp(3) },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), '& svg': { display: 'inline', verticalAlign: -3, marginLeft: 8, color: role('primary') } },
-  [theme.containerQueries('page').up(1500)]: { '& strong': { fontSize: 19, lineHeight: '28px' } },
+  '& strong': { fontWeight: 600, fontSize: typeSize.bodyLarge, lineHeight: '24px', ...lineClamp(3) },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& svg': { display: 'inline', verticalAlign: -3, marginLeft: 8, color: role('primary') } },
+  [theme.containerQueries('page').up(1500)]: { '& strong': { fontSize: typeSize.subtitleLarge, lineHeight: '28px' } },
 }))
 const CoverButton = styled(Pressable)({
   width: '100%',
@@ -60,7 +56,7 @@ const Caption = styled('div')({ display: 'flex', alignItems: 'flex-start', gap: 
 const Found = styled('div')({
   marginTop: 8,
   '&[data-below]': { marginTop: 44 },
-  '& > h3': { fontWeight: 500, fontSize: 17, lineHeight: '24px', marginBottom: 8, '& > small': { fontSize: 14, fontWeight: 400, color: role('on-surface-variant'), marginLeft: 12 } },
+  '& > h3': { fontWeight: 500, fontSize: typeSize.bodyLarge, lineHeight: '24px', marginBottom: 8, '& > small': { fontSize: typeSize.caption, fontWeight: 400, color: role('on-surface-variant'), marginLeft: 12 } },
   '& > button': { margin: '12px 0 0 -12px' },
 })
 
@@ -114,17 +110,12 @@ export function Library() {
   const [grid, width] = useWidth()
   const listed = useMemo(() => {
     const rank = (b: Book) => (recent.includes(b) ? recent.indexOf(b) : recent.length)
-    return books.filter(FILTERS[filter]).sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title, 'ja') : rank(a) - rank(b)))
+    return books.filter(matches(filter)).sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title, defaultLanguage.code) : rank(a) - rank(b)))
   }, [books, filter, sort, recent])
   const shown = findBooks(listed, query)
-  const sentences = useFound(listed, query)
+  const { list: sentences, incomplete, retry } = useFound(listed, query)
   const { columns, gap } = shelfColumns(width, query ? listed.length : shown.length, width < 580)
-  const filters: { value: ShelfFilter; label: string }[] = [
-    { value: 'all', label: t('filterAll') },
-    { value: 'ja', label: t('common:language.ja') },
-    { value: 'en', label: t('common:language.en') },
-    { value: 'audio', label: t('audiobooks') },
-  ]
+  const filters: { value: ShelfFilter; label: string }[] = [{ value: 'all', label: t('filterAll') }, ...languages.map(({ code }) => ({ value: code, label: t(`common:language.${code as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`) })), { value: 'audio', label: t('audiobooks') }]
   // 一开始找，就把搜索框移到最上面，下面全留给结果。窄的屏幕上键盘会占掉一半，点开搜索框就移
   const section = useRef<HTMLElement>(null)
   const seeking = width > 0 && ((width < 900 && searching) || query !== '')
@@ -136,7 +127,7 @@ export function Library() {
     <Section ref={section} style={seeking ? { minHeight: '100dvh', scrollMarginTop: 12 } : undefined}>
       <Head>
         <h2>{t('all')}</h2>
-        <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f })} options={filters.map((f) => ({ ...f, count: books.filter(FILTERS[f.value]).length }))} />
+        <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f })} options={filters.map((f) => ({ ...f, count: books.filter(matches(f.value)).length }))} />
         <div className="search" data-open={searching || query !== ''}>
           <SearchField testId={ids.shelf.search} size="small" label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={query} onChange={setQuery} />
         </div>
@@ -198,7 +189,8 @@ export function Library() {
             )}
           </Found>
         )}
-        {query && !shown.length && !sentences.length && (
+        {incomplete && <Incomplete retry={retry} />}
+        {query && !incomplete && !shown.length && !sentences.length && (
           <Nothing>
             <p>{t('notFound', { query })}</p>
             <Button testId={ids.shelf.lookUp} variant="tonal" size="large" icon="ask" onClick={() => ask(query)}>

@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { fonts, radius, role, wordColors } from '../../theme/index.ts'
+import { corner, fonts, radius, role, wordColors } from '../../theme/index.ts'
 import { Bone, BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
 import { SpeakButton } from '../player/index.ts'
@@ -16,7 +16,7 @@ import { useNoteFocus } from './useNoteFocus.ts'
 const Root = styled('div')({
   margin: '.6em calc(8px - var(--pad)) .8em',
   padding: '12px max(12px,calc(var(--pad) - 14px)) 8px',
-  borderRadius: 24,
+  borderRadius: corner.surface,
   background: role('paper'),
   textIndent: 0,
   textAlign: 'left',

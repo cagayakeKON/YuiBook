@@ -11,6 +11,7 @@ import { rowKinds } from '../../apps/web/src/data/sync/kinds.ts'
 import { createRowSync } from '../../apps/web/src/data/sync/rows.ts'
 import { ServerTrouble } from '../../apps/web/src/data/sync/server.ts'
 import { createLedger, Usage } from '../../apps/web/src/data/usage/index.ts'
+import { wordWanted } from '../../apps/web/src/engine/speech/key.ts'
 
 /** 真的服务器、真的接口、真的本机数据库：解释、问答、朗读、用量和文件在两台设备之间 */
 let server: Server
@@ -74,8 +75,10 @@ async function open(who: Device, name = `content${++count}`, ports: Partial<File
   return {
     who,
     name,
+    content,
     app,
     moved,
+    remote,
     arrived,
     rows,
     files,
@@ -132,6 +135,47 @@ describe('解释、问答、朗读、用量', () => {
     expect(phone.arrived).toContain(`explains ${explain(1).key}`)
     // 拿来的不算自己改的
     expect(await phone.waiting()).toEqual([])
+  })
+  test('旧缓存里的长文字朗读和词条能同步、能删除，也不会堵住普通行和文件', async () => {
+    const [ipad, phone] = await two()
+    const text = 'a'.repeat(800)
+    const old = sound(1, { key: `w/en/Kore/${text}/`, lang: 'en', text, file: 'words/long.mp3' })
+    const next = wordWanted({ text: `${text}b`, lang: 'en' }, 'Kore')
+    const card = `c/zh-Hans/en/phrase/${text}///`
+    await ipad.sounds.put(old, mp3(1))
+    await ipad.sounds.put(sound(2, { key: next.key, text: next.text, file: 'words/second.mp3' }), mp3(2))
+    await ipad.explains.putAnswers([answer(card), answer('q/zh-Hans/雨')])
+    await ipad.ledger.add({ use: 'text', model: 'm', bookId: BOOK }, { requests: 1, cost: 0.5 })
+    await ipad.meet()
+    await phone.meet()
+    expect(await ipad.waiting()).toEqual([])
+    expect(await phone.sounds.get(wordWanted({ text, lang: 'en' }, 'Kore').key)).toEqual(old)
+    expect((await phone.sounds.get(next.key))?.text).toBe(next.text)
+    expect((await phone.explains.answers('')).map((r) => r.key)).toEqual([card, 'q/zh-Hans/雨'])
+    expect(await phone.ledger.since('2026-12-01')).toHaveLength(1)
+    expect(phone.files.under('words/')).toHaveLength(2)
+    await phone.sounds.remove('w/')
+    await phone.explains.removeAnswers()
+    await phone.meet()
+    const reopened = await open(ipad.who, ipad.name)
+    await reopened.meet()
+    expect(await reopened.sounds.under('w/')).toEqual([])
+    expect(await reopened.explains.answers('')).toEqual([])
+  })
+  test('同一条长词条在两台同时接着问，按原来的长钥匙合并对话', async () => {
+    const [ipad, phone] = await two()
+    const card = `c/zh-Hans/en/phrase/${'字'.repeat(900)}///`
+    await ipad.meet()
+    await phone.meet()
+    await ipad.explains.putAnswers([answer(card, { talks: [{ question: '甲', answer: '一' }] })])
+    await phone.explains.putAnswers([answer(card, { talks: [{ question: '乙', answer: '二' }] })])
+    await ipad.meet(false)
+    await phone.meet(false)
+    await ipad.meet()
+    for (const d of [ipad, phone]) {
+      expect((await d.explains.answer(card))?.talks).toHaveLength(2)
+      expect(await d.waiting()).toEqual([])
+    }
   })
   test('两台设备的用量加在一起，不会互相盖掉，也不会越加越多', async () => {
     const [ipad, phone] = await two()
@@ -207,6 +251,28 @@ describe('解释、问答、朗读、用量', () => {
     expect(phone.files.under('')).toEqual([joinedFile])
     expect([...ipad.files.all()].filter((e) => e.file).map((e) => e.path)).toEqual([joinedFile])
   })
+  test('超过一段的整章朗读同步后，在另一台能播放、撤销重念、再接上下一句', async () => {
+    const [ipad, phone] = await two()
+    await ipad.sounds.put(sound(1, { to: 530 }), mp3(1, 530))
+    await ipad.meet()
+    await finish(ipad.files.upload(BOOK))
+    await phone.meet()
+    await phone.rows.watch(BOOK)
+    await finish(phone.files.download(BOOK))
+    const first = sound(1)
+    const size = 530 * 8000
+    const playable = await phone.sounds.sound(first.file)
+    expect(playable?.size).toBe(size)
+    expect(playable?.type).toBe('audio/mpeg')
+    const undo = await phone.sounds.put({ ...first, file: 'new.mp3' }, mp3(9))
+    await undo()
+    expect((await phone.sounds.sound(first.file))?.size).toBe(size)
+    await phone.sounds.put(sound(2), mp3(2))
+    await phone.sounds.join([first.key, sound(2).key], 'joined.mp3')
+    const joined = await phone.sounds.sound('joined.mp3')
+    expect(joined?.size).toBe(size + 8000)
+    expect(new Uint8Array((await joined?.slice(size - 1, size + 1).arrayBuffer()) as ArrayBuffer)).toEqual(new Uint8Array([1, 2]))
+  })
   test('服务器从旧的备份恢复：后来做的不丢', async () => {
     const [ipad, phone] = await two()
     await ipad.explains.put([explain(1)])
@@ -251,6 +317,119 @@ async function finish(transfer: Transfer, stopAfter = Number.POSITIVE_INFINITY) 
 }
 
 describe('文件', () => {
+  test.each(['预查清单', '提交清单', '确认丢失'])('大文件的%s超时，原任务重试仍须收到服务器确认，不重复上传文件段', async (mode) => {
+    const [ipad, phone] = await two()
+    const path = at('audio/timeout')
+    const blob = new Blob([noise(PART + 17)])
+    await ipad.app.files.put({ path, data: blob })
+    await ipad.meet()
+    const save = ipad.remote.save
+    let calls = 0
+    ipad.remote.save = async (file) => {
+      if (++calls !== (mode === '预查清单' ? 1 : 2)) return save(file)
+      if (mode === '确认丢失') await save(file)
+      throw new ServerTrouble('timeout')
+    }
+    const transfer = ipad.files.upload(BOOK)
+    if (mode !== '预查清单') await transfer.step()
+    await expect(transfer.step()).rejects.toThrow('timeout')
+    expect(await ipad.files.waiting()).toBe(1)
+    const steps = await finish(transfer)
+    expect(await ipad.files.waiting()).toBe(0)
+    expect(steps.at(-1)).toEqual({ done: blob.size, total: blob.size })
+    expect(ipad.moved.up).toBe(2)
+    await phone.meet()
+    expect(phone.files.find(path)?.file?.size).toBe(blob.size)
+  })
+  test('彻底删除时最后两段还在上传，段回来后不能再交清单，让录音复活', async () => {
+    let live = true
+    const [ipad, phone] = await two({ isLive: () => live })
+    const path = at('audio/deleted')
+    await ipad.app.files.put({ path, data: new Blob([noise(PART + 17)]) })
+    await ipad.meet()
+    const transfer = ipad.files.upload(BOOK)
+    await transfer.step()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const put = ipad.remote.putPart
+    ipad.remote.putPart = async (...args) => {
+      started.resolve()
+      await release.promise
+      return put(...args)
+    }
+    const last = transfer.step()
+    await started.promise
+    live = false
+    await ipad.files.forget(BOOK)
+    release.resolve()
+    await last
+    await finish(transfer)
+    await phone.meet()
+    expect(phone.files.find(path)?.file ?? null).toBeNull()
+    expect(await ipad.read(path)).toBeUndefined()
+    expect(await ipad.waiting()).toEqual([])
+  })
+  test('清单已经在路上时先等确认再彻底删除，不留刚交的录音', async () => {
+    const [ipad, phone] = await two()
+    const path = at('audio/committing')
+    await ipad.app.files.put({ path, data: new Blob([noise(PART + 17)]) })
+    await ipad.meet()
+    const transfer = ipad.files.upload(BOOK)
+    await transfer.step()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const save = ipad.remote.save
+    ipad.remote.save = async (file) => {
+      started.resolve()
+      await release.promise
+      return save(file)
+    }
+    const last = transfer.step()
+    await started.promise
+    const removed = ipad.files.forget(BOOK)
+    release.resolve()
+    await Promise.all([last, removed])
+    await phone.meet()
+    expect(phone.files.find(path)?.file).toBeNull()
+    expect(await ipad.read(path)).toBeUndefined()
+  })
+  test('一边上传一边换成本机新版，只发布新版，不把旧内容算完成', async () => {
+    const [ipad, phone] = await two()
+    const path = at('audio/replaced')
+    await ipad.app.files.put({ path, data: new Blob([noise(PART + 11)]) })
+    await ipad.meet()
+    const transfer = ipad.files.upload(BOOK)
+    await transfer.step()
+    await ipad.app.files.put({ path, data: new Blob([noise(PART + 12, 9)]) })
+    await finish(transfer)
+    await phone.meet()
+    expect(phone.files.find(path)?.file?.size).toBe(PART + 12)
+    expect(ipad.moved.up).toBe(2)
+    expect(await ipad.waiting()).toEqual([])
+  })
+  test.each(['UnknownError', 'DataCloneError'])('WebKit 无痕窗口拒收 Blob（%s）时可续传并按原格式保存录音', async (error) => {
+    const [ipad, phone] = await two()
+    const path = at('audio/webkit')
+    const bytes = noise(9_000_000)
+    await ipad.app.files.put({ path, data: new Blob([bytes], { type: 'audio/mp4' }) })
+    await ipad.meet()
+    await finish(ipad.files.upload(BOOK))
+    await phone.meet()
+    const refuseBlob = (_: unknown, row: { data: unknown }) => {
+      if (row.data instanceof Blob) throw new DOMException('Error preparing Blob/File data to be stored in object store', error)
+    }
+    phone.content.files.hook('creating', refuseBlob)
+    phone.content.pieces.hook('creating', refuseBlob)
+    await finish(phone.files.download(BOOK), 1)
+    expect(await phone.app.pieces.count()).toBe(2)
+    await finish(phone.files.download(BOOK))
+    const saved = await phone.app.files.get(path)
+    expect(saved?.type).toBe('audio/mp4')
+    expect(Buffer.from(saved?.data as ArrayBuffer).equals(Buffer.from(bytes))).toBe(true)
+    expect(phone.files.under('')).toEqual([])
+    expect(await phone.app.pieces.count()).toBe(0)
+    expect(phone.moved.down).toBe(3)
+  })
   test('书的每一种文件都交，查过的图片、单词的声音也交；别的设备拿到的一模一样', async () => {
     const [ipad, phone] = await two()
     const jpg = new Blob([noise(900)], { type: 'image/jpeg' })
@@ -325,6 +504,101 @@ describe('文件', () => {
     expect(Buffer.from(await blob.arrayBuffer()).equals(Buffer.from(bytes))).toBe(true)
     expect(await back.app.pieces.count()).toBe(0)
   })
+  test('下载到一半云端换了版本，只拼接新清单的所有段', async () => {
+    const [ipad, phone] = await two()
+    const path = at('audio/replace')
+    const send = async (by: number) => {
+      const bytes = noise(PART * 2 + 123, by)
+      await ipad.app.files.put({ path, data: new Blob([bytes], { type: 'audio/mpeg' }) })
+      await ipad.meet()
+      await finish(ipad.files.upload(BOOK))
+      await phone.meet()
+      return bytes
+    }
+    await send(3)
+    const download = phone.files.download(BOOK)
+    await download.step()
+    const latest = await send(9)
+    await finish(download)
+    const blob = (await phone.read(path)) as Blob
+    expect(Buffer.from(await blob.arrayBuffer()).equals(Buffer.from(latest))).toBe(true)
+    expect(await phone.app.pieces.count()).toBe(0)
+  })
+  test('下载中插入另一个文件、已存的段又丢了，也要把两个文件都取全', async () => {
+    const [ipad, phone] = await two()
+    const send = async (path: string, size: number) => {
+      await ipad.app.files.put({ path, data: new Blob([new Uint8Array(size)]) })
+      await ipad.meet()
+      await finish(ipad.files.upload(BOOK))
+      await phone.meet()
+    }
+    const long = at('audio/long')
+    const short = at('audio/short')
+    await send(long, PART * 2 + 7)
+    const download = phone.files.download(BOOK)
+    await download.step()
+    await phone.app.pieces.clear()
+    await send(short, PART + 12)
+    await finish(download)
+    expect(((await phone.read(short)) as Blob).size).toBe(PART + 12)
+    expect(((await phone.read(long)) as Blob).size).toBe(PART * 2 + 7)
+  })
+  test('下载和按需读取同时拿同一个文件，只下载一次，不收坏段', async () => {
+    const [ipad, phone] = await two()
+    const path = at('audio/race')
+    await ipad.app.files.put({ path, data: new Blob([noise(PART * 2 + 45)]) })
+    await ipad.meet()
+    await finish(ipad.files.upload(BOOK))
+    await phone.meet()
+    const get = phone.remote.getPart
+    phone.remote.getPart = async () => new Uint8Array([3])
+    await expect(phone.files.need([path])).rejects.toThrow('broken')
+    expect(await phone.read(path)).toBeUndefined()
+    phone.remote.getPart = get
+    await Promise.all([finish(phone.files.download(BOOK)), phone.files.need([path])])
+    expect(phone.moved.down).toBe(3)
+    expect(phone.arrived.filter((p) => p === path)).toHaveLength(1)
+  })
+  test('按需下载时清单已更新，旧请求结束也只能拿到新的内容', async () => {
+    const [ipad, phone] = await two()
+    const path = at('text/chapter.json')
+    const send = async (n: number) => {
+      await ipad.app.files.put({ path, data: { n } })
+      await ipad.meet()
+      await phone.meet()
+    }
+    await send(1)
+    const get = phone.remote.getPart
+    phone.remote.getPart = async (hash) => {
+      const bytes = await get(hash)
+      phone.remote.getPart = get
+      await send(2)
+      return bytes
+    }
+    await phone.files.need([path])
+    expect(await phone.read(path)).toEqual({ n: 2 })
+    expect(phone.arrived.filter((p) => p === path)).toHaveLength(1)
+  })
+  test('待传数包括断网的小文件、排队中的录音和删掉的文件，不算已移除书里保留的本机副本', async () => {
+    const [ipad] = await two({ isLive: (id) => id === BOOK })
+    await ipad.meet()
+    const path = at('text/c001.json')
+    await ipad.app.files.bulkPut([
+      { path, data: { n: 1 } },
+      { path: at('audio/queued'), data: new Blob([new Uint8Array(PART + 1)]) },
+      { path: 'books/removed/old', data: { n: 2 } },
+    ])
+    ipad.offline(true)
+    await expect(ipad.files.pushSmall()).rejects.toThrow('offline')
+    expect(await ipad.files.waiting()).toBe(2)
+    ipad.offline(false)
+    await ipad.meet()
+    expect(await ipad.files.waiting()).toBe(1)
+    await finish(ipad.files.upload(BOOK))
+    expect(await ipad.files.waiting()).toBe(0)
+    await ipad.app.files.delete(path)
+    expect(await ipad.files.waiting()).toBe(1)
+  })
   test('录音没有写格式的，按名字或开头几个字节认出来', async () => {
     const [ipad] = await two()
     const m4b = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypM4B '), 0, 0])
@@ -385,6 +659,35 @@ describe('文件', () => {
     expect(await phone.app.files.count()).toBe(0)
     expect(phone.files.under('')).toEqual(['books/b2/outline.json'])
     expect(await ipad.app.files.toCollection().primaryKeys()).toEqual(['books/b2/outline.json'])
+  })
+  test('彻底删除先等云端确认，断网时保留本机副本，重试成功后别的设备马上能看到', async () => {
+    const [ipad, phone] = await two()
+    const path = at('outline.json')
+    await ipad.app.files.put({ path, data: outline() })
+    await ipad.meet()
+    await phone.meet()
+    ipad.offline(true)
+    await expect(ipad.files.forget(BOOK)).rejects.toThrow('offline')
+    expect(await ipad.read(path)).toEqual(outline())
+    ipad.offline(false)
+    await ipad.files.forget(BOOK)
+    await phone.meet()
+    expect(phone.files.under('')).toEqual([])
+    expect(await ipad.waiting()).toEqual([])
+  })
+  test('另一台在删除前换了版本，服务器没确认删除就不能报成功', async () => {
+    const [ipad, phone] = await two()
+    const path = at('outline.json')
+    await ipad.app.files.put({ path, data: outline() })
+    await ipad.meet()
+    await phone.meet()
+    await phone.files.need([path])
+    await phone.app.files.put({ path, data: outline({ version: 2 }) })
+    await phone.meet()
+    await expect(ipad.files.forget(BOOK)).rejects.toThrow('broken')
+    expect(await ipad.read(path)).toEqual(outline())
+    await ipad.meet()
+    expect(await ipad.read(path)).toEqual(outline({ version: 2 }))
   })
   test('服务器从旧的备份恢复，文件丢了一些：手上有的补回去', async () => {
     const [ipad] = await two()

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
-import { expect, test } from 'vitest'
-import { cardKey, cardPrefix, talkKey } from '../../data/index.ts'
+import { expect, test, vi } from 'vitest'
+import { cardKey, cardPrefix, sumOf, talkKey } from '../../data/index.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { fakeText, textOf } from '../../testing/explain.ts'
 import { createAnswerer } from './answers.ts'
 import { align, type CardAsk, readEntry } from './entry.ts'
@@ -32,6 +33,61 @@ function start() {
   return { ...text, answers, pictures }
 }
 
+test('词条和用量写入失败各自提示，重看不再付费，连按重试也只保存一份', async () => {
+  diagnostics.open('')
+  const { answers, table, ledger, asked } = start()
+  vi.spyOn(table, 'putAnswers').mockRejectedValueOnce(new Error('disk'))
+  vi.spyOn(ledger, 'add').mockRejectedValueOnce(new Error('disk'))
+  await answers.card(KAKERU, { bookId: null })
+  const list = diagnostics.notices.getState()
+  expect(list).toMatchObject([
+    { level: 'critical', code: 'storage.answer' },
+    { level: 'warning', code: 'storage.usage' },
+  ])
+  expect(await table.answers(cardPrefix(KAKERU))).toHaveLength(0)
+  expect((await answers.card(KAKERU, { bookId: null })).result.meaning).toBe('挂；戴')
+  for (const n of list) await Promise.all([n.retry?.(), n.retry?.(), n.retry?.()])
+  expect(await table.answers(cardPrefix(KAKERU))).toHaveLength(1)
+  expect(sumOf(await ledger.since('0000')).requests).toBe(1)
+  expect(asked).toHaveLength(1)
+  expect(diagnostics.export()).not.toContain('かける')
+})
+
+test('追问存不下时连按保存不会重复提问、追加或计费', async () => {
+  diagnostics.open('')
+  const { answers, table, asked, service } = start()
+  const about = { lang: 'ja', kind: 'word', query: '猫', reading: 'ねこ', meaning: '猫', note: '' } as const
+  const how = { native: 'zh-Hans', bookId: null, around: [] }
+  service.answer = async () => ({ text: '常用。' })
+  vi.spyOn(table, 'changeAnswer').mockRejectedValueOnce(new Error('disk'))
+  await answers.talk(about, '常用吗？', how)
+  const retry = diagnostics.notices.getState()[0]?.retry
+  expect(retry).toBeDefined()
+  await answers.talk(about, '常用吗？', how)
+  await Promise.all([retry?.(), retry?.()])
+  expect((await table.answer(talkKey('zh-Hans', about)))?.talks).toEqual([{ question: '常用吗？', answer: '常用。' }])
+  expect(asked).toHaveLength(1)
+})
+
+test('晚到的重试不覆盖用户重新查询后存下的答案', async () => {
+  diagnostics.open('')
+  const { answers, table, service } = start()
+  vi.spyOn(table, 'putAnswers').mockRejectedValueOnce(new Error('disk'))
+  await answers.card(KAKERU, { bookId: null })
+  const retry = diagnostics.notices.getState()[0]?.retry
+  expect(retry).toBeDefined()
+  service.answer = async () => ({ text: card({ meaning: '新的' }) })
+  await answers.card(KAKERU, { bookId: null, fresh: true })
+  await retry?.()
+  expect((await table.answers(cardPrefix(KAKERU)))[0]?.result?.meaning).toBe('新的')
+})
+
+test('读取本机记录失败时不把未知当成没问过，不发新请求', async () => {
+  const { answers, table, asked } = start()
+  vi.spyOn(table, 'answers').mockRejectedValueOnce(new Error('disk'))
+  await expect(answers.card(KAKERU, { bookId: null })).rejects.toThrow('disk')
+  expect(asked).toHaveLength(0)
+})
 test('同一个词要一百次也只问一次；以后直接给，两本书共用', async () => {
   const { answers, asked } = start()
   const all = await Promise.all(Array.from({ length: 100 }, () => answers.card(KAKERU, { bookId: 'b1' })))

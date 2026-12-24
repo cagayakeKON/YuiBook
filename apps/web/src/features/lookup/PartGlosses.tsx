@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { brief, hasLetters, type PartView, partRef, type ResultView, resolveResult, useData } from '../../data/index.ts'
 import { usePosLabel } from '../../i18n/pos.ts'
 import { ids } from '../../testids.ts'
-import { fonts, radius, role, wordColors } from '../../theme/index.ts'
+import { fonts, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { Bone, BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { lookup, useLookup } from './store.ts'
@@ -68,13 +68,13 @@ const Detail = styled('div')({
   marginTop: 'var(--detail-top,20px)',
   padding: '16px 12px 16px 20px',
   borderRadius: radius.field,
-  fontSize: 16,
+  fontSize: typeSize.body,
   lineHeight: '26px',
   ...wordColors(),
   background: `var(--word-container, ${role('surface-container-low')})`,
   '& > div': { flex: 1 },
-  '& b': { fontSize: 24, lineHeight: '34px', fontWeight: 600, color: `var(--word, ${role('on-surface')})` },
-  '& small': { fontSize: 14, lineHeight: '22px', color: role('on-surface-variant') },
+  '& b': { fontSize: typeSize.titleLarge, lineHeight: '34px', fontWeight: 600, color: `var(--word, ${role('on-surface')})` },
+  '& small': { fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant') },
   '& b + small': { marginLeft: 12 },
 })
 /** 点开的那个词 */

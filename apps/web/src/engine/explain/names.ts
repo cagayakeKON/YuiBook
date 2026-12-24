@@ -1,5 +1,6 @@
 import { type NamePack, namePack, type TextPack } from '@yuibook/shared'
 import { type Book, contentStore } from '../../data/index.ts'
+import { explanationWrites as writes } from '../save.ts'
 import type { Ask } from './ask.ts'
 import { type Name, namesPrompt } from './prompt.ts'
 import { readNames } from './read.ts'
@@ -57,7 +58,9 @@ export function createNames(ask: Ask, files: Files = contentStore) {
       return (await load(book))?.names.filter((n) => text.includes(n.text)) ?? []
     },
     /** 准备第一章以前问一次。书又多做好了几章，就只补问新出现的。返回花了多少 */
-    async prepare(book: Book): Promise<number> {
+    async prepare(book: Book, running?: () => boolean): Promise<number> {
+      const path = pathOf(book.id, book.record.explainLang)
+      writes.check(path)
       const old = await load(book)
       const ready = book.chapters.filter((c) => c.done).map((c) => c.id)
       if (old && old.chapters >= ready.length) return 0
@@ -66,14 +69,14 @@ export function createNames(ask: Ask, files: Files = contentStore) {
       const names = old?.names ?? []
       let cost = 0
       if (wanted.length) {
-        const answer = await ask(namesPrompt({ lang: book.lang.code, native: book.record.explainLang, title: book.title, author: book.author, names: wanted }), { pace: 'fast', bookId: book.id, about: wanted.length * 20 })
+        const answer = await ask(namesPrompt({ lang: book.lang.code, native: book.record.explainLang, title: book.title, author: book.author, names: wanted }), { pace: 'fast', bookId: book.id, about: wanted.length * 20, running })
         cost = answer.cost
         names.push(...readNames(answer.text, wanted))
       }
       const pack: NamePack = { version: 1, chapters: ready.length, names }
-      const path = pathOf(book.id, book.record.explainLang)
       known.set(path, Promise.resolve(pack))
-      await files.put(path, pack)
+      if (wanted.length) await writes.save(path, () => files.put(path, pack))
+      else await files.put(path, pack)
       return cost
     },
   }

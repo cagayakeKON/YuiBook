@@ -1,6 +1,7 @@
 import type { LookupResult, ResultRef } from '@yuibook/shared'
 import { create } from 'zustand'
 import { findLocal, getData, loadChapters, rememberLookup, resolveResult, run, unread } from '../../data/index.ts'
+import { report } from '../../diagnostics.ts'
 import { askPicture, askText, type Picked, pictureKey, storedAnswer, textKey } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
 import { shrinkImage } from '../../platform/index.ts'
@@ -38,6 +39,7 @@ const { getState: get, setState: set } = useLookup
 /** 送去看的图片最长的一边 */
 const IMAGE_SIZE = 1568
 let job = 0
+let pendingRef: { ref: ResultRef; job: number } | null = null
 /** 显示结果的那一块，返回时要回到原来的位置。同一时间只有一块 */
 export const lookupScroll: { current: HTMLElement | null } = { current: null }
 const scroller = () => lookupScroll.current
@@ -68,14 +70,26 @@ export const lookup = {
   },
   /** 打开一个结果。书里已经没有它了就返回 false */
   open(ref: ResultRef, { fresh = false, from }: { fresh?: boolean; from?: string } = {}): boolean {
+    const mine = ++job
     const found = resolveResult(getData(), ref)
     if (!found) {
       // 那一章还没有读进来，读好以后再打开
       const far = unread(getData(), ref)
-      if (far) void loadChapters(far.bookId, [far.chapter]).then(() => unread(getData(), ref) || lookup.open(ref, { fresh, ...(from === undefined ? {} : { from }) }))
+      if (far) {
+        const failed = () => {
+          if (mine !== job) return
+          report({ area: 'lookup', level: 'error', code: 'lookup.failed', visible: true })
+          pendingRef = { ref, job: mine }
+          show({ status: 'error', error: 'content.missing', pile: push(), from: from ?? get().from })
+        }
+        void loadChapters(far.bookId, [far.chapter]).then(() => {
+          if (mine !== job) return
+          if (unread(getData(), ref) || !resolveResult(getData(), ref)) return failed()
+          lookup.open(ref, { fresh, ...(from === undefined ? {} : { from }) })
+        }, failed)
+      }
       return far !== null
     }
-    job++
     const before = get()
     show({ status: 'result', ref: found.ref, pile: fresh ? [] : push(), from: fresh ? (from ?? null) : before.from })
     remember(found.ref)
@@ -94,7 +108,16 @@ export const lookup = {
       const local = findLocal(getData(), query)
       if (local && lookup.open(local)) return
       const example = at ? undefined : (await loadExamples().catch(() => [])).find((e) => e.query === query)
-      const known = example ?? (await storedAnswer(query, at))
+      if (mine !== job) return
+      let known: LookupResult | null | undefined
+      try {
+        known = example ?? (await storedAnswer(query, at))
+      } catch {
+        if (mine !== job) return
+        report({ level: 'error', area: 'lookup', code: 'storage.answer', visible: true })
+        show({ status: 'error', query, at, error: 'storage.answer', pile: push(), from: get().from })
+        return
+      }
       if (mine !== job) return
       if (known) return void lookup.open({ type: 'free', result: known })
     }
@@ -103,6 +126,7 @@ export const lookup = {
       const { result } = await (image ? askPicture(image, fresh) : askText(query, at, fresh))
       if (mine === job) lookup.finish(result)
     } catch (error) {
+      report({ area: 'lookup', level: 'error', code: codeOf(error), visible: true })
       if (mine === job) set({ status: 'error', error: codeOf(error) })
     }
   },
@@ -123,11 +147,15 @@ export const lookup = {
     }
   },
   retry() {
+    if (pendingRef?.job === job) return void lookup.open(pendingRef.ref)
     const { query, image, at } = get()
     void lookup.ask(query, { image, at })
   },
   /** 内容改过、收藏过以后，换成新的那一条，不多记一层 */
-  replace: (ref: ResultRef) => set({ status: 'result', ref, error: null }),
+  replace: (ref: ResultRef) => {
+    job++
+    set({ status: 'result', ref, error: null })
+  },
   /** 正在看的还是这一条，就换成另一份 */
   swap: (from: ResultRef, to: ResultRef) => {
     if (get().ref !== from) return

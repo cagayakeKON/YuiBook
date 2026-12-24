@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { fakeVoice } from '../../testing/voice.ts'
 import type { Clip } from '../playback.ts'
 import { type AheadPorts, createAhead, type Next } from './ahead.ts'
@@ -11,7 +11,7 @@ const wanted = ({ text }: { text: string }): Wanted | null => (isSilent(text) ? 
 function setup(more: Partial<AloudPorts> = {}) {
   const v = fakeVoice()
   const told: string[] = []
-  const ports: AloudPorts = { sounds: v.sounds, wanted, bySystem: () => false, hasKey: () => true, keyKnown: async () => true, agree: async () => 'ai', onFallback: (code) => told.push(code), ...more }
+  const ports: AloudPorts = { sounds: v.sounds, wanted, bySystem: () => false, keyKnown: async () => true, agree: async () => 'ai', onFallback: (code) => told.push(code), ...more }
   return { v, told, aloud: createAloud(ports) }
 }
 
@@ -22,9 +22,21 @@ describe('用什么声音念', () => {
     expect(aloud(clip('雨が降る'), true)).toMatchObject({ from: 0 })
     expect(v.asked).toHaveLength(1)
   })
-  test('没有密钥，又从来没存过：马上用系统的声音', () => expect(setup({ hasKey: () => false }).aloud(clip('雨'), true)).toBe('system'))
+  test('没有密钥，本机也没有这一句：用系统的声音', async () => {
+    const { v, aloud } = setup({ keyKnown: async () => false })
+    expect(await aloud(clip('雨'), true)).toBe('system')
+    expect(v.asked).toHaveLength(0)
+  })
+  test('启动后从另一处同步来的声音，没有密钥也能直接播放，不重复请求', async () => {
+    const { v, aloud } = setup({ keyKnown: async () => false })
+    expect(await v.table.any()).toBe(false)
+    const w = wanted({ text: '雨が降る' }) as Wanted
+    await v.reopen().get(w)
+    expect(await aloud(clip('雨が降る'), false)).toMatchObject({ from: 0 })
+    expect(v.asked).toHaveLength(1)
+  })
   test('没有密钥，存着的照样能放', async () => {
-    const { v, aloud } = setup({ hasKey: () => false, keyKnown: async () => false })
+    const { v, aloud } = setup({ keyKnown: async () => false })
     await v.sounds.get(wanted({ text: '雨が降る' }) as Wanted)
     expect(await aloud(clip('雨が降る'), true)).toMatchObject({ from: 0 })
     expect(await aloud(clip('風が吹く'), true)).toBe('system')
@@ -111,10 +123,14 @@ describe('往后做几句', () => {
     await settled()
     expect(await other.v.table.under('w/')).toHaveLength(3)
   })
-  test('还没有答应花钱的不做', async () => {
-    const { v, keep } = ahead(lines, { allowed: () => false })
+  test.each(['未同意付费', '空间不足'])('%s时，每个缺少的声音只从本机查一次', async (reason) => {
+    const { v, keep, state } = ahead(lines, { allowed: () => reason !== '未同意付费' })
+    if (reason === '空间不足') v.sounds.isFull = () => true
+    const reads = vi.spyOn(v.table, 'get')
     keep('b', 0)
     await settled()
+    state.on = false
     expect(v.asked).toHaveLength(0)
+    expect(reads).toHaveBeenCalledTimes(4)
   })
 })

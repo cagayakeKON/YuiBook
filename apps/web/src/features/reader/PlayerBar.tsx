@@ -5,7 +5,7 @@ import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecordi
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { elevation, heroSurface, motion, radius, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
 import { player, setGap, setLoop, setRate, usePlayer, useSpeechOn } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
@@ -39,9 +39,9 @@ const Bar = styled('div')(({ theme }) => ({
   gap: 14,
   height: 68,
   padding: '0 12px 0 10px',
-  borderRadius: 34,
+  borderRadius: corner.player,
   boxShadow: elevation.bar,
-  '& > time': { fontSize: 14, fontVariantNumeric: 'tabular-nums' },
+  '& > time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
   [theme.containerQueries('player').down(520)]: { '& > .total': { display: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { height: 60 },
   // 竖屏：时间轴单独一行
@@ -72,11 +72,11 @@ const Options = styled('div')(({ theme }) => ({
   gap: 2,
   flex: 'none',
   '& > button': { height: 44, minWidth: 44, padding: '0 9px', borderRadius: radius.outer - 6, '&[aria-pressed=true]': { backgroundColor: role('on-hero'), color: role('hero') } },
-  '& > .rate': { fontSize: 14, lineHeight: '24px' },
+  '& > .rate': { fontSize: typeSize.caption, lineHeight: '24px' },
   '& > .source': { padding: '0 12px' },
   [theme.containerQueries('player').down(760)]: { '& > .source > span:not(.MuiButton-startIcon), & > .wide': { display: 'none' }, '& > .source > .MuiButton-startIcon': { margin: 0 } },
 }))
-const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: 24, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: 16 } })
+const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: corner.surface, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: corner.field } })
 
 interface PlayerBarProps {
   book: Book

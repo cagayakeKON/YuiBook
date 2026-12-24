@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { again, no, stream } from '../send.ts'
-import { openrouter } from './index.ts'
+import { secret } from './key.ts'
 import { tokensIn, usage } from './tokens.ts'
 
 /** 一段文字，或者一张图片（data: 开头的地址） */
 export type Part = { text: string } | { image: string }
 export interface Chat {
+  running?(): boolean
   model: string
   system: string
   user: readonly Part[]
@@ -47,7 +48,7 @@ const HOW: Record<Pace, { timeout: number; waits?: readonly number[] }> = {
 }
 
 /** 问一次，边写边给。对方不支持中途取消，断开也照样收钱，所以发出去就等它写完 */
-export async function chat({ model, system, user, format, effort, most, pace }: Chat, onText: (text: string) => void = () => undefined): Promise<Told> {
+export async function chat({ model, system, user, format, effort, most, pace, running }: Chat, onText: (text: string) => void = () => undefined): Promise<Told> {
   const parts = user.map((p) => ('text' in p ? { type: 'text', text: p.text } : { type: 'image_url', image_url: { url: p.image } }))
   const body = JSON.stringify({
     model,
@@ -67,7 +68,7 @@ export async function chat({ model, system, user, format, effort, most, pace }: 
   let finish: Told['finish'] | null = null
   let id: string | null = null
   let spent: Told['spent'] = null
-  const whole = await stream('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { service: 'openrouter', secret: openrouter.secret, authorize: (key) => `Bearer ${key}`, ...HOW[pace] }, (data) => {
+  const whole = await stream('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { service: 'openrouter', secret, authorize: (key) => `Bearer ${key}`, running, ...HOW[pace] }, (data) => {
     if (data === '[DONE]') return text !== ''
     const found = chunk.safeParse(readJson(data))
     if (!found.success) return text !== ''

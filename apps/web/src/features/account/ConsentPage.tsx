@@ -3,13 +3,13 @@ import { type AppAsked, type AppScope, appScopes, usualScopes } from '@yuibook/s
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { consent } from '../../data/apps.ts'
-import { type Trouble, troubleOf } from '../../data/sync/server.ts'
+import { isNetwork, type NetworkTrouble, type Trouble, troubleOf } from '../../data/sync/server.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, CheckRow, Field, Notice, Wordmark } from '../../ui/index.ts'
 import { whyNot } from './words.ts'
 
-type View = { at: 'loading' } | { at: 'signIn' } | { at: 'ask'; asked: AppAsked } | { at: 'failed'; why: 'stale' | 'unknown' | 'offline' }
+type View = { at: 'loading' } | { at: 'signIn' } | { at: 'ask'; asked: AppAsked } | { at: 'failed'; why: 'stale' | 'unknown' | NetworkTrouble }
 const NAMES = { 'records:read': 'read', 'records:add': 'add', 'records:edit': 'edit', 'text:read': 'text' } as const
 
 const Root = styled('main')({ height: '100%', overflow: 'auto', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom))' })
@@ -19,14 +19,14 @@ const Sheet = styled('form')({
   borderRadius: radius.outer,
   background: role('surface-container-low'),
   '--field-ground': role('paper'),
-  '& > h1': { fontSize: 24, lineHeight: '32px', fontWeight: 500, textWrap: 'balance', overflowWrap: 'anywhere', marginTop: 20 },
-  '& > p': { fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', overflowWrap: 'anywhere', marginTop: 6 },
+  '& > h1': { fontSize: typeSize.titleLarge, lineHeight: '32px', fontWeight: 500, textWrap: 'balance', overflowWrap: 'anywhere', marginTop: 20 },
+  '& > p': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', overflowWrap: 'anywhere', marginTop: 6 },
   '& > p + p': { marginTop: 14 },
 })
 const Scopes = styled('div')({ display: 'grid', gap: 2, margin: '18px 0 14px', borderRadius: radius.inner, overflow: 'hidden', '& > label': { padding: '12px 14px', borderRadius: radius.joint, background: role('paper') } })
 /** 说明。上面是卡片或者提醒，离开一点 */
 const Terms = styled('p')({ '&&': { marginTop: 14 } })
-const Wrong = styled('p')({ minHeight: 24, '&&': { color: role('error'), fontSize: 14, lineHeight: '20px', marginTop: 12 } })
+const Wrong = styled('p')({ minHeight: 24, '&&': { color: role('error'), fontSize: typeSize.caption, lineHeight: '20px', marginTop: 12 } })
 const Actions = styled('div')({ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 20 })
 
 /**
@@ -44,7 +44,7 @@ export function ConsentPage({ search }: { search: string }) {
   const [wrong, setWrong] = useState<Trouble | null>(null)
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null)
 
-  const failed = useCallback((trouble: Trouble) => setView(trouble === 'signedOut' ? { at: 'signIn' } : { at: 'failed', why: trouble === 'offline' ? 'offline' : 'stale' }), [])
+  const failed = useCallback((trouble: Trouble) => setView(trouble === 'signedOut' ? { at: 'signIn' } : { at: 'failed', why: isNetwork(trouble) ? trouble : 'stale' }), [])
   const look = useCallback(async () => {
     const said = new URLSearchParams(query)
     if (said.has('error') || !said.has('client_id')) return setView({ at: 'failed', why: said.get('error') === 'unknown_app' ? 'unknown' : 'stale' })
@@ -117,9 +117,9 @@ export function ConsentPage({ search }: { search: string }) {
           <>
             <h1>{t('failed.title')}</h1>
             <p data-testid={ids.consent.status} data-state={view.why}>
-              {view.why === 'offline' ? whyNot('offline', account) : t(`failed.${view.why}`)}
+              {view.why === 'unknown' || view.why === 'stale' ? t(`failed.${view.why}`) : whyNot(view.why, account)}
             </p>
-            {view.why === 'offline' && <Actions>{go(t('failed.again'))}</Actions>}
+            {view.why !== 'unknown' && view.why !== 'stale' && <Actions>{go(t('failed.again'))}</Actions>}
           </>
         )}
         {view.at === 'ask' && closed && (

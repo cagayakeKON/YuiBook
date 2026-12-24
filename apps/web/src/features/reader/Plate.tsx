@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { type Book, faceOf, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, radius, role, SAFE_BOTTOM, shapeMask } from '../../theme/index.ts'
+import { bookFont, fonts, radius, role, SAFE_BOTTOM, shapeMask, typeSize } from '../../theme/index.ts'
 
 const TEXT_SHADOW = '0 2px 18px #0008'
 const Root = styled('div')({
@@ -42,7 +42,7 @@ const Root = styled('div')({
     '& > h1, & > p': { textShadow: 'none' },
     '& > h1': { writingMode: 'horizontal-tb', right: '9%', letterSpacing: 0, overflowWrap: 'anywhere' },
   },
-  '@media (max-height:499px)': { '& > h1': { fontSize: 38 } },
+  '@media (max-height:499px)': { '& > h1': { fontSize: typeSize.display } },
 })
 
 /** 扉页：这本书的画，书名和作者 */

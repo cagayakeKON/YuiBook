@@ -68,7 +68,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
     const v = favoriteView(state, f)
     const s = v.place?.book.sentences[v.place.index]
     if (v.place && s && f.kind !== 'grammar') {
-      const found = f.kind === 'word' ? resolveResult(state, { type: 'word', lang: f.lang, lemma: f.text, bookId: v.place.book.id, sentenceId: s.id }) : resolveResult(state, { type: 'sentence', bookId: v.place.book.id, sentenceId: s.id })
+      const found = f.kind === 'word' ? resolveResult(state, { type: 'word', lang: f.lang, lemma: f.text, reading: f.reading, bookId: v.place.book.id, sentenceId: s.id }) : resolveResult(state, { type: 'sentence', bookId: v.place.book.id, sentenceId: s.id })
       if (found) return { ...found, ref, reading: v.reading, meaning: v.meaning, draft: { ...found.draft, id: f.id } }
     }
     const point = v.place?.book.sentences[v.place.index]?.grammar.find((g) => g.title === f.text)
@@ -112,13 +112,14 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
   }
   if (ref.type === 'word') {
     const here = at(state, ref.bookId, ref.sentenceId)
-    const word = here?.book.sentences[here.index]?.words.find((w) => w.lemma === ref.lemma)
+    const word = here?.book.sentences[here.index]?.words.find((w) => w.lemma === ref.lemma && (!ref.reading || ref.reading === w.lemmaReading))
     const entry = library.words.get(wordKey(ref.lang, ref.lemma))
     // 没有说是哪一句的，先找解释过的
-    const best = here && word ? { ...here, word } : (entry?.places.find((p) => p.word.meaning) ?? entry?.places[0])
+    const matches = ref.reading ? entry?.places.filter((p) => p.word.lemmaReading === ref.reading) : entry?.places
+    const best = here && word ? { ...here, word } : (matches?.find((p) => p.word.meaning) ?? matches?.[0])
     const s = best?.book.sentences[best.index]
     if (!best || !s) return null
-    const head = entry ? headword(entry) : best.word
+    const head = entry ? headword(entry, best.word) : best.word
     const place = { book: best.book, index: best.index }
     const draft = wordDraft(library, place, best.word)
     const own = records.favorites.get(draft.id)?.own
@@ -141,7 +142,7 @@ export function resolveResult(state: State, ref: ResultRef): ResultView | null {
       ...occurrences(
         places.length ? places : [best],
         place,
-        (x) => markWord(x, ref.lemma),
+        (x) => markWord(x, ref.lemma, head.lemmaReading),
         (p) => p.word.meaning,
       ),
     }

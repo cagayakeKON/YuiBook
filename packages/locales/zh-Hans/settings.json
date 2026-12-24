@@ -138,6 +138,7 @@
   "voice": "声音",
   "voicePick": "换声音",
   "usage": {
+    "readFailed": "暂时无法读取用量记录",
     "by": "看金额还是 token",
     "money": "金额",
     "tokens": "Token",
@@ -195,6 +196,7 @@
       "remove": "删掉",
       "removed": "已删掉",
       "failed": "没能删掉，请再试一次",
+      "readFailed": "没能读取已存的解释和朗读占用的空间，请再试一次。",
       "none": "没有存着的内容了。",
       "restRow": "{{count, number}} 个，{{size, megabytes}} MB，做的时候花了约 ${{cost, fine}}",
       "explain": {

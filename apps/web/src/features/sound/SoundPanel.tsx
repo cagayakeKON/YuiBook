@@ -6,7 +6,7 @@ import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { onVoices, voiceName } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Floating, Icon, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch } from '../../ui/index.ts'
 import { useCloudBook } from '../cloud/index.ts'
 import { openVoices, player, setGap, setLoop, setRate, useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
@@ -22,15 +22,15 @@ const Root = styled(Floating)({
   width: 'min(400px,calc(100vw - 24px))',
   maxHeight: 'calc(100dvh - 112px)',
   overflow: 'auto',
-  borderRadius: 24,
+  borderRadius: corner.surface,
   padding: 10,
-  fontSize: 15,
+  fontSize: typeSize.bodySmall,
   lineHeight: 1.65,
   // 下面还有东西时，底边有一道影子；到底了就没有
   background: `linear-gradient(transparent, ${role('paper')} 70%) 0 100%/100% 44px no-repeat local, linear-gradient(transparent, light-dark(#00000024,#0009)) 0 100%/100% 18px no-repeat scroll, ${role('paper')}`,
   '&[data-tall]': { right: 12, bottom: 134, maxHeight: 'calc(100dvh - 146px)' },
   '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '8px 12px' },
-  '& small': { display: 'block', fontSize: 13, color: role('on-surface-variant') },
+  '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant') },
 })
 const Row = styled(Pressable)({
   display: 'flex',

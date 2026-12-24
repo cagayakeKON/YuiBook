@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, useData } from '../../data/index.ts'
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { heroSurface, radius } from '../../theme/index.ts'
+import { corner, heroSurface, radius, typeSize } from '../../theme/index.ts'
 import { AskForm } from './AskForm.tsx'
 import { BookBackdrop } from './BookBackdrop.tsx'
 import { Examples } from './Examples.tsx'
@@ -26,19 +26,19 @@ const Hero = styled('div')(({ theme }) => ({
   justifyContent: 'center',
   gap: 28,
   padding: '40px 24px',
-  '& > h1': { fontSize: 32, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em' },
+  '& > h1': { fontSize: typeSize.headingLarge, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em' },
   '& > .text': {
     inset: '28px 32px',
     ...mask('linear-gradient(90deg,transparent,#000 30px calc(50% - 430px),transparent calc(50% - 386px) calc(50% + 386px),#000 calc(50% + 430px))'),
   },
-  [theme.containerQueries('page').up(620)]: { '& > h1': { fontSize: 40, lineHeight: '52px' } },
+  [theme.containerQueries('page').up(620)]: { '& > h1': { fontSize: typeSize.displayLarge, lineHeight: '52px' } },
   [theme.containerQueries('page').between(620, 1041)]: {
     justifyContent: 'flex-end',
     paddingBottom: 36,
     gap: 22,
     '& > .text': { inset: '28px 32px 184px', ...mask('linear-gradient(#000 40%,transparent)') },
   },
-  [theme.containerQueries('page').up(1500)]: { '& > .text': { fontSize: 26, inset: '40px 48px' } },
+  [theme.containerQueries('page').up(1500)]: { '& > .text': { fontSize: typeSize.headingSmall, inset: '40px 48px' } },
   [theme.containerQueries('page').down(620)]: {
     minHeight: 340,
     marginInline: 'calc(var(--gutter) * -1)',
@@ -46,10 +46,10 @@ const Hero = styled('div')(({ theme }) => ({
     padding: '32px 16px 28px',
     justifyContent: 'flex-end',
     gap: 20,
-    '& > h1': { fontSize: 28, lineHeight: '36px', alignSelf: 'flex-start' },
-    '& > .text': { inset: '20px 16px 176px', fontSize: 17, ...mask('linear-gradient(#000 30%,transparent)') },
+    '& > h1': { fontSize: typeSize.heading, lineHeight: '36px', alignSelf: 'flex-start' },
+    '& > .text': { inset: '20px 16px 176px', fontSize: typeSize.bodyLarge, ...mask('linear-gradient(#000 30%,transparent)') },
   },
-  '&[data-sheet]': { minHeight: 300, margin: 0, borderRadius: 24, '& > h1': { fontSize: 28, lineHeight: '36px' } },
+  '&[data-sheet]': { minHeight: 300, margin: 0, borderRadius: corner.surface, '& > h1': { fontSize: typeSize.heading, lineHeight: '36px' } },
 }))
 
 /** 还没有查什么的时候：一个大输入框，查过的，和几个例子 */

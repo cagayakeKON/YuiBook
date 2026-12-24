@@ -1,5 +1,6 @@
-import { type CollectionName, merge, type RecordOf, sameContent } from '@yuibook/shared'
+import { type CollectionName, merge, type RecordOf, same, sameContent } from '@yuibook/shared'
 import type { z } from 'zod'
+import { recordAction, report } from '../../diagnostics.ts'
 import type { Write } from '../db/index.ts'
 import type { DataState, DataStore } from '../store.ts'
 
@@ -56,19 +57,34 @@ export function createRunner(store: DataStore, clock: () => number = Date.now, n
       // 写了一遍、内容没有变的，不算改过
       return sameContent(before, w.record) ? [] : [{ before, after: stamp(w, now, before) }]
     })
+    if (done.length) recordAction(call.command.name)
     store.write(done.map((d) => d.after))
     return () => {
       const now = clock()
+      let kept = false
       const back = done.flatMap(({ before, after }) => {
         const current = recordAt(store.getState(), after)
-        // 后来在别处删掉了，或者又加回来了，就不碰它
-        if (!current !== !after.record) return []
         const at = after.at ?? 0
-        const old = stamp({ ...after, record: before } as Write, Math.max(now, at + 1), current)
-        const merged = merge(after.collection, { record: after.record, at }, { record: old.record, at: old.at ?? 0 }, { record: current, at: current?.updatedAt ?? at })
-        return [{ ...after, record: merged.record, at: merged.at } as Write]
+        let record = before
+        if (!sameContent(current, after.record)) {
+          // 后来又被删掉、加回来，或者新增后被别人改过，不能整条撤掉。
+          if (!current || !after.record || !before) {
+            kept = true
+            return []
+          }
+          const written = after.record
+          const conflict = [...new Set([...Object.keys(before), ...Object.keys(written)])].some((key) => key !== 'updatedAt' && !same(Reflect.get(before, key), Reflect.get(written, key)) && !same(Reflect.get(written, key), Reflect.get(current, key)) && !same(Reflect.get(before, key), Reflect.get(current, key)))
+          kept ||= conflict
+          if (conflict && after.collection === 'notes') return []
+          // 先合并，让同一项上后来写的值胜出。最后才给实际撤销的修改打上新时间。
+          record = merge(after.collection, { record: written, at }, { record: before, at: before.updatedAt }, { record: current, at: Math.max(current.updatedAt, before.updatedAt + 1) }).record
+          if (sameContent(record, current)) return []
+        }
+        return [stamp({ ...after, record } as Write, Math.max(now, at + 1), current)]
       })
+      if (back.length) recordAction('action.undo')
       store.write(back)
+      if (kept) report({ area: 'sync', code: 'sync.undo', level: 'warning' })
     }
   }
 }

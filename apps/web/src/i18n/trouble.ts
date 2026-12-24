@@ -1,8 +1,20 @@
 import type { TFunction } from 'i18next'
 
 /** 没有做成的几种说法。key 是还没有接上 AI */
-export type Trouble = 'key' | 'offline' | 'busy' | 'badKey' | 'credit' | 'model' | 'refused' | 'blind' | 'empty' | 'bad'
-const WHY: Record<string, Trouble> = { 'explain.key': 'key', offline: 'offline', 'openrouter.busy': 'busy', 'openrouter.key': 'badKey', 'openrouter.credit': 'credit', 'openrouter.refused': 'model', content: 'refused', 'explain.blind': 'blind', 'explain.empty': 'empty' }
+export type Trouble = 'key' | 'offline' | 'busy' | 'badKey' | 'credit' | 'model' | 'refused' | 'blind' | 'empty' | 'bad' | 'read'
+const WHY: Record<string, Trouble> = {
+  'storage.answer': 'read',
+  'content.missing': 'read',
+  'explain.key': 'key',
+  offline: 'offline',
+  'openrouter.busy': 'busy',
+  'openrouter.key': 'badKey',
+  'openrouter.credit': 'credit',
+  'openrouter.refused': 'model',
+  content: 'refused',
+  'explain.blind': 'blind',
+  'explain.empty': 'empty',
+}
 export const troubleOf = (code: string): Trouble => WHY[code] ?? 'bad'
 /** 短的，放在提示里 */
 export const whyNot = (code: string, t: TFunction<'explain'>): string => t(`why.${troubleOf(code)}`)

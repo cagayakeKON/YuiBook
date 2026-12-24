@@ -1,11 +1,11 @@
-import { readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { CloudRow, FileSaved, FilesDropped, FilesPulled, RowsPulled, RowsPushed, ShelvesChanged } from '@yuibook/shared'
 import { PART, partHashOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Device, joined, type Server, startServer } from '../testing/device.ts'
-import { filesIn } from './files.ts'
+import { filesIn, scheduleSweeps } from './files.ts'
 
 let server: Server
 beforeEach(async () => {
@@ -181,6 +181,58 @@ describe('文件', () => {
     expect((await d.ask('GET', `/api/files/parts/${(b as Cut).parts[0]}`)).status).toBe(200)
     expect((await d.ask('GET', `/api/files/parts/${(a as Cut).parts[0]}`)).status).toBe(404)
   })
+  test('清理前再次核对实际引用，修复误记成空闲的段', async () => {
+    const d = await joined(server, EMAIL)
+    const file = await cut(words('雨'), 'application/json')
+    await upload(d, 'x', file)
+    server.db.exec('UPDATE parts SET free_since = 0')
+    server.files.sweep()
+    expect((await d.ask('GET', `/api/files/parts/${file.parts[0]}`)).status).toBe(200)
+    expect((await d.send('GET', '/api/files/space')).body.used).toBe(file.size)
+  })
+  test.each(['定时', '腾空间'])('%s清理时一个段出错，其他段照常清理，重试只处理剩下的', async (kind) => {
+    server.close()
+    server = await startServer(undefined, 10)
+    const d = await joined(server, EMAIL)
+    const files = await Promise.all(['一', '二', '三'].map((name) => cut(words(name), 'text/plain')))
+    for (const f of files) await put(d, f.parts[0] as string, f.pieces[0] as Uint8Array<ArrayBuffer>)
+    server.db.exec("UPDATE parts SET free_since = rowid; CREATE TEMP TRIGGER failSecond BEFORE DELETE ON parts WHEN OLD.rowid = 2 BEGIN SELECT RAISE(ABORT, 'failed'); END")
+    const left = () => server.db.prepare('SELECT hash FROM parts').all()
+    const next = await cut(words('四'), 'text/plain')
+    const { id } = await d.account()
+    const clean = kind === '定时' ? server.files.sweep : () => server.files.save(id, { epoch: epoch(), seq: 0, path: 'x', ...next })
+    expect(clean).toThrow()
+    expect(left()).toEqual([{ hash: files[1]?.parts[0] }])
+    expect(onDisk()).toBe(1)
+    server.db.exec('DROP TRIGGER failSecond')
+    server.files.sweep()
+    expect(left()).toEqual([])
+    expect(onDisk()).toBe(0)
+  })
+  test('每日清理出错后服务继续运行，一小时后重试，停止后不再调度', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const hour = 3600_000
+    let calls = 0
+    try {
+      const stop = scheduleSweeps(() => {
+        if (++calls === 1) throw Object.assign(new Error('secret path'), { code: 'EIO' })
+      })
+      await vi.advanceTimersByTimeAsync(24 * hour)
+      expect(calls).toBe(1)
+      expect(log).toHaveBeenCalledWith('files.sweep', 'EIO')
+      expect((await server.app.request('/api/health')).status).toBe(200)
+      await vi.advanceTimersByTimeAsync(hour)
+      expect(calls).toBe(2)
+      await vi.advanceTimersByTimeAsync(24 * hour)
+      expect(calls).toBe(3)
+      stop()
+      await vi.advanceTimersByTimeAsync(24 * hour)
+      expect(calls).toBe(3)
+    } finally {
+      log.mockRestore()
+    }
+  })
   test('服务器上的一段丢了，再交一次会要回来', async () => {
     const d = await joined(server, EMAIL)
     const file = await cut(words('雨'), 'application/json')
@@ -191,6 +243,51 @@ describe('文件', () => {
     expect((await save(d, 'x', file, 1)).body).toEqual({ state: 'missing', parts: file.parts })
     expect(await upload(d, 'x', file)).toEqual({ state: 'saved', seq: 1, from: 1 })
     expect((await d.ask('GET', `/api/files/parts/${file.parts[0]}`)).status).toBe(200)
+  })
+  test('恢复后补传的段还在用，清理一周前的空闲段也不会删掉', async () => {
+    const d = await joined(server, EMAIL)
+    const file = await cut(words('雨'), 'application/json')
+    await upload(d, 'x', file)
+    // 恢复的清单还在，但少了一段的元数据和引用。
+    server.db.exec('DELETE FROM parts; DELETE FROM file_parts')
+    expect(await upload(d, 'x', file, 1)).toEqual({ state: 'saved', seq: 1, from: 1 })
+    const later = filesIn(server.db, join(server.data, 'files'), 1024 ** 3, () => Date.now() + 8 * 24 * 3600_000)
+    later.sweep()
+    expect((await d.send('GET', '/api/files/space')).body.used).toBe(file.size)
+    const got = await d.ask('GET', `/api/files/parts/${file.parts[0]}`)
+    expect(await got.text()).toBe('雨')
+    // 同一段又给另一份文件用过，删掉另一份也不能误删它。
+    await upload(d, 'y', file)
+    await d.send('POST', '/api/files/drop', { epoch: epoch(), files: [{ path: 'y', seq: 2 }] })
+    later.sweep()
+    expect((await d.ask('GET', `/api/files/parts/${file.parts[0]}`)).status).toBe(200)
+  })
+  test('补传完但还没有重交清单就断开，已有引用的段也不会被当成空闲', async () => {
+    const d = await joined(server, EMAIL)
+    const file = await cut(words('雨'), 'application/json')
+    await upload(d, 'x', file)
+    server.db.exec('DELETE FROM parts')
+    await put(d, file.parts[0] as string, file.pieces[0] as Uint8Array<ArrayBuffer>)
+    filesIn(server.db, join(server.data, 'files'), 1024 ** 3, () => Date.now() + 8 * 24 * 3600_000).sweep()
+    expect((await d.ask('GET', `/api/files/parts/${file.parts[0]}`)).status).toBe(200)
+  })
+  test('文件还在但无法读取时报告服务端错误，日志不泄露文件路径', async () => {
+    const d = await joined(server, EMAIL)
+    const file = await cut(words('雨'), 'application/json')
+    await upload(d, 'x', file)
+    const hash = file.parts[0] as string
+    const place = join(server.data, 'files', (await d.account()).id, hash.slice(0, 2), hash)
+    rmSync(place)
+    mkdirSync(place)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const reply = await d.send('GET', `/api/files/parts/${hash}`)
+      expect([reply.status, reply.body]).toEqual([500, { problem: 'broken' }])
+      expect(logged).toHaveBeenCalledWith('GET /api/files/parts/:hash', expect.stringMatching(/^E[A-Z]+$/))
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(hash)
+    } finally {
+      logged.mockRestore()
+    }
   })
   test('内容和指纹对不上、比说好的大、解开以后太大，都不要', async () => {
     const d = await joined(server, EMAIL)
@@ -228,6 +325,37 @@ describe('文件', () => {
     expect(await upload(d, 'books/a/audio/2.mp3', two)).toMatchObject({ state: 'saved' })
     expect((await d.send('GET', '/api/files/space')).body).toEqual({ used: PART - 5, limit: PART + 1000 })
     expect(onDisk()).toBe(1)
+  })
+  test('两份文件同时传，预先都放得下，存完也不能超过账号上限', async () => {
+    server.close()
+    server = await startServer(undefined, 100)
+    const d = await joined(server, EMAIL)
+    const { id } = await d.account()
+    const files = await Promise.all([1, 2].map((n) => cut(new Uint8Array(80).fill(n), 'audio/mpeg')))
+    for (const [i, f] of files.entries()) expect((await save(d, String(i), f)).body.state).toBe('missing')
+    const results = await Promise.allSettled(files.map((f) => server.files.putPart(id, f.parts[0] as string, f.pieces[0] as Uint8Array<ArrayBuffer>, false)))
+    const winner = results.findIndex((r) => r.status === 'fulfilled')
+    expect(results.filter((r) => r.status === 'rejected')).toMatchObject([{ reason: { problem: 'full' } }])
+    expect((await save(d, String(winner), files[winner] as Cut)).body.state).toBe('saved')
+    expect((await save(d, String(1 - winner), files[1 - winner] as Cut)).status).toBe(413)
+    expect(server.files.space(id)).toEqual({ used: 80, limit: 100 })
+    expect(onDisk()).toBe(1)
+  })
+  test('空间刚好够时重复传同一段和补传缺失文件都不重复计费', async () => {
+    server.close()
+    server = await startServer(undefined, 100)
+    const d = await joined(server, EMAIL)
+    const { id } = await d.account()
+    const f = await cut(new Uint8Array(100).fill(1), 'audio/mpeg')
+    const send = () => server.files.putPart(id, f.parts[0] as string, f.pieces[0] as Uint8Array<ArrayBuffer>, false)
+    await Promise.all([send(), send()])
+    expect((await save(d, 'a', f)).body.state).toBe('saved')
+    expect(onDisk()).toBe(1)
+    const [stored] = readdirSync(join(server.data, 'files'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+    if (!stored) throw new Error('文件没有写入')
+    rmSync(join(stored.parentPath, stored.name))
+    expect(await upload(d, 'a', f, 1)).toEqual({ state: 'saved', seq: 1, from: 1 })
+    expect(server.files.space(id)).toEqual({ used: 100, limit: 100 })
   })
   test('存在硬盘上的录音是原样的', async () => {
     const d = await joined(server, EMAIL)

@@ -6,7 +6,7 @@ import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripL
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { heroSurface, hideScrollbar, joinedRows, radius, role, wellColor } from '../../theme/index.ts'
+import { corner, heroSurface, hideScrollbar, joinedRows, radius, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
@@ -21,8 +21,8 @@ const Head = styled('header')({
   minHeight: 76,
   padding: '12px 20px 12px 10px',
   [WIDE]: { paddingInline: '14px 28px' },
-  '& > h2': { flex: 1, fontSize: 20, lineHeight: '28px', fontWeight: 500 },
-  '& > h2 > small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' },
+  '& > h2': { flex: 1, fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 500 },
+  '& > h2 > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' },
   [NARROW]: { '& > .MuiButton-root': { width: 44, height: 44, padding: 0, fontSize: 0, gap: 0, '& > span': { margin: 0 } } },
 })
 const Body = styled('div')({ flex: 1, minHeight: 0, display: 'grid', [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px' } })
@@ -40,7 +40,7 @@ const Now = styled('aside')({
     overflow: 'hidden auto',
     ...hideScrollbar,
   },
-  '& > .where': { display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, lineHeight: '24px', fontWeight: 500 },
+  '& > .where': { display: 'flex', alignItems: 'center', gap: 10, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500 },
   '& > .text': { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 24 },
   '& > .text > :first-of-type': { fontSize: 'clamp(24px,2.15vw,46px)', lineHeight: 1.85, fontWeight: 500, lineBreak: 'strict', '&:lang(en)': { lineHeight: 1.5 } },
   '& > .text > :not(:first-of-type)': { fontSize: 'clamp(17px,1.1vw,22px)', lineHeight: 1.75, opacity: 0.86 },
@@ -61,21 +61,21 @@ const Row = styled('li')({
   [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
 })
 /** 整行已经会变色，字自己不再盖一层 */
-const Text = styled(Pressable)({ backgroundImage: 'none', fontSize: 19, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
+const Text = styled(Pressable)({ backgroundImage: 'none', fontSize: typeSize.subtitleLarge, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
 const Stepper = styled('span')({
   display: 'inline-flex',
   alignItems: 'center',
   flex: 'none',
   height: 44,
-  borderRadius: 22,
+  borderRadius: corner.pill,
   background: wellColor,
   color: role('on-surface'),
   '--icon-fg': 'currentColor',
   // “约 0:12.2”也放得下，每一行的 − 和 + 才对得齐
-  '& > time': { minWidth: 84, textAlign: 'center', fontSize: 15, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
-  '& > button': { fontSize: 20, fontWeight: 400 },
+  '& > time': { minWidth: 84, textAlign: 'center', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '& > button': { fontSize: typeSize.titleSmall, fontWeight: 400 },
   '[aria-current=true] > &': { background: role('paper') },
-  '&[data-large]': { height: 52, borderRadius: 26, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: 17, minWidth: 92 }, '& > button': { width: 52, height: 52, fontSize: 24 } },
+  '&[data-large]': { height: 52, borderRadius: corner.surfaceLarge, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: typeSize.bodyLarge, minWidth: 92 }, '& > button': { width: 52, height: 52, fontSize: typeSize.titleLarge } },
 })
 const NUDGE = 0.2
 const GAP = 0.1

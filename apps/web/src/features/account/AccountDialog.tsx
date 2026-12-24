@@ -5,14 +5,15 @@ import { useTranslation } from 'react-i18next'
 import { changePassword, checkLink, codeIn, giveUp, keepHere, type Own, openLink, settle, signIn, signOut, startEmpty } from '../../data/account.ts'
 import type { Who } from '../../data/space.ts'
 import { troubleOf } from '../../data/sync/server.ts'
+import { report } from '../../diagnostics.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, Field, toast } from '../../ui/index.ts'
 import { accountDialog, type Start } from './store.ts'
 import { type Wrong, whyNot } from './words.ts'
 
 type Step = Start | { at: 'join'; code: string } | { at: 'reset'; code: string; email: string } | { at: 'keep'; who: Who; own: Own }
-const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: 14, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
+const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: typeSize.caption, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
 
 /** 登录、注册、重设密码、改密码、退出，都在这一个弹窗里，一步一步走 */
 export function AccountDialog() {
@@ -47,6 +48,16 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
     try {
       if ((await work()) === 'moving') return
     } catch (e) {
+      if (e instanceof Error && e.message.startsWith('space.')) {
+        report({ area: 'account', level: 'critical', code: 'storage.space' })
+        setBusy(false)
+        return
+      }
+      if (e instanceof Error && e.message === 'storage.unsaved') {
+        setBusy(false)
+        return
+      }
+      report({ area: 'account', level: 'error', code: 'account.failed', visible: true })
       const trouble = troubleOf(e)
       setWrong(trouble === 'wrong' && step.at === 'password' ? 'wrongNow' : trouble)
     }
@@ -104,7 +115,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
     code: { title: t(at === 'code' && step.forgot ? 'code.forgot' : 'code.title'), lead: t(at === 'code' && step.forgot ? 'code.forgotLead' : 'code.lead'), submit: t('code.next') },
     join: { title: t('join.title'), lead: t('join.lead'), submit: t('join.submit') },
     reset: { title: t('reset.title'), lead: t('reset.lead'), submit: t('reset.submit') },
-    keep: { title: t('keep.title'), lead: at === 'keep' ? t(step.own.books && step.own.favorites ? 'keep.both' : step.own.books ? 'keep.books' : 'keep.favorites', { ...step.own }) : undefined, submit: t('keep.yes') },
+    keep: { title: t('keep.title'), lead: at === 'keep' ? t(!step.own.books && !step.own.favorites ? 'keep.personal' : step.own.books && step.own.favorites ? 'keep.both' : step.own.books ? 'keep.books' : 'keep.favorites', { ...step.own }) : undefined, submit: t('keep.yes') },
     password: { title: t('change.title'), lead: t('change.lead'), submit: t('change.submit') },
     leave: { title: t('leave.ask'), lead: t('leave.lead'), submit: t('leave.submit') },
   }[at]

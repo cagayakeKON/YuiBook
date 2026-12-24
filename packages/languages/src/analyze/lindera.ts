@@ -17,12 +17,13 @@ interface Builder {
   build(): { tokenize(text: string): { surface: string; isUnknown: boolean; details: string[] }[] }
 }
 
+const field = (value: string) => (/[,"\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)
 export function openDictionary(lindera: Lindera, read: (name: string) => Uint8Array): Dictionary {
   const system = lindera.loadDictionaryFromBytes(...DICTIONARY_FILES.map(read))
   const build = (entries: Entry[]): Dictionary => {
     const builder = new lindera.TokenizerBuilder()
     builder.setDictionaryInstance(system)
-    if (entries.length) builder.setUserDictionaryInstance(lindera.loadUserDictionaryFromBytesFor(new TextEncoder().encode(entries.map((e) => `${e.surface},${e.kind},${e.reading}`).join('\n')), system))
+    if (entries.length) builder.setUserDictionaryInstance(lindera.loadUserDictionaryFromBytesFor(new TextEncoder().encode(entries.map((e) => [e.surface, e.kind, e.reading].map(field).join(',')).join('\n')), system))
     builder.setMode(lindera.Mode.normal())
     const tokenizer = builder.build()
     return {

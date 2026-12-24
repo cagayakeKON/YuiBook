@@ -4,7 +4,7 @@ import { Fragment, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, hasLetters, phraseOf, type Sentence, wordText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { hideScrollbar, radius, role, wordColors } from '../../theme/index.ts'
+import { hideScrollbar, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { BookText, Button, Floating } from '../../ui/index.ts'
 import { type Explaining, TroubleButtons, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
@@ -30,11 +30,11 @@ const Item = styled('li')({
   ...wordColors(),
   '& + li': { borderTop: `1px solid ${role('outline-variant')}` },
   '& > div': { flex: 1 },
-  '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: 21, lineHeight: '30px', '& > b': { fontWeight: 600 } },
-  '& small': { marginLeft: 10, fontSize: 14, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
-  '& p': { fontSize: 16, lineHeight: '24px' },
+  '& .word': { color: `var(--word, ${role('on-surface')})`, fontSize: typeSize.titleMedium, lineHeight: '30px', '& > b': { fontWeight: 600 } },
+  '& small': { marginLeft: 10, fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
+  '& p': { fontSize: typeSize.body, lineHeight: '24px' },
 })
-const Foot = styled('div')({ display: 'flex', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: `1px solid ${role('outline-variant')}`, '& > .MuiButton-root': { height: 44, fontSize: 15 } })
+const Foot = styled('div')({ display: 'flex', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: `1px solid ${role('outline-variant')}`, '& > .MuiButton-root': { height: 44, fontSize: typeSize.bodySmall } })
 
 function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Word }) {
   const { t } = useTranslation('reader')

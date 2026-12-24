@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { language, NATIVE } from '@yuibook/languages'
+import { defaultLanguage, language, NATIVE } from '@yuibook/languages'
 import { isFunctionWord } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -8,7 +8,7 @@ import { trials, trySentence } from '../../engine/explain/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { troubleOf } from '../../i18n/trouble.ts'
 import { ids } from '../../testids.ts'
-import { radius, role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button } from '../../ui/index.ts'
 
 const Root = styled('section')({
@@ -16,16 +16,16 @@ const Root = styled('section')({
   padding: '14px 12px 14px 18px',
   borderRadius: radius.field,
   background: role('paper'),
-  '& > div:first-of-type': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', '& > p': { flex: '1 1 180px', fontSize: 16, lineHeight: '24px', fontWeight: 500 } },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
+  '& > div:first-of-type': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', '& > p': { flex: '1 1 180px', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 } },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
 })
-const Said = styled('div')({ margin: '12px 6px 4px 0', fontSize: 17, lineHeight: '28px', '& > p + p': { marginTop: 4 } })
+const Said = styled('div')({ margin: '12px 6px 4px 0', fontSize: typeSize.bodyLarge, lineHeight: '28px', '& > p + p': { marginTop: 4 } })
 const Words = styled('ul')({
   display: 'flex',
   flexWrap: 'wrap',
   gap: '2px 16px',
   margin: '6px 0',
-  '& > li': { fontSize: 14, lineHeight: '24px', color: role('on-surface-variant'), '& > b': { marginRight: 6, fontSize: 15, fontWeight: 500, color: role('on-surface') } },
+  '& > li': { fontSize: typeSize.caption, lineHeight: '24px', color: role('on-surface-variant'), '& > b': { marginRight: 6, fontSize: typeSize.bodySmall, fontWeight: 500, color: role('on-surface') } },
 })
 const tenths = (ms: number) => Math.round(ms / 100) / 10
 
@@ -35,7 +35,7 @@ export function TryModel({ model }: { model: string }) {
   const connected = useStore(openrouter.connection, (c) => c.state === 'on')
   const trial = useStore(trials, (all) => all[model])
   const [book] = recentBooks(getData())
-  const lang = trial?.lang ?? book?.lang.code ?? 'ja'
+  const lang = trial?.lang ?? book?.lang.code ?? defaultLanguage.code
   if (!connected) return null
   const { explain, justify } = language(lang)
   const { state, result } = trial ?? {}

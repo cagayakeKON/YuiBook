@@ -74,8 +74,8 @@ export function glosses(s: Line): GlossCell[] {
   return out
 }
 
-export function markWord(s: Line, lemma: string): Segment[] {
-  return joined(pieces(s).map((p) => ({ text: p.text, mark: p.word?.lemma === lemma })))
+export function markWord(s: Line, lemma: string, reading?: string): Segment[] {
+  return joined(pieces(s).map((p) => ({ text: p.text, mark: p.word?.lemma === lemma && (!reading || !p.word.lemmaReading || p.word.lemmaReading === reading) })))
 }
 export function markText(text: string, query: string): Segment[] {
   const i = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1

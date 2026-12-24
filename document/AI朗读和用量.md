@@ -304,3 +304,19 @@ apps/web/src/
 - [Gemini 朗读](https://ai.google.dev/gemini-api/docs/speech-generation)、[价格](https://ai.google.dev/gemini-api/docs/pricing)
 - 论坛上的报告：[念到一半就停](https://discuss.ai.google.dev/t/gemini-3-8-flash-lite-tts-stops-early-on-batched-text-with-long-pause-tags-while-reporting-completed-stop-truncated-audio-is-still-billed/191142)、[拒绝念小说段落](https://discuss.ai.google.dev/t/gemini-3-8-flash-tts-inconsistent-400-content-blocked-errors-on-narration/188436)、[后半段没有声音](https://discuss.ai.google.dev/t/gemini-3-1-flash-tts-preview-generates-near-silent-audio-despite-finish-reason-stop/179259)
 - [MUI X Charts](https://mui.com/x/react-charts/)
+
+## 跨设备朗读缓存（2026-12-24）
+
+本机生成的声音和从别处下载的整章可能分别以 ArrayBuffer 和 Blob 存在设备上。播放、重念后撤销、重新接成整章都兼容两种格式。选中的长文字仍用原本的钥匙查缓存，传到云端时才用短编号，见《同步和账号》。
+
+没有选系统声音时，内存里找不到就查这一句的本机记录。这样即使启动时没有声音、也没有密钥，稍后收到其他设备的朗读也能用。没有密钥且没有缓存的设备会多等一次本机读取，再转系统声音。不能付费或设备已满时，预读在同一个播放位置只查一次每个缺失的声音，走到下一句才重新判断。
+
+## 用量存不下来（2026-12-24）
+
+解释、朗读、对齐的记账失败要提示。重试只补存这一笔，已经问到实际用量时也直接用这次的数字，避免循环查询。重试按钮连按也只记一次。没有写入的数据只在当前页面保留，关闭页面会丢失。
+
+2026-12-24　设置里查看已存内容时，解释和朗读两份统计都读完才显示总量。任一份读取失败，摘要或整理页在原处说明并提供“再试一次”，不会误报为空。读取失败和手动清理失败只在日志中记录分类及错误码，清理失败仍会提示并重新核对本机内容。
+
+2026-12-24　设置列表里的本月用量和用量页共用一次本机订阅。订阅读取失败时摘要和详情都会说明暂时无法读取，详情可原位重试。重试先取消旧订阅，成功查到零条记录才显示空状态，不会重新调用 AI。
+
+2026-12-24　清理朗读的事务提交后，本页立即移除相应的播放缓存。在支持 BroadcastChannel 的浏览器中，同一设备、同一套存储的其他标签页也按书或单词范围清除，其他书和其他账号不受影响。撤销、只删解释或清理失败时保留原朗读缓存。

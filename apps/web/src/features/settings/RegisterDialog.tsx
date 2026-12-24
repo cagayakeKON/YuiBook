@@ -6,13 +6,13 @@ import { connected } from '../../data/apps.ts'
 import { troubleOf } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Button, createDialogStore, Dialog, Field, toast } from '../../ui/index.ts'
 import { whyNot } from '../account/index.ts'
 import { Card, Line } from './parts.tsx'
 
 export const registerDialog = createDialogStore<{ done(): void }>()
-const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: 14, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
+const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: typeSize.caption, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
 
 /** 手动登记一个应用：填名字和回调地址，拿到编号和密钥 */
 export function RegisterDialog() {

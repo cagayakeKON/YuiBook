@@ -1,0 +1,34 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test } from '../test.ts'
+
+test('设置中离线下载本机日志，严重错误合并弹窗，不导出异常原文', async ({ app, page }) => {
+  await app.start()
+  await expect(app.shelf.books.first()).toBeVisible()
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) window.dispatchEvent(new ErrorEvent('error', { error: new Error('secret-content'), message: 'secret-content' }))
+  })
+  await expect(app.critical).toHaveCount(1)
+  await app.criticalClose.click()
+  await expect(app.critical).toBeHidden()
+  await app.settings.go('diagnostics')
+  await page.context().setOffline(true)
+  try {
+    const [download] = await Promise.all([page.waitForEvent('download'), app.logDownload.click()])
+    const result = await readFile(await download.path(), 'utf8')
+    expect(result).not.toContain('secret-content')
+    expect(JSON.parse(result).events).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'app.error' }), expect.objectContaining({ code: 'app.ready' })]))
+  } finally {
+    await page.context().setOffline(false)
+  }
+})
+
+test('启动时发现空间映射损坏，核对登记表后重开，失败页能下载日志', async ({ app, page }) => {
+  await app.start()
+  await expect(app.shelf.books.first()).toBeVisible()
+  await page.evaluate(() => localStorage.setItem('yuibook.spaces', '{'))
+  await app.start()
+  await expect(app.problem).toBeVisible()
+  await expect(app.logDownload).toBeVisible()
+  await app.reload.click()
+  await expect(app.shelf.books.first()).toBeVisible()
+})

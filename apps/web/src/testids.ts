@@ -4,6 +4,12 @@
  */
 export const ids = {
   app: {
+    critical: 'app-critical-dialog',
+    criticalClose: 'app-critical-close-button',
+    criticalRetry: 'app-critical-retry-button',
+    logDownload: 'app-log-download-button',
+    retrySearch: 'app-retry-search-button',
+    logFailure: 'app-log-failure-text',
     error: 'app-error-panel',
     reload: 'app-reload-button',
     toast: 'app-toast',
@@ -133,6 +139,8 @@ export const ids = {
     usageStored: 'settings-usage-stored',
     usageTidy: 'settings-usage-tidy',
     storedRow: 'settings-stored-row',
+    storedFailure: 'settings-stored-error',
+    storedRetry: 'settings-stored-retry-button',
     storedRemove: 'settings-stored-remove',
     storedDialog: 'settings-stored-dialog',
     storedCancel: 'settings-stored-cancel',

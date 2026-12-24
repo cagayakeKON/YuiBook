@@ -84,7 +84,13 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
   const sleep = stayAwake()
   const progress = (cost = 0): Progress => ({ done, total: all.length, cost })
   return {
-    close: sleep,
+    async close() {
+      const rest = await Promise.all(going.values())
+      sleep()
+      if (!rest.length) return
+      done += rest.filter((r) => r.cost !== undefined).length
+      return progress(rest.reduce((sum, r) => sum + (r.cost ?? 0), 0))
+    },
     async step() {
       if (getData().library.book(bookId)?.record.removedAt !== null) return null
       while (going.size < AT_ONCE) {

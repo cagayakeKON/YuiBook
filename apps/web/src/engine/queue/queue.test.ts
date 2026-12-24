@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createJobTable, type Job, type JobTable } from '../../data/jobs/index.ts'
+import { diagnostics } from '../../diagnostics.ts'
 import { openrouter } from '../openrouter/index.ts'
 import { createQueue, type Kind, type Lane, type NewJob, nextJobs, percentDone, type Queue, queue, type Runner, summary } from './index.ts'
 import { watchServices } from './recover.ts'
@@ -188,6 +189,126 @@ test('全部暂停，再全部继续', async () => {
 })
 
 describe('关掉再打开', () => {
+  const allowStorage = () => {
+    const local = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => local.get(key) ?? null, setItem: (key: string, value: string) => local.set(key, value), removeItem: (key: string) => local.delete(key) })
+    return local
+  }
+  test('未暂停的旧进度可继续，另一页撤销许可后即使广播迟到也不再发下一份', async () => {
+    const local = allowStorage()
+    try {
+      const permit = table.allow()
+      if (!permit) throw new Error('没有运行许可')
+      await table.put(job('paid', { kind: 'align', state: 'running', permit, done: 1 }))
+      const q = make()
+      const paid = fake(true)
+      q.register('align', {
+        ...paid.kind,
+        open: async (job, running) => {
+          const runner = await paid.kind.open(job, running)
+          if (!runner) return null
+          return {
+            ...runner,
+            async step() {
+              const result = await runner.step()
+              if (job.permit) table.stop(job.permit, false)
+              return result
+            },
+          }
+        },
+      })
+      await q.start()
+      await vi.waitFor(() => expect(stateOf(q, 'paid')).toBe('paused'))
+      expect(paid.asked).toHaveLength(1)
+      q.register('align', paid.kind)
+      q.resume('paid')
+      await vi.waitFor(() => expect(stateOf(q, 'paid')).toBe('done'))
+      expect(local.size).toBe(0)
+      expect(paid.asked).toHaveLength(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('断网恢复换用新许可，做完时不会留着旧许可', async () => {
+    const local = allowStorage()
+    try {
+      const q = make()
+      const paid = fake(true)
+      paid.errors.push('offline')
+      q.register('align', paid.kind)
+      await q.add(align('paid'))
+      expect(local.size).toBe(1)
+      q.recovered('offline')
+      await vi.waitFor(() => expect(stateOf(q, 'paid')).toBe('done'))
+      expect(local.size).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test.each(['pause', 'cancel'] as const)('任务表存不下 %s 操作时明确提示，重开不会继续扣费，可以只重试存盘', async (action) => {
+    diagnostics.open('')
+    allowStorage()
+    try {
+      const q = make()
+      const next = fake(true)
+      const started = Promise.withResolvers<void>()
+      const hold = Promise.withResolvers<void>()
+      let sent = false
+      q.register('align', {
+        lane: 'paid',
+        open: async () => ({
+          step: async () => {
+            if (sent) return null
+            sent = true
+            started.resolve()
+            await hold.promise
+            return { done: 1, total: 3 }
+          },
+          close() {},
+        }),
+      })
+      const rest = q.add(align('private-book'))
+      await started.promise
+      await table.all()
+      const fail = () => Promise.reject(new DOMException('full', 'QuotaExceededError'))
+      vi.spyOn(table, 'change').mockImplementation(fail)
+      vi.spyOn(table, 'put').mockImplementation(fail)
+      vi.spyOn(table, 'remove').mockImplementation(fail)
+      q[action]('private-book')
+      hold.resolve()
+      await rest
+      vi.restoreAllMocks()
+      const reopened = createQueue(createJobTable(name), name)
+      reopened.register('align', next.kind)
+      await reopened.start()
+      expect(stateOf(reopened, 'private-book')).toBe(action === 'pause' ? 'paused' : undefined)
+      expect(next.asked).toEqual([])
+      const notice = diagnostics.notices.getState().find((n) => n.code === 'storage.pause')
+      expect(notice).toMatchObject({ level: 'critical', area: 'jobs', retry: expect.any(Function) })
+      await notice?.retry?.()
+      expect((await table.all())[0]?.state).toBe(action === 'pause' ? 'paused' : undefined)
+      expect(diagnostics.export()).toContain(`task.${action}`)
+      expect(diagnostics.export()).not.toContain('private-book')
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+  test('付费任务没有存下时不开始请求，重试只把停止状态写回本机', async () => {
+    diagnostics.open('')
+    const q = make()
+    const paid = fake(true)
+    q.register('align', paid.kind)
+    vi.spyOn(table, 'put').mockRejectedValueOnce(new Error('disk'))
+    await q.add(align('p'))
+    expect(paid.asked).toEqual([])
+    expect(q.jobs.getState().p).toMatchObject({ state: 'failed', error: 'storage.paid' })
+    const notice = diagnostics.notices.getState().find((n) => n.code === 'storage.paid')
+    expect(notice?.level).toBe('critical')
+    await notice?.retry?.()
+    expect((await table.all())[0]?.state).toBe('failed')
+    expect(paid.asked).toEqual([])
+  })
   test('做到一半的接着做，自己暂停的不动，做完的清掉，没有额度的再试一次', async () => {
     for (const j of [job('half', { state: 'running', done: 1 }), job('mine', { state: 'paused' }), job('old', { kind: 'align', state: 'done' }), job('poor', { kind: 'align', state: 'paused', error: 'openrouter.credit' }), job('bad', { kind: 'align', state: 'failed', error: 'busy' })]) await table.put(j)
     const q = make()
@@ -219,4 +340,60 @@ test('两个标签页：只有一个在做，另一个看得到进度，也能�
   await vi.waitFor(() => expect(there.asked.length).toBeGreaterThan(1))
   expect(here.asked).toHaveLength(length)
   b.pause('x')
+})
+
+test('交接存盘失败不能先显示完成，调度位应交给下一件任务', async () => {
+  const q = make()
+  const states: string[] = []
+  q.jobs.subscribe((rows) => {
+    if (rows.a) states.push(rows.a.state)
+  })
+  q.register('align', {
+    lane: 'paid',
+    open: async ({ id }) => ({
+      step: async () => null,
+      close: async () => {
+        if (id === 'a') throw Error('write failed')
+        return undefined
+      },
+    }),
+  })
+  const result = Promise.all([q.add(align('a')), q.add(align('b'))])
+  await vi.waitFor(() => expect(stateOf(q, 'b')).toBe('done'))
+  await result
+  expect(stateOf(q, 'a')).toBe('failed')
+  expect(states).not.toContain('done')
+})
+test('跨页锁被浏览器拒绝后，不能挂住任务或在没有锁时执行付费请求', async () => {
+  const q = make()
+  const work = fake(true)
+  q.register('align', work.kind)
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async () => {
+        throw Error('permission denied')
+      },
+    },
+  })
+  try {
+    const result = q.add(align('a'))
+    await vi.waitFor(() => expect(stateOf(q, 'a')).toBe('failed'))
+    await result
+    expect(work.asked).toEqual([])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('任务表无法读取时启动失败，不把等待确认的付费任务当作空白队列', async () => {
+  const q = make()
+  const paid = fake(true)
+  q.register('align', paid.kind)
+  await table.put(job('old', { kind: 'align', state: 'paused' }))
+  vi.spyOn(table, 'all').mockRejectedValueOnce(Error('db unavailable'))
+  await expect(q.start()).rejects.toThrow('storage.queue')
+  expect(paid.asked).toEqual([])
+  await q.start()
+  expect(stateOf(q, 'old')).toBe('paused')
+  expect(paid.asked).toEqual([])
 })

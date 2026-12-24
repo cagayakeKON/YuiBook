@@ -1,6 +1,7 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { createMcpHandler } from '@modelcontextprotocol/server'
 import { appAnswer, appAsk, appManual, appScopes, appsOpen, isLocalAddress } from '@yuibook/shared'
+import { isAPIError } from 'better-auth/api'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { Refused } from '../auth/accounts.ts'
 import { ACCOUNT_PAGE, type Auth, mcpAddress } from '../auth/index.ts'
@@ -20,6 +21,12 @@ export const OUTSIDE = ['/mcp', TOKEN, REGISTER, REVOKE]
 /** 一分钟最多登记几个应用 */
 const PER_MINUTE = 5
 const WAIT = { error: 'temporarily_unavailable', error_description: 'Too many registrations, try again in a minute' }
+
+/** 只翻译授权库明确拒绝的请求。数据库故障等由应用统一处理。 */
+function denied(error: unknown): never {
+  if (!isAPIError(error) || error.statusCode < 400 || error.statusCode >= 500) throw error
+  throw new Refused(error.statusCode === 429 ? 'tooFast' : error.statusCode === 401 ? 'signedOut' : 'badRequest')
+}
 
 /** 哪家的地址变了，看日志就知道要把谁加进 YUIBOOK_APP_SITES */
 const strangers = (addresses: readonly string[]) => console.error(`没有让应用连接，不认识它的网站：${[...new Set(addresses.map((a) => siteOf(a) ?? '（不是网址）'))].join('、').slice(0, 200)}`)
@@ -104,7 +111,7 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
     const { open } = apps.asked(c.get('me'), query)
     if (allow && (!open || !scopes.length)) throw new Refused('badRequest')
     const wanted = new URLSearchParams(query).get('scope')?.split(' ') ?? []
-    const reply = await auth.api.oauth2Consent({ headers: c.req.raw.headers, body: { accept: allow, oauth_query: query, ...(allow && { scope: [...scopes, ...wanted.filter((s) => s === 'offline_access')].join(' ') }) } }).catch(() => null)
+    const reply = await auth.api.oauth2Consent({ headers: c.req.raw.headers, body: { accept: allow, oauth_query: query, ...(allow && { scope: [...scopes, ...wanted.filter((s) => s === 'offline_access')].join(' ') }) } }).catch(denied)
     if (!reply || !('url' in reply)) throw new Refused('badRequest')
     return c.json({ url: reply.url })
   })
@@ -116,7 +123,7 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
   })
   app.post('/api/apps/manual', mine, async (c) => {
     const { name, redirect } = await read(c, appManual)
-    const made = await auth.api.createOAuthClient({ headers: c.req.raw.headers, body: { client_name: name, redirect_uris: [redirect], application_type: isLocalAddress(redirect) ? 'native' : 'web' } }).catch(() => null)
+    const made = await auth.api.createOAuthClient({ headers: c.req.raw.headers, body: { client_name: name, redirect_uris: [redirect], application_type: isLocalAddress(redirect) ? 'native' : 'web' } }).catch(denied)
     if (!made?.client_secret) throw new Refused('badRequest')
     return c.json({ id: made.client_id, secret: made.client_secret })
   })
