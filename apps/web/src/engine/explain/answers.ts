@@ -1,7 +1,7 @@
 import type { LookupResult } from '@yuibook/shared'
 import { wordClass } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
-import { type AnswerRow, askKey, cardIn, cardKey, cardPrefix, type ExplainTable, imageKey, type Talk, talkKey } from '../../data/index.ts'
+import { type AnswerRow, askKey, cardIn, cardKey, cardPrefix, type ExplainTable, imageKey, nameHere, type Talk, talkKey } from '../../data/index.ts'
 import { codeOf } from '../send.ts'
 import type { Answer, Ask } from './ask.ts'
 import { calm } from './calm.ts'
@@ -55,7 +55,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
   const drop = (key: string) => answering.setState(({ [key]: _, ...rest }) => rest, true)
   const set = (key: string, next: Answering) => answering.setState({ [key]: next })
   const underway = new Map<string, Promise<unknown>>()
-  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(`yuibook.explain.${key}`, work) as Promise<T>) : work())
+  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(nameHere(`yuibook.explain.${key}`), work) as Promise<T>) : work())
 
   /** 同一条同时只问一次。离开了也照样做完存好 */
   function once<T>(key: string, redo: boolean, work: (show: (now: Pick<Answering, 'part' | 'text'>) => void) => Promise<T>): Promise<T> {

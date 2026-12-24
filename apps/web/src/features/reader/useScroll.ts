@@ -263,7 +263,11 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       const index = book.indexOf(open.id)
       const word = box ? open.word !== null && box.querySelector(`[data-gloss="${open.word}"] b`) : wordOf(root, index, open.word)
       const top = firstRect(word || box || sentenceOf(root, index))?.top
-      if (y !== undefined && top !== undefined) root.scrollTop += top - y
+      if (y !== undefined && top !== undefined) {
+        // 自己对位置，不算用户在滚，书眉和播放条不收
+        auto.current = Date.now()
+        root.scrollTop += top - y
+      }
       reveal()
     } else if (was) {
       const top = firstRect(sentenceOf(root, book.indexOf(was)))?.top

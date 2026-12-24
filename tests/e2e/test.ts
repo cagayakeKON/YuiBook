@@ -3,6 +3,9 @@ import { FakeServices, isService } from '../fakes/services.ts'
 import { fakeSound } from '../fakes/sound.ts'
 import { App } from './pages/app.ts'
 
+/** 每个测试说自己从不同的地方来，服务器限制试密码的次数时才不会算在一起 */
+export const elsewhere = () => ({ 'x-forwarded-for': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join('.')}` })
+
 export { text } from './pages/base.ts'
 export { expect }
 
@@ -52,8 +55,10 @@ export const test = base.extend<Fixtures>({
     page.on('pageerror', (e) => errors.push(e.message))
     // interactive-widget 是给安卓用的，Safari 不认识，会说一声然后跳过
     // 密钥不对时，浏览器自己会记一条，这是要测的
-    page.on('console', (m) => m.type() === 'error' && !isService(m.location().url) && !m.text().includes('"interactive-widget" not recognized') && errors.push(m.text()))
+    // 服务器说不行（没登录、密码不对）时也是
+    page.on('console', (m) => m.type() === 'error' && !isService(m.location().url) && !m.location().url.startsWith(`${home}/api/`) && !m.text().includes('"interactive-widget" not recognized') && errors.push(m.text()))
     await page.addInitScript(fakeSound)
+    await context.setExtraHTTPHeaders(elsewhere())
     await use(new App(page))
     if (!page.isClosed()) expect(await withoutTestId(page), '能点的东西都要有 testid').toEqual([])
     expect(outside, '不能连外网').toEqual([])

@@ -4,9 +4,11 @@ import { bodyOf } from '../queries/shelf.ts'
 import { defineCommand, drop, type PlanContext, patch, put } from './core.ts'
 
 const id = { bookId: z.string() }
-const progress = (c: PlanContext, bookId: string, change: { sentenceId?: string | null; openedAt?: number }) => {
-  const old = c.records.progress.get(bookId)
-  return put('progress', { id: bookId, v: 1, sentenceId: null, openedAt: 0, ...old, ...change, updatedAt: c.now })
+const progress = (c: PlanContext, bookId: string, change: { sentenceId: string | null; on?: string | undefined } | { openedAt: number }) => {
+  const { on: before, ...old } = c.records.progress.get(bookId) ?? { sentenceId: null, openedAt: 0 }
+  // 在哪种设备上读到的，跟着位置一起换
+  const { on, ...rest } = 'sentenceId' in change ? { readAt: c.now, on: undefined, ...change } : { on: before, ...change }
+  return put('progress', { id: bookId, v: 1, ...old, ...rest, ...(on && { on }), updatedAt: c.now })
 }
 
 export const openBook = defineCommand({
@@ -18,8 +20,8 @@ export const openBook = defineCommand({
 export const setProgress = defineCommand({
   name: 'progress.set',
   description: '记下读到哪一句',
-  input: z.object({ ...id, sentenceId: z.string() }),
-  plan: (c, x) => (c.records.progress.get(x.bookId)?.sentenceId === x.sentenceId ? [] : [progress(c, x.bookId, { sentenceId: x.sentenceId })]),
+  input: z.object({ ...id, sentenceId: z.string(), on: z.string().optional() }),
+  plan: (c, { bookId, ...x }) => (c.records.progress.get(bookId)?.sentenceId === x.sentenceId ? [] : [progress(c, bookId, x)]),
 })
 export const restartBook = defineCommand({
   name: 'book.restart',
@@ -39,9 +41,9 @@ export const finishBook = defineCommand({
 })
 export const addBook = defineCommand({
   name: 'book.add',
-  description: '把一本已经读好的书放上书架。以前移除过的，等于放回来',
+  description: '把一本已经读好的书放上书架。以前移除过的，等于放回来；别的设备已经加过的，用那边的书名、封面和录音',
   input: z.object({ book: bookRecord }),
-  plan: (c, x) => [put('books', { ...x.book, addedAt: c.now, removedAt: null, updatedAt: c.now })],
+  plan: (c, x) => (c.records.books.get(x.book.id)?.removedAt === null ? [] : [put('books', { ...x.book, addedAt: c.now, removedAt: null, updatedAt: c.now })]),
 })
 export const updateBook = defineCommand({
   name: 'book.update',

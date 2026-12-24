@@ -1,5 +1,5 @@
 import type { Components, Theme } from '@mui/material/styles'
-import { hideScrollbar, hitArea, stateLayer } from '../mixins.ts'
+import { hideScrollbar, hitArea, stateLayer, wellColor } from '../mixins.ts'
 import { role } from '../roles.ts'
 import { elevation, motion, radius } from '../tokens.ts'
 
@@ -10,6 +10,9 @@ import { elevation, motion, radius } from '../tokens.ts'
 const tonalBg = `var(--tonal-bg, ${role('secondary-container')})`
 const tonalFg = `var(--tonal-fg, ${role('on-secondary-container')})`
 const iconFg = `var(--icon-fg, ${role('on-surface-variant')})`
+/** 现在按不了：字用旁边正文的颜色变淡。有底色的，底也换成同一种颜色的一层灰，不然深字压在深底上看不清 */
+const disabled = { opacity: 0.45, color: 'inherit' } as const
+const disabledFill = { '&.Mui-disabled': { backgroundColor: 'color-mix(in srgb, currentColor 24%, transparent)' } }
 
 export const buttons: Components<Theme> = {
   MuiButtonBase: {
@@ -32,7 +35,7 @@ export const buttons: Components<Theme> = {
         transition: `border-radius .2s ${motion.ease}`,
         ...hitArea(4),
         '&:active': { ...((stateLayer['&:active'] as object) ?? {}), borderRadius: 14 },
-        '&.Mui-disabled': { opacity: 0.4, color: 'inherit' },
+        '&.Mui-disabled': disabled,
         variants: [
           { props: { size: 'large' }, style: { height: 52, borderRadius: 26, padding: '0 24px', fontSize: 16, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' } },
           {
@@ -42,10 +45,11 @@ export const buttons: Components<Theme> = {
               backgroundColor: role('accent'),
               color: role('on-accent'),
               '&[aria-pressed=true]': { backgroundColor: `var(--saved-bg, ${role('primary')})`, color: `var(--saved-fg, ${role('on-primary')})` },
+              ...disabledFill,
             },
           },
-          { props: { variant: 'filled' }, style: { backgroundColor: role('primary'), color: role('on-primary') } },
-          { props: { variant: 'tonal' }, style: { backgroundColor: tonalBg, color: tonalFg } },
+          { props: { variant: 'filled' }, style: { backgroundColor: role('primary'), color: role('on-primary'), ...disabledFill } },
+          { props: { variant: 'tonal' }, style: { backgroundColor: tonalBg, color: tonalFg, ...disabledFill } },
           { props: { variant: 'text' }, style: { color: `var(--text-fg, ${role('primary')})`, padding: '0 12px', backgroundColor: 'transparent' } },
           { props: { variant: 'text', color: 'error' }, style: { color: role('error') } },
         ],
@@ -67,12 +71,12 @@ export const buttons: Components<Theme> = {
         ...hitArea(4),
         '&:hover': { ...((stateLayer['@media (hover: hover)'] as { '&:hover': object })['&:hover'] ?? {}), backgroundColor: 'transparent' },
         '&[aria-pressed=true]': { color: `var(--pressed-fg, ${role('primary')})` },
-        '&.Mui-disabled': { opacity: 0.4, color: 'inherit' },
+        '&.Mui-disabled': disabled,
         variants: [
           { props: { size: 'medium' }, style: { width: 44, height: 44 } },
           { props: { size: 'large' }, style: { width: 52, height: 52 } },
-          { props: { tone: 'accent' }, style: { '&, &:hover': { backgroundColor: role('accent') }, color: role('on-accent') } },
-          { props: { tone: 'tonal' }, style: { '&, &:hover': { backgroundColor: tonalBg }, color: tonalFg, '& > svg': { width: 20, height: 20 } } },
+          { props: { tone: 'accent' }, style: { '&, &:hover': { backgroundColor: role('accent') }, color: role('on-accent'), ...disabledFill } },
+          { props: { tone: 'tonal' }, style: { '&, &:hover': { backgroundColor: tonalBg }, color: tonalFg, '& > svg': { width: 20, height: 20 }, ...disabledFill } },
         ],
       },
     },
@@ -80,7 +84,7 @@ export const buttons: Components<Theme> = {
   // 分段选择：一条底，选中的一段浮起来
   MuiToggleButtonGroup: {
     styleOverrides: {
-      root: { gap: 2, padding: 4, borderRadius: 22, background: role('surface-container'), maxWidth: '100%', overflow: 'auto hidden', ...hideScrollbar, '& .MuiToggleButtonGroup-grouped': { borderRadius: 18, border: 0, margin: 0 } },
+      root: { gap: 2, padding: 4, borderRadius: 22, background: wellColor, maxWidth: '100%', overflow: 'auto hidden', ...hideScrollbar, '& .MuiToggleButtonGroup-grouped': { borderRadius: 18, border: 0, margin: 0 } },
     },
   },
   MuiToggleButton: {
@@ -150,9 +154,9 @@ export const buttons: Components<Theme> = {
     },
   },
   MuiCheckbox: {
-    styleOverrides: { root: { padding: 0, marginLeft: -1, color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 26, height: 26, '&.Mui-checked': { color: role('primary') }, '&.Mui-disabled': { opacity: 0.5 }, '&:hover': { backgroundColor: 'transparent' } } },
+    styleOverrides: { root: { padding: 0, marginLeft: -1, backgroundImage: 'none', color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&.Mui-disabled': { opacity: 0.5 }, '&:hover': { backgroundColor: 'transparent' } } },
   },
   MuiRadio: {
-    styleOverrides: { root: { padding: 0, marginLeft: -1, color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&:hover': { backgroundColor: 'transparent' } } },
+    styleOverrides: { root: { padding: 0, marginLeft: -1, backgroundImage: 'none', color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&:hover': { backgroundColor: 'transparent' } } },
   },
 }

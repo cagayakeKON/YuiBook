@@ -116,7 +116,15 @@ const command = (name, args) =>
 const own = async (name, f) => ({ name, problems: await f() })
 
 const started = Date.now()
-const results = await Promise.all([command('格式和引用规则', ['biome', 'check', '--error-on-warnings', '.']), command('应用的类型', ['tsc', '-p', 'apps/web']), command('测试和共用代码的类型', ['tsc', '-p', '.']), own('翻译', checkLocales), own('写死的文字', checkHardCoded), own('testid', checkTestIds)])
+const results = await Promise.all([
+  command('格式和引用规则', ['biome', 'check', '--error-on-warnings', '.']),
+  command('应用的类型', ['tsc', '-p', 'apps/web']),
+  command('服务器的类型', ['tsc', '-p', 'apps/server']),
+  command('测试和共用代码的类型', ['tsc', '-p', '.']),
+  own('翻译', checkLocales),
+  own('写死的文字', checkHardCoded),
+  own('testid', checkTestIds),
+])
 for (const { name, problems } of results) {
   console.log(`${problems.length ? '✗' : '✓'} ${name}`)
   for (const p of problems) console.log(`  ${p.replaceAll('\n', '\n  ')}`)

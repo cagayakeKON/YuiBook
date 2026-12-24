@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2024", "ESNext.Intl"], "types": ["node"], "typeRoots": ["../../node_modules/@types", "./node_modules/@types"] },
+  "include": ["src"]
+}

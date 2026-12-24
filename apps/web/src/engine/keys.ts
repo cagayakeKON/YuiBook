@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
+import { nameHere } from '../data/space.ts'
 import { createVault, type Vault } from '../platform/web/vault.ts'
 
 export type Service = 'openrouter' | 'deepgram'
@@ -39,7 +40,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
   const connection = createStore<Connection>(() => ({ ...NONE, state: 'loading' }))
   /** 问到一半又换了一把，前面那次的回答不要 */
   let turn = 0
-  const others = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`yuibook.keys.${service}`)
+  const others = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(nameHere(`yuibook.keys.${service}`))
   // 测试时不要因为它一直不结束
   ;(others as { unref?(): void } | null)?.unref?.()
   const tell = () => others?.postMessage('changed')
@@ -98,7 +99,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     secret: () => vault.read(service).catch(() => null),
   }
 }
-const shared = createVault()
+const shared = createVault(nameHere('yuibook-vault'))
 
 /** 问一句，只看认不认识这把密钥。不带来源，也不带 cookie */
 export async function knock(url: string, init: RequestInit = {}): Promise<Response | KeyProblem> {

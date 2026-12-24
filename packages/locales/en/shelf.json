@@ -62,7 +62,8 @@
     "favorites_other": "{{count}} saved items",
     "restart": "Read from the start",
     "finish": "Mark as finished",
-    "remove": "Remove"
+    "remove": "Remove",
+    "download": "Download to this device, {{size, megabytes}} MB"
   },
   "restarted": "Next time starts at the first sentence",
   "finished": "Finished {{title}}",
@@ -100,5 +101,15 @@
     "keepHint": "Takes {{size, megabytes}} MB. Import the same file again to pick up where you left off.",
     "drop": "Delete them too",
     "dropHint": "They cost about ${{cost, fine}}. Making them again later means paying again."
+  },
+  "cloud": {
+    "audio": "In the cloud, {{size, megabytes}} MB recording",
+    "speech": "In the cloud, {{size, megabytes}} MB of speech",
+    "get": "Download “{{title}}”, {{size, megabytes}} MB",
+    "waiting": "Waiting to download",
+    "going": "Downloading {{done, megabytes}} of {{total, megabytes}} MB",
+    "pause": "Pause download",
+    "stopped": "Not finished, tap to continue",
+    "resume": "Continue downloading “{{title}}”"
   }
 }

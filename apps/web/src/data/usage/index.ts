@@ -1,5 +1,6 @@
 import Dexie, { liveQuery, type Table } from 'dexie'
 import type { ModelUse } from '../settings.ts'
+import { rememberUnsent, type Unsent } from '../unsent.ts'
 
 /** 花了什么。都能加起来，所以同一天同样的合成一行 */
 export interface Spent {
@@ -27,8 +28,9 @@ export interface What {
   bookId: string | null
 }
 export interface UsageRow extends What, Spent {
+  /** 哪一天、做什么、哪个模型、哪本书 */
   id: string
-  /** 这台设备当地的日期 2026-12-23 */
+  /** 那台设备当地的日期 2026-12-23 */
   day: string
 }
 /** 先按估的记，以后再去问实际的 */
@@ -69,15 +71,18 @@ export const dayOf = (time: number): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-class Usage extends Dexie {
+export class Usage extends Dexie {
   days!: Table<UsageRow, string>
   unsettled!: Table<Unsettled, string>
-  constructor(name: string) {
+  unsent!: Table<Unsent, string>
+  constructor(name: string, { fromServer = false } = {}) {
     super(name)
     this.version(1).stores({ days: 'id, day', unsettled: 'id' })
+    this.version(2).stores({ days: 'id, day', unsettled: 'id', unsent: 'id, table' })
+    if (!fromServer) rememberUnsent(this, ['days'])
   }
 }
-/** 用量只存在这台设备上 */
+/** 每台设备只记自己花的。别的设备的也放在 days 里，编号前面有 @ 和那台设备的号，看的时候加在一起 */
 export function createLedger(name: string, now: () => number = Date.now): Ledger {
   const db = new Usage(name)
   const plus = async (day: string, { use, model, bookId }: What, spent: Partial<Spent>) => {

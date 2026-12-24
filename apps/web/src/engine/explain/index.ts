@@ -1,6 +1,6 @@
 import { detectLanguage, NATIVE } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
-import { askKey, type Book, cardOf, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { askKey, type Book, cardOf, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
 import { catalog, chat, loadCatalog, openrouter } from '../openrouter/index.ts'
@@ -138,7 +138,7 @@ const answerer: Answerer = createAnswerer({
 /** 词条、查询和问答全部删掉，放进来的图片也一起 */
 export async function removeAnswers(): Promise<void> {
   await explainTable.removeAnswers()
-  await contentStore.remove(await contentStore.list(PICTURE))
+  await contentStore.remove([...(await contentStore.list(PICTURE)), ...cloud.under(PICTURE)])
 }
 /** 正在查的、没有查到的词条、查询和问答 */
 export const { answering } = answerer

@@ -1,6 +1,7 @@
 import type { BookLook, ExplainPack, FindPack, Outline, TextPack, TimingPack } from '@yuibook/shared'
-import { explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
+import { bookOf, explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
 import { type ExplainRow, explainPrefix } from '../explains/row.ts'
+import { cloud } from './cloud.ts'
 import { Files } from './files.ts'
 
 export { CONTENT_DB } from './files.ts'
@@ -42,7 +43,7 @@ export interface ContentStore {
   samples(): Promise<SampleIndex>
   /** 查询的例子，按母语分 */
   examples(lang: string): Promise<unknown>
-  /** 打开应用时读：有目录的只读目录，正文以后用 loadChapters 取 */
+  /** 打开应用时读，只看本机有的：有目录的只读目录，正文以后用 loadChapters 取。下面别的几个，本机没有的会去云端拿 */
   load(book: StoredBook & { chapters: string[]; audio: { id: string } | null }): Promise<BookContent>
   loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text' | 'explain'> & { rows: Record<string, ExplainRow[]> }>
   /** 只要正文，不放进内存里的书架 */
@@ -55,11 +56,15 @@ export interface ContentStore {
   putAll(files: Record<string, unknown>): Promise<void>
   /** 存过的一份数据。没有就是 null */
   read(path: string): Promise<unknown>
-  /** 存过的文件，例如原来的 EPUB */
+  /** 存在本机的文件，例如原来的 EPUB、整个录音。很大，所以不自动去云端拿 */
   file(path: string): Promise<Blob | null>
   has(path: string): Promise<boolean>
   /** 以这几个字开头的文件有哪些 */
   list(prefix: string): Promise<string[]>
+  /** 以这几个字开头的，云端有、本机没有的都拿来。后台线程里拿不到，所以先由页面拿好 */
+  bring(prefix: string): Promise<void>
+  /** 下载到一半的段，只留这几本书的 */
+  clearPieces(keep: (bookId: string) => boolean): Promise<void>
   remove(paths: string[]): Promise<void>
   /** 书里的图片，可以直接放进 img */
   imageUrl(bookId: string, file: string): Promise<string | null>
@@ -79,16 +84,24 @@ export function createContentStore(name: string, readSample: (path: string) => P
     if (data instanceof Blob) return data
     return data instanceof ArrayBuffer ? new Blob([data], { type }) : null
   }
-  const read = async (book: { id: string; sample: boolean }, path: string) => {
+  /** 本机没有的，去云端拿来再看 */
+  const wanted = async (path: string) => {
+    const here = await db.files.get(path)
+    if (here || !cloud.under(path).length) return here
+    await cloud.need([path])
+    return db.files.get(path)
+  }
+  const read = async (book: { id: string; sample: boolean }, path: string, onlyHere = false) => {
     if (book.sample && !path.startsWith('timing/user')) return readSample(`${book.id}/${path}`)
-    return (await db.files.get(`books/${book.id}/${path}`))?.data ?? null
+    const full = `books/${book.id}/${path}`
+    return (await (onlyHere ? db.files.get(full) : wanted(full)))?.data ?? null
   }
   const optional = async <T>(p: Promise<unknown>, parse: (v: unknown) => T): Promise<T | null> => {
     const v = await p.catch(() => null)
     return v ? parse(v) : null
   }
-  const loadTiming: ContentStore['loadTiming'] = async (book, audioId) => {
-    const packs = await Promise.all(book.chapters.map((c) => optional(read(book, `timing/${audioId}/${c}.json`), (v) => timingPack.parse(v))))
+  const timingOf = async (book: { id: string; sample: boolean; chapters: string[] }, audioId: string, onlyHere = false) => {
+    const packs = await Promise.all(book.chapters.map((c) => optional(read(book, `timing/${audioId}/${c}.json`, onlyHere), (v) => timingPack.parse(v))))
     return packs.filter((p) => p !== null)
   }
   /** 读不出来不要紧，当成还没有解释过 */
@@ -112,27 +125,32 @@ export function createContentStore(name: string, readSample: (path: string) => P
     samples: () => readSample('index.json') as Promise<SampleIndex>,
     examples: (lang) => readSample(`lookup.${lang}.json`),
     async load(book) {
-      const [list, timing] = await Promise.all([book.sample ? null : optional(read(book, 'outline.json'), (v) => outline.parse(v)), book.audio ? loadTiming(book, book.audio.id) : []])
+      const [list, timing] = await Promise.all([book.sample ? null : optional(read(book, 'outline.json', true), (v) => outline.parse(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
+      if (!book.sample && !list) throw new Error('content.missing')
       const chapters = list ? { text: [], explain: [], rows: {} } : await loadChapters(book, book.chapters)
       return { outline: list, ...chapters, timing: book.audio ? { [book.audio.id]: timing } : {} }
     },
     loadChapters,
     loadText,
     loadFind: (book, chapter) => optional(read({ id: book.id, sample: false }, `find/${chapter}.json`), (v) => findPack.parse(v)),
-    loadTiming,
+    loadTiming: timingOf,
     async put(path, data) {
       await db.files.put({ path, data })
     },
     async putAll(files) {
       await db.files.bulkPut(Object.entries(files).map(([path, data]) => ({ path, data })))
     },
-    read: async (path) => (await db.files.get(path))?.data ?? null,
+    read: async (path) => (await wanted(path))?.data ?? null,
     file: blob,
     has: async (path) => (await db.files.where('path').equals(path).count()) > 0,
     list: (prefix) => db.files.where('path').startsWith(prefix).primaryKeys(),
+    bring: (prefix) => cloud.need(cloud.under(prefix)),
+    clearPieces: async (keep) => void (await db.pieces.filter((p) => !keep(bookOf(p.path) ?? '')).delete()),
     remove: (paths) => db.files.bulkDelete(paths),
     async imageUrl(bookId, file) {
-      const found = await blob(`books/${bookId}/assets/${file}`)
+      const path = `books/${bookId}/assets/${file}`
+      await wanted(path).catch(() => undefined)
+      const found = await blob(path)
       return found && URL.createObjectURL(found)
     },
     async putFile(path, file) {
@@ -141,8 +159,10 @@ export function createContentStore(name: string, readSample: (path: string) => P
     },
     async audioUrl(book, file) {
       if (file.startsWith('audio/')) {
-        const found = await blob(`books/${book.id}/${file}`)
-        return found && URL.createObjectURL(found)
+        const path = `books/${book.id}/${file}`
+        const found = await blob(path)
+        // 没有下载的，边下边听
+        return found ? URL.createObjectURL(found) : cloud.listen(path)
       }
       return book.sample ? `${SAMPLES}/${book.id}/${file}` : null
     },

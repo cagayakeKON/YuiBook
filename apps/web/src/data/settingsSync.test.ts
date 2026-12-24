@@ -1,0 +1,41 @@
+import { recordSchemas } from '@yuibook/shared'
+import { beforeEach, expect, test } from 'vitest'
+import { put } from './commands/core.ts'
+import { dataStore, getData, setSettings, useSettings } from './index.ts'
+import { followSettings } from './settingsSync.ts'
+
+const recordOf = (place: string) => getData().records.settings.get(place)?.values
+const arrive = (id: string, values: Record<string, unknown>) => dataStore.write([put('settings', recordSchemas.settings.parse({ id, updatedAt: Date.now() + 1000, values }))])
+let started = false
+beforeEach(() => {
+  if (started) return
+  started = true
+  // 以前存在 localStorage 里的
+  useSettings.setState({ theme: 'dark', zoom: 2 })
+  followSettings('ipad')
+})
+
+test('以前换过的记下来，没有换过的不记；字号记在这一种设备里', () => {
+  expect(recordOf('all')).toEqual({ theme: 'dark' })
+  expect(recordOf('ipad')).toEqual({ zoom: 2 })
+  expect(recordOf('phone')).toBeUndefined()
+})
+test('改了就记，和以前一样的不重写', () => {
+  setSettings({ voice: 'Kore', panelRatio: 0.4 })
+  expect(recordOf('all')).toEqual({ theme: 'dark', voice: 'Kore' })
+  expect(recordOf('ipad')).toEqual({ zoom: 2, panelRatio: 0.4 })
+  const before = getData().records.settings
+  setSettings({ voice: 'Kore' })
+  expect(getData().records.settings).toBe(before)
+})
+test('别的设备改的换到画面上，不会又写回去；看不懂的不用，也不弄丢', () => {
+  arrive('all', { theme: 'light', voice: 'Kore', tap: 'unknown', later: [1] })
+  expect(useSettings.getState()).toMatchObject({ theme: 'light', voice: 'Kore', tap: 'once' })
+  setSettings({ rate: 1.5 })
+  expect(recordOf('all')).toEqual({ theme: 'light', voice: 'Kore', tap: 'unknown', later: [1], rate: 1.5 })
+})
+test('手机上的字号不影响 iPad；摊开哪一本不在眼前换', () => {
+  arrive('phone', { zoom: -1 })
+  arrive('all', { openBookId: 'oz' })
+  expect(useSettings.getState()).toMatchObject({ zoom: 2, openBookId: null })
+})

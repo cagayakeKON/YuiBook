@@ -23,7 +23,7 @@ const Chapters = styled('div')({
   '& li': { display: 'flex', gap: 12, fontSize: 15, lineHeight: '30px', '& > span': { flex: 1, ...ellipsis }, '& > small': { flex: 'none', fontSize: 14, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' } },
   '& li:not([data-kind=body])': { color: role('on-surface-variant') },
 })
-const Opening = styled('div')({ margin: '12px 2px 0', fontSize: 16, lineHeight: '26px', '& > *': { display: 'block', ...lineClamp(2) } })
+const Opening = styled('div')({ margin: '12px 0 0', fontSize: 16, lineHeight: '26px', '& > *': { display: 'block', ...lineClamp(2) } })
 const Existing = styled('div')({ marginTop: 14, padding: '14px 18px', borderRadius: radius.field, background: role('primary-container'), color: role('on-primary-container'), fontSize: 15, lineHeight: '24px', '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 } })
 
 export function ImportDialog() {

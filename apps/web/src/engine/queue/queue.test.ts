@@ -2,22 +2,29 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createJobTable, type Job, type JobTable } from '../../data/jobs/index.ts'
 import { openrouter } from '../openrouter/index.ts'
-import { createQueue, type Kind, type NewJob, nextJobs, percentDone, type Queue, queue, type Runner, summary } from './index.ts'
+import { createQueue, type Kind, type Lane, type NewJob, nextJobs, percentDone, type Queue, queue, type Runner, summary } from './index.ts'
 import { watchServices } from './recover.ts'
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, kind: 'import', bookId: id, state: 'waiting', done: 0, total: 3, cost: 0, error: null, order: 0, ...more })
 
 describe('下一个做哪个', () => {
-  const now = { paid: (k: string) => k === 'align', here: new Set<string>(), elsewhere: new Set<string>() }
+  const now = { lane: (k: string): Lane | undefined => (k === 'align' ? 'paid' : 'local'), here: new Set<string>(), elsewhere: new Set<string>() }
   test('花钱的一次一件，不花钱的同时两件，小的先做', () => {
     const list = [job('a', { order: 3 }), job('b', { order: 1 }), job('c', { order: 2 }), job('x', { kind: 'align', order: 2 }), job('y', { kind: 'align', order: 1 })]
     expect(nextJobs(list, now)).toEqual(['b', 'y', 'c'])
     expect(nextJobs(list, { ...now, here: new Set(['b', 'y']) })).toEqual(['c'])
     expect(nextJobs(list, { ...now, here: new Set(['b', 'c', 'y']) })).toEqual([])
   })
+  test('上传、下载另排一队：同时两件，不耽误导入和花钱的', () => {
+    const lanes = { ...now, lane: (k: string): Lane | undefined => (k === 'align' ? 'paid' : k === 'import' ? 'local' : 'net') }
+    const list = [job('u', { kind: 'upload', order: 1 }), job('v', { kind: 'upload', order: 2 }), job('w', { kind: 'download', order: 3 }), job('a', { order: 4 }), job('x', { kind: 'align', order: 5 })]
+    expect(nextJobs(list, lanes)).toEqual(['u', 'v', 'a', 'x'])
+    // 用户点的下载排在最前面
+    expect(nextJobs([...list, job('d', { kind: 'download', order: -1 })], lanes)).toEqual(['d', 'u', 'a', 'x'])
+  })
   test('停着的、别的标签页在做的、还不会做的都不动；做到一半关掉的接着做', () => {
     const list = [job('a', { state: 'paused' }), job('b', { state: 'failed' }), job('c', { state: 'running' }), job('d'), job('e', { kind: 'align' })]
-    expect(nextJobs(list, { ...now, paid: (k) => (k === 'align' ? undefined : false), elsewhere: new Set(['d']) })).toEqual(['c'])
+    expect(nextJobs(list, { ...now, lane: (k) => (k === 'align' ? undefined : 'local'), elsewhere: new Set(['d']) })).toEqual(['c'])
   })
   test('没有做完以前不写 100%', () => {
     expect(percentDone(job('a', { done: 1 }))).toBe(33)
@@ -43,7 +50,7 @@ function fake(paid: boolean, total = 3) {
   let open = 0
   let most = 0
   const kind: Kind = {
-    paid,
+    lane: paid ? 'paid' : 'local',
     async open({ id }): Promise<Runner | null> {
       const mine = saved.get(id) ?? []
       saved.set(id, mine)

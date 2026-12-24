@@ -91,7 +91,8 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     const bytes = new Uint8Array(await source.arrayBuffer())
     const same = await bookIdOf(bytes)
     const old = getData().records.books.get(same)
-    if (old && old.removedAt === null && !again) {
+    // 书架上有、正文却在别的设备上的，照常导入：给这台设备补上正文
+    if (old && old.removedAt === null && getData().content.has(same) && !again) {
       useImport.setState({ step: 'idle', existing: same })
       return null
     }

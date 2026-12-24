@@ -17,7 +17,7 @@ export async function openShelf({ favorites = true } = {}) {
   const index = (await readSample('index.json')) as SampleIndex
   store.write(index.books.map((b, i) => ({ collection: 'books', id: b.id, record: sampleRecord(b, i) as BookRecord })))
   await store.loadContent(createContentStore('test', readSample))
-  if (favorites) store.write(sampleFavorites(index, store.getState().library, START))
+  if (favorites) store.write(sampleFavorites(index, store.getState().library))
   let now = START
   let id = 0
   const runner = createRunner(

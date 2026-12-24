@@ -1,3 +1,5 @@
+import enAccount from './en/account.json' with { type: 'json' }
+import enApps from './en/apps.json' with { type: 'json' }
 import enCommon from './en/common.json' with { type: 'json' }
 import enExplain from './en/explain.json' with { type: 'json' }
 import enFavorites from './en/favorites.json' with { type: 'json' }
@@ -11,6 +13,8 @@ import enReader from './en/reader.json' with { type: 'json' }
 import enSettings from './en/settings.json' with { type: 'json' }
 import enShelf from './en/shelf.json' with { type: 'json' }
 import enSound from './en/sound.json' with { type: 'json' }
+import zhAccount from './zh-Hans/account.json' with { type: 'json' }
+import zhApps from './zh-Hans/apps.json' with { type: 'json' }
 import zhCommon from './zh-Hans/common.json' with { type: 'json' }
 import zhExplain from './zh-Hans/explain.json' with { type: 'json' }
 import zhFavorites from './zh-Hans/favorites.json' with { type: 'json' }
@@ -27,8 +31,8 @@ import zhSound from './zh-Hans/sound.json' with { type: 'json' }
 
 /** zh-Hans 是底稿，其他语言照它翻译 */
 export const resources = {
-  'zh-Hans': { common: zhCommon, explain: zhExplain, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, pos: zhPos, prepare: zhPrepare, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
-  en: { common: enCommon, explain: enExplain, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, pos: enPos, prepare: enPrepare, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
+  'zh-Hans': { account: zhAccount, apps: zhApps, common: zhCommon, explain: zhExplain, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, pos: zhPos, prepare: zhPrepare, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
+  en: { account: enAccount, apps: enApps, common: enCommon, explain: enExplain, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, pos: enPos, prepare: enPrepare, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
 }
 export type UiLanguage = keyof typeof resources
 export type Messages = (typeof resources)['zh-Hans']

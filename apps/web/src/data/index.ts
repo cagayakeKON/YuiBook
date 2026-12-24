@@ -12,6 +12,7 @@ import { unfilled } from './queries/favorites.ts'
 import { recentBooks } from './queries/shelf.ts'
 import { useSettings } from './settings.ts'
 import { createSoundTable } from './sounds/index.ts'
+import { nameHere } from './space.ts'
 import { createDataStore, type DataState } from './store.ts'
 import { createLedger } from './usage/index.ts'
 
@@ -20,7 +21,10 @@ export * from './commands/books.ts'
 export type { Undo } from './commands/core.ts'
 export * from './commands/favorites.ts'
 export * from './commands/lookups.ts'
+export * from './commands/moved.ts'
 export * from './commands/sentences.ts'
+export * from './commands/settings.ts'
+export { cloud } from './content/cloud.ts'
 export type { BookContent } from './content/index.ts'
 export * from './explained.ts'
 export * from './explains/index.ts'
@@ -37,6 +41,7 @@ export * from './queries/segments.ts'
 export * from './queries/shelf.ts'
 export * from './settings.ts'
 export * from './sounds/index.ts'
+export { nameHere, SPACE } from './space.ts'
 export type { DataState } from './store.ts'
 export * from './text.ts'
 export * from './usage/index.ts'
@@ -45,10 +50,12 @@ export * from './usage/report.ts'
 export const dataStore = createDataStore()
 export const contentStore = createContentStore(CONTENT_DB)
 export const finder = createFinder(contentStore)
-export const jobTable = createJobTable('yuibook-jobs')
+export const jobTable = createJobTable(nameHere('yuibook-jobs'))
+/** 下载到一半的段，只留还在下载的书的 */
+export const clearPieces = contentStore.clearPieces
 export const soundTable = createSoundTable(CONTENT_DB)
 export const explainTable = createExplainTable(CONTENT_DB)
-export const ledger = createLedger('yuibook-usage')
+export const ledger = createLedger(nameHere('yuibook-usage'))
 const runner = createRunner(dataStore)
 /** 执行一个改动，返回撤销它的函数 */
 export const run = (call: Call): Undo => runner(call)

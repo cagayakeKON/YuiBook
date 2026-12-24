@@ -34,6 +34,11 @@ export class Lookup extends Base {
   example = (kind: 'word' | 'phrase' | 'sentence' | 'image') => this.get(ids.lookup.example, kind)
   part = (n: number) => this.get(ids.lookup.part, String(n))
   readonly partDetail = this.get(ids.lookup.partDetail)
+  /** 两台设备上的笔记不一样时，并排的两份 */
+  readonly note = this.get(ids.lookup.note)
+  readonly twoNotes = this.get(ids.lookup.twoNotes)
+  useNote = (which: 'late' | 'early') => this.get(ids.lookup.useNote, which)
+  readonly joinNotes = this.get(ids.lookup.joinNotes)
   async ask(query: string) {
     await this.input.fill(query)
     await this.submit.click()

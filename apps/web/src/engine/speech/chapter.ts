@@ -1,4 +1,4 @@
-import { type Book, type Chapter, getData, loadAround, type SoundTable } from '../../data/index.ts'
+import { type Book, type Chapter, cloud, getData, loadAround, type SoundTable } from '../../data/index.ts'
 import { stayAwake } from '../../platform/index.ts'
 import { costOf, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
@@ -30,6 +30,8 @@ async function linesOf(bookId: string, chapterId: string, voice: string): Promis
     .library.book(bookId)
     ?.chapters.find((c) => c.id === chapterId)
   if (!chapter?.done) return null
+  // 别的设备念过的，不再花钱
+  await cloud.freshen(bookId)
   await loadAround(bookId, chapter.index)
   // 读进来以后书是新的一份
   const book = getData().library.book(bookId)
@@ -125,7 +127,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
 
 /** 登记“生成一章”怎么做。要在 queue.start() 以前 */
 export function registerSpeech(tools: Omit<ChapterTools, 'stayAwake'> & Partial<ChapterTools>): void {
-  queue.register('speech', { paid: true, hopeless: isOwnFault, open: ({ id }) => openChapter(id, { stayAwake, ...tools }) })
+  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }) => openChapter(id, { stayAwake, ...tools }) })
 }
 export const startSpeech = (aim: Aim, plan: Pick<SpeechPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: speechJob(aim), kind: 'speech', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 

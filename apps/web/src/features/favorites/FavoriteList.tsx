@@ -4,7 +4,7 @@ import { type KeyboardEvent, type MouseEvent, memo, type ReactNode, useMemo } fr
 import { useTranslation } from 'react-i18next'
 import { around, type FavoriteView, faceOf } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, lineClamp, radius, role } from '../../theme/index.ts'
+import { ellipsis, lineClamp, radius, role, wellColor } from '../../theme/index.ts'
 import { BookText, faceStyle, Icon, IconButton, Marked, Pressable, Seal } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 import { clipFor } from './actions.ts'
@@ -54,7 +54,7 @@ const Body = styled(Pressable)(({ theme }) => ({
   '& > .meaning': { lineHeight: '28px', ...lineClamp(2) },
   '& > .line': { gridColumn: 2, fontSize: 15, lineHeight: '24px', color: 'var(--quiet-color)', ...ellipsis, '& mark': { color: role('primary'), fontWeight: 600 } },
   '& > .extra': { gridColumn: 2, display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 14, lineHeight: '22px', color: 'var(--quiet-color)' },
-  '& > .extra > i': { flex: 'none', padding: '0 9px', borderRadius: 11, background: `var(--tag, ${role('surface-container')})` },
+  '& > .extra > i': { flex: 'none', padding: '0 9px', borderRadius: 11, background: `var(--tag, ${wellColor})` },
   '& > .extra > span': { ...ellipsis, '& > svg': { display: 'inline', verticalAlign: -2, marginRight: 5 } },
   '& > .extra > i + span': { marginLeft: 4 },
   // 句子和语法比较长，一栏排下来
@@ -95,7 +95,7 @@ interface ItemProps {
   onMenu(v: FavoriteView, event: MouseEvent<HTMLElement>): void
 }
 const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProps) {
-  const { t } = useTranslation('common')
+  const { t } = useTranslation(['common', 'favorites'])
   const lang = language(v.lang)
   return (
     <Row data-on={current || picked || undefined} onContextMenu={(e) => picked === null && onMenu(v, e)}>
@@ -126,6 +126,7 @@ const Item = memo(function Item({ v, current, picked, onOpen, onMenu }: ItemProp
             {v.tags.map((tag) => (
               <i key={tag.id}>{tag.name}</i>
             ))}
+            {v.notesDiffer && <i>{t('favorites:note.twoShort')}</i>}
             {v.note && (
               <span>
                 <Icon name="note" size={15} />
@@ -147,7 +148,7 @@ interface GroupView {
 function groupsOf(list: FavoriteView[]): GroupView[] {
   const groups = new Map<string, FavoriteView[]>()
   for (const v of list) {
-    const key = v.book?.id ?? `~${v.bookTitle || v.record.source.from}`
+    const key = v.book?.id ?? `~${v.bookTitle || v.record.by || v.record.source.from}`
     const group = groups.get(key)
     if (group) group.push(v)
     else groups.set(key, [v])
@@ -202,8 +203,8 @@ export function FavoriteList({ list, current, picked, onOpen, onMenu, onWalk, on
         return (
           <Group key={key} style={book ? faceStyle(faceOf(book)) : undefined}>
             <Title>
-              {book ? <Seal face={faceOf(book)} size={36} /> : <Icon name={first.bookTitle ? 'library' : first.record.source.from === 'own' ? 'edit' : 'ask'} />}
-              {first.bookTitle ? <BookText lang={book?.lang ?? first.lang}>{first.bookTitle}</BookText> : <span>{first.record.source.from === 'own' ? t('fromOwn') : t('fromLookup')}</span>}
+              {book ? <Seal face={faceOf(book)} size={36} /> : <Icon name={first.bookTitle ? 'library' : first.record.by ? 'spark' : first.record.source.from === 'own' ? 'edit' : 'ask'} />}
+              {first.bookTitle ? <BookText lang={book?.lang ?? first.lang}>{first.bookTitle}</BookText> : <span>{first.record.by ? t('fromApp', { by: first.record.by }) : first.record.source.from === 'own' ? t('fromOwn') : t('fromLookup')}</span>}
               <small>{g.length}</small>
             </Title>
             <ul>

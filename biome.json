@@ -102,6 +102,46 @@
       }
     },
     {
+      "includes": ["apps/server/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@yuibook/*", "!@yuibook/shared", "**/apps/web/**"],
+                    "message": "服务器只用 packages/shared"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/mcp/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@yuibook/*", "!@yuibook/shared", "!@yuibook/languages", "@yuibook/languages/*", "**/apps/web/**"],
+                    "message": "MCP 只用 packages/shared，和 packages/languages 里不带分词的部分"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/src/ui/**"],
       "linter": {
         "rules": {

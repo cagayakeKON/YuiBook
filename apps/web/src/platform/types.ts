@@ -14,4 +14,6 @@ export interface AudioPlayer {
   ended(): boolean
   /** 屏幕关着时定时器会变慢，靠播放器自己的通知 */
   onTime(listener: () => void): void
+  /** 放到一半断了：边下边听的录音，后面的拿不到 */
+  onBroken(listener: () => void): void
 }

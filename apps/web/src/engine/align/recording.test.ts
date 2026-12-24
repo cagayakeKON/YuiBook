@@ -13,7 +13,7 @@ beforeAll(async () => {
     const data = await readSample(url.replace('/samples/', '')).catch(() => null)
     return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
   })
-  await startData()
+  await startData('ipad')
 })
 const book = (id = 'rasho') => {
   const b = getData().library.book(id)
@@ -143,4 +143,16 @@ test('下次打开时，删掉换掉的录音；正在用的、别的文件都�
   const left = await contentStore.list('books/')
   expect(left.filter((p) => p.includes(old?.id ?? '?') || p.includes(old?.file ?? '?'))).toEqual([])
   expect(left).toEqual(expect.arrayContaining([`books/rasho/${now?.file}`, `books/rasho/lyrics/${now?.id}.lrc`, `books/rasho/timing/${now?.id}/c001.json`, 'books/rasho/text/c009.json', 'books/unknown/audio/user-1']))
+})
+
+test('录音换成了别的设备上的那一份，这里还没有：手上的不删，也不能拿那一份配歌词', async () => {
+  await attachRecording({ book: book(), sound: { file: file('mine.mp3'), duration: 50 }, lyrics: null })
+  const mine = book().recording?.audio
+  const undo = run(setAudio({ bookId: 'rasho', audio: { id: 'user-there', name: 'there.mp3', file: 'audio/user-there', duration: 70, timing: 'lyrics' } }))
+  expect(book().recording).toBeNull()
+  await cleanRecordings()
+  expect(await contentStore.list('books/rasho/audio/')).toContain(`books/rasho/${mine?.file}`)
+  await expect(attachRecording({ book: book(), sound: null, lyrics: await lyrics() })).rejects.toThrow('audio.missing')
+  undo()
+  expect(book().recording?.audio.id).toBe(mine?.id)
 })

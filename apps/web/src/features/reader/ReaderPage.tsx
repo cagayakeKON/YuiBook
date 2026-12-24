@@ -2,13 +2,14 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, bodyOf, type Chapter, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, type Chapter, cloud, firstChapter, getData, loadAround, percentOf, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
 import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
+import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player } from '../player/index.ts'
 import { PrepareLink } from '../prepare/index.ts'
@@ -29,6 +30,7 @@ import { closeSelection, SelectionNote } from './SelectionNote.tsx'
 import { SentenceMenu } from './SentenceMenu.tsx'
 import { reader, useReader } from './store.ts'
 import { useBookmarks, useMarked } from './useBookmarks.ts'
+import { useElsewhere } from './useElsewhere.ts'
 import { type Position, usePages } from './usePages.ts'
 import { useEnded, useFollow, useProgress, useReadingInput } from './useReading.ts'
 import { useScroll } from './useScroll.ts'
@@ -114,10 +116,14 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }, [aside, t])
   const now = playing ? reading : at < 0 ? chapter.from : at
   // 这一章做好了就读进来，前后各准备一章
+  // 还在云端、这次没有拿到的，连上以后再拿
+  const synced = useSync((s) => (chapter.blocks ? null : s.at))
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只看是哪一章、做好了没有
   useEffect(() => {
-    if (chapter.done) loadAround(book.id, chapter.index).catch(() => toast(t('error.chapter')))
-  }, [book.id, chapter.id, chapter.done, next?.done])
+    if (chapter.done) loadAround(book.id, chapter.index).catch(() => toast(t(cloud.has(`books/${book.id}/text/${chapter.id}.json`) ? 'error.cloud' : 'error.chapter')))
+  }, [book.id, chapter.id, chapter.done, next?.done, synced])
+  // 别的设备做好的解释、朗读，和还没有拿来的几章，在后面慢慢拿
+  useEffect(() => follow(book.id), [book.id])
   useEffect(() => releaseImages, [])
 
   const toggle = () => (playing ? player.stop() : player.playBook(book.id, position.visible()))
@@ -143,6 +149,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     reader.goTo(id)
     requestAnimationFrame(() => latest.current.show(index))
   }
+  useElsewhere(book, chapter, inView, goTo)
   const back = () => {
     const el = plate ? (track.current?.firstElementChild as HTMLElement | null) : null
     const r = el?.getBoundingClientRect()
@@ -321,7 +328,6 @@ function enterBook(book: Book, target: ReadTarget | null) {
   if (target?.sentenceId && at) reader.open(at, target.word ?? null)
   if (target?.sound) reader.toggle('sound')
 }
-const Missing = styled('main')({ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', '& > p': { color: role('on-surface-variant'), marginBottom: 12 } })
 export function ReaderPage() {
   const { t } = useTranslation('reader')
   const { bookId } = useParams()
@@ -345,13 +351,18 @@ export function ReaderPage() {
   const first = book && firstChapter(book)
   if (!first)
     return (
-      <Missing data-testid={ids.reader.missing}>
-        <h1>{t('missing')}</h1>
-        <p>{t('missingText')}</p>
-        <Button testId={ids.reader.missingBack} variant="filled" onClick={() => go(paths.shelf)}>
-          {t('toShelf')}
-        </Button>
-      </Missing>
+      <BlankBook
+        testId={ids.reader.missing}
+        icon="book"
+        title={t('missing')}
+        action={
+          <Button testId={ids.reader.missingBack} variant="accent" size="large" onClick={() => go(paths.shelf)}>
+            {t('toShelf')}
+          </Button>
+        }
+      >
+        {t('missingText')}
+      </BlankBook>
     )
   return <Reader key={book.id} book={book} first={first} />
 }

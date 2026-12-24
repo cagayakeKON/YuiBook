@@ -55,7 +55,8 @@ export function Contents({ book, chapter, at, tall, marking, bookmarks, children
   }, [marking])
   const row = (c: Chapter) => {
     const here = c.id === chapter.id
-    const percent = here && c.count ? Math.round(((Math.max(c.from, at) + 1 - c.from) / c.count) * 100) : null
+    // 停在第一句就是还没读，写 0%，和书眉一样
+    const percent = here && c.count ? Math.round(((Math.max(c.from, at) - c.from) / Math.max(1, c.count - 1)) * 100) : null
     return (
       <Item key={c.id}>
         <Row

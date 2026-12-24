@@ -8,6 +8,7 @@
     "@playwright/test": "^1.66.1",
     "@yuibook/importer": "workspace:*",
     "@yuibook/locales": "workspace:*",
+    "@yuibook/shared": "workspace:*",
     "@yuibook/web": "workspace:*"
   }
 }

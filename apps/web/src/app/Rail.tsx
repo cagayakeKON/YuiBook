@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { allFavorites, faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
-import { openSettings, setDark, useDark } from '../features/settings/index.ts'
+import { openSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
@@ -99,29 +99,30 @@ const RecentItem = styled(ButtonBase)(({ theme }) => ({
   ...wide(theme, { width: 'auto', padding: '0 16px 0 14px', justifyContent: 'flex-start', '--seal': '28px', '& > span': { display: 'flex' } }),
 }))
 const Foot = styled('div')(({ theme }) => ({ marginTop: 'auto', paddingTop: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, ...wide(theme, { flexFlow: 'row wrap', gap: 0 }) }))
-/** 有任务才出现。窄的时候只有一圈进度 */
-const JobsButton = styled(ButtonBase)(({ theme }) => ({
+/** 有任务、要重新登录时才出现。窄的时候只有一圈 */
+const StateButton = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.subtitle1,
   lineHeight: '20px',
   gap: 10,
   width: 48,
   height: 48,
   borderRadius: 24,
+  // 下面这几行的图标和字，和上面的导航在同两条竖线上
   '& > .text': { display: 'none' },
   '& small': { fontSize: 13, fontVariantNumeric: 'tabular-nums' },
-  '&[data-state=stopped] small': { color: role('error') },
-  ...wide(theme, { width: '100%', padding: '0 16px 0 10px', marginBottom: 4, '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
+  '&[data-state=stopped] small, &[data-state=expired], &[data-state=full]': { color: role('error') },
+  ...wide(theme, { width: '100%', padding: '0 16px 0 12px', marginBottom: 4, '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
 }))
 const ImportButton = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.subtitle1,
   lineHeight: '20px',
-  gap: 14,
+  gap: 15,
   width: 48,
   height: 48,
   borderRadius: 24,
   '& > span': { display: 'none' },
   '@media (max-height:560px)': { display: 'none' },
-  ...wide(theme, { width: 'auto', padding: '0 18px 0 14px', marginRight: 'auto', '& > span': { display: 'inline' } }),
+  ...wide(theme, { width: 'auto', padding: '0 18px 0 17px', marginRight: 'auto', '& > span': { display: 'inline' } }),
 }))
 
 /** iPad 和电脑左边的导航栏 */
@@ -132,6 +133,7 @@ export function Rail() {
   const slim = useSettings((s) => s.slimRail)
   const isDark = useDark()
   const jobs = useJobsEntry()
+  const attention = useAttention()
   const saved = useData((s) => allFavorites(s).length)
   const recent = useDataShallow((s) => recentBooks(s).slice(0, 4))
   const percent = useDataShallow((s) => recent.map((b) => percentOf(b, positionOf(s, b))))
@@ -165,7 +167,7 @@ export function Rail() {
         <Recent>
           <h3>{t('nav.recent')}</h3>
           {recent.map((b, i) => (
-            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={t('nav.continue', { title: b.title })} onClick={() => go(paths.read(b.id))} onContextMenu={bookActions.onContextMenu(b.id)}>
+            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${t('nav.continue', { title: b.title })} ${percent[i]}%`} onClick={() => go(paths.read(b.id))} onContextMenu={bookActions.onContextMenu(b.id)}>
               <Seal face={faceOf(b)} size="var(--seal)" />
               <span>
                 <BookText as="b" lang={b.lang}>
@@ -178,14 +180,20 @@ export function Rail() {
         </Recent>
       )}
       <Foot>
+        {attention && (
+          <StateButton data-testid={attention.testId} data-state={attention.state} title={attention.label} aria-label={attention.label} onClick={attention.open}>
+            <Ring percent={100} icon={attention.icon} bad />
+            <span className="text">{attention.label}</span>
+          </StateButton>
+        )}
         {jobs && (
-          <JobsButton data-testid={ids.jobs.open} data-state={jobs.state} aria-label={jobs.label} title={jobs.label} onClick={openJobs}>
+          <StateButton data-testid={ids.jobs.open} data-state={jobs.state} aria-label={jobs.label} title={jobs.label} onClick={openJobs}>
             <Ring {...jobs.ring} />
             <span className="text">
               {jobs.title}
               <small>{jobs.short}</small>
             </span>
-          </JobsButton>
+          </StateButton>
         )}
         <ImportButton data-testid={ids.app.import} aria-label={t('nav.import')} onClick={() => openImport()}>
           <Icon name="plus" />

@@ -9,18 +9,12 @@ import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, radius, role, shapeMask } from '../../theme/index.ts'
 import { artStyle, BookText, Button, Pressable, Strip, titleLength, titleStyle } from '../../ui/index.ts'
+import { CloudText } from '../cloud/index.ts'
 import { listen, useIsPlaying } from '../player/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
+import { Actions, RightPage, Spread } from './spread.ts'
 
-const Spread = styled('div')(({ theme }) => ({
-  display: 'grid',
-  borderRadius: radius.outer,
-  position: 'relative',
-  animation: 'enter .36s cubic-bezier(.2,0,0,1) both',
-  ':root[data-swap] &': { animation: 'none' },
-  [theme.containerQueries('page').up(620)]: { gridTemplateColumns: 'minmax(0,5fr) minmax(0,6fr)', gridTemplateRows: 'minmax(0,1fr)', height: 'var(--book-height)' },
-}))
 const Art = styled(Pressable)(({ theme }) => ({
   position: 'relative',
   overflow: 'hidden',
@@ -60,32 +54,6 @@ const Art = styled(Pressable)(({ theme }) => ({
     '&::after': { content: '""', position: 'absolute', inset: '0 0 0 auto', width: 28, background: 'linear-gradient(90deg,transparent,#0000003d)' },
   },
 }))
-const RightPage = styled('div')(({ theme }) => ({
-  minHeight: 0,
-  background: role('paper'),
-  borderRadius: `0 0 ${radius.outer}px ${radius.outer}px`,
-  padding: '18px 20px 20px',
-  display: 'flex',
-  flexDirection: 'column',
-  position: 'relative',
-  ':root[data-swap] &': { viewTransitionName: 'book-page' },
-  '& > [data-strip]': { margin: '14px 0 18px' },
-  [theme.containerQueries('page').up(620)]: {
-    borderRadius: `0 ${radius.outer}px ${radius.outer}px 0`,
-    padding: '28px 36px 32px',
-    '& > [data-strip]': { margin: '22px 0 24px' },
-    '&::before': {
-      content: '""',
-      position: 'absolute',
-      inset: '0 auto 0 0',
-      width: 32,
-      pointerEvents: 'none',
-      background: 'linear-gradient(90deg,light-dark(#0000001a,#0006),light-dark(#00000008,#0002) 45%,transparent)',
-    },
-  },
-  [theme.containerQueries('page').up(1500)]: { padding: '36px 56px 40px' },
-  '@media (max-height:560px) and (min-width:600px)': { padding: '16px 24px 18px', '& > [data-strip]': { margin: '10px 0 12px' } },
-}))
 const Where = styled('p')(({ theme }) => ({
   display: 'flex',
   justifyContent: 'space-between',
@@ -122,14 +90,6 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
   [theme.containerQueries('page').up(620)]: { flex: 1, height: 'auto', fontSize: 'clamp(18px,2.35cqi,27px)' },
   [theme.containerQueries('page').up(940)]: { fontSize: 'clamp(19px,1.9cqi,27px)' },
 }))
-const Actions = styled('div')(({ theme }) => ({
-  display: 'flex',
-  gap: 8,
-  '& > :first-of-type': { flex: 1 },
-  '& > :last-of-type': { minWidth: 112 },
-  [theme.containerQueries('page').up(620)]: { '& > :first-of-type': { flex: 'none', minWidth: 136 } },
-}))
-
 /** 摊开的那本书：左边是画，右边是停下来的那一段正文 */
 export function OpenBook({ book }: { book: Book }) {
   const { t } = useTranslation(['shelf', 'common'])
@@ -174,6 +134,7 @@ export function OpenBook({ book }: { book: Book }) {
           <ImportState bookId={book.id} />
           <span>{at >= bodyOf(book).to - 1 ? t('readAll') : many ? t('readSoFar', { percent: at < 0 ? 0 : percentOf(book, at) }) : at < 0 ? t('common:sentenceTotal', { count: total }) : t('common:sentenceOf', { n: at + 1, total })}</span>
         </Where>
+        <CloudText book={book} />
         <Excerpt ref={text} data-testid={ids.shelf.text} data-loose={lang.justify ? undefined : ''} lang={lang.code} title={t('resumeHere')} style={{ fontFamily: bookFont(lang), '--leading': lang.justify ? 2 : 1.75, '--indent': lang.justify ? '1em' : '1.4em' } as CSSProperties} onClick={open}>
           {excerpt(book, at).map((p) => (
             <span key={p.key} data-flush={p.flush || (!lang.justify && p.key === 0) ? '' : undefined}>

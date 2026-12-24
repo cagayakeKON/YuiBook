@@ -8,7 +8,8 @@
   "close": "Close player",
   "error": {
     "blocked": "Playback didn’t start. Tap once more.",
-    "noVoice": "This device has no voice for this language"
+    "noVoice": "This device has no voice for this language",
+    "away": "Can’t reach the recording in the cloud. Check your connection, or download it to this device"
   },
   "speech": {
     "why": {

@@ -135,7 +135,10 @@
     "sentText": "少数句子会发出去",
     "sentTextDetail": "拿不准的句子和识别出的字，发给 OpenRouter 上的 {{model}}。录音不用再发。",
     "sentNone": "什么都不会发出去",
-    "sentNoneDetail": "只在这台设备上比对。"
+    "sentNoneDetail": "只在这台设备上比对。",
+    "cloud": "录音还在云端",
+    "cloudDetail": "对齐要在这台设备上切开录音，先把它下载下来，有 {{size, megabytes}} MB。",
+    "download": "下载录音"
   },
   "ai": "AI 朗读",
   "aiHint": "念过的存在这台设备上，再听不花钱",
@@ -148,5 +151,7 @@
     "title": "用 AI 朗读这一章",
     "readyDetail": "没有网也能听，锁屏也能一直放下去。",
     "ahead": "先做好存着，没有网、锁了屏也能一直听"
-  }
+  },
+  "download": "下载录音，{{size, megabytes}} MB",
+  "downloadHint": "没有网络时也能听"
 }

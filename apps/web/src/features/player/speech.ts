@@ -20,6 +20,11 @@ export function useMannerOf(): (voice: string) => string {
     return manner ? t(`manner.${manner}`) : ''
   }
 }
+/** 声音的名字和听起来怎么样，“Sulafat · 温暖”。换行时不拆开 */
+export function useVoiceLabel(): (voice: string) => string {
+  const mannerOf = useMannerOf()
+  return (voice) => [voice, mannerOf(voice)].filter(Boolean).join('\u00a0·\u00a0')
+}
 const NONE: ReadonlySet<string> = new Set()
 /** 一本书用这种声音念过、存着的句子。会跟着变 */
 export function useSpoken(bookId: string, voice: string): ReadonlySet<string> {

@@ -9,6 +9,7 @@ import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { BookText, Button, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
+import { useCloudBook } from '../cloud/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { isPrepared } from './store.ts'
@@ -24,7 +25,7 @@ export function openAlign(bookId: string): void {
 export function AlignDialog() {
   const { value, session } = dialog.use()
   const book = useData((s) => s.library.book(value?.bookId))
-  return book?.record.audio ? <Form key={session} book={book} /> : null
+  return book?.recording ? <Form key={session} book={book} /> : null
 }
 function Form({ book }: { book: Book }) {
   const { t } = useTranslation(['sound', 'common'])
@@ -33,6 +34,7 @@ function Form({ book }: { book: Book }) {
   const askKey = useStore(openrouter.connection, (c) => c.state)
   const [plan, setPlan] = useState<Plan | null>(null)
   const prepared = isPrepared(book)
+  const away = useCloudBook(book)
   // biome-ignore lint/correctness/useExhaustiveDependencies: 书准备好了再算一次
   useEffect(() => {
     let here = true
@@ -40,7 +42,7 @@ function Form({ book }: { book: Book }) {
     return () => {
       here = false
     }
-  }, [book.id, prepared])
+  }, [book.id, prepared, away === null])
   useEffect(() => {
     for (const it of [deepgram, openrouter]) if (!it.connection.getState().usage) void it.refresh()
   }, [])
@@ -79,8 +81,20 @@ function Form({ book }: { book: Book }) {
       }
     >
       {problem ? (
-        <Notice testId={ids.sound.alignNotice} bad={problem === 'format'} title={t(`align.${problem}`)}>
-          {t(`align.${problem}Detail`)}
+        <Notice
+          testId={ids.sound.alignNotice}
+          bad={problem === 'format'}
+          title={t(`align.${problem}`)}
+          action={
+            problem === 'cloud' &&
+            away?.state === 'away' && (
+              <Button testId={ids.sound.alignDownload} variant="tonal" onClick={away.act}>
+                {t('align.download')}
+              </Button>
+            )
+          }
+        >
+          {t(`align.${problem}Detail`, { size: away?.total ?? 0 })}
         </Notice>
       ) : missing ? (
         <Notice testId={ids.sound.alignNotice} title={t('align.missing')}>
@@ -91,7 +105,7 @@ function Form({ book }: { book: Book }) {
           {t('align.noAskDetail')}
         </Notice>
       ) : null}
-      {plan && problem !== 'format' && (
+      {plan && problem !== 'format' && problem !== 'cloud' && (
         <>
           <What plan={plan} duration={book.record.audio?.duration ?? 0} asks={askKey !== 'none'} />
           <FootNote sx={{ mt: 4 }}>{t('align.resume')}</FootNote>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
+import { type Book, cloud, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
 import { sentencePrefix } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, createDialogStore, Dialog, RadioGroup, RadioOption, toast } from '../../ui/index.ts'
@@ -13,6 +13,11 @@ interface Kept {
   cost: number
 }
 const dialog = createDialogStore<{ bookId: string; kept: Kept }>()
+/** 别的设备做的也先拿来，再一起删。只删手上有的，云端的还会回来 */
+async function forgetMade(bookId: string): Promise<void> {
+  await cloud.freshen(bookId)
+  await Promise.all([soundTable.remove(sentencePrefix(bookId)), explainTable.removeBook(bookId)])
+}
 
 /** 移除一本书，可以撤销。做过朗读、解释的先问一声要不要留着，因为那是花钱买的 */
 export function useRemoveBook(): (book: Book) => Promise<void> {
@@ -47,7 +52,7 @@ function Form({ book, kept }: { book: Book; kept: Kept }) {
   const submit = () => {
     dialog.close()
     remove(book)
-    if (then === 'drop') void Promise.all([soundTable.remove(sentencePrefix(book.id)), explainTable.removeBook(book.id)]).catch(() => undefined)
+    if (then === 'drop') void forgetMade(book.id).catch(() => undefined)
   }
   return (
     <Dialog

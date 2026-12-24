@@ -1,5 +1,5 @@
 import { type AudioTrack, chapterOf, fingerprint, type OutlineChapter, sentenceId, type TimingPack, timingPack } from '@yuibook/shared'
-import { type Book, contentStore, dataStore, getData, run, setAudio, type Undo } from '../../data/index.ts'
+import { type Book, cloud, contentStore, dataStore, getData, nameHere, run, setAudio, type Undo } from '../../data/index.ts'
 import { outlineOf } from '../../data/library.ts'
 import type { Matched } from './match.ts'
 
@@ -57,13 +57,14 @@ function fromLyrics(chapters: readonly OutlineChapter[], duration: number, { sta
 }
 
 /** 存录音和清理旧录音不能同时做，别的标签页也算 */
-const alone = <T>(job: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request('yuibook.sound', job) as Promise<T>) : job())
+const alone = <T>(job: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request(nameHere('yuibook.sound'), job) as Promise<T>) : job())
 
 /** 配上录音，歌词可有可无。录音原样保存，不处理。返回撤销它的函数 */
 export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<Undo> =>
   alone(async () => {
     const content = getData().content.get(book.id)
-    const old = book.record.audio
+    // 录音在别的设备上、这里没有的，不能沿用
+    const old = book.recording && book.record.audio
     if (!content) throw new Error('content.missing')
     const short = async (text: string) => (await fingerprint(text)).slice(0, 12)
     let audio: Omit<AudioTrack, 'id' | 'timing'>
@@ -87,19 +88,34 @@ export const attachRecording = ({ book, sound, lyrics }: NewRecording): Promise<
     return undo
   })
 
+/** 不是现在这个录音的：换掉、移除了的 */
+function unusedIn(paths: readonly string[], has: (path: string) => boolean): string[] {
+  const { books } = getData().records
+  return paths.filter((path) => {
+    const [, bookId = '', folder = '', name = ''] = path.split('/')
+    const book = books.get(bookId)
+    // 录音换成了别的设备上的那一份，还没有传上来：原来的先留着，不然一份都没有了
+    if (!book || (book.audio && !has(`books/${bookId}/${book.audio.file}`))) return false
+    // 识别好的、问过的，跟着录音文件走：换一份歌词，再对齐时还能用
+    if (['heard', 'asked'].includes(folder)) return book.audio?.file !== `audio/${name}`
+    if (!['audio', 'timing', 'lyrics'].includes(folder)) return false
+    return folder === 'audio' ? book.audio?.file !== `audio/${name}` : book.audio?.id !== name.replace(/\.lrc$/, '')
+  })
+}
 /** 换掉、移除了的录音占好几百 MB。关掉应用以后已经不能撤销了，下次打开时删掉 */
 export const cleanRecordings = (): Promise<void> =>
   alone(async () => {
-    const { books } = getData().records
     const paths = await contentStore.list('books/')
-    const unused = paths.filter((path) => {
-      const [, bookId = '', folder = '', name = ''] = path.split('/')
-      const book = books.get(bookId)
-      if (!book) return false
-      // 识别好的、问过的，跟着录音文件走：换一份歌词，再对齐时还能用
-      if (['heard', 'asked'].includes(folder)) return book.audio?.file !== `audio/${name}`
-      if (!['audio', 'timing', 'lyrics'].includes(folder)) return false
-      return folder === 'audio' ? book.audio?.file !== `audio/${name}` : book.audio?.id !== name.replace(/\.lrc$/, '')
-    })
+    const here = new Set(paths)
+    const unused = unusedIn(paths, (path) => here.has(path) || cloud.has(path))
     if (unused.length) await contentStore.remove(unused)
   })
+/** 换掉这么久了，在换的那台设备上也早就不能撤销了 */
+const SETTLED = 24 * 3600_000
+/** 云端也不留换掉了的录音。要在和服务器对过一遍以后：记录旧的话，会把别的设备新配的当成没用的 */
+export async function cleanCloud(now = Date.now()): Promise<void> {
+  const { books } = getData().records
+  const old = (path: string) => (books.get(path.split('/')[1] ?? '')?.updatedAt ?? now) < now - SETTLED
+  const unused = unusedIn(cloud.under('books/').filter(old), cloud.has)
+  if (unused.length) await contentStore.remove(unused)
+}

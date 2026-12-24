@@ -148,7 +148,7 @@ function enqueue(bookId: string): void {
 /** 登记“导入”怎么做。要在 queue.start() 以前 */
 export function registerImport(open: OpenDesk): void {
   queue.register('import', {
-    paid: false,
+    lane: 'local',
     async open({ bookId }) {
       const runner = await orOffline(openImport(bookId, open))
       return runner && { step: () => orOffline(runner.step()), close: runner.close }

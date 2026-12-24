@@ -1,5 +1,5 @@
 import { language } from '@yuibook/languages'
-import { BYTES_PER_SECOND, type Ledger, type SoundRow, type SoundTable } from '../../data/index.ts'
+import { BYTES_PER_SECOND, type Ledger, nameHere, type SoundRow, type SoundTable } from '../../data/index.ts'
 import { type Price, tokensOf } from '../models.ts'
 import type { Said } from '../openrouter/speak.ts'
 import type { Piece } from '../playback.ts'
@@ -160,7 +160,7 @@ export function createSounds(tools: SoundTools) {
     }
   }
   /** 同一个声音，几个标签页也只有一个在要 */
-  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(`yuibook.speech.${key}`, work) as Promise<T>) : work())
+  const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(nameHere(`yuibook.speech.${key}`), work) as Promise<T>) : work())
 
   /** 没有就去要。同时要同一个的，都等同一个结果；已经发出去的不取消，收到照样存 */
   function make(w: Wanted, patient: boolean, since = 0): Promise<SoundRow> {

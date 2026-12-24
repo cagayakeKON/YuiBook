@@ -1,3 +1,4 @@
+import marks from '@fontsource-variable/noto-sans-sc/files/noto-sans-sc-latin-wght-normal.woff2?url'
 import type { CSSObject } from '@mui/material/styles'
 import { chartVars, colorVars, type Role, role, DEFAULT_SEED as SEED, schemeOf } from './roles.ts'
 import { shapeVars } from './shapes.ts'
@@ -9,6 +10,8 @@ const registered = Object.fromEntries(FADING.map((r) => [`@property --${r}`, { s
 
 export const globalStyles: CSSObject = {
   ...registered,
+  '@font-face': { fontFamily: '"Chinese Marks"', src: `url("${marks}") format("woff2")`, fontWeight: '100 900', fontDisplay: 'swap', unicodeRange: 'U+201C-201D,U+2026' },
+  ':root:lang(zh)': { '--marks': '"Chinese Marks"' },
   ':root': { colorScheme: 'light dark', ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
   ':root[data-theme=light]': { colorScheme: 'light' },
   ':root[data-theme=dark]': { colorScheme: 'dark' },

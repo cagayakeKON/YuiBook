@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { connectCloud } from '../../data/content/cloud.ts'
 import { contentStore, explainPrefix, explainTable, getData, loadAround, sumOf } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
@@ -45,7 +46,7 @@ beforeAll(async () => {
     const data = await readSample(url.replace('/samples/', '')).catch(() => null)
     return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
   })
-  await startData()
+  await startData('ipad')
 })
 
 test('编号里写着要做什么，读得回来', () => {
@@ -74,6 +75,17 @@ describe('准备一章', () => {
     expect(explainedIn(book(id), { ...chapter, blocks: null }, have)).toEqual({ done: 65, total: 65 })
     await finish(t, aimAt(id))
     expect(t.asked).toHaveLength(4)
+  })
+  test('别的设备做好的先拿来，只做差的', async () => {
+    const [there, here] = [fakeText(), fakeText()]
+    const id = await fresh()
+    await finish(there, aimAt(id))
+    const some = (await rowsOf(there, id)).filter((r) => r.sentenceId <= 'c001-0040')
+    const files = { need: async () => undefined, under: () => [], has: () => false, listen: async () => null }
+    connectCloud({ ...files, freshen: async (bookId) => void (bookId === id && (await here.table.put(some))) })
+    await finish(here, aimAt(id)).finally(() => connectCloud(null))
+    expect(asked(here).flat()).toEqual(Array.from({ length: 25 }, (_, n) => n + 41))
+    expect(await shape(here, id)).toEqual(await shape(there, id))
   })
   test('随机中断 20 次，结果和一次做完的一样；重发的不超过当时在路上的', async () => {
     const id = await fresh([Array.from({ length: 200 }, (_, n) => `雨/NOUN が/ADP 第${n + 1}/NUM 日/NOUN 降る/VERB`)])

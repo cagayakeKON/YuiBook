@@ -14,11 +14,16 @@ export class Shelf extends Base {
   readonly lookUp = this.get(ids.shelf.lookUp)
   readonly search = this.get(ids.shelf.search)
   readonly importing = this.get(ids.shelf.importing)
+  readonly books = this.get(ids.shelf.book)
   spine = (id: string) => this.get(ids.shelf.spine, id)
   book = (id: string) => this.get(ids.shelf.book, id)
+  /** 还在云端、正在下载的书，封面角上的按钮和书名下面的一句。data-state 是现在的样子 */
+  cloudBadge = (id: string) => this.get(ids.shelf.cloudBadge, id)
+  readonly cloudBadges = this.get(ids.shelf.cloudBadge)
+  cloudText = (id: string) => this.get(ids.shelf.book, id).getByTestId(ids.shelf.cloudText)
   cover = (id: string) => this.get(ids.shelf.bookCover, id)
   openMenu = (id: string) => this.get(ids.shelf.bookMenu, id).click()
-  async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Remove') {
+  async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Download' | 'Remove') {
     await this.openMenu(id)
     await this.get(ids.shelf[`menu${item}`]).click()
   }

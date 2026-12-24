@@ -64,7 +64,7 @@ beforeAll(async () => {
     const data = await readSample(url.replace('/samples/', '')).catch(() => null)
     return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
   })
-  await startData()
+  await startData('ipad')
   registerImport(desk)
   registerAlign(() => ({ ...createEar(contentStore.loadText, async () => testDictionary()), close: () => undefined }), tools)
   await queue.start()

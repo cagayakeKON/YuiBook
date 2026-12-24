@@ -8,7 +8,8 @@ import { onVoices, voiceName } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Floating, Icon, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch } from '../../ui/index.ts'
-import { openVoices, player, setGap, setLoop, setRate, useMannerOf, useSpeechOn, useSpoken } from '../player/index.ts'
+import { useCloudBook } from '../cloud/index.ts'
+import { openVoices, player, setGap, setLoop, setRate, useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { AlignRow, chaptersAligned } from './AlignRow.tsx'
@@ -40,12 +41,13 @@ const Row = styled(Pressable)({
   padding: '0 12px',
   borderRadius: radius.field,
   fontSize: 'inherit',
-  '& > svg': { width: 22, height: 22, color: role('on-surface-variant') },
-  '& > svg:last-child:not(:first-child)': { width: 20, height: 20, marginLeft: 'auto', transition: 'transform .15s' },
+  // 图标连边占 24，和单选的圆圈一样宽，字都从同一条线开始
+  '& > svg': { width: 22, height: 22, margin: '0 1px', color: role('on-surface-variant') },
+  '& > svg:last-child:not(:first-child)': { width: 20, height: 20, margin: '0 0 0 auto', transition: 'transform .15s' },
   '&[aria-expanded=true] > svg:last-child': { transform: 'rotate(180deg)' },
 })
 const Managing = styled('div')({})
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 8px 0 12px', '&:has(.MuiToggleButtonGroup-root)': { paddingRight: 2 }, '& .MuiToggleButton-root': { minWidth: 44, padding: '0 11px' } })
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 11px' } })
 
 /** 几个选项放不进一行：名字、选项、说明各占一行 */
 const Choice = styled('div')({ padding: '8px 12px 10px', '& > .MuiToggleButtonGroup-root': { display: 'flex', margin: '8px 0 6px', '& > .MuiToggleButton-root': { flex: '1 1 auto', padding: '0 8px' } } })
@@ -71,9 +73,10 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
   useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
   const { remove, copy, save } = useRecording(book)
   const { recording } = book
+  const away = useCloudBook(book)
   const speech = useSpeechOn()
   const voice = voiceOf(book)
-  const mannerOf = useMannerOf()
+  const voiceLabel = useVoiceLabel()
   const said = spokenIn(book, chapter, useSpoken(book.id, voice))
   const aloud = !usesRecording(book)
   const [managing, setManaging] = useState(false)
@@ -118,12 +121,13 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
         )}
         {speech === 'on' ? option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint')) : option('ai', t('system'), voiceName(book.lang.code) ?? t('noVoice'))}
       </RadioGroup>
+      {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
         <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={leaving(() => openSettings(speech === 'key' ? 'keys' : 'models'))} />
       ) : (
         aloud && (
           <>
-            <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={[voice, mannerOf(voice)].filter(Boolean).join(' · ')} onClick={leaving(() => openVoices(book.id))} />
+            <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={voiceLabel(voice)} onClick={leaving(() => openVoices(book.id))} />
             <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openPrepare({ bookId: book.id, chapterId: chapter.id, kind: 'speech' }))} />
           </>
         )

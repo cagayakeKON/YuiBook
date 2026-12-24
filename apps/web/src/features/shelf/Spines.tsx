@@ -8,7 +8,8 @@ import { bookFont, radius, role } from '../../theme/index.ts'
 import { type BookFace, faceStyle, Pressable } from '../../ui/index.ts'
 import { bookActions } from './actions.ts'
 
-const Row = styled('div')(({ theme }) => ({
+/** 立着书脊的一排 */
+export const SpineRow = styled('div')(({ theme }) => ({
   display: 'flex',
   gap: 6,
   alignItems: 'flex-end',
@@ -84,7 +85,7 @@ export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): v
   const { t } = useTranslation('shelf')
   const at = useDataShallow((s) => books.map((b) => positionOf(s, b)))
   return (
-    <Row role="group" aria-label={t('others')}>
+    <SpineRow role="group" aria-label={t('others')}>
       {books.map((b, n) => {
         const face = faceOf(b)
         const position = at[n] ?? -1
@@ -109,6 +110,6 @@ export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): v
           </Spine>
         )
       })}
-    </Row>
+    </SpineRow>
   )
 }

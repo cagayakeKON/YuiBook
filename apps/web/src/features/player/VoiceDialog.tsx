@@ -8,7 +8,7 @@ import { speechModel, voicesOf } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, closeToast, createDialogStore, Dialog, FootNote, RadioGroup, RadioOption, Spin } from '../../ui/index.ts'
 import { playClip, player, useIsMaking } from './player.ts'
-import { useMannerOf, useSpeechOn } from './speech.ts'
+import { useMannerOf, useSpeechOn, useVoiceLabel } from './speech.ts'
 
 /** 给一本书选，或者选默认的（null） */
 const dialog = createDialogStore<{ bookId: string | null }>()
@@ -22,6 +22,7 @@ const List = styled('div')({ marginTop: 12, '& .MuiFormGroup-root': { display: '
 
 function Voice({ value, voice, lang, title }: { value: string; voice: string; lang: { code: string; speech: { trial: string } }; title?: string }) {
   const mannerOf = useMannerOf()
+  const labelOf = useVoiceLabel()
   const busy = useIsMaking(trialOf(voice, lang))
   return (
     <RadioOption
@@ -33,7 +34,7 @@ function Voice({ value, voice, lang, title }: { value: string; voice: string; la
           {busy && <Spin size={18} />}
         </>
       }
-      detail={title ? [voice, mannerOf(voice)].filter(Boolean).join(' · ') : mannerOf(voice)}
+      detail={title ? labelOf(voice) : mannerOf(voice)}
     />
   )
 }

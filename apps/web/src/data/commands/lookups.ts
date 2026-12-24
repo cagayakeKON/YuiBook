@@ -1,5 +1,6 @@
 import { hash, resultRef, wordId } from '@yuibook/shared'
 import { z } from 'zod'
+import { byLooked } from '../queries/results.ts'
 import { defineCommand, drop, put } from './core.ts'
 
 const KEEP = 60
@@ -11,8 +12,8 @@ export const rememberLookup = defineCommand({
   input: z.object({ lang: z.string(), query: z.string(), meaning: z.string(), ref: resultRef }),
   plan(c, x) {
     const id = lookupId(x.lang, x.query)
-    const old = [...c.records.lookups.values()].filter((l) => l.id !== id).sort((a, b) => b.updatedAt - a.updatedAt)
-    return [put('lookups', { id, v: 1, updatedAt: c.now, ...x }), ...old.slice(KEEP - 1).map((l) => drop('lookups', l.id))]
+    const old = [...c.records.lookups.values()].filter((l) => l.id !== id).sort(byLooked)
+    return [put('lookups', { id, v: 1, updatedAt: c.now, lookedAt: c.now, ...x }), ...old.slice(KEEP - 1).map((l) => drop('lookups', l.id))]
   },
 })
 export const forgetLookup = defineCommand({

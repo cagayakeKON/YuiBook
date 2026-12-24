@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, firstChapter, getData, loadAround, positionOf, type Settings, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, cloud, firstChapter, getData, loadAround, positionOf, type Settings, setSettings, useData, useSettings } from '../../data/index.ts'
 import { explainCost, priceOf, secondsFor, startExplain } from '../../engine/explain/index.ts'
 import { modelFor } from '../../engine/models.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
@@ -14,7 +14,7 @@ import { radius, role } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
 import { useConnected, useExplained } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
-import { useMannerOf, useSpeechOn, useSpoken } from '../player/index.ts'
+import { useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { addUp, type Kind, type Row, rowsOf, secondsOf, todoIn } from './plan.ts'
 import { dialog, type Prepare } from './store.ts'
@@ -25,7 +25,7 @@ const Section = styled('section')(({ theme }) => ({
   '& .quick': { display: 'flex', flexWrap: 'wrap', gap: 8, [theme.breakpoints.down('sm')]: { order: 1, width: '100%', marginBottom: 6 } },
 }))
 /** 章多的时候只在这里面滚，上下的都还看得见 */
-const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', padding: 4, borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` } })
+const Chapters = styled('ul')({ maxHeight: 'min(320px,32dvh)', overflow: 'hidden auto', scrollbarWidth: 'thin', borderRadius: radius.field, background: role('surface-container'), '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` }, '& > li > label': { borderRadius: 0 } })
 const Sum = styled('p')({ flex: '1000 1 0', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', '& > b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500, color: role('on-surface') } })
 
 /** 提前准备几章：解释、朗读，哪几章，快还是省，一共多少钱。点了开始才花钱 */
@@ -54,7 +54,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const titleOf = useChapterTitle()
   const connected = useConnected()
   const speechOn = useSpeechOn()
-  const mannerOf = useMannerOf()
+  const voiceLabel = useVoiceLabel()
   const menu = useMenu()
   const speed = useSettings((s) => s.prepareSpeed)
   const voice = voiceOf(book)
@@ -67,8 +67,9 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const [again, setAgain] = useState<{ kind: Kind; since: number } | null>(null)
   const [anchor] = useState(() => book.chapters.find((c) => c.id === value.chapterId) ?? book.chapters[book.sentences[Math.max(0, positionOf(getData(), book))]?.chapter ?? -1] ?? firstChapter(book))
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(anchor ? [anchor.id] : []))
-  // 从书架打开时，正文还没有读进来，数不准
+  // 从书架打开时，正文还没有读进来，别的设备做好的也还没有拿来，数不准
   useEffect(() => {
+    void cloud.freshen(book.id)
     if (anchor) void loadAround(book.id, anchor.index).catch(() => undefined)
   }, [book.id, anchor])
 
@@ -173,15 +174,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       {!again && (
         <Section>
           <CheckRow testId={ids.prepare.kind} id="explain" title={t('kind.explain')} detail={t('explainDetail', { model: modelFor('text').name })} checked={want.explain} onChange={(on) => setWant({ ...want, explain: on })} />
-          <CheckRow
-            testId={ids.prepare.kind}
-            id="speech"
-            title={t('kind.speech')}
-            detail={speechOn === 'system' ? t('speechSystem') : t('speechDetail', { voice: [voice, mannerOf(voice)].filter(Boolean).join(' · ') })}
-            checked={want.speech && speechOn !== 'system'}
-            disabled={speechOn === 'system'}
-            onChange={(on) => setWant({ ...want, speech: on })}
-          />
+          <CheckRow testId={ids.prepare.kind} id="speech" title={t('kind.speech')} detail={speechOn === 'system' ? t('speechSystem') : t('speechDetail', { voice: voiceLabel(voice) })} checked={want.speech && speechOn !== 'system'} disabled={speechOn === 'system'} onChange={(on) => setWant({ ...want, speech: on })} />
         </Section>
       )}
       <Section>

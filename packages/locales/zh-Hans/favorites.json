@@ -11,6 +11,8 @@
   "kinds": "种类",
   "fromLookup": "查询里存的",
   "fromOwn": "自己加的",
+  "fromApp": "{{by, before}}存的",
+  "apps": "谁存的",
   "list": "收藏的内容",
   "detail": "详情",
   "notFound": "收藏里没有「{{query}}」",
@@ -59,5 +61,5 @@
     "count": "{{count}} 条",
     "saved": "已保存标签"
   },
-  "note": { "title": "笔记和标签", "label": "笔记", "hint": "写一点自己的笔记" }
+  "note": { "title": "笔记和标签", "label": "笔记", "hint": "写一点自己的笔记", "two": "两台设备上的笔记不一样", "twoShort": "两份笔记", "late": "后写的", "early": "先写的", "use": "用这一份", "join": "两份接在一起", "joinAll": "全部接在一起" }
 }

@@ -39,7 +39,7 @@ beforeAll(async () => {
     const data = await readSample(url.replace('/samples/', '')).catch(() => null)
     return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
   })
-  await startData()
+  await startData('ipad')
 })
 
 test('编号里写着要做什么，书名里有斜线也读得回来', () => {

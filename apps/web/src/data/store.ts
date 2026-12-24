@@ -1,8 +1,7 @@
-import type { CollectionName } from '@yuibook/shared'
-import { chapterOf } from '@yuibook/shared'
+import { type CollectionName, chapterOf, type RecordOf, same } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
 import type { BookContent, ContentStore } from './content/index.ts'
-import { type Database, emptyRecords, type Records, type Write } from './db/index.ts'
+import { type Database, emptyRecords, type Key, type Records, type Write } from './db/index.ts'
 import type { Change } from './explains/index.ts'
 import { type ExplainRow, sentenceIn } from './explains/row.ts'
 import { createLibraryBuilder, indexLibrary, type Library } from './library.ts'
@@ -24,13 +23,22 @@ export function createDataStore() {
   const store = createStore<DataState>(() => ({ records: emptyRecords(), content: new Map(), library: indexLibrary([]) }))
   let db: Database | null = null
   let queue: Promise<void> = Promise.resolve()
-  /** 正在存盘的记录。存完之前不理会数据库传回来的旧值 */
+  /** 正在存盘的记录。存完之前，数据库传回来的可能是旧值，先记着，存完再去看 */
   const pending = new Map<string, number>()
+  const missed = new Map<string, Key>()
+  /** 没有存进去的：库里还是哪个样子。下次再存时和它比，不然这次改的会当成别处改的 */
+  const unsaved = new Map<string, RecordOf[CollectionName] | null>()
   const failed = new Set<(error: unknown) => void>()
   /** 正在读的章，同一章不读两次 */
   const reading = new Map<string, Promise<void>>()
 
-  const keyOf = (w: { collection: CollectionName; id: string }) => `${w.collection}/${w.id}`
+  const keyOf = (w: Key) => `${w.collection}/${w.id}`
+  const recordOf = (w: Key) => (store.getState().records[w.collection] as ReadonlyMap<string, RecordOf[CollectionName]>).get(w.id) ?? null
+  /** 别处改的，放到画面上。和现在一样的不用重画 */
+  const take = (writes: Write[]) => apply(writes.filter((w) => !pending.has(keyOf(w)) && !same(recordOf(w), w.record)))
+  const refresh = async (from: Database, keys: Key[]) => {
+    if (keys.length) take(await from.read(keys))
+  }
   function apply(writes: Write[]) {
     if (!writes.length) return
     const { records, content } = store.getState()
@@ -48,28 +56,57 @@ export function createDataStore() {
     ...store,
     async open(database: Database) {
       db = database
+      // 先听再读：读的时候别的标签页存的，读完再看一遍
+      let late: Key[] | null = []
+      database.onChange((w) => {
+        if (late) return void late.push(w)
+        const now = recordOf(w)
+        if (same(now, w.record)) return
+        if (pending.has(keyOf(w))) missed.set(keyOf(w), w)
+        // 比手里的还旧，是来晚了的消息。以库里的为准
+        else if (now && (w.record?.updatedAt ?? w.at ?? 0) < now.updatedAt) void refresh(database, [w]).catch(() => undefined)
+        else take([w])
+      })
       const records = await database.load()
       store.setState({ records, library: build(records, store.getState().content) })
-      database.onChange((w) => {
-        if (!pending.has(keyOf(w))) apply([w])
-      })
+      const again = late
+      late = null
+      await refresh(database, again)
     },
+    /** 库里可能有、画面上还没有的，再去看一眼 */
+    look: async (keys: Key[]): Promise<void> => (db ? refresh(db, keys) : undefined),
     write(writes: Write[]) {
+      const changes = writes.map((w) => ({ ...w, base: recordOf(w) }))
       apply(writes)
-      if (!db) return
+      if (!db || !writes.length) return
       for (const w of writes) pending.set(keyOf(w), (pending.get(keyOf(w)) ?? 0) + 1)
       const target = db
       queue = queue
-        .then(() => target.save(writes))
-        .catch((error) => {
-          for (const f of failed) f(error)
-        })
-        .finally(() => {
+        .then(() => target.save(changes.map((c) => ({ ...c, base: unsaved.has(keyOf(c)) ? (unsaved.get(keyOf(c)) ?? null) : c.base }))))
+        .then(
+          () => {
+            for (const w of writes) unsaved.delete(keyOf(w))
+          },
+          (error) => {
+            for (const c of changes) if (!unsaved.has(keyOf(c))) unsaved.set(keyOf(c), c.base)
+            for (const f of failed) f(error)
+          },
+        )
+        .then(() => {
+          const late: Key[] = []
           for (const w of writes) {
-            const n = (pending.get(keyOf(w)) ?? 1) - 1
-            if (n) pending.set(keyOf(w), n)
-            else pending.delete(keyOf(w))
+            const key = keyOf(w)
+            const n = (pending.get(key) ?? 1) - 1
+            if (n) {
+              pending.set(key, n)
+              continue
+            }
+            pending.delete(key)
+            const seen = missed.get(key)
+            missed.delete(key)
+            if (seen) late.push(seen)
           }
+          return refresh(target, late).catch(() => undefined)
         })
     },
     setContent(entries: [string, BookContent][]) {

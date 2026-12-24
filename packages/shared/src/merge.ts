@@ -1,0 +1,156 @@
+import type { CollectionName, RecordOf } from './records.ts'
+
+/**
+ * 同一条记录在两个地方改了，合成一条。应用、同步、撤销用的是同一份规则。
+ * base 是两边分开以前的样子，有了它才知道每一项是谁改的。没有就是两边各自新加的。
+ */
+export interface Version<R> {
+  /** null 是删掉了 */
+  record: R | null
+  /** 什么时候改的 */
+  at: number
+}
+
+type Fields = Readonly<Record<string, unknown>>
+/** 两边都改了这几项时怎么定。没有写规则的，用后改的 */
+interface Rule {
+  /** 要一起换的几项。封面和颜色分开选，会拼出谁都没选过的样子 */
+  fields: readonly string[]
+  both?: (old: Fields, late: Fields, base: Fields) => Fields
+}
+
+/** 内容一样。没有这一项和 undefined 算一样，先后顺序不管 */
+export function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same((a as Fields)[k], (b as Fields)[k]))
+}
+/** 除了时间都一样，就是没有改过 */
+export const sameContent = (a: object | null, b: object | null): boolean => same(a && { ...a, updatedAt: 0 }, b && { ...b, updatedAt: 0 })
+
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((x) => typeof x === 'string') : [])
+/** 两边加的都加上，两边去掉的都去掉 */
+function bothLists(old: unknown, late: unknown, base: unknown): string[] {
+  const [a, b, was] = [texts(old), texts(late), texts(base)]
+  const gone = new Set(was.filter((x) => !a.includes(x) || !b.includes(x)))
+  return [...new Set([...b, ...a])].filter((x) => !gone.has(x))
+}
+const number = (value: unknown, none: number): number => (typeof value === 'number' ? value : none)
+const largest = (field: string): Rule => ({ fields: [field], both: (a, b) => ({ [field]: Math.max(number(a[field], 0), number(b[field], 0)) }) })
+const smallest = (field: string): Rule => ({ fields: [field], both: (a, b) => ({ [field]: Math.min(number(a[field], Number.MAX_SAFE_INTEGER), number(b[field], Number.MAX_SAFE_INTEGER)) }) })
+
+const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
+  books: [{ fields: ['cover', 'look'] }],
+  progress: [
+    // 只是打开过，不算读过。所以看位置是什么时候变的，不看记录是什么时候改的
+    { fields: ['sentenceId', 'readAt', 'on'], both: (a, b) => (number(a.readAt, 0) > number(b.readAt, 0) ? a : b) },
+    largest('openedAt'),
+  ],
+  bookmarks: [smallest('createdAt')],
+  favorites: [
+    { fields: ['tags'], both: (a, b, base) => ({ tags: bothLists(a.tags, b.tags, base.tags) }) },
+    // 一边改了意思，一边改了读音，两样都留
+    { fields: ['own'], both: (a, b, base) => ({ own: pick([], base.own as Fields, a.own as Fields, b.own as Fields) }) },
+    smallest('createdAt'),
+    largest('notedAt'),
+  ],
+  notes: [
+    {
+      // 两边写的不一样，两份都留着，让用户选
+      fields: ['text', 'others'],
+      both(a, b, base) {
+        const others = [...new Set([...bothLists(a.others, b.others, base.others), ...texts([a.text])])].filter((t) => t && t !== b.text)
+        return { text: b.text, others: others.length ? others : undefined }
+      },
+    },
+  ],
+  lookups: [largest('lookedAt')],
+  edits: [{ fields: ['covers', 'pieces'] }],
+  words: [largest('count')],
+  // 一边换了主题，一边换了声音，两样都留
+  settings: [{ fields: ['values'], both: (a, b, base) => ({ values: pick([], base.values as Fields, a.values as Fields, b.values as Fields) }) }],
+}
+
+/** 一项一项地看：只有一边改过的，用改过的；两边都改了，按规则 */
+function pick(special: readonly Rule[], base: Fields | null | undefined, old: Fields = {}, late: Fields = {}): Fields {
+  const was = base ?? {}
+  const named = new Set(special.flatMap((r) => r.fields))
+  const others = [...new Set([...Object.keys(old), ...Object.keys(late)])].filter((k) => !named.has(k)).map((k): Rule => ({ fields: [k] }))
+  const out: Record<string, unknown> = {}
+  for (const { fields, both } of [...others, ...special]) {
+    const [a, b, z] = [old, late, was].map((side) => Object.fromEntries(fields.map((f) => [f, side[f]]))) as [Fields, Fields, Fields]
+    const chosen = same(b, z) ? a : same(a, z) || same(a, b) ? b : both ? both(a, b, z) : b
+    for (const f of fields) if (chosen[f] !== undefined) out[f] = chosen[f]
+  }
+  return out
+}
+
+const sorted = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(sorted)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, v]) => v !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, v]) => [k, sorted(v)]),
+        )
+      : value
+/** 时间一样时也要有先后，不然两台设备各选各的，永远合不拢 */
+const isLater = (a: Version<object>, b: Version<object>): boolean => {
+  if (a.at !== b.at) return a.at > b.at
+  if (!a.record || !b.record) return !!a.record
+  return JSON.stringify(sorted(a.record)) > JSON.stringify(sorted(b.record))
+}
+const isAI = (v: Version<object>): boolean => !!(v.record as { by?: unknown } | null)?.by
+
+/** 一边删了、一边改了，要不要因为写过笔记把它留下。时间是 0 的是自带的示例，不是用户写的 */
+const written = (collection: CollectionName, base: Fields | null, { record, at }: Version<object>): boolean => at > 0 && (collection === 'notes' || (collection === 'favorites' && !same((record as Fields).notedAt, base?.notedAt)))
+
+export function merge<K extends CollectionName>(collection: K, base: Version<RecordOf[K]> | null, a: Version<RecordOf[K]>, b: Version<RecordOf[K]>): Version<RecordOf[K]> {
+  const [old, late] = isLater(a, b) ? [b, a] : [a, b]
+  const was = base?.record ?? null
+  if (!old.record && !late.record) return late
+  if (!old.record || !late.record) {
+    const [kept, gone] = old.record ? [old, late] : [late, old]
+    // 只有一边动过：没动过的那边不算
+    if (base && !was) return kept
+    if (was && sameContent(kept.record, was)) return gone
+    return written(collection, was, kept) ? kept : late
+  }
+  // 各自新加了同一条：用户写的不让 AI 写的盖掉
+  const mine = !was && isAI(late) && !isAI(old)
+  const [first, last] = mine ? [late, old] : [old, late]
+  const { by, ...record } = pick(rules[collection] ?? [], was, first.record as Fields, last.record as Fields)
+  // 用户自己也加过的，就不算 AI 存的
+  const author = by !== undefined && (was || (isAI(old) && isAI(late))) ? { by } : {}
+  return { record: { ...record, ...author, updatedAt: late.at } as unknown as RecordOf[K], at: late.at }
+}
+
+type Clashing = Pick<{ [K in CollectionName]: ReadonlyMap<string, RecordOf[K]> }, 'tags' | 'favorites' | 'edits'>
+/**
+ * 每一条单独看都没有错，放在一起就不对的：两台设备各建了一个同名的标签；
+ * 一边把两句合并了，一边改了其中一句。每台设备算出来的都一样。
+ */
+export function clashes({ tags, favorites, edits }: Clashing): { drop: { tags: string[]; edits: string[] }; favorites: RecordOf['favorites'][] } {
+  const byName = new Map<string, string>()
+  const into = new Map<string, string>()
+  for (const t of [...tags.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const first = byName.get(t.name.trim())
+    if (first) into.set(t.id, first)
+    else byName.set(t.name.trim(), t.id)
+  }
+  const covered = new Set<string>()
+  const lost: string[] = []
+  // 从最后改的开始放，碰到已经盖住的就不要了
+  for (const e of [...edits.values()].sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1))) {
+    const places = [e.sentenceId, ...e.covers].map((s) => `${e.bookId}/${s}`)
+    if (places.some((p) => covered.has(p))) lost.push(e.id)
+    else for (const p of places) covered.add(p)
+  }
+  return {
+    drop: { tags: [...into.keys()], edits: lost },
+    favorites: [...favorites.values()].filter((f) => f.tags.some((t) => into.has(t))).map((f) => ({ ...f, tags: [...new Set(f.tags.map((t) => into.get(t) ?? t))] })),
+  }
+}

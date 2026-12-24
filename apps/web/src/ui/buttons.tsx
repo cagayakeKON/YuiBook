@@ -19,10 +19,10 @@ export function Button({ testId, icon, iconEnd, pressed, busy, ...rest }: Button
   return <MuiButton data-testid={testId} aria-pressed={pressed} aria-busy={busy} startIcon={busy ? <Spin size={22} /> : icon && <Icon name={icon} filled={icon === 'bookmark' ? !!pressed : icon === 'play' || icon === 'pause'} />} endIcon={iconEnd && <Icon name={iconEnd} />} {...rest} />
 }
 
-/** 打开别的网站。不告诉对方是从哪里来的 */
+/** 打开别的网站。不告诉对方是从哪里来的。字和上下的文字对齐，所以往左收掉自己的边距 */
 export function LinkButton({ testId, href, children }: { testId: string; href: string; children: ReactNode }) {
   return (
-    <MuiButton data-testid={testId} size="small" sx={{ height: 'auto', minHeight: 40, py: 1, whiteSpace: 'normal', textAlign: 'left' }} {...({ component: 'a', href, target: '_blank', rel: 'noopener noreferrer' } as object)}>
+    <MuiButton data-testid={testId} size="small" sx={{ height: 'auto', minHeight: 40, py: 1, ml: -3, whiteSpace: 'normal', textAlign: 'left' }} {...({ component: 'a', href, target: '_blank', rel: 'noopener noreferrer' } as object)}>
       {children}
     </MuiButton>
   )

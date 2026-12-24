@@ -117,6 +117,17 @@ test('横屏点右边那一页的句子，解析也在右侧，点的词看得�
   await expect.poll(async () => Math.abs((await box(reader.word(id, 0))).x - before)).toBeLessThan(2)
 })
 
+test('点开一句时画面自己对位置，书眉和播放条不收起来', async ({ app, page }) => {
+  const reader = await app.openBook('yume')
+  await reader.turnBy('scroll')
+  await reader.tapTo('quiet')
+  await reader.word('c001-0009', 0).click()
+  await expect(reader.analysis).toBeVisible()
+  // 收起来是滚动之后才发生的，等画面停稳再看
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  await expect(reader.sound.bar).not.toHaveAttribute('data-calm')
+})
+
 test('触屏上空的书架，写着能点它导入', async ({ app }) => {
   await app.start()
   for (const id of ['yume', 'rasho', 'ginga', 'neko', 'oz', 'alice']) {

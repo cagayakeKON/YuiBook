@@ -5,7 +5,7 @@ import { useStore } from 'zustand'
 import { type Book, type ResultView, resolveResult, type Sentence, useData, withSentence } from '../../data/index.ts'
 import { answering } from '../../engine/explain/index.ts'
 import { ids } from '../../testids.ts'
-import { enterAnimation } from '../../theme/index.ts'
+import { enterAnimation, fadeBelow } from '../../theme/index.ts'
 import { IconButton, useBackLayers } from '../../ui/index.ts'
 import { useConnected, useExplain } from '../explain/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
@@ -31,6 +31,7 @@ const Top = styled('div')(({ theme }) => ({
   padding: '4px 0',
   isolation: 'isolate',
   '&::before': { content: '""', position: 'absolute', inset: '-28px -12px 0', zIndex: -1, background: 'var(--ground)' },
+  '&::after': fadeBelow('var(--ground)', -12),
   '& > .space': { flex: 1 },
   [theme.breakpoints.down('sm')]: { padding: '8px 0' },
 }))

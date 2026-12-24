@@ -41,6 +41,10 @@ export const joinedRows = (outer: number, joint: number, child = '> *'): CSSObje
   [`& ${child}:first-of-type`]: { borderTopLeftRadius: outer, borderTopRightRadius: outer },
   [`& ${child}:last-of-type`]: { borderBottomLeftRadius: outer, borderBottomRightRadius: outer },
 })
+/** 白底上再垫一块的底色：分段选择、小标签、一行里的加减。深色模式里要再亮一级，不然看不出来 */
+export const wellColor = `light-dark(${role('surface-container')}, ${role('surface-container-high')})`
+/** 停在上面的一条，下面接一小段渐变：内容滚到它下面时慢慢变淡，不被一刀切断。写在 ::after 里 */
+export const fadeBelow = (ground: string, side = 0) => ({ content: '""', position: 'absolute', inset: `100% ${side}px auto`, height: 12, pointerEvents: 'none', background: `linear-gradient(${ground},transparent)` }) as const
 /** 深色块：这本书的深色。里面的按钮跟着换颜色 */
 export const heroSurface: CSSObject = {
   background: role('hero'),

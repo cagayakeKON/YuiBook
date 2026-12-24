@@ -37,7 +37,7 @@ export function Spoken({ asking, slow, done }: { asking: boolean; slow: boolean;
   return <Hidden role="status">{asking ? t(slow ? 'slow' : 'asking') : done ? t('ready') : ''}</Hidden>
 }
 
-const Buttons = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0 14px', '& > button': { height: 44, fontSize: 15 } })
+const Buttons = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: 8, margin: 'var(--help-margin, 8px 0 14px)', '& > button': { height: 44, fontSize: 15 } })
 /** 没有做成时能按的。解决的办法放在最前面 */
 export function TroubleButtons({ trouble, onRetry, children }: { trouble: Trouble; onRetry(): void; children?: ReactNode }) {
   const { t } = useTranslation('explain')

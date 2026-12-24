@@ -1,0 +1,148 @@
+{
+  "title": "Account",
+  "none": "Not signed in",
+  "expired": "Sign in again",
+  "out": {
+    "title": "Pick up on any device",
+    "lead": "Sign in to keep your books, favorites, progress and recordings the same on every device. Everything works without signing in. AI keys stay on this device.",
+    "code": "I have an invite"
+  },
+  "email": "Email",
+  "password": "Password",
+  "newPassword": "Password, at least {{min}} characters",
+  "waiting": "One moment…",
+  "signIn": {
+    "title": "Sign in",
+    "submit": "Sign in",
+    "forgot": "Forgot password",
+    "done": "Signed in as {{email}}"
+  },
+  "code": {
+    "title": "Use an invite",
+    "lead": "Paste the whole link you were sent.",
+    "forgot": "Forgot password",
+    "forgotLead": "Ask the admin to make a password reset link under Account in Settings, then paste it here. An admin who forgot their own password can run the reset command on the server.",
+    "field": "The link you were sent",
+    "next": "Next"
+  },
+  "join": {
+    "title": "Create an account",
+    "lead": "Your email is only used as a name. We never send mail to it.",
+    "submit": "Create and sign in"
+  },
+  "reset": {
+    "title": "Reset password",
+    "lead": "All devices will need to sign in again.",
+    "submit": "Save and sign in"
+  },
+  "keep": {
+    "title": "Add these to your account?",
+    "both": "Books of your own on this device: {{books, number}}. Favorites: {{favorites, number}}. Once added, your other devices can see them too.",
+    "books": "Books of your own on this device: {{books, number}}. Once added, your other devices can see them too.",
+    "favorites": "Favorites on this device: {{favorites, number}}. Once added, your other devices can see them too.",
+    "yes": "Add them",
+    "no": "Keep them separate"
+  },
+  "change": {
+    "title": "Change password",
+    "lead": "Your other devices will need to sign in again.",
+    "now": "Current password",
+    "next": "New password, at least {{min}} characters",
+    "submit": "Change",
+    "done": "Password changed"
+  },
+  "leave": {
+    "title": "Sign out",
+    "ask": "Sign out?",
+    "lead": "This account's books and favorites stay on this device. Sign in again to see them.",
+    "submit": "Sign out"
+  },
+  "again": "You have been signed out. Books on this device still open. Sign in again to continue.",
+  "sync": {
+    "title": "Sync",
+    "button": "Sync now",
+    "working": "Syncing…",
+    "now": "Synced just now",
+    "at": "Synced {{at, ago}}",
+    "offline": "You're offline. ",
+    "unreachable": "Can't reach the server. ",
+    "failed": "Sync didn't finish. ",
+    "waiting_one": "{{count, number}} change is saved here and will sync later.",
+    "waiting_other": "{{count, number}} changes are saved here and will sync later.",
+    "later": "Sync will resume on its own.",
+    "expired_one": "{{count, number}} change is saved here. Sign in to sync it.",
+    "expired_other": "{{count, number}} changes are saved here. Sign in to sync them.",
+    "stopped": "Sign in to keep syncing",
+    "elsewhere_one": "{{count, number}} book hasn’t finished uploading from another device yet. Open YuiBook there, and it will show up here.",
+    "elsewhere_other": "{{count, number}} books haven’t finished uploading from another device yet. Open YuiBook there, and they will show up here.",
+    "held_one": "{{count, number}} item is too large and stays on this device.",
+    "held_other": "{{count, number}} items are too large and stay on this device."
+  },
+  "admin": "Admin",
+  "devices": {
+    "title": "Signed-in devices",
+    "current": "In use",
+    "now": "Used just now",
+    "seen": "Used {{at, ago}}",
+    "remove": "Sign it out",
+    "removed": "{{device}} has been signed out",
+    "ipad": "iPad",
+    "iphone": "iPhone",
+    "android": "Android device",
+    "windows": "Windows computer",
+    "mac": "Mac",
+    "linux": "Linux computer",
+    "other": "Another device"
+  },
+  "people": {
+    "title": "Invites and accounts",
+    "hint": "Invite friends, help someone reset a password",
+    "lead": "Send a friend a link and they can sign up. Each link works once, for 7 days.",
+    "make": "Make an invite link",
+    "made": "Invite link, shown only once",
+    "madeReset": "Password reset link for {{email}}, shown only once",
+    "until": "Works until {{at, datetime(dateStyle: medium)}}",
+    "copy": "Copy",
+    "copied": "Link copied",
+    "waiting": "Unused invites",
+    "takeBack": "Take back",
+    "takenBack": "Taken back. That link no longer works",
+    "all": "People with an account",
+    "reset": "Reset password",
+    "you": "You"
+  },
+  "problem": {
+    "email": "That email doesn't look right.",
+    "short": "Use at least {{min}} characters.",
+    "wrong": "Wrong email or password.",
+    "wrongNow": "The current password is wrong.",
+    "tooFast": "Too many tries. Wait a few seconds.",
+    "link": "This link is wrong, used or expired. Ask for a new one.",
+    "taken": "This email already has an account. Just sign in.",
+    "signedOut": "You have been signed out. Sign in again.",
+    "offline": "Can't reach the server. Check your connection and try again.",
+    "broken": "Something went wrong on the server. Try again in a while.",
+    "full": "Your cloud space is full. Delete some books from the cloud and try again."
+  },
+  "full": "Cloud space is full",
+  "cloud": {
+    "title": "Cloud space",
+    "hint": "What each book takes, and deleting removed books",
+    "near": "Almost full. See which books take the most",
+    "full": "Full. New recordings and books aren’t uploading",
+    "lead": "Books, recordings, explanations and speech are kept on your own server, ready on every device.",
+    "used": "{{used, size}} of {{limit, size}} used",
+    "offline": "Can’t reach the server, so usage isn’t known right now.",
+    "fullLead": "New recordings and books can’t upload. Favorites and progress still sync. Delete removed books, or raise the limit in the server settings.",
+    "removed": "Removed from the shelf",
+    "books": "On the shelf",
+    "gone": "Untitled book",
+    "size": "{{size, megabytes}} MB",
+    "delete": "Delete for good",
+    "ask": "Delete “{{title}}” for good?",
+    "askLead": "The text, recording, explanations and speech are deleted from the cloud and every device. This can’t be undone. Explanations and speech cost money to make again. Favorites and notes stay.",
+    "deleted": "Deleted “{{title}}”",
+    "failed": "That didn’t work. Try again in a while",
+    "none": "No books in the cloud yet."
+  }
+}

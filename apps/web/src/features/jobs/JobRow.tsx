@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { faceOf, type Job, useData } from '../../data/index.ts'
+import { faceOf, type Job, type JobKind, useData } from '../../data/index.ts'
 import { hurry, readExplainJob } from '../../engine/explain/index.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
 import { readSpeechJob } from '../../engine/speech/index.ts'
@@ -41,6 +41,9 @@ function whyFailed(code: string, t: TFunction<'jobs'>): string {
   if (code === 'space') return t('failed.space')
   if (code === 'speech.bad') return t('failed.voice')
   if (code === 'content') return t('failed.content')
+  if (code === 'align.cloud') return t('failed.cloudSound')
+  if (code === 'cloud.gone') return t('failed.gone')
+  if (code === 'cloud.broken') return t('failed.server')
   if (who === 'explain' && (what === 'full' || what === 'bad')) return t(`failed.${what}`)
   if (who === 'align' && (what === 'nothing' || what === 'format' || what === 'sound')) return t(`failed.${what}`)
   if ((who === 'openrouter' || who === 'deepgram') && (what === 'refused' || what === 'busy')) return t(`failed.${what}`, { service: serviceNames[who] })
@@ -53,6 +56,7 @@ function detailOf(job: Job, t: TFunction<'jobs'>): string {
   if (job.state === 'paused') return t('stoppedAt', { percent })
   if (job.state === 'failed') return whyFailed(job.error ?? '', t)
   if (job.state === 'done') return t('finished')
+  if (job.kind === 'upload' || job.kind === 'download') return t('moving', { done: job.done, total: job.total })
   if (job.kind !== 'import') return t('at', { percent })
   const chapters = chaptersOf(job)
   return chapters.done < chapters.total ? t('importAt', { percent, ...chapters }) : t('importPictures', { percent })
@@ -69,9 +73,9 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
   const chapter = aim && book && book.chapters.length > 1 ? book.chapters.find((c) => c.id === aim.chapterId) : undefined
   const chapterTitle = useChapterTitle()
   const { id, kind, state, cost } = job
-  const cancel = () => {
+  const cancel = (what: Exclude<JobKind, 'upload'>) => {
     const undo = queue.cancel(id)
-    toast(t(`cancelled.${kind}`), { label: t('common:action.undo'), run: undo })
+    toast(t(`cancelled.${what}`), { label: t('common:action.undo'), run: undo })
   }
   return (
     <Root data-testid={ids.jobs.row} data-id={id} data-state={state}>
@@ -118,7 +122,8 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
             },
             state === 'waiting' && { testId: ids.jobs.menuFirst, icon: 'next', label: t('first'), onSelect: () => queue.first(id) },
           ],
-          [{ testId: ids.jobs.menuCancel, icon: 'close', label: t(`cancel.${kind}`), danger: true, onSelect: cancel }],
+          // 上传不能取消：所有的数据都要同步，不想现在传就暂停
+          [kind !== 'upload' && { testId: ids.jobs.menuCancel, icon: 'close', label: t(`cancel.${kind}`), danger: true, onSelect: () => cancel(kind) }],
         ]}
       />
     </Root>

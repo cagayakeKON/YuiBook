@@ -20,7 +20,8 @@ export const scrim = '#00000052'
 
 /** 界面的字用无衬线体，书里的字用书的字体 */
 export const fonts = {
-  ui: '"Google Sans Flex Variable","Noto Sans SC Variable","PingFang SC","Microsoft YaHei",sans-serif',
+  // --marks 只在中文界面里有：“”和……用中文字体的，不然省略号沉在底下，引号也太窄
+  ui: 'var(--marks,"Google Sans Flex Variable"),"Google Sans Flex Variable","Noto Sans SC Variable","PingFang SC","Microsoft YaHei",sans-serif',
   mincho: '"Shippori Mincho","Yu Mincho","Hiragino Mincho ProN",serif',
   literata: '"Literata Variable",Georgia,serif',
   gothic: '"Google Sans Flex Variable","Noto Sans JP Variable","Hiragino Sans","Yu Gothic",sans-serif',

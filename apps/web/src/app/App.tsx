@@ -1,8 +1,7 @@
-import CssBaseline from '@mui/material/CssBaseline'
-import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles'
 import { createBrowserRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { FavoritesPage } from '../features/favorites/index.ts'
+import { AccountDialog, LinkPage } from '../features/account/index.ts'
+import { FavoritesPage, useArrivals } from '../features/favorites/index.ts'
 import { ImportDialog } from '../features/import/index.ts'
 import { JobsDialog } from '../features/jobs/index.ts'
 import { LookupPage } from '../features/lookup/index.ts'
@@ -15,9 +14,9 @@ import { BookMenu, CoverDialog, EditBookDialog, RemoveBookDialog, ShelfPage } fr
 import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
 import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
-import { theme } from '../theme/index.ts'
 import { placeChanged, Toaster } from '../ui/index.ts'
 import { Problem } from './Problem.tsx'
+import { Providers } from './Providers.tsx'
 import { ShelfBar, Shell } from './Shell.tsx'
 import { useAppearance } from './useAppearance.ts'
 import { useGlobalInput } from './useGlobalInput.ts'
@@ -26,6 +25,7 @@ import { useGlobalInput } from './useGlobalInput.ts'
 function Root() {
   useAppearance()
   useGlobalInput()
+  useArrivals()
   return (
     <>
       <Outlet />
@@ -43,6 +43,7 @@ function Root() {
       <PrepareDialog />
       <JobsDialog />
       <SettingsDialog />
+      <AccountDialog />
       <VoiceDialog />
       <SpeechDialog />
       <Toaster testId={ids.app.toast} />
@@ -60,6 +61,7 @@ const router = createBrowserRouter([
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
           { path: paths.lookup, element: <LookupPage /> },
+          { path: paths.link, element: <LinkPage /> },
         ],
       },
       { path: paths.read(':bookId'), element: <ReaderPage /> },
@@ -69,16 +71,6 @@ const router = createBrowserRouter([
 router.subscribe(placeChanged)
 placeChanged()
 
-export function Providers({ children }: { children: React.ReactNode }) {
-  return (
-    <StyledEngineProvider enableCssLayer={false}>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        {children}
-      </ThemeProvider>
-    </StyledEngineProvider>
-  )
-}
 export const App = () => (
   <Providers>
     <RouterProvider router={router} />

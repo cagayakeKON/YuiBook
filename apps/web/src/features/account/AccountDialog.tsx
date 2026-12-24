@@ -1,0 +1,170 @@
+import { styled } from '@mui/material/styles'
+import { email as emailFormat, PASSWORD_MIN } from '@yuibook/shared'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { changePassword, checkLink, codeIn, giveUp, keepHere, type Own, openLink, settle, signIn, signOut, startEmpty } from '../../data/account.ts'
+import type { Who } from '../../data/space.ts'
+import { troubleOf } from '../../data/sync/server.ts'
+import { ids } from '../../testids.ts'
+import { role } from '../../theme/index.ts'
+import { Button, Dialog, Field, toast } from '../../ui/index.ts'
+import { accountDialog, type Start } from './store.ts'
+import { type Wrong, whyNot } from './words.ts'
+
+type Step = Start | { at: 'join'; code: string } | { at: 'reset'; code: string; email: string } | { at: 'keep'; who: Who; own: Own }
+const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: 14, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
+
+/** 登录、注册、重设密码、改密码、退出，都在这一个弹窗里，一步一步走 */
+export function AccountDialog() {
+  const { value, session, open } = accountDialog.use()
+  return value ? <Steps key={session} start={value} open={open} /> : null
+}
+function Steps({ start, open }: { start: Start; open: boolean }) {
+  const { t } = useTranslation(['account', 'common'])
+  const [step, setStep] = useState<Step>(start)
+  const [email, setEmail] = useState(start.at === 'signIn' ? (start.email ?? '') : '')
+  const [password, setPassword] = useState('')
+  const [now, setNow] = useState('')
+  const [code, setCode] = useState(start.at === 'code' ? (start.code ?? '') : '')
+  const [busy, setBusy] = useState(false)
+  const [wrong, setWrong] = useState<Wrong | null>(null)
+  const min = PASSWORD_MIN
+
+  const go = (next: Step) => {
+    setWrong(null)
+    setPassword('')
+    setStep(next)
+  }
+  const done = (text: string) => {
+    accountDialog.close()
+    toast(text)
+  }
+  /** 做的时候按钮转圈，不行就说为什么。还在重新打开页面的，一直转着 */
+  const doing = async (work: () => Promise<'moving' | undefined>) => {
+    if (busy) return
+    setBusy(true)
+    setWrong(null)
+    try {
+      if ((await work()) === 'moving') return
+    } catch (e) {
+      const trouble = troubleOf(e)
+      setWrong(trouble === 'wrong' && step.at === 'password' ? 'wrongNow' : trouble)
+    }
+    setBusy(false)
+  }
+  const arrive = async (who: Who) => {
+    const next = await settle(who)
+    if (next === 'moving') return next
+    if (next === 'done') done(t('signIn.done', { email: who.email }))
+    else go({ at: 'keep', who, own: next })
+    return undefined
+  }
+  const check = () =>
+    doing(async () => {
+      const link = await checkLink(codeIn(code))
+      go(link.kind === 'invite' ? { at: 'join', code: codeIn(code) } : { at: 'reset', code: codeIn(code), email: link.email })
+      return undefined
+    })
+  // 从链接打开的，直接往下走
+  const opened = useRef(false)
+  useEffect(() => {
+    if (start.at !== 'code' || !start.code || opened.current) return
+    opened.current = true
+    void check()
+  })
+
+  const submit = () => {
+    if ((step.at === 'signIn' || step.at === 'join') && !emailFormat.safeParse(email).success) return setWrong('email')
+    if ((step.at === 'join' || step.at === 'reset' || step.at === 'password') && password.length < min) return setWrong('short')
+    if (step.at === 'code') return void (code.trim() && check())
+    void doing(async () => {
+      if (step.at === 'signIn') return arrive(await signIn(email.trim(), password))
+      if (step.at === 'join') return arrive(await openLink(step.code, password, email.trim()))
+      if (step.at === 'reset') return arrive(await openLink(step.code, password))
+      if (step.at === 'keep') {
+        await keepHere(step.who)
+        done(t('signIn.done', { email: step.who.email }))
+      } else if (step.at === 'password') {
+        await changePassword(now, password)
+        done(t('change.done'))
+      } else return signOut()
+      return undefined
+    })
+  }
+  const close = () => {
+    if (busy) return
+    accountDialog.close()
+    // 还没说放不放进去就关掉，当作没有登录
+    if (step.at === 'keep') void giveUp()
+  }
+
+  const { at } = step
+  const text = {
+    signIn: { title: t('signIn.title'), lead: undefined, submit: t('signIn.submit') },
+    code: { title: t(at === 'code' && step.forgot ? 'code.forgot' : 'code.title'), lead: t(at === 'code' && step.forgot ? 'code.forgotLead' : 'code.lead'), submit: t('code.next') },
+    join: { title: t('join.title'), lead: t('join.lead'), submit: t('join.submit') },
+    reset: { title: t('reset.title'), lead: t('reset.lead'), submit: t('reset.submit') },
+    keep: { title: t('keep.title'), lead: at === 'keep' ? t(step.own.books && step.own.favorites ? 'keep.both' : step.own.books ? 'keep.books' : 'keep.favorites', { ...step.own }) : undefined, submit: t('keep.yes') },
+    password: { title: t('change.title'), lead: t('change.lead'), submit: t('change.submit') },
+    leave: { title: t('leave.ask'), lead: t('leave.lead'), submit: t('leave.submit') },
+  }[at]
+  const making = at === 'join' || at === 'reset' || at === 'password'
+  return (
+    <Dialog
+      testId={ids.account.dialog}
+      open={open}
+      size="small"
+      title={text.title}
+      description={text.lead}
+      onClose={close}
+      onSubmit={submit}
+      extra={
+        at === 'signIn' && (
+          // 字和上面的输入框对齐，手机上英语的三个按钮也放得下一行
+          <Button testId={ids.account.forgot} sx={{ ml: -3 }} disabled={busy} onClick={() => go({ at: 'code', forgot: true })}>
+            {t('signIn.forgot')}
+          </Button>
+        )
+      }
+      actions={
+        <>
+          {at === 'keep' ? (
+            <Button testId={ids.account.separate} variant="tonal" disabled={busy} onClick={() => void doing(() => startEmpty(step.who))}>
+              {t('keep.no')}
+            </Button>
+          ) : (
+            <Button testId={ids.account.cancel} disabled={busy} onClick={close}>
+              {t('common:action.cancel')}
+            </Button>
+          )}
+          <Button testId={ids.account.submit} variant="filled" type="submit" busy={busy}>
+            {busy ? t('waiting') : text.submit}
+          </Button>
+        </>
+      }
+    >
+      {(at === 'signIn' || at === 'join') && <Field testId={ids.account.emailInput} label={t('email')} type="email" name="email" autoComplete="username" autoFocus={!email} value={email} onChange={setEmail} />}
+      {at === 'reset' && <Field testId={ids.account.emailInput} label={t('email')} type="email" name="email" autoComplete="username" readOnly value={step.email} onChange={() => undefined} />}
+      {at === 'password' && <Field testId={ids.account.nowInput} label={t('change.now')} type="password" name="now" autoComplete="current-password" autoFocus value={now} onChange={setNow} />}
+      {(at === 'signIn' || making) && (
+        <Field
+          key={making ? 'new' : 'now'}
+          testId={ids.account.passwordInput}
+          label={at === 'signIn' ? t('password') : t(at === 'password' ? 'change.next' : 'newPassword', { min })}
+          type="password"
+          name="password"
+          autoComplete={making ? 'new-password' : 'current-password'}
+          autoFocus={at === 'reset' || (at === 'signIn' && !!email)}
+          value={password}
+          onChange={setPassword}
+        />
+      )}
+      {at === 'code' && <Field testId={ids.account.codeInput} label={t('code.field')} autoFocus value={code} onChange={setCode} />}
+      {(wrong || (at !== 'keep' && at !== 'leave')) && (
+        <Status role="alert" data-testid={ids.account.status} data-state={wrong ?? 'idle'}>
+          {wrong && whyNot(wrong, t)}
+        </Status>
+      )}
+    </Dialog>
+  )
+}

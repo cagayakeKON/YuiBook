@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import { type Job, type JobKind, type JobTable, jobTable } from '../../data/index.ts'
-import { isShared, nextJobs, type Shared } from './order.ts'
+import { type Job, type JobKind, type JobTable, jobTable, nameHere } from '../../data/index.ts'
+import { isShared, type Lane, nextJobs, type Shared } from './order.ts'
 
 export * from './order.ts'
 
@@ -13,7 +13,8 @@ export interface Runner {
 }
 /** 一种任务怎么做，由各个功能自己登记。排队的人不知道里面是什么 */
 export interface Kind {
-  paid: boolean
+  /** 花钱的和要用网络的，没做成会多试几次；花钱的做完了留在列表里，看得到花了多少 */
+  lane: Lane
   /** 再试也一样的错，马上说没做成，不等 */
   hopeless?(code: string): boolean
   /** 准备好从上次停下的地方接着做。没有东西要做就是 null */
@@ -44,7 +45,7 @@ export interface Queue {
   recovered(reason: Shared): void
 }
 
-/** 花钱的试三次，每次多等一会儿。不花钱的都在本机，再试也一样 */
+/** 要用网络的试三次，每次多等一会儿。都在本机做的，再试也一样 */
 const WAITS = [1000, 4000]
 const atRest = (job: Job | undefined) => !job || job.state === 'paused' || job.state === 'failed' || job.state === 'done'
 /** 只留代码。原来的错误信息里可能有地址和内容，不存 */
@@ -97,7 +98,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     void table.change(id, part).catch(() => undefined)
   }
 
-  const lockOf = (job: Job) => (kinds.get(job.kind)?.paid ? `${name}.paid` : `${name}.${job.id}`)
+  const lockOf = (job: Job) => (kinds.get(job.kind)?.lane === 'paid' ? `${name}.paid` : `${name}.${job.id}`)
   /** 别的标签页在做。等它做完或者关掉了，再看要不要接过来 */
   const watch = (job: Job) => {
     if (elsewhere.has(job.id) || here.has(job.id) || !navigator.locks) return
@@ -133,7 +134,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           tries = 0
           if (!step) {
             // 不花钱的做完就不列了，结果在书架上看得到
-            if (going()) kind.paid ? change(id, { state: 'done', done: get(id)?.total ?? 0 }) : write(id, null)
+            if (going()) kind.lane === 'paid' ? change(id, { state: 'done', done: get(id)?.total ?? 0 }) : write(id, null)
             return
           }
           change(id, { done: step.done, total: step.total, cost: (get(id)?.cost ?? 0) + (step.cost ?? 0) })
@@ -141,7 +142,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           const code = codeOf(error)
           // 刚好在这时暂停或取消了，就不用再说出错
           if (!going()) return
-          const pause = kind.paid && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
+          const pause = kind.lane !== 'local' && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
           if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code })
           await wait(pause)
         }
@@ -165,7 +166,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     pump()
   }
   function pump(): void {
-    for (const id of nextJobs(all(), { paid: (k) => kinds.get(k)?.paid, here, elsewhere })) {
+    for (const id of nextJobs(all(), { lane: (k) => kinds.get(k)?.lane, here, elsewhere })) {
       const job = get(id)
       const kind = job && kinds.get(job.kind)
       if (kind) void perform(job, kind)
@@ -190,7 +191,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         if (get(row.id)) continue
         if (row.state === 'done') void table.remove(row.id).catch(() => undefined)
         // 自己暂停的不动。没有网、没有额度的再试一次；不花钱的没做成也再试一次
-        else show(row.id, isShared(row.error) || (row.state === 'failed' && kinds.get(row.kind)?.paid === false) ? { ...row, state: 'waiting', error: null } : row)
+        else show(row.id, isShared(row.error) || (row.state === 'failed' && (kinds.get(row.kind)?.lane ?? 'paid') !== 'paid') ? { ...row, state: 'waiting', error: null } : row)
       }
       globalThis.addEventListener?.('online', () => again(all().filter((j) => j.error === 'offline')))
       pump()
@@ -232,4 +233,4 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     recovered: (reason) => again(all().filter((j) => j.error === reason)),
   }
 }
-export const queue: Queue = createQueue(jobTable, 'yuibook.jobs')
+export const queue: Queue = createQueue(jobTable, nameHere('yuibook.jobs'))

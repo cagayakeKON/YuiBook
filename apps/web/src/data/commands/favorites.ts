@@ -1,4 +1,4 @@
-import { type FavoriteRecord, favoriteRecord } from '@yuibook/shared'
+import { type FavoriteRecord, favoriteRecord, newTag, noteOn, retagged } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
 import { defineCommand, drop, type PlanContext, patch, put } from './core.ts'
@@ -7,10 +7,17 @@ const ids = z.object({ ids: z.array(z.string()) })
 export const favoriteDraft = favoriteRecord.omit({ v: true, updatedAt: true, createdAt: true })
 export type FavoriteDraft = z.input<typeof favoriteDraft>
 
-const noteWrite = (c: PlanContext, id: string, text: string): Write[] => (text.trim() ? [put('notes', { id, v: 1, updatedAt: c.now, text })] : c.records.notes.has(id) ? [drop('notes', id)] : [])
+/** 收藏和写在它上面的笔记。别的设备上写的那一份（others）还没有选过的，留着 */
+function withNote(c: PlanContext, favorite: FavoriteRecord, text: string): Write[] {
+  const old = c.records.notes.get(favorite.id)
+  const done = noteOn(favorite, old, text, c.now)
+  return [put('favorites', done.favorite), ...(done.note ? [put('notes', done.note)] : old ? [drop('notes', favorite.id)] : [])]
+}
 const newest = (c: PlanContext, draft: z.output<typeof favoriteDraft>): FavoriteRecord => {
   const old = c.records.favorites.get(draft.id)
-  return { ...draft, v: 1, updatedAt: c.now, createdAt: old?.createdAt ?? c.now, sample: false } as FavoriteRecord
+  // 谁加的、笔记什么时候改的，草稿里没有，接着用原来的
+  const kept = { ...(old?.by && { by: old.by }), ...(old?.notedAt && { notedAt: old.notedAt }) }
+  return { ...draft, ...kept, v: 1, updatedAt: c.now, createdAt: old?.createdAt ?? c.now, sample: false } as FavoriteRecord
 }
 
 export const addFavorite = defineCommand({
@@ -33,14 +40,29 @@ export const saveFavorite = defineCommand({
     const moved = replaces && replaces !== favorite.id ? replaces : undefined
     const old = moved ? c.records.favorites.get(moved) : undefined
     const record = newest(c, favorite)
-    return [...(moved ? [drop('favorites', moved), ...(c.records.notes.has(moved) ? [drop('notes', moved)] : [])] : []), put('favorites', old ? { ...record, createdAt: old.createdAt } : record), ...noteWrite(c, favorite.id, note)]
+    return [...(moved ? [drop('favorites', moved), ...(c.records.notes.has(moved) ? [drop('notes', moved)] : [])] : []), ...withNote(c, old ? { ...record, createdAt: old.createdAt } : record, note)]
   },
 })
 export const setNote = defineCommand({
   name: 'note.set',
   description: '写笔记。还没有收藏的，先收藏再写',
   input: z.object({ favorite: favoriteDraft, text: z.string() }),
-  plan: (c, x) => [...(c.records.favorites.has(x.favorite.id) ? patch(c, 'favorites', x.favorite.id, { sample: false }) : x.text.trim() ? [put('favorites', newest(c, x.favorite))] : []), ...noteWrite(c, x.favorite.id, x.text)],
+  plan(c, x) {
+    const favorite = c.records.favorites.get(x.favorite.id) ?? (x.text.trim() ? newest(c, x.favorite) : null)
+    return favorite ? withNote(c, favorite, x.text) : []
+  },
+})
+export const chooseNote = defineCommand({
+  name: 'note.choose',
+  description: '两台设备上的笔记不一样时，选一份，或者接在一起。选好以后只留这一份',
+  input: z.object({ id: z.string(), text: z.string() }),
+  plan(c, { id, text }) {
+    const old = c.records.notes.get(id)
+    if (!old) return []
+    const { others: _, by, ...note } = old
+    // 选了另一份，就不再是 AI 写的那一份了
+    return [put('notes', { ...note, ...(by && text === old.text && { by }), text, updatedAt: c.now }), ...patch(c, 'favorites', id, { notedAt: c.now })]
+  },
 })
 export const fillFavorites = defineCommand({
   name: 'favorite.fill',
@@ -64,10 +86,10 @@ export const createTag = defineCommand({
   description: '新建标签，可以同时加到几条收藏上',
   input: z.object({ id: z.string(), name: z.string().trim().min(1), favorites: z.array(z.string()).default([]) }),
   plan: (c, x) => [
-    put('tags', { id: x.id, v: 1, updatedAt: c.now, name: x.name, order: Math.max(0, ...[...c.records.tags.values()].map((t) => t.order)) + 1 }),
+    put('tags', newTag(c.records.tags.values(), x, c.now)),
     ...x.favorites.flatMap((f) => {
       const old = c.records.favorites.get(f)
-      return old ? patch(c, 'favorites', f, { tags: [...old.tags, x.id], sample: false }) : []
+      return old ? [put('favorites', retagged(old, { add: [x.id] }, c.now))] : []
     }),
   ],
 })
@@ -78,9 +100,7 @@ export const tagFavorites = defineCommand({
   plan: (c, x) =>
     x.ids.flatMap((id) => {
       const old = c.records.favorites.get(id)
-      if (!old) return []
-      const tags = [...new Set([...old.tags, ...x.add])].filter((t) => !x.remove.includes(t))
-      return patch(c, 'favorites', id, { tags, sample: false })
+      return old ? [put('favorites', retagged(old, x, c.now))] : []
     }),
 })
 export const saveTags = defineCommand({

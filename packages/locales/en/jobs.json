@@ -16,7 +16,11 @@
     "key": "Your {{service}} key doesn’t work",
     "keyDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add a working key.",
     "credit": "Your {{service}} credit has run out",
-    "creditDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add credit there."
+    "creditDetail": "Tasks that need it have stopped. Everything finished so far is kept. They continue on their own once you add credit there.",
+    "full": "Your cloud space is full",
+    "fullDetail": "Recordings have stopped uploading. Favorites and progress still sync. Delete some removed books from the cloud and it will carry on.",
+    "signedOut": "Sign in again",
+    "signedOutDetail": "Uploads and downloads have stopped. Everything sent so far is kept. They continue on their own once you sign in."
   },
   "group": {
     "running": "In progress",
@@ -28,7 +32,9 @@
     "import": "Import",
     "align": "Align recording",
     "speech": "Read a chapter",
-    "explain": "Explain a chapter"
+    "explain": "Explain a chapter",
+    "upload": "Upload to the cloud",
+    "download": "Download to this device"
   },
   "importAt": "{{percent, percent}}, words found in {{done}} of {{total}} chapters",
   "importPictures": "{{percent, percent}}, saving illustrations",
@@ -47,7 +53,10 @@
     "voice": "The audio that came back was incomplete. Try again, or pick another speech model in settings. Everything finished so far is kept.",
     "full": "There has been no room at half price. Try again in a while, or carry on faster at twice the price. Everything finished so far is kept.",
     "bad": "The explanations that came back were incomplete. Try again, or pick another text model in settings. Everything finished so far is kept.",
-    "content": "The AI won’t explain what’s in this chapter. You can pick another text model in settings and try again."
+    "content": "The AI won’t explain what’s in this chapter. You can pick another text model in settings and try again.",
+    "gone": "Part of this is missing from the cloud. Open YuiBook on the other device that has the book, let it finish, then try again.",
+    "server": "The server had a problem. Try again in a while. Everything sent so far is kept.",
+    "cloudSound": "The recording is still in the cloud. Download this book from the shelf, then try again."
   },
   "hurry": "Carry on faster",
   "spent": "${{cost, money}} spent",
@@ -61,14 +70,19 @@
     "import": "Cancel and remove this book",
     "align": "Cancel aligning",
     "speech": "Cancel reading",
-    "explain": "Cancel explaining"
+    "explain": "Cancel explaining",
+    "download": "Cancel download"
   },
   "cancelled": {
     "import": "Import canceled and book removed",
     "align": "Aligning canceled. Finished parts are kept",
     "speech": "Reading canceled. Finished sentences are kept",
-    "explain": "Explaining canceled. Finished sentences are kept"
+    "explain": "Explaining canceled. Finished sentences are kept",
+    "download": "Download canceled. You can still read the book."
   },
   "none": "Nothing to do right now.",
-  "note": "Tasks stop when the screen locks or the app closes, and continue when you return."
+  "note": "Tasks stop when the screen locks or the app closes, and continue when you return.",
+  "moving": "{{done, megabytes}} of {{total, megabytes}} MB",
+  "openSpace": "See cloud space",
+  "signIn": "Sign in"
 }

@@ -11,6 +11,11 @@
   "settings": "Reading settings",
   "contents": "Contents",
   "contentsTabs": "Contents and bookmarks",
+  "elsewhere": {
+    "chapter": "Last read on {{device}}: “{{title}}”",
+    "percent": "Last read on {{device}}: {{percent}}%",
+    "go": "Go there"
+  },
   "bookmark": {
     "title": "Bookmarks",
     "add": "Add bookmark",

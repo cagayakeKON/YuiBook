@@ -37,6 +37,11 @@ export async function startI18n(setting: string | null): Promise<void> {
   })
   // 占多少 MB，收字节数。不多的写一位小数，不写成 0
   i18next.services.formatter?.add('megabytes', (v, lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: v < 9.5e6 ? 1 : 0 }).format(Math.max(0.1, v / 1e6)))
+  // 空间，收字节数。小的写 MB，大的写 GB
+  i18next.services.formatter?.add('size', (v, lang) => {
+    const [n, unit] = v < 1e9 ? [v / 1e6, 'MB'] : [v / 1024 ** 3, 'GB']
+    return `${new Intl.NumberFormat(lang, { maximumFractionDigits: n < 9.5 ? 1 : 0 }).format(n && Math.max(0.1, n))} ${unit}`
+  })
   // 一串名字。汉字和拉丁字母挨着时空一格
   i18next.services.formatter?.add('names', (v, lang) =>
     new Intl.ListFormat(lang)
@@ -44,6 +49,21 @@ export async function startI18n(setting: string | null): Promise<void> {
       .replace(/([\w.])(\p{Script=Han})/gu, '$1 $2')
       .replace(/(\p{Script=Han})([\w.])/gu, '$1 $2'),
   )
+  // 后面接着汉字的名字，拉丁字母结尾的空一格
+  i18next.services.formatter?.add('before', (v, lang) => (lang?.startsWith('zh') ? String(v).replace(/[\w.]$/, '$& ') : v))
+  // 多久以前，收时间。超过一个月的写日期
+  i18next.services.formatter?.add('ago', (v, lang) => {
+    const minutes = Math.max(0, (Date.now() - v) / 60_000)
+    const [n, unit] = minutes < 60 ? ([minutes, 'minute'] as const) : minutes < 1440 ? ([minutes / 60, 'hour'] as const) : ([minutes / 1440, 'day'] as const)
+    if (n > 30 && unit === 'day') return new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(v)
+    return new Intl.RelativeTimeFormat(lang).format(-Math.floor(n), unit).replace(/(\d)(\p{Script=Han})/gu, '$1 $2')
+  })
+  // 哪一刻，收时间。今天、昨天的写“今天 14:20”，再早的写日期
+  i18next.services.formatter?.add('moment', (v, lang) => {
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(v).setHours(0, 0, 0, 0)) / 86_400_000)
+    const day = days < 2 ? new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-Math.max(0, days), 'day') : new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(v)
+    return `${day} ${new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(v)}`
+  })
   i18next.services.formatter?.add('about', (v, lang) => new Intl.NumberFormat(lang, { maximumSignificantDigits: 2 }).format(v))
 }
 export async function changeLanguage(setting: string | null): Promise<void> {

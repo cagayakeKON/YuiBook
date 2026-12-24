@@ -26,7 +26,7 @@ const settled = <T>(r: IDBRequest<T>): Promise<T> =>
   })
 const LOCK = 'lock'
 
-export function createVault(name = 'yuibook-vault'): Vault {
+export function createVault(name: string): Vault {
   let opening: Promise<IDBDatabase> | null = null
   const open = () => {
     opening ??= (() => {

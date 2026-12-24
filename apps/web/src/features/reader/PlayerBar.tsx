@@ -25,6 +25,8 @@ const Root = styled('footer')({
   viewTransitionName: 'reader-bar',
   container: 'player / inline-size',
   '&[data-tight]': { paddingInline: 18 },
+  // 横屏往下滚：正文到播放条就慢慢变淡，不从它的四边露出半行字
+  '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: `-${FADE * 2}px 0 -20px`, background: `linear-gradient(transparent, ${role('surface')} 60%)` },
   '&[data-tall]': { bottom: 0, padding: `0 8px calc(8px + ${SAFE_BOTTOM})`, background: role('surface'), '&::before': { content: '""', position: 'absolute', left: 0, right: 0, bottom: '100%', height: FADE, background: `linear-gradient(transparent, ${role('surface')})` } },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
@@ -110,7 +112,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, calm, onToggle, 
   }, [playing, at, time, start])
   const step = (delta: number) => player.playBeside(book.id, at, delta)
   return (
-    <Root data-testid={ids.sound.bar} data-state={playing ? 'playing' : 'paused'} data-side={layout.side ? '' : undefined} data-tight={layout.side && layout.tight ? '' : undefined} data-tall={layout.side ? undefined : ''} data-calm={calm ? '' : undefined}>
+    <Root data-testid={ids.sound.bar} data-state={playing ? 'playing' : 'paused'} data-side={layout.side ? '' : undefined} data-flow={layout.side && !layout.paged ? '' : undefined} data-tight={layout.side && layout.tight ? '' : undefined} data-tall={layout.side ? undefined : ''} data-calm={calm ? '' : undefined}>
       <Bar>
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />

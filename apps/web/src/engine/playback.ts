@@ -66,7 +66,8 @@ export interface PlaybackOptions {
   loop: boolean
   gap: boolean
 }
-export type PlaybackError = 'player.blocked' | 'player.noVoice'
+/** away 是录音还在云端，现在拿不到 */
+export type PlaybackError = 'player.blocked' | 'player.noVoice' | 'player.away'
 export interface PlaybackPorts {
   audio: AudioPlayer
   /** 开始读就返回 true；这台设备没有这种语言的声音，返回 false */
@@ -113,6 +114,14 @@ export function createPlayback(ports: PlaybackPorts) {
   /** 这次一直用系统的声音 */
   let bySystem = false
   ports.audio.onTime(() => onTick?.())
+  // 没有在放时出的错（例如换文件时），放的那一步自己会说
+  ports.audio.onBroken(() => onTick && broken())
+  /** 放不出来，停下来说一声。浏览器不让出声的，再点一次就行；云端的录音是拿不到 */
+  function broken(e?: unknown) {
+    const isAway = playing?.startsWith('/api/') && !(e instanceof DOMException && e.name === 'NotAllowedError')
+    stop()
+    ports.onError(isAway ? 'player.away' : 'player.blocked')
+  }
 
   function hush() {
     clearInterval(ticker)
@@ -248,10 +257,8 @@ export function createPlayback(ports: PlaybackPorts) {
           else if (reached(sound.from)) arrive(next)
         })
       },
-      () => {
-        if (me !== turn) return
-        stop()
-        ports.onError('player.blocked')
+      (e: unknown) => {
+        if (me === turn) broken(e)
       },
     )
   }
@@ -339,10 +346,8 @@ export function createPlayback(ports: PlaybackPorts) {
       playing = url
       ports.audio.play(url, from, ports.options().rate).then(
         () => me === turn && watch(() => me === turn && reached(to) && end()),
-        () => {
-          if (me !== turn) return
-          stop()
-          ports.onError('player.blocked')
+        (e: unknown) => {
+          if (me === turn) broken(e)
         },
       )
     }

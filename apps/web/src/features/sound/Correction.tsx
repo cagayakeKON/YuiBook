@@ -6,7 +6,7 @@ import { type Book, endOf, faceOf, resetTiming, run, setTiming, setVoice, stripL
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { heroSurface, hideScrollbar, joinedRows, radius, role } from '../../theme/index.ts'
+import { heroSurface, hideScrollbar, joinedRows, radius, role, wellColor } from '../../theme/index.ts'
 import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
@@ -60,20 +60,22 @@ const Row = styled('li')({
   '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(:focus-within)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
   [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
 })
-const Text = styled(Pressable)({ fontSize: 19, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
+/** 整行已经会变色，字自己不再盖一层 */
+const Text = styled(Pressable)({ backgroundImage: 'none', fontSize: 19, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })
 const Stepper = styled('span')({
   display: 'inline-flex',
   alignItems: 'center',
   flex: 'none',
   height: 44,
   borderRadius: 22,
-  background: role('surface-container'),
+  background: wellColor,
   color: role('on-surface'),
   '--icon-fg': 'currentColor',
-  '& > time': { minWidth: 66, textAlign: 'center', fontSize: 15, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  // “约 0:12.2”也放得下，每一行的 − 和 + 才对得齐
+  '& > time': { minWidth: 84, textAlign: 'center', fontSize: 15, lineHeight: '20px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '& > button': { fontSize: 20, fontWeight: 400 },
   '[aria-current=true] > &': { background: role('paper') },
-  '&[data-large]': { height: 52, borderRadius: 26, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: 17, minWidth: 64 }, '& > button': { width: 52, height: 52, fontSize: 24 } },
+  '&[data-large]': { height: 52, borderRadius: 26, background: role('hero-2'), color: role('on-hero'), '& > time': { fontSize: 17, minWidth: 92 }, '& > button': { width: 52, height: 52, fontSize: 24 } },
 })
 const NUDGE = 0.2
 const GAP = 0.1

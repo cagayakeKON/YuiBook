@@ -2,7 +2,7 @@ import MuiDialog from '@mui/material/Dialog'
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
-import { ellipsis, motion, radius, role } from '../theme/index.ts'
+import { ellipsis, fadeBelow, motion, radius, role } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
@@ -95,15 +95,18 @@ const Root = styled('div')({
   '& > aside': { width: 272, flex: 'none', padding: '28px 12px 16px', background: role('surface-container'), overflow: 'hidden auto', '& > h2': { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '0 16px 20px' } },
   '& > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
   '& header': {
+    position: 'relative',
+    zIndex: 1,
+    '&::after': fadeBelow(role('surface-container-low')),
     display: 'flex',
     alignItems: 'center',
     gap: 4,
     flex: 'none',
-    padding: 'calc(8px + env(safe-area-inset-top,0px)) 8px 8px 24px',
-    minHeight: 64,
+    padding: 'calc(8px + env(safe-area-inset-top,0px)) 8px 0 24px',
+    minHeight: 56,
     '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 8 },
     '& > :is(h2,h3)': { flex: 1, fontSize: 20, lineHeight: '28px', fontWeight: 500, ...ellipsis },
-    [`@media ${TWO}`]: { padding: '20px 16px 8px 28px', '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 16 } },
+    [`@media ${TWO}`]: { padding: '20px 16px 0 28px', '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 16 } },
   },
 })
 const Body = styled('div')({
@@ -112,10 +115,10 @@ const Body = styled('div')({
   overflow: 'hidden auto',
   outline: 'none',
   scrollbarWidth: 'thin',
-  padding: '4px 16px calc(24px + env(safe-area-inset-bottom,0px))',
+  padding: '12px 16px calc(24px + env(safe-area-inset-bottom,0px))',
   container: 'pane / inline-size',
   animation: `enter .24s ${motion.ease}`,
-  [`@media ${TWO}`]: { padding: '4px 28px 28px' },
+  [`@media ${TWO}`]: { padding: '12px 28px 28px' },
 })
 const Nav = styled('nav')({
   display: 'grid',

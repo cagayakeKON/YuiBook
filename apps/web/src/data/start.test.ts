@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { resolveObjectURL } from 'node:buffer'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { readSample } from '../testing/shelf.ts'
-import { allFavorites, contentStore, getData } from './index.ts'
+import { allFavorites, contentStore, dataStore, getData, removeFavorites, run } from './index.ts'
 import { originalOf, startData } from './start.ts'
 
 /** 示例书从应用里读，测试里换成读文件。没有的文件照样是 404 */
@@ -11,7 +11,7 @@ beforeAll(async () => {
     const data = await readSample(url.replace('/samples/', '')).catch(() => null)
     return new Response(JSON.stringify(data), { status: data ? 200 : 404 })
   })
-  await startData()
+  await startData('ipad')
 })
 describe('第一次打开', () => {
   test('有六本书和一些示例收藏', () => {
@@ -21,6 +21,28 @@ describe('第一次打开', () => {
     expect(favorites.every((f) => f.record.sample)).toBe(true)
     // 示例收藏都要对得上书里的位置，不然点了去不到原文
     expect(favorites.filter((f) => !f.place)).toEqual([])
+  })
+  test('第一次还没有存完就离开了：下次打开补上没有的，删掉的不补', async () => {
+    const before = allFavorites(getData()).length
+    const [gone] = allFavorites(getData())
+    run(removeFavorites({ ids: [gone?.id ?? ''] }))
+    await dataStore.settled()
+    // 标签当作没有存进去过
+    const raw = await new Promise<IDBDatabase>((done) => {
+      const r = indexedDB.open('rxdb-dexie-yuibook--0--tags')
+      r.onsuccess = () => done(r.result)
+    })
+    await new Promise((done) => {
+      const t = raw.transaction([...raw.objectStoreNames], 'readwrite')
+      for (const name of raw.objectStoreNames) if (name === 'docs') t.objectStore(name).clear()
+      t.oncomplete = done
+    })
+    raw.close()
+    expect(getData().records.tags.size).toBeGreaterThan(0)
+    await startData('ipad')
+    await dataStore.settled()
+    expect(getData().records.tags.size).toBeGreaterThan(0)
+    expect(allFavorites(getData())).toHaveLength(before - 1)
   })
   test('知道示例书原来的样子，自己导入的没有', async () => {
     expect((await originalOf('yume'))?.title).toBe('夢十夜')
