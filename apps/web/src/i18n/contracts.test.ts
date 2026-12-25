@@ -3,9 +3,14 @@ import { resources, terms } from '@yuibook/locales'
 import { favoriteKinds, posCodes } from '@yuibook/shared'
 import { expect, test } from 'vitest'
 import { MODELS, USES } from '../engine/models.ts'
+import { RECORDS_SYNC_STATUSES, UPLOADS_SYNC_STATUSES } from '../features/pwa/index.ts'
+import type { InstallGuideKind, OfflineStatus } from '../platform/index.ts'
+
+const INSTALL_GUIDES: readonly InstallGuideKind[] = ['ios-safari', 'ios-other', 'desktop-chrome', 'desktop-edge', 'android-chrome', 'mac-safari', 'shortcut-only', 'embedded']
+const OFFLINE_STATUSES: readonly OfflineStatus[] = ['disabled', 'unsupported', 'preparing', 'ready', 'failed']
 
 /** 模板前后缀只能查出一整组都漏掉的情况。枚举增加时还要逐个确认运行时会拼出的键。 */
-for (const [language, { common, settings }] of Object.entries(resources)) {
+for (const [language, { common, pwa, settings }] of Object.entries(resources)) {
   test(`${language} 所有收藏分类都有显示名称`, () => {
     for (const kind of ['all', ...favoriteKinds] as const) expect(common.kind[kind]).toMatch(/\S/)
   })
@@ -16,6 +21,14 @@ for (const [language, { common, settings }] of Object.entries(resources)) {
       for (const key of ['use', 'hint', 'placeholder'] as const) expect(settings.keys[service][key]).toMatch(/\S/)
       for (const { note } of suggested) if (note) expect(settings.models.note[note]).toMatch(/\S/)
     }
+  })
+  test(`${language} 所有 PWA 安装指引、离线状态与同步检查状态都有对应翻译`, () => {
+    for (const kind of INSTALL_GUIDES) {
+      for (const key of ['title', 'summary', 'stepOne', 'stepTwo', 'stepThree', 'stepFour'] as const) expect(pwa.guide[kind][key]).toMatch(/\S/)
+    }
+    for (const status of OFFLINE_STATUSES) expect(pwa.status.offline[status]).toMatch(/\S/)
+    for (const status of RECORDS_SYNC_STATUSES) expect(pwa.safariSync.records[status]).toMatch(/\S/)
+    for (const status of UPLOADS_SYNC_STATUSES) expect(pwa.safariSync.uploads[status]).toMatch(/\S/)
   })
 }
 for (const [native, { word, use }] of Object.entries(terms)) {

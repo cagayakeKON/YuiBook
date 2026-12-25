@@ -56,6 +56,7 @@ const codes = new Set([
   'app.transition',
   'app.capability',
   'app.locale',
+  'pwa.offline',
   'lookup.examples',
   'lookup.picture',
   'playback.redo',

@@ -37,7 +37,7 @@ const IDS = { dialog: ids.settings.dialog, pane: ids.settings.section, back: ids
 const useNarrowSettings = () => useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
 
 /** 从阅读、任务等位置进入设置时，保留原画面。登录提醒只在全局监听一次。 */
-export function SettingsDialog() {
+export function SettingsDialog({ onOpenJobs }: { onOpenJobs?(): void } = {}) {
   const { t } = useTranslation('account')
   const narrow = useNarrowSettings()
   const { open, section } = useSettingsView()
@@ -57,7 +57,7 @@ export function SettingsDialog() {
     }
   }, [expired, open, section, t])
   if (open === 'rail' && narrow) return <MoveToSettingsPage />
-  return open === 'page' ? null : <PaneSettingsContent open={!!open} onClose={closeSettings} />
+  return open === 'page' ? null : <PaneSettingsContent open={!!open} onClose={closeSettings} onOpenJobs={onOpenJobs} />
 }
 
 /** 从侧栏打开后缩窄窗口，把设置交给底栏，记住原来所在的栏目。 */
@@ -75,7 +75,7 @@ function MoveToSettingsPage() {
 }
 
 /** 底栏的独立页面。窗口变宽后接着使用设置弹窗。 */
-export function SettingsPage({ desktop }: { desktop: ReactNode }) {
+export function SettingsPage({ desktop, onOpenJobs }: { desktop: ReactNode; onOpenJobs?(): void }) {
   const narrow = useNarrowSettings()
   const navigate = useNavigate()
   const { state } = useLocation()
@@ -87,16 +87,16 @@ export function SettingsPage({ desktop }: { desktop: ReactNode }) {
     openSettingsPage(resume.current)
     return closeSettings
   }, [])
-  if (narrow) return open === 'page' ? <PhoneSettingsPage open /> : null
+  if (narrow) return open === 'page' ? <PhoneSettingsPage open onOpenJobs={onOpenJobs} /> : null
   return (
     <>
       {desktop}
-      {open === 'page' && <PaneSettingsContent open onClose={() => void navigate(returnTo, { replace: true })} />}
+      {open === 'page' && <PaneSettingsContent open onClose={() => void navigate(returnTo, { replace: true })} onOpenJobs={onOpenJobs} />}
     </>
   )
 }
 
-function PaneSettingsContent({ open, onClose }: { open: boolean; onClose(): void }) {
+function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onClose(): void; onOpenJobs?(): void }) {
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
   const { section, picking, tidying, managing } = useSettingsView()
   const here = useAccount((s) => s.here)
@@ -167,7 +167,7 @@ function PaneSettingsContent({ open, onClose }: { open: boolean; onClose(): void
   const inner = subpage()
   const pages = {
     account: <AccountSettings />,
-    look: <LookSettings />,
+    look: <LookSettings onOpenJobs={onOpenJobs} />,
     models: <ModelSettings />,
     keys: <KeySettings />,
     usage: <UsageSettings usage={usage} />,

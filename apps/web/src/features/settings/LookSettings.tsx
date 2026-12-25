@@ -6,7 +6,9 @@ import { type Settings, setSettings, useNativeLang, useSettings } from '../../da
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, NativePick, Pick, Segmented } from '../../ui/index.ts'
+import { PwaSettingsPanel } from '../pwa/index.ts'
 import { Card, Group, Line } from './parts.tsx'
+import { manage, showSection } from './store.ts'
 
 const SYSTEM = 'system'
 /** 换了解释语言，马上看到一句话会解释成什么样。和阅读时的例句一样，左边一条细线 */
@@ -22,8 +24,8 @@ const Preview = styled('div')({
   '& > small': { display: 'block', marginTop: 2, fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
 /** 界面的语言和外观，解释用的语言。各管哪里，分开写 */
-export function LookSettings() {
-  const { t } = useTranslation('settings')
+export function LookSettings({ onOpenJobs }: { onOpenJobs?(): void }) {
+  const { t } = useTranslation(['settings', 'pwa'])
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
   return (
@@ -61,6 +63,16 @@ export function LookSettings() {
         </Line>
         <Line title={t('bookLanguage')} hint={t('bookLanguageHint')} />
       </Card>
+      <Group>{t('pwa:group')}</Group>
+      <PwaSettingsPanel
+        heading="h4"
+        onOpenAccount={() => showSection('account')}
+        onOpenCloud={() => {
+          showSection('account')
+          manage('cloud')
+        }}
+        onOpenJobs={onOpenJobs}
+      />
     </>
   )
 }

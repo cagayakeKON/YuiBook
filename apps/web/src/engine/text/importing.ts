@@ -142,12 +142,13 @@ async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise
     close: () => desk.close(),
   }
 }
-/** 没有网时词典取不到，这不是书的毛病，有网了会自己接着做 */
+/** 没有网时词典或后台组件取不到，这不是书的毛病，有网了会自己接着做 */
 export const orOffline = async <T>(work: Promise<T>): Promise<T> => {
   try {
     return await work
   } catch (error) {
-    throw error instanceof Error && error.message === 'import.dictionary' && navigator.onLine === false ? new Error('offline') : error
+    const code = error instanceof Error ? error.message : ''
+    throw (code === 'import.dictionary' || code === 'worker.failed') && navigator.onLine === false ? new Error('offline') : error
   }
 }
 

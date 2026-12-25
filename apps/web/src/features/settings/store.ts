@@ -12,10 +12,12 @@ interface State {
   picking: ModelUse | null
   /** 在用量里，正在整理存下来的内容 */
   tidying: boolean
+  /** 手机设置里，正在看安装与离线子页 */
+  pwaOpen: boolean
   /** 在账号里，正在看连接的应用、云端空间；或者管理员正在看邀请和账号 */
   managing: 'apps' | 'cloud' | 'people' | null
 }
-const initial = { section: null, picking: null, tidying: false, managing: null }
+const initial = { section: null, picking: null, tidying: false, pwaOpen: false, managing: null }
 export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
 /** 只有主导航的设置会随窗口缩窄转入独立页。保留已选分类和详情。 */
 export const openRailSettings = (): void => useSettingsView.setState({ ...initial, open: 'rail' })
@@ -29,4 +31,5 @@ export const settingsVisible = (): boolean => !!useSettingsView.getState().open
 export const showSection = (section: Section | null): void => useSettingsView.setState({ ...initial, section })
 export const pickModel = (picking: ModelUse | null): void => useSettingsView.setState({ picking })
 export const tidyStored = (tidying: boolean): void => useSettingsView.setState({ tidying })
+export const openPwaSettings = (pwaOpen: boolean): void => useSettingsView.setState({ pwaOpen })
 export const manage = (managing: State['managing']): void => useSettingsView.setState({ managing })

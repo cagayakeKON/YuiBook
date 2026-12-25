@@ -1,0 +1,163 @@
+{
+  "group": "安装与离线",
+  "title": "安装 YuiBook",
+  "rail": {
+    "install": "安装 YuiBook",
+    "howTo": "如何安装"
+  },
+  "phoneRow": {
+    "installTitle": "安装与离线",
+    "offlineTitle": "离线阅读与更新"
+  },
+  "action": {
+    "install": "安装",
+    "howTo": "查看安装步骤",
+    "howToShort": "如何安装",
+    "hideSteps": "收起步骤",
+    "viewSteps": "查看添加步骤",
+    "continueSafariImport": "继续在 Safari 导入",
+    "continueSafari": "继续使用 Safari",
+    "viewSync": "查看同步方法",
+    "checkSync": "查看同步状态",
+    "openCloud": "查看云端空间",
+    "openJobs": "查看上传任务",
+    "syncNow": "现在同步",
+    "signIn": "登录",
+    "signInAgain": "重新登录",
+    "continueSamples": "先看示例",
+    "retryOffline": "重试准备"
+  },
+  "status": {
+    "standaloneTitle": "正在独立应用窗口中运行",
+    "standaloneHint": "当前已从主屏幕或桌面图标打开。",
+    "installedTitle": "已安装 YuiBook",
+    "installedHint": "以后可以直接从主屏幕或桌面图标打开。",
+    "readyPromptTitle": "安装到这台设备",
+    "readyPromptHint": "像应用一样独立打开，联网准备一次后即可离线阅读。",
+    "manualTitle": "安装到这台设备",
+    "manualHint": "查看当前浏览器可用的安装或添加步骤。",
+    "promptCancelled": "已取消安装，可继续当前操作。浏览器再次提供安装选项时会重新启用直接安装。",
+    "offlineTitle": "离线打开",
+    "readyShort": "可离线打开",
+    "updateShort": "新版本已就绪",
+    "updateReady": "新版本已就绪，关闭所有旧窗口后下次打开时生效。阅读、播放、导入和同步不会被中断。",
+    "offline": {
+      "ready": "可离线打开。已下载的书、已保存的解释、笔记和收藏在断网后都能继续使用，恢复网络后按原有方式同步。",
+      "preparing": "正在联网准备离线打开所需的核心资源…",
+      "failed": "暂时未能完成离线准备。当前仍可在线正常使用，可以重试。",
+      "disabled": "当前环境默认关闭离线缓存。",
+      "unsupported": "当前浏览器不支持离线启动，或网站未使用 HTTPS。"
+    },
+    "insecureNotice": "安装和离线启动需要通过 HTTPS 访问（本机开发可使用 localhost）。",
+    "offlinePrepTip": "离线前请先下载想读的章节或整本书。AI 密钥保存在各入口本机，更换入口后需要重新填写。"
+  },
+  "guide": {
+    "ios-safari": {
+      "title": "在 Safari 中添加到主屏幕",
+      "summary": "Safari 和主屏幕应用各自保存本机书架，不会自动互通。",
+      "stepOne": "在 Safari 中回到 YuiBook 书架页面。",
+      "stepTwo": "点 Safari 工具栏里的「分享」，再选择「添加到主屏幕」。",
+      "stepThree": "出现「作为网页 App 打开」时请保持开启；旧版系统没有此项可跳过。",
+      "stepFour": "点「添加」，然后从主屏幕上的 YuiBook 图标联网打开一次，完成离线准备。"
+    },
+    "ios-other": {
+      "title": "在 iPhone 或 iPad 上安装",
+      "summary": "在 iPhone 和 iPad 上，使用系统 Safari 添加到主屏幕最可靠；各入口的本机书架相互独立。",
+      "stepOne": "建议先在 Safari 中打开 YuiBook 书架页面。",
+      "stepTwo": "点工具栏里的「分享」，选择「添加到主屏幕」。",
+      "stepThree": "如有「作为网页 App 打开」请保持开启，再点「添加」。",
+      "stepFour": "从主屏幕图标联网打开一次，完成离线准备。"
+    },
+    "desktop-chrome": {
+      "title": "在 Chrome 中安装",
+      "summary": "可以从地址栏或浏览器菜单将 YuiBook 安装为独立窗口。",
+      "stepOne": "在 Chrome 地址栏右侧点安装图标；如未显示，点右上角菜单。",
+      "stepTwo": "选择「投放、保存和分享」→「安装 YuiBook」。",
+      "stepThree": "确认安装后，从桌面或应用启动器联网打开一次，完成离线准备。",
+      "stepFour": "如本机已有书籍，可按需要登录同一账号同步。"
+    },
+    "desktop-edge": {
+      "title": "在 Edge 中安装",
+      "summary": "可以从地址栏或应用菜单将 YuiBook 安装为独立窗口。",
+      "stepOne": "在 Edge 地址栏右侧点安装图标；如未显示，点右上角菜单。",
+      "stepTwo": "选择「应用」→「将此站点安装为应用」。",
+      "stepThree": "确认安装后，从桌面或开始菜单联网打开一次，完成离线准备。",
+      "stepFour": "如本机已有书籍，可按需要登录同一账号同步。"
+    },
+    "android-chrome": {
+      "title": "在安卓 Chrome 中安装",
+      "summary": "可将网页版添加到主屏幕作为独立应用运行，不影响安卓原生安装包。",
+      "stepOne": "点浏览器右上角菜单。",
+      "stepTwo": "选择「添加到主屏幕」→「安装应用」。",
+      "stepThree": "确认后，从主屏幕的 YuiBook 图标联网打开一次。",
+      "stepFour": "离线前先下载想读的章节或整本书。"
+    },
+    "mac-safari": {
+      "title": "在 Mac Safari 中添加到程序坞",
+      "summary": "Mac 上添加到程序坞的网页 App 与 Safari 各自保存本机书架。",
+      "stepOne": "在 Safari 中打开 YuiBook 书架页面。",
+      "stepTwo": "在顶部菜单栏选择「文件」→「添加到程序坞」（或点「分享」→「添加到程序坞」）。",
+      "stepThree": "点「添加」，然后从程序坞图标联网打开一次完成离线准备。",
+      "stepFour": "如 Safari 里已有书和笔记，可先登录账号同步后再切到程序坞应用。"
+    },
+    "shortcut-only": {
+      "title": "当前浏览器仅支持快捷方式或网页使用",
+      "summary": "当前浏览器暂不支持独立应用窗口安装，创建的快捷方式仍会在普通浏览器标签页中打开。",
+      "stepOne": "可以直接留在当前浏览器使用，联网准备完成后同样支持离线阅读。",
+      "stepTwo": "如需独立应用窗口，可在桌面使用 Chrome 或 Edge，在 iPhone 和 iPad 使用 Safari。",
+      "stepThree": "如果通过浏览器菜单创建快捷方式，打开后仍共用当前浏览器的标签页和存储。",
+      "stepFour": "不同浏览器之间的本机书架不互通，如需跨入口同步请登录同一账号。"
+    },
+    "embedded": {
+      "title": "请先在系统浏览器中打开",
+      "summary": "当前处于应用内置浏览器，无法将 YuiBook 安装到主屏幕，本机数据也可能被随时清理。",
+      "stepOne": "点右上角或底部的菜单按钮。",
+      "stepTwo": "选择「在默认浏览器中打开」（iPhone 和 iPad 请选 Safari，安卓或桌面请选 Chrome 或 Edge）。",
+      "stepThree": "在系统浏览器中打开后再添加到主屏幕或安装。",
+      "stepFour": "在系统浏览器或主屏幕应用中导入和阅读，本机书架才能稳定保存。"
+    }
+  },
+  "safariImport": {
+    "firstTitle": "建议先添加到主屏幕",
+    "firstBody": "Safari 和主屏幕应用使用各自独立的本机书架。先添加到主屏幕，以后从那里打开，书就保存在那个入口里。",
+    "reselectNote": "当前选中的文件或草稿不能传到主屏幕应用，切换到主屏幕应用后需要重新选择文件。关闭后不反复提示，设置里仍可查看。",
+    "existingTitle": "添加到主屏幕不会带走 Safari 里的资料",
+    "existingGuestBody": "添加到主屏幕后，Safari 里的书和笔记不会自动带过去。你可以继续使用 Safari（没有账号也能读），或先查看同步方法。",
+    "existingSignedBody": "在切换到主屏幕应用前，请分别确认记录同步和书籍文件上传都已完成。你也可以先继续使用 Safari。"
+  },
+  "safariSync": {
+    "guestTitle": "通过账号将 Safari 的书带到主屏幕应用",
+    "guestBody": "登录账号完全自愿，不会自动合并、上传或删除你的本机资料。登录时可自行决定归属：",
+    "mergeNote": "选「合并到账号」会把访客资料转入账号，不再保留单独的访客副本；选「分开保留」则会保留原访客空间，但这些访客资料不会同步。",
+    "recordsLabel": "进度、收藏、笔记等记录",
+    "uploadsLabel": "书籍和录音文件上传",
+    "readyHint": "记录和书籍文件都已确认同步完成。添加到主屏幕并联网打开后，登录同一账号即可取回。离线前请先下载目标章节或整本书，并在新入口重新填写 AI 密钥。",
+    "checkHint": "只有记录和文件都能确认完成时，切换入口才不会漏掉内容。未完成或无法确认时，可查看同步状态、云端空间或上传任务并重试。",
+    "records": {
+      "signedOut": "未登录，仅保存在当前 Safari",
+      "expired": "登录已失效，需重新登录后同步",
+      "offline": "当前离线，联网后才能确认记录同步",
+      "working": "正在同步记录…",
+      "incomplete": "仍有记录尚未传完或超出同步上限",
+      "failed": "记录同步未完成，请检查网络并重试",
+      "unknown": "尚未确认记录同步完成，请先同步一次",
+      "complete": "已确认同步完成"
+    },
+    "uploads": {
+      "signedOut": "未登录，书籍和录音仅保存在当前 Safari",
+      "expired": "登录已失效，文件上传已暂停",
+      "offline": "当前离线，联网后才能继续上传文件",
+      "full": "云端空间已满，部分文件未能上传",
+      "uploading": "书籍或录音仍在上传或处理中…",
+      "paused": "有上传任务已暂停，请先恢复上传",
+      "failed": "有文件上传失败，请在后台任务或云端空间重试",
+      "unknown": "尚未确认文件上传完成，请检查同步状态",
+      "complete": "已确认上传完成"
+    }
+  },
+  "standalone": {
+    "title": "以前在 Safari 读过？",
+    "body": "登录同一账号可取回已同步的内容。之前未同步的访客资料仍留在 Safari 里，如需同步请回到原 Safari 入口操作。",
+    "offlineNote": "离线前请先下载想读的章节或整本书。AI 密钥保存在各入口本机，需要在此重新配置。"
+  }
+}

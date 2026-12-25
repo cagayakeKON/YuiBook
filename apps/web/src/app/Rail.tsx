@@ -5,9 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { allFavorites, faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
+import { installDialog, usePwa, usePwaController } from '../features/pwa/index.ts'
 import { openRailSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
+import { canShowInstallInvite } from '../platform/index.ts'
 import { ids } from '../testids.ts'
 import { ellipsis, hideScrollbar, hitArea, rail, role } from '../theme/index.ts'
 import { BookText, holdable, Icon, IconButton, Ring, Seal, useLongPress, Wordmark } from '../ui/index.ts'
@@ -143,15 +145,37 @@ const ImportButton = styled(ButtonBase)(({ theme }) => ({
   ...wide(theme, { ...theme.typography.subtitle1, lineHeight: '20px', flexDirection: 'row', gap: 15, width: 'auto', height: 48, borderRadius: 24, padding: '0 18px 0 17px', marginRight: 'auto', '& > .long': { display: 'inline' }, '& > .short': { display: 'none' } }),
 }))
 
+/** 低强调的安装入口：展开时在底栏上方占满一行，收窄时保留带提示和无障碍名称的 48×48 图标 */
+const InstallButton = styled(ButtonBase)(({ theme }) => ({
+  ...theme.typography.subtitle1,
+  lineHeight: '20px',
+  gap: 12,
+  width: 48,
+  height: 48,
+  borderRadius: 24,
+  color: role('on-surface-variant'),
+  '& > .text': { display: 'none', ...ellipsis },
+  '@media (max-height:560px)': { display: 'none' },
+  ...wide(theme, { width: '100%', minHeight: 44, height: 'auto', padding: '10px 16px 10px 14px', marginBottom: 4, justifyContent: 'flex-start', '& > .text': { display: 'block', flex: 1, textAlign: 'left' } }),
+}))
+
 /** iPad 和电脑左边的导航栏 */
 export function Rail() {
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'pwa'])
   const go = useGo()
   const nav = useNav()
   const slim = useSettings((s) => s.slimRail)
   const isDark = useDark()
   const jobs = useJobsEntry()
   const attention = useAttention()
+  const pwaState = usePwa()
+  const pwaController = usePwaController()
+  const showInstall = canShowInstallInvite(pwaState)
+  const installLabel = pwaState.canPrompt ? t('pwa:rail.install') : t('pwa:rail.howTo')
+  const onInstallClick = () => {
+    if (pwaState.canPrompt) void pwaController.triggerInstall()
+    else installDialog.open(null)
+  }
   const saved = useData((s) => allFavorites(s).length)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow((s) =>
@@ -218,6 +242,12 @@ export function Rail() {
               <small>{jobs.short}</small>
             </span>
           </StateButton>
+        )}
+        {showInstall && (
+          <InstallButton data-testid={ids.pwa.railInstall} data-state={pwaState.canPrompt ? 'prompt' : 'guide'} title={installLabel} aria-label={installLabel} onClick={onInstallClick}>
+            <Icon name="install" size={22} />
+            <span className="text">{installLabel}</span>
+          </InstallButton>
         )}
         <ImportButton data-testid={ids.app.import} aria-label={t('nav.import')} onClick={() => openImport()}>
           <Icon name="plus" />

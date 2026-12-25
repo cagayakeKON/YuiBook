@@ -6,6 +6,7 @@ import { USES } from '../../../engine/models.ts'
 import { openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
 import { toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
+import { PwaSettingsPanel } from '../../pwa/index.ts'
 import { AccountSettings } from '../AccountSettings.tsx'
 import { AppSettings } from '../AppSettings.tsx'
 import { CloudSettings } from '../CloudSettings.tsx'
@@ -14,7 +15,7 @@ import { KeySettings } from '../KeySettings.tsx'
 import { ModelPicker } from '../ModelPicker.tsx'
 import { PeopleSettings } from '../PeopleSettings.tsx'
 import { StoredContent } from '../StoredContent.tsx'
-import { manage, pickModel, type Section, showSection, tidyStored, useSettingsView } from '../store.ts'
+import { manage, openPwaSettings, pickModel, type Section, showSection, tidyStored, useSettingsView } from '../store.ts'
 import { UsageSettings } from '../UsageSettings.tsx'
 import { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
@@ -23,11 +24,11 @@ import { PhoneHearSheet, PhoneKeySheet, type ProviderId } from './PhoneAiSheets.
 import { type InlinePicker, PhoneSettingsHome } from './PhoneSettingsHome.tsx'
 import { HeaderAction, HeaderBack, HiddenPageTitle, HomeTitle, PhoneHeader, PhoneMain, PhoneRoot, SubpageBody, SubTitle, SyncImpactNote } from './styles.ts'
 
-export function PhoneSettingsPage({ open }: { open: boolean }) {
-  const { t } = useTranslation(['settings', 'account', 'apps', 'common'])
+export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJobs?(): void }) {
+  const { t } = useTranslation(['settings', 'account', 'apps', 'common', 'pwa'])
   const titleId = useId()
   const withToast = useToastOpen()
-  const { section, picking, tidying, managing } = useSettingsView()
+  const { section, picking, tidying, pwaOpen, managing } = useSettingsView()
   const { models } = useSettings()
   const usage = useUsage(open)
 
@@ -49,14 +50,14 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
 
   // 再点底栏“设置”或回到首页时，清理局部弹层和展开状态
   useEffect(() => {
-    if (section === null && !tidying) {
+    if (section === null && !tidying && !pwaOpen) {
       setKeySheet(null)
       setFromAi(false)
       setAiGroup('text')
       aiScrollRef.current = 0
       aiFocusRef.current = null
     }
-  }, [section, tidying])
+  }, [section, tidying, pwaOpen])
 
   const effectiveSection = section === 'look' ? null : section
   const fullPicking = picking && picking !== 'hear' ? picking : null
@@ -85,6 +86,7 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
     if (hearSheetOpen) return closeHearSheet
     if (fullPicking) return () => pickModel(null)
     if (tidying) return () => tidyStored(false)
+    if (pwaOpen) return () => openPwaSettings(false)
     if (managing) return () => manage(null)
     if (effectiveSection === 'keys' || effectiveSection === 'usage') {
       return () => {
@@ -102,12 +104,12 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
 
   const onBack = backAction()
 
-  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && (effectiveSection === 'keys' || effectiveSection === 'usage') ? 1 : 0) + (tidying ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0) + (keySheet ? 1 : 0)
+  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && (effectiveSection === 'keys' || effectiveSection === 'usage') ? 1 : 0) + (tidying ? 1 : 0) + (pwaOpen ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0) + (keySheet ? 1 : 0)
 
   useBackLayers(layerCount, () => onBack?.())
 
   // 视图层级标识（不包括覆盖在 AI 设置上的轻浮层，保持 AI 设置本身不卸载）
-  const viewKey = fullPicking ? `pick:${fullPicking}` : tidying ? `stored:${effectiveSection ?? 'home'}` : managing ? `manage:${managing}` : (effectiveSection ?? 'home')
+  const viewKey = fullPicking ? `pick:${fullPicking}` : tidying ? `stored:${effectiveSection ?? 'home'}` : pwaOpen ? 'pwa' : managing ? `manage:${managing}` : (effectiveSection ?? 'home')
   const prevViewRef = useRef(viewKey)
 
   useLayoutEffect(() => {
@@ -157,6 +159,14 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
     tidyStored(true)
   }
 
+  const openPwaFromHome = () => {
+    homeScrollRef.current = mainRef.current?.scrollTop ?? 0
+    homeFocusRef.current = 'pwa'
+    setInlinePicker(null)
+    setFromAi(false)
+    openPwaSettings(true)
+  }
+
   const pickModelFromAi = (use: ModelUse, returnKey: string) => {
     aiScrollRef.current = mainRef.current?.scrollTop ?? 0
     aiFocusRef.current = returnKey
@@ -193,6 +203,7 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
   const subTitle = (() => {
     if (fullPicking) return t(`models.${fullPicking}.name`)
     if (tidying) return effectiveSection === null ? t('phone.home.savedTitle') : t('usage.stored.title')
+    if (pwaOpen) return t('pwa:group')
     if (managing) return managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
     if (effectiveSection === 'models') return t('phone.ai.title')
     if (effectiveSection === 'keys') return t('phone.keys.serviceKeys')
@@ -218,6 +229,22 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
         <SubpageBody>
           <SyncImpactNote>{t('phone.saved.syncNotice')}</SyncImpactNote>
           <StoredContent />
+        </SubpageBody>
+      )
+    }
+    if (pwaOpen) {
+      return (
+        <SubpageBody>
+          <PwaSettingsPanel
+            defaultShowSteps
+            heading="h3"
+            onOpenAccount={() => showSection('account')}
+            onOpenCloud={() => {
+              showSection('account')
+              manage('cloud')
+            }}
+            onOpenJobs={onOpenJobs}
+          />
         </SubpageBody>
       )
     }
@@ -252,7 +279,7 @@ export function PhoneSettingsPage({ open }: { open: boolean }) {
           <Diagnostics />
         </SubpageBody>
       )
-    return <PhoneSettingsHome usage={usage} inlinePicker={inlinePicker} onInlinePicker={setInlinePicker} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+    return <PhoneSettingsHome usage={usage} inlinePicker={inlinePicker} onInlinePicker={setInlinePicker} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} onOpenPwa={openPwaFromHome} />
   })()
 
   return (
