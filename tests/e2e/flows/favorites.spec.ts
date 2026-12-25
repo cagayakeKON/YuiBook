@@ -85,8 +85,8 @@ test.describe('找', () => {
   })
 })
 
-test('点一条，看到它的解释，再到书里的那一句', async ({ app }) => {
-  await app.favorites.item('瓜実顔').click()
+test('点详情，看到它的解释，再到书里的那一句', async ({ app }) => {
+  await app.favorites.details('瓜実顔').click()
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
   await app.lookup.toBook()
   await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0003')
@@ -99,7 +99,7 @@ test('匹配数、全选范围、示例总数独立，详情保留收藏导航',
   await expect(f.items.first()).toHaveAttribute('data-id', '瓜実顔')
   await expect(f.scope).toContainText(/3.*25/)
   await expect(f.clearSamples).toContainText('25')
-  await f.items.first().click()
+  await f.details('瓜実顔').click()
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
   await expect(app.nav.favorites).toHaveAttribute('aria-current', 'page')
   if (await app.lookup.root.isVisible()) await app.lookup.back.click()

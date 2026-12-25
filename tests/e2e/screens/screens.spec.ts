@@ -34,7 +34,7 @@ async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
 /** 配上只有录音的那种，打开声音面板。第二次来时已经配好了 */
 async function onlySound(app: App) {
   await new FakeServices().listen(app.page.context())
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   if (await app.reader.sound.upload.isVisible()) {
     await app.reader.sound.upload.click()
     await app.recording.sound.setInputFiles((await spoken()).file)
@@ -63,7 +63,7 @@ async function inCloud(app: App): Promise<string> {
   test.setTimeout(90_000)
   await app.settings.go('account')
   const isNew = await app.account.signIn.isVisible()
-  await app.settings.close.click()
+  await app.settings.dismiss()
   if (isNew) {
     const browser = app.page.context().browser()
     if (!browser) throw new Error('开不了第二台设备')
@@ -138,7 +138,7 @@ async function twoNotes(app: App) {
   })
   const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
   await app.start(`/favorites${pseudo ? '?pseudo' : ''}`)
-  await app.favorites.item('夕立').click()
+  await app.favorites.details('夕立').click()
   await expect(app.lookup.twoNotes).toBeVisible()
 }
 const alignJob = (state: string, more = {}) => ({ id: 'align/rasho', kind: 'align' as const, bookId: 'rasho', state, done: 50, total: 93, cost: 1.12, ...more })
@@ -174,9 +174,7 @@ async function connected(app: App): Promise<FakeServices> {
     await app.settings.connect.click()
     await expect(row).toHaveAttribute('data-state', 'on')
   }
-  if (await app.settings.back.isVisible()) await app.settings.back.click()
-  await app.settings.close.click()
-  await expect(app.settings.dialog).toBeHidden()
+  await app.settings.dismiss()
   return services
 }
 /** 接上 AI，点开导入的书里的一句 */
@@ -277,7 +275,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.page.context().route('**/api/files/space', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ used: 19 * 1024 ** 3, limit: 20 * 1024 ** 3 }) }))
       await app.settings.go('account')
       if (await app.account.signIn.isVisible()) {
-        await app.settings.close.click()
+        await app.settings.dismiss()
         await app.shelf.menu(await inCloud(app), 'Remove')
         await app.settings.go('account')
       }
@@ -342,7 +340,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await app.settings.go('account')
       if (await app.account.notice.isVisible()) return
-      await app.settings.close.click()
+      await app.settings.dismiss()
       await openAccount(app)
       await app.page.context().clearCookies()
       await app.start()
@@ -355,7 +353,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await app.settings.go('account')
       if (!(await app.account.sync.isVisible())) {
-        await app.settings.close.click()
+        await app.settings.dismiss()
         await openAccount(app)
         await app.page.context().route('**/api/**', (route) => route.abort())
         await app.start('/favorites')
@@ -452,7 +450,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await speaking(app)
-      await app.reader.sound.toggle.click()
+      await app.reader.toggleSound()
       await expect(app.speech.ask).toBeVisible()
       await expect(app.speech.ask).toContainText('0.54')
     },
@@ -461,7 +459,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await speaking(app)
-      await app.reader.sound.open.click()
+      await app.reader.openSound()
       await expect(app.reader.sound.pickVoice).toBeVisible()
     },
   },
@@ -469,7 +467,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await speaking(app)
-      await app.reader.sound.open.click()
+      await app.reader.openSound()
       await app.reader.sound.pickVoice.click()
       await expect(app.speech.voice('Puck')).toBeVisible()
     },
@@ -478,12 +476,20 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await speaking(app)
-      await app.reader.sound.open.click()
+      await app.reader.openSound()
       await app.reader.sound.chapter.click()
       await expect(app.prepare.sum).toContainText(/\d/)
     },
   },
   jobs: { path: '/', go: openJobs },
+  readerActions: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.turnTo('c001-0003')
+      await app.reader.word('c001-0003', 0).click()
+      await expect(app.reader.actions).toBeInViewport({ ratio: 1 })
+    },
+  },
   reader: { path: '/read/yume', go: (app) => app.reader.openQuietly('c001-0003'), shot: true, fill: true },
   // 点一句不朗读时，解释里的朗读按钮
   readerQuiet: {
@@ -524,7 +530,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.reader.find.input.fill('女')
     },
   },
-  sound: { path: '/read/yume', go: (app) => app.reader.sound.open.click() },
+  sound: { path: '/read/yume', go: (app) => app.reader.openSound() },
   recording: { path: '/read/rasho', go: (app) => addRecording(app) },
   recordingReady: { path: '/read/rasho', go: (app) => addRecording(app, partly()) },
   recordingWrong: { path: '/read/rasho', go: (app) => addRecording(app, wrong()) },
@@ -559,7 +565,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   correction: {
     path: '/read/yume',
     go: async (app) => {
-      await app.reader.sound.open.click()
+      await app.reader.openSound()
       await app.reader.sound.correct.click()
     },
   },
@@ -575,7 +581,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   editSentence: {
     path: '/read/yume',
     go: async (app) => {
-      await app.reader.word('c001-0002', 0).click()
+      await app.reader.seeDetails('c001-0002')
       await app.reader.menu('Edit')
     },
   },
@@ -587,6 +593,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   missing: { path: '/read/nope' },
+  favoritesCompact: { path: '/favorites', go: (app) => app.favorites.density.click() },
+  favoritesDetail: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.details('瓜実顔').click()
+      await expect(app.lookup.result).toBeVisible()
+    },
+  },
   favorites: { path: '/favorites', shot: true, fill: true },
   favoritesPick: {
     path: '/favorites',
@@ -725,6 +739,9 @@ test.describe('英语界面', () => {
     'speechChapter',
     'jobs',
     'reader',
+    'readerActions',
+    'favoritesCompact',
+    'favoritesDetail',
     'readerQuiet',
     'bookmarks',
     'bookmarksEmpty',
@@ -768,7 +785,7 @@ test('很长的书名和作者', async ({ app }) => {
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
   await expect(app.reader.plateTitle).toHaveText(title)
-  await app.reader.word('c001-0001', 0).click()
+  await app.reader.seeDetails('c001-0001', 0)
   expect.soft(await layoutProblems(app.page), '阅读').toEqual([])
   await app.start()
   await expect(app.shelf.root).toContainText(title)

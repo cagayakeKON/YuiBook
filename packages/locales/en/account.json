@@ -80,6 +80,7 @@
     "unreachable": "Can't reach the server. Sync will resume on its own.",
     "unreachableWaiting_one": "Can't reach the server. {{count, number}} change is saved here and will sync later.",
     "unreachableWaiting_other": "Can't reach the server. {{count, number}} changes are saved here and will sync later.",
+    "failedShort": "Sync failed",
     "failed": "Sync didn't finish. It will retry on its own.",
     "failedWaiting_one": "Sync didn't finish. {{count, number}} change is saved here and will retry later.",
     "failedWaiting_other": "Sync didn't finish. {{count, number}} changes are saved here and will retry later.",

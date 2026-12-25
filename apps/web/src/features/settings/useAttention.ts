@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useAccount } from '../../data/account.ts'
-import { needsSignIn, useCloud } from '../../data/sync/index.ts'
+import { needsSignIn, useCloud, useSync } from '../../data/sync/index.ts'
 import { ids } from '../../testids.ts'
 import type { IconName } from '../../ui/index.ts'
 import { accountDialog } from '../account/index.ts'
@@ -21,4 +21,15 @@ export function useAttention(): Attention | null {
   if (!here) return null
   if (needsSignIn(trouble)) return { testId: ids.account.expired, state: 'expired', icon: 'user', label: t('expired'), open: () => accountDialog.open({ at: 'signIn', email: here.email }) }
   return full ? { testId: ids.account.full, state: 'full', icon: 'upload', label: t('full'), open: openCloudSpace } : null
+}
+
+/** 底栏红点和设置里的账号摘要共用原因。正常离线、等待上传和正在重试时不打扰。 */
+export function useSettingsAlert(phoneTab = true): string | undefined {
+  const { t } = useTranslation('account')
+  const attention = useAttention()
+  const signedIn = useAccount((s) => !!s.here)
+  const failed = useSync((s) => !s.working && !!s.trouble && s.trouble !== 'offline')
+  if (attention?.state === 'expired') return attention.label
+  if (!phoneTab) return undefined
+  return attention?.label ?? (signedIn && failed ? t('sync.failedShort') : undefined)
 }

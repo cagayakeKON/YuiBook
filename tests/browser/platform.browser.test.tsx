@@ -161,8 +161,10 @@ test('设置里换一类，内容滑进来的时候，弹窗外框不会多出�
   // 打开时就在第一类，所以从最后一类往回点，每一下都真的换了
   for (const section of (await sections.all()).reverse()) {
     // 动画只有 0.24 秒，停在刚开始、内容最靠下的那一刻再看
-    const frame = await section.evaluate((button: HTMLElement) => {
+    const frame = await section.evaluate(async (button: HTMLElement) => {
       button.click()
+      // 脚本触发的点击可能要到当前微任务结束才提交新面板。等浏览器准备绘制它再暂停动画。
+      await new Promise<void>((done) => requestAnimationFrame(() => done()))
       const moving = document.getAnimations()
       for (const animation of moving) {
         animation.pause()

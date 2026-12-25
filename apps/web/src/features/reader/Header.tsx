@@ -30,6 +30,8 @@ const Root = styled('header')({
   '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
   '& > .end': { flex: 'none' },
+  '@media (max-width: 350px)': { '&[data-over=all] > .end > [data-percent]': { display: 'none' } },
+  '&[data-compact] > .end:has(button:nth-of-type(4)) > span': { display: 'none' },
   '&[data-compact]': { paddingInline: 8, '& > .start': { marginRight: 4 }, '& > div': { gap: 2 } },
   '& button': { backgroundColor: 'var(--button-bg)' },
   '& button:hover': { backgroundColor: 'var(--button-bg)' },
@@ -94,10 +96,14 @@ interface HeaderProps {
   /** 眼前有几条书签。这里没有句子，夹不了书签时是 null */
   marked: number | null
   onBack(): void
+  bar: boolean
+  playing: boolean
+  onBar(): void
+  onPause(): void
   onMark(): void
   onTurn(delta: number): void
 }
-export function Header({ book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, onBack, onMark, onTurn }: HeaderProps) {
+export function Header({ bar, playing, onBar, onPause, book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, onBack, onMark, onTurn }: HeaderProps) {
   const { t } = useTranslation(['reader', 'common'])
   const titleOf = useChapterTitle()
   const listing = useReader((s) => (s.pop === 'contents' || s.pop === 'bookmarks' ? s.pop : null))
@@ -142,6 +148,8 @@ export function Header({ book, chapter, layout, onPlate, calm, page, pages, perc
             {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={pages !== null && page === pages - 1 && !hasNext} onClick={() => onTurn(1)} />}
           </Folio>
         )}
+        {!bar && playing && <IconButton testId={ids.reader.quickPause} size="medium" icon="pause" label={t('bar.pause')} onClick={onPause} />}
+        <IconButton testId={ids.reader.barToggle} size="medium" icon="headphones" pressed={bar} label={t(bar ? 'bar.collapse' : 'bar.show')} onClick={onBar} />
         <IconButton
           testId={ids.reader.bookmark}
           size="medium"
@@ -212,7 +220,7 @@ const Foot = styled('div')({
   zIndex: 2,
   left: 0,
   right: 0,
-  bottom: `calc(${PLAYER}px + ${SAFE_BOTTOM})`,
+  bottom: `calc(var(--player-space, ${PLAYER}px) + ${SAFE_BOTTOM})`,
   height: FOOT,
   display: 'flex',
   alignItems: 'center',

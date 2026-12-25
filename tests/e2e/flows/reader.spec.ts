@@ -2,7 +2,7 @@ import type { Reader } from '../pages/reader.ts'
 import { expect, test, text } from '../test.ts'
 
 test.describe('点一句，看解释', () => {
-  test('打开示例书，点一次就看到解释，同时读这一句', async ({ app }) => {
+  test('打开示例书，选择朗读且详解后点一次同时解释并朗读', async ({ app }) => {
     await app.start()
     await app.shelf.read.click()
     await expect(app.reader.root).toHaveAttribute('data-id', 'yume')
@@ -23,6 +23,7 @@ test.describe('点一句，看解释', () => {
     })
     expect(upright).toBe(true)
 
+    await app.reader.tapTo('once')
     await app.reader.word('c001-0001', 1).click()
 
     await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0001')
@@ -31,7 +32,7 @@ test.describe('点一句，看解释', () => {
   })
   test('收起解释以后，正文还在原来的地方', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.word('c001-0002', 0).click()
+    await reader.seeDetails('c001-0002', 0)
     await reader.close.click()
     await expect(reader.analysis).toBeHidden()
     await expect(reader.sentence('c001-0002')).toBeInViewport()
@@ -58,23 +59,25 @@ test.describe('点一句，看解释', () => {
   })
   test.describe('开着动画', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
-    test('滑到解释的途中字体才装好，也会滑到底，不被播放条盖住', async ({ app, page }) => {
+    test('打开详解时字体才装好，原句也不被面板盖住', async ({ app, page }) => {
       const reader = await app.openBook('yume')
       await page.evaluate(() => document.fonts.ready)
       // 字体什么时候到说不准，所以一开始滑就告诉画面“装好了”，正好打在途中
       await reader.fontsArriveWhileScrolling()
 
       await reader.turnTo('c001-0015')
-      await reader.word('c001-0015', 0).click()
+      await reader.seeDetails('c001-0015', 0)
 
       await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0015')
       // 横屏时解释在右边，和播放条不在一处
       if ((await reader.root.getAttribute('data-layout')) !== 'scroll') return
-      const covered = async () => {
-        const [box, bar] = [await reader.analysis.boundingBox(), await reader.sound.bar.boundingBox()]
-        return box && bar ? Math.round(box.y + box.height - bar.y) : Number.NaN
-      }
-      await expect.poll(covered).toBeLessThanOrEqual(0)
+      await expect(reader.sound.bar).toBeHidden()
+      await expect
+        .poll(async () => {
+          const [line, sheet] = await Promise.all([reader.word('c001-0015', 0).boundingBox(), reader.handle.boundingBox()])
+          return !!line && !!sheet && line.y > 0 && line.y + line.height <= sheet.y
+        })
+        .toBe(true)
     })
   })
   test('没有这本书时，说明情况，能回书架', async ({ app }) => {
@@ -100,7 +103,7 @@ test.describe('选一段字', () => {
   })
   test('正在播放时也能选', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.sound.toggle.click()
+    await reader.toggleSound()
     await expect(reader.sentence('c001-0001')).toHaveAttribute('data-on', 'true')
     await reader.select('c001-0001', 0, 1)
     await expect(reader.selection.note).toBeVisible()
@@ -133,7 +136,7 @@ test.describe('读到哪里记到哪里', () => {
 test.describe('收藏和笔记', () => {
   test('收藏这一句；取消以后，提示里可以撤销', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.word('c001-0001', 0).click()
+    await reader.seeDetails('c001-0001', 0)
     await reader.saveSentence.click()
     await expect(reader.saveSentence).toHaveAttribute('aria-pressed', 'true')
     await expect(app.toast).toContainText(text('common', 'message.favorited'))
@@ -146,7 +149,7 @@ test.describe('收藏和笔记', () => {
   })
   test('写了笔记，关掉再打开还在，句尾有一个点', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.word('c001-0002', 0).click()
+    await reader.seeDetails('c001-0002', 0)
     await reader.menu('Note')
     await expect(reader.note).toBeFocused()
     await reader.note.fill('这里记一下')
@@ -154,7 +157,7 @@ test.describe('收藏和笔记', () => {
     await app.reopen()
 
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-noted', 'true')
-    await reader.word('c001-0002', 0).click()
+    await reader.seeDetails('c001-0002', 0)
     await expect(reader.note).toHaveValue('这里记一下')
   })
 })
@@ -180,7 +183,7 @@ test.describe('改原文', () => {
   test('和下一句合并，再撤销', async ({ app }) => {
     const reader = await app.openBook('rasho')
     const second = (await reader.sentence('c001-0002').textContent()) ?? ''
-    await reader.word('c001-0001', 0).click()
+    await reader.seeDetails('c001-0001', 0)
     await reader.menu('Merge')
     await expect(app.toast).toContainText(text('reader', 'merged'))
     await expect(reader.sentence('c001-0002')).toHaveCount(0)
@@ -191,7 +194,7 @@ test.describe('改原文', () => {
   })
   test('删掉一句，再撤销', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.word('c001-0002', 0).click()
+    await reader.seeDetails('c001-0002', 0)
     await reader.menu('Delete')
     await expect(reader.sentence('c001-0002')).toHaveCount(0)
     await expect(reader.analysis).toBeHidden()
@@ -200,7 +203,7 @@ test.describe('改原文', () => {
   })
   test('改译文，马上看得到；原文清空就不让保存', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.word('c001-0001', 0).click()
+    await reader.seeDetails('c001-0001', 0)
     await reader.menu('Edit')
     await reader.edit.text.fill('')
     await reader.edit.save.click()
@@ -219,7 +222,7 @@ test.describe('改原文', () => {
 test('按回车把一句拆成两句，再撤销', async ({ app }) => {
   const reader = await app.openBook('rasho')
   const next = (await reader.sentence('c001-0002').textContent()) ?? ''
-  await reader.word('c001-0001', 0).click()
+  await reader.seeDetails('c001-0001', 0)
   await reader.menu('Edit')
   await reader.edit.text.fill('ある日の暮方の事である。\nひどい雨が降っていた。')
   await expect(reader.edit.merge).toBeDisabled()
@@ -237,7 +240,7 @@ test('按回车把一句拆成两句，再撤销', async ({ app }) => {
 test.describe('听', () => {
   test('按播放就一句句往下读，正在读的那句标出来；离开以后播放条还在', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.sound.toggle.click()
+    await reader.toggleSound()
     await expect(reader.sound.bar).toHaveAttribute('data-state', 'playing')
     await reader.sound.next.click()
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
@@ -257,6 +260,7 @@ test.describe('听', () => {
   test('320 宽跳句、倍速和声音入口互不覆盖，时间轴仍能操作', async ({ app, page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     const reader = await app.openBook('yume')
+    await reader.showBar()
     const { sound } = reader
     for (const button of [sound.previous, sound.toggle, sound.next, sound.open]) {
       await expect
@@ -288,18 +292,18 @@ test.describe('听', () => {
   })
   test('录音读完一句，自动到下一句', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.sound.toggle.click()
+    await reader.toggleSound()
     await expect(reader.sentence('c001-0001')).toHaveAttribute('data-on', 'true')
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
   })
   test('没有录音的书，用系统的声音读', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.sound.toggle.click()
+    await reader.toggleSound()
     await expect.poll(app.heard).toContain('朗读 ある日の暮方の事である。')
   })
   test('逐句校对：调过的时间能一次还原，还能撤销', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.sound.open.click()
+    await reader.openSound()
     await reader.sound.correct.click()
     await expect(reader.correction.root).toBeVisible()
     const line = reader.correction.line('c001-0002')
@@ -374,6 +378,7 @@ test.describe('翻页和滚动自己选', () => {
       for (const e of root.querySelectorAll('[data-sentence]')) e.scrollIntoView({ inline: 'center' })
     })
     expect(await reader.root.evaluate((root) => [root.scrollLeft, root.scrollTop, Math.round(root.getBoundingClientRect().left)])).toEqual([0, 0, 0])
+    await reader.showBar()
     await expect(reader.sound.bar).toBeInViewport({ ratio: 1 })
   })
   const other = async (reader: Reader) => ((await reader.root.getAttribute('data-layout')) === 'scroll' ? 'pages' : 'scroll')
@@ -424,7 +429,7 @@ test.describe('翻页和滚动自己选', () => {
 
     await reader.openQuietly(id)
     await expect(reader.analysis).toHaveAttribute('data-id', id)
-    // 横屏时原句还在左边，竖屏时原句的位置就是解析
+    // 横屏时原句还在左边，竖屏时解析在正文下方
     if (to === 'scroll') expect(Math.abs((await reader.topOf(id, 0)) - before)).toBeLessThan(3)
     else await expect(reader.analysis).toBeInViewport({ ratio: 0.99 })
 
@@ -473,16 +478,16 @@ test('仅定位不打开解释。点原句再解释，清空与收起查找都�
   await expect(reader.sentence(id)).toBeInViewport()
   await expect(reader.analysis).toBeHidden()
   expect(await app.heard()).toEqual([])
-  await reader.word(id, 0).click()
+  await reader.seeDetails(id, 0)
   await expect(reader.analysis).toHaveAttribute('data-id', id)
   // 词格应横向并排。只检查词义文字会漏掉每行仅一个词、译文被推到屏幕外的问题。
   await expect.poll(() => shareLine(reader)).toBe(true)
   await expect(reader.translation).toBeInViewport({ ratio: 1 })
   await expect
     .poll(async () => {
-      const next = await reader.sentence('c001-0004').evaluate((e) => e.getClientRects()[0]?.bottom)
-      const bar = await reader.sound.bar.boundingBox()
-      return next !== undefined && !!bar && next < bar.y
+      const line = await reader.sentence(id).boundingBox()
+      const sheet = await reader.handle.boundingBox()
+      return !!line && !!sheet && line.y >= 0 && line.y + line.height <= sheet.y
     })
     .toBe(true)
   await expect(reader.folio).toHaveText('8%')
@@ -513,15 +518,15 @@ test('窄分屏阅读设置完整，键盘改字号后可以单独重置', async
   await expect(reader.text).toHaveAttribute('data-ruby', 'off')
 })
 
-test('320 宽原位释义的选中词和译文都在书眉与播放器之间', async ({ app, page }) => {
+test('320 宽下保留原句，面板首屏能看到选中词和译文', async ({ app, page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   const reader = await app.openBook('yume')
-  await reader.word('c001-0003', 0).click()
+  await reader.seeDetails('c001-0003', 0)
   await expect(reader.translation).toBeVisible()
   await expect
     .poll(async () => {
-      const [word, line, player, head] = await Promise.all([reader.gloss(0).boundingBox(), reader.translation.boundingBox(), reader.sound.bar.boundingBox(), reader.back.boundingBox()])
-      return !!word && !!line && !!player && !!head && word.y > head.y + head.height && line.y + line.height <= player.y - 20
+      const [word, line, sheet, next] = await Promise.all([reader.gloss(0).boundingBox(), reader.translation.boundingBox(), reader.handle.boundingBox(), reader.nextSentence.boundingBox()])
+      return !!word && !!line && !!sheet && !!next && word.y > sheet.y && line.y >= sheet.y && line.y + line.height <= next.y
     })
     .toBe(true)
 })

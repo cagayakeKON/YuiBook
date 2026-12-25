@@ -35,7 +35,6 @@ const Root = styled('footer')({
     boxShadow: 'none',
     '& > .rail': { '--rest': role('outline-variant'), '& > i[data-at=done]': { background: role('primary') }, '& > i[data-at=here]': { background: role('primary') } },
   },
-  '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
   '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .rail': { display: 'none' }, '& > .controls': { gridRow: 1 }, '& > .options': { gridRow: 1, marginLeft: 'auto' }, '& > .now': { gridRow: 1 } } },
 })
@@ -63,7 +62,9 @@ const Bar = styled('div')(({ theme }) => ({
     height: 'auto',
     padding: '0 14px 4px',
     borderRadius: radius.outer,
-    '& > .rail': { gridColumn: '1/-1', gridRow: 1, height: 44 },
+    '& > .rail': { gridColumn: '1/-1', gridRow: 1, height: 44, width: 'calc(100% - 44px)' },
+    '& > .fold': { gridColumn: 3, gridRow: 1, justifySelf: 'end', marginRight: -8 },
+    '[data-compact] & > .fold': { display: 'none' },
     '& > .now': { gridRow: 2, justifySelf: 'start', paddingLeft: 4 },
     '& > .total': { display: 'none' },
     [theme.containerQueries('player').up(520)]: { '& > .now': { gridColumn: 1 }, '& > .total': { display: 'block', gridArea: '2 / 1', justifySelf: 'start', marginLeft: 82 } },
@@ -97,17 +98,18 @@ interface PlayerBarProps {
   /** 停在、或者正在读第几句 */
   at: number
   playing: boolean
-  calm: boolean
+  onCollapse(): void
   quiet?: boolean
   compact?: boolean
   onToggle(): void
   onPlay(index: number): void
 }
-export function PlayerBar({ book, chapter, layout, at, playing, calm, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
-  const { t } = useTranslation(['sound', 'player', 'common'])
+export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
+  const { t } = useTranslation(['sound', 'player', 'common', 'reader'])
   const { rate, loop, gap } = useSettings()
   const panel = useReader((s) => s.pop === 'sound')
   const now = useRef<HTMLTimeElement>(null)
+  const touch = useRef<{ x: number; y: number } | null>(null)
   const time = timelineOf(book)
   const start = chapter.from === 0 ? 0 : (time.starts[chapter.from] ?? 0)
   const end = time.starts[chapter.from + chapter.count] ?? time.duration
@@ -135,10 +137,20 @@ export function PlayerBar({ book, chapter, layout, at, playing, calm, quiet, com
       data-flow={layout.side && !layout.paged ? '' : undefined}
       data-full={isBarFull(layout) ? '' : undefined}
       data-tall={layout.side ? undefined : ''}
-      data-calm={calm ? '' : undefined}
+      onTouchStart={(e) => {
+        const p = e.touches[0]
+        touch.current = p && !(e.target as Element).closest('.rail') ? { x: p.clientX, y: p.clientY } : null
+      }}
+      onTouchEnd={(e) => {
+        const p = e.changedTouches[0]
+        const start = touch.current
+        touch.current = null
+        if (p && start && p.clientY - start.y > 48 && Math.abs(p.clientX - start.x) < 32) onCollapse()
+      }}
       style={{ '--margin': `${barMargin(layout)}px` } as CSSProperties}
     >
       <Bar>
+        {!layout.side && !compact && <IconButton testId={ids.reader.barCollapse} className="fold" icon="chevronDown" label={t('reader:bar.collapse')} size="medium" onClick={onCollapse} />}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
           <PlayButton testId={ids.sound.toggle} tone="accent" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('player:pause') : t('player:play')} hint={playing ? t('pauseHint') : t('playPage')} data-playing={playing ? '' : undefined} onClick={onToggle} />

@@ -1,6 +1,8 @@
 export interface LayoutInput {
   width: number
   height: number
+  /** 翻页时给可见的播放条留出空间，收起后还给正文。 */
+  reservePlayer?: boolean
   /** 右侧的解析开着 */
   open: boolean
   /** 一页一页翻，不是往下滚 */
@@ -12,7 +14,7 @@ export interface LayoutInput {
   ratio: number
 }
 export interface ReaderLayout {
-  /** 横屏：解析在右侧。竖屏：解析在原句处展开 */
+  /** 横屏：解析在右侧。竖屏：解析在独立底部面板 */
   side: boolean
   /** 一页一页翻，不是往下滚 */
   paged: boolean
@@ -80,7 +82,9 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
   const tight = pad < 48
   const top = low ? 56 : side ? Math.max(72, H * 0.115) : 70 + (base - 20) * 3
   // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
-  const bottom = low ? 74 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
+  const full = low ? 74 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
+  // 宽屏保留上下对称的页边距，播放条放在下页边距里，显示和收起都不会重新分页。
+  const bottom = !side && input.reservePlayer === false ? (tight ? FOOT + 8 : 28) : full
   return {
     side,
     paged,

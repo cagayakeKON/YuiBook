@@ -2,13 +2,96 @@ import { readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
+test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, page }) => {
+  await app.start()
+  await expect(app.settings.open).toHaveCount(1)
+  if ((page.viewportSize()?.width ?? 0) >= 600) {
+    await expect(app.tabs).toBeHidden()
+    await app.settings.open.click()
+    await expect(app.settings.dialog).toBeVisible()
+    await expect(app.settings.page).toBeHidden()
+    await app.settings.close.click()
+    await expect(app.nav.shelf).toHaveAttribute('aria-current', 'page')
+    return
+  }
+
+  const buttons = app.tabs.getByRole('button')
+  const labels = ['shelf', 'favorites', 'lookup', 'settings']
+  await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`)))
+  await expect(app.nav.settings).toHaveAccessibleName(text('common', 'nav.settings'))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await app.nav.settings.click()
+  await expect(app.settings.page).toBeVisible()
+  await expect(app.settings.dialog).toBeHidden()
+  await expect(app.settings.close).toBeHidden()
+  await expect(app.settings.back).toBeHidden()
+  await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
+  await app.settings.section('look').click()
+  await app.settings.language.click()
+  await app.settings.languageOption('en').click()
+  await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`, {}, 'en')))
+  const sizes = await buttons.evaluateAll((els) =>
+    els.map((el) => {
+      const { left, right, width, height } = el.getBoundingClientRect()
+      return { left, right, width, height, fits: [...el.children].every((child) => child.scrollWidth <= child.clientWidth) }
+    }),
+  )
+  for (const size of sizes) {
+    expect(size.width).toBeCloseTo(sizes[0]?.width ?? 0, 0)
+    expect(size.height).toBeGreaterThanOrEqual(44)
+    expect(size.left).toBeGreaterThanOrEqual(0)
+    expect(size.right).toBeLessThanOrEqual(320)
+    expect(size.fits).toBe(true)
+  }
+  await app.nav.settings.click()
+  await expect(app.settings.section('look')).toBeVisible()
+  await app.settings.section('diagnostics').click()
+  await app.nav.lookup.click()
+  await expect(app.lookup.root).toBeVisible()
+  await expect(app.settings.root).toBeHidden()
+  await app.nav.settings.click()
+  await expect(app.settings.section('account')).toBeVisible()
+
+  // 平板分屏重新变宽时接着看同一类，窗口关闭后回书架。
+  await app.settings.section('look').click()
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await expect(app.tabs).toBeHidden()
+  await expect(app.settings.dialog).toBeVisible()
+  await expect(app.settings.language).toBeVisible()
+  await app.settings.close.click()
+  await expect(app.settings.root).toBeHidden()
+  await expect(app.shelf.root).toBeVisible()
+})
+
+test('手机从收藏进入设置，返回逐层退出，再点设置直接回到分类', async ({ app, page }) => {
+  if ((page.viewportSize()?.width ?? 0) >= 600) return
+  await app.start('/favorites')
+  await app.settings.go('models')
+  await app.settings.model('hear').click()
+  await expect(app.settings.back).toBeFocused()
+  await page.goBack()
+  await expect(app.settings.model('hear')).toBeVisible()
+  await page.goBack()
+  await expect(app.settings.section('models')).toBeVisible()
+  await page.goBack()
+  await expect(app.favorites.root).toBeVisible()
+  await app.settings.go('models')
+  await app.settings.model('hear').click()
+  await app.nav.settings.click()
+  await expect(app.settings.section('models')).toBeVisible()
+  await app.nav.shelf.click()
+  await app.shelf.read.click()
+  await expect(app.reader.root).toBeVisible()
+  await expect(app.tabs).toBeHidden()
+})
+
 test('换成英语，整个界面都换；关掉再打开还是英语，再换回中文', async ({ app, page }) => {
   await app.start()
   await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf'))
   await app.settings.go('look')
   await app.settings.language.click()
   await app.settings.languageOption('en').click()
-  await app.settings.close.click()
+  await app.settings.dismiss()
 
   await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf', {}, 'en'))
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -37,7 +120,7 @@ test('选深色，关掉再打开还是深色；跟随系统时听系统的', as
   await app.start()
   await app.settings.go('look')
   await app.settings.theme('dark').click()
-  await app.settings.close.click()
+  await app.settings.dismiss()
   expect(await scheme()).toBe('dark')
   await app.reopen()
   expect(await scheme()).toBe('dark')
@@ -185,16 +268,19 @@ test.describe('模型', () => {
     await expect(model('decide')).toContainText(text('settings', 'models.gone'))
     await expect(model('text')).not.toContainText(text('settings', 'models.gone'))
   })
-  test('按 Esc 一层一层退回去，最后才关掉', async ({ app, page }) => {
+  test('按 Esc 逐层返回，弹窗可以关闭，手机停在设置首页', async ({ app, page }) => {
     await app.start()
     await app.settings.go('models')
     await app.settings.model('hear').click()
     await expect(app.settings.back).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(app.settings.model('hear')).toBeVisible()
-    // 窄的时候还有一层分类
     await page.keyboard.press('Escape')
-    if (await app.settings.dialog.isVisible()) await page.keyboard.press('Escape')
-    await expect(app.settings.dialog).toHaveCount(0)
+    if (await app.settings.page.isVisible()) {
+      await expect(app.settings.section('models')).toBeVisible()
+      await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
+    } else {
+      await expect(app.settings.dialog).toHaveCount(0)
+    }
   })
 })

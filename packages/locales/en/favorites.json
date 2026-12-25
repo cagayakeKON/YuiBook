@@ -144,5 +144,10 @@
     "sentence": "Sentence",
     "note": "Note",
     "tag": "Tag"
-  }
+  },
+  "compact": "Compact list",
+  "standard": "Standard list",
+  "openDetail": "Details for {{word}}",
+  "details": "Details",
+  "searchShort": "Search favorites"
 }

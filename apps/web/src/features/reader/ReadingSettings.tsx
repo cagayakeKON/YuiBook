@@ -33,6 +33,14 @@ const Group = styled('section')({
   '& > h2': { padding: '0 4px 6px', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
   minWidth: 0,
   '& > .MuiToggleButtonGroup-root:not([data-tiles])': { display: 'flex', overflow: 'visible', '& > .MuiToggleButton-root': { flex: '1 1 auto', whiteSpace: 'normal', lineHeight: '18px', height: 'auto', minHeight: 40, padding: '2px 5px' } },
+  '&& > .sentence-actions.MuiToggleButtonGroup-root:not([data-tiles])': {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(6,minmax(0,1fr))',
+    borderRadius: corner.panel,
+    gap: 4,
+    '& > .MuiToggleButton-root': { gridColumn: 'span 2', paddingInline: 4, minHeight: 44, minWidth: 0, borderRadius: corner.control },
+    '& > .MuiToggleButton-root:nth-child(n+4)': { gridColumn: 'span 3' },
+  },
   '& > [data-tiles] > button.MuiToggleButton-root': { height: 72 },
   '& > small': { display: 'block', padding: '6px 4px 0', fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
@@ -59,11 +67,11 @@ const Steps = styled('div')({
 const Preview = styled('p')({ ...ellipsis, lineHeight: '52px', color: role('on-surface'), paddingInline: 4 })
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
 
-const TAPS: readonly Tap[] = ['onward', 'once', 'quiet']
+const TAPS: readonly Tap[] = ['once', 'onward']
 const SIZES = Array.from({ length: ZOOM.max - ZOOM.min + 1 }, (_, i) => ZOOM.min + i)
 export function ReadingSettings({ lang, tall, fontSize, sample }: { lang: Language; tall: boolean; fontSize: number; sample: string }) {
   const { t } = useTranslation('reader')
-  const { zoom, bookFace, ruby, wideTurning, tallTurning, tap, searchResult } = useSettings()
+  const { zoom, bookFace, ruby, wideTurning, tallTurning, tap, sentenceAction, playerBar, searchResult } = useSettings()
   const [preview, setPreview] = useState<number | null>(null)
   const dragging = useRef(false)
   const size = preview ?? zoom
@@ -172,9 +180,27 @@ export function ReadingSettings({ lang, tall, fontSize, sample }: { lang: Langua
         />
       </Group>
       <Group>
-        <h2>{t('tap.label')}</h2>
-        <Segmented testId={ids.reader.tap} label={t('tap.label')} value={tap} options={TAPS.map((value) => ({ value, label: t(`tap.${value}`) }))} onChange={(value) => setSettings({ tap: value })} />
-        <small>{t(`tap.${tap}Hint`)}</small>
+        <h2>{t('sentenceAction.label')}</h2>
+        <Segmented<typeof sentenceAction>
+          className="sentence-actions"
+          testId={ids.reader.sentenceAction}
+          label={t('sentenceAction.label')}
+          value={sentenceAction}
+          options={(['actions', 'explain', 'listen', 'both', 'none'] as const).map((value) => ({ value, label: t(`sentenceAction.${value}`) }))}
+          onChange={(value) => setSettings({ sentenceAction: value })}
+        />
+        <small>{t(`sentenceAction.${sentenceAction}Hint`)}</small>
+      </Group>
+      {(sentenceAction === 'actions' || sentenceAction === 'listen' || sentenceAction === 'both') && (
+        <Group>
+          <h2>{t('tap.range')}</h2>
+          <Segmented<Tap> testId={ids.reader.tap} label={t('tap.range')} value={tap === 'onward' ? 'onward' : 'once'} options={TAPS.map((value) => ({ value, label: t(`tap.${value}`) }))} onChange={(value) => setSettings({ tap: value })} />
+        </Group>
+      )}
+      <Group>
+        <h2>{t('bar.label')}</h2>
+        <Segmented<typeof playerBar> testId={ids.reader.barMode} label={t('bar.label')} value={playerBar} options={(['always', 'auto', 'hidden'] as const).map((value) => ({ value, label: t(`bar.${value}`) }))} onChange={(value) => setSettings({ playerBar: value })} />
+        <small>{t(`bar.${playerBar}Hint`)}</small>
       </Group>
       <Group>
         <h2>{t('search.label')}</h2>

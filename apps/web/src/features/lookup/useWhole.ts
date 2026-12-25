@@ -31,7 +31,7 @@ export interface Whole {
   /** 最上面的意思还在写 */
   meaning: 'here' | 'waiting' | 'none'
 }
-/** 单词、词组、语法：存着词条就放进来，没有就去要。收藏里的只是翻看，点了才要 */
+/** 单词、词组、语法：存着词条就放进来，没有就去要。收藏列表不挂载详情，打开详情即表示要看完整词条 */
 export function useCard(r: ResultView): Whole {
   const name = cardOf(r)
   const prefix = name && cardPrefix(name)
@@ -47,7 +47,7 @@ export function useCard(r: ResultView): Whole {
     useLookup((s) => s.turn),
     r.place?.book,
   )
-  const still = !auto || r.ref.type === 'favorite' || (r.ref.type === 'free' && r.ref.saved === true)
+  const still = !auto
   const loading = r.place?.book.explanationState
   const want = need && rows !== null && !row && !now && !still && !loading && connected === true
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次换了样子都是新的对象，只看是不是同一个词

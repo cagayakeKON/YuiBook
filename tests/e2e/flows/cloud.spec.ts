@@ -21,7 +21,7 @@ async function importBook(app: App): Promise<string> {
 }
 /** 配上 9 MB 的录音 */
 async function record(app: App) {
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   await app.reader.sound.upload.click()
   await app.recording.sound.setInputFiles(large())
   await app.recording.submit.click()
@@ -64,9 +64,9 @@ test('录音还在云端：封面角上能下载，不下载也能听；下载�
   await expect(app.shelf.cloudBadge(id)).toHaveCount(0)
 
   const reader = await other.openBook(id)
-  await reader.sound.toggle.click()
+  await reader.toggleSound()
   await expect.poll(() => last(other), SOON).toMatch(/^录音 /)
-  await reader.sound.toggle.click()
+  await reader.toggleSound()
 
   await other.start()
   await other.shelf.menu(id, 'Download')
@@ -75,7 +75,7 @@ test('录音还在云端：封面角上能下载，不下载也能听；下载�
   await offline(other.page.context())
   await other.openBook(id)
   const before = (await other.heard()).length
-  await reader.sound.toggle.click()
+  await reader.toggleSound()
   await expect.poll(async () => (await other.heard()).slice(before).join()).toMatch(/^录音 /)
   await close()
 })
@@ -112,7 +112,7 @@ test('移除了的书能从云端彻底删掉，另一台上的内容也没有�
   await expect(app.account.cloudUsed).toContainText('GB')
   await expect(app.account.cloudBook(id)).toBeVisible(SOON)
   await expect(app.account.cloudDelete(id)).toHaveCount(0)
-  await app.settings.close.click()
+  await app.settings.dismiss()
   await app.shelf.menu(id, 'Remove')
   await expect(other.shelf.book(id)).toHaveCount(0, SOON)
   await app.settings.go('account')
@@ -157,7 +157,7 @@ test('云端放不下了：红字点了直接到云端空间，任务里也说�
   const limit = 20 * 1024 ** 3
   await app.page.context().route('**/api/files/space', (route) => route.fulfill({ json: { used: limit - 1024 ** 2, limit } }))
   await app.page.context().route('**/api/files/save', (route) => ((route.request().postDataJSON() as { size: number }).size < 1_000_000 ? route.continue() : route.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ problem: 'full' }) })))
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   await app.reader.sound.upload.click()
   await app.recording.sound.setInputFiles(large())
   await app.recording.submit.click()

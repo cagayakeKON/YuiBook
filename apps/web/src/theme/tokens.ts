@@ -31,6 +31,7 @@ export const bookFont = (l: Language): string => fonts[l.font]
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
 export const SAFE_BOTTOM = 'env(safe-area-inset-bottom,0px)'
+export const PHONE_TABS_HEIGHT = `calc(68px + ${SAFE_BOTTOM})`
 
 /** 功能界面的字号和圆角。保留现有书页的排版尺寸。 */
 export const typeSize = {

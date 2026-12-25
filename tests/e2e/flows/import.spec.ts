@@ -90,7 +90,7 @@ test.describe('导入 EPUB', () => {
   })
   test('点一句，词典切好的词和读音都在', async ({ app }) => {
     const reader = await importBook(app)
-    await reader.word('c002-0002', 0).click()
+    await reader.seeDetails('c002-0002', 0)
     await expect(reader.analysis).toContainText('ひらつか')
     await expect(reader.analysis).toContainText('せんせい')
   })
@@ -181,7 +181,7 @@ test.describe('导入文字', () => {
     await app.importing.text.fill('雨が降っている。\n「傘はある？」と母が聞いた。')
     await app.importing.submit.click()
     await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-    await app.reader.word('c001-0002', 0).click()
+    await app.reader.seeDetails('c001-0002', 0)
     await expect(app.reader.sentence('c001-0002')).toBeVisible()
 
     await app.reopen()

@@ -5,7 +5,7 @@ import { useData, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
-import { openSettings, useAttention } from '../features/settings/index.ts'
+import { useAttention } from '../features/settings/index.ts'
 import { startShelfSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
 import { rail, role } from '../theme/index.ts'
@@ -26,9 +26,9 @@ const Root = styled('div')(({ theme }) => ({
   // 27 寸以上的屏幕坐得远，整体放大一点
   [theme.breakpoints.up('xl')]: { zoom: 1.15, '--zoom': 1.15 },
 }))
-const Main = styled('div')({ position: 'relative', flex: 1, height: '100%' })
+const Main = styled('div')({ position: 'relative', flex: 1, minWidth: 0, height: '100%' })
 
-/** 书架、收藏、查询共用的外壳。阅读画面不在里面，它占满整个屏幕 */
+/** 一级栏目共用的外壳。阅读画面不在里面，它占满整个屏幕 */
 export function Shell() {
   const bar = useMiniPlayer()
   const slim = useSettings((s) => s.slimRail)
@@ -55,7 +55,6 @@ export function ShelfBar() {
       <Wordmark />
       {attention && <IconButton testId={attention.testId} label={attention.label} glyph={<Ring percent={100} icon={attention.icon} bad size={28} />} onClick={attention.open} />}
       {jobs && <IconButton testId={ids.jobs.open} data-state={jobs.state} label={jobs.label} glyph={<Ring {...jobs.ring} size={28} />} onClick={openJobs} />}
-      <IconButton testId={ids.app.settings} icon="settings" label={t('nav.settings')} onClick={() => openSettings()} />
       {hasBooks && <IconButton testId={ids.shelf.phoneSearch} icon="search" label={t('shelf:search')} onClick={startShelfSearch} />}
       <IconButton testId={ids.app.import} icon="plus" label={t('nav.import')} onClick={() => openImport()} />
     </PhoneBar>

@@ -114,7 +114,7 @@ test('查过的：删一条、清空，都能撤销', async ({ app }) => {
 
 test('读书的时候查，开在旁边，关掉还在原来那一句', async ({ app }) => {
   const reader = await app.openBook('yume')
-  await reader.word('c001-0001', 1).click()
+  await reader.seeDetails('c001-0001', 1)
   await reader.showHeader()
   await reader.openLookUp()
   await expect(app.lookup.sheet).toBeVisible()
@@ -130,7 +130,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
   test.describe(`用${way}，从哪里点进来就退回哪里`, () => {
     test('阅读时点一个词，退回刚才那一句，解释还开着', async ({ app, page }) => {
       const reader = await app.openBook('yume')
-      await reader.word('c001-0003', 0).click()
+      await reader.seeDetails('c001-0003', 0)
       await reader.openWord('c001-0003', 0).click()
       await reader.wordLink('女').click()
       await expect(app.lookup.result).toHaveAttribute('data-id', '女')
@@ -180,7 +180,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
 }
 test('点词看过以后，再自己打开查询，是从首页开始的', async ({ app }) => {
   const reader = await app.openBook('yume')
-  await reader.word('c001-0003', 0).click()
+  await reader.seeDetails('c001-0003', 0)
   await reader.openWord('c001-0003', 0).click()
   await reader.wordLink('女').click()
   await app.lookup.close.click()

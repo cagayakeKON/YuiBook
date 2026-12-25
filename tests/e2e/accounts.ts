@@ -48,7 +48,8 @@ export async function two(app: App, browser: Browser) {
   const other = await another(browser)
   await signIn(other, me)
   await expect(other.account.email).toHaveAttribute('data-id', me)
-  await other.settings.close.click()
+  await other.settings.dismiss()
+  await expect(other.shelf.root).toBeVisible()
   return { me, other, close: () => other.page.context().close() }
 }
 /** 另一台设备：什么都没有的浏览器 */

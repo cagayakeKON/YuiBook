@@ -19,7 +19,7 @@ test.describe('键盘', () => {
     await page.keyboard.press('Escape')
     await expect(reader.find.panel).toBeHidden()
 
-    await reader.word('c001-0001', 0).click()
+    await reader.seeDetails('c001-0001', 0)
     await expect(reader.analysis).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(reader.analysis).toBeHidden()

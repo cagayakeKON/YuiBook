@@ -14,7 +14,7 @@ export class Reader extends Base {
   readonly missing = this.get(ids.reader.missing)
   readonly missingBack = this.get(ids.reader.missingBack)
   readonly back = this.get(ids.reader.back)
-  // 竖屏翻页时点开一句，上面会盖一层，同一句就有两份。后面那份才是看得见的
+  // 竖屏详解保留正文和翻页位置。
   readonly text = this.get(ids.reader.text).last()
   readonly plate = this.get(ids.reader.plate).last()
   readonly plateTitle = this.get(ids.reader.plateTitle).last()
@@ -53,7 +53,7 @@ export class Reader extends Base {
       [first, last] as const,
     )
   }
-  readonly selection = { note: this.get(ids.reader.selection), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
+  readonly selection = { note: this.get(ids.reader.selection), copy: this.get(ids.reader.selectionCopy), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
   /** 从现在起，记下每次打开书的动画开始和放完时画了什么 */
   watchOpening() {
     return this.page.addInitScript(
@@ -126,7 +126,7 @@ export class Reader extends Base {
   fontsArriveWhileScrolling() {
     return this.scroller.evaluate((el, box) => {
       const go = () => {
-        if (!el.querySelector(`[data-testid="${box}"]`)) return
+        if (!document.querySelector(`[data-testid="${box}"]`)) return
         el.removeEventListener('scroll', go)
         document.fonts.dispatchEvent(new Event('loadingdone'))
       }
@@ -180,23 +180,36 @@ export class Reader extends Base {
         }
       return [...ids]
     })
-  /** 点开一句，再停掉声音，画面就不会再变 */
+  readonly actions = this.get(ids.reader.actions)
+  readonly explainAction = this.get(ids.reader.explain)
+  readonly listenAction = this.get(ids.reader.actionListen)
+  readonly handle = this.get(ids.reader.sheetHandle)
+  readonly nextSentence = this.get(ids.reader.sentenceNext)
+  readonly previousSentence = this.get(ids.reader.sentencePrevious)
+  readonly barToggle = this.get(ids.reader.barToggle)
+  readonly barCollapse = this.get(ids.reader.barCollapse)
+  readonly quickPause = this.get(ids.reader.quickPause)
+  async seeDetails(sentence: string, n = 0) {
+    await this.word(sentence, n).click()
+    await this.explainAction.click()
+  }
   async openQuietly(sentence: string) {
     await this.turnTo(sentence)
-    await this.word(sentence, 0).click()
-    await this.sound.toggle.click()
-    await expect(this.sound.bar).toHaveAttribute('data-state', 'paused')
+    await this.seeDetails(sentence)
+    await expect(this.root).toHaveAttribute('data-playback', 'paused')
   }
-
-  /** 解释：横屏在右边，竖屏在原句处 */
+  /** 解释：横屏在右边，竖屏在下方 */
   readonly analysis = this.get(ids.reader.analysis)
   readonly feedback = this.get(ids.reader.readingTip)
   readonly gloss = (n: number) => this.get(ids.reader.gloss, String(n))
   /** 横屏按书中原文定位，保留大小写和活用。 */
   readonly wordCardForText = (text: string) => this.get(ids.reader.wordItem, text)
   readonly translation = this.get(ids.reader.translation)
-  /** 点开着的那一句里的一个词。竖屏时原句的地方换成了解释，词在解释里 */
-  openWord = (sentence: string, n: number) => this.get(ids.reader.gloss, String(n)).or(this.word(sentence, n))
+  /** 竖屏点面板里的词，横屏点原文。 */
+  openWord = (sentence: string, n: number) => {
+    const size = this.page.viewportSize()
+    return size && size.height >= size.width ? this.gloss(n) : this.word(sentence, n)
+  }
   readonly note = this.get(ids.reader.note)
   /** 正在查、没有查到，和能按的按钮 */
   readonly explain = {
@@ -265,6 +278,8 @@ export class Reader extends Base {
     paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
+    action: (v: 'actions' | 'none' | 'listen' | 'explain' | 'both') => this.get(ids.reader.sentenceAction, v),
+    bar: (v: 'always' | 'auto' | 'hidden') => this.get(ids.reader.barMode, v),
     tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.reader.tap, v),
   }
   /** 在阅读设置里选翻页或滚动，选完关上设置 */
@@ -359,16 +374,34 @@ export class Reader extends Base {
     correct: this.get(ids.sound.correct),
   }
   /** 从声音面板打开别的窗口时，面板会先收起来，要看结果就再打开 */
+  async showBar() {
+    if (await this.sound.bar.isVisible()) return
+    await this.showHeader()
+    await this.barToggle.click()
+    await expect(this.sound.bar).toBeVisible()
+  }
+  async toggleSound() {
+    await this.showBar()
+    await this.sound.toggle.click()
+  }
   async openSound() {
-    if (!(await this.sound.panel.isVisible())) await this.sound.open.click()
+    if (!(await this.sound.panel.isVisible())) {
+      await this.showBar()
+      await this.sound.open.click()
+    }
     await expect(this.sound.panel).toBeVisible()
   }
   /** 在阅读设置里选点一句时怎么读，选完关上 */
   async tapTo(v: 'onward' | 'once' | 'quiet') {
     await this.showHeader()
     await this.openSettings()
-    await this.settings.tap(v).click()
-    await expect(this.settings.tap(v)).toHaveAttribute('aria-pressed', 'true')
+    const choice = this.settings.action(v === 'quiet' ? 'explain' : 'both')
+    await choice.click()
+    await expect(choice).toHaveAttribute('aria-pressed', 'true')
+    if (v !== 'quiet') {
+      await this.settings.tap(v).click()
+      await expect(this.settings.tap(v)).toHaveAttribute('aria-pressed', 'true')
+    }
     await this.openSettings()
     await expect(this.settings.panel).toBeHidden()
   }

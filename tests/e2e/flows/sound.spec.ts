@@ -6,7 +6,7 @@ import { expect, test, text } from '../test.ts'
 const last = async (app: App) => (await app.heard()).at(-1)
 async function openForm(app: App, id = 'rasho') {
   const reader = await app.openBook(id)
-  await reader.sound.open.click()
+  await reader.openSound()
   await reader.sound.upload.click()
   await expect(app.recording.dialog).toBeVisible()
   return reader
@@ -42,6 +42,7 @@ test('长章打开解释仍有时间段，拖到最右能播放最后一句', as
   await reader.tapTo('quiet')
   await reader.word('c002-0002', 0).click()
   await expect(reader.analysis).toBeVisible()
+  await reader.showBar()
   const { rail } = reader.sound
   await expect.poll(() => rail.evaluate((el) => el.children.length > 0 && [...el.children].every((node) => node.getBoundingClientRect().width > 0))).toBe(true)
   const final = await rail.getAttribute('aria-valuemax')
@@ -78,7 +79,7 @@ test.describe('配上录音', () => {
       .toBe(true)
 
     await app.reopen()
-    await reader.sound.toggle.click()
+    await reader.toggleSound()
     await expect.poll(() => last(app)).toMatch(/^录音 /)
   })
   test('录音和歌词一起选：点哪句就从哪句播放', async ({ app }) => {
@@ -89,8 +90,9 @@ test.describe('配上录音', () => {
     await app.recording.submit.click()
     await reader.openSound()
     await expect(reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
-    await reader.sound.open.click()
+    await reader.sound.close.click()
     await reader.sentence('c001-0004').click()
+    await reader.listenAction.click()
     await expect.poll(() => last(app)).toBe('录音 24.0')
   })
   test('录音还没有打开完就选了歌词，两个都在', async ({ app }) => {
@@ -177,12 +179,13 @@ test('没有时间的句子：连续播放时跳过，从它开始就从前一�
   await app.recording.sound.setInputFiles(recording())
   await app.recording.lyrics.setInputFiles(partly())
   await app.recording.submit.click()
-  await reader.sound.toggle.click()
+  await reader.toggleSound()
   await reader.sound.next.click()
   await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
   await reader.sound.next.click()
   await expect(reader.sentence('c001-0004')).toHaveAttribute('data-on', 'true')
   await reader.sentence('c001-0003').click()
+  await reader.listenAction.click()
   await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
   await expect.poll(() => last(app)).toBe('录音 8.0')
 })
@@ -194,7 +197,7 @@ test('印在插图里的字：歌词照样能用，播到那里说一声', async
   await app.importing.submit.click()
   const { reader } = app
   await expect(reader.root).toHaveAttribute('data-state', 'ready')
-  await reader.sound.open.click()
+  await reader.openSound()
   await reader.sound.upload.click()
   await app.recording.sound.setInputFiles(recording())
   // 彩页在第一章前面。第 1 行是彩页上的字，录音里读了，原文里没有
@@ -203,7 +206,8 @@ test('印在插图里的字：歌词照样能用，播到那里说一声', async
   await app.recording.submit.click()
   await reader.openSound()
   await expect(reader.sound.voice('recording')).toBeVisible()
-  await reader.sound.open.click()
+  await reader.sound.close.click()
   await reader.sentence('c002-0001').click()
+  await reader.listenAction.click()
   await expect.poll(() => last(app)).toBe('录音 8.0')
 })

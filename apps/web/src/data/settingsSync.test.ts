@@ -58,3 +58,17 @@ test('旧设置默认点搜索结果直接解释，切换到仅定位会同步�
   arrive('all', { searchResult: 'explain' })
   expect(useSettings.getState()).toMatchObject({ searchResult: 'explain', tap: 'quiet' })
 })
+
+test('句子操作、播放条和收藏密度按设备类型保存，旧设置仍保留原来的朗读选择', () => {
+  expect(useSettings.getState()).toMatchObject({ sentenceAction: 'actions', playerBar: 'auto', compactFavorites: false })
+  const saved = { sentenceAction: 'listen', playerBar: 'hidden', compactFavorites: true } as const
+  setSettings(saved)
+  expect(recordOf('ipad')).toMatchObject(saved)
+  expect(recordOf('all')).not.toHaveProperty('sentenceAction')
+  expect(recordOf('all')).not.toHaveProperty('playerBar')
+  expect(recordOf('all')).not.toHaveProperty('compactFavorites')
+  arrive('phone', { sentenceAction: 'none', playerBar: 'always', compactFavorites: false })
+  expect(useSettings.getState()).toMatchObject(saved)
+  arrive('ipad', { sentenceAction: 'unknown', playerBar: 1, compactFavorites: 'no' })
+  expect(useSettings.getState()).toMatchObject(saved)
+})

@@ -139,5 +139,10 @@
     "sentence": "原句",
     "note": "笔记",
     "tag": "标签"
-  }
+  },
+  "compact": "紧凑列表",
+  "standard": "标准列表",
+  "openDetail": "查看「{{word}}」的详情",
+  "details": "详情",
+  "searchShort": "搜词、词义或原句"
 }

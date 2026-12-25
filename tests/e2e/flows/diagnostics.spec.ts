@@ -11,13 +11,13 @@ test('设置中离线下载本机日志，严重错误合并弹窗，不导出�
   await app.criticalClose.click()
   await expect(app.critical).toBeHidden()
   await app.settings.go('diagnostics')
-  await expect(app.settings.dialog).toContainText('app.error')
-  await expect(app.settings.dialog).not.toContainText('secret-content')
+  await expect(app.settings.root).toContainText('app.error')
+  await expect(app.settings.root).not.toContainText('secret-content')
   await page.context().setOffline(true)
   try {
     const [download] = await Promise.all([page.waitForEvent('download'), app.logDownload.click()])
     const result = await readFile(await download.path(), 'utf8')
-    await expect(app.settings.dialog).toContainText('已发起下载')
+    await expect(app.settings.root).toContainText('已发起下载')
     expect(result).not.toContain('secret-content')
     expect(JSON.parse(result).events).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'app.error' }), expect.objectContaining({ code: 'app.ready' })]))
   } finally {

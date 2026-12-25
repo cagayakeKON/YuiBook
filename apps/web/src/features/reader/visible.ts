@@ -8,7 +8,7 @@ export function readingArea(root: HTMLElement): Bounds {
   // 翻页的正文外还有一层裁切框，临时展开的解析则直接在阅读页里。
   const stage = root.closest('[data-reader-stage]') ?? root.parentElement
   const head = stage?.querySelector('[data-reader-header]')
-  const bar = stage?.querySelector('[data-reader-player]')
+  const bar = stage?.querySelector('[data-reader-player], [data-analysis-sheet]')
   const screen = window.visualViewport
   const top = screen?.offsetTop ?? 0
   const bottom = top + (screen?.height ?? innerHeight)

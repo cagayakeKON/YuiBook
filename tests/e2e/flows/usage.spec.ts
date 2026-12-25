@@ -15,12 +15,14 @@ test('念了几句以后，次数、token、金额和对方收到的对得上；
   await app.openBook('rasho')
   await app.reader.turnTo('c001-0001')
   await app.reader.word('c001-0001', 0).click()
+  await app.reader.listenAction.click()
   await app.speech.ai.click()
   await expect.poll(async () => (await app.heard()).length).toBe(1)
   // 关掉再打开，再听一遍。单句循环时同一句不重复算
   await app.reopen()
   await app.reader.turnTo('c001-0001')
   await app.reader.word('c001-0001', 0).click()
+  await app.reader.listenAction.click()
   await expect.poll(async () => (await app.heard()).length).toBe(1)
   expect(services.count.said).toBe(1)
   // 等这一笔记好了再离开

@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
-import { type ComponentProps, memo, type ReactNode } from 'react'
+import { type ComponentProps, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -60,6 +60,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     '&[data-located]': { background: role('primary-container'), color: role('on-primary-container'), boxShadow: `inset 0 -2px ${role('primary')}` },
     '&[data-noted]::after': { content: '""', display: 'inline-block', width: '.32em', height: '.32em', borderRadius: '50%', margin: '0 .1em', verticalAlign: '.5em', background: role('accent') },
   },
+  '[data-no-tap] & [data-word]': { cursor: 'text', '&:hover': { color: 'inherit' } },
   '& [data-word]': {
     cursor: 'pointer',
     '&[data-saved]': { textDecoration: `underline dotted 1.5px ${role('primary')}`, textUnderlineOffset: '.32em' },
@@ -74,7 +75,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     '&:not([data-on])': { color: `color-mix(in srgb, var(--word, ${role('on-surface')}) 55%, ${role('on-surface')})` },
   },
   // 往下滚：跟着页面往下排
-  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(40vh,calc(160px + var(--keyboard,0px)))', '& > .lead': { display: 'none' } },
+  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > .lead': { display: 'none' } },
 })
 
 /** 不传整本书：书里每做好一句解释就换一份，那样每一句都要重画 */
@@ -167,22 +168,16 @@ interface FlowProps {
   on: number
   open: number
   word: number | null
-  /** 竖屏时，解析放在原句的位置。横屏是空的 */
-  inline: ReactNode
+  action: number
+  actionTip: boolean
 }
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, start = null, ruby, on, open, word, inline, highlight, tip }: FlowProps) {
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, start = null, ruby, on, open, word, action, actionTip, highlight, tip }: FlowProps) {
   const { t } = useTranslation('reader')
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
   const sentence = (s: Sentence, i: number, block: readonly Sentence[]) => {
     const mine = s.index === open
-    if (mine && inline)
-      return (
-        <div key={s.id} data-sentence={s.index} data-testid={ids.reader.sentence} data-id={s.id} data-open="">
-          {inline}
-        </div>
-      )
-    return <SentenceText key={s.id} bookId={book.id} lang={book.lang} s={s} ruby={ruby} located={s.id === highlight} on={s.index === on || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
+    return <SentenceText key={s.id} bookId={book.id} lang={book.lang} s={s} ruby={ruby} located={s.id === highlight} on={s.index === on || s.index === action || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
@@ -190,7 +185,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
       {start && <div className="lead" data-part="" style={{ height: start.top }} />}
       {plate && !start && from === 0 && tip !== undefined && (
         <aside data-testid={ids.reader.readingTip} style={{ visibility: tip ? 'visible' : 'hidden' }}>
-          {t('tapTip')}
+          {t(actionTip ? 'actions.hint' : 'tapTip')}
         </aside>
       )}
       {!paged && from === 0 && previous && !plate && (

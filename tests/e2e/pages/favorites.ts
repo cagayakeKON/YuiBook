@@ -3,6 +3,8 @@ import { Base } from './base.ts'
 
 export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
+  readonly density = this.get(ids.favorites.density)
+  details = (text: string) => this.get(ids.favorites.details, text)
   readonly items = this.get(ids.favorites.item)
   item = (text: string) => this.get(ids.favorites.item, text)
   /** 整行，朗读按钮也在里面 */

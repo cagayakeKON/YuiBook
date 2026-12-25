@@ -32,7 +32,8 @@ export class App extends Base {
   readonly problem = this.get(ids.app.error)
   readonly toast = this.get(ids.app.toast)
   readonly undo = this.get(partOf.action(ids.app.toast))
-  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup) }
+  readonly tabs = this.get(ids.app.tabs)
+  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.tabs.getByTestId(ids.app.settings) }
   readonly theme = this.get(ids.app.theme)
   readonly openImport = this.get(ids.app.import)
   readonly importing = {
@@ -111,6 +112,14 @@ export class App extends Base {
   readonly settings = {
     open: this.get(ids.app.settings),
     dialog: this.get(ids.settings.dialog),
+    page: this.get(ids.settings.page),
+    root: this.get(ids.settings.dialog).or(this.get(ids.settings.page)),
+    /** 由底栏进入的设置从底栏离开，快捷入口仍关弹窗。 */
+    dismiss: async () => {
+      if (await this.settings.page.isVisible()) await this.nav.shelf.click()
+      else await this.settings.close.click()
+      await expect(this.settings.root).toBeHidden()
+    },
     language: this.get(ids.settings.language),
     native: this.get(ids.settings.nativeLanguage),
     preview: this.get(ids.settings.preview),
@@ -248,7 +257,7 @@ export class App extends Base {
 
   async start(path = '/') {
     await this.page.goto(path)
-    await expect(this.shelf.root.or(this.reader.root).or(this.reader.missing).or(this.favorites.root).or(this.lookup.root).or(this.problem)).toBeVisible()
+    await expect(this.shelf.root.or(this.reader.root).or(this.reader.missing).or(this.favorites.root).or(this.lookup.root).or(this.settings.page).or(this.problem)).toBeVisible()
   }
   /** 在设置里填上密钥，再关上设置 */
   async connect(service: 'openrouter' | 'deepgram', key: string) {
@@ -257,10 +266,7 @@ export class App extends Base {
     await this.settings.typeKey.fill(key)
     await this.settings.connect.click()
     await expect(this.settings.key(service).row).toHaveAttribute('data-state', 'on')
-    // 手机上每一类占满画面，先退回去才看得见关闭
-    if (await this.settings.back.isVisible()) await this.settings.back.click()
-    await this.settings.close.click()
-    await expect(this.settings.dialog).toBeHidden()
+    await this.settings.dismiss()
   }
   async openBook(id: string) {
     await this.start(`/read/${id}`)

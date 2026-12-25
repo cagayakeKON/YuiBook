@@ -1,7 +1,7 @@
 import type { Components, Theme } from '@mui/material/styles'
-import { hideScrollbar } from '../mixins.ts'
+import { ellipsis, hideScrollbar } from '../mixins.ts'
 import { role } from '../roles.ts'
-import { elevation, motion, radius, SAFE_BOTTOM, scrim } from '../tokens.ts'
+import { elevation, motion, PHONE_TABS_HEIGHT, radius, SAFE_BOTTOM, scrim } from '../tokens.ts'
 
 export const surfaces: Components<Theme> = {
   MuiPaper: {
@@ -132,7 +132,7 @@ export const surfaces: Components<Theme> = {
   MuiBottomNavigation: {
     styleOverrides: {
       root: {
-        height: `calc(68px + ${SAFE_BOTTOM})`,
+        height: PHONE_TABS_HEIGHT,
         padding: `8px 12px ${SAFE_BOTTOM}`,
         backgroundColor: `color-mix(in srgb, ${role('surface')} 88%, transparent)`,
         backdropFilter: 'blur(20px)',
@@ -141,8 +141,8 @@ export const surfaces: Components<Theme> = {
   },
   MuiBottomNavigationAction: {
     styleOverrides: {
-      root: { maxWidth: 'none', padding: 0, gap: 2, justifyContent: 'flex-start', backgroundImage: 'none', color: role('on-surface-variant'), '&.Mui-selected': { color: role('on-surface'), paddingTop: 0 } },
-      label: { fontSize: 13, lineHeight: '18px', fontWeight: 500, '&.Mui-selected': { fontSize: 13 } },
+      root: { flex: '1 1 0', minWidth: 0, maxWidth: 'none', padding: 0, gap: 2, justifyContent: 'flex-start', backgroundImage: 'none', color: role('on-surface-variant'), '&.Mui-selected': { color: role('on-surface'), paddingTop: 0 } },
+      label: { ...ellipsis, maxWidth: '100%', fontSize: 13, lineHeight: '18px', fontWeight: 500, '&.Mui-selected': { fontSize: 13 } },
     },
   },
 }

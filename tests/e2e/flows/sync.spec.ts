@@ -2,7 +2,7 @@ import { someone } from '../../fakes/links.ts'
 import { file } from '../../files/rain.ts'
 import { addBook, another, join, keep, PASSWORD, signIn, two } from '../accounts.ts'
 import type { App } from '../pages/app.ts'
-import { expect, test } from '../test.ts'
+import { expect, test, text } from '../test.ts'
 
 // 每条都开两台设备，各有各的数据，只有服务器是同一个
 test.describe.configure({ timeout: 60_000 })
@@ -26,7 +26,7 @@ async function sameBook(app: App, other: App): Promise<string> {
 async function synced(app: App) {
   await app.settings.go('account')
   await expect(app.account.sync).toHaveAttribute('data-id', 'done')
-  await app.settings.close.click()
+  await app.settings.dismiss()
 }
 async function unfavorite(app: App) {
   await app.favorites.menu('Select')
@@ -41,11 +41,11 @@ test('默认母语单独同步，切换一本书会刷新另一台正在看的�
     await app.settings.go('look')
     await app.settings.native.click()
     await app.settings.nativeOption('ja').click()
-    await app.settings.close.click()
+    await app.settings.dismiss()
     await expect(other.settings.native).toHaveText('日本語', { timeout: 15_000 })
-    await other.settings.close.click()
+    await other.settings.dismiss()
     await other.shelf.menu('yume', 'Open')
-    await other.reader.word('c001-0001', 0).click()
+    await other.reader.seeDetails('c001-0001', 0)
     await expect(other.reader.translation).toHaveText('我做了这样一个梦。')
     await app.shelf.menu('yume', 'Edit')
     await app.shelf.edit.explanation.click()
@@ -92,7 +92,7 @@ test('没登录时的收藏带进账号，和另一台上的合在一起', async
   await signIn(other, me)
   await keep(other)
   await expect(other.account.email).toHaveAttribute('data-id', me)
-  await other.settings.close.click()
+  await other.settings.dismiss()
   for (const on of [app, other]) {
     await on.nav.favorites.click()
     for (const word of ['硝子戸', '石段']) {
@@ -156,7 +156,7 @@ test('两台没有连上时各写了一份笔记：两份都留着，选一份�
   const word = '瓜実顔'
   const open = async (on: App) => {
     await on.nav.favorites.click()
-    await on.favorites.item(word).click()
+    await on.favorites.details(word).click()
     await on.lookup.note.or(on.lookup.twoNotes).waitFor()
   }
   await open(app)
@@ -188,12 +188,19 @@ test('被另一台退出：不打断，导航里出现“要重新登录”；�
   await app.settings.go('account')
   await app.account.remove.click()
   await expect(app.account.devices).toHaveCount(1)
+  await other.page.setViewportSize({ width: 390, height: 844 })
   await expect(other.account.expired).toBeVisible({ timeout: 15_000 })
+  await other.nav.favorites.click()
+  await expect(other.nav.settings).toHaveAccessibleName(`${text('common', 'nav.settings')} · ${text('account', 'expired')}`)
+  await other.nav.settings.click()
+  await expect(other.settings.section('account')).toContainText(text('account', 'expired'))
+  await other.nav.shelf.click()
   await other.account.expired.click()
   await expect(other.account.emailInput).toHaveValue(me)
   await other.account.password.fill(PASSWORD)
   await other.account.submit.click()
   await expect(other.account.expired).toHaveCount(0)
+  await expect(other.nav.settings).toHaveAccessibleName(text('common', 'nav.settings'))
   await synced(other)
   await close()
 })
@@ -206,7 +213,7 @@ test('另一台导入的书还没有传完：设置里说一声；用同一个�
   await other.shelf.books.last().waitFor()
   await app.settings.go('account')
   await expect(app.account.elsewhere).toContainText('1 本书', { timeout: 15_000 })
-  await app.settings.close.click()
+  await app.settings.dismiss()
   await expect(app.shelf.books).toHaveCount(samples)
   await app.openImport.click()
   await app.importing.file.setInputFiles(file())

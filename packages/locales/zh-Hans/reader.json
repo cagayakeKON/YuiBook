@@ -75,18 +75,19 @@
     "label": "点击搜索结果时",
     "explain": "直接解释",
     "locate": "仅定位",
-    "hint": "适用于书架和书内搜到的正文。仅定位时，再点原句才打开解释。"
+    "hint": "适用于书架和书内的正文搜索。仅定位时，按上面的轻点方式操作。"
   },
   "pages": "翻页",
   "scroll": "滚动",
   "tap": {
-    "label": "点一句时",
+    "label": "打开详解时朗读",
     "onward": "连续朗读",
     "once": "只读这句",
     "quiet": "不朗读",
     "onwardHint": "从点的那句开始，一直往下读。再点一下正在读的句子就停。",
     "onceHint": "只读点的那一句，读完就停。",
-    "quietHint": "只看解释。想听的时候，点解释里的朗读按钮。"
+    "quietHint": "只看解释。想听的时候，点解释里的朗读按钮。",
+    "range": "朗读范围"
   },
   "analysis": "这一句的解释",
   "listenFromHere": "从这里朗读",
@@ -108,7 +109,13 @@
   "selection": "解释",
   "explainPart": "解释这段",
   "wholeSentence": "看整句",
-  "menu": { "note": "写笔记", "copy": "复制原文和译文", "edit": "改这一句", "merge": "和下一句合并", "delete": "删除这一句" },
+  "menu": {
+    "note": "写笔记",
+    "copy": "复制原文和译文",
+    "edit": "改这一句",
+    "merge": "和下一句合并",
+    "delete": "删除这一句"
+  },
   "merged": "已和下一句合并",
   "deleted": "已删除这一句",
   "keepOne": "一本书至少要留一句",
@@ -137,5 +144,41 @@
     "none": "这本书里没有“{{query}}”",
     "saved": "收藏了 {{count}} 条",
     "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。"
-  }
+  },
+  "sentenceAction": {
+    "label": "轻点句子时",
+    "actions": "操作栏",
+    "explain": "看详解",
+    "listen": "仅朗读",
+    "none": "无操作",
+    "actionsHint": "在原句旁选择详解、朗读或收藏。",
+    "explainHint": "只打开详解，不自动朗读。缺少解释时自动查询。",
+    "listenHint": "只播放声音，不打开解释。再点正在读的句子可暂停。",
+    "noneHint": "轻点正文不触发操作，仍可选词查看释义。",
+    "both": "朗读且详解",
+    "bothHint": "打开详解，同时按下方范围朗读。再点正在读的句子可暂停。"
+  },
+  "bar": {
+    "label": "播放条",
+    "auto": "自动隐藏",
+    "always": "始终显示",
+    "hidden": "始终隐藏",
+    "autoHint": "播放时显示，暂停后自动收起。",
+    "alwaysHint": "阅读和滚动时保留播放条。",
+    "hiddenHint": "播放时也隐藏。点书眉的耳机可临时展开。",
+    "show": "展开播放条",
+    "collapse": "收起播放条",
+    "pause": "暂停朗读"
+  },
+  "actions": {
+    "detail": "详解",
+    "listen": "朗读",
+    "copy": "复制",
+    "hint": "点一句，选择详解、朗读或收藏。"
+  },
+  "expandSheet": "展开句子详解",
+  "shrinkSheet": "恢复半屏",
+  "sheetTitle": "句子详解",
+  "previousSentence": "上一句",
+  "nextSentence": "下一句"
 }

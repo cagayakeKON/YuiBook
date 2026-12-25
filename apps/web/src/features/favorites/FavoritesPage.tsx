@@ -1,14 +1,25 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { favoriteKinds } from '@yuibook/shared'
-import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { allFavorites, allTags, type Book, type FavoriteView, faceOf, filterFavorites, useCurrentBook, useData } from '../../data/index.ts'
+import {
+  allFavorites,
+  allTags,
+  type Book,
+  type FavoriteView,
+  faceOf,
+  filterFavorites,
+  setSettings,
+  useCurrentBook,
+  useData,
+  useSettings,
+} from '../../data/index.ts'
 import { editFavoriteDialog, editSentenceDialog, manageTagsDialog, tagDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, fadeBelow, radius, role } from '../../theme/index.ts'
+import { ellipsis, fadeBelow, radius, role, typeSize } from '../../theme/index.ts'
 import {
   ActionMenu,
   Button,
@@ -39,8 +50,9 @@ import { favorites, useFavorites } from './store.ts'
 const Split = styled('div')({ display: 'flex', height: '100%' })
 const ListPage = styled(Page)(({ theme }) => ({
   flex: 1,
-  '&[data-split]': { flex: 'none', width: 392, '& > .page-inner': { paddingRight: 20 } },
-  [theme.breakpoints.up('lg')]: { '&[data-split]': { width: 'clamp(400px,34vw,760px)' } },
+  minWidth: 0,
+  '&[data-split]': { flex: 'none', width: 'min(55%, calc(100% - 418px))', '& > .page-inner': { paddingRight: 20 } },
+  [theme.breakpoints.up('lg')]: { '&[data-split]': { width: 'clamp(500px,54%,900px)' } },
   '&[data-picking]': {
     scrollPaddingBlock: '72px calc(170px + var(--bar-space,0px))',
     '& > .page-inner': { display: 'flex', flexDirection: 'column', gap: 14, '& > *': { flexShrink: 0 } },
@@ -48,6 +60,7 @@ const ListPage = styled(Page)(({ theme }) => ({
 }))
 const Detail = styled(Panel)({
   flex: 1,
+  minWidth: 0,
   height: 'auto',
   margin: '12px 12px 12px 0',
   borderRadius: radius.outer,
@@ -61,6 +74,7 @@ const Head = styled('div')(({ theme }) => ({
   gap: 8,
   minHeight: 60,
   '& > h1': { ...theme.typography.h1, flex: 1, ...ellipsis },
+  [theme.containerQueries('page').down(390)]: { gap: 0, '& > h1': { fontSize: typeSize.title }, '& > button': { width: 44 } },
 }))
 const DetailBody = styled('div')({ padding: '8px 8px 64px' })
 /** 往下翻时筛选留在上面；手机上只留种类那一行 */
@@ -72,7 +86,9 @@ const Filters = styled('div')(({ theme }) => ({
   padding: '10px 12px',
   background: role('surface'),
   '&::after': fadeBelow(role('surface')),
-  '& > .MuiInputBase-root': { width: '100%' },
+  '& > .search': { display: 'flex', gap: 6, alignItems: 'center' },
+  '& > .search > :first-child': { flex: 1, minWidth: 0 },
+  '& > .search > :nth-child(2)': { flex: 'none', maxWidth: '35%' },
   '& > .MuiToggleButtonGroup-root': { display: 'flex', marginTop: 12 },
   [theme.breakpoints.down('sm')]: { top: -66 },
 }))
@@ -101,7 +117,7 @@ function RowMenu({ v, control }: { v: FavoriteView | null; control: MenuControl 
                 testId: ids.favorites.menuEdit,
                 icon: 'edit',
                 label: t('menu.edit'),
-                onSelect: () => editFavoriteDialog.open({ draft: v.record, onSaved: favorites.select }),
+                onSelect: () => editFavoriteDialog.open({ draft: v.record }),
               },
           { testId: ids.favorites.menuTag, icon: 'tag', label: t('menu.tag'), onSelect: () => tagDialog.open({ ids: [v.id] }) },
           { testId: ids.favorites.menuCopy, icon: 'copy', label: t('menu.copy'), onSelect: () => void copyOne(v) },
@@ -123,6 +139,7 @@ function RowMenu({ v, control }: { v: FavoriteView | null; control: MenuControl 
 function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] }) {
   const { t } = useTranslation(['favorites', 'common'])
   const { filter } = useFavorites()
+  const compact = useSettings((s) => s.compactFavorites)
   const tags = useData((s) => s.records.tags)
   const menu = useMenu()
   const { playAll, copyTable } = useFavoriteActions()
@@ -131,6 +148,25 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
   const tagList = useMemo(() => [...tags.values()].sort((a, b) => a.order - b.order), [tags])
   const apps = useMemo(() => [...new Set(all.flatMap((v) => v.record.by ?? []))], [all])
   const only = filter.bookId ? `book:${filter.bookId}` : filter.tagId ? `tag:${filter.tagId}` : filter.by ? `by:${filter.by}` : 'all'
+  const narrow = useMediaQuery('(max-width: 440px)')
+  const tiny = useMediaQuery('(max-width: 360px)')
+  const filterBy = (
+    <Pick
+      testId={ids.favorites.filter}
+      label={t('filter')}
+      value={only}
+      onChange={(v) => {
+        const [from, id = ''] = v.split(/:(.*)/)
+        favorites.filter({ bookId: from === 'book' ? id : '', tagId: from === 'tag' ? id : '', by: from === 'by' ? id : '' })
+      }}
+      groups={[
+        { options: [{ value: 'all', label: t('all') }] },
+        ...(books.length ? [{ label: t('books'), options: books.map((b) => ({ value: `book:${b.id}`, label: b.title })) }] : []),
+        ...(tagList.length ? [{ label: t('tags'), options: tagList.map((x) => ({ value: `tag:${x.id}`, label: x.name })) }] : []),
+        ...(apps.length ? [{ label: t('apps'), options: apps.map((by) => ({ value: `by:${by}`, label: t('fromApp', { by }) })) }] : []),
+      ]}
+    />
+  )
   const sorted = (order: 'recent' | 'book') => (filter.order === order ? { icon: 'check' as const } : {})
   const matches = useMemo(() => filterFavorites(all, { ...filter, kind: 'all' }), [all, filter])
   const kinds = (['all', ...favoriteKinds] as const).map((kind) => {
@@ -141,20 +177,13 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
     <>
       <Head>
         <h1>{t('title')}</h1>
-        <Pick
-          testId={ids.favorites.filter}
-          label={t('filter')}
-          value={only}
-          onChange={(v) => {
-            const [from, id = ''] = v.split(/:(.*)/)
-            favorites.filter({ bookId: from === 'book' ? id : '', tagId: from === 'tag' ? id : '', by: from === 'by' ? id : '' })
-          }}
-          groups={[
-            { options: [{ value: 'all', label: t('all') }] },
-            ...(books.length ? [{ label: t('books'), options: books.map((b) => ({ value: `book:${b.id}`, label: b.title })) }] : []),
-            ...(tagList.length ? [{ label: t('tags'), options: tagList.map((x) => ({ value: `tag:${x.id}`, label: x.name })) }] : []),
-            ...(apps.length ? [{ label: t('apps'), options: apps.map((by) => ({ value: `by:${by}`, label: t('fromApp', { by }) })) }] : []),
-          ]}
+        {!narrow && filterBy}
+        <IconButton
+          testId={ids.favorites.density}
+          icon={compact ? 'standardList' : 'compactList'}
+          label={t(compact ? 'standard' : 'compact')}
+          pressed={compact}
+          onClick={() => setSettings({ compactFavorites: !compact })}
         />
         <IconButton
           testId={ids.favorites.playAll}
@@ -173,10 +202,9 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
             editFavoriteDialog.open({
               ...(filter.kind === 'all' ? {} : { kind: filter.kind }),
               tags: filter.tagId ? [filter.tagId] : [],
-              onSaved(id) {
+              onSaved() {
                 // 新加的一定要看得见
                 favorites.filter({ query: '', bookId: '', by: '', kind: 'all' })
-                favorites.select(id)
               },
             })
           }
@@ -198,14 +226,17 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
         />
       </Head>
       <Filters>
-        <SearchField
-          testId={ids.favorites.search}
-          label={t('search')}
-          placeholder={t('searchHint')}
-          clearLabel={t('common:action.clear')}
-          value={filter.query}
-          onChange={(query) => favorites.filter({ query })}
-        />
+        <div className="search">
+          <SearchField
+            testId={ids.favorites.search}
+            label={t('search')}
+            placeholder={t(tiny ? 'searchShort' : 'searchHint')}
+            clearLabel={t('common:action.clear')}
+            value={filter.query}
+            onChange={(query) => favorites.filter({ query })}
+          />
+          {narrow && filterBy}
+        </div>
         <Segmented testId={ids.favorites.kind} label={t('kinds')} value={filter.kind} onChange={(kind) => favorites.filter({ kind })} options={kinds} />
       </Filters>
     </>
@@ -216,7 +247,13 @@ export function FavoritesPage() {
   const { t } = useTranslation(['favorites', 'common'])
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
-  const { filter, selected, picked } = useFavorites()
+  const { filter, picked } = useFavorites()
+  const [selected, select] = useState<string | null>(null)
+  const trigger = useRef<HTMLElement | null>(null)
+  const close = useCallback(() => {
+    select(null)
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
+  }, [])
   const [params, setParams] = useSearchParams()
   const ask = useAsk()
   const open = useOpenResult()
@@ -246,12 +283,12 @@ export function FavoritesPage() {
   const shown = useMemo(() => filterFavorites(all, real), [all, real])
   const chosen = useMemo(() => shown.filter((v) => picked?.has(v.id)), [shown, picked])
   const wide = useMediaQuery((theme) => theme.breakpoints.up('md'))
-  const split = wide && all.length > 0
-  // 正在看的那一条不在列表里了，就看第一条
-  const current = split ? ((shown.find((v) => v.id === selected) ?? shown[0])?.id ?? null) : null
+  const current = wide && !picked && shown.some((v) => v.id === selected) ? selected : null
+  const split = wide && (!!current || picked !== null)
   useLayoutEffect(() => {
-    if (current) lookup.show({ type: 'favorite', id: current })
-  }, [current])
+    if (selected && !current) select(null)
+  }, [selected, current])
+  useBackLayer(!!current, close)
   const showing = useLookup((s) => s.status !== 'home')
   const result = useShownResult()
   const worn = (split && result?.place?.book) || book
@@ -278,15 +315,13 @@ export function FavoritesPage() {
           shown.map((x) => x.id),
           e.shiftKey,
         )
-      else if (split) {
-        favorites.select(v.id)
+      else if (wide) {
+        trigger.current = e.currentTarget as HTMLElement
         lookup.show({ type: 'favorite', id: v.id })
-      } else {
-        favorites.select(v.id)
-        open({ type: 'favorite', id: v.id })
-      }
+        select(v.id)
+      } else open({ type: 'favorite', id: v.id })
     },
-    [shown, split, open],
+    [shown, wide, open],
   )
   const { openAt } = menu
   const onMenu = useCallback(
@@ -321,9 +356,8 @@ export function FavoritesPage() {
         onClick={() =>
           editFavoriteDialog.open({
             text: real.query.trim(),
-            onSaved(id) {
+            onSaved() {
               reset()
-              favorites.select(id)
             },
           })
         }
@@ -352,8 +386,8 @@ export function FavoritesPage() {
           <>
             <Toolbar all={all} shown={shown} />
             <FootNote data-testid={ids.favorites.scope} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-              {t('scope', { count: shown.length, total: all.length })}
-              {samples > 0 && t('samples', { count: samples })}
+              <span>{t('scope', { count: shown.length, total: all.length })}</span>
+              {samples > 0 && <span>{t('samples', { count: samples })}</span>}
               {(samples > 0 || filter.mine) && (
                 <Button testId={ids.favorites.mine} onClick={() => favorites.filter({ mine: !filter.mine })}>
                   {filter.mine ? t('showAll') : t('mine')}
@@ -368,10 +402,6 @@ export function FavoritesPage() {
           picked={picked}
           onOpen={onOpen}
           onMenu={onMenu}
-          onWalk={(v) => {
-            if (!split) return
-            favorites.select(v.id)
-          }}
           onRemove={remove}
           none={split ? null : none}
         />
@@ -400,7 +430,7 @@ export function FavoritesPage() {
               ) : !shown.length ? (
                 none
               ) : (
-                showing && <LookupView r={result} place="pane" book={book} />
+                showing && <LookupView r={result} place="pane" book={book} onClose={close} />
               )}
             </DetailBody>
           </Detail>

@@ -81,7 +81,7 @@ test('在账号自己的那一套里导入书、对歌词：后台线程读的�
   await app.importing.file.setInputFiles(file())
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   await app.reader.sound.upload.click()
   await app.recording.sound.setInputFiles(recording())
   await app.recording.lyrics.setInputFiles(wrong())
@@ -101,6 +101,8 @@ test('两台设备：看得到对方，让它退出；那台要重新登录，�
   await signIn(other, me)
   await keep(other)
   await expect(other.account.email).toHaveAttribute('data-id', me)
+  await other.settings.dismiss()
+  await expect(other.shelf.books.first()).toBeVisible()
   const mine = await other.shelf.books.count()
 
   await app.settings.go('account')

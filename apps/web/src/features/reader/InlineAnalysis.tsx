@@ -4,17 +4,21 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, brief, glosses, hasLetters, phraseOf, type Sentence, sentenceDraft, setSettings, spotsOf, useData, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, fonts, radius, role, wordColors } from '../../theme/index.ts'
+import { corner, elevation, fonts, radius, role, SAFE_BOTTOM, typeSize, wordColors } from '../../theme/index.ts'
 import { Bone, BookText, Button, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
+import { player, usePlayer } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { canSave, GrammarCard, LookUpWord, NoteField, Phrase, placeOf, readingOf, SaveSentence, Translation, useWord, WordInSentence } from './parts.tsx'
 import { reader, useReader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
 const Root = styled('div')({
-  margin: '.35em calc(8px - var(--pad)) .5em',
-  padding: '8px max(12px,calc(var(--pad) - 14px)) 6px',
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 0,
+  flex: 1,
+  paddingInline: 'clamp(16px, 5vw, 44px)',
   overflowWrap: 'anywhere',
   borderRadius: corner.surface,
   background: role('paper'),
@@ -40,7 +44,7 @@ const cell: CSSObject = {
   // 写在词格上，避免被稍后注入的 Gloss（块级 flex）覆盖。单词放不下时整格换行。
   display: 'inline-flex',
   width: 'max-content',
-  padding: '3px 5px 4px',
+  padding: '3px 8px 4px',
   minHeight: 44,
   minWidth: 26,
   maxWidth: '100%',
@@ -124,7 +128,7 @@ function GlossDetail({ book, ex, index }: { book: Book; ex: Explaining; index: n
   const { draft, meaning } = useWord(book, s, word)
   const phrase = phraseOf(s, word)
   return (
-    <Detail data-testid={ids.reader.glossDetail} data-id={index} data-class={wordClass(word)}>
+    <Detail data-gloss-detail="" data-testid={ids.reader.glossDetail} data-id={index} data-class={wordClass(word)}>
       <WordInSentence book={book} ex={ex} word={word} meaning={meaning} spots={spotsOf(s, [word])} action={canSave(word) && <SaveButton draft={draft} testId={ids.reader.save} size="medium" label={t('favoriteWord')} />}>
         <LookUpWord book={book} s={s} word={word} />
       </WordInSentence>
@@ -133,7 +137,102 @@ function GlossDetail({ book, ex, index }: { book: Book; ex: Explaining; index: n
   )
 }
 
-/** 竖屏：解析在原句的位置展开，不用在两个地方来回看 */
+const Sheet = styled('section')({
+  position: 'absolute',
+  inset: 'auto 0 var(--keyboard,0px)',
+  zIndex: 5,
+  background: role('paper'),
+  boxShadow: elevation.float,
+  borderRadius: `${corner.surface}px ${corner.surface}px 0 0`,
+  display: 'flex',
+  flexDirection: 'column',
+  paddingBottom: SAFE_BOTTOM,
+  height: 'min(54%,480px,calc(100% - var(--keyboard,0px) - 48px))',
+  '&[data-full]': { height: 'calc(100% - var(--keyboard,0px) - max(60px, 9vh))' },
+  '& > button': { cursor: 'ns-resize', touchAction: 'none', position: 'relative', height: 24, flex: 'none', width: '100%', display: 'grid', placeItems: 'center', background: 'none', border: 0, padding: 0 },
+  '& > button::after': { content: '""', position: 'absolute', inset: '-12px 0 -8px' },
+  '& > button::before': { content: '""', width: 38, height: 4, background: role('outline-variant'), borderRadius: corner.tick },
+})
+const Heading = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  flex: 'none',
+  margin: '-4px -8px 0 0',
+  '& > h2': { flex: 1, fontWeight: 600, fontSize: typeSize.subtitle },
+  '& > button::after': { inset: 0 },
+})
+const ScrollBody = styled('div')({
+  overflow: 'hidden auto',
+  minHeight: 0,
+  flex: 1,
+  scrollbarWidth: 'thin',
+  overscrollBehavior: 'contain',
+  padding: '2px 6px 12px',
+  marginInline: -6,
+  '& > [lang]': { marginBottom: 8 },
+})
+const Steps = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  borderTop: `1px solid ${role('outline-variant')}`,
+  marginInline: -8,
+  flex: 'none',
+  '& button': { minHeight: 44 },
+})
+
+/** 只拖顶部手柄。滚动解析、选词和输入笔记都不改变面板高度。 */
+export function AnalysisSheet(props: InlineProps) {
+  const { t } = useTranslation('reader')
+  const [full, expand] = useState(false)
+  const start = useRef<{ y: number; height: number } | null>(null)
+  const moved = useRef(false)
+  const noting = useReader((s) => s.noting > 0)
+  const expanded = full || noting
+  return (
+    <Sheet data-analysis-sheet="" data-full={expanded || undefined}>
+      <button
+        type="button"
+        data-testid={ids.reader.sheetHandle}
+        aria-expanded={expanded}
+        aria-label={t(expanded ? 'shrinkSheet' : 'expandSheet')}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          start.current = { y: e.clientY, height: e.currentTarget.parentElement?.offsetHeight ?? 0 }
+          moved.current = false
+        }}
+        onPointerMove={(e) => {
+          if (start.current === null) return
+          const delta = e.clientY - start.current.y
+          if (Math.abs(delta) > 6) moved.current = true
+          const sheet = e.currentTarget.parentElement
+          if (moved.current && sheet) sheet.style.height = `clamp(120px,${start.current.height - delta}px,calc(92% - var(--keyboard,0px)))`
+        }}
+        onPointerCancel={(e) => {
+          start.current = null
+          e.currentTarget.parentElement?.style.removeProperty('height')
+        }}
+        onPointerUp={(e) => {
+          const delta = e.clientY - (start.current?.y ?? e.clientY)
+          start.current = null
+          e.currentTarget.parentElement?.style.removeProperty('height')
+          if (delta > 60 && !expanded) reader.close()
+          else if (Math.abs(delta) > 38) {
+            if (noting && delta > 0) useReader.setState({ noting: 0 })
+            expand(delta < 0)
+          }
+        }}
+        onClick={(e) => {
+          if (e.detail && moved.current) return
+          if (noting) useReader.setState({ noting: 0 })
+          expand(!expanded)
+        }}
+      />
+      <SheetContent key={`${props.s.id}/${props.word}`} {...props} full={expanded} />
+    </Sheet>
+  )
+}
+
 interface InlineProps {
   book: Book
   auto: boolean
@@ -144,35 +243,43 @@ interface InlineProps {
   onEdit(): void
   /** 正在查的时候放在右边的 */
   extra?: ReactNode
-  onGrow(): void
-  onShift(by: number): void
+  onStep(delta: number): void
 }
-export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onGrow, onShift }: InlineProps) {
+function SheetContent({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onStep, full }: InlineProps & { full: boolean }) {
   const { t, i18n } = useTranslation(['reader', 'common'])
-  const { showStructure, showGrammar, tap } = useSettings()
+  const { showStructure, showGrammar, tap, sentenceAction } = useSettings()
   const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s, asking } = ex
   const [waited] = useState(asking)
   const [picked, setPicked] = useState({ n: word, detail: false })
   const words = useRef<HTMLDivElement>(null)
-  const previous = useRef<{ n: number | null; top: number } | null>(null)
-  // 流式补出的释义会让前面的词换行。只补偿词相对词组的移动，不阻止读者主动滑动。
+  const playing = usePlayer((state) => state.playing && state.bookId === book.id)
   useLayoutEffect(() => {
-    const list = words.current
-    const hit = list?.querySelector(`[data-gloss="${picked.n}"] b`)
-    if (!list || !hit || (!asking && !waited)) return
-    const rect = hit.getBoundingClientRect()
-    const top = rect.top - list.getBoundingClientRect().top
-    const last = previous.current
-    if (last && last.n === picked.n && Math.abs(top - last.top) > 0.5 && rect.bottom > 0 && rect.top < innerHeight) onShift(top - last.top)
-    previous.current = { n: picked.n, top }
-  })
+    if (picked.detail) {
+      words.current?.parentElement?.querySelector('[data-gloss-detail]')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    const el = words.current?.querySelector<HTMLElement>('[data-gloss][data-on]')
+    if (el && picked.n === word) el.scrollIntoView({ block: 'nearest' })
+  }, [picked.n, picked.detail, word])
   const note = useRef<HTMLTextAreaElement>(null)
   const draft = sentenceDraft(placeOf(book, s))
   const hasNote = useData((x) => x.records.notes.has(draft.id))
   const [had] = useState(hasNote)
   const noting = useReader((x) => x.noting > 0)
-  useNoteFocus(note, onGrow)
+  useNoteFocus(note)
+  useLayoutEffect(() => {
+    if (!noting && !had && !hasNote) return
+    const field = note.current
+    const body = words.current?.parentElement
+    if (!field || !body) return
+    // 软键盘挤小面板时，只在面板内滚动到正在写的笔记。
+    const observer = new ResizeObserver(() => {
+      if (document.activeElement === field) field.scrollIntoView({ block: 'nearest' })
+    })
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [noting, had, hasNote])
   /** 同一个词组里的放在一起 */
   const grouped: { phrase: ReturnType<typeof phraseOf>; list: ReturnType<typeof glosses> }[] = []
   const all = glosses(s)
@@ -186,100 +293,124 @@ export function InlineAnalysis({ book, auto, s: stored, word, onListen, onListen
   })
   const grow = (change: Parameters<typeof setSettings>[0], opened: boolean) => {
     setSettings(change)
-    if (opened) requestAnimationFrame(onGrow)
+    if (opened) requestAnimationFrame(() => words.current?.parentElement?.querySelector(change.showGrammar ? '[data-opened=grammar]' : '[data-opened=structure]')?.scrollIntoView({ block: 'nearest' }))
   }
   return (
-    <Root data-inline="" data-testid={ids.reader.analysis} data-id={s.id} role="region" aria-label={t('analysis')} lang={i18n.language}>
-      <Words ref={words} lang={book.lang.code}>
-        {grouped.map(({ phrase, list }) => {
-          const cells = list.map(({ word: w, n, text, before, after }) => {
-            const whole = (
-              <BookText as="b" lang={book.lang}>
-                {before}
-                {text}
-                {after}
-              </BookText>
-            )
-            if (!w)
-              return (
-                <Still key={n}>
-                  <BookText as="small" lang={book.lang} />
-                  {whole}
-                </Still>
-              )
-            const active = picked.n === n
-            const meaning = active ? w.meaning : brief(w.meaning)
-            const small = isFunctionWord(w)
-            const empty = !meaning && !small && hasLetters(text)
-            return (
-              <Word
-                key={n}
-                data-testid={ids.reader.gloss}
-                data-id={n}
-                data-gloss={n}
-                data-class={wordClass(w)}
-                data-function={small || undefined}
-                data-roomy={(waited && !small && !phrase) || undefined}
-                data-on={active || undefined}
-                aria-expanded={active && (picked.detail || (ex.trouble === 'key' && !meaning))}
-                onClick={() => setPicked(active && (picked.detail || (ex.trouble === 'key' && !meaning)) ? { n: null, detail: false } : { n, detail: true })}
-              >
-                <BookText as="small" lang={book.lang}>
-                  {readingOf(w, text)}
+    <Root data-testid={ids.reader.analysis} data-id={s.id} role="region" aria-label={t('analysis')} lang={i18n.language}>
+      <Heading>
+        <h2>{t('sheetTitle')}</h2>
+        {playing ? (
+          <IconButton testId={ids.reader.listenOnce} size="medium" icon="pause" label={t('bar.pause')} onClick={() => player.stop()} />
+        ) : tap !== 'onward' && sentenceAction === 'both' ? (
+          <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} />
+        ) : (
+          <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} onClick={onListenOnce} />
+        )}
+        <SaveSentence book={book} s={s} />
+        <IconButton testId={ids.reader.more} size="medium" icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={(e) => reader.menu({ id: s.id, place: { el: e.currentTarget } })} />
+        <IconButton testId={ids.reader.close} size="medium" icon="close" label={t('collapse')} onClick={reader.close} />
+      </Heading>
+      <ScrollBody>
+        {full && (
+          <BookText as="p" lang={book.lang}>
+            {s.text}
+          </BookText>
+        )}
+        <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
+        <Words ref={words} lang={book.lang.code}>
+          {grouped.map(({ phrase, list }) => {
+            const cells = list.map(({ word: w, n, text, before, after }) => {
+              const whole = (
+                <BookText as="b" lang={book.lang}>
+                  {before}
+                  {text}
+                  {after}
                 </BookText>
-                {whole}
-                {(!phrase || (active && meaning)) && <i>{empty && asking ? <Bone width={2.6} /> : meaning}</i>}
-              </Word>
+              )
+              if (!w)
+                return (
+                  <Still key={n}>
+                    <BookText as="small" lang={book.lang} />
+                    {whole}
+                  </Still>
+                )
+              const active = picked.n === n
+              const meaning = active ? w.meaning : brief(w.meaning)
+              const small = isFunctionWord(w)
+              const empty = !meaning && !small && hasLetters(text)
+              return (
+                <Word
+                  key={n}
+                  data-testid={ids.reader.gloss}
+                  data-id={n}
+                  data-gloss={n}
+                  data-class={wordClass(w)}
+                  data-function={small || undefined}
+                  data-roomy={(waited && !small && !phrase) || undefined}
+                  data-on={active || undefined}
+                  aria-expanded={active && (picked.detail || (ex.trouble === 'key' && !meaning))}
+                  onClick={() => {
+                    if (playing) player.stop()
+                    setPicked(active && (picked.detail || (ex.trouble === 'key' && !meaning)) ? { n: null, detail: false } : { n, detail: true })
+                  }}
+                >
+                  <BookText as="small" lang={book.lang}>
+                    {readingOf(w, text)}
+                  </BookText>
+                  {whole}
+                  {(!phrase || (active && meaning)) && <i>{empty && asking ? <Bone width={2.6} /> : meaning}</i>}
+                </Word>
+              )
+            })
+            return phrase ? (
+              <Together key={phrase.at[0]}>
+                <span>{cells}</span>
+                <i>{brief(phrase.meaning)}</i>
+              </Together>
+            ) : (
+              cells
             )
-          })
-          return phrase ? (
-            <Together key={phrase.at[0]}>
-              <span>{cells}</span>
-              <i>{brief(phrase.meaning)}</i>
-            </Together>
-          ) : (
-            cells
-          )
-        })}
-      </Words>
-      {picked.n !== null && s.words[picked.n] && (picked.detail || (ex.trouble === 'key' && !s.words[picked.n]?.meaning)) && <GlossDetail book={book} ex={ex} index={picked.n} />}
-      <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
-      <Row>
-        {(s.structure || asking) && (
-          <Toggle testId={ids.reader.toggleStructure} disabled={!s.structure} icon="chevronRight" aria-expanded={showStructure && !!s.structure} onClick={() => grow({ showStructure: !showStructure }, !showStructure)}>
-            {t('structureShort')}
-          </Toggle>
+          })}
+        </Words>
+        {picked.n !== null && s.words[picked.n] && (picked.detail || (ex.trouble === 'key' && !s.words[picked.n]?.meaning)) && <GlossDetail book={book} ex={ex} index={picked.n} />}
+        <Row>
+          {(s.structure || asking) && (
+            <Toggle testId={ids.reader.toggleStructure} disabled={!s.structure} icon="chevronRight" aria-expanded={showStructure && !!s.structure} onClick={() => grow({ showStructure: !showStructure }, !showStructure)}>
+              {t('structureShort')}
+            </Toggle>
+          )}
+          {(s.grammar.length > 0 || asking) && (
+            <Toggle testId={ids.reader.toggleGrammar} disabled={!s.grammar.length} icon="chevronRight" aria-expanded={showGrammar && s.grammar.length > 0} onClick={() => grow({ showGrammar: !showGrammar }, !showGrammar)}>
+              {t('grammar')}
+            </Toggle>
+          )}
+        </Row>
+        {showStructure && s.structure && (
+          <More data-opened="structure">
+            <p data-testid={ids.reader.structure}>{s.structure}</p>
+          </More>
         )}
-        {(s.grammar.length > 0 || asking) && (
-          <Toggle testId={ids.reader.toggleGrammar} disabled={!s.grammar.length} icon="chevronRight" aria-expanded={showGrammar && s.grammar.length > 0} onClick={() => grow({ showGrammar: !showGrammar }, !showGrammar)}>
-            {t('grammar')}
-          </Toggle>
+        {showGrammar && s.grammar.length > 0 && (
+          <More data-opened="grammar">
+            {s.grammar.map((g) => (
+              <GrammarCard key={g.id} book={book} s={s} point={g} />
+            ))}
+          </More>
         )}
-        <span>
-          {/* 放得下一个按钮：点一句时没有做的那一种。另一种在“更多”里 */}
-          {tap === 'once' ? <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} /> : <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} {...(tap === 'quiet' ? { tone: 'accent' } : {})} onClick={onListenOnce} />}
-          <SaveSentence book={book} s={s} />
-          <IconButton testId={ids.reader.more} size="medium" icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={(e) => reader.menu({ id: s.id, place: { el: e.currentTarget } })} />
-          <IconButton testId={ids.reader.close} size="medium" icon="close" label={t('collapse')} onClick={reader.close} />
-        </span>
-      </Row>
-      {showStructure && s.structure && (
-        <More>
-          <p data-testid={ids.reader.structure}>{s.structure}</p>
-        </More>
-      )}
-      {showGrammar && s.grammar.length > 0 && (
-        <More>
-          {s.grammar.map((g) => (
-            <GrammarCard key={g.id} book={book} s={s} point={g} />
-          ))}
-        </More>
-      )}
-      {(noting || had || hasNote) && (
-        <More>
-          <NoteField book={book} s={s} inputRef={note} />
-        </More>
-      )}
+        {(noting || had || hasNote) && (
+          <More>
+            <NoteField book={book} s={s} inputRef={note} />
+          </More>
+        )}
+      </ScrollBody>
+      <Steps>
+        <Button testId={ids.reader.sentencePrevious} icon="chevronLeft" disabled={s.index === 0} onClick={() => onStep(-1)}>
+          {t('previousSentence')}
+        </Button>
+        <Button testId={ids.reader.sentenceNext} iconEnd="chevronRight" disabled={s.index === book.sentences.length - 1} onClick={() => onStep(1)}>
+          {t('nextSentence')}
+        </Button>
+      </Steps>
     </Root>
   )
 }

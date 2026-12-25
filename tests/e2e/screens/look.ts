@@ -93,8 +93,10 @@ export const layoutProblems = (page: Page, { pseudo = false } = {}): Promise<str
           for (const n of own) {
             const range = document.createRange()
             range.selectNodeContents(n)
-            const r = range.getBoundingClientRect()
-            if (r.width && outer.width > 1 && r.top < outer.bottom && r.bottom > outer.top && (r.right > outer.right + 2 || r.left < outer.left - 2) && r.left < outer.right && r.right > outer.left) problems.push(`字被切掉：${name(el)}`)
+            // 跨栏的词在每一页上都有一个独立的字框。合并后的框会把两页之间的空白算成被裁切的文字。
+            for (const r of range.getClientRects()) {
+              if (r.width && outer.width > 1 && r.top < outer.bottom && r.bottom > outer.top && (r.right > outer.right + 2 || r.left < outer.left - 2) && r.left < outer.right && r.right > outer.left) problems.push(`字被切掉：${name(el)}`)
+            }
           }
           break
         }

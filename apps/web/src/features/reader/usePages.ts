@@ -156,7 +156,8 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       return
     }
     root.removeAttribute('data-still')
-    reader.quiet()
+    if (!side) reader.close()
+    else reader.quiet()
     reader.leave()
     reader.move()
     const to = now.current.page + delta

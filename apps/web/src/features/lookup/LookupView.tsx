@@ -71,9 +71,9 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
         main={
           <>
             {favorite && <Sources r={r} />}
-            {favorite && !conflict && notes}
             <Parts r={r} />
             {!full && whole.trouble !== 'key' && <Senses whole={whole} />}
+            {favorite && !conflict && notes}
             {!favorite && <Sources r={r} />}
             {!full && whole.trouble === 'key' && <Senses whole={whole} />}
             <Surroundings r={r} />
@@ -146,6 +146,16 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const back = () => {
     if (!lookup.back()) onBack?.()
   }
+  useEffect(() => {
+    if (!onClose || place === 'sheet') return
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.MuiModal-root:not(.MuiModal-hidden)')) return
+      if (depth) lookup.back()
+      else onClose()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [onClose, place, depth])
   // 按浏览器和手机的返回，和左上角的箭头一样一层层退
   useBackLayers(home ? 0 : place === 'pane' || direct ? depth : depth + 1, back)
   const preferred = useNativeLang()
@@ -173,10 +183,12 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
               {close}
             </Top>
           )
-        : (place !== 'pane' || depth > 0) && (
+        : (place !== 'pane' || depth > 0 || close) && (
             <Top>
-              <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />
-              {place === 'page' && from === paths.favorites ? (
+              {(place !== 'pane' || depth > 0) && <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />}
+              {place === 'pane' && !depth ? (
+                <strong className="space">{t('favorites:detail')}</strong>
+              ) : place === 'page' && from === paths.favorites ? (
                 <>
                   <strong className="space">{t('favorites:detail')}</strong>
                   <Button testId={ids.lookup.another} icon="ask" onClick={() => lookup.home()}>

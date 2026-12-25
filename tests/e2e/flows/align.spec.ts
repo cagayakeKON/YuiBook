@@ -21,7 +21,7 @@ async function ready(app: App, services: FakeServices, keys: readonly ('openrout
   }
   await app.start('/read/rasho')
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   await app.reader.sound.upload.click()
   await app.recording.sound.setInputFiles(file)
   await app.recording.submit.click()
@@ -51,6 +51,7 @@ test('只有录音，用 AI 对齐：做完以后点哪句就从哪句播放，�
   await app.reopen()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
   await app.reader.sentence('c001-0004').click()
+  await app.reader.listenAction.click()
   await expect.poll(async () => Number((await last(app)).replace('录音 ', ''))).toBeCloseTo(starts[3] ?? 0, 0)
 })
 test('没有密钥：从这里去填，填好回到这里就能开始', async ({ app, services }) => {
@@ -103,7 +104,7 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
   services.slow = false
   await app.reopen()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.sound.open.click()
+  await app.reader.openSound()
   await expect(app.reader.sound.voice('recording')).toContainText('6 句都已和正文对齐')
 })
 test('切不开的录音，在花钱以前就说', async ({ app, services }) => {

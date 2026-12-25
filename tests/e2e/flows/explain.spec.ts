@@ -14,7 +14,6 @@ async function start(app: App, { key = true } = {}) {
   await expect(app.importing.chapters).toBeVisible()
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.tapTo('quiet')
   return app.reader
 }
 const LINE = '平塚先生が雪を見た。'
@@ -36,7 +35,7 @@ test('仅定位在书内及书架都不产生解释请求，点原文后才查',
   await expect(reader.sentence('c002-0002')).toHaveAttribute('data-located', 'true')
   await expect(reader.analysis).toBeHidden()
   expect(askedIn(services)).toEqual([])
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
   expect(askedIn(services)).toEqual([[LINE]])
 })
@@ -44,24 +43,59 @@ test('仅定位在书内及书架都不产生解释请求，点原文后才查',
 test('点一句：先说正在查，查好了就显示；关掉再打开、断网都还在，不再请求', async ({ app, services }) => {
   const reader = await start(app)
   services.thinking = 900
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.explain.asking).toBeVisible()
   await expect(reader.translation).toContainText('「平塚先生が雪」的译文。')
   await expect(reader.explain.asking).toHaveCount(0)
   expect(askedIn(services)).toEqual([[LINE]])
   services.down = true
   await app.reopen()
-  if (!(await reader.analysis.isVisible())) await reader.word('c002-0002', 0).click()
+  if (!(await reader.analysis.isVisible())) await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
   expect(askedIn(services)).toHaveLength(1)
+})
+
+test('朗读且详解在没有缓存的书里一次轻点就解释和朗读，读完仍能看解释', async ({ app, services }) => {
+  const reader = await start(app)
+  await reader.tapTo('once')
+  await reader.turnTo('c002-0002')
+  await reader.word('c002-0002', 0).click()
+  await expect(reader.actions).toBeHidden()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c002-0002')
+  await app.speech.system.click()
+  await expect.poll(async () => (await app.heard()).filter((line) => line.startsWith('朗读')).length).toBe(1)
+  await expect(reader.root).toHaveAttribute('data-playback', 'paused')
+  await expect(reader.translation).toContainText('的译文。')
+  expect(askedIn(services)).toHaveLength(1)
+})
+
+test('选中多词不自动请求，选一个生词直接补上释义，第二次选用本地结果', async ({ app, services }) => {
+  const reader = await start(app)
+  const id = 'c002-0002'
+  await reader.turnTo(id)
+  await reader.select(id, 0, 3)
+  await expect(reader.selection.ask).toBeVisible()
+  await expect(reader.selection.copy).toBeVisible()
+  expect(askedIn(services)).toHaveLength(0)
+  await app.page.keyboard.press('Escape')
+  await expect(reader.selection.note).toBeHidden()
+  for (let i = 0; i < 2; i++) {
+    await reader.select(id, 3, 3)
+    await expect(reader.selection.words.first()).toContainText('雪的意思')
+    await expect(reader.selection.ask).toBeHidden()
+    await expect(reader.analysis).toBeHidden()
+    expect(askedIn(services)).toHaveLength(1)
+    await app.page.keyboard.press('Escape')
+    await expect(reader.selection.note).toBeHidden()
+  }
 })
 
 test('正在查和查好了，点的那句停在原处，不往上也不往下跳', async ({ app, services }) => {
   const reader = await start(app)
   services.thinking = 1500
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.explain.asking).toBeVisible()
-  const top = async () => (await reader.openWord('c002-0002', 0).last().boundingBox())?.y ?? Number.NaN
+  const top = async () => (await reader.word('c002-0002', 0).boundingBox())?.y ?? Number.NaN
   // 展开的动画走完再量
   let before = Number.NaN
   await expect(async () => {
@@ -93,7 +127,7 @@ test('从目录打开“提前准备”，目录先收起来；按返回只关�
 
 test('还没有接上 AI：说明原因，能去设置；接上以后自己去查', async ({ app, services }) => {
   const reader = await start(app, { key: false })
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.explain.trouble('key')).toBeVisible()
   await reader.explain.settings.click()
   await app.settings.key('openrouter').enter.click()
@@ -109,7 +143,7 @@ test('还没有接上 AI：说明原因，能去设置；接上以后自己去�
 test('额度用完、不肯回答：各有各的说法，好了以后能再查', async ({ app, services }) => {
   const reader = await start(app)
   services.refuses = '雪'
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.explain.trouble('refused')).toBeVisible()
   services.refuses = ''
   await reader.explain.retry.click()
@@ -118,7 +152,7 @@ test('额度用完、不肯回答：各有各的说法，好了以后能再查',
 
 test('重新解释能撤销；自己写的译文不会被盖掉', async ({ app, services }) => {
   const reader = await start(app)
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
   await reader.menu('Edit')
   await reader.edit.translation.fill('我写的译文')
@@ -156,7 +190,7 @@ test('准备一章：说清楚多少句、多少钱；做完以后点哪句都�
   services.down = true
   await reader.contents.item('c002').click()
   await reader.turnTo('c002-0003')
-  await reader.word('c002-0003', 0).click()
+  await reader.seeDetails('c002-0003', 0)
   await expect(reader.translation).toContainText('的译文。')
   expect(askedIn(services)).toHaveLength(asked.length)
 })
@@ -191,9 +225,9 @@ test('从书架准备几章：选过的快慢记得住，任务一章一个', as
 
 test('单词：这一句里的意思先有，词条只问一次；收藏里翻看不请求', async ({ app, services }) => {
   const reader = await start(app)
-  await reader.word('c002-0002', 0).click()
+  await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
-  // 竖屏的解释在原句处，先点一下这个词才有它的说明
+  // 竖屏在底部面板中点词展开说明。
   if (!(await reader.wordLink('雪').isVisible())) await reader.openWord('c002-0002', 3).click()
   await reader.wordLink('雪').click()
   await expect(app.lookup.meaning).toContainText('雪的意思')
@@ -202,7 +236,8 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   const cards = () => services.chats.filter((c) => c.response_format?.json_schema.name === 'entry').length
   expect(cards()).toBe(1)
   await app.start('/favorites')
-  await app.favorites.item('雪').click()
+  await app.favorites.details('雪').click()
+  await expect(app.lookup.senses.first()).toBeVisible()
   await app.start('/lookup')
   await app.lookup.history('雪').click()
   await expect(app.lookup.senses.filter({ hasText: '雪的第一种意思' })).toBeVisible()
@@ -214,13 +249,33 @@ test('收藏页一条条翻过去，一次请求都不发', async ({ app, servic
   await app.connect('openrouter', GOOD.openrouter)
   await app.start('/favorites')
   await expect(app.favorites.items.first()).toBeVisible()
-  const wide = (app.page.viewportSize()?.width ?? 0) > 700
+  await expect(app.lookup.result).toHaveCount(0)
   for (let n = 0; n < 8; n++) {
     await app.favorites.items.nth(n).click()
-    // 手机上点开是另一个画面，要退回来
-    if (!wide) await app.start('/favorites')
+    await expect(app.lookup.result).toHaveCount(0)
   }
   expect(services.chats).toHaveLength(0)
+})
+
+test('主动看详情自动列出更多意思和例句，关掉回到筛选结果，再看不重复查询', async ({ app, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
+  await app.start('/favorites')
+  const f = app.favorites
+  await f.search.fill('瓜実顔')
+  await f.density.click()
+  await expect(f.item('瓜実顔').locator('.line')).toBeHidden()
+  await expect(app.lookup.result).toHaveCount(0)
+  for (let i = 0; i < 2; i++) {
+    await f.details('瓜実顔').click()
+    await expect(app.lookup.senses.first()).toContainText('瓜実顔的第一种意思')
+    await expect(app.lookup.senses.first()).toContainText('これは瓜実顔の例です。')
+    await expect(app.lookup.senses.first()).toContainText('这是例句的译文。')
+    await app.lookup.close.click()
+    await expect(app.lookup.result).toHaveCount(0)
+    await expect(f.search).toHaveValue('瓜実顔')
+    expect(services.chats.filter((c) => c.response_format?.json_schema.name === 'entry')).toHaveLength(1)
+  }
 })
 
 test('查询：打字、图片都能问，问过的不再请求；接着问的留着', async ({ app, page, services }) => {

@@ -78,6 +78,7 @@
     "offlineWaiting": "没有网络，{{count, number}} 处改动存在本机，连上后自动上传",
     "unreachable": "连不上服务器，连上后自动同步",
     "unreachableWaiting": "连不上服务器，{{count, number}} 处改动存在本机，连上后自动上传",
+    "failedShort": "同步失败",
     "failed": "同步失败，稍后会自动重试",
     "failedWaiting": "同步失败，{{count, number}} 处改动存在本机，稍后会自动重试",
     "pending": "还有 {{count, number}} 处改动没传到云端",

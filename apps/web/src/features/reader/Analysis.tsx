@@ -157,8 +157,8 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
   const { s } = ex
   const { main, particles } = listed(s, word)
   // 大的按钮是点一句时没有做的那一种。点了不朗读时，朗读才是这里最要紧的
-  const tap = useSettings((x) => x.tap)
-  const once = tap !== 'once'
+  const once = useSettings((x) => x.sentenceAction !== 'both' || x.tap === 'onward')
+  const quiet = useSettings((x) => x.sentenceAction === 'explain')
   const picked = word === null ? null : s.words[word]
   const on = picked?.at[0] ?? null
   // biome-ignore lint/correctness/useExhaustiveDependencies: 同一词位换句或流式补词后还要重新找到节点
@@ -186,10 +186,10 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
   }, [on, s.id, s.words])
   useNoteFocus(note)
   return (
-    <Root role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id} sx={{ container: 'reader-panel / inline-size' }}>
+    <Root data-reader-aside="" role="region" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id} sx={{ container: 'reader-panel / inline-size' }}>
       <Grip ratio={ratio} onResize={onResize} onResized={onResized} />
       <Top>
-        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} aria-label={t(once ? 'listenOnce' : 'listenFromHere')} variant={tap === 'quiet' ? 'accent' : 'tonal'} icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, fontSize: typeSize.bodySmall }}>
+        <Button testId={once ? ids.reader.listenOnce : ids.reader.listen} aria-label={t(once ? 'listenOnce' : 'listenFromHere')} variant={quiet ? 'accent' : 'tonal'} icon={once ? 'speak' : 'play'} onClick={once ? onListenOnce : onListen} sx={{ height: 44, fontSize: typeSize.bodySmall }}>
           <span className="label">{t(once ? 'listenOnce' : 'listenFromHere')}</span>
         </Button>
         {once ? <IconButton testId={ids.reader.listen} size="medium" icon="play" label={t('listenFromHere')} onClick={onListen} /> : <IconButton testId={ids.reader.listenOnce} size="medium" icon="speak" label={t('listenOnce')} onClick={onListenOnce} />}

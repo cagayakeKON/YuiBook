@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useViewTransitionState } from 'react-router'
 import { background, handleFailure } from './errors.ts'
 import { prefersReducedMotion } from './platform/index.ts'
 
-export const paths = { shelf: '/', favorites: '/favorites', lookup: '/lookup', link: '/link', read: (bookId: string) => `/read/${bookId}` } as const
+export const paths = { shelf: '/', favorites: '/favorites', lookup: '/lookup', settings: '/settings', link: '/link', read: (bookId: string) => `/read/${bookId}` } as const
 /** 在阅读画面里 */
 export const isReading = (pathname: string): boolean => pathname.startsWith('/read/')
 /** 打开书时停在哪一句，要不要标出其中一个词 */

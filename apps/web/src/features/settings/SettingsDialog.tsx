@@ -1,7 +1,9 @@
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
 import { useNativeLang, useSettings } from '../../data/index.ts'
@@ -9,6 +11,7 @@ import { needsSignIn } from '../../data/sync/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { USES } from '../../engine/models.ts'
 import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
+import { paths } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { type Pane, PaneDialog, toast } from '../../ui/index.ts'
 import { LogDownload } from '../../ui/LogDownload.tsx'
@@ -22,16 +25,17 @@ import { ModelSettings } from './ModelSettings.tsx'
 import { PeopleSettings } from './PeopleSettings.tsx'
 import { Lead } from './parts.tsx'
 import { StoredContent } from './StoredContent.tsx'
-import { closeSettings, manage, NAMES, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
+import { closeSettings, manage, NAMES, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
 import { UsageSettings } from './UsageSettings.tsx'
+import { useSettingsAlert } from './useAttention.ts'
 import { useUsage } from './useUsage.ts'
 
-const IDS = { dialog: ids.settings.dialog, pane: ids.settings.section, back: ids.settings.back, close: ids.settings.close }
+const IDS = { page: ids.settings.page, dialog: ids.settings.dialog, pane: ids.settings.section, back: ids.settings.back, close: ids.settings.close }
 
-/** 设置：分几类，每一类在左边都写着现在是什么样 */
+/** 从阅读、任务等位置进入设置时，保留原画面。登录提醒只在全局监听一次。 */
 export function SettingsDialog() {
-  const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
-  const { open, section, picking, tidying, managing } = useSettingsView()
+  const { t } = useTranslation('account')
+  const { open, section } = useSettingsView()
   const { here, trouble } = useAccount()
   const expired = !!here && needsSignIn(trouble)
   const warned = useRef(false)
@@ -40,13 +44,38 @@ export function SettingsDialog() {
     else if (!warned.current) {
       warned.current = true
       if (!open || section !== 'account')
-        toast(t('account:paused'), {
-          label: t('account:title'),
-          run: () => useSettingsView.setState({ open: true, section: 'account', managing: null, tidying: false, picking: null }),
+        toast(t('paused'), {
+          label: t('title'),
+          run: () => openSettings('account'),
           passing: true,
         })
     }
   }, [expired, open, section, t])
+  return open === 'page' ? null : <SettingsContent open={!!open} onClose={closeSettings} />
+}
+
+/** 手机底栏的独立页面。分屏变宽或在电脑上直接打开同一地址时，仍用书架上的设置弹窗。 */
+export function SettingsPage({ desktop }: { desktop: ReactNode }) {
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
+  const navigate = useNavigate()
+  const active = useSettingsView((s) => s.open === 'page')
+  useLayoutEffect(() => {
+    openSettingsPage()
+    return closeSettings
+  }, [])
+  return (
+    <>
+      {!phone && desktop}
+      {active && <SettingsContent open page={phone} onClose={() => void navigate(paths.shelf, { replace: true })} />}
+    </>
+  )
+}
+
+function SettingsContent({ open, page = false, onClose }: { open: boolean; page?: boolean; onClose(): void }) {
+  const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
+  const { section, picking, tidying, managing } = useSettingsView()
+  const here = useAccount((s) => s.here)
+  const alert = useSettingsAlert(page)
   const usage = useUsage(open)
   const summary = usage.failed ? t('usage.readFailed') : usage.spent === null ? t('summary.unused') : t('summary.month', { cost: usage.spent })
   const native = useNativeLang()
@@ -70,7 +99,7 @@ export function SettingsDialog() {
       id: 'account',
       icon: 'user',
       title: t('account:title'),
-      summary: !here ? t('account:none') : needsSignIn(trouble) ? t('account:expired') : here.email.replace(/^([^@]{3})[^@]{3,}(@.*)$/, '$1…$2'),
+      summary: !here ? t('account:none') : (alert ?? here.email.replace(/^([^@]{3})[^@]{3,}(@.*)$/, '$1…$2')),
     },
     { id: 'models', icon: 'spark', title: t('section.models'), summary: changed ? t('summary.changed', { count: changed }) : t('summary.defaults') },
     { id: 'keys', icon: 'key', title: t('section.keys'), summary: on.join(' · ') },
@@ -102,6 +131,7 @@ export function SettingsDialog() {
   }
   return (
     <PaneDialog
+      page={page}
       testIds={IDS}
       labels={{ back: t('common:action.back'), close: t('common:action.close') }}
       open={open}
@@ -109,7 +139,7 @@ export function SettingsDialog() {
       panes={panes}
       pane={section}
       onPane={showSection}
-      onClose={closeSettings}
+      onClose={onClose}
       inner={inner}
     >
       {(pane) => inner?.body ?? pages[pane]}

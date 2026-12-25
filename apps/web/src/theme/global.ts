@@ -23,6 +23,7 @@ export const globalStyles: CSSObject = {
   ':root[data-toast=reader]': { '--toast-base': '104px' },
   // 竖屏播放条连底边高 104px，提示和播放条之间留 12px。
   ':root[data-toast=reader]:has([data-reader-player][data-tall])': { '--toast-base': '116px' },
+  ':root[data-toast=reader]:has([data-reader-popup-low])': { '--toast-top': '72px', '--toast-bottom': 'auto' },
   ':root[data-toast=reader-panel]': { '--toast-base': '24px', '--toast-lift': '0px' },
   // 设置这类大的弹窗：放在弹窗里面的下边，不压在它的边上
   ':root[data-toast=dialog]': { '--toast-base': 'calc((100dvh - min(900px,100dvh - 32px))/2 + 20px)', '--toast-lift': '0px' },

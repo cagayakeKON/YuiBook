@@ -9,7 +9,7 @@ import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
 import { PrepareDialog } from '../features/prepare/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
 import { EditFavoriteDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
-import { SettingsDialog } from '../features/settings/index.ts'
+import { SettingsDialog, SettingsPage } from '../features/settings/index.ts'
 import { BookMenu, CoverDialog, EditBookDialog, RemoveBookDialog, ShelfPage } from '../features/shelf/index.ts'
 import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
 import { paths } from '../navigation.ts'
@@ -63,6 +63,7 @@ const router = createBrowserRouter([
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
           { path: paths.lookup, element: <LookupPage /> },
+          { path: paths.settings, element: <SettingsPage desktop={<ShelfPage bar={<ShelfBar />} />} /> },
           { path: paths.link, element: <LinkPage /> },
         ],
       },

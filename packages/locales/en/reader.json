@@ -76,18 +76,19 @@
     "label": "When you tap a search result",
     "explain": "Explain now",
     "locate": "Go to text",
-    "hint": "For text found on the shelf or in a book. With Go to text, tap the sentence to see an explanation."
+    "hint": "Applies to text matches on the shelf and in books. After locating a match, your tap preference applies."
   },
   "pages": "Pages",
   "scroll": "Scroll",
   "tap": {
-    "label": "When you tap a sentence",
+    "label": "Playback when opening a sentence",
     "onward": "Read on",
     "once": "Read it",
     "quiet": "Don’t read",
     "onwardHint": "Reads on from the sentence you tap. Tap the one being read to stop.",
     "onceHint": "Reads just the sentence you tap, then stops.",
-    "quietHint": "Only shows the explanation. To listen, use the speaker button in it."
+    "quietHint": "Only shows the explanation. To listen, use the speaker button in it.",
+    "range": "Playback range"
   },
   "analysis": "Sentence explained",
   "listenFromHere": "Read from here",
@@ -109,7 +110,13 @@
   "selection": "Explanation",
   "explainPart": "Explain this",
   "wholeSentence": "Whole sentence",
-  "menu": { "note": "Write a note", "copy": "Copy text and translation", "edit": "Edit this sentence", "merge": "Merge with the next", "delete": "Delete this sentence" },
+  "menu": {
+    "note": "Write a note",
+    "copy": "Copy text and translation",
+    "edit": "Edit this sentence",
+    "merge": "Merge with the next",
+    "delete": "Delete this sentence"
+  },
   "merged": "Merged with the next sentence",
   "deleted": "Sentence deleted",
   "keepOne": "A book needs at least one sentence",
@@ -143,5 +150,41 @@
     "saved_one": "{{count}} saved",
     "saved_other": "{{count}} saved",
     "empty": "Nothing saved from this book yet. Tap a sentence and save it, and it shows up here."
-  }
+  },
+  "sentenceAction": {
+    "label": "When tapping a sentence",
+    "actions": "Actions",
+    "explain": "Explain",
+    "listen": "Listen",
+    "none": "Nothing",
+    "actionsHint": "Choose an action next to the sentence.",
+    "explainHint": "Open the explanation without playing audio. Look it up if missing.",
+    "listenHint": "Play without opening an explanation. Tap the playing sentence to pause.",
+    "noneHint": "Taps do nothing. You can still select a word for its meaning.",
+    "both": "Listen & explain",
+    "bothHint": "Open the explanation and play at the same time. Tap the playing sentence to pause."
+  },
+  "bar": {
+    "label": "Playback bar",
+    "auto": "Auto-hide",
+    "always": "Always show",
+    "hidden": "Always hide",
+    "autoHint": "Shows during playback and hides after pausing.",
+    "alwaysHint": "Keep controls visible while reading and scrolling.",
+    "hiddenHint": "Stays hidden while playing. Tap the headphones to show it.",
+    "show": "Show playback bar",
+    "collapse": "Hide playback bar",
+    "pause": "Pause reading"
+  },
+  "actions": {
+    "detail": "Explain",
+    "listen": "Listen",
+    "copy": "Copy",
+    "hint": "Tap a sentence to explain, listen or save."
+  },
+  "expandSheet": "Expand explanation",
+  "shrinkSheet": "Restore half height",
+  "sheetTitle": "Sentence details",
+  "previousSentence": "Previous",
+  "nextSentence": "Next"
 }

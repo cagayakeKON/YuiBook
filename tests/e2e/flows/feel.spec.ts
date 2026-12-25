@@ -16,11 +16,11 @@ test.describe('按返回', () => {
     const { reader } = app
     await expect(reader.root).toHaveAttribute('data-state', 'ready')
     await reader.openQuietly('c001-0001')
-    await reader.sound.open.click()
-    await expect(reader.sound.panel).toBeVisible()
+    await reader.openSettings()
+    await expect(reader.settings.panel).toBeVisible()
 
     await page.goBack()
-    await expect(reader.sound.panel).toBeHidden()
+    await expect(reader.settings.panel).toBeHidden()
     await expect(reader.analysis).toBeVisible()
     await page.goBack()
     await expect(reader.analysis).toBeHidden()
@@ -108,6 +108,8 @@ test('横屏点右边那一页的句子，解析也在右侧，点的词看得�
   const at = await box(reader.word(id, 0))
   const before = at.x
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(reader.actions).toBeInViewport({ ratio: 1 })
+  await reader.explainAction.click()
   await expect(reader.analysis).toHaveAttribute('data-id', id)
   const panel = await box(reader.analysis)
   expect(panel.x + panel.width).toBeGreaterThan(width - 40)
@@ -135,7 +137,7 @@ test('横屏翻页时把解析拖窄、拖宽，后面几页的字都不会从�
   }
 })
 
-test('点开一句时画面自己对位置，书眉和播放条不收起来', async ({ app, page }) => {
+test('点开一句时画面自己对位置，书眉保持可操作', async ({ app, page }) => {
   const reader = await app.openBook('yume')
   await reader.turnBy('scroll')
   await reader.tapTo('quiet')
@@ -143,7 +145,7 @@ test('点开一句时画面自己对位置，书眉和播放条不收起来', as
   await expect(reader.analysis).toBeVisible()
   // 收起来是滚动之后才发生的，等画面停稳再看
   await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
-  await expect(reader.sound.bar).not.toHaveAttribute('data-calm')
+  await expect(reader.back).toBeInViewport({ ratio: 1 })
 })
 
 test('触屏上空的书架，写着能点它导入', async ({ app }) => {
@@ -167,18 +169,21 @@ test('书架上只找到一本时，封面不变大', async ({ app }) => {
 
 test('收藏里找不到时，旁边不留着上一个词', async ({ app }) => {
   await app.start('/favorites')
+  if ((app.page.viewportSize()?.width ?? 0) >= 960) {
+    await app.favorites.details('瓜実顔').click()
+    await expect(app.lookup.result).toBeVisible()
+  }
   await app.favorites.search.fill('どこにもない言葉')
   await expect(app.favorites.none).toBeVisible()
-  // 宽屏保留右栏展示空状态，窄屏只显示列表。两边都不能残留上个词的内容。
   await expect(app.lookup.result).toHaveCount(0)
   await expect(app.lookup.meaning).toHaveCount(0)
-  await expect(app.favorites.detail).toHaveCount((app.page.viewportSize()?.width ?? 0) >= 960 ? 1 : 0)
+  await expect(app.favorites.detail).toHaveCount(0)
 })
 
 test.describe('声音', () => {
   test('从声音面板打开别的窗口，面板先收起来', async ({ app }) => {
     const reader = await app.openBook('rasho')
-    await reader.sound.open.click()
+    await reader.openSound()
     await reader.sound.upload.click()
     await expect(app.recording.dialog).toBeVisible()
     await expect(reader.sound.panel).toBeHidden()
@@ -186,16 +191,17 @@ test.describe('声音', () => {
   test('要改这一句时，声音先停下', async ({ app }) => {
     const reader = await app.openBook('yume')
     await reader.turnTo('c001-0002')
+    await reader.tapTo('once')
     await reader.word('c001-0002', 0).click()
-    await expect(reader.sound.bar).toHaveAttribute('data-state', 'playing')
+    await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await reader.menu('Edit')
     await expect(reader.edit.dialog).toBeVisible()
-    await expect(reader.sound.bar).toHaveAttribute('data-state', 'paused')
+    await expect(reader.root).toHaveAttribute('data-playback', 'paused')
     await reader.edit.cancel.click()
   })
   test('逐句校对：第一句也能调，最早到录音的开头', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.sound.open.click()
+    await reader.openSound()
     await reader.sound.correct.click()
     const line = reader.correction.line('c001-0001')
     await reader.correction.later('c001-0001').click()

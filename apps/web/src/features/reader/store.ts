@@ -24,6 +24,7 @@ export interface ReaderState {
   /** 刚翻到这一章：停在开头还是结尾。停好以后就清掉 */
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
+  actions: (Spot & { rects: Selection['rects'] }) | null
   open: Spot | null
   /** 点开一句时加一。连续朗读自己走到下一句不算 */
   openTurn: number
@@ -45,11 +46,11 @@ export interface ReaderState {
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
+const START: ReaderState = { at: null, chapter: null, edge: null, actions: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
-const QUIET = { pop: null, selection: null } as const
+const QUIET = { pop: null, selection: null, actions: null } as const
 export const reader = {
   enter: (at: string | null) => set({ ...START, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null }),
   /** 读到这里了 */
@@ -65,12 +66,13 @@ export const reader = {
   goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),
   /** 收起所有小面板 */
-  quiet: () => (get().pop || get().selection) && set(QUIET),
-  show: (pop: Pop) => set({ selection: null, pop }),
-  toggle: (pop: Pop) => set((s) => ({ selection: null, pop: s.pop === pop ? null : pop })),
-  select: (selection: Selection) => set({ pop: null, selection }),
+  actions: (actions: ReaderState['actions']) => set({ ...QUIET, actions }),
+  quiet: () => (get().pop || get().selection || get().actions) && set(QUIET),
+  show: (pop: Pop) => set({ ...QUIET, pop }),
+  toggle: (pop: Pop) => set((s) => ({ ...QUIET, pop: s.pop === pop ? null : pop })),
+  select: (selection: Selection) => set({ ...QUIET, selection }),
   note: () => set((s) => ({ noting: s.noting + 1 })),
   correct: (correcting: boolean, correctAt: number | null = null) => set({ ...QUIET, correcting, correctAt }),
   lookUp: (lookingUp: boolean) => set((s) => ({ ...QUIET, pop: s.pop === 'find' ? 'find' : null, lookingUp })),
-  menu: (menu: ReaderState['menu']) => set({ menu }),
+  menu: (menu: ReaderState['menu']) => set({ menu, actions: null }),
 }

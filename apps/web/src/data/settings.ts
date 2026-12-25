@@ -37,6 +37,9 @@ export interface Settings {
   /** 原句处展开时，结构和语法是不是打开的 */
   showStructure: boolean
   showGrammar: boolean
+  sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
+  playerBar: 'always' | 'auto' | 'hidden'
+  compactFavorites: boolean
   tap: Tap
   /** 书架和书内查找正文共用。直接点击原文仍按 tap 朗读。 */
   searchResult: 'explain' | 'locate'
@@ -78,6 +81,9 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   panelRatio: z.number().min(0).max(1),
   showStructure: z.boolean(),
   showGrammar: z.boolean(),
+  sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
+  playerBar: z.enum(['always', 'auto', 'hidden']),
+  compactFavorites: z.boolean(),
   tap: z.enum(['onward', 'once', 'quiet']),
   searchResult: z.enum(['explain', 'locate']),
   learnedTap: z.boolean(),
@@ -100,7 +106,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'sentenceAction', 'playerBar', 'compactFavorites'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -122,6 +128,9 @@ export const useSettings = create<Settings>()(
       panelRatio: 0.5,
       showStructure: false,
       showGrammar: false,
+      sentenceAction: 'actions',
+      playerBar: 'auto',
+      compactFavorites: false,
       tap: 'once',
       searchResult: 'explain',
       learnedTap: false,

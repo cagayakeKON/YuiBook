@@ -10,6 +10,7 @@ async function open(app: App, n: number, lemma: string) {
   if (!(await reader.analysis.isVisible())) {
     await reader.turnTo(LINE)
     await reader.word(LINE, 0).click()
+    if (await reader.actions.isVisible()) await reader.explainAction.click()
     await expect(reader.analysis).toBeVisible()
   }
   if (!(await reader.wordCard(lemma).isVisible())) await reader.openWord(LINE, n).click()
@@ -61,7 +62,7 @@ test('以前收藏的单词也有标签和朗读按钮；查不到重音就不�
   await expect(tags('瓜実顔')).toHaveText(['名词', '重音 0·4'])
   await expect(tags('判然')).toHaveText(['副词'])
   // 朗读按钮接在单词后面，和单词一样高低
-  const [word, speaker] = [await box(app.favorites.row('瓜実顔').locator('button .word')), await box(app.favorites.speak('瓜実顔'))]
+  const [word, speaker] = [await box(app.favorites.item('瓜実顔').locator('.word')), await box(app.favorites.speak('瓜実顔'))]
   expect(speaker.x).toBeGreaterThan(word.x + 40)
   expect(Math.abs(speaker.y + speaker.height / 2 - word.y - 14)).toBeLessThan(4)
 })

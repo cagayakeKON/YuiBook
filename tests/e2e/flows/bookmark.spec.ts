@@ -9,11 +9,12 @@ test('解释已离屏时，书签和重开都落到滚动后首个完整句', as
   await expect(reader.folio).toHaveText('8%')
   const id = 'c001-0012'
   await reader.sentence(id).evaluate(async (e) => {
+    e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
     e.scrollIntoView({ block: 'start' })
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   })
   await reader.scroller.evaluate((e) => e.scrollBy(0, -72))
-  await expect(reader.analysis).not.toBeInViewport()
+  await expect(reader.analysis).toBeHidden()
   await expect(reader.folio).toHaveText('32%')
   await page.keyboard.press('b')
   await reader.contents.open.click()
@@ -25,7 +26,7 @@ test('解释已离屏时，书签和重开都落到滚动后首个完整句', as
   await expect(reader.root).toHaveAttribute('data-id', 'yume')
   await expect(reader.sentence(id)).toBeInViewport()
   await expect(reader.folio).toHaveText('32%')
-  await reader.sound.toggle.click()
+  await reader.toggleSound()
   await expect(reader.sentence(id)).toHaveAttribute('data-on', 'true')
 })
 

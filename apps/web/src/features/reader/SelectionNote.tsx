@@ -2,16 +2,17 @@ import { styled } from '@mui/material/styles'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, hasLetters, phraseOf, type Sentence, spotsOf, wordText } from '../../data/index.ts'
+import { type Book, hasLetters, phraseOf, type Sentence, sentenceDraft, spotsOf, useSettings, wordText } from '../../data/index.ts'
+import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { hideScrollbar, radius, role, typeSize, wordColors } from '../../theme/index.ts'
-import { Button, Floating } from '../../ui/index.ts'
+import { Button, Floating, toast } from '../../ui/index.ts'
 import { type Explaining, TroubleButtons, useAutoAsk, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
-import { SpeakButton } from '../player/index.ts'
-import { SaveButton } from '../saving/index.ts'
-import { canSave, LookUpWord, Phrase, readingOf, useWord, WordInSentence } from './parts.tsx'
-import { reader, type Selection } from './store.ts'
+import { player, SpeakButton } from '../player/index.ts'
+import { SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
+import { canSave, LookUpWord, Phrase, placeOf, readingOf, useWord, WordInSentence } from './parts.tsx'
+import { type ReaderState, reader, type Selection } from './store.ts'
 import { readingArea } from './visible.ts'
 
 const Root = styled(Floating)({
@@ -82,7 +83,7 @@ function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence
           </Fragment>
         )
       })}
-      {trouble && (
+      {near && trouble && (
         <Item data-trouble="" data-testid={ids.explain.trouble} data-id={trouble}>
           <div>
             <p>{t(`trouble.${trouble}`)}</p>
@@ -94,17 +95,10 @@ function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence
   )
 }
 
-/** 选的跨了好几句时，只去问开头这么多句 */
-const NEAR = 2
-/** 选中一段文字：每个词都能当场收藏，也可以去问整段的意思 */
-export function SelectionNote({ book, selection, onSentence }: { book: Book; selection: Selection; onSentence(): void }) {
-  const { t } = useTranslation(['reader', 'common'])
+function useFloatingPosition(rects: Selection['rects']) {
   const root = useRef<HTMLDivElement>(null)
-  const ask = useAsk()
-  const auto = useAutoAsk(selection, book)
   useLayoutEffect(() => {
     const el = root.current
-    const { rects } = selection
     const first = rects[0]
     const last = rects.at(-1)
     if (!el || !first || !last) return
@@ -116,14 +110,18 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
       const after = below >= Math.min(el.offsetHeight, 312) || below >= above
       const target = after ? last : first
       const middle = (target.left + target.right) / 2
+      const limit = track?.closest('main')?.querySelector('[data-reader-aside]')?.getBoundingClientRect().left ?? innerWidth
       const w = el.offsetWidth
-      const left = Math.max(12, Math.min(innerWidth - w - 12, middle - w / 2))
+      const left = Math.max(12, Math.min(limit - w - 12, middle - w / 2))
       el.style.setProperty('--room', `${Math.max(78, Math.max(below, above) - 78)}px`)
       el.style.setProperty('--point', `${Math.max(20, Math.min(w - 32, middle - left - 6))}px`)
       el.dataset.side = after ? 'below' : 'above'
       el.style.left = `${left}px`
       const top = after ? last.bottom + 10 : first.top - el.offsetHeight - 10
-      el.style.top = `${Math.max(area.top + 6, Math.min(area.bottom - el.offsetHeight - 6, top))}px`
+      const y = Math.max(area.top + 6, Math.min(area.bottom - el.offsetHeight - 6, top))
+      el.style.top = `${y}px`
+      // 选区在下半屏时把撤销提示放到书眉下，避免它盖住操作。
+      el.toggleAttribute('data-reader-popup-low', y + el.offsetHeight / 2 > innerHeight / 2)
     }
     place()
     // 意思填上以后会变大
@@ -134,7 +132,83 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
       window.removeEventListener('resize', place)
       watch.disconnect()
     }
-  }, [selection])
+  }, [rects])
+  return root
+}
+
+const Tools = styled(Root)({
+  display: 'flex',
+  minWidth: 0,
+  gap: 0,
+  padding: 4,
+  '& > button': { minWidth: 44, padding: '0 10px', minHeight: 44, gap: 5, fontSize: typeSize.caption, color: role('on-surface'), whiteSpace: 'nowrap' },
+  '& .MuiButton-startIcon': { color: role('primary'), margin: 0 },
+  '& button[aria-pressed=true]': { color: role('primary'), background: role('secondary-container') },
+  '@media (max-width:440px)': { '& > button': { padding: '0 7px' } },
+  '@media (max-width:360px)': { '& > button': { gap: 2, padding: '0 5px', fontSize: typeSize.captionSmall } },
+  '&:lang(en)': { '@media (max-width:410px)': { '& .MuiButton-startIcon': { display: 'none' } } },
+})
+
+/** 轻点只标出这一句。需要解释时才创建解释请求。 */
+export function SentenceActions({ book, target }: { book: Book; target: NonNullable<ReaderState['actions']> }) {
+  const root = useFloatingPosition(target.rects)
+  const s = book.sentences[book.indexOf(target.id)]
+  if (!s) return null
+  return (
+    <Tools ref={root} role="group" data-testid={ids.reader.actions}>
+      <ActionButtons book={book} s={s} word={target.word} />
+    </Tools>
+  )
+}
+
+function ActionButtons({ book, s, word }: { book: Book; s: Sentence; word: number | null }) {
+  const { t } = useTranslation(['reader', 'common'])
+  const toggle = useToggleSaved()
+  const draft = sentenceDraft(placeOf(book, s))
+  const saved = useIsSaved(draft.id)
+  const listen = () => {
+    reader.quiet()
+    const current = player.getState()
+    const following = current.playing && current.bookId === book.id && !current.clips && !current.one
+    player.playBook(book.id, s.index, following || useSettings.getState().tap === 'onward' ? {} : { one: true })
+  }
+  return (
+    <>
+      <Button
+        testId={ids.reader.explain}
+        icon="ask"
+        onClick={() => {
+          if (player.getState().playing) player.stop()
+          reader.open(s.id, word)
+        }}
+      >
+        {t('actions.detail')}
+      </Button>
+      <Button testId={ids.reader.actionListen} icon="speak" onClick={listen}>
+        {t('actions.listen')}
+      </Button>
+      <Button testId={ids.reader.save} icon="bookmark" aria-pressed={saved} onClick={() => toggle(draft)}>
+        {t(saved ? 'common:action.saved' : 'common:action.favorite')}
+      </Button>
+      <Button
+        testId={ids.reader.actionMore}
+        icon="more"
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          reader.menu({ id: s.id, place: { x: box.left, y: box.bottom } })
+        }}
+      >
+        {t('common:action.more')}
+      </Button>
+    </>
+  )
+}
+
+export function SelectionNote({ book, selection, onSentence }: { book: Book; selection: Selection; onSentence(): void }) {
+  const { t } = useTranslation(['reader', 'common'])
+  const root = useFloatingPosition(selection.rects)
+  const ask = useAsk()
+  const auto = useAutoAsk(selection, book)
   const all = selection.words.flatMap(({ sentence, n }) => {
     const s = book.sentences[sentence]
     const word = s?.words[n]
@@ -155,8 +229,8 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   return (
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
       <ul>
-        {sentences.map((s, i) => (
-          <SelectedIn key={s.id} book={book} s={s} near={auto && i < NEAR} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
+        {sentences.map((s) => (
+          <SelectedIn key={s.id} book={book} s={s} near={auto && !many && !one?.word.meaning} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
         ))}
       </ul>
       <Foot>
@@ -164,6 +238,16 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
         {many && (
           <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
             {t('explainPart')}
+          </Button>
+        )}
+        {many && (
+          <Button
+            testId={ids.reader.selectionCopy}
+            onClick={async () => {
+              toast((await copyText(selection.text)) ? t('common:message.copied') : t('common:message.copyFailed'))
+            }}
+          >
+            {t('actions.copy')}
           </Button>
         )}
         <Button testId={ids.reader.selectionSentence} onClick={onSentence}>

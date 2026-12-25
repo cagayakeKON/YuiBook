@@ -5,7 +5,7 @@ export type Section = 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagno
 /** 名字是专有的，不用翻译 */
 export const NAMES = { openrouter: 'OpenRouter', deepgram: 'Deepgram' } as const
 interface State {
-  open: boolean
+  open: false | 'dialog' | 'page'
   /** null 是还没选哪一类 */
   section: Section | null
   /** 正在给哪件事选模型 */
@@ -15,14 +15,16 @@ interface State {
   /** 在账号里，正在看连接的应用、云端空间；或者管理员正在看邀请和账号 */
   managing: 'apps' | 'cloud' | 'people' | null
 }
-export const useSettingsView = create<State>(() => ({ open: false, section: null, picking: null, tidying: false, managing: null }))
-/** 可以直接打开某一类，比如任务因为没有密钥停下时 */
-export const openSettings = (section: Section | null = null): void => useSettingsView.setState({ open: true, section, picking: null, tidying: false, managing: null })
+const initial = { section: null, picking: null, tidying: false, managing: null }
+export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
+/** 底栏进入时从分类开始。页面内的快捷操作沿用当前容器，不再叠加一个设置弹窗。 */
+export const openSettingsPage = (): void => useSettingsView.setState({ ...initial, open: 'page' })
+export const openSettings = (section: Section | null = null): void => useSettingsView.setState((s) => ({ ...initial, open: s.open || 'dialog', section }))
 /** 云端放不下时，直接到能删东西的地方 */
-export const openCloudSpace = (): void => useSettingsView.setState({ open: true, section: 'account', picking: null, tidying: false, managing: 'cloud' })
+export const openCloudSpace = (): void => useSettingsView.setState((s) => ({ ...initial, open: s.open || 'dialog', section: 'account', managing: 'cloud' }))
 export const closeSettings = (): void => useSettingsView.setState({ open: false })
-export const settingsVisible = (): boolean => useSettingsView.getState().open
-export const showSection = (section: Section | null): void => useSettingsView.setState({ section, picking: null, tidying: false, managing: null })
+export const settingsVisible = (): boolean => !!useSettingsView.getState().open
+export const showSection = (section: Section | null): void => useSettingsView.setState({ ...initial, section })
 export const pickModel = (picking: ModelUse | null): void => useSettingsView.setState({ picking })
 export const tidyStored = (tidying: boolean): void => useSettingsView.setState({ tidying })
 export const manage = (managing: State['managing']): void => useSettingsView.setState({ managing })

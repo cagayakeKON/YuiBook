@@ -4,7 +4,7 @@ import { loadWordTable } from '../../engine/text/facts.ts'
 import { deviceKind } from '../../platform/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
-import { clearSelection, readSelection } from './SelectionNote.tsx'
+import { readSelection } from './SelectionNote.tsx'
 import { reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
@@ -68,8 +68,8 @@ export function useEnded(seen: boolean): void {
 }
 
 /** 画面跟着声音走。解析开着时，解析也跟着换 */
-export function useFollow(book: Book, side: boolean, position: Position): { on: number; playing: boolean; aside: boolean; reading: number } {
-  const { playing, index, aside } = usePlayer((s) => ({ playing: s.playing && s.bookId === book.id && s.clips === null, index: s.index, aside: s.aside }))
+export function useFollow(book: Book, side: boolean, position: Position, playing: boolean): { on: number; aside: boolean; reading: number } {
+  const { index, aside } = usePlayer((s) => ({ index: s.index, aside: s.aside }))
   const one = usePlayer((s) => s.one)
   const show = useRef(position.show)
   show.current = position.show
@@ -82,7 +82,7 @@ export function useFollow(book: Book, side: boolean, position: Position): { on: 
       reader.place(id)
       return
     }
-    if (open && side) {
+    if (open && (side || useSettings.getState().sentenceAction === 'both')) {
       if (open.id !== id) reader.open(id, null, 'playback')
     } else {
       if (open && open.id !== id) reader.close()
@@ -93,7 +93,7 @@ export function useFollow(book: Book, side: boolean, position: Position): { on: 
     // 解析开合以后再找位置，那时才量得准
     requestAnimationFrame(() => show.current(index))
   }, [following, index, book, side])
-  return { on: following && !aside ? index : -1, playing, aside: playing && aside, reading: index }
+  return { on: playing && !aside ? index : -1, aside: playing && aside, reading: index }
 }
 
 interface Input {
@@ -132,6 +132,7 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
   latest.current = { track, book, paged, position, onToggle, onMark, onEscape, onPlain }
   const touch = useRef<Finger | null>(null)
   const pointer = useRef('')
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const grab = useCallback(() => {
     const selection = track.current && readSelection(track.current, latest.current.book)
@@ -140,14 +141,14 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
   // 手机和平板上选字用的是系统的手柄，拖手柄时没有普通的点击，只能听选区的变化。
   // 等的这一会儿里画面可能重画（正在播放、刚滚动过），不能因此就不等了
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
     const changed = () => {
-      clearTimeout(timer)
-      if (pointer.current === 'touch') timer = setTimeout(grab, 350)
+      if (pointer.current !== 'touch') return
+      clearTimeout(pending.current)
+      pending.current = setTimeout(grab, 350)
     }
     document.addEventListener('selectionchange', changed)
     return () => {
-      clearTimeout(timer)
+      clearTimeout(pending.current)
       document.removeEventListener('selectionchange', changed)
     }
   }, [grab])
@@ -208,57 +209,60 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
     return () => document.removeEventListener('keydown', key)
   }, [])
 
-  /**
-   * 点一句：看解释，要不要读、读多少看设置。
-   * 正在连续听时，点别的句子就从那里接着听，点正在读的这句就停下来看。设成不读的，点哪句都停下来看。
-   */
+  /** 轻点和选字独立。只有明确选择「朗读且详解」才同时执行这两个动作。 */
   const onClick = (e: MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement
     if (getSelection()?.isCollapsed === false) return
-    if (target.closest('[data-inline]')) {
-      // 竖屏的解释盖在原句的地方。点里面的词是要细看，等于点正在读的这句
-      const { playing, one } = player.getState()
-      if (playing && !one && target.closest('[data-gloss]')) player.stop()
-      return
-    }
     const el = target.closest<HTMLElement>('[data-sentence]')
     if (!el) {
-      reader.quiet()
+      if (!useReader.getState().pop) reader.close()
+      else reader.quiet()
       return onPlain()
     }
     const s = book.sentences[Number(el.dataset.sentence)]
     if (!s) return
     const w = target.closest<HTMLElement>('[data-word]')?.dataset.word
     const word = w === undefined ? null : Number(w)
-    const { playing, one, index, bookId, clips } = player.getState()
-    const { tap } = useSettings.getState()
+    const { playing, index, bookId, clips } = player.getState()
+    const { tap, sentenceAction } = useSettings.getState()
     const mine = playing && bookId === book.id && !clips
-    const following = mine && !one
     reader.quiet()
-    if (following && index !== s.index && tap !== 'quiet') {
-      if (tap === 'onward') reader.open(s.id, word)
-      return player.playBook(book.id, s.index)
+    onPlain()
+    if (sentenceAction === 'none') return
+    if (sentenceAction === 'actions') {
+      const rects = [...el.getClientRects()].filter((r) => r.width && r.height && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight)
+      const hit = rects.find((r) => r.top <= e.clientY && r.bottom >= e.clientY && r.left <= e.clientX && r.right >= e.clientX)
+      if (rects.length) reader.actions({ id: s.id, word, rects: rects.length > 5 && hit ? [hit] : rects })
+      return
     }
-    if (following || (mine && tap === 'quiet')) player.stop()
+    if (sentenceAction === 'listen') {
+      reader.close()
+      if (mine && index === s.index) player.stop()
+      else player.playBook(book.id, s.index, tap === 'onward' ? {} : { one: true })
+      return
+    }
     const current = useReader.getState().open
     const same = current?.id === s.id
     reader.open(s.id, word ?? (same ? current.word : null))
-    if (same || following || tap === 'quiet') return
-    player.playBook(book.id, s.index, tap === 'once' ? { one: true } : {})
+    if (sentenceAction === 'explain' || (mine && index === s.index)) {
+      if (mine) player.stop()
+      return
+    }
+    player.playBook(book.id, s.index, tap === 'onward' ? {} : { one: true })
   }
   return {
     text: {
       onClick,
-      onDoubleClick: (e: MouseEvent) => (e.target as Element).closest('[data-sentence]') && !(e.target as Element).closest('[data-inline]') && clearSelection(),
       onPointerDown: (e: PointerEvent) => {
+        clearTimeout(pending.current)
         pointer.current = e.pointerType
       },
       onPointerUp: (e: PointerEvent) => {
-        if (!(e.target as Element).closest('[data-inline]')) setTimeout(grab, 30)
+        if (e.pointerType !== 'touch') pending.current = setTimeout(grab, 30)
       },
       onContextMenu: (e: MouseEvent) => {
         const id = (e.target as Element).closest<HTMLElement>('[data-sentence]')?.dataset.id
-        if (!id || (e.target as Element).closest('[data-inline]') || pointer.current !== 'mouse' || getSelection()?.isCollapsed === false) return
+        if (!id || pointer.current !== 'mouse' || getSelection()?.isCollapsed === false) return
         e.preventDefault()
         reader.menu({ id, place: { x: e.clientX, y: e.clientY } })
       },
