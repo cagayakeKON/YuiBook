@@ -178,7 +178,8 @@ test.describe('收藏和笔记', () => {
 
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-noted', 'true')
     await reader.seeDetails('c001-0002', 0)
-    await expect(reader.note).toHaveValue('这里记一下')
+    await reader.see('note')
+    await expect(reader.noteText).toHaveText('这里记一下')
   })
 })
 
@@ -594,8 +595,9 @@ test('正文聚焦后 J 和 K 可以静默移句，回车解释。调整分栏�
   await expect(reader.analysis).toBeHidden()
   await page.keyboard.press('Enter')
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
+  await expect(reader.grip).toHaveAttribute('aria-valuenow', '36')
   await reader.grip.press('ArrowLeft')
-  await expect(reader.grip).toHaveAttribute('aria-valuenow', '53')
+  await expect(reader.grip).toHaveAttribute('aria-valuenow', '39')
   for (const [key, limit] of [
     ['Home', 'aria-valuemin'],
     ['End', 'aria-valuemax'],
@@ -605,32 +607,6 @@ test('正文聚焦后 J 和 K 可以静默移句，回车解释。调整分栏�
   }
   await expect(reader.sentence('c001-0002')).toBeInViewport()
   expect(await app.heard()).toEqual([])
-})
-
-test('语法结构和语法点上下排开，收着时露出要点，展开后不离开这一句，选择记得住', async ({ app, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const reader = await app.openBook('yume')
-  await reader.seeDetails('c001-0003', 0)
-  const { structure, structureLead, structureText, grammar, grammarLead, grammarItems } = reader.folds
-  await structure.scrollIntoViewIfNeeded()
-  await expect(structure).toHaveAttribute('aria-expanded', 'false')
-  await expect(structureLead).not.toBeEmpty()
-  await expect(grammarLead).not.toBeEmpty()
-  const [first, second] = await Promise.all([structure.boundingBox(), grammar.boundingBox()])
-  expect(first && second && second.y >= first.y + first.height - 1 && Math.abs(first.width - second.width) < 1).toBe(true)
-  await grammar.click()
-  await expect(grammar).toHaveAttribute('aria-expanded', 'true')
-  await expect(grammarItems.first()).toBeInViewport()
-  await expect(grammarLead).toHaveCount(0)
-  await expect(structureText).toHaveCount(0)
-  await structure.click()
-  await expect(structureText).toBeVisible()
-  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
-  await structure.click()
-  await app.reopen()
-  await reader.seeDetails('c001-0003', 0)
-  await expect(grammar).toHaveAttribute('aria-expanded', 'true')
-  await expect(structure).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('听原句在最前面，按下变成停止，收藏的是整句', async ({ app }) => {

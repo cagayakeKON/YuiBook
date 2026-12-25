@@ -78,7 +78,7 @@ test('选了看详解，正在连续听的时候点另一句，就停下来看�
 test('竖屏开头看详解，首段紧跟书眉，关掉回到原位', async ({ app, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const r = await app.openBook('yume')
-  const id = 'c001-0003'
+  const id = 'c001-0001'
   await r.word(id, 0).click()
   const before = await r.topOf(id, 0)
   await r.explainAction.click()
@@ -123,12 +123,12 @@ test('默认点句只在原文旁显示操作，点详解才打开，关闭保�
     await expect(r.analysis).toHaveAttribute('data-id', 'c001-0003')
     await r.previousSentence.click()
     await expect(r.analysis).toHaveAttribute('data-id', id)
-    // 不方便拖的，点一下在一半和最高之间换
-    const max = (await r.handle.getAttribute('aria-valuemax')) ?? ''
-    await r.handle.click()
-    await expect(r.handle).toHaveAttribute('aria-valuenow', max)
+    // 不方便拖的点一下，多看几行原文，再点一下回来
+    await expect(r.handle).toHaveAttribute('aria-valuenow', '65')
     await r.handle.click()
     await expect(r.handle).toHaveAttribute('aria-valuenow', '50')
+    await r.handle.click()
+    await expect(r.handle).toHaveAttribute('aria-valuenow', '65')
   }
   await r.close.click()
   await expect(r.analysis).toBeHidden()

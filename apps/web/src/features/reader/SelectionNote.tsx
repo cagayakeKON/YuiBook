@@ -206,7 +206,7 @@ function ActionButtons({ book, s, word }: { book: Book; s: Sentence; word: numbe
         icon="ask"
         onClick={() => {
           if (player.getState().playing) player.stop()
-          reader.open(s.id, word)
+          reader.open(s.id, { near: word })
         }}
       >
         {t('actions.detail')}

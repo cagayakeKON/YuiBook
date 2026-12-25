@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { barHasRate, barMargin, canPage, clampRatio, clampSplit, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN, SPLIT_BAR, SPLIT_MIN, splitMax } from './layout.ts'
+import { barHasRate, barMargin, canPage, chosenRatio, clampRatio, clampSplit, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN, SPLIT_BAR, SPLIT_MIN, sideRatio, splitMax, splitRatio, splitTapped, UNSET } from './layout.ts'
 
 const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => computeLayout({ width, height, open: false, paged: isSide(width, height), zoom: 0, ruby: false, ratio: 0.5, ...more })
 
@@ -92,7 +92,7 @@ test('随便多大的屏幕、怎么拖，正文和解析都留得出能读的�
   )
 })
 test('拖得太过，停在还能读的地方', () => {
-  expect(clampRatio(0, 1000)).toBe(0.32)
+  expect(clampRatio(0, 1000)).toBe(0.344)
   expect(clampRatio(1, 1000)).toBeCloseTo(0.62)
   expect(clampRatio(0.4, 1000)).toBe(0.4)
 })
@@ -111,4 +111,39 @@ describe('竖屏上下分开', () => {
   test('开着键盘、只剩很矮一条时，最高也不会低过最矮', () => {
     for (const height of [200, 260, 320]) expect(splitMax(height)).toBeGreaterThan(SPLIT_MIN)
   })
+})
+
+test('没有拖过时，右边一栏窄一些，大部分留给正文；拖过的照拖的来', () => {
+  for (const [width, panel] of [
+    [1024, 424],
+    [1180, 425],
+    [1440, 518],
+    [2560, 560],
+  ] as const)
+    expect(Math.round(sideRatio(UNSET, width) * width)).toBe(panel)
+  // 窗口很窄时，正文先留够
+  expect(Math.round(sideRatio(UNSET, 780) * 780)).toBe(780 - PAGE_MIN)
+  expect(sideRatio(0.45, 1440)).toBe(0.45)
+  expect(sideRatio(0.1, 1440)).toBe(PANEL_MIN / 1440)
+})
+test('自己拖到正好一半，也算拖过', () => {
+  expect(chosenRatio(UNSET)).not.toBe(UNSET)
+  expect(Math.round(sideRatio(chosenRatio(UNSET), 1440) * 1440)).toBe(721)
+  expect(chosenRatio(0.4)).toBe(0.4)
+})
+test('没有拖过时，手机上解释多占一些，平板上下各一半', () => {
+  expect(splitRatio(UNSET, 1180)).toBe(0.5)
+  expect(splitRatio(UNSET, 844)).toBe(Math.min(0.65, splitMax(844)))
+  expect(splitRatio(0.4, 844)).toBe(0.4)
+  expect(splitRatio(0.05, 844)).toBe(SPLIT_MIN)
+})
+test('点一下中间那条线：不在平时的高度就回去；已经在了，手机换成一半，平板升到最高', () => {
+  for (const height of [800, 844, 1180]) {
+    const usual = splitRatio(UNSET, height)
+    const other = splitRatio(splitTapped(usual, height), height)
+    expect(Math.abs(other - usual)).toBeGreaterThan(0.12)
+    expect(other > usual).toBe(height > 1000)
+    expect(splitTapped(other, height)).toBe(UNSET)
+    expect(splitTapped(SPLIT_MIN, height)).toBe(UNSET)
+  }
 })

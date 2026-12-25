@@ -41,6 +41,7 @@ test.describe('收藏里一次只念一条', () => {
   test('念到一半换一条，前一条停下，只念新的；再点一下就停', async ({ app }) => {
     await app.start('/favorites')
     const f = app.favorites
+    await app.page.evaluate(() => Object.assign(window, { speechMs: 20_000 }))
     await f.speak('瓜実顔').click()
     await expect(f.speak('瓜実顔')).toHaveAttribute('data-state', 'sounding')
     await f.speak('判然').click()

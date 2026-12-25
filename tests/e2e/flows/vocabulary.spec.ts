@@ -22,12 +22,13 @@ test('选中一个词：原句里标出来，格子里出现查询和收藏；�
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   const reader = await open(app)
-  await reader.tapCell(reader.cell('女'))
   await expect(reader.picked).toHaveCount(0)
   const before = await boxes(everyCell(app))
-  const scroll = () => reader.analysis.locator('[data-study]').evaluate((e) => e.scrollHeight)
+  const scroll = () => reader.study.evaluate((e) => e.scrollHeight)
   const height = await scroll()
   expect(before.length).toBeGreaterThan(8)
+  // 手指点的要 44，鼠标点的可以小一些
+  const key = (await app.page.evaluate(() => matchMedia('(pointer: coarse)').matches)) ? { width: 43.9, height: 43.9 } : { width: 32.9, height: 37.9 }
 
   for (const [text, n] of [
     ['敷いて', 7],
@@ -43,7 +44,8 @@ test('选中一个词：原句里标出来，格子里出现查询和收藏；�
     const [whole] = await boxes(cell)
     for (const b of [look, save, sound]) {
       expect(inside(b as Box, whole as Box)).toBe(true)
-      expect(Math.min((b as Box).width, (b as Box).height)).toBeGreaterThanOrEqual(43.9)
+      expect((b as Box).width).toBeGreaterThanOrEqual(key.width)
+      expect((b as Box).height).toBeGreaterThanOrEqual(key.height)
     }
     expect([apart(look as Box, save as Box), apart(look as Box, sound as Box), apart(save as Box, sound as Box)]).toEqual([true, true, true])
     // 没有再展开一层，也没有催人接 AI
@@ -90,8 +92,7 @@ test('点问号才去查；回来时选中的词、滚到的位置和焦点都�
   const reader = await open(app)
   await reader.cell('横たえている').scrollIntoViewIfNeeded()
   await reader.pickWord('横たえている')
-  const area = reader.analysis.locator('[data-study]')
-  const top = await area.evaluate((e) => e.scrollTop)
+  const top = await reader.scrolled()
   await reader.wordLink('横たえる').click()
   await expect(app.lookup.result).toHaveAttribute('data-id', '横たえる')
   await app.lookup.close.click()
@@ -100,12 +101,11 @@ test('点问号才去查；回来时选中的词、滚到的位置和焦点都�
   await expect(reader.picked).toHaveAttribute('data-id', '横たえている')
   await expect(reader.word(LINE, 15)).toHaveAttribute('data-on', 'true')
   await expect(reader.wordLink('横たえる')).toBeFocused()
-  expect(await area.evaluate((e) => e.scrollTop)).toBe(top)
+  expect(await reader.scrolled()).toBe(top)
 })
 
 test('只用键盘也能选词、查询、收藏', async ({ app, page }) => {
   const reader = await open(app)
-  await reader.tapCell(reader.cell('女'))
   await reader.cell('髪').getByTestId(ids.reader.wordPick).focus()
   await page.keyboard.press('Enter')
   await expect(reader.picked).toHaveAttribute('data-id', '髪')
@@ -231,23 +231,6 @@ test('词组选中以后，原句里的几个词一起标出来，能收藏', as
 
 test.describe('右边一栏', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) < 960, '手机上是上下分开')
-  test('打开时只滚到选中的词刚好露出来；本来就看得见的，译文留在最上面', async ({ app, page }) => {
-    // 词表先排成一栏、量好才分成两栏。照一栏时的位置滚，会白白滚走一截
-    await page.setViewportSize({ width: 1440, height: 900 })
-    const reader = await app.openBook('oz')
-    await reader.turnTo('c001-0002')
-    for (const n of [0, 9]) {
-      await reader.seeDetails('c001-0002', n)
-      await expect(reader.picked).toBeInViewport({ ratio: 1 })
-      const { top, below } = await reader.picked.evaluate((e) => {
-        const box = e.closest('[data-study]') as HTMLElement
-        return { top: box.scrollTop, below: box.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom }
-      })
-      if (top > 0) expect(below).toBeLessThan(20)
-      else await expect(reader.translation).toBeInViewport({ ratio: 1 })
-      await reader.close.click()
-    }
-  })
   test('最上面的按钮在任何宽度都只有一行；以前存的特别窄的比例也能用，双击还原', async ({ app }) => {
     const reader = await open(app)
     const line = async () => {
@@ -262,7 +245,7 @@ test.describe('右边一栏', () => {
     await grip.focus()
     for (let i = 0; i < 12; i++) await grip.press('ArrowRight')
     const [narrow] = await boxes(reader.analysis)
-    expect((narrow as Box).width).toBeLessThan(330)
+    expect((narrow as Box).width).toBeLessThan(350)
     await line()
     await expect(reader.listenOnce).toBeVisible()
     await expect(reader.nextSentence).toBeVisible()
@@ -270,7 +253,7 @@ test.describe('右边一栏', () => {
     await reader.menu('ListenOn')
     await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await grip.dblclick()
-    await expect.poll(async () => ((await boxes(reader.analysis))[0] as Box).width).toBeGreaterThan(560)
+    await expect.poll(async () => ((await boxes(reader.analysis))[0] as Box).width).toBeGreaterThan(420)
     // 解释拉到最宽，正文上面那一行也不挤在一起，翻页还在
     await grip.press('End')
     await expect(reader.nextPage).toBeVisible()

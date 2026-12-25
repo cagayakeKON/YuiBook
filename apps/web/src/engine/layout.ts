@@ -36,7 +36,7 @@ export interface ReaderLayout {
   plate: number
 }
 
-export const PANEL_MIN = 320
+export const PANEL_MIN = 344
 /** 竖屏时播放条占的高度，和它上面那一行翻页按钮的高度 */
 export const PLAYER = 104
 export const FOOT = 44
@@ -44,14 +44,35 @@ export const PAGE_MIN = 380
 /** 解析和正文都要留出能读的宽度 */
 export const clampRatio = (ratio: number, width: number): number => Math.max(PANEL_MIN / width, Math.min(1 - PAGE_MIN / width, ratio))
 
+/**
+ * 以前没有拖过时，两边、上下都存成一半。现在没有拖过的各有自己的大小，所以存着正好一半的，当作没有拖过。
+ * 自己拖的几乎不会正好停在一半，不用改存着的数据。
+ */
+export const UNSET = 0.5
+/** 自己拖的正好停在一半时，挪开一点点，不当成没有拖过 */
+export const chosenRatio = (ratio: number): number => (ratio === UNSET ? UNSET + 0.001 : ratio)
+/** 没有拖过时右边一栏占多少：大部分留给正文，词语放得下两栏就够 */
+export const sideRatio = (kept: number, width: number): number => clampRatio(kept === UNSET ? Math.max(424, Math.min(560, width * 0.36)) / width : kept, width)
+
 /** 竖屏时，正文和解释之间那一条的高度：朗读原句、收藏、更多、关闭 */
-export const SPLIT_BAR = 56
+export const SPLIT_BAR = 48
 /** 书眉，和至少要看得见的两三行正文 */
 const SPLIT_KEEP = 70 + 116
 export const SPLIT_MIN = 0.26
 /** 竖屏时下面的解释能占到多高。再高就看不到原句了 */
 export const splitMax = (height: number): number => Math.max(SPLIT_MIN + 0.08, Math.min(0.8, 1 - (SPLIT_BAR + SPLIT_KEEP) / height))
 export const clampSplit = (ratio: number, height: number): number => Math.max(SPLIT_MIN, Math.min(splitMax(height), ratio))
+/** 没有拖过时下面占多少。手机矮，译文、几个标签和下面一行都要地方，多给一些；平板一半就够 */
+export const splitRatio = (kept: number, height: number): number => clampSplit(kept === UNSET && height < 1000 ? 0.65 : kept, height)
+/**
+ * 不方便拖的，点一下那条线：不在平时的高度就回到平时；已经在了，平板升到最高，
+ * 手机平时就快到最高了，换成一半，多看几行原文。
+ */
+export function splitTapped(ratio: number, height: number): number {
+  if (Math.abs(ratio - splitRatio(UNSET, height)) > 0.02) return UNSET
+  const max = splitMax(height)
+  return max - ratio > 0.12 ? max : chosenRatio(clampSplit(UNSET, height))
+}
 
 /** 横着拿、又不太窄，解析才放得到旁边 */
 export const isSide = (width: number, height: number): boolean => width > height && width >= 640

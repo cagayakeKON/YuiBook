@@ -123,10 +123,10 @@ test('横屏翻页时把解析拖窄、拖宽，后面几页的字都不会从�
   const reader = await app.openBook('yume')
   if ((await reader.root.getAttribute('data-layout')) === 'scroll') return
   await reader.openQuietly('c001-0003')
-  // 正好一半宽时，那里是下一页的页边，本来就没有字。拖开了才看得出来
+  // 正好一半宽时，那里是下一页的页边，本来就没有字。拖到比一半宽，再一直收到快最窄，都看一遍
   for (const [key, times] of [
-    ['ArrowRight', 5],
-    ['ArrowLeft', 9],
+    ['ArrowLeft', 6],
+    ['ArrowRight', 8],
   ] as const) {
     for (let n = 0; n < times; n++) {
       const { width } = await box(reader.analysis)

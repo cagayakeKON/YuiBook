@@ -1,15 +1,14 @@
 import { styled } from '@mui/material/styles'
-import type { Language } from '@yuibook/languages'
 import type { Word } from '@yuibook/shared'
 import { isFunctionWord } from '@yuibook/shared'
-import { type ElementType, type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, elsewhere, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, type Spot, sentenceDraft, useData, wordDraft } from '../../data/index.ts'
 import { termsOf } from '../../i18n/terms.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
-import { Bone, BookText, Button, Field, Pressable, Reserved } from '../../ui/index.ts'
-import { Asking, type Explaining, Spoken, type Trouble, TroubleButtons } from '../explain/index.ts'
+import { Bone, BookText, Button, Field, Pressable } from '../../ui/index.ts'
+import type { Explaining } from '../explain/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { SaveButton, useNote } from '../saving/index.ts'
 import { SpeakWord, WordFace } from '../word/index.ts'
@@ -126,83 +125,6 @@ export function SaveSentence({ book, s }: { book: Book; s: Sentence }) {
   const { t } = useTranslation('reader')
   return <SaveButton draft={sentenceDraft(placeOf(book, s))} testId={ids.reader.save} size="medium" label={t('favoriteSentence')} />
 }
-/** 中文的译文大约是原文的几成长 */
-const ROOM = 0.75
-const Under = styled('div')({ fontSize: '.95em', lineHeight: 1.6, color: role('on-surface-variant'), padding: '4px 0', '& > button': { marginLeft: 4 } })
-/** 能自己写译文的几种没做成 */
-const CAN_WRITE: Trouble[] = ['key', 'refused', 'bad', 'offline', 'credit', 'badKey', 'model', 'busy']
-interface TranslationProps {
-  ex: Explaining
-  lang: Language
-  /** 译文这一行的样子 */
-  Line: ElementType
-  onWrite(): void
-  /** 正在查的时候放在右边的 */
-  extra?: ReactNode
-}
-/** 译文的位置：正在查时写“正在查”，没有做成时写原因。位置事先留好，写出来以后下面不跳 */
-export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps) {
-  const { t } = useTranslation(['explain', 'reader'])
-  const { s, asking, slow, trouble, gaps, retry } = ex
-  const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
-  if (ex.offer)
-    return (
-      <Button testId={ids.explain.retry} variant="tonal" icon="spark" onClick={retry}>
-        {t('askSentence')}
-      </Button>
-    )
-  // 只有标点的句子，没有要翻的
-  if (!s.translation && !asking && !trouble) return null
-  const wait = (
-    <>
-      <Asking slow={slow} extra={extra} />
-      <Missing>{t('reader:canLeave')}</Missing>
-    </>
-  )
-  const why = trouble && (
-    <Missing data-testid={ids.explain.trouble} data-id={trouble}>
-      {t(`trouble.${trouble}`)}
-    </Missing>
-  )
-  return (
-    <>
-      <Line>
-        {s.translation ? (
-          <Reserved letters={start.letters} data-testid={ids.reader.translation}>
-            {s.translation}
-          </Reserved>
-        ) : (
-          <Reserved letters={start.letters}>{asking ? wait : why}</Reserved>
-        )}
-      </Line>
-      {s.translation && ((asking && start.had) || trouble || gaps) && (
-        <Under>
-          {asking ? wait : why}
-          {gaps && (
-            <>
-              {t('gaps')}
-              <Button testId={ids.explain.fill} size="small" onClick={retry}>
-                {t('fill')}
-              </Button>
-            </>
-          )}
-        </Under>
-      )}
-      {trouble && (
-        <TroubleButtons trouble={trouble} onRetry={retry}>
-          {!s.translation && CAN_WRITE.includes(trouble) && (
-            <Button testId={ids.reader.addTranslation} icon="edit" onClick={onWrite}>
-              {t('write')}
-            </Button>
-          )}
-        </TroubleButtons>
-      )}
-      <Spoken asking={asking} slow={slow} done={start.asking && !trouble} />
-    </>
-  )
-}
-const Missing = styled('span')({ fontSize: '1rem', lineHeight: '26px', fontWeight: 400, color: role('on-surface-variant') })
-
 export function NoteField({ book, s, inputRef, rows = 2 }: { book: Book; s: Sentence; inputRef?: React.Ref<HTMLTextAreaElement>; rows?: number }) {
   const { t } = useTranslation('reader')
   const [text, setText] = useNote(sentenceDraft(placeOf(book, s)))

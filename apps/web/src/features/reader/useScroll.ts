@@ -135,6 +135,8 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     if (Math.abs(d) > 2) glide(d, reveal)
   }, [track, book, glide, plate, layout.side])
 
+  /** 现在的版面是按多宽的窗口排的 */
+  const width = useRef(innerWidth)
   const measure = useCallback(() => {
     const root = track.current
     if (!root) return
@@ -161,7 +163,8 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       frame = requestAnimationFrame(() => {
         const y = root.scrollTop
         if (Math.abs(y - last) > 6) {
-          const mine = gliding.current !== null || Date.now() - auto.current < 900
+          // 转了屏幕、还没有重新排版时，浏览器会自己挪一下，不是用户滚走的
+          const mine = gliding.current !== null || Date.now() - auto.current < 900 || innerWidth !== width.current
           const s = useReader.getState()
           if (!mine) {
             reader.move()
@@ -208,6 +211,10 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     }
   }, [track, active, ready, book, layout.paged, plate, remember, wait, measure])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 按新的宽度排好了
+  useLayoutEffect(() => {
+    width.current = innerWidth
+  }, [layout])
   const placed = useRef<ReaderLayout | null>(null)
   const shownChapter = useRef(chapter.id)
   // biome-ignore lint/correctness/useExhaustiveDependencies: 排版变了才重新找位置

@@ -40,12 +40,12 @@ function useSpot({ spot: { text, word }, lang, native }: SpotProps) {
   const form = terms.form({ pos: word.pos, form: facts.form ?? word.form })
   const cut = cutting(text, word.at, lang.space)
   // 音标是书里这个写法的，写在它旁边
-  return { cut, lang: terms.lang, label: [form, !lang.readingAbove && word.reading].filter(Boolean).join(' '), spoken: form ? t('writtenForm', { text: cut.text, form }) : t('written', { text: cut.text }) }
+  return { cut, lang: terms.lang, form, sound: lang.readingAbove ? '' : (word.reading ?? ''), spoken: form ? t('writtenForm', { text: cut.text, form }) : t('written', { text: cut.text }) }
 }
 /** 书里写成了别的样子：剪下那一小段，标出这个词，后面写变形 */
 export function WordSpot(props: SpotProps) {
-  const { cut, lang, label, spoken } = useSpot(props)
-  return <Excerpt testId={ids.word.excerpt} cutting={cut} lang={props.lang} label={{ text: label, lang }} spoken={spoken} />
+  const { cut, lang, form, sound, spoken } = useSpot(props)
+  return <Excerpt testId={ids.word.excerpt} cutting={cut} lang={props.lang} label={{ text: [form, sound].filter(Boolean).join(' '), lang }} spoken={spoken} />
 }
 const Form = styled('span')({
   display: 'inline-flex',
@@ -56,20 +56,28 @@ const Form = styled('span')({
   color: role('on-surface-variant'),
   '& > b': { fontWeight: 500, color: `var(--word, ${role('on-surface')})`, overflowWrap: 'anywhere' },
   '& > b + i::before': { content: '"·"', margin: '0 5px' },
+  // 音标整个换行，不在斜线后面断开
+  '& > [data-sound]': { whiteSpace: 'nowrap' },
+  '& > i + [data-sound]': { marginLeft: 4 },
 })
 const Hidden = styled('span')(visuallyHidden)
 /** 原句就在旁边时，不用再剪一段：只写书里的写法和变形，如“敷いて·て形” */
 export function WordForm(props: SpotProps) {
-  const { cut, lang, label, spoken } = useSpot(props)
+  const { cut, lang, form, sound, spoken } = useSpot(props)
   return (
     <Form data-testid={ids.word.form} data-id={cut.text} title={spoken}>
       <Hidden>{spoken}</Hidden>
       <BookText as="b" lang={props.lang} aria-hidden>
         {cut.text}
       </BookText>
-      {label && (
+      {form && (
         <i lang={lang} aria-hidden>
-          {label}
+          {form}
+        </i>
+      )}
+      {sound && (
+        <i data-sound="" aria-hidden>
+          {sound}
         </i>
       )}
     </Form>

@@ -51,6 +51,7 @@ export type { DataState } from './store.ts'
 export * from './text.ts'
 export * from './usage/index.ts'
 export * from './usage/report.ts'
+export { setWordColumns, useWordColumns, type WordColumns } from './wordColumns.ts'
 
 export const dataStore = createDataStore()
 export const contentStore = createContentStore(CONTENT_DB)

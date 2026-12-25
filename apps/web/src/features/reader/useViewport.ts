@@ -38,9 +38,11 @@ export function useViewport(): { width: number; height: number } {
     const changed = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (document.activeElement?.matches('textarea, input')) return
+        const typing = document.activeElement?.matches('textarea, input')
         setView((old) => {
           const next = size()
+          // 正在写字时只有高度变，是软键盘。宽度也变了，是转了屏幕、拖了窗口，照样重新排
+          if (typing && next.width === old.width) return old
           const dh = Math.abs(next.height - old.height)
           return next.width === old.width && (!dh || (next.width < 900 && dh < 120)) ? old : next
         })

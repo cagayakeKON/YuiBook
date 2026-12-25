@@ -550,12 +550,38 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.reader.pickWord('長い')
     },
   },
-  readerFolds: {
+  readerStructure: {
     path: '/read/yume',
     go: async (app) => {
       await app.reader.openQuietly('c001-0003')
-      for (const fold of [app.reader.folds.structure, app.reader.folds.grammar]) if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-      await expect(app.reader.folds.grammarItems.first()).toBeVisible()
+      await app.reader.see('structure')
+      await app.reader.structurePart('女は').click()
+    },
+  },
+  readerGrammar: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      await app.reader.see('grammar')
+      await expect(app.reader.grammarItems.first()).toBeInViewport()
+    },
+  },
+  readerNote: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      await app.reader.see('note')
+      await app.reader.noteEdit.click()
+      await app.reader.note.fill('头发铺开的样子，很好看。')
+    },
+  },
+  // 右边一栏排成一栏；上下分开时没有这个选择
+  readerOneColumn: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      if (await app.reader.columns(1).isVisible()) await app.reader.columns(1).click()
+      await app.reader.pickWord('長い')
     },
   },
   selection: { path: '/read/yume', go: (app) => choose(app, 7, 7) },
@@ -808,7 +834,10 @@ test.describe('英语界面', () => {
     'reader',
     'readerActions',
     'readerWord',
-    'readerFolds',
+    'readerStructure',
+    'readerGrammar',
+    'readerNote',
+    'readerOneColumn',
     'readerSettings',
     'tapMode',
     'selection',

@@ -38,12 +38,9 @@ export interface Settings {
   tallTurning: Turning
   /** 横屏时，右边的解释占多宽 */
   panelRatio: number
-  /** 竖屏时，下面的解释最多占多高。内容短就只占内容那么高 */
+  /** 竖屏时，下面的解释占多高 */
   splitRatio: number
-  /** 竖屏时结构和语法是不是展开的 */
-  showStructure: boolean
-  showGrammar: boolean
-  /** 横屏时的，地方大，一开始就展开 */
+  /** 横屏时，右边的句子结构和语法是不是展开的 */
   sideStructure: boolean
   sideGrammar: boolean
   sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
@@ -92,8 +89,6 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   tallTurning: turning,
   panelRatio: z.number().min(0).max(1),
   splitRatio: z.number().min(0).max(1),
-  showStructure: z.boolean(),
-  showGrammar: z.boolean(),
   sideStructure: z.boolean(),
   sideGrammar: z.boolean(),
   sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
@@ -144,8 +139,6 @@ export const useSettings = create<Settings>()(
       tallTurning: 'scroll',
       panelRatio: 0.5,
       splitRatio: 0.5,
-      showStructure: false,
-      showGrammar: false,
       sideStructure: true,
       sideGrammar: true,
       sentenceAction: 'actions',

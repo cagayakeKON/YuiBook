@@ -12,10 +12,13 @@ export interface Spot {
   id: string
   word: number | null
 }
-/** 解析开着的那一句。选中的是词组时，phrase 是它从第几个字开始 */
+/** 解析开着的那一句。选中的是词组时，phrase 是它从第几个字开始；选中句子结构、语法里提到的一段时，span 是它在原句的位置 */
 export interface Opened extends Spot {
   phrase?: number
+  span?: [number, number]
 }
+/** 解释里的四样。手机上一次看一样，电脑上从上到下排着 */
+export type Part = 'words' | 'structure' | 'grammar' | 'note'
 export interface Selection {
   /** 从哪一句开始选的 */
   id: string
@@ -38,8 +41,10 @@ export interface ReaderState {
   /** 解析开着的是哪一句，标出其中哪个词 */
   actions: (Spot & Pick<Selection, 'rects' | 'at'>) | null
   open: Opened | null
-  /** 点开一句时加一。连续朗读自己走到下一句不算 */
+  /** 用户要看一句的解释时加一：点同一句、关掉再开、上一句下一句都算。解释跟着它从头写起。连续朗读自己走到下一句不算 */
   openTurn: number
+  /** 手机上在看哪一样。查完一个词回来、转屏幕都不变，点开一句才回到词语 */
+  part: Part
   /** 用户自己翻过、滚过了 */
   moved: boolean
   /** 正文的最后一句看完了 */
@@ -58,7 +63,7 @@ export interface ReaderState {
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, actions: null, open: null, openTurn: 0, moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
+const START: ReaderState = { at: null, chapter: null, edge: null, actions: null, open: null, openTurn: 0, part: 'words', moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
@@ -73,9 +78,18 @@ export const reader = {
   end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
   leave: () => get().anchor && set({ anchor: null, highlight: null }),
-  open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
+  /**
+   * 看一句的解释，从译文和第一个词看起。
+   * near 是手指点在哪个词上：只用来让正文停在那里，不选中它，解释也不滚过去。word 是从查询、搜索来的，原句里标出它。
+   */
+  open: (id: string, { near = null, word = null }: { near?: number | null; word?: number | null } = {}) => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
+  /** 连续朗读走到了下一句，解释跟着换。不是用户要看的，手机上还停在刚才那一样 */
+  follow: (id: string) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
   /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
-  pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) } } : s)),
+  pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) }, part: 'words' } : s)),
+  /** 在句子结构、语法里点了一段：原句里标出这几个字。null 是放开 */
+  locate: (span: [number, number] | null, part: Part) => set((s) => (s.open ? { open: { id: s.open.id, word: null, ...(span && { span }) }, part } : s)),
+  turn: (part: Part) => set({ part }),
   /** 去书里的另一处，只是过去，不点开 */
   goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),
@@ -85,7 +99,9 @@ export const reader = {
   show: (pop: Pop) => set({ ...QUIET, pop }),
   toggle: (pop: Pop) => set((s) => ({ ...QUIET, pop: s.pop === pop ? null : pop })),
   select: (selection: Selection) => set({ ...QUIET, selection }),
-  note: () => set((s) => ({ noting: s.noting + 1 })),
+  note: () => set((s) => ({ noting: s.noting + 1, part: 'note' })),
+  /** 笔记写完了 */
+  noted: () => get().noting > 0 && set({ noting: 0 }),
   correct: (correcting: boolean, correctAt: number | null = null) => set({ ...QUIET, correcting, correctAt }),
   lookUp: (lookingUp: boolean) => set((s) => ({ ...QUIET, pop: s.pop === 'find' ? 'find' : null, lookingUp })),
   menu: (menu: ReaderState['menu']) => set({ menu, actions: null }),

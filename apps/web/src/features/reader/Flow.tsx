@@ -70,6 +70,8 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     '&[data-on]': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -3px ${role('primary')}`, textDecoration: 'none' },
     '&[data-saved]:not([data-on])': { textDecorationColor: role('outline-variant') },
   },
+  // 选中的是连着的几个词，中间的空格和标点也标上，不断开
+  '& [data-open] [data-between]': { background: role('primary-container'), boxShadow: `inset 0 -3px ${role('primary')}` },
   // 往下滚：跟着页面往下排
   '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > [data-run]': { position: 'static', height: 'auto', width: 'auto', padding: 0, columnCount: 'auto', '& > .lead': { display: 'none' } } },
 })
@@ -127,17 +129,20 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
   const cut = last && lang.justify ? tailFrom(texts) : all.length
   // 最后一个词太长，不能整个连着走，就只连它最后两个字
   const glued = last && lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
+  /** 前面最近的一个词是第几个 */
+  let before = -1
   const parts = all.map((p, i) => {
     const from = at
     const n = p.n ?? -1
     at += p.text.length
+    if (p.word) before = n
     return p.word ? (
       <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={wordSaved(saved, p.word) || undefined} data-on={(open && word !== null && n >= word && n <= (until ?? word)) || undefined}>
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
       </span>
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
-      <span key={`gap-${i}`}>
+      <span key={`gap-${i}`} data-between={(open && word !== null && until !== null && before >= word && before < until) || undefined}>
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} ruby={ruby} />
       </span>
     )

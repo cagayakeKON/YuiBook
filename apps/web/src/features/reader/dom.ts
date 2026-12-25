@@ -9,14 +9,10 @@ export const lastRect = (el: Element | null | undefined): DOMRect | undefined =>
   const all = el?.getClientRects()
   return all?.[all.length - 1]
 }
-/**
- * 把词表里选中的那一格露出来。词表先画一遍，量好了才分成两栏，所以等它排好再看要不要滚：
- * 微任务排在那之后，又在画到屏幕上之前。还没排好就滚，会白白滚走一截，把译文切掉半行。
- */
-export function showPicked(box: Element): () => void {
-  let live = true
-  queueMicrotask(() => live && box.querySelector('[data-vocabulary] [data-on]')?.scrollIntoView({ block: 'nearest' }))
-  return () => {
-    live = false
-  }
+/** 自己点开的一段要看得见：一屏放得下就整个露出来，放不下就把标题放到最上面 */
+export function reveal(section: HTMLElement): void {
+  const box = section.closest<HTMLElement>('[data-study]')
+  if (!box) return
+  const [area, own] = [box.getBoundingClientRect(), section.getBoundingClientRect()]
+  if (own.bottom > area.bottom) box.scrollTop += Math.min(own.bottom - area.bottom, own.top - area.top)
 }

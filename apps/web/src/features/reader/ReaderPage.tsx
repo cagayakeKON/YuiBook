@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getData, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
-import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
+import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
 import { background } from '../../errors.ts'
 import { leaveCover, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
@@ -69,14 +69,12 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const { zoom, ruby, bookFace, wideTurning, tallTurning, learnedTap, sentenceAction, playerBar } = useSettings()
   const [query, setQuery] = useState('')
   const panelRatio = useSettings((s) => s.panelRatio)
-  const [ratio, setRatio] = useState(panelRatio)
-  useEffect(() => setRatio(panelRatio), [panelRatio])
+  /** 正在拖的时候 */
+  const [dragged, setDragged] = useState<number | null>(null)
   const open = useReader((s) => s.open)
   const highlight = useReader((s) => s.highlight)
-  const auto = useAutoAsk(
-    useReader((s) => s.openTurn),
-    book,
-  )
+  const turn = useReader((s) => s.openTurn)
+  const auto = useAutoAsk(turn, book)
   const pop = useReader((s) => s.pop)
   const actions = useReader((s) => s.actions)
   const selection = useReader((s) => s.selection)
@@ -125,7 +123,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     setOverride(!bar)
   }
   const reservePlayer = side || playerBar === 'always' || (paged && bar)
-  const layout = useMemo(() => computeLayout({ ...viewport, open: beside, reservePlayer, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio: clampRatio(ratio, viewport.width) }), [viewport, beside, reservePlayer, paged, zoom, ruby, ratio, book.lang])
+  const ratio = dragged === null ? sideRatio(panelRatio, viewport.width) : clampRatio(dragged, viewport.width)
+  const layout = useMemo(() => computeLayout({ ...viewport, open: beside, reservePlayer, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio }), [viewport, beside, reservePlayer, paged, zoom, ruby, ratio, book.lang])
   const track = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const tip = (sentenceAction === 'actions' || sentenceAction === 'explain' || sentenceAction === 'both') && !learnedTap && !isOpen && !!book.record.sample && plate && !!book.sentences[first.from]?.translation
@@ -322,7 +321,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   } as CSSProperties
   const shared = { book, chapter, previous, next, plate, ruby, on, highlight, action: book.indexOf(actions?.id), actionTip: sentenceAction === 'actions' }
   const whole = <PrepareLink book={book} chapter={chapter} />
-  const chosen = { word: open?.word ?? null, phrase: open?.phrase ?? null }
+  const chosen = { word: open?.word ?? null, phrase: open?.phrase ?? null, span: open?.span, turn }
   const marks = markedWords(sentence, open)
   const sheet = sentence && !side ? <SplitAnalysis book={book} auto={auto} s={sentence} {...chosen} height={viewport.height} typing={!!keyboard} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onStep={step} /> : null
   const uiFont = { fontFamily: fonts.ui } as const
@@ -373,16 +372,14 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 auto={auto}
                 s={sentence}
                 {...chosen}
-                onListen={() => listen(openIndex)}
                 onListenOnce={() => listenOnce(openIndex)}
                 onEdit={edit}
                 extra={whole}
                 onStep={step}
-                onResize={setRatio}
+                onResize={setDragged}
                 onResized={(r) => {
-                  const next = clampRatio(r, viewport.width)
-                  setRatio(next)
-                  setSettings({ panelRatio: next })
+                  setDragged(null)
+                  setSettings({ panelRatio: r === null ? UNSET : chosenRatio(clampRatio(r, viewport.width)) })
                 }}
               />
             )}
@@ -444,7 +441,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
 const seen = new Set<string>()
 function showTarget(id: string, word: number | null, source?: ReadTarget['source']) {
   if (source === 'search' && useSettings.getState().searchResult === 'locate') reader.goTo(id, true)
-  else reader.open(id, word)
+  else reader.open(id, { word })
 }
 function enterBook(book: Book, target: ReadTarget | null) {
   const hit = book.ids[book.indexOf(target?.sentenceId)]

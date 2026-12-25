@@ -1,72 +1,124 @@
 import { styled } from '@mui/material/styles'
+import { useTranslation } from 'react-i18next'
+import { setWordColumns, useWordColumns, type WordColumns } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
-import { Pressable } from '../../ui/index.ts'
-import { ACTIONS, CELL, type CellParts, cell, measuring, PhraseCell, picked, SMALL, SOUND, TARGET, useEntries, useShapes, type VocabularyProps, WordCell } from './words.tsx'
+import { corner, role } from '../../theme/index.ts'
+import { Icon, Pressable } from '../../ui/index.ts'
+import { cell, hovered, PICKED, RULE, size } from './look.ts'
+import { type CellParts, Cells, type useEntries, type VocabularyProps } from './words.tsx'
 
-const GAP = 26
-const PAD = 12
-const APART = 16
-const RULE = `1px solid color-mix(in srgb, ${role('outline-variant')} 78%, transparent)`
+const Choice = styled('div')({
+  minWidth: 0,
+  display: 'flex',
+  gap: 3,
+  marginRight: -4,
+  '& > button': { position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, minWidth: 62, minHeight: 31, padding: '0 9px', borderRadius: corner.chip, fontSize: size(12.5), fontWeight: 450, letterSpacing: '.02em', whiteSpace: 'nowrap', color: role('on-surface-variant') },
+  '& > button[aria-pressed=true]': { background: PICKED, color: role('primary'), fontWeight: 600 },
+  // 文字很长的语言写不下时用省略号
+  '& > button > span:last-of-type': { overflow: 'hidden', textOverflow: 'ellipsis' },
+  // 看着小，上下多出来的一点也点得到
+  '& > button::after': { content: '""', position: 'absolute', inset: '-7px 0' },
+  '@media (pointer: coarse)': { '& > button': { minHeight: 44, minWidth: 66 } },
+})
+const ALL: readonly WordColumns[] = [1, 2]
+/** 词语排一栏还是两栏。只管这里，和收藏的栏数没有关系 */
+export function ColumnChoice() {
+  const { t } = useTranslation('reader')
+  const columns = useWordColumns((x) => x.columns)
+  return (
+    <Choice role="group" aria-label={t('study.columns')}>
+      {ALL.map((n) => (
+        <Pressable key={n} data-testid={ids.reader.wordColumns} data-id={n} aria-pressed={columns === n} onClick={() => setWordColumns(n)}>
+          <Icon name={n === 1 ? 'oneColumn' : 'twoColumns'} size={16} />
+          <span>{t(n === 1 ? 'study.one' : 'study.two')}</span>
+        </Pressable>
+      ))}
+    </Choice>
+  )
+}
 
-/** 宽栏的词表：两栏对齐，一格像词典的一条。原形、意思在一行，词性、重音、书里的写法和用法排在下面一行 */
-const Grid = styled('ul')({
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
-  columnGap: GAP,
-  margin: `0 -${PAD}px`,
-  ...measuring,
+const Lines = styled('ul')({ margin: '0 -8px', paddingBottom: 12 })
+/** 一栏：左边是读音和原形，右边是意思，意思都从同一个地方写起，像词典的一条 */
+const Line = styled('li')(cell, hovered, {
+  minHeight: 56,
+  borderRadius: corner.pillSmall,
+  '&:not(:first-of-type)::before': { content: '""', position: 'absolute', inset: '0 8px auto', height: 1, background: RULE },
+  '&[data-on]': { background: PICKED },
+  '&[data-on]::before, &[data-on] + &::before': { opacity: 0 },
+  '& > .pick': { display: 'grid', gridTemplateColumns: 'clamp(81px,24cqi,132px) minmax(0,1fr)', alignItems: 'center', gap: 12, minHeight: 56, padding: '7px calc(var(--key) * 3 + 2px) 7px 8px' },
+  '&[data-below] > .pick': { gridTemplateColumns: 'minmax(0,.97fr) minmax(0,1fr)', paddingBlock: 9 },
+  '& > .sound': { top: 'calc(50% - max(38px,var(--key)) / 2)', right: 0 },
+  '& > .acts': { top: 'calc(50% - max(38px,var(--key)) / 2)', right: 'var(--key)' },
+  '& .kept': { top: 'calc(50% - 9px)', right: 'calc(var(--key) * 1.5 - 9px)' },
+  '&[data-on] .lemma': { textDecoration: `underline 1.5px`, textUnderlineOffset: 4 },
+  '& .meaning': { display: 'block', fontSize: size(14.5), lineHeight: 1.48 },
+  '& .fine': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', marginTop: 2, '&:empty': { display: 'none' } },
+  // 音标写在下面的语言，标签跟在意思后面，变形写在下一行
+  '&[data-below] .brief': { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '3px 7px', '& > .meaning': { fontSize: size(14) }, '& > .fine': { display: 'contents' }, '& .form': { flexBasis: '100%' } },
+  // 一栏里标签不垫底色，只留词性的颜色
+  '&& [data-tinted]': { padding: 0, fontSize: size(12), background: 'none', color: `color-mix(in srgb, var(--word, ${role('on-surface-variant')}) 73%, ${role('on-surface-variant')})` },
 })
-const Cell = styled('li')(cell, {
-  minHeight: CELL + 1,
-  borderBottom: RULE,
-  '&:not([data-shape=half])': { gridColumn: '1/-1' },
-  '&[data-on]': { ...picked, borderBottomColor: 'transparent' },
-  '@media (hover: hover)': { '&:not([data-on]):has(> .pick:hover)': { background: `color-mix(in srgb, ${role('on-surface')} 4%, transparent)` } },
-  '& > .pick': {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(var(--head,4em),max-content) minmax(0,1fr)',
-    columnGap: APART,
-    // 没有读音的那一格，原形和旁边的仍然在一条线上
-    alignContent: 'end',
-    padding: `10px ${PAD}px 11px`,
-  },
-  '& .reading': { gridColumn: '1/-1', justifySelf: 'start', marginRight: SOUND },
-  '& .lemma': { fontSize: '1.42em', lineHeight: 1.36 },
-  '& .meaning': { paddingTop: '.3em', lineHeight: 1.45, textWrap: 'pretty', overflowWrap: 'anywhere' },
-  '& .line': { gridColumn: '1/-1', justifySelf: 'start', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 10px', marginTop: 3, minHeight: 22, paddingRight: ACTIONS },
-  // 读音在原形下面的：意思旁边有两行的高度
-  '&[data-below]:not([data-shape=flow])': { '& .reading': { gridColumn: 1, gridRow: 2, marginRight: 0 }, '& .meaning': { gridRow: '1 / span 2', paddingRight: SOUND } },
-  '&[data-shape=flow] > .pick': { gridTemplateColumns: 'minmax(0,1fr)', '& > .lemma': { whiteSpace: 'normal', overflowWrap: 'anywhere', textWrap: 'balance' }, '& > .reading': { whiteSpace: 'normal' }, '& > .meaning': { paddingTop: 2, paddingRight: 0, lineHeight: 1.6 } },
-  '&[data-shape=flow][data-below] .lemma': { paddingRight: SOUND },
-})
-const Small = styled('ul')({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,284px),1fr))', columnGap: GAP, margin: `6px -${PAD}px 10px` })
-const SmallCell = styled('li')(cell, {
-  minHeight: TARGET,
-  '&[data-on]': picked,
-  '@media (hover: hover)': { '&:not([data-on]):has(> .pick:hover)': { background: `color-mix(in srgb, ${role('on-surface')} 4%, transparent)` } },
-  '& > .pick': { display: 'flex', alignItems: 'baseline', alignContent: 'center', gap: 10, padding: `9px ${SMALL}px 9px ${PAD}px` },
-  '& > .acts': { right: TARGET },
-  '& .kept': { right: TARGET + 11 },
-  '& .lemma': { fontSize: '1.08em' },
-  '& .meaning': { fontSize: '.92em', lineHeight: 1.45, color: role('on-surface-variant'), overflowWrap: 'anywhere', '& > small': { fontSize: 'inherit' } },
+const Duo = styled('ul')({ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '5px 9px', margin: '0 -8px', paddingBottom: 12 })
+/** 两栏：读音、原形和标签在上面，意思在下面。写长了在格子里换行，不占到旁边去 */
+const Cell = styled('li')(cell, hovered, {
+  minHeight: 'max(79px,calc(var(--key) * 2))',
+  borderRadius: corner.pillSmall,
+  '&:not([data-on])::before': { content: '""', position: 'absolute', inset: 'auto 9px -3px', height: 1, background: RULE },
+  // 最后一行下面不用线
+  '&:last-of-type::before, &:nth-last-of-type(2):nth-of-type(odd)::before': { opacity: 0 },
+  '&[data-on]': { background: PICKED },
+  '& > .pick': { display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', gap: 3, padding: '6px 9px 8px' },
+  '& > .sound': { top: 0, right: 0 },
+  '& > .acts': { bottom: 0, right: 0 },
+  '& .kept': { right: 'calc(var(--key) / 2 - 9px)', bottom: 'calc(max(38px,var(--key)) / 2 - 9px)' },
+  '& .head': { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', alignContent: 'flex-end', gap: '2px 7px', minHeight: 42, paddingRight: 'calc(var(--key) - 9px)' },
+  '& .head [data-tinted]': { marginBottom: 3 },
+  '&[data-below] .head': { alignItems: 'flex-start', alignContent: 'flex-start', '& [data-tinted]': { marginTop: 2 } },
+  '& .name': { minWidth: 0, maxWidth: '100%' },
+  '&[data-on] .lemma': { textDecoration: 'underline 1.5px', textUnderlineOffset: 4 },
+  '& .meaning': { lineHeight: 1.47 },
+  // 意思和书里的写法各起一行；最后空出两个按钮的宽，写到右下角之前就换行，选中时按钮不压住字
+  '& .gloss': { display: 'block', '& .form::before': { content: '"\\A"', whiteSpace: 'pre' }, '&::after': { content: '""', display: 'inline-block', width: 'calc(var(--key) * 2 - 12px)', height: 1 } },
+  '@container reader-panel (max-width: 400px)': { '& .lemma': { fontSize: size(18) }, '& .head': { columnGap: 5 } },
 })
 
-const draw = (above: boolean) => (p: CellParts) => (
-  <Cell {...p.root} data-below={above ? undefined : ''}>
+const drawLine = (above: boolean) => (p: CellParts) => (
+  <Line {...p.root}>
     <Pressable className="pick" data-testid={ids.reader.wordPick} {...p.pick}>
-      {above && p.reading}
-      {p.lemma}
-      <span className="meaning">{p.meaning}</span>
-      {!above && p.reading}
-      <span className="line">
+      <span className="name">
+        {above && p.reading}
+        {p.lemma}
+        {!above && p.reading}
+      </span>
+      <span className="brief">
+        <span className="meaning">{p.meaning}</span>
+        <span className="fine">
+          {p.tags}
+          {p.forms}
+          {p.notes}
+        </span>
+      </span>
+      {p.kept}
+    </Pressable>
+    {p.acts}
+    {p.sound}
+  </Line>
+)
+const drawCell = (above: boolean) => (p: CellParts) => (
+  <Cell {...p.root}>
+    <Pressable className="pick" data-testid={ids.reader.wordPick} {...p.pick}>
+      <span className="head">
+        <span className="name">
+          {above && p.reading}
+          {p.lemma}
+          {!above && p.reading}
+        </span>
         {p.tags}
+      </span>
+      <span className="gloss">
+        <span className="meaning">{p.meaning}</span>
         {p.forms}
-        {p.notes.map((x) => (
-          <span key={x} className="note">
-            {x}
-          </span>
-        ))}
+        {p.notes}
       </span>
       {p.kept}
     </Pressable>
@@ -74,42 +126,14 @@ const draw = (above: boolean) => (p: CellParts) => (
     {p.acts}
   </Cell>
 )
-const drawSmall = (p: CellParts) => (
-  <SmallCell {...p.root}>
-    <Pressable className="pick" data-testid={ids.reader.wordPick} {...p.pick}>
-      {p.lemma}
-      <span className="meaning">{p.meaning}</span>
-      {p.kept}
-    </Pressable>
-    {p.sound}
-    {p.acts}
-  </SmallCell>
-)
-
-/** 右边一栏的词表。短的两个一行，长的自己占一行；助词排在最后 */
-export function SideVocabulary(props: VocabularyProps) {
-  const { book, ex, phrase } = props
-  const { entries, particles } = useEntries(props)
+/** 右边一栏的词表。换栏数时每一格还是同一个词，选中的不变 */
+export function SideVocabulary({ book, ex, phrase, entries }: Omit<VocabularyProps, 'word'> & Pick<ReturnType<typeof useEntries>, 'entries'>) {
+  const columns = useWordColumns((x) => x.columns)
   const above = book.lang.readingAbove
-  const { grid, shapes } = useShapes(entries, { gap: GAP, pad: PAD * 2, apart: APART, above })
-  const render = draw(above)
+  const List = columns === 1 ? Lines : Duo
   return (
-    <div data-vocabulary="">
-      {entries.length > 0 && (
-        <Grid ref={grid}>
-          {entries.map((e, i) => {
-            const shared = { book, ex, shape: shapes[i] ?? 'row', render }
-            return e.item ? <WordCell key={e.key} {...shared} item={e.item} /> : <PhraseCell key={e.key} {...shared} phrase={e.phrase} on={phrase === e.phrase.at[0]} />
-          })}
-        </Grid>
-      )}
-      {particles.length > 0 && (
-        <Small>
-          {particles.map((p) => (
-            <WordCell key={p.word.at[0]} book={book} ex={ex} shape="row" item={p} testId={ids.reader.particle} render={drawSmall} />
-          ))}
-        </Small>
-      )}
-    </div>
+    <List data-columns={columns}>
+      <Cells book={book} ex={ex} phrase={phrase} entries={entries} render={columns === 1 ? drawLine(above) : drawCell(above)} />
+    </List>
   )
 }

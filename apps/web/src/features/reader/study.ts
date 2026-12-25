@@ -1,9 +1,9 @@
-import type { Language } from '@yuibook/languages'
-import { type Sentence, wordText } from '../../data/index.ts'
+import { isFunctionWord } from '@yuibook/shared'
+import { hasLetters, type Sentence, wordText } from '../../data/index.ts'
 
 /**
- * 单词表怎么排：挨着的两个都放得下半行，就并排；放不下的、剩下单独一个的，占满一行。
- * 顺序一直是原文里的顺序，不为了凑对把后面的提上来。
+ * 手机上的单词表怎么排：挨着的两个都放得下半行，就并排；放不下的、剩下单独一个的，占满一行。
+ * 顺序一直是原文里的顺序，不为了凑对把后面的提上来。电脑上排几栏由用户选，不用这个。
  */
 export function pairUp(fits: readonly boolean[]): number[][] {
   const rows: number[][] = []
@@ -12,92 +12,6 @@ export function pairUp(fits: readonly boolean[]): number[][] {
     else rows.push([i])
   }
   return rows
-}
-
-/** 一格里几样东西各自不换行时有多宽 */
-export interface Natural {
-  reading: number
-  lemma: number
-  meaning: number
-  /** 最下面一行：词性、重音这些 */
-  line: number
-}
-/** 半行；整行，意思写在旁边；整行，意思写在下面 */
-export type Shape = 'half' | 'row' | 'flow'
-export interface Room {
-  /** 整行能写字的宽度，和两栏之间的空 */
-  width: number
-  gap: number
-  /** 一格左右两边的空加起来 */
-  pad: number
-  /** 原形和意思之间的空 */
-  apart: number
-  /** 右上角的喇叭、右下角的两个按钮，各要从字那里让出多少 */
-  sound: number
-  actions: number
-  /** 一个字多宽 */
-  em: number
-  /** 读音写在原形上面，喇叭在读音那一行。写在下面的，喇叭和意思在同一行，意思旁边有两行的高度 */
-  above: boolean
-}
-/** 原形占到这么多，就不再让别的格子跟着它把意思往右推 */
-const HEAD = 0.56
-/** 意思在旁边最多写两行，再多就写到下面去。换行时行尾总会空一点 */
-const BESIDE = 1.85
-/** 旁边至少有几个字宽，才分成两行写 */
-const WRAP = 5
-/**
- * 每一格怎么排。只按量到的宽度算：选中一格时右下角要出现两个按钮，位置现在就留好，到时候哪里都不动。
- * head 是意思从哪里写起，几格对齐。
- */
-export function arrange(cells: readonly Natural[], { width, gap, pad, apart, sound, actions, em, above }: Room): { head: number; shapes: Shape[] } {
-  const half = (width - gap) / 2 - pad
-  const full = width - pad
-  /** 意思左边那几样有多宽 */
-  const left = (c: Natural) => (above ? c.lemma : Math.max(c.lemma, c.reading))
-  const head = Math.ceil(Math.max(em * 3, ...cells.map(left).filter((w) => w <= half * HEAD)))
-  const beside = (c: Natural, width: number) => width - Math.max(head, left(c)) - apart - (above ? 0 : sound)
-  const fits = (c: Natural) => {
-    const room = beside(c, half)
-    return (!above || c.reading + sound <= half) && c.line + actions <= half && c.meaning <= room * (!above && room >= em * WRAP ? BESIDE : 1)
-  }
-  const shapes = pairUp(cells.map(fits)).flatMap((row): Shape[] => {
-    if (row.length > 1) return ['half', 'half']
-    const c = cells[row[0] as number] as Natural
-    const room = beside(c, full)
-    return [c.reading + sound <= full && left(c) <= full * HEAD && room > 0 && c.meaning <= room * BESIDE ? 'row' : 'flow']
-  })
-  return { head, shapes }
-}
-
-const SENTENCE_END = /[。！？!?\n]|\.(?=\s|$)/
-/** 断开以后读起来还是一截完整的话的地方 */
-const PHRASE = /(?<=[，、；：。！？,;:→])\s*|(?<=\s→\s)/
-/** 收起来时最多写这么宽，按全角字算。再长就停在一个完整的短句后面 */
-const LEAD = 34
-
-export interface Lead {
-  phrases: string[]
-  /** 后面还有 */
-  more: boolean
-}
-/** 句子结构常常是几句自由写的话。收起来时写第一句，太长就停在标点那里，不从词的中间切开 */
-export function leadOf(text: string, width: Language['width']): Lead {
-  const all = text.trim()
-  const end = all.search(SENTENCE_END)
-  const first = end < 0 ? all : all.slice(0, end)
-  const pieces = first.split(PHRASE).filter(Boolean)
-  const phrases: string[] = []
-  let used = 0
-  for (const p of pieces) {
-    if (phrases.length && used + width(p) > LEAD) break
-    phrases.push(p)
-    used += width(p)
-  }
-  const cut = phrases.length < pieces.length
-  // 停在标点后面时，不留一个孤零零的逗号
-  if (cut) phrases.push(`${(phrases.pop() ?? '').replace(/[，、；：,;:]\s*$/, '')}…`)
-  return { phrases, more: cut || (end >= 0 && all.slice(end + 1).trim() !== '') }
 }
 
 const KANA = /[\u3040-\u30ff]/
@@ -166,3 +80,92 @@ export function wordsWithin(s: Sentence, [from, to]: readonly [number, number]):
   if (at < to) out.push({ text: s.text.slice(at, to), word: null })
   return out
 }
+
+/** 引号里的字中间常常省略一截：「女が…と云う」说的是两处 */
+const GAP = /…+|\.{3,}|[〜～~]/
+/** 中文、日语的说明里，英语原文常常不加引号，直接写在句子里 */
+const LATIN = /[A-Za-z][A-Za-z’'-]*(?: [A-Za-z][A-Za-z’'-]*)*/g
+/** 英语的说明里直接写着的日语。单独一个假名多半在说助词的用法，不算 */
+const EAST = /[\u3040-\u30ff\u4e00-\u9fff々]{2,}|[\u4e00-\u9fff]/g
+const countOf = (text: string, letter: RegExp) => text.match(letter)?.length ?? 0
+/** 不在一个词的中间断开 */
+const whole = (sentence: string, from: number, to: number) => !/[a-z]/i.test(sentence.slice(from, from + 1)) || !(/[a-z]/i.test(sentence[from - 1] ?? '') || /[a-z]/i.test(sentence[to] ?? ''))
+/**
+ * 句子结构的说明里提到了原句的哪几段，按原文的先后排。点一段，正文里就标出那几个字。
+ * 和原句一字不差、只有一处的才算，说明里没有提到的不替它分。
+ */
+export function segmentsOf(structure: string, s: Sentence): [number, number][] {
+  const latin = !/[\u3040-\u30ff\u4e00-\u9fff]/.test(s.text) && /[\u3040-\u30ff\u4e00-\u9fff]/.test(structure)
+  const said = [...structure.matchAll(QUOTED)].map((m) => m[1] ?? m[2] ?? '')
+  if (latin) said.push(...(structure.match(LATIN) ?? []))
+  // 说明里字母比汉字、假名多，是用英语写的
+  else if (countOf(structure, /[A-Za-z]/g) > countOf(structure, /[\u3040-\u30ff\u4e00-\u9fff]/g)) said.push(...(structure.match(EAST) ?? []))
+  const found = new Map<string, [number, number]>()
+  for (const part of said.flatMap((x) => x.split(GAP))) {
+    // 英语引在句子外面时，开头的大小写、结尾的标点会和原句不一样
+    const text = part.trim().replace(/^[，、,.;:]+|[，、。,.;:!?]+$/g, '')
+    if (!hasLetters(text)) continue
+    const [line, wanted] = [s.text.toLowerCase(), text.toLowerCase()]
+    const at = line.indexOf(wanted)
+    if (at < 0 || line.indexOf(wanted, at + 1) >= 0 || !whole(s.text, at, at + text.length)) continue
+    found.set(`${at}-${at + text.length}`, [at, at + text.length])
+  }
+  // 整句都引了的，不是其中一段
+  return [...found.values()].filter(([a, b]) => hasLetters(s.text.slice(0, a) + s.text.slice(b))).sort((x, y) => x[0] - y[0] || y[1] - x[1])
+}
+
+/** 一段字里有哪几个词，碰到一点就算 */
+export const wordsIn = (s: Sentence, [from, to]: readonly [number, number]): number[] => s.words.flatMap((w, i) => (w.at[0] < to && w.at[1] > from ? [i] : []))
+/** 把一段字往两边补成整个的词：「ている」补成「横たえている」 */
+export function wholeWords(s: Sentence, at: readonly [number, number]): [number, number] {
+  const all = wordsIn(s, at)
+  const [first, last] = [s.words[all[0] ?? -1], s.words[all.at(-1) ?? -1]]
+  return first && last ? [first.at[0], last.at[1]] : [at[0], at[1]]
+}
+/**
+ * 一段里几个实词的意思，和它在句子里的作用。都是这一句已经有的解释，没有的就空着。
+ * 以助词结尾的，作用就是那个助词的；不然看最后一个词是什么变形、什么词，tail 是要写它的叫法的词。
+ */
+export function glossOf(s: Sentence, at: readonly [number, number]): { meaning: string; role: string; tail: Tail | null } {
+  const touched = wordsIn(s, at).flatMap((n) => s.words[n] ?? [])
+  // 只碰到一半的词不算在里面：of sitting 的 of 属于前面的 tired of。整段都在一个词里面的，说的就是那个词
+  const inside = touched.filter((x) => x.at[0] >= at[0] && x.at[1] <= at[1])
+  const words = inside.length ? inside : touched
+  const phrase = s.phrases?.find((p) => p.at[0] === at[0] && p.at[1] === at[1])
+  const last = words.at(-1)
+  const small = !!last && isFunctionWord(last)
+  return {
+    meaning: phrase?.meaning ?? words.flatMap((w) => (isFunctionWord(w) || !w.meaning ? [] : [w.meaning])).join(' · '),
+    role: words.length > 1 && small ? last.meaning : '',
+    tail: phrase ? 'phrase' : last && !small ? { word: last, alone: words.length === 1 } : null,
+  }
+}
+/** 一段的最后一个词。alone 是这一段只有它 */
+export type Tail = 'phrase' | { word: Sentence['words'][number]; alone: boolean }
+
+/** 最多连着看这么几个词，再长就不是“这个助词前面的词”了 */
+const NEAR = 3
+/**
+ * 助词单独写一个字看不出在说哪里，所以连着它管的那个词一起写：女は、枕に。英语的介词在前面，连着后面的词。
+ * 中间隔着标点就不连。
+ */
+export function aroundParticle(s: Sentence, word: Sentence['words'][number], space: string): string {
+  const n = s.words.findIndex((w) => w.at[0] === word.at[0])
+  const step = space ? 1 : -1
+  let edge = n
+  for (let i = n + step; Math.abs(i - n) <= NEAR; i += step) {
+    const [near, here] = [s.words[i], s.words[edge]]
+    if (!near || !here) break
+    const between = step > 0 ? s.text.slice(here.at[1], near.at[0]) : s.text.slice(near.at[1], here.at[0])
+    if (between !== space || !hasLetters(wordText(s, near))) break
+    edge = i
+    if (!isFunctionWord(near)) break
+  }
+  // 一路都是助词，连不到一个实词，就只写它自己
+  const other = s.words[edge]
+  const from = other && !isFunctionWord(other) ? other : word
+  return s.text.slice(Math.min(from.at[0], word.at[0]), Math.max(from.at[1], word.at[1]))
+}
+
+/** 译文正好两行时，从标点那里换行。按标点拆成几截，每一截带着自己后面的空格 */
+export const clausesOf = (text: string): string[] => text.split(/(?<=[，。；：！？、](?![，。；：！？、」』”’）]))|(?<=[,;:.!?]["”’)]? )(?=\S)/).filter(Boolean)

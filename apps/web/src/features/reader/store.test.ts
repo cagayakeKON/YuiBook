@@ -16,8 +16,8 @@ test('连续朗读移到下一句不会再次授权自动解释，手动点同�
   reader.enter('c001-0001')
   reader.open('c001-0001')
   const first = useReader.getState().openTurn
-  reader.open('c001-0002', null, 'playback')
+  reader.follow('c001-0002')
   expect(useReader.getState().openTurn).toBe(first)
-  reader.open('c001-0002', 1)
+  reader.open('c001-0002', { near: 1 })
   expect(useReader.getState().openTurn).toBe(first + 1)
 })

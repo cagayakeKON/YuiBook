@@ -2,9 +2,10 @@ import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import type { Book, Sentence } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
+import { corner, role } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
 import { player, useIsPlaying, usePlayer } from '../player/index.ts'
+import { RULE, size } from './look.ts'
 import { SaveSentence } from './parts.tsx'
 import { reader } from './store.ts'
 
@@ -13,10 +14,22 @@ const Bar = styled('div')({
   zIndex: 1,
   display: 'flex',
   alignItems: 'center',
-  gap: 2,
   whiteSpace: 'nowrap',
   '& > u': { flex: 1 },
-  '& > .play': { flex: 'none', height: 44, padding: '0 16px 0 14px', fontSize: typeSize.bodySmall, '& > .MuiButton-startIcon': { margin: 0 } },
+  '&& > button': { flex: 'none' },
+  '&& > button:not(.play)': { width: 44, height: 44 },
+  '& > .play': {
+    height: 36,
+    padding: '0 15px 0 12px',
+    gap: 7,
+    borderRadius: corner.panel,
+    fontSize: size(13),
+    fontWeight: 600,
+    background: role('primary-container'),
+    color: role('primary'),
+    '& > .MuiButton-startIcon': { margin: 0, '& > svg': { width: 18, height: 18 } },
+    '&::after': { content: '""', position: 'absolute', inset: '-4px 0' },
+  },
 })
 /** 正文和解释中间的一行：朗读原句、收藏、更多、收起。属于上面的正文，不会以为是在读译文。从这里往下读在“更多”里 */
 export function SplitBar({ book, s, onListenOnce }: { book: Book; s: Sentence; onListenOnce(): void }) {
@@ -38,20 +51,26 @@ export function SplitBar({ book, s, onListenOnce }: { book: Book; s: Sentence; o
 
 const StepsRoot = styled('nav')({
   flex: 'none',
-  display: 'flex',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)',
+  // 文字很长的语言在自己那一格里换行
+  columnGap: 6,
   alignItems: 'center',
-  justifyContent: 'space-between',
-  borderTop: `1px solid ${role('outline-variant')}`,
-  '& > button': { minHeight: 48, padding: '0 10px', fontSize: typeSize.bodySmall },
+  padding: '0 8px',
+  borderTop: `1px solid ${RULE}`,
+  '& > button': { minHeight: 46, padding: '0 8px', gap: 6, fontSize: size(14), fontWeight: 550, whiteSpace: 'normal', justifySelf: 'start', '& > .MuiButton-startIcon, & > .MuiButton-endIcon': { margin: 0 }, '&:last-of-type': { justifySelf: 'end' } },
+  '& > small': { fontSize: size(12), fontVariantNumeric: 'tabular-nums', color: role('on-surface-variant') },
 })
-/** 换一句，放在最下面，拇指够得到 */
-export function SplitSteps({ book, s, onStep, className }: { book: Book; s: Sentence; onStep(delta: number): void; className?: string }) {
+/** 换一句，放在最下面，拇指够得到。中间写这是本章的第几句 */
+export function SplitSteps({ book, s, onStep }: { book: Book; s: Sentence; onStep(delta: number): void }) {
   const { t } = useTranslation('reader')
+  const chapter = book.chapters[s.chapter]
   return (
-    <StepsRoot className={className} aria-label={t('steps')}>
+    <StepsRoot aria-label={t('steps')}>
       <Button testId={ids.reader.sentencePrevious} icon="chevronLeft" disabled={s.index === 0} onClick={() => onStep(-1)}>
         {t('previousSentence')}
       </Button>
+      <small data-testid={ids.reader.sentencePlace}>{chapter && t('page', { n: s.index - chapter.from + 1, total: chapter.count })}</small>
       <Button testId={ids.reader.sentenceNext} iconEnd="chevronRight" disabled={s.index === book.sentences.length - 1} onClick={() => onStep(1)}>
         {t('nextSentence')}
       </Button>
