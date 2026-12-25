@@ -6,6 +6,7 @@ export class Lookup extends Base {
   readonly root = this.get(ids.lookup.page)
   readonly sheet = this.get(ids.lookup.sheet)
   readonly home = this.get(ids.lookup.home)
+  readonly quote = this.get(ids.lookup.quote)
   readonly input = this.get(ids.lookup.input)
   readonly zoom = this.get(ids.lookup.zoom)
   readonly enlarged = this.get(ids.lookup.enlarged)

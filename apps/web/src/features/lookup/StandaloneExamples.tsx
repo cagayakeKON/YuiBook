@@ -42,22 +42,6 @@ const Feature = styled(Pressable)({
   alignItems: 'flex-start',
   background: role('primary-container'),
   color: role('on-primary-container'),
-  '--art-sky1': `light-dark(color-mix(in srgb, ${role('primary-container')} 85%, #d6cff6), color-mix(in srgb, ${role('hero')} 88%, #1e1c42))`,
-  '--art-sky2': `light-dark(color-mix(in srgb, ${role('accent')} 26%, #ffe3d6), color-mix(in srgb, ${role('primary')} 42%, ${role('hero')}))`,
-  '--art-sea': `light-dark(color-mix(in srgb, ${role('primary')} 34%, ${role('primary-container')}), color-mix(in srgb, ${role('hero')} 76%, #2a2852))`,
-  '--art-veil': role('primary-container'),
-  '--art-sun1': `light-dark(color-mix(in srgb, ${role('accent')} 65%, #ffad78), #fffbd6)`,
-  '--art-sun2': `light-dark(color-mix(in srgb, ${role('accent')} 55%, #ff637c), color-mix(in srgb, ${role('primary')} 45%, #f5e6ff))`,
-  '--art-glow': `light-dark(color-mix(in srgb, ${role('accent')} 40%, #ffe8b6), color-mix(in srgb, ${role('primary')} 65%, #ada2ff))`,
-  '--art-lake1': `light-dark(color-mix(in srgb, ${role('accent')} 22%, #e6bad1), color-mix(in srgb, ${role('primary')} 38%, ${role('hero-2')}))`,
-  '--art-lake2': `light-dark(color-mix(in srgb, ${role('primary')} 48%, ${role('primary-container')}), color-mix(in srgb, ${role('hero')} 92%, #1d1a3d))`,
-  '--art-hill1': `light-dark(color-mix(in srgb, ${role('primary')} 34%, ${role('paper')}), color-mix(in srgb, ${role('primary')} 34%, ${role('hero')}))`,
-  '--art-hill2': `light-dark(color-mix(in srgb, ${role('primary')} 52%, ${role('paper')}), color-mix(in srgb, ${role('hero-2')} 76%, ${role('hero')}))`,
-  '--art-hill3': `light-dark(color-mix(in srgb, ${role('primary')} 72%, ${role('hero')}), color-mix(in srgb, ${role('hero')} 90%, #161430))`,
-  '--art-near': `light-dark(${role('hero')}, color-mix(in srgb, ${role('hero')} 65%, #0d0c1e))`,
-  '--art-shine': `light-dark(#fff0d3, #efe0ff)`,
-  '--art-birds': `light-dark(${role('hero')}, transparent)`,
-  '--art-stars': `light-dark(transparent, #fff5db)`,
   '& > svg': {
     position: 'absolute',
     top: 0,
@@ -155,6 +139,8 @@ const CompactRow = styled(Pressable)({
     color: role('on-surface-variant'),
   },
   '& > svg': { flex: 'none', color: role('on-surface-variant') },
+  '&:first-child::before': { display: 'none' },
+  '& .reading': { marginLeft: 12, fontSize: typeSize.captionSmall, fontWeight: 400, color: role('on-surface-variant') },
   '@container lookup-main (min-width: 500px)': {
     minHeight: 78,
     padding: '15px 18px 15px 22px',
@@ -169,10 +155,29 @@ const ColoredToken = styled('span')({
   color: `var(--word, ${role('on-surface')})`,
 })
 
-function LandscapeArt() {
+const Landscape = styled('svg')({
+  '--art-sky1': `light-dark(color-mix(in srgb, ${role('primary-container')} 85%, #d6cff6), color-mix(in srgb, ${role('hero')} 88%, #1e1c42))`,
+  '--art-sky2': `light-dark(color-mix(in srgb, ${role('accent')} 26%, #ffe3d6), color-mix(in srgb, ${role('primary')} 42%, ${role('hero')}))`,
+  '--art-sea': `light-dark(color-mix(in srgb, ${role('primary')} 34%, ${role('primary-container')}), color-mix(in srgb, ${role('hero')} 76%, #2a2852))`,
+  '--art-veil': role('primary-container'),
+  '--art-sun1': `light-dark(color-mix(in srgb, ${role('accent')} 65%, #ffad78), #fffbd6)`,
+  '--art-sun2': `light-dark(color-mix(in srgb, ${role('accent')} 55%, #ff637c), color-mix(in srgb, ${role('primary')} 45%, #f5e6ff))`,
+  '--art-glow': `light-dark(color-mix(in srgb, ${role('accent')} 40%, #ffe8b6), color-mix(in srgb, ${role('primary')} 65%, #ada2ff))`,
+  '--art-lake1': `light-dark(color-mix(in srgb, ${role('accent')} 22%, #e6bad1), color-mix(in srgb, ${role('primary')} 38%, ${role('hero-2')}))`,
+  '--art-lake2': `light-dark(color-mix(in srgb, ${role('primary')} 48%, ${role('primary-container')}), color-mix(in srgb, ${role('hero')} 92%, #1d1a3d))`,
+  '--art-hill1': `light-dark(color-mix(in srgb, ${role('primary')} 34%, ${role('paper')}), color-mix(in srgb, ${role('primary')} 34%, ${role('hero')}))`,
+  '--art-hill2': `light-dark(color-mix(in srgb, ${role('primary')} 52%, ${role('paper')}), color-mix(in srgb, ${role('hero-2')} 76%, ${role('hero')}))`,
+  '--art-hill3': `light-dark(color-mix(in srgb, ${role('primary')} 72%, ${role('hero')}), color-mix(in srgb, ${role('hero')} 90%, #161430))`,
+  '--art-near': `light-dark(${role('hero')}, color-mix(in srgb, ${role('hero')} 65%, #0d0c1e))`,
+  '--art-shine': `light-dark(#fff0d3, #efe0ff)`,
+  '--art-birds': `light-dark(${role('hero')}, transparent)`,
+  '--art-stars': `light-dark(transparent, #fff5db)`,
+})
+
+export function LandscapeArt() {
   const id = useId().replace(/:/g, '')
   return (
-    <svg aria-hidden="true" viewBox="0 0 362 129" preserveAspectRatio="none">
+    <Landscape aria-hidden="true" viewBox="0 0 362 129" preserveAspectRatio="none">
       <defs>
         <linearGradient id={`${id}d`} x1="0%" y1="0%" x2="0%" y2="100%">
           <stop stopColor="var(--art-sky1)" />
@@ -231,11 +236,19 @@ function LandscapeArt() {
       </g>
       <path fill={`url(#${id}f)`} d="M0 0H362V129H0Z" />
       <path stroke="var(--art-birds)" strokeWidth="1.35" strokeLinecap="round" fill="none" d="M212 43q5-1 8 4 2-6 8-7m-32-9q4 0 6 3 1-4 5-5" />
-    </svg>
+    </Landscape>
   )
 }
 
 function ExampleRowTitle({ r }: { r: LookupResult }) {
+  if (r.kind === 'word') {
+    return (
+      <BookText as="span" className="title" lang={r.lang}>
+        <ColoredToken data-class={wordClass(r)}>{r.query}</ColoredToken>
+        {r.reading && <span className="reading">{r.reading}</span>}
+      </BookText>
+    )
+  }
   if (r.kind === 'image') {
     const headline =
       r.lines
@@ -280,15 +293,15 @@ function ExampleRowTitle({ r }: { r: LookupResult }) {
   )
 }
 
-/** 独立查询首页的四个可直接查看示例：1 张风景插画词条 + 3 条紧凑示例行 */
-export function StandaloneExamples({ native }: { native: string }) {
-  const { t } = useTranslation('lookup')
+/** 桌面扉页已有插画，四种示例都排成普通行。其余布局保留首词插画。 */
+export function StandaloneExamples({ native, desktopHome = false }: { native: string; desktopHome?: boolean }) {
+  const { t } = useTranslation(['lookup', 'common'])
   const list = useExamples(native)
   if (!list.length) return null
-  const word = list.find((r) => r.kind === 'word') ?? list[0]
-  const rest = list.filter((r) => r !== word)
+  const word = desktopHome ? undefined : (list.find((r) => r.kind === 'word') ?? list[0])
+  const rest = word ? list.filter((r) => r !== word) : list
   const sampleSentence = word?.senses[0]?.text
-  const kindLabel = (kind: LookupResult['kind']) => (kind === 'phrase' ? t('examples.kind.phrase') : kind === 'sentence' ? t('examples.kind.sentence') : t('examples.kind.image'))
+  const kindLabel = (kind: LookupResult['kind']) => (kind === 'word' || kind === 'grammar' ? t(`common:kind.${kind}`) : t(`examples.kind.${kind}`))
   return (
     <Section>
       <Head>

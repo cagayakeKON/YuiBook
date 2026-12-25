@@ -192,6 +192,48 @@ test('点词看过以后，再自己打开查询，是从首页开始的', async
   await expect(app.lookup.home).toBeVisible()
 })
 
+test.describe('桌面独立查询扉页', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', isMobile: false, hasTouch: false })
+
+  test('扉页随书切换，缩窄保留草稿，查看示例时收起', async ({ app, page, services }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await app.start('/lookup')
+    const { quote, input } = app.lookup
+    await expect(quote).toHaveAttribute('lang', 'ja')
+    await expect(quote).toContainText('こんな夢を見た。')
+    await expect(quote).toContainText('夢十夜 · 第一夜')
+    await input.fill('名残')
+    await page.setViewportSize({ width: 1239, height: 820 })
+    await expect(quote).toBeHidden()
+    await expect(input).toHaveValue('名残')
+    await page.setViewportSize({ width: 1240, height: 820 })
+    await expect(quote).toBeVisible()
+    await expect(input).toHaveValue('名残')
+    await input.clear()
+
+    await app.nav.shelf.click()
+    await app.shelf.spine('alice').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'alice')
+    await app.nav.lookup.click()
+    await expect(quote).toHaveAttribute('lang', 'en')
+    await expect(quote).toContainText('Alice was beginning')
+    await expect(quote).toContainText('Alice’s Adventures in Wonderland')
+    await app.lookup.example('word').click()
+    await expect(app.lookup.result).toHaveAttribute('data-kind', 'word')
+    await expect(quote).toBeHidden()
+    await app.lookup.back.click()
+    await expect(quote).toBeVisible()
+    expect(services.chats).toHaveLength(0)
+  })
+})
+
+test('移动设备即使宽于桌面断点也保留原有插画词条', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1366, height: 1024 })
+  await app.start('/lookup')
+  await expect(app.lookup.example('word')).toContainText('祭りの名残')
+  await expect(app.lookup.quote).toBeHidden()
+})
+
 test('独立查询：输入实时筛选本机历史、Shift+Enter 换行、Enter 提交且不发额外请求', async ({ app, services }) => {
   await app.start('/lookup')
   for (const q of ['女', '髪', '羅生門', '瓜実顔']) {

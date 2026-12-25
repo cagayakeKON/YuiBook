@@ -562,6 +562,7 @@ export const ids = {
     page: 'lookup-page',
     sheet: 'lookup-sheet',
     home: 'lookup-home-panel',
+    quote: 'lookup-quote-text',
     input: 'lookup-query-input',
     image: 'lookup-image-button',
     file: 'lookup-image-file',

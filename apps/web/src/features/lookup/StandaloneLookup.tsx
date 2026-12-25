@@ -1,17 +1,18 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { nativeLanguages } from '@yuibook/languages'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, useData, useNativeLang, withSentence } from '../../data/index.ts'
+import { type Book, excerpt, lookupId, nativeOf, positionOf, type ResultView, resolveResult, type Sentence, screenOf, useData, useNativeLang, withSentence } from '../../data/index.ts'
 import { answering } from '../../engine/explain/index.ts'
-import { shouldFocus } from '../../platform/index.ts'
+import { deviceKind, shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { enterAnimation, role, typeSize } from '../../theme/index.ts'
-import { Icon, IconButton, useBackLayers, useWidth } from '../../ui/index.ts'
+import { enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
+import { BookText, Icon, IconButton, useBackLayers, useWidth } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
 import { CompactAskForm, HomeComposer } from './StandaloneComposer.tsx'
-import { StandaloneExamples } from './StandaloneExamples.tsx'
+import { LandscapeArt, StandaloneExamples } from './StandaloneExamples.tsx'
 import { AllHistoryView, HistoryRail, RecentHistoryCard } from './StandaloneHistory.tsx'
 import { StandaloneFollowUpDock, StandaloneResultBody, useStandaloneFollowUp } from './StandaloneResult.tsx'
 import { StandaloneWaiting } from './StandaloneWaiting.tsx'
@@ -53,7 +54,72 @@ const HomeFlow = styled('div')(({ theme }) => ({
   padding: '6px 16px 28px',
   [theme.breakpoints.up('sm')]: { padding: '14px 24px 36px' },
   [theme.breakpoints.up('lg')]: { padding: '16px 28px 40px' },
+  '&[data-desktop]': {
+    position: 'relative',
+    isolation: 'isolate',
+    paddingInline: 'max(28px, (100% - 1040px) / 2)',
+  },
 }))
+const Skyline = styled('div')({
+  position: 'absolute',
+  inset: '0 0 auto',
+  height: 224,
+  overflow: 'hidden',
+  zIndex: -1,
+  pointerEvents: 'none',
+  background: role('primary-container'),
+  maskImage: 'linear-gradient(#000 46%, transparent 96%)',
+  '& > svg': {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 'clamp(538px, 58cqi, 680px)',
+    height: 'auto',
+    maskImage: 'linear-gradient(#000 66%, transparent)',
+  },
+})
+const Passage = styled('figure')({
+  margin: '0 2px 20px',
+  maxWidth: '60%',
+  color: role('on-primary-container'),
+  '& > blockquote': {
+    margin: 0,
+    fontSize: 22,
+    fontWeight: 600,
+    lineHeight: '32px',
+    ...lineClamp(2),
+  },
+  '& > figcaption': {
+    marginTop: 6,
+    fontSize: typeSize.captionSmall,
+    lineHeight: '20px',
+    color: role('on-surface-variant'),
+    ...lineClamp(1),
+    '&::before': { content: '""', display: 'inline-block', width: 20, height: 1, marginRight: 8, verticalAlign: 'middle', background: 'currentColor' },
+  },
+})
+
+/** 和书架摊开的那一页共用阅读位置，只取已载入的原文。 */
+const BookQuote = memo(function BookQuote({ book }: { book: Book }) {
+  const position = useData((s) => positionOf(s, book))
+  const line = excerpt(book, position)
+    .flatMap((p) => p.parts)
+    .find((p) => p.when === 'here' || p.when === 'none')
+  if (!line) return null
+  const chapter = book.chapterAt(line.index)?.title || book.section
+  return (
+    <Passage data-testid={ids.lookup.quote} lang={book.lang.code}>
+      <BookText as="blockquote" lang={book.lang}>
+        {line.text.trim()}
+      </BookText>
+      <figcaption>
+        {book.title}
+        {chapter && chapter !== book.title && ` · ${chapter}`}
+      </figcaption>
+    </Passage>
+  )
+})
+
 const HomeTitleRow = styled('div')(({ theme }) => ({
   display: 'flex',
   alignItems: 'baseline',
@@ -67,6 +133,13 @@ const HomeTitleRow = styled('div')(({ theme }) => ({
     minHeight: 68,
     padding: '10px 2px 14px',
     '& > h1': { fontSize: 30, lineHeight: '38px' },
+  },
+  '&[data-desktop]': {
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 16,
+    padding: '0 2px 14px',
+    '& > span': { paddingLeft: 16, borderLeft: `1px solid ${role('outline-variant')}` },
   },
 }))
 const LangBadge = styled('span')({
@@ -216,6 +289,8 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const preferred = useNativeLang()
 
   const [containerRef, measuredWidth] = useWidth()
+  const wide = useMediaQuery((theme) => theme.breakpoints.up('lg'), { noSsr: true })
+  const desktop = wide && screenOf(deviceKind()) === 'computer'
   const fallbackWide = typeof window !== 'undefined' && window.innerWidth >= 1000
   const showRail = measuredWidth > 0 ? measuredWidth >= STANDALONE_RAIL_MIN_WIDTH : fallbackWide
 
@@ -298,17 +373,23 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
           showAll ? (
             <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
           ) : (
-            <HomeFlow data-testid={ids.lookup.home}>
-              <HomeTitleRow>
+            <HomeFlow data-testid={ids.lookup.home} data-desktop={desktop ? '' : undefined}>
+              {desktop && (
+                <Skyline>
+                  <LandscapeArt />
+                </Skyline>
+              )}
+              <HomeTitleRow data-desktop={desktop ? '' : undefined}>
                 <h1>{t('title')}</h1>
                 <LangBadge data-testid={ids.lookup.language}>
                   <Icon name="translate" size={17} />
                   <span>{t('explainIn', { language: nativeLanguages.find((x) => x.code === preferred)?.label ?? preferred })}</span>
                 </LangBadge>
               </HomeTitleRow>
+              {desktop && book && <BookQuote book={book} />}
               <HomeComposer value={draft} onChange={setDraft} inputRef={inputRef} />
               {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
-              <StandaloneExamples native={preferred} />
+              <StandaloneExamples native={preferred} desktopHome={desktop} />
             </HomeFlow>
           )
         ) : (
