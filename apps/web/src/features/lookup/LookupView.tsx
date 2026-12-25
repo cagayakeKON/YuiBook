@@ -18,6 +18,7 @@ import { FollowUps } from './FollowUps.tsx'
 import { Home } from './Home.tsx'
 import { ResultHeader } from './ResultHeader.tsx'
 import { Explanation, GrammarSection, Parts, Related, Senses, Sources, Surroundings } from './ResultSections.tsx'
+import { StandaloneLookup } from './StandaloneLookup.tsx'
 import { lookup, useLookup } from './store.ts'
 import { useCard, type Whole } from './useWhole.ts'
 import { OtherLanguages, Waiting } from './Waiting.tsx'
@@ -147,11 +148,17 @@ interface LookupViewProps {
   onClose?(): void
 }
 export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps) {
+  const from = useLookup((s) => s.from)
+  const fromFavorites = place === 'page' && from === paths.favorites
+  if (place === 'page' && !fromFavorites) return <StandaloneLookup r={r} book={book} {...(onBack ? { onBack } : {})} />
+  return <SharedLookupView r={r} place={place} book={book} fromFavorites={fromFavorites} {...(onBack ? { onBack } : {})} {...(onClose ? { onClose } : {})} />
+}
+
+function SharedLookupView({ r, place, book, fromFavorites, onBack, onClose }: LookupViewProps & { fromFavorites: boolean }) {
   const { t } = useTranslation(['lookup', 'favorites'])
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
   const direct = useLookup((s) => s.direct)
-  const from = useLookup((s) => s.from)
   const turn = useLookup((s) => s.turn)
   const [again, setAgain] = useState('')
   // 还在查、没有查到时，字留在输入框里，改一改就能再查
@@ -178,7 +185,6 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const code = r ? nativeOf(r) : (native ?? (place === 'sheet' ? book?.record.explainLang : undefined) ?? preferred)
   const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
   const source = place === 'sheet' && book?.record.explainLang === code ? t('bookLanguage', { language }) : r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('defaultLanguage', { language })
-  const fromFavorites = place === 'page' && from === paths.favorites
   // 刚打开时返回就是回到列表，只留一个。看深了以后，箭头退一步，另一个直接回到列表
   const close =
     onClose &&

@@ -1,0 +1,337 @@
+import { styled } from '@mui/material/styles'
+import { nativeLanguages } from '@yuibook/languages'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, useData, useNativeLang, withSentence } from '../../data/index.ts'
+import { answering } from '../../engine/explain/index.ts'
+import { shouldFocus } from '../../platform/index.ts'
+import { ids } from '../../testids.ts'
+import { enterAnimation, role, typeSize } from '../../theme/index.ts'
+import { Icon, IconButton, useBackLayers, useWidth } from '../../ui/index.ts'
+import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
+import { CompactAskForm, HomeComposer } from './StandaloneComposer.tsx'
+import { StandaloneExamples } from './StandaloneExamples.tsx'
+import { AllHistoryView, HistoryRail, RecentHistoryCard } from './StandaloneHistory.tsx'
+import { StandaloneFollowUpDock, StandaloneResultBody, useStandaloneFollowUp } from './StandaloneResult.tsx'
+import { StandaloneWaiting } from './StandaloneWaiting.tsx'
+import { lookup, lookupScroll, useLookup } from './store.ts'
+import { useCard, type Whole } from './useWhole.ts'
+
+/** 独立查询容器至少这么宽才展示右侧历史栏，避免平板竖屏和分屏挤压正文列 */
+export const STANDALONE_RAIL_MIN_WIDTH = 820
+
+const Shell = styled('div')({
+  display: 'flex',
+  height: '100%',
+  width: '100%',
+  minHeight: 0,
+  minWidth: 0,
+  overflow: 'hidden',
+  background: role('surface'),
+  color: role('on-surface'),
+})
+const CenterMain = styled('main')({
+  position: 'relative',
+  flex: 1,
+  minWidth: 0,
+  minHeight: 0,
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column',
+  overflow: 'hidden',
+  container: 'lookup-main / inline-size',
+  background: role('surface'),
+  '&[data-scroll]': {
+    display: 'block',
+    overflowY: 'auto',
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${role('outline-variant')} transparent`,
+  },
+})
+const HomeFlow = styled('div')(({ theme }) => ({
+  padding: '6px 16px 28px',
+  [theme.breakpoints.up('sm')]: { padding: '14px 24px 36px' },
+  [theme.breakpoints.up('lg')]: { padding: '16px 28px 40px' },
+}))
+const HomeTitleRow = styled('div')(({ theme }) => ({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  flexWrap: 'wrap',
+  gap: '6px 14px',
+  minHeight: 56,
+  padding: '8px 2px 10px',
+  '& > h1': { fontSize: typeSize.heading, lineHeight: '36px', fontWeight: 700, letterSpacing: '.01em', color: role('on-surface') },
+  [theme.breakpoints.up('sm')]: {
+    minHeight: 68,
+    padding: '10px 2px 14px',
+    '& > h1': { fontSize: 30, lineHeight: '38px' },
+  },
+}))
+const LangBadge = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  fontSize: typeSize.captionSmall,
+  lineHeight: '20px',
+  color: role('on-surface-variant'),
+  '& > svg': { flex: 'none', width: 17, height: 17 },
+})
+const ResultTopBar = styled('div')({
+  flex: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  padding: '8px 16px 8px 6px',
+  background: role('surface'),
+  '@container lookup-main (min-width: 560px)': { padding: '14px 24px 10px 14px' },
+})
+const CompactDisclosure = styled('p')({
+  flex: 'none',
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 6,
+  margin: '0 18px 8px',
+  '@container lookup-main (min-width: 560px)': { margin: '0 26px 8px' },
+  fontSize: 12,
+  lineHeight: '18px',
+  color: role('on-surface-variant'),
+  '& > svg': { flex: 'none', marginTop: 2 },
+})
+const ResultScroll = styled('div')({
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarWidth: 'thin',
+  scrollbarColor: `${role('outline-variant')} transparent`,
+  padding: '2px 16px 24px',
+  animation: enterAnimation,
+  '@container lookup-main (min-width: 560px)': { padding: '4px 24px 28px' },
+})
+const ResultLangRow = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  margin: '0 2px 8px',
+  '& > span': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    fontSize: 12,
+    lineHeight: '18px',
+    color: role('on-surface-variant'),
+  },
+})
+const RightRail = styled('section')({
+  flex: 'none',
+  width: 'clamp(256px, 24%, 332px)',
+  height: '100%',
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarWidth: 'thin',
+  scrollbarColor: `${role('outline-variant')} transparent`,
+  borderLeft: `1px solid color-mix(in srgb, ${role('outline-variant')} 75%, transparent)`,
+  background: `color-mix(in srgb, ${role('paper')} 36%, ${role('surface')})`,
+  padding: '14px 12px 24px',
+})
+
+const plain = { asking: false, slow: false, trouble: null, offer: false, ask: () => undefined }
+
+function ResultWithDock({ whole, writing = false, header, scrollRef }: { whole: Whole; writing?: boolean; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
+  const followUp = useStandaloneFollowUp(whole.r)
+  return (
+    <>
+      <ResultScroll ref={scrollRef}>
+        {header}
+        <StandaloneResultBody whole={whole} writing={writing} followUp={followUp} />
+      </ResultScroll>
+      {!writing && <StandaloneFollowUpDock r={whole.r} state={followUp} />}
+    </>
+  )
+}
+
+function StandaloneCard({ r, header, scrollRef }: { r: ResultView; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
+  const whole = useCard(r)
+  return <ResultWithDock whole={whole} header={header} scrollRef={scrollRef} />
+}
+
+function StandaloneBookSentence({ r, book, s, header, scrollRef }: { r: ResultView; book: Book; s: Sentence; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
+  const [wanted, setWanted] = useState(r.ref.type !== 'favorite')
+  const auto = useAutoAsk(
+    useLookup((state) => state.turn),
+    book,
+  )
+  const ex = useExplain(book, s, !auto ? 'paused' : wanted ? 'look' : 'still')
+  const connected = useConnected()
+  const now = withSentence(r, ex.s)
+  const whole: Whole = {
+    r: now,
+    asking: ex.asking,
+    slow: ex.slow,
+    trouble: ex.trouble,
+    offer: (!wanted || !auto) && !now.meaning && !ex.trouble && !ex.asking && connected === true,
+    ask: () => (wanted || !auto ? ex.retry() : setWanted(true)),
+    meaning: now.meaning ? 'here' : ex.asking ? 'waiting' : 'none',
+  }
+  return <ResultWithDock whole={whole} header={header} scrollRef={scrollRef} />
+}
+
+function StandaloneShown({ r, header, scrollRef }: { r: ResultView; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
+  const s = r.kind === 'sentence' ? r.place?.book.sentences[r.place.index] : undefined
+  if (r.place && s) return <StandaloneBookSentence r={r} book={r.place.book} s={s} header={header} scrollRef={scrollRef} />
+  if (r.kind === 'sentence' || r.kind === 'image') return <ResultWithDock whole={{ ...plain, r, meaning: 'here' }} header={header} scrollRef={scrollRef} />
+  return <StandaloneCard r={r} header={header} scrollRef={scrollRef} />
+}
+
+function StandaloneAsked({ book, header, scrollRef }: { book: Book | undefined; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
+  const { key, status } = useLookup()
+  const part = useStore(answering, (all) => (key && status === 'waiting' ? all[key]?.part : undefined))
+  const state = useData((s) => s)
+  const r = part?.meaning ? resolveResult(state, { type: 'free', result: part }) : null
+  if (r) return <ResultWithDock whole={{ ...plain, r, asking: true, meaning: 'here' }} writing header={header} scrollRef={scrollRef} />
+  return (
+    <ResultScroll ref={scrollRef}>
+      {header}
+      <StandaloneWaiting book={book} />
+    </ResultScroll>
+  )
+}
+
+interface StandaloneLookupProps {
+  r: ResultView | null
+  book: Book | undefined
+  onBack?(): void
+}
+/** 独立查询页（place === 'page' 且非收藏详情）：首页、历史、结果与等待状态 */
+export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
+  const { t } = useTranslation('lookup')
+  const status = useLookup((s) => s.status)
+  const depth = useLookup((s) => s.pile.length)
+  const direct = useLookup((s) => s.direct)
+  const turn = useLookup((s) => s.turn)
+  const native = useLookup((s) => s.native)
+  const storeQuery = useLookup((s) => s.query)
+  const asking = useLookup((s) => (s.status === 'waiting' || s.status === 'error' ? s.query : ''))
+  const preferred = useNativeLang()
+
+  const [containerRef, measuredWidth] = useWidth()
+  const fallbackWide = typeof window !== 'undefined' && window.innerWidth >= 1000
+  const showRail = measuredWidth > 0 ? measuredWidth >= STANDALONE_RAIL_MIN_WIDTH : fallbackWide
+
+  const home = status === 'home' || (status === 'result' && !r)
+  const [draft, setDraft] = useState(() => useLookup.getState().query)
+  const [again, setAgain] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const [compactFocused, setCompactFocused] = useState(false)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  // 从出错页退回首页、或外部调用 lookup.home(keepQuery) 时同步草稿
+  // biome-ignore lint/correctness/useExhaustiveDependencies: turn 变化表示主动回到首页，需要重置为最新 storeQuery
+  useEffect(() => {
+    if (home) setDraft(storeQuery)
+  }, [home, turn, storeQuery])
+  useEffect(() => setAgain(asking), [asking])
+  useEffect(() => {
+    if (showRail || !home) setShowAll(false)
+  }, [showRail, home])
+
+  // 仅在实体键盘/鼠标设备上自动聚焦首页输入框；手机和平板不自动弹出软键盘
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 按 / 或 Ctrl+K 触发 lookup.home() 时 turn 递增，重新聚焦输入框
+  useEffect(() => {
+    if (home && !showAll && shouldFocus()) inputRef.current?.focus({ preventScroll: true })
+  }, [home, showAll, turn])
+
+  const back = useCallback(() => {
+    if (!lookup.back()) onBack?.()
+  }, [onBack])
+
+  useBackLayers(home ? (showAll ? 1 : 0) : direct ? depth : depth + 1, home && showAll ? () => setShowAll(false) : back)
+
+  useEffect(() => {
+    if (!showAll) return
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.MuiModal-root:not(.MuiModal-hidden)')) return
+      e.preventDefault()
+      setShowAll(false)
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [showAll])
+
+  const setScrollEl = useCallback((el: HTMLElement | null) => {
+    lookupScroll.current = el
+  }, [])
+
+  const code = r ? nativeOf(r) : (native ?? preferred)
+  const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
+  const languageSource = r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('explainIn', { language })
+  const currentHistoryId = !home && status === 'result' && r ? lookupId(r.lang, r.query) : null
+
+  const resultHeader = (
+    <>
+      {!showRail && again.trim() && again.trim() !== asking.trim() && (
+        <div style={{ marginBottom: 12 }}>
+          <RecentHistoryCard
+            query={again}
+            hideEmpty
+            onOpenAll={() => {
+              lookup.home(again)
+              setShowAll(true)
+            }}
+          />
+        </div>
+      )}
+      <ResultLangRow>
+        <span data-testid={ids.lookup.language}>
+          <Icon name="translate" size={15} />
+          {languageSource}
+        </span>
+      </ResultLangRow>
+    </>
+  )
+
+  return (
+    <Shell ref={containerRef}>
+      <CenterMain data-scroll={home && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
+        {home ? (
+          showAll ? (
+            <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
+          ) : (
+            <HomeFlow data-testid={ids.lookup.home}>
+              <HomeTitleRow>
+                <h1>{t('title')}</h1>
+                <LangBadge data-testid={ids.lookup.language}>
+                  <Icon name="translate" size={17} />
+                  <span>{t('explainIn', { language: nativeLanguages.find((x) => x.code === preferred)?.label ?? preferred })}</span>
+                </LangBadge>
+              </HomeTitleRow>
+              <HomeComposer value={draft} onChange={setDraft} inputRef={inputRef} />
+              {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
+              <StandaloneExamples native={preferred} />
+            </HomeFlow>
+          )
+        ) : (
+          <>
+            <ResultTopBar>
+              <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
+              <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
+            </ResultTopBar>
+            {compactFocused && (
+              <CompactDisclosure>
+                <Icon name="shield" size={14} />
+                <span>{t('ask.imageHint')}</span>
+              </CompactDisclosure>
+            )}
+            {status === 'result' && r ? <StandaloneShown key={`${turn}:${r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`}`} r={r} header={resultHeader} scrollRef={setScrollEl} /> : <StandaloneAsked key={turn} book={book} header={resultHeader} scrollRef={setScrollEl} />}
+          </>
+        )}
+      </CenterMain>
+      {showRail && (
+        <RightRail aria-label={t('history.recent')}>
+          <HistoryRail query={home ? draft : again.trim() === asking.trim() ? '' : again} currentId={currentHistoryId} />
+        </RightRail>
+      )}
+    </Shell>
+  )
+}
