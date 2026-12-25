@@ -1,2 +1,2 @@
 export { ImportDialog } from './ImportDialog.tsx'
-export { openImport, pasteText } from './store.ts'
+export { closeImport, openImport, pasteText } from './store.ts'

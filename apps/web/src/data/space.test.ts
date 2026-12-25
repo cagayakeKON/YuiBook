@@ -76,9 +76,19 @@ describe('名字', () => {
     expect(await nameIn()).not.toBe('yuibook-content')
   })
   test('代码里没有哪个存储的名字忘了分账号', async () => {
+    // 静态资源缓存前缀、SW 探针消息类型，以及 Safari/主屏幕提示的当前浏览环境关闭标记，故意留在当前浏览环境而不跟账号切换或同步。
+    const browserLocal = ['yuibook-static-', 'yuibook-sw-status', 'yuibook-sw-repair', 'yuibook.pwa.dismissedImportGuide', 'yuibook.pwa.dismissedStandaloneHint']
     const root = new URL('../', import.meta.url)
     const files = (await readdir(root, { recursive: true })).filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$|space\.ts$/.test(f))
-    const found = await Promise.all(files.map(async (f) => (await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8')).split('\n').flatMap((line) => (/['"`]yuibook(['"`]|[-.])/.test(line) && !line.includes('nameHere(') ? [`${f}: ${line.trim()}`] : []))))
+    const found = await Promise.all(
+      files.map(async (f) =>
+        (await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8')).split('\n').flatMap((line) => {
+          if (!/['"`]yuibook(['"`]|[-.])/.test(line) || line.includes('nameHere(')) return []
+          if (browserLocal.some((name) => line.includes(name))) return []
+          return [`${f}: ${line.trim()}`]
+        }),
+      ),
+    )
     expect(found.flat()).toEqual([])
   })
 })

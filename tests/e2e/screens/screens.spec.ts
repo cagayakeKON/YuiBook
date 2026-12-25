@@ -400,6 +400,19 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   settingsLook: { path: '/', go: (app) => app.settings.go('look') },
+  pwaInstall: {
+    path: '/',
+    go: async (app) => {
+      if (await app.pwa.railInstall.isVisible()) {
+        await app.pwa.railInstall.click()
+        await expect(app.pwa.dialog).toBeVisible()
+      } else {
+        await app.settings.open.click()
+        await app.pwa.settingsRow.click()
+        await expect(app.pwa.guideSteps).toBeVisible()
+      }
+    },
+  },
   accountOut: { path: '/', go: (app) => app.settings.go('account') },
   keys: { path: '/', go: (app) => app.settings.go('keys') },
   diagnostics: { path: '/', go: (app) => app.settings.go('diagnostics') },
@@ -779,6 +792,7 @@ test.describe('英语界面', () => {
     'lookupSheet',
     'settings',
     'settingsLook',
+    'pwaInstall',
     'models',
     'modelPick',
     'keyWrong',

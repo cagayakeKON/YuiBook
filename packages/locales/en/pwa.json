@@ -1,0 +1,163 @@
+{
+  "group": "Install & offline",
+  "title": "Install YuiBook",
+  "rail": {
+    "install": "Install YuiBook",
+    "howTo": "How to install"
+  },
+  "phoneRow": {
+    "installTitle": "Install & offline",
+    "offlineTitle": "Offline reading & updates"
+  },
+  "action": {
+    "install": "Install",
+    "howTo": "How to install",
+    "howToShort": "How to install",
+    "hideSteps": "Hide steps",
+    "viewSteps": "View steps",
+    "continueSafariImport": "Continue in Safari",
+    "continueSafari": "Keep using Safari",
+    "viewSync": "Review sync options",
+    "checkSync": "Check sync status",
+    "openCloud": "Check cloud space",
+    "openJobs": "View upload tasks",
+    "syncNow": "Sync now",
+    "signIn": "Sign in",
+    "signInAgain": "Sign in again",
+    "continueSamples": "Continue with samples",
+    "retryOffline": "Try again"
+  },
+  "status": {
+    "standaloneTitle": "Running as an installed app",
+    "standaloneHint": "Opened from your Home Screen or app launcher.",
+    "installedTitle": "YuiBook is installed",
+    "installedHint": "You can open it directly from your Home Screen or app icon.",
+    "readyPromptTitle": "Install on this device",
+    "readyPromptHint": "Open in its own window and read offline after one online launch.",
+    "manualTitle": "Install on this device",
+    "manualHint": "View the steps available for your browser.",
+    "promptCancelled": "Installation was cancelled. You can keep reading; direct install will reappear if your browser offers it again.",
+    "offlineTitle": "Offline launch",
+    "readyShort": "Offline ready",
+    "updateShort": "Update ready",
+    "updateReady": "A new version is ready and will apply next time you open YuiBook after closing older windows. Reading, playback, imports and sync are never interrupted.",
+    "offline": {
+      "ready": "Ready for offline launch. Downloaded books, saved explanations, notes and favorites keep working offline and resume sync once reconnected.",
+      "preparing": "Preparing core offline files while online…",
+      "failed": "Offline launch could not be prepared yet. Online use still works, and you can retry anytime.",
+      "disabled": "Offline caching is turned off in this environment.",
+      "unsupported": "Offline launch requires HTTPS and a browser with service worker support."
+    },
+    "insecureNotice": "Installation and offline launch require HTTPS (or localhost during local development).",
+    "offlinePrepTip": "Download the chapters or books you want before going offline. Local AI keys stay per app context and need to be configured again in a new installation."
+  },
+  "guide": {
+    "ios-safari": {
+      "title": "Add to Home Screen in Safari",
+      "summary": "Safari and the Home Screen app keep separate local libraries and do not share local files automatically.",
+      "stepOne": "From the YuiBook shelf in Safari, stay on the shelf page.",
+      "stepTwo": "Tap Safari’s Share button, then choose “Add to Home Screen”.",
+      "stepThree": "Keep “Open as Web App” turned on when shown; older iOS or iPadOS versions skip this option.",
+      "stepFour": "Tap “Add”, then open YuiBook from the new Home Screen icon once while online to prepare offline reading."
+    },
+    "ios-other": {
+      "title": "Install on iPhone or iPad",
+      "summary": "Safari provides the most reliable Home Screen Web App support on iPhone and iPad. Each browser and Home Screen app keeps its own local library.",
+      "stepOne": "Open the YuiBook shelf in Safari first.",
+      "stepTwo": "Tap the Share button and choose “Add to Home Screen”.",
+      "stepThree": "Keep “Open as Web App” enabled if offered, then tap “Add”.",
+      "stepFour": "Open the new Home Screen icon once while online to finish offline setup."
+    },
+    "desktop-chrome": {
+      "title": "Install in Chrome",
+      "summary": "Install YuiBook as a standalone app window from the address bar or browser menu.",
+      "stepOne": "Click the install icon in the Chrome address bar, or open the top-right browser menu.",
+      "stepTwo": "Choose “Cast, save, and share” → “Install YuiBook”.",
+      "stepThree": "Confirm installation, then open the app once while online to prepare offline launch.",
+      "stepFour": "If you have local books elsewhere, sign in with the same account to sync them."
+    },
+    "desktop-edge": {
+      "title": "Install in Edge",
+      "summary": "Install YuiBook as a standalone app window from the address bar or Apps menu.",
+      "stepOne": "Click the app install icon in the Edge address bar, or open the top-right menu.",
+      "stepTwo": "Choose “Apps” → “Install this site as an app”.",
+      "stepThree": "Confirm installation, then open the app once while online to prepare offline launch.",
+      "stepFour": "If you have local books elsewhere, sign in with the same account to sync them."
+    },
+    "android-chrome": {
+      "title": "Install in Chrome on Android",
+      "summary": "Add the web app to your Home Screen without affecting the native Android APK.",
+      "stepOne": "Tap the browser menu in the top-right corner.",
+      "stepTwo": "Choose “Add to Home screen” → “Install app”.",
+      "stepThree": "Confirm, then open YuiBook from the new Home Screen icon once while online.",
+      "stepFour": "Download chapters or whole books before going offline."
+    },
+    "mac-safari": {
+      "title": "Add to Dock in Safari on Mac",
+      "summary": "A Dock Web App on macOS keeps its own local library separate from Safari.",
+      "stepOne": "Open the YuiBook shelf in Safari.",
+      "stepTwo": "Choose “File” → “Add to Dock” from the menu bar (or use Share → “Add to Dock”).",
+      "stepThree": "Click “Add”, then open the Dock app once while online to prepare offline launch.",
+      "stepFour": "If you already have books or notes in Safari, sync them with an account before switching."
+    },
+    "shortcut-only": {
+      "title": "Shortcut-only or browser mode",
+      "summary": "This browser does not install standalone web app windows; shortcuts still open inside a regular browser tab.",
+      "stepOne": "You can continue reading right in this browser, including offline once preparation finishes.",
+      "stepTwo": "For a standalone app window, use Chrome or Edge on desktop, or Safari on iPhone and iPad.",
+      "stepThree": "If you create a browser shortcut, it opens this browser’s tab and shares this browser’s local storage.",
+      "stepFour": "Different browsers do not share local libraries; sign in with the same account to sync across them."
+    },
+    "embedded": {
+      "title": "Open in your system browser first",
+      "summary": "In-app browsers cannot install YuiBook to your Home Screen, and their local storage may be cleared.",
+      "stepOne": "Tap the menu button in the corner of this in-app browser.",
+      "stepTwo": "Choose “Open in default browser” (Safari on iPhone/iPad, Chrome or Edge on Android/desktop).",
+      "stepThree": "Once opened in your system browser, install or add YuiBook to your Home Screen.",
+      "stepFour": "Import and read in your system browser or installed app so your library stays safely stored."
+    }
+  },
+  "safariImport": {
+    "firstTitle": "Add to Home Screen first",
+    "firstBody": "Safari and the Home Screen app have separate local libraries. Adding YuiBook to your Home Screen first keeps your imported books in that app.",
+    "reselectNote": "Selected files or pasted drafts do not transfer to the Home Screen app—you will need to choose your file again after switching. Dismissing hides this reminder here, and help stays in Settings.",
+    "existingTitle": "Adding to Home Screen won’t copy Safari’s library",
+    "existingGuestBody": "Books and notes saved in Safari do not move automatically to the Home Screen app. You can keep using Safari without an account, or review sync options first.",
+    "existingSignedBody": "Before switching to the Home Screen app, verify both record sync and book file uploads are finished. You can also keep using Safari."
+  },
+  "safariSync": {
+    "guestTitle": "Bring Safari’s library over with an account",
+    "guestBody": "Signing in is optional—nothing is merged, uploaded or deleted automatically. When signing in, you choose how to handle guest data:",
+    "mergeNote": "Choosing “Merge into account” transfers guest data to your account without keeping a separate guest copy. Choosing “Keep separate” preserves the guest space, but those guest items will not sync.",
+    "recordsLabel": "Records sync (progress, favorites, notes, settings)",
+    "uploadsLabel": "Book and audio file uploads",
+    "readyHint": "Both records and book files are confirmed synced. After adding to your Home Screen and opening online, sign in with the same account to retrieve them. Download chapters or whole books before going offline and reconfigure local AI keys in the new app.",
+    "checkHint": "Only switch when both records and file uploads are confirmed complete. If anything is incomplete, paused, full, offline or unknown, open Account, Cloud space or Background tasks to inspect and retry.",
+    "records": {
+      "signedOut": "Not signed in; kept only in Safari on this device",
+      "expired": "Session expired; sign in again to sync",
+      "offline": "Offline; reconnect to confirm record sync",
+      "working": "Syncing records…",
+      "incomplete": "Some changes are still pending or held locally",
+      "failed": "Record sync did not finish; check your connection and retry",
+      "unknown": "Record sync completion is not confirmed yet; sync once to verify",
+      "complete": "Confirmed synced"
+    },
+    "uploads": {
+      "signedOut": "Not signed in; books and audio stay only in Safari",
+      "expired": "Session expired; uploads are paused",
+      "offline": "Offline; reconnect to resume file uploads",
+      "full": "Cloud space is full; some files could not upload",
+      "uploading": "Books or audio are still uploading or processing…",
+      "paused": "Upload tasks are paused; resume them before switching",
+      "failed": "Some file uploads failed; retry in Background tasks or Cloud space",
+      "unknown": "Book upload completion is not confirmed yet; check sync status",
+      "complete": "Confirmed uploaded"
+    }
+  },
+  "standalone": {
+    "title": "Read in Safari before?",
+    "body": "Sign in with the same account to retrieve synced books, progress and notes. Any previously unsynced items stay in Safari—return to Safari to sync them.",
+    "offlineNote": "Download chapters or whole books before going offline. Local AI keys stay per app context and need to be configured again here."
+  }
+}

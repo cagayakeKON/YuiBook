@@ -6,7 +6,9 @@ import { type Settings, setSettings, useNativeLang, useSettings } from '../../da
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, NativePick, Pick, Segmented } from '../../ui/index.ts'
+import { PwaSettingsPanel } from '../pwa/index.ts'
 import { Card, Group, Line } from './parts.tsx'
+import { manage, showSection } from './store.ts'
 import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from './ThemeColorPicker.tsx'
 
 const SYSTEM = 'system'
@@ -23,8 +25,8 @@ const Preview = styled('div')({
   '& > small': { display: 'block', marginTop: 2, fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
 /** 界面的语言和外观，解释用的语言。各管哪里，分开写 */
-export function LookSettings() {
-  const { t } = useTranslation('settings')
+export function LookSettings({ onOpenJobs }: { onOpenJobs?(): void }) {
+  const { t } = useTranslation(['settings', 'pwa'])
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
   const { activeColor, isFollow } = useThemeColorDisplay()
@@ -68,6 +70,16 @@ export function LookSettings() {
         </Line>
         <Line title={t('bookLanguage')} hint={t('bookLanguageHint')} />
       </Card>
+      <Group>{t('pwa:group')}</Group>
+      <PwaSettingsPanel
+        heading="h4"
+        onOpenAccount={() => showSection('account')}
+        onOpenCloud={() => {
+          showSection('account')
+          manage('cloud')
+        }}
+        onOpenJobs={onOpenJobs}
+      />
     </>
   )
 }

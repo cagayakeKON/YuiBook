@@ -53,7 +53,7 @@
     "no": "Keep separate",
     "target": "Destination account · {{email}}",
     "scope": "Books, progress, favorites, notes, recordings, query images, explanations, generated audio, settings and usage will sync with the account. Keys stay on this device.",
-    "ownership": "Merging transfers guest data to this account. Guests can no longer access it after sign-out. Choose Keep separate to preserve the guest profile. Closing cancels sign-in."
+    "ownership": "Merging transfers guest data into this account without keeping a separate guest copy, and guests can no longer access it after sign-out. Choosing Keep separate preserves the guest profile, but those guest items will not sync. Closing cancels sign-in."
   },
   "change": {
     "title": "Change password",

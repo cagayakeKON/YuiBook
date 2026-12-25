@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { pwaPlugin } from './pwa.ts'
 
 /** 网页能连的只有这几处：自己，还有用户自己填了密钥的两个服务 */
 const SERVICES = 'https://openrouter.ai https://api.deepgram.com'
@@ -38,7 +39,7 @@ const service = { target: `http://localhost:${process.env.YUIBOOK_PORT ?? 5182}`
 const proxy = { '/api': service, '/mcp': service, '/.well-known': service }
 
 export default defineConfig(({ command }) => ({
-  plugins: [react(), policy(command === 'serve')],
+  plugins: [react(), policy(command === 'serve'), pwaPlugin(command === 'serve')],
   server: { port: 5180, strictPort: true, proxy },
   preview: { port: 5181, strictPort: true, proxy },
   // 后台线程里也要能分开读：词典和英语的分词，用到时才取

@@ -2,14 +2,15 @@ import { createBrowserRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AccountDialog, LinkPage } from '../features/account/index.ts'
 import { FavoritesPage, useArrivals } from '../features/favorites/index.ts'
-import { ImportDialog } from '../features/import/index.ts'
-import { JobsDialog } from '../features/jobs/index.ts'
+import { closeImport, ImportDialog } from '../features/import/index.ts'
+import { JobsDialog, openJobs } from '../features/jobs/index.ts'
 import { LookupPage } from '../features/lookup/index.ts'
 import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
 import { PrepareDialog } from '../features/prepare/index.ts'
+import { InstallDialog } from '../features/pwa/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
 import { EditFavoriteDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
-import { SettingsDialog, SettingsPage } from '../features/settings/index.ts'
+import { openCloudSpace, openSettings, SettingsDialog, SettingsPage } from '../features/settings/index.ts'
 import { BookMenu, CoverDialog, EditBookDialog, RemoveBookDialog, ShelfPage } from '../features/shelf/index.ts'
 import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
 import { paths } from '../navigation.ts'
@@ -38,12 +39,26 @@ function Root() {
       <EditFavoriteDialog />
       <TagDialog />
       <ManageTagsDialog />
-      <ImportDialog />
+      <ImportDialog
+        onOpenAccount={() => {
+          closeImport()
+          openSettings('account')
+        }}
+        onOpenCloud={() => {
+          closeImport()
+          openCloudSpace()
+        }}
+        onOpenJobs={() => {
+          closeImport()
+          openJobs()
+        }}
+      />
       <RecordingDialog />
       <AlignDialog />
       <PrepareDialog />
       <JobsDialog />
-      <SettingsDialog />
+      <SettingsDialog onOpenJobs={openJobs} />
+      <InstallDialog onOpenAccount={() => openSettings('account')} onOpenCloud={openCloudSpace} onOpenJobs={openJobs} />
       <AccountDialog />
       <VoiceDialog />
       <SpeechDialog />
@@ -63,7 +78,7 @@ const router = createBrowserRouter([
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
           { path: paths.lookup, element: <LookupPage /> },
-          { path: paths.settings, element: <SettingsPage desktop={<ShelfPage bar={<ShelfBar />} />} /> },
+          { path: paths.settings, element: <SettingsPage desktop={<ShelfPage bar={<ShelfBar />} />} onOpenJobs={openJobs} /> },
           { path: paths.link, element: <LinkPage /> },
         ],
       },

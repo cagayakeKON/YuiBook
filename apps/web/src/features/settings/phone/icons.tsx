@@ -20,6 +20,7 @@ const PATHS = {
   ok: 'm4 12 5 5L20 6',
   back: 'M20 12H4m7-7-7 7 7 7',
   close: 'm6 6 12 12M18 6 6 18',
+  install: 'M12 3.8v9.4M8.5 9.8 12 13.3l3.5-3.5M5.5 14.5v3.2a2.3 2.3 0 0 0 2.3 2.3h8.4a2.3 2.3 0 0 0 2.3-2.3v-3.2',
 } as const
 
 export type PhoneIconName = keyof typeof PATHS

@@ -8,8 +8,9 @@ import { paths, useGo } from '../../navigation.ts'
 import { canDrop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, BookText, Button, ChoiceRow, Cover, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
-import { chooseFile, closeImport, confirmImport, type Message, pasteText, setImport, useImport } from './store.ts'
+import { type BookFace, BookText, Button, ChoiceRow, Cover, closeToast, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
+import { SafariImportGuide, usePwa, usePwaController } from '../pwa/index.ts'
+import { chooseFile, closeImport, confirmImport, type Message, pasteText, retryFile, setImport, useImport } from './store.ts'
 
 const Status = styled('p')({
   marginTop: 10,
@@ -64,11 +65,22 @@ const Choose = styled('div')({
   '&[data-over]': { boxShadow: `inset 0 0 0 2px ${role('primary')}` },
 })
 
-export function ImportDialog() {
+interface ImportDialogProps {
+  onOpenAccount?(): void
+  onOpenCloud?(): void
+  onOpenJobs?(): void
+}
+
+export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportDialogProps = {}) {
   const { t } = useTranslation(['import', 'common'])
   const go = useGo()
+  const pwaState = usePwa()
+  const pwaController = usePwaController()
   const { open, step, file, failedName, pasting, preview, cover, title, author, text, picked, explainLang, message, existing } = useImport()
   const picker = useRef<HTMLInputElement>(null)
+  const pickTrigger = useRef<HTMLButtonElement>(null)
+  const pasteField = useRef<HTMLElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const [dots, setDots] = useState(false)
   const [over, setOver] = useState(false)
   const body = text
@@ -76,6 +88,10 @@ export function ImportDialog() {
   const likeness = useMemo(() => preview?.likeness ?? likenessOf(body), [preview, body])
   const guessed = preview ? preview.language : guess(likeness)
   const lang = picked ?? guessed
+  // 打开导入弹窗时收起先前停留在底部的提示条，避免遮挡取消或导入按钮（撤销栈仍保留给键盘撤销）。
+  useEffect(() => {
+    if (open) closeToast()
+  }, [open])
   // 读得快时不闪一下“正在读”
   useEffect(() => {
     if (step === 'idle') return setDots(false)
@@ -103,7 +119,15 @@ export function ImportDialog() {
   }
   const submit = async (again = false) => {
     const id = await confirmImport({ lang, title: name || t('unnamed'), again })
-    if (id) go(paths.read(id))
+    if (id) {
+      if (pwaState.guide === 'ios-safari' && !pwaState.standalone) pwaController.dismissImportGuide()
+      go(paths.read(id))
+    }
+  }
+  const focusPrimary = () => {
+    if (!file && !pasting && !failedName) pickTrigger.current?.focus()
+    else if (pasting) pasteField.current?.focus()
+    else submitButton.current?.focus()
   }
   const say = (m: Message): string => {
     if (m.code === 'space') return t('problem.space', { size: m.size })
@@ -135,12 +159,23 @@ export function ImportDialog() {
     />
   )
   const pick = () => picker.current?.click()
+  const canRetryFile = Boolean(file && !preview && (message?.code === 'offlineResource' || message?.code === 'dictionary'))
+  const safariGuide = (
+    <SafariImportGuide
+      hasDraft={Boolean(file || failedName || text.trim())}
+      onContinue={focusPrimary}
+      onOpenAccount={onOpenAccount}
+      onOpenCloud={onOpenCloud}
+      onOpenJobs={onOpenJobs}
+    />
+  )
   if (!file && !pasting && !failedName)
     return (
       <Dialog testId={ids.import.dialog} open={open} title={t('title')} onClose={closeImport} closeId={ids.import.cancel}>
+        {safariGuide}
         <Choose data-over={over ? '' : undefined} onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={dropped}>
           <Icon name="book" />
-          <Button testId={ids.import.pickFile} variant="filled" size="large" onClick={pick}>
+          <Button ref={pickTrigger} testId={ids.import.pickFile} variant="filled" size="large" onClick={pick}>
             {t('file')}
           </Button>
           {canDrop() && <p>{t('dropHere')}</p>}
@@ -171,16 +206,28 @@ export function ImportDialog() {
           <Button testId={ids.import.cancel} onClick={closeImport}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.import.submit} variant="filled" type="submit" disabled={step !== 'idle' || !lang || (!preview && !text.trim())}>
+          <Button
+            ref={submitButton}
+            testId={ids.import.submit}
+            variant="filled"
+            type="submit"
+            disabled={step !== 'idle' || !lang || (!preview && !text.trim())}
+          >
             {t('submit')}
           </Button>
         </>
       }
     >
+      {safariGuide}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', alignItems: 'center', marginTop: 16 }}>
-        <Button testId={ids.import.pickFile} variant="tonal" disabled={step === 'starting'} onClick={pick}>
+        <Button ref={pickTrigger} testId={ids.import.pickFile} variant="tonal" disabled={step === 'starting'} onClick={pick}>
           {file || failedName ? t('otherFile') : t('file')}
         </Button>
+        {canRetryFile && (
+          <Button testId={ids.import.retryFile} variant="filled" disabled={step !== 'idle'} onClick={() => void retryFile()}>
+            {t('retryFile')}
+          </Button>
+        )}
         {(file || failedName) && (
           <Button testId={ids.import.clearFile} edge="start" disabled={step === 'starting'} onClick={pasteText}>
             {t('paste')}
@@ -189,6 +236,7 @@ export function ImportDialog() {
       </div>
       {pasting && (
         <Field
+          inputRef={pasteField}
           testId={ids.import.text}
           label={t('body')}
           value={text}

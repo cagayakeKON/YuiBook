@@ -23,7 +23,10 @@ import { startSpeechWork } from './engine/speech/index.ts'
 import { loadWordTable, openDesk, registerImport, resumeImports } from './engine/text/index.ts'
 import { background, handleFailure } from './errors.ts'
 import { startI18n } from './i18n/index.ts'
-import { deviceKind } from './platform/index.ts'
+import { deviceKind, startOfflineReady, startPwaEarly } from './platform/index.ts'
+
+// 尽早捕获 beforeinstallprompt 与 appinstalled，避免在首屏初始化完成前错过事件。
+startPwaEarly()
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
 window.addEventListener('error', (e) => {
@@ -49,6 +52,7 @@ async function start() {
     </StrictMode>,
   )
   report({ area: 'app', code: 'app.ready', level: 'info' })
+  void startOfflineReady()
   resumeImports()
   // 书架上用得到的词表先取好：打开书的动画里少一件事，之后断了网，重音和音标也还在
   for (const lang of new Set(getData().library.books.map((b) => b.lang.code))) void loadWordTable(lang)

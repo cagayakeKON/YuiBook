@@ -17,3 +17,33 @@ export interface AudioPlayer {
   /** 放到一半断了：边下边听的录音，后面的拿不到 */
   onBroken(listener: (cause?: unknown) => void): void
 }
+
+export type InstallGuideKind = 'ios-safari' | 'ios-other' | 'desktop-chrome' | 'desktop-edge' | 'android-chrome' | 'mac-safari' | 'shortcut-only' | 'embedded'
+export type OfflineStatus = 'disabled' | 'unsupported' | 'preparing' | 'ready' | 'failed'
+
+export interface PwaSnapshot {
+  /** 原生安卓 APK 外壳，不展示网页安装邀请 */
+  nativeShell: boolean
+  /** 当前以主屏幕或独立应用窗口启动 */
+  standalone: boolean
+  /** 本页收到浏览器确认安装完成事件 */
+  installed: boolean
+  /** 已捕获且尚未消费的原生安装事件 */
+  canPrompt: boolean
+  /** 正在等待浏览器安装确认 */
+  prompting: boolean
+  /** 最近一次原生安装确认结果 */
+  promptOutcome: 'accepted' | 'dismissed' | null
+  /** 按设备和浏览器能力决定的安装帮助类型 */
+  guide: InstallGuideKind
+  /** 是否处于 HTTPS 或 localhost 安全上下文 */
+  secureContext: boolean
+  /** 独立于安装状态的离线启动准备状态 */
+  offlineStatus: OfflineStatus
+  /** 新版本已在后台准备好，旧窗口全部关闭后下次打开生效 */
+  updateReady: boolean
+  /** 当前浏览器环境已关闭过 Safari 首次导入引导 */
+  dismissedImportGuide: boolean
+  /** 当前独立应用已关闭过空示例书架登录提示 */
+  dismissedStandaloneHint: boolean
+}

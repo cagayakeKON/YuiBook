@@ -34,10 +34,11 @@ export default defineConfig({
     { command: 'node fakes/startServer.ts', url: `http://localhost:${serverEnv.YUIBOOK_PORT}/api/health`, reuseExistingServer: false },
   ],
   projects: [
-    { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
+    // Playwright WebKit 启用 Service Worker 时会绕过 context.route（导致假 AI 服务与外网拦截失效）；SW 离线与更新仅在 Chromium 测，真机在 Safari 复核。见 document/测试规范.md
+    { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
-    { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
-    { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 820, height: 1180 } } },
+    { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
+    { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 820, height: 1180 } } },
     { name: 'screen-phone', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
     { name: 'screen-desktop', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
     { name: 'screen-wide', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 2560, height: 1440 } } },

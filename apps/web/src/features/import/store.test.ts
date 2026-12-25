@@ -1,7 +1,7 @@
 import { LIMITS } from '@yuibook/importer'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
-import { chooseFile, closeImport, confirmImport, openImport, pasteText, setImport, useImport } from './store.ts'
+import { chooseFile, closeImport, confirmImport, openImport, pasteText, retryFile, setImport, useImport } from './store.ts'
 
 const mock = vi.hoisted(() => ({
   shortOf: vi.fn(async (_: number) => 0),
@@ -113,4 +113,34 @@ test('跨层异常处理不重复记录预览线程抛出的同一个错误', as
   expect(JSON.parse(diagnostics.export()).events.map((e: { code: string }) => e.code)).toEqual(['worker.failed', 'import.start'])
   expect(useImport.getState().message).toBeTruthy()
   expect(mock.close).toHaveBeenCalled()
+})
+
+test('离线缺少后台组件或日语词典时保留已选文件与粘贴草稿，绝不误报为文件损坏，联网后可重试', async () => {
+  vi.stubGlobal('navigator', { onLine: false })
+  try {
+    const epub = new File(['content'], 'novel.epub')
+    mock.open.mockRejectedValueOnce(new Error('worker.failed'))
+    await chooseFile(epub)
+    expect(useImport.getState().message).toEqual({ code: 'offlineResource' })
+    expect(useImport.getState().file?.name).toBe('novel.epub')
+
+    vi.stubGlobal('navigator', { onLine: true })
+    await retryFile()
+    expect(useImport.getState().message).toBeNull()
+    expect(useImport.getState().preview).toBeTruthy()
+
+    // 粘贴正文时缺少日语词典，保留正文和书名供联网后重试。
+    pasteText()
+    setImport({ title: '雨の夜', text: '雨が降っている。', picked: 'ja' })
+    mock.imported.mockRejectedValueOnce(new Error('import.dictionary'))
+    expect(await confirmImport({ lang: 'ja', title: '雨の夜', again: false })).toBeNull()
+    expect(useImport.getState()).toMatchObject({
+      pasting: true,
+      title: '雨の夜',
+      text: '雨が降っている。',
+      message: { code: 'dictionary' },
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

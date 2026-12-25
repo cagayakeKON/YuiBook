@@ -6,6 +6,7 @@ import { swapView } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { visuallyHidden } from '../../theme/index.ts'
 import { Page, useKeepScroll, usePageColors } from '../../ui/index.ts'
+import { StandaloneHint } from '../pwa/index.ts'
 import { EmptyShelf } from './EmptyShelf.tsx'
 import { Library } from './Library.tsx'
 import { OpenBook } from './OpenBook.tsx'
@@ -48,6 +49,7 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
       {current ? (
         <>
           <Title>{t('common:nav.shelf')}</Title>
+          <StandaloneHint />
           {open && (
             <Top aria-label={t('reading')}>
               <OpenBook key={open.id} book={open} />

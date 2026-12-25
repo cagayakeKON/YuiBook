@@ -37,9 +37,11 @@
     "noText": "Choose a file or paste some text first.",
     "language": "Choose the book’s language first.",
     "storage": "Couldn’t save to this device. Check whether storage is full.",
-    "dictionary": "Couldn’t get the Japanese dictionary. Go online and try again.",
+    "dictionary": "Couldn’t get the Japanese dictionary. Your input is kept—go online and try again.",
+    "offlineResource": "Import components or the dictionary aren’t available offline yet. Your input is kept—go online and try again.",
     "space": "Not enough storage. About {{size}} MB more is needed."
   },
+  "retryFile": "Try reading file again",
   "unnamed": "Untitled",
   "titlePreview": "Title",
   "nameHint": "Leave the title blank to use the opening words.",

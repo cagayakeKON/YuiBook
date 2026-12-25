@@ -10,7 +10,7 @@ import { seedFromPixels } from '../../theme/index.ts'
 
 const PROBLEMS = ['format', 'broken', 'drm', 'pictures', 'tooBig', 'empty'] as const
 /** 为什么不能导入 */
-export type Message = { code: (typeof PROBLEMS)[number] | 'noText' | 'language' | 'storage' | 'dictionary' } | { code: 'space'; size: number }
+export type Message = { code: (typeof PROBLEMS)[number] | 'noText' | 'language' | 'storage' | 'dictionary' | 'offlineResource' } | { code: 'space'; size: number }
 interface ImportState {
   open: boolean
   /** 正在读选好的文件，或者正在放上书架 */
@@ -44,8 +44,11 @@ const closeDesk = () => {
   desk?.close()
   desk = null
 }
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 const problemOf = (error: unknown): Message => {
   const code = error instanceof Error ? error.message : ''
+  if (code === 'import.dictionary') return { code: 'dictionary' }
+  if (code === 'offline' || (code === 'worker.failed' && isOffline())) return { code: 'offlineResource' }
   if (code.startsWith('import.')) return { code: 'dictionary' }
   return { code: PROBLEMS.find((p) => p === code) ?? 'storage' }
 }
@@ -83,8 +86,20 @@ export async function chooseFile(file: File): Promise<void> {
     closeDesk()
     failed(error)
     const code = problemOf(error)
+    // 断网缺少后台线程或词典时保留已选文件，绝不误报为 EPUB 文件损坏。
+    if (code.code === 'offlineResource' || code.code === 'dictionary') {
+      useImport.setState({ step: 'idle', file: { name: file.name, blob: file }, failedName: '', preview: null, cover: null, message: code })
+      return
+    }
     useImport.setState({ ...EMPTY, failedName: file.name, message: code.code === 'storage' ? { code: 'broken' } : code })
   }
+}
+/** 恢复网络后按原文件重新读取预览 */
+export async function retryFile(): Promise<void> {
+  const { file } = useImport.getState()
+  if (!file) return
+  const next = file.blob instanceof File ? file.blob : new File([file.blob], file.name, { type: file.blob.type })
+  await chooseFile(next)
 }
 /** 不要文件，改成粘贴正文 */
 export function pasteText(): void {

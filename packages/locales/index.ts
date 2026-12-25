@@ -8,6 +8,7 @@ import enJobs from './en/jobs.json' with { type: 'json' }
 import enLookup from './en/lookup.json' with { type: 'json' }
 import enPlayer from './en/player.json' with { type: 'json' }
 import enPrepare from './en/prepare.json' with { type: 'json' }
+import enPwa from './en/pwa.json' with { type: 'json' }
 import enReader from './en/reader.json' with { type: 'json' }
 import enSettings from './en/settings.json' with { type: 'json' }
 import enShelf from './en/shelf.json' with { type: 'json' }
@@ -25,6 +26,7 @@ import zhJobs from './zh-Hans/jobs.json' with { type: 'json' }
 import zhLookup from './zh-Hans/lookup.json' with { type: 'json' }
 import zhPlayer from './zh-Hans/player.json' with { type: 'json' }
 import zhPrepare from './zh-Hans/prepare.json' with { type: 'json' }
+import zhPwa from './zh-Hans/pwa.json' with { type: 'json' }
 import zhReader from './zh-Hans/reader.json' with { type: 'json' }
 import zhSettings from './zh-Hans/settings.json' with { type: 'json' }
 import zhShelf from './zh-Hans/shelf.json' with { type: 'json' }
@@ -32,8 +34,8 @@ import zhSound from './zh-Hans/sound.json' with { type: 'json' }
 
 /** zh-Hans 是底稿，其他语言照它翻译 */
 export const resources = {
-  'zh-Hans': { account: zhAccount, apps: zhApps, common: zhCommon, explain: zhExplain, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, prepare: zhPrepare, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
-  en: { account: enAccount, apps: enApps, common: enCommon, explain: enExplain, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, prepare: enPrepare, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
+  'zh-Hans': { account: zhAccount, apps: zhApps, common: zhCommon, explain: zhExplain, favorites: zhFavorites, import: zhImport, jobs: zhJobs, lookup: zhLookup, player: zhPlayer, prepare: zhPrepare, pwa: zhPwa, reader: zhReader, settings: zhSettings, shelf: zhShelf, sound: zhSound },
+  en: { account: enAccount, apps: enApps, common: enCommon, explain: enExplain, favorites: enFavorites, import: enImport, jobs: enJobs, lookup: enLookup, player: enPlayer, prepare: enPrepare, pwa: enPwa, reader: enReader, settings: enSettings, shelf: enShelf, sound: enSound },
 }
 /**
  * 词性、变形、重音的叫法。跟着解释语言（用户的母语）走，不跟界面走：
