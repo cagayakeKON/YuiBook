@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { ids, partOf } from '../../apps/web/src/testids.ts'
 
@@ -92,6 +93,17 @@ test('归属异常时错误页明确说明原因、保留重试和日志入口',
   await expect(page.getByTestId(ids.app.error)).toContainText('账号')
   await expect(page.getByTestId(ids.app.reload)).toBeVisible()
   await expect(page.getByTestId(ids.app.logDownload)).toBeVisible()
+})
+test('渲染失败只记一次，错误页下载的堆栈指向实际抛错的组件', async ({ page }) => {
+  await run(page, 'mountRenderFailure')
+  await expect(page.getByTestId(ids.app.error)).toBeVisible()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId(ids.app.logDownload).click()])
+  const result = await readFile(await download.path(), 'utf8')
+  expect(result).not.toMatch(/private render detail|https?:\/\/|127\.0\.0\.1/)
+  const { events, summary } = JSON.parse(result)
+  expect(summary.errors).toBe(1)
+  expect(events[0]).toMatchObject({ level: 'critical', code: 'app.render', errorType: 'ReferenceError' })
+  expect(events[0].stack[0]).toMatch(/^src\/testing\/browser\.tsx:\d+:\d+$/)
 })
 test('刷新云端用量失败后不会继续显示旧数字，恢复连接后重新显示', async ({ page }) => {
   let online = true

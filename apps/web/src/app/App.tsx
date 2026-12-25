@@ -16,7 +16,7 @@ import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { placeChanged, Toaster } from '../ui/index.ts'
 import { Alerts } from './Alerts.tsx'
-import { Problem } from './Problem.tsx'
+import { Problem, reportRenderError } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
 import { ShelfBar, Shell } from './Shell.tsx'
 import { useAppearance } from './useAppearance.ts'
@@ -76,6 +76,6 @@ placeChanged()
 
 export const App = () => (
   <Providers>
-    <RouterProvider router={router} />
+    <RouterProvider router={router} onError={reportRenderError} />
   </Providers>
 )

@@ -1,6 +1,9 @@
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { Alerts } from '../app/Alerts.tsx'
-import { Problem } from '../app/Problem.tsx'
+import { Problem, reportRenderError } from '../app/Problem.tsx'
 import { Providers } from '../app/Providers.tsx'
 import { createContentStore } from '../data/content/index.ts'
 import { cleanup, contentStore, explainTable, ledger, soundTable } from '../data/index.ts'
@@ -154,6 +157,25 @@ export async function mountSpaceIssue() {
     </Providers>,
   )
 }
+
+function Broken(): never {
+  throw new ReferenceError('private render detail')
+}
+
+export async function mountRenderFailure() {
+  await startI18n('zh-Hans')
+  const root = document.getElementById('root')
+  if (!root) throw Error('root')
+  const router = createMemoryRouter([{ path: '/', element: <Broken />, errorElement: <Problem /> }])
+  createRoot(root).render(
+    <StrictMode>
+      <Providers>
+        <RouterProvider router={router} onError={reportRenderError} />
+      </Providers>
+    </StrictMode>,
+  )
+}
+
 export async function mountCloud() {
   await startI18n('zh-Hans')
   const root = document.getElementById('root')

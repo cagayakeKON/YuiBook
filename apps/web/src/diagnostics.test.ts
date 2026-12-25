@@ -118,3 +118,86 @@ test('同一异常在网络层与操作层只记一次，具体提示只给当�
   expect(d.notices.getState()).toMatchObject([{ message: 'localized message' }])
   expect(d.export()).not.toMatch(/private|localized message/)
 })
+
+test('旧版日志里的严重错误计入下载摘要，不补造历史堆栈', () => {
+  const { d, data, storage } = make()
+  const old = Array.from({ length: 131 }, (_, i) => (i < 11 ? { time: 0, area: 'app', level: 'critical', code: 'app.render' } : { time: 0, area: 'app', level: 'info', code: 'app.ready' }))
+  data.set('one', JSON.stringify(old))
+  d.open('one', storage)
+  const file = JSON.parse(d.export())
+  expect(file.events).toEqual(old)
+  expect(file.summary).toEqual({ count: 131, errors: 11, byLevel: { info: 120, warning: 0, error: 0, critical: 11 } })
+  expect(d.summary()).toMatchObject(file.summary)
+})
+
+test('两种浏览器的错误栈脱敏后按顺序保留，跨层升级和重新打开日志不丢失', () => {
+  const { d, data, storage } = make()
+  const origin = 'https://local.example'
+  vi.stubGlobal('location', { origin })
+  try {
+    const cause = new ReferenceError('private')
+    cause.stack = [
+      'ReferenceError: private',
+      `    at private (${origin}/src/features/settings/SettingsDialog.tsx?t=secret:82:15)`,
+      `    at ${origin}/assets/index-BJrs0sX0.js#secret:12:43`,
+      `private@${origin}/node_modules/.vite/deps/react.js?v=secret:38:21`,
+      `@${origin}/src/app/App.tsx:15:9`,
+      '    at private (https://external.example/src/secret.ts:1:2)',
+      '    at private (file:///C:/Users/private/src/test.ts:3:4)',
+      `    at ${origin}/api/account/private.js:22:4`,
+    ].join('\n')
+    d.report({ area: 'app', code: 'app.error', level: 'error' }, cause)
+    expect(d.notices.getState()[0]).not.toHaveProperty('stack')
+    const related = {}
+    d.relate(cause, related)
+    d.report({ area: 'app', code: 'app.render', level: 'critical' }, related, `    at private (${origin}/src/app/App.tsx:81:2)`)
+    d.open('one', storage)
+    const file = JSON.parse(d.export())
+    expect(file.summary.errors).toBe(1)
+    expect(file.events).toEqual([
+      {
+        time: 0,
+        level: 'critical',
+        area: 'app',
+        code: 'app.render',
+        errorType: 'ReferenceError',
+        stack: ['src/features/settings/SettingsDialog.tsx:82:15', 'assets/index-BJrs0sX0.js:12:43', 'deps/react.js:38:21', 'src/app/App.tsx:15:9'],
+        componentStack: ['src/app/App.tsx:81:2'],
+      },
+    ])
+    expect(data.get('one')).not.toMatch(/secret|private|example|Users/)
+    expect(d.export()).not.toMatch(/secret|private|example|Users/)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('磁盘上的额外字段、伪造的路径和过长的堆栈都重新过滤', () => {
+  const { d, data, storage } = make()
+  const frame = 'src/app/App.tsx:15:2'
+  const row = { time: 0, area: 'app', code: 'app.error', level: 'error', errorType: 'secret', stack: Array(60).fill(frame), componentStack: [null, {}, 'src/../secret.js:1:2', 'src/page.tsx?key=secret:1:2', 'secret'] }
+  data.set('one', JSON.stringify([row, { ...row, level: 'info', code: 'app.ready' }]))
+  d.open('one', storage)
+  const file = JSON.parse(d.export())
+  expect(file.events[0].stack).toEqual(Array(10).fill(frame))
+  expect(file.events[0]).not.toHaveProperty('componentStack')
+  expect(file.events[1]).not.toHaveProperty('stack')
+  expect(data.get('one')).not.toContain('secret')
+  expect(d.export()).not.toContain('secret')
+})
+
+test('异常没有可读的堆栈时仍记录错误码，不把原文当成调用栈', () => {
+  const { d } = make()
+  const notice = { area: 'app', code: 'app.rejection', level: 'critical' } as const
+  const error = Object.defineProperty(new TypeError('private'), 'stack', {
+    get() {
+      throw Error('secret')
+    },
+  })
+  d.report(notice, error)
+  d.report(notice, 'secret')
+  expect(JSON.parse(d.export()).events).toEqual([
+    { ...notice, time: 0, errorType: 'TypeError' },
+    { ...notice, time: 0 },
+  ])
+})

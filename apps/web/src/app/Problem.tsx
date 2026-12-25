@@ -1,15 +1,17 @@
-import { useEffect } from 'react'
+import type { ErrorInfo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { report } from '../diagnostics.ts'
 import { ids } from '../testids.ts'
 import { BlankBook, Button } from '../ui/index.ts'
 import { LogDownload } from '../ui/LogDownload.tsx'
 
+/** 在路由捕获异常时记录一次，不依赖错误页的挂载次数。 */
+export function reportRenderError(error: unknown, { errorInfo }: { errorInfo?: ErrorInfo }) {
+  report({ area: 'app', level: 'critical', code: 'app.render', visible: true }, error, errorInfo?.componentStack)
+}
+
 /** 画面出错，或者打不开本机数据 */
 export function Problem({ start = false, space = false, jobs = false }: { start?: boolean; space?: boolean; jobs?: boolean }) {
-  useEffect(() => {
-    if (!start) report({ area: 'app', level: 'critical', code: 'app.render', visible: true })
-  }, [start])
   const { t } = useTranslation(['common', 'settings'])
   const reason = () => {
     if (space) return t('diagnostics.space')

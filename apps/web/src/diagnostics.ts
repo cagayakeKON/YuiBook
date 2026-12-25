@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla'
+import { captureTrace, cleanTrace, type Trace } from './diagnosticStack.ts'
 
 const areas = ['app', 'account', 'sync', 'storage', 'import', 'jobs', 'speech', 'lookup', 'usage', 'align', 'explain', 'player', 'search', 'settings', 'network', 'worker', 'reader', 'shelf'] as const
 const levels = ['info', 'warning', 'error', 'critical'] as const
@@ -134,7 +135,7 @@ const codes = new Set([
 ])
 type Level = (typeof levels)[number]
 type Area = (typeof areas)[number]
-type Entry = { time: number; area: Area; level: Level; code: string; operation?: number }
+type Entry = { time: number; area: Area; level: Level; code: string; operation?: number } & Trace
 export interface Notice {
   code: string
   area: Area
@@ -148,10 +149,15 @@ export interface Notice {
 }
 type Local = Pick<Storage, 'getItem' | 'setItem'>
 const WEEK = 7 * 86400000
-/** 日志只接受固定的分类和错误码，磁盘读回的记录也重新过滤。 */
+const isError = (entry: Entry) => entry.level === 'error' || entry.level === 'critical'
+/** 提示信息和调用栈分开处理，界面传来的额外字段不写入日志。 */
 function clean(row: Entry): Entry {
   const { time, level, area, operation } = row
   return { time, level: levels.includes(level) ? level : 'error', area: areas.includes(area) ? area : 'app', code: codes.has(row.code) ? row.code : 'unknown', ...(Number.isSafeInteger(operation) ? { operation } : {}) }
+}
+function restore(row: Entry): Entry {
+  const entry = clean(row)
+  return isError(entry) ? { ...entry, ...cleanTrace(row) } : entry
 }
 export function createDiagnostics(now = Date.now) {
   let events: Entry[] = []
@@ -167,7 +173,7 @@ export function createDiagnostics(now = Date.now) {
       if (raw === last) return
       last = raw
       const rows: unknown = JSON.parse(raw ?? '[]')
-      if (Array.isArray(rows)) events = rows.filter((r) => r && Number.isSafeInteger(r.time)).map(clean)
+      if (Array.isArray(rows)) events = rows.filter((r) => r && Number.isSafeInteger(r.time)).map(restore)
     } catch {
       // 无法读取已有记录时仍可导出本页日志。
     }
@@ -198,7 +204,7 @@ export function createDiagnostics(now = Date.now) {
     refresh()
     persist()
   }
-  const report = (event: Notice, cause?: unknown) => {
+  const report = (event: Notice, cause?: unknown, componentStack?: string | null) => {
     const entry = clean({ ...event, time: now() })
     const key = cause !== null && typeof cause === 'object' ? cause : undefined
     const previous = key && seen.get(key)
@@ -207,9 +213,10 @@ export function createDiagnostics(now = Date.now) {
     if (!previous || upgrade) {
       refresh()
       const index = previous ? events.indexOf(previous.entry) : -1
-      if (index >= 0) events[index] = entry
-      else events.push(entry)
-      current.entry = entry
+      const recorded = isError(entry) ? { ...entry, ...(previous && cleanTrace(previous.entry)), ...captureTrace(cause, componentStack) } : entry
+      if (index >= 0) events[index] = recorded
+      else events.push(recorded)
+      current.entry = recorded
       if (key) seen.set(key, current)
       persist()
     }
@@ -232,6 +239,11 @@ export function createDiagnostics(now = Date.now) {
     const before = entry.level === 'critical' ? pending.findIndex((n) => n.level !== 'critical') : -1
     notices.setState(before < 0 ? [...pending, next] : [...pending.slice(0, before), next, ...pending.slice(before)], true)
   }
+  const counts = () => {
+    const byLevel = { info: 0, warning: 0, error: 0, critical: 0 }
+    for (const event of events) byLevel[event.level]++
+    return { count: events.length, errors: byLevel.error + byLevel.critical, byLevel }
+  }
   return {
     open,
     report,
@@ -251,14 +263,13 @@ export function createDiagnostics(now = Date.now) {
       refresh()
       trim()
       const sorted = [...events].sort((a, b) => a.time - b.time)
-      const lastError = sorted.findLast((e) => e.level === 'error' || e.level === 'critical')
-      const errors = sorted.filter((e) => e.level === 'error' || e.level === 'critical').length
-      return { count: sorted.length, errors, first: sorted[0]?.time, last: sorted.at(-1)?.time, lastError, temporary: !local }
+      const lastError = sorted.findLast(isError)
+      return { ...counts(), first: sorted[0]?.time, last: sorted.at(-1)?.time, lastError: lastError && clean(lastError), temporary: !local }
     },
     export() {
       refresh()
       trim()
-      return JSON.stringify({ version: 1, events }, null, 2)
+      return JSON.stringify({ version: 1, summary: counts(), events }, null, 2)
     },
   }
 }
