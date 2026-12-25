@@ -44,6 +44,15 @@ export const PAGE_MIN = 340
 /** 解析和正文都要留出能读的宽度 */
 export const clampRatio = (ratio: number, width: number): number => Math.max(PANEL_MIN / width, Math.min(1 - PAGE_MIN / width, ratio))
 
+/** 竖屏时，正文和解释之间那一条的高度：朗读原句、收藏、更多、关闭 */
+export const SPLIT_BAR = 56
+/** 书眉，和至少要看得见的两三行正文 */
+const SPLIT_KEEP = 70 + 116
+export const SPLIT_MIN = 0.26
+/** 竖屏时下面的解释能占到多高。再高就看不到原句了 */
+export const splitMax = (height: number): number => Math.max(SPLIT_MIN + 0.08, Math.min(0.8, 1 - (SPLIT_BAR + SPLIT_KEEP) / height))
+export const clampSplit = (ratio: number, height: number): number => Math.max(SPLIT_MIN, Math.min(splitMax(height), ratio))
+
 /** 横着拿、又不太窄，解析才放得到旁边 */
 export const isSide = (width: number, height: number): boolean => width > height && width >= 640
 /** 竖着又很矮的窗口，去掉播放条放不下一页，只能往下滚 */
@@ -53,6 +62,8 @@ export const canPage = (width: number, height: number): boolean => isSide(width,
 export const isBarFull = ({ side, tight, pad, width }: Pick<ReaderLayout, 'side' | 'tight' | 'pad' | 'width'>): boolean => width - 2 * barMargin({ side, tight, pad }) >= 760
 /** 倍速与相邻按钮分开，窄栏在声音面板里调。 */
 export const barHasRate = (layout: ReaderLayout) => layout.width - 2 * barMargin(layout) >= (layout.side ? 456 : 362)
+/** 播放条最宽到这里，再宽就放在中间 */
+export const BAR_MAX = 1120
 /** 播放条的边距独立于正文行长。 */
 export const barMargin = ({ side, tight, pad }: Pick<ReaderLayout, 'side' | 'tight' | 'pad'>): number => (!side ? 8 : tight ? 18 : Math.min(64, pad))
 

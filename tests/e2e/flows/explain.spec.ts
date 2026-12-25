@@ -20,7 +20,7 @@ const LINE = '平塚先生が雪を見た。'
 
 test('仅定位在书内及书架都不产生解释请求，点原文后才查', async ({ app, services }) => {
   const reader = await start(app)
-  await reader.openSettings()
+  await reader.openTapSettings()
   await reader.settings.search('locate').click()
   await reader.settings.close.click()
   await reader.openFind()
@@ -228,7 +228,7 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
   // 竖屏在底部面板中点词展开说明。
-  if (!(await reader.wordLink('雪').isVisible())) await reader.openWord('c002-0002', 3).click()
+  await reader.openWord('雪')
   await reader.wordLink('雪').click()
   await expect(app.lookup.meaning).toContainText('雪的意思')
   await expect(app.lookup.senses.filter({ hasText: '雪的第一种意思' })).toBeVisible()
@@ -271,7 +271,7 @@ test('主动看详情自动列出更多意思和例句，关掉回到筛选结�
     await expect(app.lookup.senses.first()).toContainText('瓜実顔的第一种意思')
     await expect(app.lookup.senses.first()).toContainText('これは瓜実顔の例です。')
     await expect(app.lookup.senses.first()).toContainText('这是例句的译文。')
-    await app.lookup.close.click()
+    await app.lookup.leave()
     await expect(app.lookup.result).toHaveCount(0)
     await expect(f.search).toHaveValue('瓜実顔')
     expect(services.chats.filter((c) => c.response_format?.json_schema.name === 'entry')).toHaveLength(1)

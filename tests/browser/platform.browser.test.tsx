@@ -72,7 +72,7 @@ test('用量订阅读取失败后可以重试，只有成功返回零条才显�
   expect(await run(page, 'log')).toContain('storage.read')
   await failure.getByTestId(ids.settings.storedRetry).click()
   await expect(failure).toBeHidden()
-  await expect(page.getByTestId(ids.settings.usageEmpty)).toBeVisible()
+  await expect(page.getByTestId(ids.settings.usageEmpty)).toHaveAttribute('data-state', 'empty')
 })
 
 test('用量保存失败时只显示一次 Snackbar，点重试仅写本机', async ({ page }) => {

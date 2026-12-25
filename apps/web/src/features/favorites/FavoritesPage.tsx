@@ -3,7 +3,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { favoriteKinds } from '@yuibook/shared'
 import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { useNavigationType, useSearchParams } from 'react-router'
 import {
   allFavorites,
   allTags,
@@ -44,7 +44,7 @@ import { useFavoriteActions, usePlayingList } from './actions.ts'
 import { EmptyFavorites } from './EmptyFavorites.tsx'
 import { FavoriteList } from './FavoriteList.tsx'
 import { PickBar, PickHead } from './PickBar.tsx'
-import { favorites, useFavorites } from './store.ts'
+import { favorites, type HeldRow, useFavorites } from './store.ts'
 
 /** 宽屏左边列表、右边详情；窄的时候先列表后详情 */
 const Split = styled('div')({ display: 'flex', height: '100%' })
@@ -64,6 +64,7 @@ const Detail = styled(Panel)({
   height: 'auto',
   margin: '12px 12px 12px 0',
   borderRadius: radius.outer,
+  '--title-inset': '20px',
   '--card-radius': `${radius.inner}px`,
   '--action-pad': '18px',
   '--columns-pad': '20px',
@@ -182,7 +183,6 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
           testId={ids.favorites.density}
           icon={compact ? 'standardList' : 'compactList'}
           label={t(compact ? 'standard' : 'compact')}
-          pressed={compact}
           onClick={() => setSettings({ compactFavorites: !compact })}
         />
         <IconButton
@@ -243,22 +243,62 @@ function Toolbar({ all, shown }: { all: FavoriteView[]; shown: FavoriteView[] })
   )
 }
 
+/** 列表里那一条的「详情」按钮 */
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`main [data-key="${CSS.escape(id)}"]`)
+
+const heldAt = (id: string): HeldRow | null => {
+  const row = rowOf(id)
+  return row && { id, top: row.getBoundingClientRect().top }
+}
+/** 把这一行放回原来的高度。屏幕外的行进来以后高度才是真的，过一帧再对一次 */
+function putBack(scroller: HTMLElement | null, was: HeldRow) {
+  const settle = () => {
+    const row = rowOf(was.id)
+    if (row && scroller) scroller.scrollTop += row.getBoundingClientRect().top - was.top
+  }
+  settle()
+  requestAnimationFrame(settle)
+}
+
 export function FavoritesPage() {
   const { t } = useTranslation(['favorites', 'common'])
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
   const { filter, picked } = useFavorites()
   const [selected, select] = useState<string | null>(null)
-  const trigger = useRef<HTMLElement | null>(null)
-  const close = useCallback(() => {
-    select(null)
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
+  // 打开、关掉右边的详情时列表会重新排版。记住那一行在屏幕上的高度，排好以后还停在那里
+  const scroller = useRef<HTMLElement | null>(null)
+  const held = useRef<HeldRow | null>(null)
+  const holdRow = useCallback((id: string) => {
+    held.current = heldAt(id)
   }, [])
+  const close = useCallback(() => {
+    if (selected) {
+      holdRow(selected)
+      requestAnimationFrame(() => rowOf(selected)?.focus({ preventScroll: true }))
+    }
+    select(null)
+  }, [selected, holdRow])
   const [params, setParams] = useSearchParams()
   const ask = useAsk()
   const open = useOpenResult()
   const book = useCurrentBook()
-  const keep = useKeepScroll('favorites')
+  const keepScroll = useKeepScroll('favorites')
+  const keep = useCallback(
+    (el: HTMLElement | null) => {
+      scroller.current = el
+      return keepScroll(el)
+    },
+    [keepScroll],
+  )
+  // 从详情的画面退回来，那一行还在原来的高度，焦点也在它上面
+  const returned = useNavigationType() === 'POP'
+  useLayoutEffect(() => {
+    const row = favorites.takeOpened()
+    if (!returned || !row) return
+    putBack(scroller.current, row)
+    rowOf(row.id)?.focus({ preventScroll: true })
+  }, [returned])
   const menu = useMenu()
   const [target, setTarget] = useState<FavoriteView | null>(null)
   const { remove, clearSamples } = useFavoriteActions()
@@ -288,6 +328,12 @@ export function FavoritesPage() {
   useLayoutEffect(() => {
     if (selected && !current) select(null)
   }, [selected, current])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 栏数变了才要对位置
+  useLayoutEffect(() => {
+    const was = held.current
+    held.current = null
+    if (was) putBack(scroller.current, was)
+  }, [split])
   useBackLayer(!!current, close)
   const showing = useLookup((s) => s.status !== 'home')
   const result = useShownResult()
@@ -316,12 +362,15 @@ export function FavoritesPage() {
           e.shiftKey,
         )
       else if (wide) {
-        trigger.current = e.currentTarget as HTMLElement
+        holdRow(v.id)
         lookup.show({ type: 'favorite', id: v.id })
         select(v.id)
-      } else open({ type: 'favorite', id: v.id })
+      } else {
+        favorites.opened(heldAt(v.id))
+        open({ type: 'favorite', id: v.id })
+      }
     },
-    [shown, wide, open],
+    [shown, wide, open, holdRow],
   )
   const { openAt } = menu
   const onMenu = useCallback(
@@ -332,6 +381,8 @@ export function FavoritesPage() {
     [openAt],
   )
   const samples = all.filter((v) => v.record.sample).length
+  // 没有筛选时，种类那一排已经写着条数，不再说一遍
+  const narrowed = !!(real.query.trim() || real.bookId || real.tagId || real.by || real.mine)
   const tag = allTags(records).find((x) => x.id === real.tagId)
   const reset = () => favorites.filter({ query: '', bookId: '', by: '', tagId: '', mine: false, kind: 'all' })
   const none = (
@@ -385,15 +436,17 @@ export function FavoritesPage() {
         ) : (
           <>
             <Toolbar all={all} shown={shown} />
-            <FootNote data-testid={ids.favorites.scope} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span>{t('scope', { count: shown.length, total: all.length })}</span>
-              {samples > 0 && <span>{t('samples', { count: samples })}</span>}
-              {(samples > 0 || filter.mine) && (
-                <Button testId={ids.favorites.mine} onClick={() => favorites.filter({ mine: !filter.mine })}>
-                  {filter.mine ? t('showAll') : t('mine')}
-                </Button>
-              )}
-            </FootNote>
+            {(narrowed || samples > 0) && (
+              <FootNote sx={{ display: 'flex', columnGap: 1, flexWrap: 'wrap', alignItems: 'center', minHeight: 44 }}>
+                {narrowed && <span data-testid={ids.favorites.scope}>{t('scope', { count: shown.length, total: all.length })}</span>}
+                {!narrowed && <span>{t('samples', { count: samples })}</span>}
+                {(samples > 0 || filter.mine) && (
+                  <Button testId={ids.favorites.mine} onClick={() => favorites.filter({ mine: !filter.mine })}>
+                    {filter.mine ? t('showAll') : t('mine')}
+                  </Button>
+                )}
+              </FootNote>
+            )}
           </>
         )}
         <FavoriteList

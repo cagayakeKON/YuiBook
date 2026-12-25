@@ -35,7 +35,7 @@ test('连续朗读时，点正在读的那句就停下来看，不用等它读�
   await reader.word('c001-0002', 0).click()
   await expect(reader.root).toHaveAttribute('data-playback', 'playing')
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
-  await reader.openWord('c001-0002', 1).click()
+  await reader.word('c001-0002', 1).click()
   await expect(reader.root).toHaveAttribute('data-playback', 'paused')
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
 })
@@ -123,10 +123,12 @@ test('默认点句只在原文旁显示操作，点详解才打开，关闭保�
     await expect(r.analysis).toHaveAttribute('data-id', 'c001-0003')
     await r.previousSentence.click()
     await expect(r.analysis).toHaveAttribute('data-id', id)
+    // 不方便拖的，点一下在一半和最高之间换
+    const max = (await r.handle.getAttribute('aria-valuemax')) ?? ''
     await r.handle.click()
-    await expect(r.handle).toHaveAttribute('aria-expanded', 'true')
+    await expect(r.handle).toHaveAttribute('aria-valuenow', max)
     await r.handle.click()
-    await expect(r.handle).toHaveAttribute('aria-expanded', 'false')
+    await expect(r.handle).toHaveAttribute('aria-valuenow', '50')
   }
   await r.close.click()
   await expect(r.analysis).toBeHidden()
@@ -136,7 +138,7 @@ test('默认点句只在原文旁显示操作，点详解才打开，关闭保�
 
 test('关闭轻点仍能选字，只听模式下隐藏播放条仍能暂停，偏好可恢复', async ({ app, services }) => {
   const r = await app.openBook('yume')
-  await r.openSettings()
+  await r.openTapSettings()
   await r.settings.action('none').click()
   await r.settings.bar('hidden').click()
   await r.settings.close.click()
@@ -148,7 +150,7 @@ test('关闭轻点仍能选字，只听模式下隐藏播放条仍能暂停，�
   await r.select('c001-0001', 0, 0)
   await expect(r.selection.note).toBeVisible()
   await app.page.keyboard.press('Escape')
-  await r.openSettings()
+  await r.openTapSettings()
   await r.settings.action('listen').click()
   await r.settings.close.click()
   await app.reopen()
@@ -174,7 +176,7 @@ test('默认播放条随播放出现，暂停后自动收起，常驻模式可�
   await expect(r.sound.bar).toHaveAttribute('data-state', 'playing')
   await r.sound.toggle.click()
   await expect(r.sound.bar).toBeHidden()
-  await r.openSettings()
+  await r.openTapSettings()
   await r.settings.bar('always').click()
   await r.settings.close.click()
   await expect(r.sound.bar).toHaveAttribute('data-state', 'paused')
@@ -183,7 +185,7 @@ test('默认播放条随播放出现，暂停后自动收起，常驻模式可�
   await expect(r.sound.bar).toBeHidden()
 })
 
-test('窄屏底部点句时操作栏翻到上方，拖动手柄可以展开、收起、关闭', async ({ app, page }) => {
+test('窄屏底部点句时操作栏翻到上方；拖分界线，松手停在哪里就是哪里，拖到底关闭', async ({ app, page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   const r = await app.openBook('yume')
   const id = 'c001-0007'
@@ -207,11 +209,26 @@ test('窄屏底部点句时操作栏翻到上方，拖动手柄可以展开、�
     await page.mouse.move(x, y + delta, { steps: 5 })
     await page.mouse.up()
   }
-  await drag(-100)
-  await expect(r.handle).toHaveAttribute('aria-expanded', 'true')
-  await drag(100)
-  await expect(r.handle).toHaveAttribute('aria-expanded', 'false')
-  await drag(100)
+  const ratio = async () => Number(await r.handle.getAttribute('aria-valuenow'))
+  const half = await ratio()
+  await drag(-40)
+  await expect.poll(ratio).toBeGreaterThan(half + 4)
+  // 往下拖，原文多出来的地方正好是拖的那么多
+  const before = (await r.handle.boundingBox())?.y ?? 0
+  await drag(80)
+  expect(Math.abs(((await r.handle.boundingBox())?.y ?? 0) - before - 80)).toBeLessThan(6)
+  const kept = await ratio()
+  // 原句和操作一直看得见
+  await expect(r.listenOnce).toBeInViewport({ ratio: 1 })
+  await expect(r.nextSentence).toBeInViewport({ ratio: 1 })
+  // 记在这台设备上，下一次打开还是这么高
+  await app.reopen()
+  await r.seeDetails(id, 0)
+  await expect.poll(ratio).toBe(kept)
+  await r.handle.press('ArrowUp')
+  await expect.poll(ratio).toBeGreaterThan(kept)
+  await r.handle.press('Home')
+  await drag(130)
   await expect(r.analysis).toBeHidden()
   await expect(r.word(id, 0)).toBeInViewport()
 })

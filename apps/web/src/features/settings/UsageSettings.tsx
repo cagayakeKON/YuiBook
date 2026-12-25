@@ -25,7 +25,7 @@ const Total = styled('div')({
   alignItems: 'flex-end',
   gap: '2px 16px',
   margin: '12px 0 8px',
-  '&[data-blank]': { marginTop: -8 },
+  '&[data-blank]': { marginTop: -8, '& > .what': { minHeight: 32 } },
   // 换图和表格的按钮跟着这一行，下面的数字多长都不会把它挤走
   '& .what': { flex: '1 0 100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minHeight: 44, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& > button:last-child': { marginLeft: 'auto', marginRight: -10 } },
   '& b': { fontSize: typeSize.displaySmall, lineHeight: '44px', fontWeight: 500, letterSpacing: '-.01em', fontVariantNumeric: 'tabular-nums' },
@@ -34,7 +34,26 @@ const Total = styled('div')({
 /** 图下面的一段：模型、书、存着的 */
 const Part = styled('section')({ marginTop: 28 })
 const Plot = styled('div')({ minHeight: 220 })
-const Quiet = styled('p')({ display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, minHeight: 220, padding: 24, borderRadius: radius.field, background: role('paper'), color: role('on-surface-variant'), fontSize: typeSize.bodySmall, lineHeight: '24px', textAlign: 'center', textWrap: 'balance' })
+/** 算的是哪几天、哪些设备。日期只在中间换行 */
+const Scope = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 16px', '& > div': { flex: '1 1 200px', minWidth: 0 }, '& span': { whiteSpace: 'nowrap' }, '& > button': { marginInline: -10 } })
+const Quiet = styled('div')({
+  display: 'grid',
+  placeContent: 'center',
+  justifyItems: 'center',
+  gap: 12,
+  minHeight: 220,
+  padding: 24,
+  marginTop: 16,
+  borderRadius: radius.field,
+  background: role('paper'),
+  color: role('on-surface-variant'),
+  fontSize: typeSize.bodySmall,
+  lineHeight: '24px',
+  textAlign: 'center',
+  textWrap: 'balance',
+  '& > b': { fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500, color: role('on-surface') },
+  '& > span': { maxWidth: '32em' },
+})
 const Uses = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
@@ -44,8 +63,9 @@ const Uses = styled('div')({
   '& > button[aria-pressed=true]': { background: role('secondary-container'), color: role('on-secondary-container'), '& small': { color: 'inherit' } },
   '& i': { width: 12, height: 12, borderRadius: corner.joint },
   '& small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
-  '& b': { gridColumn: 2, overflowWrap: 'anywhere', fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
-  '@container pane (min-width:560px)': { gridTemplateColumns: 'repeat(4,1fr)' },
+  // 数字和单位不拆开
+  '& b': { gridColumn: 2, whiteSpace: 'nowrap', fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  '@container pane (min-width:640px)': { gridTemplateColumns: 'repeat(4,1fr)' },
 })
 const Row = styled('div')({
   display: 'grid',
@@ -84,6 +104,30 @@ const Table = styled('div')({
   '& tbody tr[data-chosen]': { background: role('secondary-container'), color: role('on-secondary-container') },
 })
 const Day = styled(Pressable)({ '&&': { display: 'flex', alignItems: 'center', minHeight: 44, padding: '0 12px', borderRadius: radius.small } })
+
+/** 图的位置上没有图时说清楚是哪一种：从来没有用过，用过但没有花钱，这段时间没有用。读不到记录是另一个画面 */
+function Nothing({ blank, free, onTokens }: { blank: boolean; free: number; onTokens(): void }) {
+  const { t } = useTranslation('settings')
+  if (blank)
+    return (
+      <Quiet data-testid={ids.settings.usageEmpty} data-state="empty">
+        <Icon name="chart" size={28} />
+        <b>{t('summary.unused')}</b>
+        <span>{t('usage.empty')}</span>
+      </Quiet>
+    )
+  return (
+    <Quiet data-testid={ids.settings.usageEmpty} data-state={free ? 'free' : 'none'}>
+      <Icon name="chart" size={28} />
+      <span>{free ? t('usage.free', { count: free }) : t('usage.nothing')}</span>
+      {free > 0 && (
+        <Button testId={ids.settings.usageTokens} variant="tonal" onClick={onTokens}>
+          {t('usage.seeTokens')}
+        </Button>
+      )}
+    </Quiet>
+  )
+}
 
 /** 花了多少钱、用了多少 token。每种用途一个颜色，点一天或一种用途，数字跟着变 */
 export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> }) {
@@ -171,17 +215,23 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
           </small>
         )}
       </Total>
-      {!slot && (
-        <FootNote>
-          {from} – {to}
-        </FootNote>
-      )}
-      <FootNote>{here ? (at ? t('usage.sync', { date: new Date(at), count: waiting }) : t('usage.syncPending')) : t('usage.local')}</FootNote>
-      {here && trouble && <FootNote>{t('usage.offline')}</FootNote>}
-      <Button testId={ids.settings.storedShortcut} size="small" onClick={() => tidyStored(true)}>
-        {t('usage.stored.title')}
-      </Button>
-      {some && <FootNote>{t(table ? 'usage.tableHelp' : 'usage.chartHelp')}</FootNote>}
+      <Scope>
+        <div>
+          {!slot && (
+            <FootNote>
+              <span>{from}</span> – <span>{to}</span>
+            </FootNote>
+          )}
+          <FootNote>{here ? (at ? t('usage.sync', { date: new Date(at), count: waiting }) : t('usage.syncPending')) : t('usage.local')}</FootNote>
+          {here && trouble && <FootNote>{t('usage.offline')}</FootNote>}
+        </div>
+        {!blank && (
+          <Button testId={ids.settings.storedShortcut} size="small" onClick={() => tidyStored(true)}>
+            {t('usage.stored.title')}
+          </Button>
+        )}
+      </Scope>
+      {some && <FootNote sx={{ mb: 1 }}>{t(table ? 'usage.tableHelp' : 'usage.chartHelp')}</FootNote>}
       {table && some ? (
         <Table tabIndex={0} role="region" aria-label={t('usage.table')} data-testid={ids.settings.usageTableBox}>
           <table>
@@ -230,34 +280,32 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
             </tbody>
           </table>
         </Table>
-      ) : some || blank ? (
-        <Plot style={blank ? { pointerEvents: 'none' } : undefined}>
-          {blank && <FootNote data-testid={ids.settings.usageEmpty}>{t('usage.empty')}</FootNote>}
+      ) : some ? (
+        <Plot>
           <Suspense>
             <StackedBars testId={ids.settings.usageChart} label={t('usage.chart', { what: t(`usage.recent.${span}`), list: shown.map((p) => p.label) })} parts={shown} slots={days} tick={by === 'money' ? num.scale : num.short} format={show} chosen={slot} onChoose={choose} onSlide={setSlot} />
           </Suspense>
         </Plot>
       ) : (
-        <Quiet>
-          <Icon name="chart" size={28} />
-          {t('usage.nothing')}
-        </Quiet>
+        <Nothing blank={blank} free={by === 'money' ? total.requests : 0} onTokens={() => setBy('tokens')} />
       )}
-      <Uses>
-        {PARTS.map((u) => {
-          const heard = by === 'tokens' && u === 'hear'
-          return (
-            <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard || blank} onClick={() => setUse(use === u ? null : u)}>
-              <i style={{ background: COLORS[u] }} />
-              <small>
-                {t(`usage.part.${u}`)}
-                {by === 'tokens' && ` · ${t(heard ? 'usage.duration' : 'usage.tokens')}`}
-              </small>
-              <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.full(measureOf(uses[u], by))}</b>
-            </Pressable>
-          )
-        })}
-      </Uses>
+      {!blank && (
+        <Uses>
+          {PARTS.map((u) => {
+            const heard = by === 'tokens' && u === 'hear'
+            return (
+              <Pressable key={u} data-testid={ids.settings.usageUse} data-id={u} aria-pressed={use === u} disabled={heard} onClick={() => setUse(use === u ? null : u)}>
+                <i style={{ background: COLORS[u] }} />
+                <small>
+                  {t(`usage.part.${u}`)}
+                  {by === 'tokens' && ` · ${t(heard ? 'usage.duration' : 'usage.tokens')}`}
+                </small>
+                <b>{heard ? (uses[u].seconds ? clock(uses[u].seconds) : '–') : by === 'money' ? num.money(uses[u].cost) : num.full(measureOf(uses[u], by))}</b>
+              </Pressable>
+            )
+          })}
+        </Uses>
+      )}
       {by === 'tokens' && uses.hear.seconds > 0 && <FootNote sx={{ mt: 2 }}>{t('usage.noTokens')}</FootNote>}
       {models.length > 0 && (
         <Part>

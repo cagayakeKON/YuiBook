@@ -13,11 +13,13 @@ interface SpeakButtonProps {
   clip: Clip
   /** 大的带文字，小的只有图标 */
   large?: boolean
+  /** 旁边写字，说清楚念的是什么。小的，和别的文字按钮排在一起 */
+  text?: string
 }
 /**
  * 念一个词或一句。念得不对时，在同一个地方点右键或长按，可以重新念。
  */
-export function SpeakButton({ testId, clip, large }: SpeakButtonProps) {
+export function SpeakButton({ testId, clip, large, text }: SpeakButtonProps) {
   const { t } = useTranslation(['player', 'common'])
   const menu = useMenu()
   const redo = useRedo()
@@ -26,7 +28,7 @@ export function SpeakButton({ testId, clip, large }: SpeakButtonProps) {
   const ask = async (place: Point) => {
     if (await canRedo(clip)) menu.openAt(place)
   }
-  const label = t('common:action.speak')
+  const label = text ?? t('common:action.speak')
   const shared = { testId, 'data-id': clip.text, busy, onClick: () => playClip(clip) }
   return (
     <>
@@ -34,6 +36,10 @@ export function SpeakButton({ testId, clip, large }: SpeakButtonProps) {
         {large ? (
           <Button {...shared} variant="tonal" size="large" icon="speak">
             {label}
+          </Button>
+        ) : text ? (
+          <Button {...shared} icon="speak">
+            {text}
           </Button>
         ) : (
           <IconButton {...shared} size="medium" icon="speak" label={label} />

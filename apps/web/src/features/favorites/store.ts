@@ -12,7 +12,22 @@ const ALL: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', by: '', query:
 export const useFavorites = create<FavoritesState>(() => ({ filter: ALL, picked: null, last: null }))
 const { setState: set, getState: get } = useFavorites
 
+/** 一条收藏，和它在屏幕上有多高 */
+export interface HeldRow {
+  id: string
+  top: number
+}
+/** 窄屏上打开了哪一条的详情。退回来时还停在那里，焦点也还给它 */
+let opened: HeldRow | null = null
 export const favorites = {
+  opened: (row: HeldRow | null) => {
+    opened = row
+  },
+  takeOpened: (): HeldRow | null => {
+    const row = opened
+    opened = null
+    return row
+  },
   filter: (part: Partial<FavoriteFilter>) => set((s) => ({ filter: { ...s.filter, ...part } })),
   /** 只看一本书的 */
   onlyBook: (bookId: string) => set((s) => ({ filter: { ...ALL, order: s.filter.order, bookId } })),

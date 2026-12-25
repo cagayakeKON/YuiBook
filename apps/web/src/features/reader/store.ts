@@ -1,6 +1,12 @@
 import { chapterOf } from '@yuibook/shared'
 import { create } from 'zustand'
+import type { Box } from './placing.ts'
 
+export interface Pointed {
+  x: number
+  y: number
+  by: 'touch' | 'mouse'
+}
 /** 一句话，或者其中的一个词 */
 export interface Spot {
   id: string
@@ -11,8 +17,10 @@ export interface Selection {
   id: string
   words: { sentence: number; n: number }[]
   text: string
-  /** 选中的字在屏幕上的位置，解释显示在它旁边 */
-  rects: { left: number; right: number; top: number; bottom: number }[]
+  /** 选中的字和它的注音在屏幕上的位置，解释显示在它旁边 */
+  rects: Box[]
+  /** 手指或鼠标在哪里，用什么选的 */
+  at?: Pointed | undefined
 }
 /** 目录和书签是同一个面板的两页 */
 export type Pop = 'settings' | 'sound' | 'find' | 'contents' | 'bookmarks'
@@ -24,7 +32,7 @@ export interface ReaderState {
   /** 刚翻到这一章：停在开头还是结尾。停好以后就清掉 */
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
-  actions: (Spot & { rects: Selection['rects'] }) | null
+  actions: (Spot & Pick<Selection, 'rects' | 'at'>) | null
   open: Spot | null
   /** 点开一句时加一。连续朗读自己走到下一句不算 */
   openTurn: number
@@ -62,6 +70,8 @@ export const reader = {
   /** 用户自己翻了页，不再跟着刚才点的词 */
   leave: () => get().anchor && set({ anchor: null, highlight: null }),
   open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
+  /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
+  pick: (word: number | null) => set((s) => (s.open ? { open: { ...s.open, word } } : s)),
   /** 去书里的另一处，只是过去，不点开 */
   goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),

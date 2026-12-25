@@ -29,6 +29,8 @@ interface AskFormProps {
 export function AskForm({ hero = false, value, onChange, inputRef, bookId = null }: AskFormProps) {
   const { t } = useTranslation('lookup')
   const narrow = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  // 空着的时候提示要在一行里放得下
+  const tiny = useMediaQuery('(max-width: 375px)')
   const file = useRef<HTMLInputElement>(null)
   const askImage = useAskImage(bookId)
   const submit = () => {
@@ -48,7 +50,7 @@ export function AskForm({ hero = false, value, onChange, inputRef, bookId = null
         look="search"
         size={hero ? 'hero' : 'medium'}
         multiline
-        maxRows={3}
+        maxRows={hero ? 6 : 3}
         value={value}
         onChange={onChange}
         onKeyDown={(e) => {
@@ -56,7 +58,7 @@ export function AskForm({ hero = false, value, onChange, inputRef, bookId = null
           e.preventDefault()
           submit()
         }}
-        placeholder={narrow ? t('ask.hintShort') : hero ? t('ask.hint') : t('ask.other')}
+        placeholder={!hero ? t('ask.other') : tiny ? t('ask.hintTiny') : narrow ? t('ask.hintShort') : t('ask.hint')}
         {...(inputRef ? { inputRef } : {})}
         input={{ autoCapitalize: 'off', spellCheck: false, enterKeyHint: 'search' }}
         startAdornment={<Icon name="ask" size={22} />}
@@ -67,7 +69,7 @@ export function AskForm({ hero = false, value, onChange, inputRef, bookId = null
           </>
         }
       />
-      {hero && <small style={{ display: 'block', marginTop: 10, lineHeight: '20px' }}>{t('ask.imageHint')}</small>}
+      {hero && <small style={{ display: 'block', marginTop: 10, lineHeight: '20px', opacity: 0.86 }}>{t('ask.imageHint')}</small>}
       <input
         ref={file}
         type="file"

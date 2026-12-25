@@ -33,7 +33,7 @@ const Head = styled(SectionHead)(({ theme }) => ({
     '& > .search': { display: 'none', order: 2, width: '100%' },
     '& > .search[data-open=true]': { display: 'flex' },
   },
-  [theme.breakpoints.down('sm')]: { '& > .MuiToggleButtonGroup-root': { order: 2, width: '100%' } },
+  [theme.containerQueries('page').down(620)]: { '& > .MuiToggleButtonGroup-root': { order: 2, width: '100%' } },
 }))
 const Grid = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '32px var(--gap)' })
 const Item = styled('article')(({ theme }) => ({

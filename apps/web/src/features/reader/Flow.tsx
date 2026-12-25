@@ -72,7 +72,6 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     ...wordColors(),
     '&[data-on]': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -3px ${role('primary')}`, textDecoration: 'none' },
     '&[data-saved]:not([data-on])': { textDecorationColor: role('outline-variant') },
-    '&:not([data-on])': { color: `color-mix(in srgb, var(--word, ${role('on-surface')}) 55%, ${role('on-surface')})` },
   },
   // 往下滚：跟着页面往下排
   '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > .lead': { display: 'none' } },
@@ -112,6 +111,16 @@ function Bit({ bookId, p, glued }: { bookId: string; p: Printed; glued: boolean 
   const plain = p.image ? <InlineImage bookId={bookId} file={p.image} /> : p.text
   const inner = p.em ? <em>{plain}</em> : plain
   return p.ruby ? <Annotated ruby={p.ruby}>{inner}</Annotated> : inner
+}
+/** 阅读设置里看样子的一句：和正文一样的字和注音，点不了 */
+export function Sample({ book, s, ruby }: { book: Book; s: Sentence; ruby: boolean }) {
+  let at = 0
+  return pieces(s).map((p, i) => {
+    const from = at
+    at += p.text.length
+    // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
+    return <Text key={i} bookId={book.id} lang={book.lang} s={s} at={from} text={p.text} reading={p.word?.reading} ruby={ruby} />
+  })
 }
 const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, located, word, noted, saved, last }: SentenceProps) {
   let at = 0

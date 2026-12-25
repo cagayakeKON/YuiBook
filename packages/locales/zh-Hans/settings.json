@@ -6,16 +6,17 @@
     "keys": "密钥和费用",
     "usage": "用量"
   },
+  "scope": {
+    "app": "整个应用",
+    "explain": "解释"
+  },
   "summary": {
-    "look": {
-      "system": "界面 {{language}} · 解释 {{explanation}} · 跟随系统",
-      "light": "界面 {{language}} · 解释 {{explanation}} · 浅色",
-      "dark": "界面 {{language}} · 解释 {{explanation}} · 深色"
-    },
+    "language": "界面 {{language}}",
+    "explain": "解释 {{language}}",
     "defaults": "都用默认的",
     "changed": "换过 {{count}} 个",
     "month": "最近 30 天 {{cost, fine}} 美元",
-    "unused": "最近 30 天 0 美元"
+    "unused": "还没有用过 AI"
   },
   "models": {
     "lead": "每件事各用一个模型，都有默认的，不改也能用。",
@@ -28,22 +29,22 @@
     "gone": "OpenRouter 上已经没有这个模型了，请换一个。",
     "ends": "{{date, datetime(dateStyle: medium)}}停用",
     "text": {
-      "name": "主力文本模型",
+      "name": "解释和查询",
       "does": "解释句子和单词，提前准备整章，回答查询",
       "about": "点开句子、查单词、准备整章都用它，用得最多，花的钱也主要在这里。"
     },
     "speech": {
-      "name": "朗读模型",
+      "name": "朗读",
       "does": "可用 OpenRouter，也可选系统的声音，无需密钥",
       "about": "没有录音的书、单词和例句，用它朗读。朗读过的存在这台设备上，换了模型也不重做。"
     },
     "hear": {
-      "name": "语音识别模型",
+      "name": "语音识别",
       "does": "必需 · Deepgram 识别录音里的话和时间",
       "about": "对齐录音时，用它听出每个词和说出来的时间。只列出能给每个词时间的。"
     },
     "decide": {
-      "name": "决策模型",
+      "name": "对齐判断",
       "does": "可选 · 拿不准是哪一句时再问 OpenRouter",
       "about": "听出来的字和原文对不上时，由它判断是不是这一句。它只选，不写字，所以很便宜。"
     },
@@ -88,14 +89,14 @@
       "tried": "刚才 {{total, number}} 秒，约 {{cost, fine}} 美元",
       "paid": "{{model}} · 用{{language}}解释。每次试句都会请求模型，可能收费。"
     },
-    "forReading": "解释和查询",
-    "forSpeech": "朗读",
     "forAudio": "录音对齐"
   },
   "language": "界面语言",
   "nativeLanguage": "默认解释语言（母语）",
-  "nativeHint": "用于新导入的书、独立查询和模型试句。旧书沿用原设置，可在书的“编辑”中修改。",
-  "languageHint": "不影响书里的译文和解释语言。",
+  "nativeHint": "新导入的书、独立查询和模型试句用它。",
+  "bookLanguage": "每本书的解释语言",
+  "bookLanguageHint": "每本书各记各的，换默认语言不影响已有的书。要换就在书架上点那本书的“编辑”。",
+  "languageHint": "只改按钮和菜单，不影响书里的译文和解释。",
   "followSystem": "跟随系统",
   "theme": "外观",
   "light": "浅色",
@@ -192,8 +193,10 @@
     "books": "用在哪本书",
     "noBook": "单词和查询",
     "goneBook": "已经不在的书",
-    "empty": "还没有用过 AI。以后用它解释、朗读或对齐，每天花了多少钱、用了多少 token，都会记在这里。",
+    "empty": "以后用它解释、朗读或对齐，每天花了多少钱、用了多少 token，都会记在这里。",
     "nothing": "这段时间没有用过",
+    "free": "用了 {{count, number}} 次，都没有花钱。",
+    "seeTokens": "看 token",
     "from": "自 {{date, datetime(dateStyle: long)}} 起统计，仅限这台设备。",
     "own": "OpenRouter 记录这把密钥本月已用 {{cost, fine}} 美元。",
     "stored": {
@@ -244,12 +247,16 @@
     "tableHelp": "点日期看当天明细，点下方用途筛选。"
   },
   "preview": {
-    "title": "阅读预览",
     "hint": "预置示例，不调用 AI"
   },
   "logs": {
-    "scope": "当前身份 · 本机共 {{count, number}} 条",
-    "recent": "最近错误 · {{when}} · {{code}}",
+    "scope": "本机共 {{count, number}} 条记录",
+    "errors": "有 {{count, number}} 次错误",
+    "span": "记录的时间",
+    "profile": "账号",
+    "guest": "访客",
+    "unsaved": "记录没有保存",
+    "recent": "最近一次错误",
     "none": "暂无错误记录",
     "refresh": "刷新摘要",
     "temporary": "无法写入本机日志，当前页面关闭后新记录可能丢失。",

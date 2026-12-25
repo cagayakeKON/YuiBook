@@ -8,8 +8,8 @@ import { chosenModel, defaultModel, modelName, SYSTEM_VOICE, USES } from '../../
 import { catalog, keyStatus, loadCatalog, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
-import { Button, FootNote, Icon, type IconName, Notice, Pressable, Tag, toast } from '../../ui/index.ts'
-import { Card, Group, Lead } from './parts.tsx'
+import { Button, FootNote, Icon, type IconName, Notice, Pressable, toast } from '../../ui/index.ts'
+import { Block, Card, Group, Lead } from './parts.tsx'
 import { NAMES, pickModel, showSection } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
@@ -18,12 +18,12 @@ const ICONS: Record<ModelUse, IconName> = { text: 'spark', speech: 'speak', hear
 const Row = styled(Pressable)({
   '&&': { display: 'grid', gridTemplateColumns: '44px minmax(0,1fr) 20px', gap: '0 14px', alignItems: 'center', width: '100%', padding: '14px 14px 14px 16px', borderRadius: 'inherit' },
   '& .icon': { display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: corner.pill, background: role('secondary-container'), color: role('on-secondary-container') },
-  '& .what': { display: 'grid', gap: '6px 16px', alignItems: 'center' },
-  '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
-  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
-  '& .now': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', fontSize: typeSize.bodySmall, lineHeight: '22px', overflowWrap: 'anywhere' },
+  '& .what > *': { display: 'block' },
+  '& b': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  // 模型的名字很长时在词之间换行，“默认”跟着最后一个词走，不会自己掉到下一行
+  '& .now': { fontSize: typeSize.bodySmall, lineHeight: '22px', overflowWrap: 'anywhere', '& > i': { color: role('on-surface-variant'), whiteSpace: 'nowrap' } },
+  '& small': { marginTop: 2, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
   '& .wrong': { color: role('error') },
-  '@container pane (min-width:560px)': { '& .what': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,.8fr)' }, '& .now': { justifyContent: 'flex-end', textAlign: 'right' }, '& .wrong': { gridColumn: '1/-1' } },
 })
 const Cell = styled('div')({ background: role('paper'), borderRadius: radius.joint })
 
@@ -49,15 +49,13 @@ function UseRow({ use }: { use: ModelUse }) {
           <Icon name={ICONS[use]} size={22} />
         </span>
         <span className="what">
-          <span>
-            <b>{t(`models.${use}.name`)}</b>
-            <small>{t(`models.${use}.does`)}</small>
-          </span>
+          <b>{t(`models.${use}.name`)}</b>
           <span className="now">
             {modelName(model, t('models.system'))}
-            {id === defaultModel(use).id && <Tag>{t('models.default')}</Tag>}
+            {id === defaultModel(use).id && <i>{`\u00a0·\u00a0${t('models.default')}`}</i>}
           </span>
           {trouble && <small className="wrong">{trouble}</small>}
+          <small>{t(`models.${use}.does`)}</small>
         </span>
         <Icon name="chevronRight" size={20} />
       </Row>
@@ -85,19 +83,17 @@ export function ModelSettings() {
   return (
     <>
       <Lead>{t('models.lead')}</Lead>
-      <Group>{t('models.forReading')}</Group>
       <Card>
         <UseRow use="text" />
-      </Card>
-      <Group>{t('models.forSpeech')}</Group>
-      <Card>
         <UseRow use="speech" />
       </Card>
-      <Group>{t('models.forAudio')}</Group>
-      <Card>
-        <UseRow use="hear" />
-        <UseRow use="decide" />
-      </Card>
+      <Block>
+        <Group>{t('models.forAudio')}</Group>
+        <Card>
+          <UseRow use="hear" />
+          <UseRow use="decide" />
+        </Card>
+      </Block>
       {first && (
         <Notice
           testId={ids.settings.modelNotice}
@@ -108,7 +104,11 @@ export function ModelSettings() {
             </Button>
           }
         >
-          {missing.map((s) => `${NAMES[s]} · ${t(`keys.state.${connected[s]}`)} · ${t(`keys.${s}.use`)}`).join(' · ')}
+          {missing.map((s) => (
+            <span key={s} style={{ display: 'block' }}>
+              {NAMES[s]} · {t(`keys.state.${connected[s]}`)}
+            </span>
+          ))}
         </Notice>
       )}
       <FootNote sx={{ mt: 4 }}>

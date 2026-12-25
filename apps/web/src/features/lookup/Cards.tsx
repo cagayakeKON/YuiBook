@@ -25,7 +25,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--saved-fg': role('hero'),
   position: 'relative',
   borderRadius: corner,
-  padding: '18px 16px 16px',
+  padding: '16px 16px 14px',
   overflow: 'hidden',
   display: 'grid',
   gap: 20,
@@ -35,7 +35,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   '--ruby-gap': '.12em',
   '--ruby-color': `color-mix(in srgb, ${role('on-hero')} 90%, transparent)`,
   // 大印记：窄的时候贴在右上角，宽的时候占一栏
-  '& > i': { position: 'absolute', right: 60, top: 6, width: 'min(20cqi,92px) !important', pointerEvents: 'none', opacity: 0.72 },
+  '& > i': { position: 'absolute', right: 56, top: 10, width: 'min(14cqi,56px) !important', pointerEvents: 'none', opacity: 0.86 },
   ...wide(theme, {
     gridTemplateColumns: 'minmax(0,1fr) auto',
     alignItems: 'center',
@@ -47,7 +47,7 @@ export const HeroCard = styled('div', { shouldForwardProp: (p) => p !== 'side' }
   variants: [
     {
       props: { side: 'seal' },
-      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'max(12px,calc(min(20cqi,92px) - 28px))' } }, ...wide(theme, { '& h1': { fontSize: fit(26, 68, 52) } }) },
+      style: { [theme.containerQueries('page').down(620)]: { '& h1': { marginTop: 'max(10px,calc(min(14cqi,56px) - 28px))' } }, ...wide(theme, { '& h1': { fontSize: fit(26, 68, 52) } }) },
     },
     { props: { side: 'none' }, style: wide(theme, { gridTemplateColumns: 'minmax(0,1fr)', '& h1': { fontSize: fit(26, 72, 70) } }) },
   ],
@@ -98,20 +98,22 @@ export const Label = styled('p')(({ theme }) => ({
   fontSize: typeSize.bodySmall,
   lineHeight: '24px',
   fontWeight: 500,
-  marginBottom: 12,
+  marginBottom: 8,
   paddingRight: 50,
   flexWrap: 'wrap',
   '& > [lang]': { overflowWrap: 'anywhere' },
   '[data-hero] &': { opacity: 0.86 },
-  ...wide(theme, { fontSize: typeSize.body }),
+  ...wide(theme, { fontSize: typeSize.body, marginBottom: 12 }),
 }))
 export const Meaning = styled('p')(({ theme }) => ({
   fontSize: typeSize.titleSmall,
   lineHeight: '32px',
   textWrap: 'pretty',
   margin: 'var(--meaning-gap,22px 0 24px)',
-  '[data-hero] &': { margin: '6px 0 24px' },
-  ...wide(theme, { fontSize: typeSize.title, lineHeight: '36px' }),
+  // 一行太长不好读，宽屏上也只排到这么宽
+  maxWidth: '40em',
+  '[data-hero] &': { margin: '4px 0 16px' },
+  ...wide(theme, { fontSize: typeSize.title, lineHeight: '36px', '[data-hero] &': { margin: '6px 0 22px' } }),
 }))
 export const Actions = styled('div')(({ theme }) => ({
   display: 'flex',

@@ -70,7 +70,7 @@ const Art = styled(Pressable)(({ theme }) => ({
 }))
 /** 整张封面最大能放多大 */
 const WHOLE = 'min(100cqw,calc(100cqh*2/3))'
-/** 控件只按纸页内容区的宽度布局。短栏也留一排，时长移到进度条边上。 */
+/** 控件只按纸页内容区的宽度布局。再窄也是一排，时长一直写在播放按钮上，只是说得短一点。 */
 const Controls = styled('div')(({ theme }) => ({
   container: 'reading-actions / inline-size',
   flex: 'none',
@@ -79,14 +79,8 @@ const Controls = styled('div')(({ theme }) => ({
   '@media (max-height:660px)': { marginTop: 8 },
 }))
 const Track = styled('div')(({ theme }) => ({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
   marginBottom: 18,
-  '& > div': { flex: 1, minWidth: 0 },
-  '& > small': { display: 'none', fontVariantNumeric: 'tabular-nums', color: role('on-surface-variant'), fontSize: typeSize.captionSmall, lineHeight: '18px' },
   [theme.containerQueries('page').up(620)]: { marginBottom: 22 },
-  '@container reading-actions (max-width: 279px)': { '& > small': { display: 'block' } },
   '@media (max-height:660px)': { marginBottom: 10 },
 }))
 const ReadingActions = styled('div')({
@@ -96,13 +90,13 @@ const ReadingActions = styled('div')({
   maxWidth: 360,
   '& > button': { width: '100%', minWidth: 0, height: 50, paddingInline: 12 },
   '& > button:last-of-type': { fontSize: typeSize.bodySmall, backgroundColor: `color-mix(in srgb, ${role('primary')} 10%, ${role('paper')})`, color: role('primary') },
-  '@container reading-actions (max-width: 279px)': {
-    gridTemplateColumns: 'minmax(0,1fr) 48px',
+  '& .short': { display: 'none', fontVariantNumeric: 'tabular-nums' },
+  '@container reading-actions (max-width: 299px)': {
+    gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr)',
     gap: 10,
     '& > button': { height: 48, paddingInline: 6 },
-    '& > button:last-of-type': { gap: 0, padding: 0, '& .MuiButton-startIcon': { margin: 0 }, '& > .label': { display: 'none' } },
+    '& > button:last-of-type': { gap: 4, '& > .full': { display: 'none' }, '& > .short': { display: 'inline' } },
   },
-  '@container reading-actions (min-width: 280px) and (max-width: 319px)': { '& > button:last-of-type': { fontSize: typeSize.caption, gap: 4, paddingInline: 4 } },
 })
 const Sample = styled('div')({ color: role('primary'), fontSize: typeSize.captionSmall, fontWeight: 600, lineHeight: '20px', marginBottom: 4 })
 const Where = styled('p')(({ theme }) => ({
@@ -169,7 +163,8 @@ export function OpenBook({ book }: { book: Book }) {
   const open = () => go(paths.read(book.id), { morph: true })
   const hold = useLongPress()
   const time = timelineOf(book)
-  const length = usesRecording(book) ? (at < 0 ? t('playTotal', { time: clock(time.duration) }) : t('playLeft', { time: clock(Math.max(0, time.duration - (time.starts[at] ?? 0))) })) : t('listenAloud')
+  const left = clock(at < 0 ? time.duration : Math.max(0, time.duration - (time.starts[at] ?? 0)))
+  const length = usesRecording(book) ? t(at < 0 ? 'playTotal' : 'playLeft', { time: left }) : t('listenAloud')
   const progress = t('progressHint', { n: Math.max(0, at + 1), total, saved: saved.length })
   return (
     <Spread data-testid={ids.shelf.openBook} data-id={book.id}>
@@ -216,14 +211,14 @@ export function OpenBook({ book }: { book: Book }) {
             <div data-strip="" role="img" aria-label={progress} title={progress}>
               <Strip lengths={stripLengths(book)} at={at} marks={new Set(saved)} />
             </div>
-            {usesRecording(book) && <small>{length}</small>}
           </Track>
           <ReadingActions ref={controls}>
             <Button testId={ids.shelf.read} variant="accent" size="large" onClick={open}>
               {at < 0 ? t('start') : t('resume')}
             </Button>
             <Button testId={ids.shelf.play} variant="tonal" size="large" icon={playing ? 'pause' : 'play'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={() => listen(book, at)}>
-              <span className="label">{playing ? t('pause') : length}</span>
+              <span className="full">{playing ? t('pause') : length}</span>
+              <span className="short">{playing ? t('pause') : usesRecording(book) ? left : t('listenAloud')}</span>
             </Button>
           </ReadingActions>
         </Controls>

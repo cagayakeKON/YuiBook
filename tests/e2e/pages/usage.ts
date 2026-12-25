@@ -30,9 +30,9 @@ export class Usage extends Base {
   /** 删掉一本书的解释或朗读。不属于哪本书的，不写是哪本 */
   discard = (kind: 'explain' | 'speech', book = '') => this.get(ids.settings.storedRemove, `${kind}/${book}`)
 
-  /** 放进一年的用量、几本书的朗读和解释，不用真的去做。要在打开应用以后 */
-  pretend = () =>
-    this.page.evaluate(async () => {
+  /** 放进一年的用量、几本书的朗读和解释，不用真的去做。要在打开应用以后。free 时今天用过几次，都没花钱 */
+  pretend = ({ free = false } = {}) =>
+    this.page.evaluate(async (free) => {
       const open = (name: string) =>
         new Promise<IDBDatabase>((done, fail) => {
           const r = indexedDB.open(name)
@@ -53,6 +53,10 @@ export class Usage extends Base {
         const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago)
         const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
         rows.push({ id: [day, use, model, bookId ?? ''].join('|'), day, use, model, bookId, ...none, requests: 1, ...more })
+      }
+      if (free) {
+        add(0, 'text', 'google/gemini-4-hydrogen', 'yume', { requests: 3, input: 6300, output: 2700 })
+        return put('yuibook-usage', 'days', rows)
       }
       for (let ago = 0; ago < 200; ago++) {
         const n = (ago * 7919) % 11
@@ -75,5 +79,5 @@ export class Usage extends Base {
       )
       const card: AnswerRow = { key: 'c/zh-Hans/ja/x//', result: null, talks: [], model: 'm', cost: 0.005, madeAt: 1 }
       await put('yuibook-content', 'answers', [card])
-    })
+    }, free)
 }

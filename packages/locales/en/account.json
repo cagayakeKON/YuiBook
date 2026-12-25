@@ -3,8 +3,10 @@
   "none": "Not signed in",
   "expired": "Sign in again",
   "out": {
-    "title": "Read on this device as a guest",
-    "lead": "Import, read, save favorites and take notes without signing in. Sign in to sync devices or connect external apps. AI keys stay on this device.",
+    "title": "You can read without signing in",
+    "lead": "Import, read, save favorites and take notes as a guest. Everything stays on this device.",
+    "gain": "Sign in to sync your devices and connect external apps.",
+    "keys": "AI keys always stay on this device.",
     "code": "Register with an invite"
   },
   "email": "Email",

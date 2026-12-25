@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 
 /** 正文里的词和句子，大小由字决定，不受 44×44 的限制 */
-const IN_TEXT = [ids.reader.word, ids.reader.sentence, ids.reader.wordLink, ids.reader.particle, ids.reader.gloss, ids.lookup.part, ids.favorites.emptyWord]
+const IN_TEXT = [ids.reader.word, ids.reader.sentence, ids.reader.particle, ids.lookup.part, ids.favorites.emptyWord]
 /** 封面上的字是画的一部分，按钮的名字里只念书名 */
 const COVERS = [ids.shelf.bookCover, ids.shelf.art, ids.shelf.spine]
 

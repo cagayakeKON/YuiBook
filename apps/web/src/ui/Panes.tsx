@@ -14,8 +14,8 @@ export interface Pane<K extends string> {
   id: K
   icon: IconName
   title: string
-  /** 现在是什么样，不用点进去就知道 */
-  summary: string
+  /** 现在是什么样，不用点进去就知道。一项一项写，换行时不会从中间断开；bad 是要用户处理的 */
+  summary: { text: string; bad?: boolean }[]
 }
 interface PaneDialogProps<K extends string> {
   /** 独立页面由路由负责退出，分类和详情仍然逐层返回。 */
@@ -61,7 +61,13 @@ export function PaneDialog<K extends string>({ page = false, testIds, labels, op
           </span>
           <span className="text">
             <b>{p.title}</b>
-            <small>{p.summary}</small>
+            <small>
+              {p.summary.map(({ text, bad }) => (
+                <span key={text} data-bad={bad ? '' : undefined}>
+                  {`${text} `}
+                </span>
+              ))}
+            </small>
           </span>
           {!wide && <Icon name="chevronRight" size={20} />}
         </Pressable>
@@ -179,10 +185,22 @@ const Nav = styled('nav')({
   gap: 4,
   '& > button': { display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 64, padding: '10px 16px', borderRadius: radius.inner },
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', color: role('on-surface-variant') },
-  '& .text': { flex: 1, minWidth: 0, textWrap: 'balance' },
-  '& > [data-id=account] small': { ...ellipsis },
+  '& .text': { flex: 1, minWidth: 0 },
+  '& > [data-id=account] small > span': ellipsis,
   '& b': { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 500 },
-  '& small': { display: 'block', fontSize: 14, lineHeight: '20px', color: role('on-surface-variant'), overflowWrap: 'anywhere' },
+  // 每一项前面都有间隔点，排在一行开头的那个正好被裁掉，换行以后不会多出一个点
+  '& small': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    marginLeft: -14,
+    clipPath: 'inset(0 0 0 14px)',
+    fontSize: 14,
+    lineHeight: '20px',
+    color: role('on-surface-variant'),
+    overflowWrap: 'anywhere',
+    '& > span': { position: 'relative', maxWidth: '100%', paddingLeft: 14, '&::before': { content: '"·" / ""', position: 'absolute', left: 0, width: 14, textAlign: 'center', color: role('on-surface-variant'), fontWeight: 400 } },
+    '& > [data-bad]': { color: role('error'), fontWeight: 500 },
+  },
   '& > [aria-current]': { background: role('secondary-container'), color: role('on-secondary-container'), '& :is(.icon,small)': { color: 'inherit' } },
   // 窄的时候每一类是一张卡，图标有底色
   [`@media not all and ${TWO}`]: {

@@ -32,7 +32,7 @@ interface Input {
   version: string
 }
 /** 正文上下滚动。往下滚时书眉和播放条收起来，往上滚一点就回来 */
-export function useScroll({ track, book, chapter, previous, next, plate, layout, active, version }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void } {
+export function useScroll({ track, book, chapter, previous, next, plate, layout, active, version }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(): void } {
   const [view, setView] = useState({ offset: 0, atTop: true })
   const [calm, setCalm] = useState(false)
   const ready = chapter.blocks !== null
@@ -119,9 +119,11 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     const area = readingArea(root)
     const high = area.top + 8
     const low = area.bottom - 20
-    const target = line.height > low - high ? wordOf(root, index, open.word)?.getBoundingClientRect() : null
-    const { top, bottom } = target ?? line
+    const { top, bottom } = line
     let d = top < high ? top - high : Math.max(0, Math.min(bottom - low, top - high))
+    // 一句比眼前还高：从头放起，点的那个词在后面就再往下露出它。词已经看得见就不动
+    const word = line.height > low - high ? wordOf(root, index, open.word)?.getBoundingClientRect() : null
+    if (word) d = top < high && word.top >= high && word.bottom <= low ? 0 : Math.max(top - high, word.bottom - low)
     // 竖屏在书的开头看详解时，把扉页间距和已隐藏的入门提示滚出书眉。正文中段只移动被面板挡住的部分。
     if (plate && !layout.side) {
       const first = root.querySelector('article > :not(.lead, aside)')
@@ -323,6 +325,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     ...view,
     calm: active && calm,
     wake: () => setCalm(false),
+    reveal,
     turn(delta) {
       const root = track.current
       if (!root) return

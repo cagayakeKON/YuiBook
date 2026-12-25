@@ -1,10 +1,10 @@
 import { styled } from '@mui/material/styles'
 import type { Language } from '@yuibook/languages'
-import type { GrammarPoint, Word } from '@yuibook/shared'
+import type { Word } from '@yuibook/shared'
 import { isFunctionWord } from '@yuibook/shared'
 import { type ElementType, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, elsewhere, grammarDraft, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, type Spot, sentenceDraft, useData, wordDraft } from '../../data/index.ts'
+import { type Book, elsewhere, ownMeaning, type Place, phraseDraft, phraseOf, type Sentence, type Spot, sentenceDraft, useData, wordDraft } from '../../data/index.ts'
 import { termsOf } from '../../i18n/terms.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
@@ -42,7 +42,8 @@ export function WordMeaning({ ex, book, word, meaning }: { ex: Explaining; book:
 }
 
 const Link = styled(Pressable)({ display: 'inline', verticalAlign: 'baseline', borderRadius: radius.small, font: 'inherit', color: 'inherit', userSelect: 'text' })
-const useOpenWord = (book: Book, s: Sentence, word: Word) => {
+/** 去看这个词的全部内容 */
+export const useOpenWord = (book: Book, s: Sentence, word: Word) => {
   const open = useOpenResult()
   return () => void open({ type: 'word', lang: book.lang.code, lemma: word.lemma, reading: word.lemmaReading, bookId: book.id, sentenceId: s.id })
 }
@@ -113,30 +114,6 @@ export function ParticleName({ book, word }: { book: Book; word: Word }) {
 }
 export const readingOf = (word: Word, text: string): string => (word.reading && word.reading !== text ? word.reading : '')
 
-const Grammar = styled('div')({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0,1fr) 44px',
-  alignItems: 'start',
-  '& b': { fontSize: '1.25em', lineHeight: 1.6, fontWeight: 600 },
-  '& p': { fontSize: '.95em', color: role('on-surface-variant') },
-  '& p:first-of-type': { fontSize: '1em', color: role('on-surface') },
-})
-export function GrammarCard({ book, s, point }: { book: Book; s: Sentence; point: GrammarPoint }) {
-  const { t } = useTranslation('reader')
-  return (
-    <Grammar data-testid={ids.reader.grammarItem} data-id={point.id}>
-      <div>
-        <BookText as="b" lang={book.lang}>
-          {point.title}
-        </BookText>
-        <p>{point.meaning}</p>
-        {point.detail && <p>{point.detail}</p>}
-        {point.example && <p lang={book.lang.code}>{point.example}</p>}
-      </div>
-      <SaveButton draft={grammarDraft(placeOf(book, s), point)} testId={ids.reader.save} size="medium" label={t('favoriteGrammar')} />
-    </Grammar>
-  )
-}
 export function SaveSentence({ book, s }: { book: Book; s: Sentence }) {
   const { t } = useTranslation('reader')
   return <SaveButton draft={sentenceDraft(placeOf(book, s))} testId={ids.reader.save} size="medium" label={t('favoriteSentence')} />

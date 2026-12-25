@@ -1,24 +1,46 @@
 import { styled } from '@mui/material/styles'
 import type { ReactNode } from 'react'
-import { corner, role, typeSize } from '../theme/index.ts'
+import { corner, role, typeSize, visuallyHidden } from '../theme/index.ts'
 
 const Root = styled('span')({
+  position: 'relative',
   flex: 'none',
+  display: 'inline-flex',
+  alignItems: 'center',
+  maxWidth: '100%',
   padding: '0 7px',
   borderRadius: corner.book,
   fontSize: typeSize.captionSmall,
   lineHeight: '20px',
   fontWeight: 500,
+  fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'nowrap',
   color: `var(--tag-fg, ${role('on-surface-variant')})`,
   background: `var(--tag-bg, color-mix(in srgb, ${role('on-surface')} 7%, transparent))`,
-  '&[data-tinted]': { color: `var(--tag-fg, var(--word, ${role('on-surface')}))`, background: `var(--tag-bg, color-mix(in srgb, var(--word, ${role('on-surface')}) 12%, transparent))` },
+  '&[data-tinted]': { color: `var(--tag-fg, var(--word, ${role('on-surface-variant')}))`, background: `var(--tag-bg, color-mix(in srgb, var(--word, ${role('on-surface')}) 12%, transparent))` },
+  // 同一个标签里的第二样，中间只隔一条细线
+  '& > span + span[aria-hidden]:not(:first-of-type)': { marginLeft: 7, paddingLeft: 7, backgroundImage: 'linear-gradient(color-mix(in srgb, currentColor 38%, transparent) 0 0)', backgroundSize: '1px 11px', backgroundPosition: '0 50%', backgroundRepeat: 'no-repeat' },
 })
-/** 词典里的说法：词性、重音。角比较方，和用户自己加的圆头标签分得开。tinted 按词性着色 */
+const Spoken = styled('span')(visuallyHidden)
+
+/** 词典里的说法：一个意思的用法、外面的 AI 是谁。角比较方，和用户自己加的圆头标签分得开。tinted 按词性着色 */
 export function Term({ id, tinted, children }: { id: string; tinted?: boolean; children: ReactNode }) {
   return (
     <Root data-id={id} data-tinted={tinted ? '' : undefined}>
       {children}
+    </Root>
+  )
+}
+/** 写成缩写的几样合在一个标签里。spoken 是全称，给读屏软件念，鼠标停上去也看得到 */
+export function ShortTerm({ testId, lang, parts, spoken }: { testId: string; lang: string; parts: { id: string; text: string }[]; spoken: string }) {
+  return (
+    <Root data-testid={testId} data-tinted="" lang={lang} title={spoken}>
+      {parts.map((p) => (
+        <span key={p.id} data-id={p.id} aria-hidden>
+          {p.text}
+        </span>
+      ))}
+      <Spoken>{spoken}</Spoken>
     </Root>
   )
 }

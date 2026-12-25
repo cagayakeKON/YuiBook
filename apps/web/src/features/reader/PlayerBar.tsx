@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
-import { barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
+import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
@@ -33,10 +33,10 @@ const Root = styled('footer')({
     '--icon-fg': role('on-surface'),
     '--text-fg': role('on-surface'),
     boxShadow: 'none',
-    '& > .rail': { '--rest': role('outline-variant'), '& > i[data-at=done]': { background: role('primary') }, '& > i[data-at=here]': { background: role('primary') } },
+    '& .rail': { '--rest': role('outline-variant'), '& > i[data-at=done]': { background: role('primary') }, '& > i[data-at=here]': { background: role('primary') } },
   },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
-  '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .rail': { display: 'none' }, '& > .controls': { gridRow: 1 }, '& > .options': { gridRow: 1, marginLeft: 'auto' }, '& > .now': { gridRow: 1 } } },
+  '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .seek': { display: 'none' }, '& > .lead, & > .controls, & > .options': { gridRow: 1 } } },
 })
 const Bar = styled('div')(({ theme }) => ({
   ...heroSurface,
@@ -45,31 +45,32 @@ const Bar = styled('div')(({ theme }) => ({
   alignItems: 'center',
   gap: 14,
   height: 68,
+  // 很宽的窗口里不拉满：从播放键到声音来源，一眼看得到
+  maxWidth: BAR_MAX,
+  marginInline: 'auto',
   padding: '0 12px 0 10px',
   borderRadius: corner.player,
   boxShadow: elevation.bar,
   // 已经为每个控件留足 44px。清掉通用按钮的外扩热区，避免盖住相邻按钮或上方轨道。
   '& button::after': { inset: 0 },
-  '& > time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
-  [theme.containerQueries('player').down(565)]: { '& > .total': { display: 'none' } },
+  '& > .seek': { display: 'contents' },
+  '& time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
+  [theme.containerQueries('player').down(565)]: { '[data-side] > & .total': { display: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { height: 60 },
-  [theme.containerQueries('player').down(456)]: { '[data-side] > &': { gap: 8, '& > .now': { display: 'none' } } },
+  [theme.containerQueries('player').down(456)]: { '[data-side] > &': { gap: 8, '& .now': { display: 'none' } } },
   // 竖屏：时间轴单独一行
   '[data-tall] > &': {
+    // 上面一行只有时间轴，两头是时间；收起在下面一行的左边，离时间轴的末尾远，不会点错
     display: 'grid',
-    gridTemplateColumns: '1fr auto 1fr',
+    gridTemplateColumns: 'minmax(max-content,1fr) auto minmax(max-content,1fr)',
     gap: 0,
     height: 'auto',
-    padding: '0 14px 4px',
+    padding: '0 10px 6px',
     borderRadius: radius.outer,
-    '& > .rail': { gridColumn: '1/-1', gridRow: 1, height: 44, width: 'calc(100% - 44px)' },
-    '& > .fold': { gridColumn: 3, gridRow: 1, justifySelf: 'end', marginRight: -8 },
-    '[data-compact] & > .fold': { display: 'none' },
-    '& > .now': { gridRow: 2, justifySelf: 'start', paddingLeft: 4 },
-    '& > .total': { display: 'none' },
-    [theme.containerQueries('player').up(520)]: { '& > .now': { gridColumn: 1 }, '& > .total': { display: 'block', gridArea: '2 / 1', justifySelf: 'start', marginLeft: 82 } },
-    '& > .controls': { gridRow: 2, gridColumn: 2 },
-    '& > .options': { gridRow: 2, gridColumn: 3, justifySelf: 'end' },
+    '& > .seek': { gridArea: '1/1/2/-1', display: 'flex', alignItems: 'center', gap: 10, height: 44, padding: '0 8px', '& > .total': { display: 'block' } },
+    '& > .lead': { gridArea: '2/1' },
+    '& > .controls': { gridArea: '2/2' },
+    '& > .options': { gridArea: '2/3', justifySelf: 'end' },
   },
 }))
 const Controls = styled('div')({
@@ -78,6 +79,7 @@ const Controls = styled('div')({
   gap: 2,
   flex: 'none',
 })
+/** 两头的几个小按钮 */
 const Options = styled('div')({
   display: 'flex',
   alignItems: 'center',
@@ -85,8 +87,10 @@ const Options = styled('div')({
   flex: 'none',
   '& > button': { height: 44, minWidth: 44, padding: '0 9px', borderRadius: radius.outer - 6, '&[aria-pressed=true]': { backgroundColor: role('on-hero'), color: role('hero') } },
   '& > .rate': { width: 44, padding: 0, fontSize: typeSize.caption, lineHeight: '24px' },
-  '& > .source': { padding: '0 12px' },
-  'footer:not([data-full]) > div > &': { '& > .source': { width: 44, padding: 0 }, '& > .source > span:not(.MuiButton-startIcon), & > .wide': { display: 'none' }, '& > .source > .MuiButton-startIcon': { margin: 0 } },
+  // 声音是谁的，总是写出来，不只画一个图标
+  '& > .source': { maxWidth: 132, padding: '0 10px', gap: 6, lineHeight: '16px', whiteSpace: 'normal', textAlign: 'left', '& > .MuiButton-startIcon': { margin: 0 } },
+  'footer:not([data-full]) > div > &': { '& > .source': { maxWidth: 96, fontSize: typeSize.captionSmall }, '& > .wide': { display: 'none' } },
+  '@media (max-width:359.95px)': { '&& > .source': { maxWidth: 72, padding: '0 4px', justifyContent: 'center', textAlign: 'center' }, '&& > .source > .MuiButton-startIcon': { display: 'none' } },
 })
 const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: corner.surface, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: corner.field } })
 
@@ -126,6 +130,11 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
     return () => clearInterval(id)
   }, [playing, at, time, start])
   const step = (delta: number) => player.playBeside(book.id, at, delta)
+  const speed = barHasRate(layout) && (
+    <Button className="rate" testId={ids.sound.rate} aria-label={`${t('rate')} ${t('rateValue', { rate })}`} title={t('rate')} onClick={() => setRate(nextRate(rate))}>
+      {t('rateValue', { rate })}
+    </Button>
+  )
   return (
     <Root
       data-testid={ids.sound.bar}
@@ -150,25 +159,26 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
       style={{ '--margin': `${barMargin(layout)}px` } as CSSProperties}
     >
       <Bar>
-        {!layout.side && !compact && <IconButton testId={ids.reader.barCollapse} className="fold" icon="chevronDown" label={t('reader:bar.collapse')} size="medium" onClick={onCollapse} />}
+        {!layout.side && (
+          <Options className="lead">
+            {!compact && <IconButton testId={ids.reader.barCollapse} icon="chevronDown" label={t('reader:bar.collapse')} size="medium" onClick={onCollapse} />}
+            {speed}
+          </Options>
+        )}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
           <PlayButton testId={ids.sound.toggle} tone="accent" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('player:pause') : t('player:play')} hint={playing ? t('pauseHint') : t('playPage')} data-playing={playing ? '' : undefined} onClick={onToggle} />
           <IconButton className="skip" testId={ids.sound.next} size="medium" icon="next" label={t('player:next')} hint={t('next')} onClick={() => step(1)} />
         </Controls>
-        <time className="now" ref={now} data-testid={ids.sound.time} />
-        <Timeline book={book} chapter={chapter} at={at} playing={playing} onPlay={onPlay} onStep={step} />
-        {!compact && (
+        <div className="seek">
+          <time className="now" ref={now} data-testid={ids.sound.time} />
+          <Timeline book={book} chapter={chapter} at={at} playing={playing} onPlay={onPlay} onStep={step} />
           <time className="total" title={t('chapterTotal')}>
-            / {clock(end - start)}
+            {clock(end - start)}
           </time>
-        )}
+        </div>
         <Options className="options">
-          {barHasRate(layout) && (
-            <Button className="rate" testId={ids.sound.rate} aria-label={`${t('rate')} ${t('rateValue', { rate })}`} title={t('rate')} onClick={() => setRate(nextRate(rate))}>
-              {t('rateValue', { rate })}
-            </Button>
-          )}
+          {layout.side && speed}
           <IconButton className="wide" testId={ids.sound.loop} icon="loop" iconSize={22} label={t('loop')} hint={t('loopHint')} pressed={loop} onClick={() => setLoop(!loop)} />
           <IconButton className="wide" testId={ids.sound.gap} icon="gap" iconSize={22} label={t('gap')} pressed={gap} onClick={() => setGap(!gap)} />
           <Button className="source" testId={ids.sound.source} icon={usesRecording(book) ? 'audio' : 'speak'} aria-label={`${t('source')} ${source}`} aria-expanded={panel} onClick={() => reader.toggle('sound')}>

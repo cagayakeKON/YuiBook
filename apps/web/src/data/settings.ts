@@ -32,11 +32,16 @@ export interface Settings {
   /** 横着拿和竖着拿各记各的 */
   wideTurning: Turning
   tallTurning: Turning
-  /** 解析面板占多宽 */
+  /** 横屏时，右边的解释占多宽 */
   panelRatio: number
-  /** 原句处展开时，结构和语法是不是打开的 */
+  /** 竖屏时，下面的解释最多占多高。内容短就只占内容那么高 */
+  splitRatio: number
+  /** 竖屏时结构和语法是不是展开的 */
   showStructure: boolean
   showGrammar: boolean
+  /** 横屏时的，地方大，一开始就展开 */
+  sideStructure: boolean
+  sideGrammar: boolean
   sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
   compactFavorites: boolean
@@ -79,8 +84,11 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   wideTurning: turning,
   tallTurning: turning,
   panelRatio: z.number().min(0).max(1),
+  splitRatio: z.number().min(0).max(1),
   showStructure: z.boolean(),
   showGrammar: z.boolean(),
+  sideStructure: z.boolean(),
+  sideGrammar: z.boolean(),
   sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
   compactFavorites: z.boolean(),
@@ -106,7 +114,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'sentenceAction', 'playerBar', 'compactFavorites'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar', 'compactFavorites'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -126,8 +134,11 @@ export const useSettings = create<Settings>()(
       wideTurning: 'pages',
       tallTurning: 'scroll',
       panelRatio: 0.5,
+      splitRatio: 0.5,
       showStructure: false,
       showGrammar: false,
+      sideStructure: true,
+      sideGrammar: true,
       sentenceAction: 'actions',
       playerBar: 'auto',
       compactFavorites: false,

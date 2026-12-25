@@ -31,9 +31,16 @@ export class Lookup extends Base {
   }
   readonly back = this.get(ids.lookup.back)
   readonly close = this.get(ids.lookup.close)
+  /** 离开详情。宽屏的旁栏只有关闭，整屏的只有返回 */
+  async leave() {
+    await this.close.or(this.back).first().click()
+  }
   readonly places = this.get(ids.lookup.place)
+  /** 句子里点开的那个词，再往里看它的详情 */
+  readonly partOpen = this.get(ids.lookup.partOpen)
   readonly answers = this.get(ids.lookup.answer)
-  readonly senses = this.get(ids.lookup.sense)
+  /** 查询里的几种意思。书里点开的词也列着同样的几条，不算 */
+  readonly senses = this.page.locator(`[data-testid="${ids.lookup.sense}"]:not([data-testid="${ids.reader.wordDetail}"] *)`)
   readonly detail = this.get(ids.lookup.detail)
   readonly more = this.get(ids.lookup.more)
   readonly redo = this.get(ids.lookup.menuRedo)

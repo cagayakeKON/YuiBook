@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { barHasRate, barMargin, canPage, clampRatio, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN } from './layout.ts'
+import { barHasRate, barMargin, canPage, clampRatio, clampSplit, computeLayout, isBarFull, isSide, type LayoutInput, PAGE_MIN, PANEL_MIN, SPLIT_BAR, SPLIT_MIN, splitMax } from './layout.ts'
 
 const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => computeLayout({ width, height, open: false, paged: isSide(width, height), zoom: 0, ruby: false, ratio: 0.5, ...more })
 
@@ -95,4 +95,20 @@ test('拖得太过，停在还能读的地方', () => {
   expect(clampRatio(0, 1000)).toBe(0.32)
   expect(clampRatio(1, 1000)).toBeCloseTo(0.66)
   expect(clampRatio(0.4, 1000)).toBe(0.4)
+})
+
+describe('竖屏上下分开', () => {
+  test('拖到最高时，书眉、操作和两三行原文还看得见', () => {
+    for (const height of [568, 844, 960, 1180]) {
+      const max = splitMax(height)
+      expect(max).toBeGreaterThan(0.5)
+      expect(height * (1 - max)).toBeGreaterThanOrEqual(SPLIT_BAR + 70 + 116 - 1)
+      expect(clampSplit(1, height)).toBe(max)
+      expect(clampSplit(0, height)).toBe(SPLIT_MIN)
+      expect(clampSplit(0.45, height)).toBe(0.45)
+    }
+  })
+  test('开着键盘、只剩很矮一条时，最高也不会低过最矮', () => {
+    for (const height of [200, 260, 320]) expect(splitMax(height)).toBeGreaterThan(SPLIT_MIN)
+  })
 })

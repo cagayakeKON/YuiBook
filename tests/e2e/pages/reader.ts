@@ -53,7 +53,7 @@ export class Reader extends Base {
       [first, last] as const,
     )
   }
-  readonly selection = { note: this.get(ids.reader.selection), copy: this.get(ids.reader.selectionCopy), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
+  readonly selection = { note: this.get(ids.reader.selection), more: this.get(ids.reader.selectionMore), copy: this.get(ids.reader.selectionCopy), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
   /** 从现在起，记下每次打开书的动画开始和放完时画了什么 */
   watchOpening() {
     return this.page.addInitScript(
@@ -201,14 +201,19 @@ export class Reader extends Base {
   /** 解释：横屏在右边，竖屏在下方 */
   readonly analysis = this.get(ids.reader.analysis)
   readonly feedback = this.get(ids.reader.readingTip)
-  readonly gloss = (n: number) => this.get(ids.reader.gloss, String(n))
-  /** 横屏按书中原文定位，保留大小写和活用。 */
-  readonly wordCardForText = (text: string) => this.get(ids.reader.wordItem, text)
+  /** 词表里的一格，用这个词在原句里从第几个字开始找 */
+  readonly cellAt = (at: number) => this.analysis.locator(`[data-at="${at}"]`)
+  /** 词表里的一格，用书里的写法找，保留大小写和活用 */
+  readonly cell = (text: string) => this.get(ids.reader.wordItem, text).or(this.get(ids.reader.particle, text)).first()
+  readonly cells = this.get(ids.reader.wordItem)
   readonly translation = this.get(ids.reader.translation)
-  /** 竖屏点面板里的词，横屏点原文。 */
-  openWord = (sentence: string, n: number) => {
-    const size = this.page.viewportSize()
-    return size && size.height >= size.width ? this.gloss(n) : this.word(sentence, n)
+  /** 一格点开以后，接在那一行下面的内容 */
+  readonly wordDetail = this.get(ids.reader.wordDetail)
+  /** 点开一格。已经开着就不动 */
+  async openWord(text: string) {
+    const cell = this.cell(text)
+    if ((await cell.getAttribute('aria-expanded')) !== 'true') await cell.click()
+    await expect(this.wordDetail).toBeVisible()
   }
   readonly note = this.get(ids.reader.note)
   /** 正在查、没有查到，和能按的按钮 */
@@ -218,17 +223,22 @@ export class Reader extends Base {
     retry: this.analysis.getByTestId(ids.explain.retry),
     settings: this.analysis.getByTestId(ids.explain.settings),
   }
-  /** 解释里的一个词，点了去看词条 */
+  /** 点开的词里去查询的按钮，用原形找 */
   wordLink = (lemma: string) => this.get(ids.reader.wordLink, lemma).filter({ visible: true }).first()
   readonly close = this.get(ids.reader.close)
-  readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).last()
+  /** 面板最上面那一排的收藏，收的是整句。词和语法各有自己的 */
+  readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).first()
   /** 念原形的按钮，用原形找 */
   speakWord = (lemma: string) => this.get(ids.reader.speakWord, lemma).filter({ visible: true }).first()
-  /** 按原形找卡片，竖屏上是点开的那一块。 */
-  wordCard = (lemma: string) =>
-    this.get(ids.reader.wordItem)
-      .or(this.get(ids.reader.glossDetail))
-      .filter({ has: this.page.locator(`[data-testid="${ids.reader.wordLink}"][data-id="${lemma}"]`) })
+  /** 语法结构和语法点，平时各露出一句话，点开才看全 */
+  readonly folds = {
+    structure: this.get(ids.reader.toggleStructure),
+    structureLead: this.get(ids.reader.structureLead),
+    structureText: this.get(ids.reader.structure),
+    grammar: this.get(ids.reader.toggleGrammar),
+    grammarLead: this.get(ids.reader.grammarLead),
+    grammarItems: this.get(ids.reader.grammarItem),
+  }
   readonly listen = this.get(ids.reader.listen)
   readonly listenOnce = this.get(ids.reader.listenOnce)
   async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Explain' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {
@@ -257,6 +267,11 @@ export class Reader extends Base {
   /** 打开在书里找。再点一次就关上，阅读设置也一样 */
   openFind = () => this.tool(ids.reader.find)
   openSettings = () => this.tool(ids.reader.settings)
+  /** 打开阅读设置里“轻点和朗读”那一页 */
+  async openTapSettings() {
+    await this.openSettings()
+    await this.settings.tab('tap').click()
+  }
   openLookUp = () => this.tool(ids.reader.lookUp)
   readonly find = {
     input: this.get(ids.reader.findInput),
@@ -278,6 +293,8 @@ export class Reader extends Base {
     paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
+    /** 字和版面，轻点和朗读，各在一页 */
+    tab: (v: 'look' | 'tap') => this.get(ids.reader.settingsTab, v),
     action: (v: 'actions' | 'none' | 'listen' | 'explain' | 'both') => this.get(ids.reader.sentenceAction, v),
     bar: (v: 'always' | 'auto' | 'hidden') => this.get(ids.reader.barMode, v),
     tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.reader.tap, v),
@@ -394,10 +411,10 @@ export class Reader extends Base {
   /** 在阅读设置里选点一句时怎么读，选完关上 */
   async tapTo(v: 'onward' | 'once' | 'quiet') {
     await this.showHeader()
-    await this.openSettings()
+    await this.openTapSettings()
     const choice = this.settings.action(v === 'quiet' ? 'explain' : 'both')
     await choice.click()
-    await expect(choice).toHaveAttribute('aria-pressed', 'true')
+    await expect(choice.getByRole('radio')).toBeChecked()
     if (v !== 'quiet') {
       await this.settings.tap(v).click()
       await expect(this.settings.tap(v)).toHaveAttribute('aria-pressed', 'true')

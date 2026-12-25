@@ -6,17 +6,18 @@
     "keys": "Keys and costs",
     "usage": "Usage"
   },
+  "scope": {
+    "app": "Whole app",
+    "explain": "Explanations"
+  },
   "summary": {
-    "look": {
-      "system": "UI {{language}} · Explain in {{explanation}} · System",
-      "light": "UI {{language}} · Explain in {{explanation}} · Light",
-      "dark": "UI {{language}} · Explain in {{explanation}} · Dark"
-    },
+    "language": "UI {{language}}",
+    "explain": "Explain in {{language}}",
     "defaults": "All defaults",
     "changed_one": "{{count}} changed",
     "changed_other": "{{count}} changed",
     "month": "Last 30 days · ${{cost, fine}}",
-    "unused": "Last 30 days · $0"
+    "unused": "No AI used yet"
   },
   "models": {
     "lead": "Each job uses its own model. All of them have a default, so you don’t have to change anything.",
@@ -29,22 +30,22 @@
     "gone": "OpenRouter no longer has this model. Pick another one.",
     "ends": "Shuts down {{date, datetime(dateStyle: medium)}}",
     "text": {
-      "name": "Main text model",
+      "name": "Explanations and lookups",
       "does": "Explains sentences and words, prepares chapters, answers lookups",
       "about": "Used when you open a sentence, look up a word or prepare a chapter. It does the most work, so most of the cost is here."
     },
     "speech": {
-      "name": "Read-aloud model",
+      "name": "Reading aloud",
       "does": "Use OpenRouter or choose a system voice without a key",
       "about": "Reads aloud books without a recording, words and examples. Audio is kept on this device and stays when you change the model."
     },
     "hear": {
-      "name": "Speech recognition model",
+      "name": "Speech recognition",
       "does": "Required · Deepgram transcribes speech with timestamps",
       "about": "Finds each word in a recording and when it is spoken. Only models that give word timings are listed."
     },
     "decide": {
-      "name": "Decision model",
+      "name": "Alignment check",
       "does": "Optional · OpenRouter checks ambiguous matches",
       "about": "When the recognized words don’t match the text, it decides whether this is the right sentence. It only chooses and never writes, so it costs very little."
     },
@@ -90,14 +91,14 @@
       "tried": "Just now: {{total, number}} s, about ${{cost, fine}}",
       "paid": "{{model}} · Explain in {{language}}. Each trial calls the model and may cost money."
     },
-    "forReading": "Explanations and lookups",
-    "forSpeech": "Reading aloud",
     "forAudio": "Recording alignment"
   },
   "language": "App language",
   "nativeLanguage": "Default explanation language (native language)",
-  "nativeHint": "For new books, standalone lookups and model trials. To change an existing book, choose Edit on the book.",
-  "languageHint": "Doesn’t change the language of translations and explanations in books.",
+  "nativeHint": "Used for newly imported books, standalone lookups and model trials.",
+  "bookLanguage": "Each book’s explanation language",
+  "bookLanguageHint": "Every book keeps its own. Changing the default doesn’t affect books you already have. To change one, choose Edit on that book.",
+  "languageHint": "Changes buttons and menus only, not the translations and explanations in books.",
   "followSystem": "Follow system",
   "theme": "Appearance",
   "light": "Light",
@@ -197,8 +198,11 @@
     "books": "Books",
     "noBook": "Words and lookups",
     "goneBook": "A book that’s gone",
-    "empty": "No AI used yet. Once you use it to read aloud or align, the cost and tokens for each day will show up here.",
+    "empty": "Once you use it to explain, read aloud or align, the cost and tokens for each day will show up here.",
     "nothing": "Nothing used in this period",
+    "free_one": "{{count, number}} request, at no cost.",
+    "free_other": "{{count, number}} requests, all at no cost.",
+    "seeTokens": "Show tokens",
     "from": "Counted since {{date, datetime(dateStyle: long)}}, on this device only.",
     "own": "OpenRouter’s own count for this key this month is ${{cost, fine}}.",
     "stored": {
@@ -254,12 +258,17 @@
     "tableHelp": "Select a date to view details. Choose a category below to filter."
   },
   "preview": {
-    "title": "Reading preview",
     "hint": "Built-in example. No AI request."
   },
   "logs": {
-    "scope": "Current profile · {{count, number}} entries on this device",
-    "recent": "Latest error · {{when}} · {{code}}",
+    "scope": "{{count, number}} entries on this device",
+    "errors_one": "{{count, number}} error",
+    "errors_other": "{{count, number}} errors",
+    "span": "Period",
+    "profile": "Account",
+    "guest": "Guest",
+    "unsaved": "Entries are not being saved",
+    "recent": "Latest error",
     "none": "No errors recorded",
     "refresh": "Refresh summary",
     "temporary": "Local logging is unavailable. New entries may be lost when you close this page.",

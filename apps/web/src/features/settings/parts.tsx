@@ -15,26 +15,27 @@ const Root = styled('div')({
   flexWrap: 'wrap',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '10px 16px',
-  minHeight: 72,
-  padding: '14px 12px 14px 18px',
+  alignContent: 'center',
+  gap: '4px 16px',
+  minHeight: 64,
+  padding: '12px 12px 12px 18px',
   background: role('paper'),
-  '& > p': { flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, '& > small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), textWrap: 'pretty' } },
+  '& > p': { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  // 名字和现在的值在一行，说明在下面用整行的宽度
+  '& > small': { order: 1, flex: '0 0 100%', paddingRight: 6, overflowWrap: 'anywhere', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
 })
 interface LineProps {
   title: string
-  hint?: string
+  hint?: ReactNode
   children?: ReactNode
   'data-testid'?: string
   'data-id'?: string
 }
-/** 左边是名字，右边是怎么选 */
+/** 左边是名字，右边是怎么选，下面是说明 */
 export const Line = ({ title, hint, children, ...rest }: LineProps) => (
   <Root {...rest}>
-    <p>
-      {title}
-      {hint && <small>{hint}</small>}
-    </p>
+    <p>{title}</p>
+    {hint && <small>{hint}</small>}
     {children}
   </Root>
 )

@@ -8,13 +8,21 @@ import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.t
 import { isNetwork } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { typeSize } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, dismissNotice, FootNote, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, whyNot } from '../account/index.ts'
-import { Block, Card, Group, Lead, Line, TapLine } from './parts.tsx'
+import { Block, Card, Group, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
 
-const Title = styled('h3')({ fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500, marginBottom: 6 })
+/** 没有登录：先说现在就能读，再说登录多了什么。登录是主要的，邀请链接在旁边 */
+const Guest = styled('div')({
+  padding: '20px 18px 14px',
+  borderRadius: radius.field,
+  background: role('paper'),
+  '& > h3': { fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500, marginBottom: 6 },
+  '& > p': { maxWidth: '40em', fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty' },
+  '& > div': { display: 'flex', flexWrap: 'wrap', gap: '4px 8px', marginTop: 18 },
+})
 /** 刚用过。服务器五分钟才记一次，太细了不准 */
 const JUST = 6 * 60_000
 
@@ -30,16 +38,20 @@ export function AccountSettings() {
   if (!here)
     return (
       <>
-        <Title>{t('out.title')}</Title>
-        <Lead>{t('out.lead')}</Lead>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <Button testId={ids.account.signIn} variant="filled" onClick={() => accountDialog.open({ at: 'signIn', inline: true })}>
-            {t('signIn.title')}
-          </Button>
-          <Button testId={ids.account.haveCode} variant="tonal" onClick={() => accountDialog.open({ at: 'code', inline: true })}>
-            {t('out.code')}
-          </Button>
-        </div>
+        <Guest>
+          <h3>{t('out.title')}</h3>
+          <p>{t('out.lead')}</p>
+          <p>{t('out.gain')}</p>
+          <div>
+            <Button testId={ids.account.signIn} variant="filled" size="large" onClick={() => accountDialog.open({ at: 'signIn', inline: true })}>
+              {t('signIn.title')}
+            </Button>
+            <Button testId={ids.account.haveCode} size="large" onClick={() => accountDialog.open({ at: 'code', inline: true })}>
+              {t('out.code')}
+            </Button>
+          </div>
+        </Guest>
+        <FootNote sx={{ mt: 2 }}>{t('out.keys')}</FootNote>
       </>
     )
   const expired = needsSignIn(trouble)

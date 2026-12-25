@@ -6,7 +6,7 @@ import { deepgram } from '../../engine/deepgram/index.ts'
 import { type KeyProblem, keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { attempt, background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
 import { Bar, Button, Field, FootNote, LinkButton, toast } from '../../ui/index.ts'
 import { Card, Lead } from './parts.tsx'
 import { NAMES, useSettingsView } from './store.ts'
@@ -14,7 +14,10 @@ import { NAMES, useSettingsView } from './store.ts'
 const Row = styled('div')({
   padding: '14px 12px 14px 18px',
   background: role('paper'),
-  '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 } },
+  '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 }, '& > div > small': { display: 'flex', alignItems: 'center', gap: 8 } },
+  // 状态有颜色，也有字
+  '& .dot': { flex: 'none', width: 8, height: 8, borderRadius: corner.joint, background: role('outline'), '&[data-state=ready]': { background: role('chart-3') }, '&:is([data-state=replace],[data-state=storage])': { background: role('error') } },
+  '& > .use': { margin: '6px 6px 0 0' },
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty', fontVariantNumeric: 'tabular-nums' },
   '& > .used': { display: 'grid', gap: 6, padding: '10px 6px 0 0' },
   '& .wrong': { color: role('error') },
@@ -104,10 +107,12 @@ function KeyRow({ id }: { id: Id }) {
       <div className="head">
         <div>
           <b>{service}</b>
-          <small>{t(`keys.${id}.use`)}</small>
           <small>
-            {t(`keys.state.${status}`)}
-            {on && ` · ${t('keys.tail', { tail })}`}
+            <i className="dot" data-state={status} />
+            <span>
+              {t(`keys.state.${status}`)}
+              {on && ` · ${t('keys.tail', { tail })}`}
+            </span>
           </small>
         </div>
         {saving ? (
@@ -122,6 +127,7 @@ function KeyRow({ id }: { id: Id }) {
           </Button>
         )}
       </div>
+      <small className="use">{t(`keys.${id}.use`)}</small>
       {on && !open && problem === 'unknown' && (
         <Button testId={ids.settings.keyEnter} data-id={id} variant="tonal" onClick={() => setOpen(true)}>
           {t('keys.replace')}

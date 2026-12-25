@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { expect, test, text } from '../test.ts'
 
 test.beforeEach(({ app }) => app.start('/favorites'))
@@ -166,4 +167,55 @@ test('清空示例以后是空的画面，撤销就回来', async ({ app }) => {
   await expect(app.toast).toContainText(text('favorites', 'samplesCleared'))
   await app.undo.click()
   await expect(app.favorites.item('瓜実顔')).toBeVisible()
+})
+
+test('没有筛选时不写范围；看完详情回来，列表在原来的位置，焦点回到那一条', async ({ app, page }) => {
+  const f = app.favorites
+  await expect(f.scope).toHaveCount(0)
+  const name = (await f.items.nth(20).getAttribute('data-id')) ?? ''
+  await f.item(name).evaluate((row) => row.scrollIntoView({ block: 'center' }))
+  const top = async () => (await f.item(name).boundingBox())?.y ?? Number.NaN
+  const before = await top()
+  await f.details(name).click()
+  await expect(app.lookup.result).toHaveAttribute('data-id', name)
+  // 宽屏的旁栏只有关闭，手机上只有返回
+  expect((await app.lookup.close.count()) + (await app.lookup.back.count())).toBe(1)
+  // 旁栏打开时列表变窄，点的那一条留在原来的高度
+  if (await f.root.isVisible()) expect(Math.abs((await top()) - before)).toBeLessThan(3)
+  await app.lookup.leave()
+  await expect(f.item(name)).toBeInViewport({ ratio: 1 })
+  expect(Math.abs((await top()) - before)).toBeLessThan(3)
+  await expect(f.details(name)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(app.lookup.result).toHaveAttribute('data-id', name)
+})
+
+test('例句前面的按钮念例句，单词后面的念单词', async ({ app }) => {
+  const f = app.favorites
+  const play = f.row('瓜実顔').getByTestId(ids.favorites.itemPlay)
+  await play.click()
+  await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
+  const [button, line] = await Promise.all([play.boundingBox(), f.row('瓜実顔').locator('.line').boundingBox()])
+  expect(button && line && button.x < line.x && Math.abs(button.y + button.height / 2 - (line.y + line.height / 2)) < 12).toBe(true)
+})
+
+test('在句子的详情里又点进一个词：返回退一步，回到收藏一下子到列表', async ({ app }) => {
+  const f = app.favorites
+  await f.kind('sentence').click()
+  const name = (await f.items.first().getAttribute('data-id')) ?? ''
+  await f.details(name).click()
+  await expect(app.lookup.result).toHaveAttribute('data-id', name)
+  const deeper = async () => {
+    if (!(await app.lookup.partOpen.isVisible())) await app.lookup.part(0).click()
+    await app.lookup.partOpen.click()
+    await expect(app.lookup.result).not.toHaveAttribute('data-id', name)
+  }
+  await deeper()
+  await app.lookup.back.click()
+  await expect(app.lookup.result).toHaveAttribute('data-id', name)
+  await deeper()
+  await app.lookup.close.click()
+  await expect(app.lookup.result).toHaveCount(0)
+  await expect(f.item(name)).toBeInViewport()
+  await expect(f.details(name)).toBeFocused()
 })

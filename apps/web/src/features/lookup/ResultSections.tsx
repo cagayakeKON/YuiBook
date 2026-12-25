@@ -19,6 +19,8 @@ import type { Whole } from './useWhole.ts'
 const Entry = styled('div')(({ theme }) => ({
   position: 'relative',
   '& + &': { borderTop: `1px solid ${role('outline-variant')}`, paddingTop: 28 },
+  // 原文一行最多四十来个字
+  '& > :is(q,p)': { maxWidth: '40em' },
   '& > q': { display: 'block', fontSize: typeSize.titleSmall, lineHeight: 2, fontWeight: 500, lineBreak: 'strict', textAlign: 'justify', '&[data-loose]': { lineHeight: 1.75, textAlign: 'left' } },
   '& > q > span': { color: role('on-surface-variant'), opacity: 0.8 },
   '& mark': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `0 0 0 3px ${role('primary-container')}` },

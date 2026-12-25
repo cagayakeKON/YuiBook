@@ -8,7 +8,8 @@
     "other": "Look up something else",
     "image": "Choose a picture",
     "imageHint": "Selecting an image starts a lookup. If AI is needed, the image goes to your AI provider.",
-    "submit": "Look up"
+    "submit": "Look up",
+    "hintTiny": "Text or image"
   },
   "history": {
     "title": "Recent lookups",
@@ -108,5 +109,6 @@
   "defaultLanguage": "Default explanations · {{language}}",
   "recordLanguage": "Saved explanation · {{language}}",
   "toReading": "Back to book",
-  "otherLanguage": "View saved {{language}} explanation"
+  "otherLanguage": "View saved {{language}} explanation",
+  "toFavorites": "Back to list"
 }

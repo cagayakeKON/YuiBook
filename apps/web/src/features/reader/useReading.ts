@@ -4,6 +4,7 @@ import { loadWordTable } from '../../engine/text/facts.ts'
 import { deviceKind } from '../../platform/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
+import { withRuby } from './placing.ts'
 import { readSelection } from './SelectionNote.tsx'
 import { reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
@@ -132,10 +133,12 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
   latest.current = { track, book, paged, position, onToggle, onMark, onEscape, onPlain }
   const touch = useRef<Finger | null>(null)
   const pointer = useRef('')
+  /** 最后点在哪里。拖系统的手柄时收不到，就用按下去的地方 */
+  const spot = useRef({ x: 0, y: 0 })
   const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const grab = useCallback(() => {
-    const selection = track.current && readSelection(track.current, latest.current.book)
+    const selection = track.current && readSelection(track.current, latest.current.book, { ...spot.current, by: pointer.current === 'touch' ? 'touch' : 'mouse' })
     if (selection) reader.select(selection)
   }, [track])
   // 手机和平板上选字用的是系统的手柄，拖手柄时没有普通的点击，只能听选区的变化。
@@ -232,7 +235,10 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
     if (sentenceAction === 'actions') {
       const rects = [...el.getClientRects()].filter((r) => r.width && r.height && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight)
       const hit = rects.find((r) => r.top <= e.clientY && r.bottom >= e.clientY && r.left <= e.clientX && r.right >= e.clientX)
-      if (rects.length) reader.actions({ id: s.id, word, rects: rects.length > 5 && hit ? [hit] : rects })
+      // 注音在字的上面，也不能盖住
+      const ruby = [...el.querySelectorAll('rt')].flatMap((rt) => [...rt.getClientRects()])
+      // 很长的一句，放在点的那一行旁边
+      if (rects.length) reader.actions({ id: s.id, word, rects: withRuby(rects.length > 5 && hit ? [hit] : rects, ruby), at: { x: e.clientX, y: e.clientY, by: pointer.current === 'touch' ? 'touch' : 'mouse' } })
       return
     }
     if (sentenceAction === 'listen') {
@@ -256,8 +262,10 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
       onPointerDown: (e: PointerEvent) => {
         clearTimeout(pending.current)
         pointer.current = e.pointerType
+        spot.current = { x: e.clientX, y: e.clientY }
       },
       onPointerUp: (e: PointerEvent) => {
+        spot.current = { x: e.clientX, y: e.clientY }
         if (e.pointerType !== 'touch') pending.current = setTimeout(grab, 30)
       },
       onContextMenu: (e: MouseEvent) => {

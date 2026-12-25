@@ -5,12 +5,12 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { type Book, bodyOf, type Chapter, cloud, dataStore, firstChapter, getData, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
-import { barHasRate, canPage, clampRatio, computeLayout, isBarFull, isSide } from '../../engine/layout.ts'
+import { canPage, clampRatio, computeLayout, isSide } from '../../engine/layout.ts'
 import { background } from '../../errors.ts'
 import { paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM, visuallyHidden } from '../../theme/index.ts'
-import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastPlace } from '../../ui/index.ts'
+import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player, usePlayer } from '../player/index.ts'
@@ -22,7 +22,6 @@ import { Contents, Preparing } from './Contents.tsx'
 import { FindInBook } from './FindInBook.tsx'
 import { Flow } from './Flow.tsx'
 import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
-import { AnalysisSheet } from './InlineAnalysis.tsx'
 import { releaseImages } from './images.ts'
 import { useOpening } from './opening.ts'
 import { Plate } from './Plate.tsx'
@@ -31,6 +30,7 @@ import { percentShown } from './percent.ts'
 import { ReadingSettings } from './ReadingSettings.tsx'
 import { clearSelection, closeSelection, SelectionNote, SentenceActions } from './SelectionNote.tsx'
 import { SentenceMenu } from './SentenceMenu.tsx'
+import { SplitAnalysis } from './SplitAnalysis.tsx'
 import { reader, useReader } from './store.ts'
 import { useBookmarks, useMarked } from './useBookmarks.ts'
 import { useElsewhere } from './useElsewhere.ts'
@@ -88,6 +88,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const isOpen = openIndex >= 0
   const side = isSide(viewport.width, viewport.height)
   const keyboard = useKeyboardInset(viewport.height)
+  // 夹好书签的提示出来时，封面上“怎么翻页”那一句先让开，不叠在一起
+  const toasting = useToastOpen()
   const paged = (side ? wideTurning : tallTurning) === 'pages' && canPage(viewport.width, viewport.height)
   const beside = isOpen && side
   const bottomSheet = !side && isOpen
@@ -150,12 +152,24 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       if (by > 0) page.style.translate = `0 -${by}px`
     }
     reveal()
-    const id = requestAnimationFrame(reveal)
+    const sheet = page.parentElement?.querySelector('[data-analysis-sheet]')
+    const watch = new ResizeObserver(reveal)
+    if (sheet) watch.observe(sheet)
     return () => {
-      cancelAnimationFrame(id)
+      watch.disconnect()
       page.style.translate = ''
     }
   }, [bottomSheet, paged, openIndex, layout.top])
+  // 往下滚时也一样：拖高了、解释写出来以后变高了，原句还要看得见
+  const keep = useRef(scroll.reveal)
+  keep.current = scroll.reveal
+  useEffect(() => {
+    const sheet = bottomSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
+    if (!sheet) return
+    const watch = new ResizeObserver(() => keep.current())
+    watch.observe(sheet)
+    return () => watch.disconnect()
+  }, [bottomSheet, paged])
   usePageColors(book.record.look)
   // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
   useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? viewport.width - layout.panel / 2 : undefined)
@@ -283,7 +297,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }
   const style = {
     '--player-space': bar ? '104px' : '0px',
-    '--reading-tail': bottomSheet ? '62vh' : '40vh',
+    '--reading-tail': bottomSheet ? '88vh' : '40vh',
     '--keyboard': `${Math.max(0, keyboard - (viewport.height - innerHeight))}px`,
     '--panel': `${layout.panel}px`,
     '--width': `${layout.width}px`,
@@ -300,14 +314,14 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   } as CSSProperties
   const shared = { book, chapter, previous, next, plate, ruby, on, highlight, action: book.indexOf(actions?.id), actionTip: sentenceAction === 'actions' }
   const whole = <PrepareLink book={book} chapter={chapter} />
-  const sheet = sentence && !side ? <AnalysisSheet book={book} auto={auto} s={sentence} word={open?.word ?? null} onListen={() => listen(openIndex)} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onStep={step} /> : null
+  const sheet = sentence && !side ? <SplitAnalysis book={book} auto={auto} s={sentence} word={open?.word ?? null} height={viewport.height} typing={!!keyboard} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onStep={step} /> : null
   const uiFont = { fontFamily: fonts.ui } as const
   return (
     <ResultPlace value={showSheet}>
       <Stage data-reader-stage="" data-playback={playing ? 'playing' : 'paused'} data-no-tap={sentenceAction === 'none' || undefined} data-testid={ids.reader.page} data-id={book.id} data-state={slice ? 'opening' : 'ready'} data-layout={paged ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
         <PageFrame ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
-            {withPlate && <Plate book={book} layout={layout} guide={onPlate && !pop} />}
+            {withPlate && <Plate book={book} layout={layout} guide={onPlate && !pop && !toasting} />}
             <Flow {...shared} {...(withPlate && reserveTip ? { tip } : {})} {...(slice ? { from: slice.from, to: slice.to, start: slice.start } : {})} paged={paged} open={openIndex} word={open?.word ?? null} />
           </Track>
         </PageFrame>
@@ -353,6 +367,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 onListenOnce={() => listenOnce(openIndex)}
                 onEdit={edit}
                 extra={whole}
+                onStep={step}
                 onResize={setRatio}
                 onResized={(r) => {
                   const next = clampRatio(r, viewport.width)
@@ -380,9 +395,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
               </Contents>
             ) : pop === 'settings' ? (
-              <ReadingSettings lang={book.lang} tall={!side} fontSize={layout.fontSize} sample={book.sentences[now]?.text || book.title} />
+              <ReadingSettings book={book} tall={!side} fontSize={layout.fontSize} sample={book.sentences[now]} />
             ) : pop === 'sound' ? (
-              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} brief={isBarFull(layout)} rateOnBar={barHasRate(layout)} onCorrect={() => reader.correct(true)} />
+              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onCorrect={() => reader.correct(true)} />
             ) : pop === 'find' ? (
               <FindInBook
                 book={book}

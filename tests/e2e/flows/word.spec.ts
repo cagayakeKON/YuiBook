@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import type { App } from '../pages/app.ts'
@@ -5,7 +6,7 @@ import { expect, test } from '../test.ts'
 
 /** 「女は長い髪を枕に敷いて、輪郭の柔らかな瓜実顔をその中に横たえている。」里的一个词 */
 const LINE = 'c001-0003'
-async function open(app: App, n: number, lemma: string) {
+async function open(app: App, text: string) {
   const { reader } = app
   if (!(await reader.analysis.isVisible())) {
     await reader.turnTo(LINE)
@@ -13,34 +14,41 @@ async function open(app: App, n: number, lemma: string) {
     if (await reader.actions.isVisible()) await reader.explainAction.click()
     await expect(reader.analysis).toBeVisible()
   }
-  if (!(await reader.wordCard(lemma).isVisible())) await reader.openWord(LINE, n).click()
-  await expect(reader.wordCard(lemma)).toBeVisible()
-  return reader.wordCard(lemma)
+  await reader.openWord(text)
+  return reader.cell(text)
 }
+const tagsOf = (card: Locator) => card.getByTestId(ids.word.tags)
 
-test('单词写原形，读音在上；书里写成别的样子才剪出那一小段；词性和重音是标签', async ({ app }) => {
+test('词表里写原形，读音在上，词性和重音是短标签；点开才写全称和书里的写法', async ({ app }) => {
   await app.openBook('yume')
-  const card = await open(app, 7, '敷く')
-  await expect(app.reader.wordLink('敷く')).toHaveText('敷く')
-  await expect(card.getByTestId(ids.word.tags).locator('[data-id]')).toHaveText(['五段动词', '重音 0'])
-  const cut = card.getByTestId(ids.word.excerpt)
-  await expect(cut.locator('mark')).toHaveText('敷いて')
-  await expect(cut).toContainText('て形')
+  const card = await open(app, '敷いて')
+  await expect(card.locator('.lemma')).toHaveText('敷く')
+  await expect(tagsOf(card).locator('[data-id]')).toHaveText(['五段', '0'])
+  await expect(tagsOf(card)).toContainText('五段动词')
   const reading = card.locator('[data-reading]')
   await expect(reading).toHaveText('しく')
-  const [above, word] = [await box(reading), await box(app.reader.wordLink('敷く'))]
+  const [above, word] = [await box(reading), await box(card.locator('.lemma'))]
   expect(above.y + above.height).toBeLessThanOrEqual(word.y + 1)
+  const { wordDetail } = app.reader
+  await expect(wordDetail).toContainText('五段动词')
+  await expect(wordDetail).toContainText('重音 0')
+  await expect(wordDetail).toContainText('敷いて')
+  await expect(wordDetail).toContainText('て形')
 
-  const same = await open(app, 8, '輪郭')
-  await expect(same.getByTestId(ids.word.tags).locator('[data-id]')).toHaveText(['名词', '重音 0'])
-  await expect(same.getByTestId(ids.word.excerpt)).toHaveCount(0)
+  // 同时只开一个
+  const same = await open(app, '輪郭')
+  await expect(tagsOf(same).locator('[data-id]')).toHaveText(['名', '0'])
+  await expect(wordDetail).toHaveCount(1)
+  await expect(wordDetail).toHaveAttribute('data-id', '輪郭')
+  await same.click()
+  await expect(wordDetail).toHaveCount(0)
 })
 
 test('应用开着时断了网，再打开书，词性、重音和音标还在', async ({ app }) => {
   await app.start()
   await app.goOffline()
   await app.shelf.menu('yume', 'Open')
-  await expect((await open(app, 7, '敷く')).getByTestId(ids.word.tags).locator('[data-id]')).toHaveText(['五段动词', '重音 0'])
+  await expect(tagsOf(await open(app, '敷いて')).locator('[data-id]')).toHaveText(['五段', '0'])
 })
 
 test('标签用书的解释语言写，不跟着界面走', async ({ app }) => {
@@ -51,16 +59,17 @@ test('标签用书的解释语言写，不跟着界面走', async ({ app }) => {
   await app.shelf.edit.save.click()
   await expect(app.shelf.edit.dialog).toBeHidden()
   await app.shelf.menu('yume', 'Open')
-  const tags = (await open(app, 7, '敷く')).getByTestId(ids.word.tags)
+  const tags = tagsOf(await open(app, '敷いて'))
   await expect(tags).toHaveAttribute('lang', 'en')
-  await expect(tags.locator('[data-id]')).toHaveText(['godan verb', 'accent 0'])
+  await expect(tags.locator('[data-id]')).toHaveText(['godan', '0'])
+  await expect(app.reader.wordDetail).toContainText('godan verb')
 })
 
 test('以前收藏的单词也有标签和朗读按钮；查不到重音就不写', async ({ app }) => {
   await app.start('/favorites')
   const tags = (text: string) => app.favorites.row(text).getByTestId(ids.word.tags).locator('[data-id]')
-  await expect(tags('瓜実顔')).toHaveText(['名词', '重音 0·4'])
-  await expect(tags('判然')).toHaveText(['副词'])
+  await expect(tags('瓜実顔')).toHaveText(['名', '0·4'])
+  await expect(tags('判然')).toHaveText(['副'])
   // 朗读按钮接在单词后面，和单词一样高低
   const [word, speaker] = [await box(app.favorites.item('瓜実顔').locator('.word')), await box(app.favorites.speak('瓜実顔'))]
   expect(speaker.x).toBeGreaterThan(word.x + 40)
@@ -72,7 +81,7 @@ test('同一个词在阅读、收藏、详情里念，只请求一次，念的�
   await app.connect('openrouter', GOOD.openrouter)
   await app.openBook('yume')
   await app.reader.tapTo('quiet')
-  await open(app, 7, '敷く')
+  await open(app, '敷いて')
   await app.reader.speakWord('敷く').click()
   await app.speech.ai.click()
   const said = () => services.said.filter((s) => s.input.startsWith('敷')).map((s) => s.input)
@@ -107,20 +116,20 @@ async function paste({ app }: { app: App; services: FakeServices }, words: strin
 /** 点第一句里的一个词，等解释做好，看它的卡片 */
 async function explained(app: App, at: string, lemma: string) {
   const word = app.reader.sentence('c001-0001').getByTestId(ids.reader.word).filter({ hasText: at }).first()
-  const n = Number(await word.getAttribute('data-id'))
   await word.click()
   await expect(app.reader.translation).toContainText('的译文。')
-  if (!(await app.reader.wordCard(lemma).isVisible())) await app.reader.openWord('c001-0001', n).click()
-  await expect(app.reader.wordCard(lemma)).toBeVisible()
-  return app.reader.wordCard(lemma)
+  const card = app.reader.cells.filter({ has: app.page.locator('.lemma', { hasText: lemma }) }).first()
+  if ((await card.getAttribute('aria-expanded')) !== 'true') await card.click()
+  await expect(app.reader.wordDetail).toBeVisible()
+  return card
 }
 
 test('分词认错的词，解释做好以后换成对的原形；关掉再打开也是对的', async ({ app, services }) => {
   await paste({ app, services }, '高校生はらいたいこんな感じだ。', 'ja')
   const card = await explained(app, 'はらいたい', 'だいたい')
-  await expect(app.reader.wordLink('だいたい')).toHaveText('だいたい')
-  await expect(card.getByTestId(ids.word.tags).locator('[data-id]').first()).toHaveText('副词')
-  await expect(card.getByTestId(ids.word.excerpt).locator('mark')).toHaveText('はらいたい')
+  await expect(card.locator('.lemma')).toHaveText('だいたい')
+  await expect(tagsOf(card).locator('[data-id]').first()).toHaveText('副')
+  await expect(app.reader.wordDetail).toContainText('はらいたい')
   // 详情里查的也是对的词
   await app.reader.wordLink('だいたい').click()
   await expect(app.lookup.senses.first()).toContainText('「だいたい」的第一种意思')
@@ -145,7 +154,7 @@ test('英语的词有音标；书里写成别的样子，音标是原形的', as
   await paste({ app, services }, 'The rabbits danced in the garden.', 'en')
   const card = await explained(app, 'rabbits', 'rabbit')
   await expect(card.locator('[data-reading]')).toHaveText('/ˈræbɪt/')
-  await expect(card.getByTestId(ids.word.excerpt).locator('mark')).toHaveText('rabbits')
+  await expect(app.reader.wordDetail).toContainText('rabbits')
 })
 
 const box = async (target: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> }) => {

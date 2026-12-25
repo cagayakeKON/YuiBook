@@ -204,6 +204,12 @@ async function openUsage(app: App) {
   await app.settings.go('usage')
   await expect(app.usage.chart).toBeVisible()
 }
+/** 选中第三句里的几个词 */
+async function choose(app: App, from: number, to: number) {
+  await app.reader.turnTo('c001-0003')
+  await app.reader.select('c001-0003', from, to)
+  await expect(app.reader.selection.note).toBeInViewport({ ratio: 1 })
+}
 /** 任务画面里几种样子各放一件 */
 async function openJobs(app: App) {
   const align = (bookId: string, state: string, more = {}) => ({ id: `align/${bookId}`, kind: 'align' as const, bookId, state, done: 56, total: 100, cost: 2.31, ...more })
@@ -392,6 +398,9 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   settingsLook: { path: '/', go: (app) => app.settings.go('look') },
+  accountOut: { path: '/', go: (app) => app.settings.go('account') },
+  keys: { path: '/', go: (app) => app.settings.go('keys') },
+  diagnostics: { path: '/', go: (app) => app.settings.go('diagnostics') },
   models: { path: '/', go: (app) => app.settings.go('models') },
   modelPick: {
     path: '/',
@@ -438,6 +447,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   usageEmpty: { path: '/', go: (app) => app.settings.go('usage') },
+  usageFree: {
+    path: '/',
+    go: async (app) => {
+      await app.usage.pretend({ free: true })
+      await app.settings.go('usage')
+      await expect(app.usage.empty).toHaveAttribute('data-state', 'free')
+    },
+  },
   removeBook: {
     path: '/',
     go: async (app) => {
@@ -523,6 +540,24 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   readerSettings: { path: '/read/yume', go: (app) => app.reader.openSettings() },
+  tapMode: { path: '/read/yume', go: (app) => app.reader.openTapSettings() },
+  readerWord: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      await app.reader.openWord('長い')
+    },
+  },
+  readerFolds: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      for (const fold of [app.reader.folds.structure, app.reader.folds.grammar]) if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+      await expect(app.reader.folds.grammarItems.first()).toBeVisible()
+    },
+  },
+  selection: { path: '/read/yume', go: (app) => choose(app, 7, 7) },
+  selectionMany: { path: '/read/yume', go: (app) => choose(app, 2, 12) },
   readerFind: {
     path: '/read/yume',
     go: async (app) => {
@@ -593,12 +628,29 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   missing: { path: '/read/nope' },
-  favoritesCompact: { path: '/favorites', go: (app) => app.favorites.density.click() },
+  favoritesCompact: {
+    path: '/favorites',
+    go: async (app) => {
+      // 第二次来时已经是紧凑的了
+      if (!(await app.favorites.compact.first().isVisible())) await app.favorites.density.click()
+      await expect(app.favorites.compact.first()).toBeVisible()
+    },
+  },
   favoritesDetail: {
     path: '/favorites',
     go: async (app) => {
       await app.favorites.details('瓜実顔').click()
       await expect(app.lookup.result).toBeVisible()
+    },
+  },
+  favoritesDeep: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.kind('sentence').click()
+      await app.favorites.details((await app.favorites.items.first().getAttribute('data-id')) ?? '').click()
+      await app.lookup.part(0).click()
+      await app.lookup.partOpen.click()
+      await expect(app.lookup.meaning).toBeVisible()
     },
   },
   favorites: { path: '/favorites', shot: true, fill: true },
@@ -732,6 +784,10 @@ test.describe('英语界面', () => {
     'usageTokens',
     'usageStored',
     'usageEmpty',
+    'usageFree',
+    'accountOut',
+    'keys',
+    'diagnostics',
     'removeBook',
     'speechAsk',
     'speechPanel',
@@ -740,8 +796,16 @@ test.describe('英语界面', () => {
     'jobs',
     'reader',
     'readerActions',
+    'readerWord',
+    'readerFolds',
+    'readerSettings',
+    'tapMode',
+    'selection',
+    'selectionMany',
     'favoritesCompact',
     'favoritesDetail',
+    'favoritesDeep',
+    'lookup',
     'readerQuiet',
     'bookmarks',
     'bookmarksEmpty',

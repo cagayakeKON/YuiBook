@@ -466,7 +466,7 @@ test('在书里找：找不到时说明，换个词就找到', async ({ app }) =
 test('仅定位不打开解释。点原句再解释，清空与收起查找都保留解释', async ({ app, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const reader = await app.openBook('yume')
-  await reader.openSettings()
+  await reader.openTapSettings()
   await expect(reader.settings.search('explain')).toHaveAttribute('aria-pressed', 'true')
   await reader.settings.search('locate').click()
   await reader.settings.close.click()
@@ -483,11 +483,11 @@ test('仅定位不打开解释。点原句再解释，清空与收起查找都�
   // 词格应横向并排。只检查词义文字会漏掉每行仅一个词、译文被推到屏幕外的问题。
   await expect.poll(() => shareLine(reader)).toBe(true)
   await expect(reader.translation).toBeInViewport({ ratio: 1 })
+  // 原句在上，操作接在原文下面，分界线再下面才是解释
   await expect
     .poll(async () => {
-      const line = await reader.sentence(id).boundingBox()
-      const sheet = await reader.handle.boundingBox()
-      return !!line && !!sheet && line.y >= 0 && line.y + line.height <= sheet.y
+      const [line, bar, sheet] = await Promise.all([reader.sentence(id).boundingBox(), reader.listenOnce.boundingBox(), reader.handle.boundingBox()])
+      return !!line && !!bar && !!sheet && line.y >= 0 && line.y + line.height <= bar.y && bar.y + bar.height <= sheet.y + sheet.height
     })
     .toBe(true)
   await expect(reader.folio).toHaveText('8%')
@@ -518,15 +518,15 @@ test('窄分屏阅读设置完整，键盘改字号后可以单独重置', async
   await expect(reader.text).toHaveAttribute('data-ruby', 'off')
 })
 
-test('320 宽下保留原句，面板首屏能看到选中词和译文', async ({ app, page }) => {
+test('320 宽下保留原句，面板首屏能看到译文，选中的词滚一下就到', async ({ app, page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   const reader = await app.openBook('yume')
   await reader.seeDetails('c001-0003', 0)
   await expect(reader.translation).toBeVisible()
   await expect
     .poll(async () => {
-      const [word, line, sheet, next] = await Promise.all([reader.gloss(0).boundingBox(), reader.translation.boundingBox(), reader.handle.boundingBox(), reader.nextSentence.boundingBox()])
-      return !!word && !!line && !!sheet && !!next && word.y > sheet.y && line.y >= sheet.y && line.y + line.height <= next.y
+      const [word, line, sheet, next] = await Promise.all([reader.cell('女').boundingBox(), reader.translation.boundingBox(), reader.handle.boundingBox(), reader.nextSentence.boundingBox()])
+      return !!word && !!line && !!sheet && !!next && word.y > line.y && line.y >= sheet.y && line.y + line.height <= next.y
     })
     .toBe(true)
 })
@@ -545,7 +545,7 @@ test('iPad 竖屏短书末句在下方露出，阅读第二句的进度仍是 67
 })
 
 async function shareLine(reader: Reader) {
-  const [first, second] = await Promise.all([reader.gloss(0).boundingBox(), reader.gloss(1).boundingBox()])
+  const [first, second] = await Promise.all([reader.cells.nth(0).boundingBox(), reader.cells.nth(1).boundingBox()])
   return !!first && !!second && Math.abs(first.y - second.y) < 1 && second.x >= first.x + first.width - 1
 }
 
@@ -560,13 +560,18 @@ test('手机和右栏都能看见 Their 的完整英语释义，many 也不截�
   const reader = await app.openBook('oz')
   await reader.tapTo('quiet')
   await reader.word('c001-0002', 0).click()
-  await expect(reader.gloss(0)).toContainText('belonging to them')
-  await expect(reader.gloss(8)).toContainText('a large number of')
-  await expect.poll(() => shareLine(reader)).toBe(true)
+  await expect(reader.cell('Their')).toContainText('belonging to them')
+  await expect(reader.cell('many')).toContainText('a large number of')
+  // 长的释义自己占一行，换行写完，不压缩也不切掉
+  expect(await reader.cells.evaluateAll((all) => all.every((cell) => [cell, ...cell.children].every((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline')))).toBe(true)
   await expect(reader.folio).toHaveText('67%')
   await page.setViewportSize({ width: 1024, height: 768 })
-  await expect(reader.wordCardForText('Their')).toBeInViewport()
-  await expect(reader.wordCardForText('Their')).toContainText('belonging to them')
+  // 换到右栏时整块会重新画一次
+  await expect(reader.grip).toBeVisible()
+  await expect(async () => reader.cell('Their').scrollIntoViewIfNeeded({ timeout: 1000 })).toPass()
+  await expect(reader.cell('Their')).toBeInViewport({ ratio: 1 })
+  await expect(reader.cell('Their')).toContainText('belonging to them')
+  expect(await reader.analysis.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(services.chats).toHaveLength(0)
 })
 
@@ -585,4 +590,73 @@ test('正文聚焦后 J 和 K 可以静默移句，回车解释。调整分栏�
   await expect(reader.grip).toHaveAttribute('aria-valuenow', '53')
   await expect(reader.sentence('c001-0002')).toBeInViewport()
   expect(await app.heard()).toEqual([])
+})
+
+test('语法结构和语法点上下排开，收着时露出要点，展开后不离开这一句，选择记得住', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('yume')
+  await reader.seeDetails('c001-0003', 0)
+  const { structure, structureLead, structureText, grammar, grammarLead, grammarItems } = reader.folds
+  await structure.scrollIntoViewIfNeeded()
+  await expect(structure).toHaveAttribute('aria-expanded', 'false')
+  await expect(structureLead).not.toBeEmpty()
+  await expect(grammarLead).not.toBeEmpty()
+  const [first, second] = await Promise.all([structure.boundingBox(), grammar.boundingBox()])
+  expect(first && second && second.y >= first.y + first.height - 1 && Math.abs(first.width - second.width) < 1).toBe(true)
+  await grammar.click()
+  await expect(grammar).toHaveAttribute('aria-expanded', 'true')
+  await expect(grammarItems.first()).toBeInViewport()
+  await expect(grammarLead).toHaveCount(0)
+  await expect(structureText).toHaveCount(0)
+  await structure.click()
+  await expect(structureText).toBeVisible()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+  await structure.click()
+  await app.reopen()
+  await reader.seeDetails('c001-0003', 0)
+  await expect(grammar).toHaveAttribute('aria-expanded', 'true')
+  await expect(structure).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('听原句在最前面，按下变成停止，收藏的是整句', async ({ app }) => {
+  const reader = await app.openBook('yume')
+  await reader.openQuietly('c001-0003')
+  await expect(reader.listenOnce).toHaveText(text('reader', 'playOriginal'))
+  await reader.listenOnce.click()
+  await expect(reader.listenOnce).toHaveAttribute('data-state', 'playing')
+  await reader.listenOnce.click()
+  await expect(reader.listenOnce).toHaveAttribute('data-state', 'paused')
+  await reader.saveSentence.click()
+  await app.start('/favorites')
+  await expect(app.favorites.items.first()).toHaveAttribute('data-kind', 'sentence')
+})
+
+test('一次选了很多词，浮层在屏幕里，能一直往下看，原句的选区还在', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const reader = await app.openBook('yume')
+  await reader.select('c001-0003', 0, 12)
+  const { note, words, more } = reader.selection
+  await expect(note).toBeInViewport({ ratio: 1 })
+  expect(await words.count()).toBeGreaterThan(3)
+  await expect(more).toBeVisible()
+  for (let n = 0; n < 9 && (await more.isVisible()); n++) await more.click()
+  await expect(more).toBeHidden()
+  await expect(words.last()).toBeInViewport({ ratio: 0.98 })
+  await expect(reader.selection.ask).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(false)
+})
+
+test('阅读设置分成两页，每种点按只写一句说明，样子随字号变', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reader = await app.openBook('yume')
+  await reader.openSettings()
+  await expect(reader.settings.tab('look')).toHaveAttribute('aria-pressed', 'true')
+  await expect(reader.settings.action('actions')).toHaveCount(0)
+  await reader.settings.tab('tap').click()
+  await expect(reader.settings.action('actions').getByRole('radio')).toBeChecked()
+  await expect(reader.settings.action('actions')).toContainText(text('reader', 'sentenceAction.actionsHint'))
+  await reader.settings.action('explain').click()
+  await expect(reader.settings.action('explain')).toContainText(text('reader', 'sentenceAction.explainHint'))
+  await expect(reader.settings.action('actions')).not.toContainText(text('reader', 'sentenceAction.actionsHint'))
+  await expect(reader.settings.panel).toBeInViewport({ ratio: 1 })
 })

@@ -1,18 +1,19 @@
 import { styled } from '@mui/material/styles'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, hasLetters, phraseOf, type Sentence, sentenceDraft, spotsOf, useSettings, wordText } from '../../data/index.ts'
-import { copyText } from '../../platform/index.ts'
+import { copyText, deviceKind, prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { hideScrollbar, radius, role, typeSize, wordColors } from '../../theme/index.ts'
+import { hideScrollbar, radius, role, typeSize, visuallyHidden, wordColors } from '../../theme/index.ts'
 import { Button, Floating, toast } from '../../ui/index.ts'
 import { type Explaining, TroubleButtons, useAutoAsk, useExplain } from '../explain/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { player, SpeakButton } from '../player/index.ts'
 import { SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { canSave, LookUpWord, Phrase, placeOf, readingOf, useWord, WordInSentence } from './parts.tsx'
-import { type ReaderState, reader, type Selection } from './store.ts'
+import { type Box, type Placed, place, withRuby } from './placing.ts'
+import { type Pointed, type ReaderState, reader, type Selection } from './store.ts'
 import { readingArea } from './visible.ts'
 
 const Root = styled(Floating)({
@@ -20,12 +21,21 @@ const Root = styled(Floating)({
   width: 'max-content',
   minWidth: 248,
   maxWidth: 'min(520px,calc(100vw - 24px))',
+  maxHeight: 'min(420px,var(--room,420px))',
+  display: 'flex',
+  flexDirection: 'column',
   padding: 8,
   borderRadius: radius.inner,
-  '& > ul': { maxHeight: 'min(264px,var(--room,264px))', overflow: 'hidden auto', overscrollBehavior: 'contain', ...hideScrollbar },
-  '&::before': { content: '""', position: 'absolute', width: 12, height: 12, background: 'inherit', transform: 'rotate(45deg)', left: 'var(--point)', pointerEvents: 'none' },
-  '&[data-side=below]::before': { top: -6 },
-  '&[data-side=above]::before': { bottom: -6 },
+})
+/** 还有下一条时，下面写还有几个，能点能滚。占这么高 */
+const MORE = 44
+const List = styled('div')({
+  position: 'relative',
+  minHeight: 0,
+  display: 'flex',
+  '& > ul': { flex: 1, minWidth: 0, overflow: 'hidden auto', overscrollBehavior: 'contain', ...hideScrollbar },
+  '&[data-more] > ul': { maskImage: `linear-gradient(#000 calc(100% - ${MORE + 18}px),transparent calc(100% - ${MORE - 8}px))` },
+  '& > button': { position: 'absolute', inset: 'auto 0 0', height: MORE, borderRadius: 0, background: 'none !important', fontSize: typeSize.caption },
 })
 const Item = styled('li')({
   padding: '8px 14px 10px',
@@ -40,11 +50,11 @@ const Item = styled('li')({
 const Foot = styled('div')({
   display: 'flex',
   alignItems: 'center',
-  gap: 4,
-  marginTop: 4,
+  flex: 'none',
+  gap: 2,
   paddingTop: 4,
   borderTop: `1px solid ${role('outline-variant')}`,
-  '& > .MuiButton-root': { flex: '1 1 auto', height: 'auto', minHeight: 44, minWidth: 44, whiteSpace: 'normal', lineHeight: '18px', padding: '4px 6px', fontSize: typeSize.bodySmall },
+  '& .MuiButton-root': { flex: '1 1 auto', height: 'auto', minHeight: 44, minWidth: 44, whiteSpace: 'normal', lineHeight: '18px', padding: '4px 6px', fontSize: typeSize.bodySmall, gap: 6 },
 })
 
 function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Word }) {
@@ -95,63 +105,80 @@ function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence
   )
 }
 
-function useFloatingPosition(rects: Selection['rects']) {
+/** 选字的手柄：苹果的上面一个圆点、下面一个圆点，安卓的两个都挂在字下面。鼠标的箭头在它指的地方下面 */
+function heldBy(at: Pointed | undefined, bottom: number, handles: boolean) {
+  if (at?.by === 'mouse') return { above: 0, below: Math.max(0, Math.min(20, at.y + 18 - bottom)) }
+  if (!handles) return { above: 0, below: 0 }
+  return deviceKind() === 'android' ? { above: 0, below: 24 } : { above: 10, below: 12 }
+}
+/** 放在选中的字旁边，不盖住字、注音、手柄和鼠标。handles 是用手选的字，两头有手柄 */
+function useFloatingPosition({ rects, at }: Pick<Selection, 'rects' | 'at'>, handles: boolean) {
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = root.current
-    const first = rects[0]
-    const last = rects.at(-1)
-    if (!el || !first || !last) return
-    const place = () => {
-      const track = el.closest('main')?.querySelector<HTMLElement>('[data-reader-track]:not([inert])')
-      const area = track ? readingArea(track) : { top: 0, bottom: innerHeight }
-      const below = area.bottom - last.bottom - 16
-      const above = first.top - area.top - 16
-      const after = below >= Math.min(el.offsetHeight, 312) || below >= above
-      const target = after ? last : first
-      const middle = (target.left + target.right) / 2
-      const limit = track?.closest('main')?.querySelector('[data-reader-aside]')?.getBoundingClientRect().left ?? innerWidth
-      const w = el.offsetWidth
-      const left = Math.max(12, Math.min(limit - w - 12, middle - w / 2))
-      el.style.setProperty('--room', `${Math.max(78, Math.max(below, above) - 78)}px`)
-      el.style.setProperty('--point', `${Math.max(20, Math.min(w - 32, middle - left - 6))}px`)
-      el.dataset.side = after ? 'below' : 'above'
-      el.style.left = `${left}px`
-      const top = after ? last.bottom + 10 : first.top - el.offsetHeight - 10
-      const y = Math.max(area.top + 6, Math.min(area.bottom - el.offsetHeight - 6, top))
-      el.style.top = `${y}px`
+    if (!el) return
+    let side: Placed['side'] | undefined
+    const set = () => {
+      const main = el.closest('main')
+      const track = main?.querySelector<HTMLElement>('[data-reader-track]:not([inert])')
+      const edge = main?.querySelector('[data-reader-aside]')?.getBoundingClientRect().left ?? innerWidth
+      const view = window.visualViewport
+      const screen = { left: 0, right: edge, top: view?.offsetTop ?? 0, bottom: (view?.offsetTop ?? 0) + (view?.height ?? innerHeight) }
+      const area = { ...screen, ...(track ? readingArea(track) : {}) }
+      // 先放开量一次，才知道全部有多高
+      el.style.removeProperty('--room')
+      const list = el.querySelector('ul')
+      const height = el.offsetHeight
+      const least = list ? height - list.offsetHeight + (list.firstElementChild?.getBoundingClientRect().height ?? 0) + (list.childElementCount > 1 ? MORE : 0) : height
+      const width = el.offsetWidth
+      const input = { rects, at, area, screen, width, height, least, side, held: heldBy(at, rects.at(-1)?.bottom ?? 0, handles) }
+      const line = rects.find((r) => at && r.left - 6 <= at.x && r.right + 6 >= at.x && r.top - 6 <= at.y && r.bottom + 6 >= at.y) ?? rects.at(-1)
+      const column = line && track ? textColumn(track, line) : undefined
+      const to = place({ ...input, column })
+      if (!to) return
+      side = to.side
+      el.style.setProperty('--room', `${to.room}px`)
+      el.dataset.side = to.side
+      el.style.left = `${to.left}px`
+      el.style.top = `${to.top}px`
       // 选区在下半屏时把撤销提示放到书眉下，避免它盖住操作。
-      el.toggleAttribute('data-reader-popup-low', y + el.offsetHeight / 2 > innerHeight / 2)
+      el.toggleAttribute('data-reader-popup-low', to.top + Math.min(height, to.room) / 2 > innerHeight / 2)
     }
-    place()
+    set()
     // 意思填上以后会变大
-    const watch = new ResizeObserver(place)
+    const watch = new ResizeObserver(set)
     watch.observe(el)
-    window.addEventListener('resize', place)
+    window.addEventListener('resize', set)
     return () => {
-      window.removeEventListener('resize', place)
+      window.removeEventListener('resize', set)
       watch.disconnect()
     }
-  }, [rects])
+  }, [rects, at, handles])
   return root
+}
+/** 这一行在哪一栏正文里 */
+function textColumn(track: HTMLElement, { left, right, top, bottom }: Box): Box | undefined {
+  const [x, y] = [(left + right) / 2, (top + bottom) / 2]
+  for (const p of track.querySelectorAll('[data-paragraph]')) for (const r of p.getClientRects()) if (r.left - 2 <= x && r.right + 2 >= x && r.top - 2 <= y && r.bottom + 2 >= y) return r
+  return undefined
 }
 
 const Tools = styled(Root)({
-  display: 'flex',
+  flexDirection: 'row',
   minWidth: 0,
   gap: 0,
   padding: 4,
   '& > button': { minWidth: 44, padding: '0 10px', minHeight: 44, gap: 5, fontSize: typeSize.caption, color: role('on-surface'), whiteSpace: 'nowrap' },
   '& .MuiButton-startIcon': { color: role('primary'), margin: 0 },
   '& button[aria-pressed=true]': { color: role('primary'), background: role('secondary-container') },
-  '@media (max-width:440px)': { '& > button': { padding: '0 7px' } },
-  '@media (max-width:360px)': { '& > button': { gap: 2, padding: '0 5px', fontSize: typeSize.captionSmall } },
-  '&:lang(en)': { '@media (max-width:410px)': { '& .MuiButton-startIcon': { display: 'none' } } },
+  // 窄的时候“更多”只留三个点，名字还念得出来
+  '@media (max-width:480px)': { '& > [data-short]': { padding: 0, '& > .name': visuallyHidden } },
+  '@media (max-width:360px)': { '& > button': { gap: 3, padding: '0 7px' } },
 })
 
 /** 轻点只标出这一句。需要解释时才创建解释请求。 */
 export function SentenceActions({ book, target }: { book: Book; target: NonNullable<ReaderState['actions']> }) {
-  const root = useFloatingPosition(target.rects)
+  const root = useFloatingPosition(target, false)
   const s = book.sentences[book.indexOf(target.id)]
   if (!s) return null
   return (
@@ -187,26 +214,64 @@ function ActionButtons({ book, s, word }: { book: Book; s: Sentence; word: numbe
       <Button testId={ids.reader.actionListen} icon="speak" onClick={listen}>
         {t('actions.listen')}
       </Button>
-      <Button testId={ids.reader.save} icon="bookmark" aria-pressed={saved} onClick={() => toggle(draft)}>
+      <Button testId={ids.reader.save} icon="bookmark" pressed={saved} onClick={() => toggle(draft)}>
         {t(saved ? 'common:action.saved' : 'common:action.favorite')}
       </Button>
       <Button
         testId={ids.reader.actionMore}
         icon="more"
+        data-short=""
+        aria-haspopup="menu"
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           reader.menu({ id: s.id, place: { x: box.left, y: box.bottom } })
         }}
       >
-        {t('common:action.more')}
+        <span className="name">{t('common:action.more')}</span>
       </Button>
     </>
   )
 }
 
+/** 选中的几个词。一屏放不下时写着下面还有几个，点一下往下翻 */
+function Entries({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('reader')
+  const list = useRef<HTMLUListElement>(null)
+  const [below, setBelow] = useState(0)
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    const count = () => {
+      const end = el.getBoundingClientRect().bottom
+      // 滚到底了就不写。最后一条的下边和框的下边差不到一点
+      const rest = el.scrollHeight - el.clientHeight - el.scrollTop > 8 ? [...el.children].filter((x) => x.getBoundingClientRect().bottom > end + 8).length : 0
+      setBelow(rest)
+    }
+    count()
+    const watch = new ResizeObserver(count)
+    watch.observe(el)
+    for (const x of el.children) watch.observe(x)
+    el.addEventListener('scroll', count, { passive: true })
+    return () => {
+      watch.disconnect()
+      el.removeEventListener('scroll', count)
+    }
+  }, [])
+  return (
+    <List data-more={below || undefined}>
+      <ul ref={list}>{children}</ul>
+      {below > 0 && (
+        <Button testId={ids.reader.selectionMore} iconEnd="chevronDown" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight - MORE - 20, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })}>
+          {t('selectionMore', { count: below })}
+        </Button>
+      )}
+    </List>
+  )
+}
+
 export function SelectionNote({ book, selection, onSentence }: { book: Book; selection: Selection; onSentence(): void }) {
   const { t } = useTranslation(['reader', 'common'])
-  const root = useFloatingPosition(selection.rects)
+  const root = useFloatingPosition(selection, selection.at?.by === 'touch')
   const ask = useAsk()
   const auto = useAutoAsk(selection, book)
   const all = selection.words.flatMap(({ sentence, n }) => {
@@ -228,13 +293,13 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   const one = !many && all[0]?.text === selection.text ? all[0] : null
   return (
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
-      <ul>
+      <Entries>
         {sentences.map((s) => (
           <SelectedIn key={s.id} book={book} s={s} near={auto && !many && !one?.word.meaning} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
         ))}
-      </ul>
+      </Entries>
       <Foot>
-        {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
+        {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} text={t('speakSelection')} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
         {many && (
           <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
             {t('explainPart')}
@@ -259,7 +324,7 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
 }
 
 /** 手指或鼠标选中了哪些词 */
-export function readSelection(root: HTMLElement, book: Book): Selection | null {
+export function readSelection(root: HTMLElement, book: Book, pointed?: Pointed): Selection | null {
   const picked = getSelection()
   if (!picked?.rangeCount || picked.isCollapsed) return null
   const range = picked.getRangeAt(0)
@@ -291,7 +356,11 @@ export function readSelection(root: HTMLElement, book: Book): Selection | null {
     id,
     words: words.map(at),
     text: (copy.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    rects: [...range.getClientRects()].filter((r) => r.width > 1).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
+    rects: withRuby(
+      words.flatMap((w) => [...w.getClientRects()]).filter((r) => r.width > 1),
+      words.flatMap((w) => [...w.querySelectorAll('rt')].flatMap((rt) => [...rt.getClientRects()])),
+    ),
+    at: pointed,
   }
 }
 export const clearSelection = (): void => getSelection()?.removeAllRanges()

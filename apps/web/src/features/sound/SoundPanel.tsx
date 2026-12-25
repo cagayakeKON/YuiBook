@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type Book, type Chapter, RATES, type Recording, run, setVoice, useSettings, usesRecording } from '../../data/index.ts'
 import { alignJob } from '../../engine/align/index.ts'
+import { BAR_MAX } from '../../engine/layout.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
@@ -20,7 +21,8 @@ import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Root = styled(Floating)({
-  right: 'calc(var(--panel) + 14px)',
+  // 播放条很宽时缩在中间，这里跟着它的右边
+  right: `calc(var(--panel) + max(14px,(100vw - var(--panel) - ${BAR_MAX}px) / 2))`,
   bottom: 100,
   width: 'min(400px,calc(100vw - var(--panel) - 28px))',
   maxHeight: 'calc(100dvh - 112px)',
@@ -49,6 +51,8 @@ const Root = styled(Floating)({
   '& h2': { fontWeight: 500, fontSize: typeSize.titleSmall },
   '& h3': { margin: '8px 12px 4px', fontWeight: 500, fontSize: typeSize.caption, color: role('primary') },
   '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '8px 12px' },
+  // 录音的文件名常常很长，整个写出来
+  '& label small > b': { fontWeight: 500, whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' },
   '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
 })
 const Row = styled(Pressable)({
@@ -62,9 +66,9 @@ const Row = styled(Pressable)({
   fontSize: 'inherit',
   // 图标连边占 24，和单选的圆圈一样宽，字都从同一条线开始
   '& > svg': { width: 22, height: 22, margin: '0 1px', color: role('on-surface-variant') },
-  '&[data-danger], &[data-danger] > svg': { color: role('error') },
+  '&[data-danger]': { marginTop: 8, '&, & > svg': { color: role('error') } },
 })
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 52, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 48, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
 
 function Action({ testId, icon, label, hint, danger, onClick }: { testId: string; icon: IconName; label: string; hint?: string; danger?: boolean; onClick(): void }) {
   return (
@@ -78,8 +82,8 @@ function Action({ testId, icon, label, hint, danger, onClick }: { testId: string
   )
 }
 
-/** 听哪种声音，管理录音。brief：播放条上已经有速度、循环、跟读，这里就不再写。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, tall, brief, rateOnBar, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; brief: boolean; rateOnBar?: boolean; onLeave(): void; onCorrect(): void }) {
+/** 先是听谁的声音、能不能听，再是怎么练，最后才是管理录音。校对画面由阅读页打开 */
+export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
   const { rate, loop, gap } = useSettings()
   const message = useToastOpen()
@@ -141,7 +145,6 @@ export function SoundPanel({ book, chapter, tall, brief, rateOnBar, onLeave, onC
         )}
         {speech === 'on' ? option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint')) : option('ai', t('system'), voiceName(book.lang.code) ?? t('noVoice'))}
       </RadioGroup>
-      {recording && <AlignRow book={book} recording={recording} onOpen={onLeave} />}
       {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
         <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={leaving(() => openSettings(speech === 'key' ? 'keys' : 'models'))} />
@@ -153,30 +156,25 @@ export function SoundPanel({ book, chapter, tall, brief, rateOnBar, onLeave, onC
           </>
         )
       )}
-      {!brief && (
-        <>
-          <hr />
-          <h3>{t('playback')}</h3>
-          {!rateOnBar && (
-            <Line>
-              {t('rate')}
-              <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
-            </Line>
-          )}
-          <Line>
-            {t('loop')}
-            <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
-          </Line>
-          <Line>
-            {t('gap')}
-            <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
-          </Line>
-        </>
-      )}
+      <hr />
+      <h3>{t('playback')}</h3>
+      <Line>
+        {t('rate')}
+        <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
+      </Line>
+      <Line>
+        {t('loop')}
+        <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
+      </Line>
+      <Line>
+        {t('gap')}
+        <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
+      </Line>
       {recording && (
         <>
           <hr />
           <h3>{t('manage')}</h3>
+          <AlignRow book={book} recording={recording} onOpen={onLeave} />
           <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
           <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
           <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />

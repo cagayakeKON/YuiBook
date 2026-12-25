@@ -252,7 +252,8 @@ export function createDiagnostics(now = Date.now) {
       trim()
       const sorted = [...events].sort((a, b) => a.time - b.time)
       const lastError = sorted.findLast((e) => e.level === 'error' || e.level === 'critical')
-      return { count: sorted.length, first: sorted[0]?.time, last: sorted.at(-1)?.time, lastError, temporary: !local }
+      const errors = sorted.filter((e) => e.level === 'error' || e.level === 'critical').length
+      return { count: sorted.length, errors, first: sorted[0]?.time, last: sorted.at(-1)?.time, lastError, temporary: !local }
     },
     export() {
       refresh()

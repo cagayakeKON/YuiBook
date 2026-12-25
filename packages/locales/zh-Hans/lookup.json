@@ -8,7 +8,8 @@
     "other": "查别的",
     "image": "选择图片",
     "imageHint": "选图即查。需要 AI 时，图片会发送给已配置的 AI 服务。",
-    "submit": "查询"
+    "submit": "查询",
+    "hintTiny": "词句或图片"
   },
   "history": {
     "title": "查过的",
@@ -106,5 +107,6 @@
   "defaultLanguage": "默认解释语言 · {{language}}",
   "recordLanguage": "保存时的解释语言 · {{language}}",
   "toReading": "回到书里",
-  "otherLanguage": "只读查看{{language}}记录"
+  "otherLanguage": "只读查看{{language}}记录",
+  "toFavorites": "回到收藏"
 }

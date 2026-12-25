@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { nativeLanguages } from '@yuibook/languages'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,7 @@ import { type Book, nativeOf, type ResultView, resolveResult, type Sentence, use
 import { answering } from '../../engine/explain/index.ts'
 import { paths } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { enterAnimation, fadeBelow } from '../../theme/index.ts'
+import { enterAnimation, fadeBelow, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, IconButton, useBackLayers } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
 import { NoteAndTags, useIsSaved } from '../saving/index.ts'
@@ -34,7 +35,19 @@ const Top = styled('div')(({ theme }) => ({
   isolation: 'isolate',
   '&::before': { content: '""', position: 'absolute', inset: '-28px -12px 0', zIndex: -1, background: 'var(--ground)' },
   '&::after': fadeBelow('var(--ground)', -12),
-  '& > .space': { flex: 1 },
+  '& > .space': { flex: 1, minWidth: 0 },
+  // 收藏的详情：标题和解释语言在一起，下面直接就是内容
+  '& > .title': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 10,
+    minHeight: 44,
+    alignContent: 'center',
+    '& > strong': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600 },
+    '& > small': { fontSize: typeSize.caption, lineHeight: '18px', color: role('on-surface-variant') },
+    '&:first-child': { marginLeft: 'calc(8px + var(--title-inset, 0px))' },
+  },
   [theme.breakpoints.down('sm')]: { padding: '8px 0' },
 }))
 const Body = styled('div')({ animation: enterAnimation, '&[data-still]': { animation: 'none' } })
@@ -163,52 +176,64 @@ export function LookupView({ r, place, book, onBack, onClose }: LookupViewProps)
   const code = r ? nativeOf(r) : (native ?? (place === 'sheet' ? book?.record.explainLang : undefined) ?? preferred)
   const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
   const source = place === 'sheet' && book?.record.explainLang === code ? t('bookLanguage', { language }) : r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('defaultLanguage', { language })
+  const fromFavorites = place === 'page' && from === paths.favorites
+  // 刚打开时返回就是回到列表，只留一个。看深了以后，箭头退一步，另一个直接回到列表
   const close =
     onClose &&
     (place === 'sheet' ? (
       <Button testId={ids.lookup.close} onClick={onClose}>
         {t('toReading')}
       </Button>
+    ) : fromFavorites ? (
+      depth > 0 && (
+        <Button testId={ids.lookup.close} onClick={onClose}>
+          {t('toFavorites')}
+        </Button>
+      )
     ) : (
       <IconButton testId={ids.lookup.close} icon="close" label={t('close')} onClick={onClose} />
     ))
+  const tiny = useMediaQuery('(max-width: 375px)')
+  const titled = place === 'pane' || fromFavorites
+  const languageNote = <small data-testid={ids.lookup.language}>{source}</small>
   // 换了内容才重新进场，收藏、写笔记、查好了的时候不动
   const key = home ? 'home' : turn
   return (
     <>
-      {home
-        ? close && (
-            <Top>
-              <span className="space" />
-              {close}
-            </Top>
-          )
-        : (place !== 'pane' || depth > 0 || close) && (
-            <Top>
-              {(place !== 'pane' || depth > 0) && <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />}
-              {place === 'pane' && !depth ? (
-                <strong className="space">{t('favorites:detail')}</strong>
-              ) : place === 'page' && from === paths.favorites ? (
-                <>
-                  <strong className="space">{t('favorites:detail')}</strong>
-                  <Button testId={ids.lookup.another} icon="ask" onClick={() => lookup.home()}>
-                    {t('ask.other')}
-                  </Button>
-                </>
-              ) : place === 'page' ? (
-                <AskForm value={again} onChange={setAgain} />
-              ) : (
-                <span className="space" />
-              )}
-              {close}
-            </Top>
+      {home ? (
+        close && (
+          <Top>
+            <span className="space" />
+            {close}
+          </Top>
+        )
+      ) : (
+        <Top>
+          {(place !== 'pane' || depth > 0) && <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />}
+          {titled ? (
+            <div className="space title">
+              <strong>{t('favorites:detail')}</strong>
+              {languageNote}
+            </div>
+          ) : place === 'page' ? (
+            <AskForm value={again} onChange={setAgain} />
+          ) : (
+            <span className="space" />
           )}
+          {fromFavorites &&
+            !depth &&
+            (tiny ? (
+              <IconButton testId={ids.lookup.another} icon="ask" label={t('ask.other')} onClick={() => lookup.home()} />
+            ) : (
+              <Button testId={ids.lookup.another} icon="ask" onClick={() => lookup.home()}>
+                {t('ask.other')}
+              </Button>
+            ))}
+          {close}
+        </Top>
+      )}
       <Body key={key} data-still={place === 'sheet' ? '' : undefined}>
-        {!home && (
-          <FootNote data-testid={ids.lookup.language} sx={{ mb: 1 }}>
-            {source}
-          </FootNote>
-        )}
+        {!home && !titled && <FootNote sx={{ mb: 1 }}>{languageNote}</FootNote>}
         {home ? <Home book={book} sheet={place === 'sheet'} /> : status === 'result' && r ? <Shown key={r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`} r={r} /> : <Asked book={book} />}
       </Body>
     </>

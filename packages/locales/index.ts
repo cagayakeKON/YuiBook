@@ -41,6 +41,8 @@ export const resources = {
  */
 export interface Terms {
   word: Record<string, string>
+  /** 小标签上写的缩写，和 word 一一对应，例如“五段” */
+  short: Record<string, string>
   form: Record<string, string>
   /** 自动词他动词、可数不可数 */
   use: Record<string, string>

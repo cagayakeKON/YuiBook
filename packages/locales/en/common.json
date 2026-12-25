@@ -67,7 +67,6 @@
     "signout": "Could not confirm sign-out on the server. Check your signed-in devices.",
     "undoConflict": "Later changes from another device were kept.",
     "title": "Diagnostics",
-    "summary": "Stored on this device",
     "detail": "Errors, warnings and key actions only. Books, notes and keys are excluded. Up to 1,000 entries for 7 days.",
     "download": "Download log",
     "failed": "Could not download the log. Check browser permissions and try again.",
