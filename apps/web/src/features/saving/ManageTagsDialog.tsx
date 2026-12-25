@@ -15,8 +15,9 @@ const List = styled('ul')({
   '& > li > svg': { color: role('on-surface-variant') },
   '& > li:last-of-type > svg': { opacity: 0.6 },
   '& > li:focus-within': { boxShadow: `inset 0 0 0 2px ${role('primary')}` },
-  '& .MuiInputBase-root': { flex: 1, padding: '12px 0' },
-  '& small': { fontSize: typeSize.caption, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+  // 窄屏上条数写得长时折行，名字始终留得下几个字
+  '& .MuiInputBase-root': { flex: '1 0 96px', padding: '12px 0' },
+  '& small': { flex: '0 1 auto', minWidth: 0, fontSize: typeSize.caption, lineHeight: '18px', textAlign: 'right', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
 interface Row {
   id: string

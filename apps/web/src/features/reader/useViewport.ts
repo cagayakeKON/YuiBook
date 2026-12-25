@@ -10,18 +10,22 @@ export function useKeyboardInset(height: number): number {
       const covered = height - (screen ? screen.height + screen.offsetTop : innerHeight)
       setInset(document.activeElement?.matches('input,textarea') && covered > 100 && (!screen || screen.scale === 1) ? Math.round(covered) : 0)
     }
+    // 只有输入框会叫出键盘。离开书的那一下按钮也会失去焦点，那时去量，整章的字要白算一遍样式
+    const focused = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches('input,textarea')) measure()
+    }
     measure()
     screen?.addEventListener('resize', measure)
     screen?.addEventListener('scroll', measure)
     window.addEventListener('resize', measure)
-    document.addEventListener('focusin', measure)
-    document.addEventListener('focusout', measure)
+    document.addEventListener('focusin', focused)
+    document.addEventListener('focusout', focused)
     return () => {
       screen?.removeEventListener('resize', measure)
       screen?.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
-      document.removeEventListener('focusin', measure)
-      document.removeEventListener('focusout', measure)
+      document.removeEventListener('focusin', focused)
+      document.removeEventListener('focusout', focused)
     }
   }, [height])
   return inset

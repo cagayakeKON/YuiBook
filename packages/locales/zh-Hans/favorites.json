@@ -1,10 +1,9 @@
 {
   "title": "收藏",
-  "filter": "按书或标签看",
-  "all": "全部",
+  "filter": "筛选",
+  "unfilter": "去掉筛选“{{name}}”",
   "books": "书",
   "tags": "标签",
-  "playAll": "连续播放原句",
   "add": "新增收藏",
   "search": "搜索收藏",
   "searchHint": "找单词、意思或原句",
@@ -15,6 +14,8 @@
   "apps": "谁存的",
   "detail": "详情",
   "notFound": "收藏里没有“{{query}}”",
+  "noMeaning": "还没写意思",
+  "noTranslation": "还没有译文",
   "none": {
     "any": {
       "all": "还没有收藏的内容",
@@ -36,14 +37,12 @@
     }
   },
   "samples": "示例 {{count}} 条",
-  "clearSamples": "清空全部 {{count}} 条示例",
+  "clearSamples": "清空 {{count}} 条示例",
   "samplesCleared": "已清空示例",
   "menu": {
     "select": "选择多条",
     "copyAll": "复制这些收藏",
     "manageTags": "管理标签",
-    "recent": "最近收藏的在前",
-    "book": "按书里的顺序",
     "edit": "编辑",
     "editSentence": "改这一句",
     "tag": "标签",
@@ -56,6 +55,7 @@
     "label": "选择多条",
     "exit": "退出选择",
     "count": "选了 {{count}} 条",
+    "hidden": "有 {{count}} 条没显示",
     "none": "点一条选中",
     "all": "全选",
     "nothing": "全不选",
@@ -79,13 +79,14 @@
     "titleNew": "新增收藏",
     "titleEdit": "编辑收藏",
     "titleChange": "修改后收藏",
-    "content": "内容",
     "contentHint": "日语或英语",
     "word": "单词或短语",
     "sentence": "句子",
     "grammar": "语法",
     "reading": "读音",
     "meaning": "意思",
+    "translated": "译文",
+    "usage": "用法",
     "example": "原句或例句",
     "translation": "它的译文",
     "note": "笔记",
@@ -95,7 +96,8 @@
     "empty": "先写下要收藏的内容。",
     "required": "必填",
     "more": "添加译文、笔记或标签",
-    "notes": "添加笔记或标签"
+    "notes": "添加笔记或标签",
+    "again": "保存，再加一条"
   },
   "tag": {
     "new": "新标签",
@@ -106,7 +108,7 @@
     "hintEmpty": "写一个名字，按回车。比如“常忘”“第一章”。",
     "done": "已加标签",
     "manage": "管理标签",
-    "manageHint": "点标签名可改名。删掉标签不会删掉收藏。",
+    "manageHint": "点名字改名；删掉标签不影响收藏。",
     "delete": "删除标签“{{name}}”",
     "count": "{{count}} 条",
     "saved": "已保存标签",
@@ -125,7 +127,6 @@
     "joinAll": "按顺序合并全部",
     "version": "版本 {{n}}"
   },
-  "pauseAll": "暂停连播",
   "scope": "匹配 {{count}} 条 · 共 {{total}} 条",
   "mine": "只看我的",
   "showAll": "包括示例",
@@ -133,16 +134,18 @@
   "nothingMine": "这里还没有你的收藏",
   "reset": "清除筛选",
   "searchScope": "查找范围包括词头、读音、释义、原句、笔记和标签。",
-  "match": {
-    "head": "词头",
-    "meaning": "释义",
-    "sentence": "原句",
-    "note": "笔记",
-    "tag": "标签"
+  "display": {
+    "title": "显示方式",
+    "density": "密度",
+    "standard": "标准",
+    "compact": "紧凑",
+    "columns": "栏数",
+    "fewer": "现在这么宽，先排成 {{count}} 栏",
+    "order": "顺序",
+    "recent": "新存的在前",
+    "book": "照书里的先后",
+    "long": "句子和语法较长，手机上排一栏。"
   },
-  "compact": "紧凑列表",
-  "standard": "标准列表",
   "openDetail": "查看「{{word}}」的详情",
-  "details": "详情",
-  "searchShort": "搜词、词义或原句"
+  "details": "详情"
 }

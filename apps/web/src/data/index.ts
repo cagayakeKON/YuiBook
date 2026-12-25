@@ -19,6 +19,7 @@ import { nameHere } from './space.ts'
 import { createDataStore, type DataState } from './store.ts'
 import { createLedger } from './usage/index.ts'
 
+export { setBackgroundPlayback, useBackgroundPlayback } from './backgroundPlayback.ts'
 export * from './commands/bookmarks.ts'
 export * from './commands/books.ts'
 export type { Undo } from './commands/core.ts'

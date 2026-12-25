@@ -17,7 +17,7 @@ const find = (text: string) => {
   if (!v) throw new Error(`没有收藏 ${text}`)
   return v
 }
-const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
+const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', detail: '', example: '', translation: '' }
 const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2]) => {
   const favorite = draftOf(shelf.get(), { ...FORM, ...form }, base)
   shelf.run(saveFavorite({ favorite, note: '', ...(base ? { replaces: base.id } : {}) }))

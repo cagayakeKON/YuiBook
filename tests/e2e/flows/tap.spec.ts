@@ -186,7 +186,7 @@ test('默认播放条随播放出现，暂停后自动收起，常驻模式可�
 })
 
 test('窄屏底部点句时操作栏翻到上方；拖分界线，松手停在哪里就是哪里，拖到底关闭', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   const r = await app.openBook('yume')
   const id = 'c001-0007'
   await r.word(id, 0).evaluate((word) => {

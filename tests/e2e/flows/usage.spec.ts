@@ -78,7 +78,7 @@ test('换时间、只看一种、点一天，数字跟着变；图和表格里�
 })
 
 test('滑动图表选日后，紧凑表格仍保留同一天且不横滚', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 640 })
+  await page.setViewportSize({ width: 360, height: 800 })
   await app.start()
   await app.usage.pretend()
   await app.settings.go('usage')

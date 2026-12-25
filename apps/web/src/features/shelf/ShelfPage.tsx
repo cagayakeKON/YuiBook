@@ -1,8 +1,8 @@
 import { styled } from '@mui/material/styles'
-import { type ReactNode, useEffect, useMemo } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings } from '../../data/index.ts'
-import { swapView } from '../../navigation.ts'
+import { arriveAtCover, swapView } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { visuallyHidden } from '../../theme/index.ts'
 import { Page, useKeepScroll, usePageColors } from '../../ui/index.ts'
@@ -28,6 +28,8 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   const current = useCurrentBook()
   const open = hideSamples && current?.record.sample ? books.find((b) => !b.record.sample) : current
   usePageColors(open && faceOf(open).look)
+  // 这时已经滚到了原来的位置，看得出封面还在不在眼前
+  useLayoutEffect(arriveAtCover, [])
   const order = useMemo(() => spineOrder(known, books, recent), [known, books, recent])
   // 书没有增减时顺序不变，就不用再记一次
   useEffect(() => {

@@ -547,7 +547,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/read/yume',
     go: async (app) => {
       await app.reader.openQuietly('c001-0003')
-      await app.reader.openWord('長い')
+      await app.reader.pickWord('長い')
     },
   },
   readerFolds: {
@@ -634,7 +634,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/favorites',
     go: async (app) => {
       // 第二次来时已经是紧凑的了
-      if (!(await app.favorites.compact.first().isVisible())) await app.favorites.density.click()
+      if (!(await app.favorites.compact.first().isVisible())) await app.favorites.show({ density: 'compact' })
       await expect(app.favorites.compact.first()).toBeVisible()
     },
   },
@@ -656,6 +656,15 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   favorites: { path: '/favorites', shot: true, fill: true },
+  favoritesFilter: { path: '/favorites', go: (app) => app.favorites.filter.button.click() },
+  favoritesDisplay: { path: '/favorites', go: (app) => app.favorites.display.button.click() },
+  favoritesColumns: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.show({ columns: (app.page.viewportSize()?.width ?? 0) < 600 ? 2 : 3 })
+      await expect(app.favorites.items.first()).toBeVisible()
+    },
+  },
   favoritesPick: {
     path: '/favorites',
     go: async (app) => {
@@ -817,6 +826,9 @@ test.describe('英语界面', () => {
     'alignMissing',
     'align',
     'favorites',
+    'favoritesFilter',
+    'favoritesDisplay',
+    'favoritesColumns',
     'favoritesPick',
     'addFavorite',
     'lookupWord',

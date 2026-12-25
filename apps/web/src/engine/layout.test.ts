@@ -6,7 +6,7 @@ const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => c
 
 describe('哪种排法', () => {
   test('按播放条实际宽度保留跳句和设置，独立于正文行长', () => {
-    expect([320, 360, 390].map((width) => barHasRate(at(width, 844)))).toEqual([false, false, true])
+    expect([360, 390].map((width) => barHasRate(at(width, 844)))).toEqual([false, true])
     const left = at(2560, 1440, { open: true })
     expect(left.width).toBe(1280)
     expect(barMargin(left)).toBeLessThanOrEqual(64)
@@ -77,7 +77,7 @@ describe('哪种排法', () => {
 
 test('随便多大的屏幕、怎么拖，正文和解析都留得出能读的宽度', () => {
   fc.assert(
-    fc.property(fc.integer({ min: 320, max: 3000 }), fc.integer({ min: 320, max: 2000 }), fc.boolean(), fc.boolean(), fc.integer({ min: -2, max: 5 }), fc.double({ min: 0, max: 1, noNaN: true }), (width, height, open, paged, zoom, ratio) => {
+    fc.property(fc.integer({ min: 360, max: 3000 }), fc.integer({ min: 320, max: 2000 }), fc.boolean(), fc.boolean(), fc.integer({ min: -2, max: 5 }), fc.double({ min: 0, max: 1, noNaN: true }), (width, height, open, paged, zoom, ratio) => {
       const l = at(width, height, { open, paged, zoom, ratio })
       expect(l.fontSize).toBeGreaterThanOrEqual(15)
       expect(l.panelFont).toBeGreaterThanOrEqual(14)
@@ -93,13 +93,13 @@ test('随便多大的屏幕、怎么拖，正文和解析都留得出能读的�
 })
 test('拖得太过，停在还能读的地方', () => {
   expect(clampRatio(0, 1000)).toBe(0.32)
-  expect(clampRatio(1, 1000)).toBeCloseTo(0.66)
+  expect(clampRatio(1, 1000)).toBeCloseTo(0.62)
   expect(clampRatio(0.4, 1000)).toBe(0.4)
 })
 
 describe('竖屏上下分开', () => {
   test('拖到最高时，书眉、操作和两三行原文还看得见', () => {
-    for (const height of [568, 844, 960, 1180]) {
+    for (const height of [640, 800, 844, 960, 1180]) {
       const max = splitMax(height)
       expect(max).toBeGreaterThan(0.5)
       expect(height * (1 - max)).toBeGreaterThanOrEqual(SPLIT_BAR + 70 + 116 - 1)

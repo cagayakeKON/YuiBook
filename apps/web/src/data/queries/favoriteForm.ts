@@ -11,6 +11,8 @@ export interface FavoriteForm {
   text: string
   reading: string
   meaning: string
+  /** 语法怎么用。书里来的语法不在这里改 */
+  detail: string
   example: string
   translation: string
 }
@@ -24,7 +26,7 @@ const original = (state: State, draft: FavoriteDraft) => favoriteView(state, { .
 export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
   const v = favoriteView(state, state.records.favorites.get(draft.id) ?? asRecord(draft))
   const own = !isFromBook(draft) && v.kind !== 'sentence'
-  return { kind: v.kind, text: v.text, reading: v.reading, meaning: v.meaning, example: own ? v.sentence : '', translation: own ? v.translation : '' }
+  return { kind: v.kind, text: v.text, reading: v.reading, meaning: v.meaning, detail: own && v.kind === 'grammar' ? v.detail : '', example: own ? v.sentence : '', translation: own ? v.translation : '' }
 }
 
 /** 书里有没有这个词。有就用它的原句、读音和意思 */
@@ -58,6 +60,7 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, 
     query: text,
     reading,
     meaning,
+    ...(form.kind === 'grammar' ? { note: form.detail.trim() } : {}),
     // 换了例句就放在最前面
     senses: form.kind === 'sentence' || !example.text || senses[0]?.text === example.text ? senses : [example, ...senses].slice(0, 3),
   })

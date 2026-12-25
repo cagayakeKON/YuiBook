@@ -14,6 +14,62 @@ export function pairUp(fits: readonly boolean[]): number[][] {
   return rows
 }
 
+/** 一格里几样东西各自不换行时有多宽 */
+export interface Natural {
+  reading: number
+  lemma: number
+  meaning: number
+  /** 最下面一行：词性、重音这些 */
+  line: number
+}
+/** 半行；整行，意思写在旁边；整行，意思写在下面 */
+export type Shape = 'half' | 'row' | 'flow'
+export interface Room {
+  /** 整行能写字的宽度，和两栏之间的空 */
+  width: number
+  gap: number
+  /** 一格左右两边的空加起来 */
+  pad: number
+  /** 原形和意思之间的空 */
+  apart: number
+  /** 右上角的喇叭、右下角的两个按钮，各要从字那里让出多少 */
+  sound: number
+  actions: number
+  /** 一个字多宽 */
+  em: number
+  /** 读音写在原形上面，喇叭在读音那一行。写在下面的，喇叭和意思在同一行，意思旁边有两行的高度 */
+  above: boolean
+}
+/** 原形占到这么多，就不再让别的格子跟着它把意思往右推 */
+const HEAD = 0.56
+/** 意思在旁边最多写两行，再多就写到下面去。换行时行尾总会空一点 */
+const BESIDE = 1.85
+/** 旁边至少有几个字宽，才分成两行写 */
+const WRAP = 5
+/**
+ * 每一格怎么排。只按量到的宽度算：选中一格时右下角要出现两个按钮，位置现在就留好，到时候哪里都不动。
+ * head 是意思从哪里写起，几格对齐。
+ */
+export function arrange(cells: readonly Natural[], { width, gap, pad, apart, sound, actions, em, above }: Room): { head: number; shapes: Shape[] } {
+  const half = (width - gap) / 2 - pad
+  const full = width - pad
+  /** 意思左边那几样有多宽 */
+  const left = (c: Natural) => (above ? c.lemma : Math.max(c.lemma, c.reading))
+  const head = Math.ceil(Math.max(em * 3, ...cells.map(left).filter((w) => w <= half * HEAD)))
+  const beside = (c: Natural, width: number) => width - Math.max(head, left(c)) - apart - (above ? 0 : sound)
+  const fits = (c: Natural) => {
+    const room = beside(c, half)
+    return (!above || c.reading + sound <= half) && c.line + actions <= half && c.meaning <= room * (!above && room >= em * WRAP ? BESIDE : 1)
+  }
+  const shapes = pairUp(cells.map(fits)).flatMap((row): Shape[] => {
+    if (row.length > 1) return ['half', 'half']
+    const c = cells[row[0] as number] as Natural
+    const room = beside(c, full)
+    return [c.reading + sound <= full && left(c) <= full * HEAD && room > 0 && c.meaning <= room * BESIDE ? 'row' : 'flow']
+  })
+  return { head, shapes }
+}
+
 const SENTENCE_END = /[。！？!?\n]|\.(?=\s|$)/
 /** 断开以后读起来还是一截完整的话的地方 */
 const PHRASE = /(?<=[，、；：。！？,;:→])\s*|(?<=\s→\s)/

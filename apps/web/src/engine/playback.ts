@@ -36,7 +36,7 @@ export interface Track {
   /** 从这一句开始连续播放时，真正从哪一句开始 */
   from?(index: number): number
 }
-/** 单独播放的一句：听原句、念单词、连续播放收藏 */
+/** 单独念的一小段：一句原句、一个词、一次试听。念完就停，后面不接别的 */
 export interface Clip extends ShortText {
   /** 试听声音时，指定用哪一种 */
   voice?: string
@@ -45,7 +45,6 @@ export interface Clip extends ShortText {
   bookId?: string
   index?: number
 }
-type ClipKind = 'list' | 'sample' | 'single'
 export interface PlaybackState {
   bookId: string | null
   /** 正在读第几句，停下来时是停在第几句 */
@@ -59,12 +58,12 @@ export interface PlaybackState {
   aside: boolean
   /** 点了播放，声音还没有拿到 */
   making: boolean
-  /** 连续听过这本书，离开阅读以后播放条还在 */
+  /** 正在连续听这本书，停着也算。关掉、念完了就不算 */
   bar: boolean
-  clips: Clip[] | null
-  clip: number
-  clipKind: ClipKind | null
-  clipPaused: boolean
+  /** 真的在出声。点了还在等声音时不是，两句中间停着时也不是 */
+  sounding: boolean
+  /** 正在单独念的一小段，还在等它的声音也算。书这时停着，念完也不会自己接着读 */
+  clip: Clip | null
 }
 export interface PlaybackOptions {
   rate: number
@@ -94,13 +93,12 @@ export interface PlaybackPorts {
 
 const TICK = 60
 const END_MARGIN = 0.03
-const BETWEEN_CLIPS = 450
 /** 没有字的句子停这么久 */
 const QUIET = 700
 /** 两句在同一个文件里挨着，差这么多秒以内就不用停下来 */
 const FLOWING = 0.3
 const REST = { waiting: false, aside: false, making: false } as const
-const idle: PlaybackState = { bookId: null, index: 0, playing: false, one: false, ...REST, bar: false, clips: null, clip: 0, clipKind: null, clipPaused: false }
+const idle: PlaybackState = { bookId: null, index: 0, playing: false, one: false, ...REST, bar: false, sounding: false, clip: null }
 
 export type Playback = ReturnType<typeof createPlayback>
 export function createPlayback(ports: PlaybackPorts) {
@@ -118,10 +116,8 @@ export function createPlayback(ports: PlaybackPorts) {
   let piece: Piece | null = null
   /** 这次一直用系统的声音 */
   let bySystem = false
-  // 队列只属于这次播放。临时试听借用音频设备，不覆盖原列表与句内位置。
-  let parked: { clips: Clip[]; clip: number; offset: number } | null = null
-  let clipFrom: number | null = null
-  let offset = 0
+  /** 正开着哪一本书的阅读画面 */
+  let reading: string | null = null
   ports.audio.onTime(() => onTick?.())
   // 没有在放时出的错（例如换文件时），放的那一步自己会说
   ports.audio.onBroken((cause) => onTick && broken(cause))
@@ -132,7 +128,12 @@ export function createPlayback(ports: PlaybackPorts) {
     ports.onError(isAway ? 'player.away' : 'player.blocked', e)
   }
 
+  /** 有没有出声变了才说一声，不然念每一句都要多通知几次 */
+  function audible(sounding: boolean) {
+    if (get().sounding !== sounding) set({ sounding })
+  }
   function hush() {
+    audible(false)
     clearInterval(ticker)
     clearTimeout(timer)
     onTick = null
@@ -163,13 +164,12 @@ export function createPlayback(ports: PlaybackPorts) {
   function playBook(bookId: string, at: number, { one = false, system = false } = {}) {
     const me = ++turn
     hush()
-    parked = null
     bySystem = system
     const t = ports.track(bookId)
     if (!t?.count) return
     const asked = Math.max(0, Math.min(t.count - 1, at))
     const index = one ? asked : (t.from?.(asked) ?? asked)
-    set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: s.bar || !one, clips: null, clipKind: null, clipPaused: false }))
+    set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: (s.bar && s.bookId === bookId) || !one, clip: null }))
     if (!one) ports.onSentence(bookId, index)
     begin(t, index, me)
   }
@@ -224,7 +224,7 @@ export function createPlayback(ports: PlaybackPorts) {
     onTick = null
     ports.audio.pause()
     ports.audio.hold()
-    set({ making: true })
+    set({ making: true, sounding: false })
     whenReady(found, me, (x) => {
       set({ making: false })
       go(x)
@@ -260,7 +260,11 @@ export function createPlayback(ports: PlaybackPorts) {
   function playFrom(url: string, from: number, me: number, onTime: () => void) {
     playing = url
     ports.audio.play(url, from, ports.options().rate).then(
-      () => me === turn && watch(onTime),
+      () => {
+        if (me !== turn) return
+        audible(true)
+        watch(onTime)
+      },
       (e: unknown) => {
         if (me === turn) broken(e)
       },
@@ -278,7 +282,7 @@ export function createPlayback(ports: PlaybackPorts) {
       }
       const next = after(t, index)
       const sound = t.sound?.(next)
-      if (!sound || ports.audio.ended()) stop()
+      if (!sound || ports.audio.ended()) end()
       else if (reached(sound.from)) arrive(next)
     })
   }
@@ -293,7 +297,8 @@ export function createPlayback(ports: PlaybackPorts) {
       const took = Date.now() - spokenAt
       timer = setTimeout(done, took < expected * 0.4 ? expected - took : 120)
     })
-    if (!spoken) timer = setTimeout(done, expected)
+    if (spoken) audible(true)
+    else timer = setTimeout(done, expected)
   }
   function arrive(index: number) {
     const { bookId, index: old } = get()
@@ -310,7 +315,7 @@ export function createPlayback(ports: PlaybackPorts) {
     const sound = said ? null : t.sound?.(index)
     const go = () => {
       const next = loop ? index : after(t, index)
-      if (next >= t.count) return stop()
+      if (next >= t.count) return end()
       const then = t.sound?.(next)
       // 同一个文件接着放，不停下来重新开始
       if (!sound || !then || then.url !== playing) {
@@ -335,77 +340,39 @@ export function createPlayback(ports: PlaybackPorts) {
       ((to - from) * 1100) / rate + 500,
     )
   }
+  /** 一本书念到头了：这次就听完了，播放条也收起来 */
+  function end() {
+    stop()
+    if (reading === get().bookId) set({ bar: false })
+    else forget()
+  }
+  /** 放下这本书。之后按耳机上的播放，不会又响起来 */
+  const forget = () => set({ bar: false, bookId: null })
   function stop() {
     turn++
     hush()
     bySystem = false
-    clipFrom = null
-    if (parked) {
-      const saved = parked
-      parked = null
-      offset = saved.offset
-      set({ playing: false, one: false, ...REST, clips: saved.clips, clip: saved.clip, clipKind: 'list', clipPaused: true })
-    } else set({ playing: false, one: false, ...REST, clips: null, clipKind: null, clipPaused: false })
+    set({ playing: false, one: false, ...REST, clip: null })
   }
 
-  function pause() {
-    const s = get()
-    if (s.clipKind !== 'list') return stop()
-    if (s.clipPaused) return
-    if (clipFrom !== null && onTick) offset = Math.max(0, ports.audio.time() - clipFrom)
-    turn++
-    hush()
-    clipFrom = null
-    set({ ...REST, clipPaused: true })
-  }
-
-  function playClips(clips: Clip[], n = 0, kind: ClipKind = clips.length > 1 ? 'list' : 'single') {
-    if (!clips.length) return
-    const old = get()
-    if (kind === 'list') parked = null
-    else if (old.clips && old.clipKind === 'list') {
-      pause()
-      parked = { clips: old.clips, clip: old.clip, offset }
-    }
-    turn++
-    hush()
-    offset = 0
-    set({ playing: false, one: false, ...REST, clips, clip: n, clipKind: kind, clipPaused: false })
-    clip()
-  }
-  function clip() {
+  /** 单独念一小段。正在听的书停下来，播放条还留着它 */
+  function playClip(c: Clip) {
     const me = ++turn
     hush()
-    const { clips, clip: n } = get()
-    clipFrom = null
-    const c = clips?.[n]
-    if (!clips || !c) return stop()
-    const end = () => {
-      if (me !== turn) return
-      hush()
-      if (n + 1 >= clips.length) return stop()
-      offset = 0
-      clipFrom = null
-      set({ clip: n + 1 })
-      timer = setTimeout(clip, BETWEEN_CLIPS)
-    }
-    const play = ({ url, from, to }: Piece) => {
-      clipFrom = from
-      const at = from + offset
-      playFrom(url, at < to ? at : from, me, () => me === turn && reached(to) && end())
-    }
+    set({ playing: false, one: false, ...REST, clip: c })
+    const end = () => me === turn && stop()
+    const play = ({ url, from, to }: Piece) => playFrom(url, from, me, () => reached(to) && end())
     const aloud = () =>
       say(c, true, me, {
         piece: play,
         system() {
-          if (ports.speak(c.text, c.lang, ports.options().rate, end)) return
+          if (ports.speak(c.text, c.lang, ports.options().rate, end)) return audible(true)
           stop()
           ports.onError('player.noVoice')
         },
         quiet: end,
         stuck: stop,
       })
-    set({ making: false, clipPaused: false })
     const sound = c.bookId !== undefined && c.index !== undefined ? ports.track(c.bookId)?.sound?.(c.index) : null
     if (!sound) return aloud()
     withUrl(sound.url, me, (url) => (url ? play({ url, from: sound.from, to: sound.to }) : aloud()))
@@ -428,32 +395,27 @@ export function createPlayback(ports: PlaybackPorts) {
     ...store,
     playBook,
     playBeside,
-    playClips,
-    pause,
+    playClip,
     stop,
+    /** 接着听停下来的那本书 */
     resume() {
-      const s = get()
-      if (s.clips && s.clipPaused) clip()
-      else if (!s.clips && !s.playing && s.bookId) playBook(s.bookId, s.index)
+      const { clip, playing, bookId, index } = get()
+      if (!clip && !playing && bookId) playBook(bookId, index)
     },
     step(delta: number) {
-      const { clips, clip: n, bookId, index } = get()
-      if (clips) {
-        offset = 0
-        set({ clip: Math.max(0, Math.min(clips.length - 1, n + delta)) })
-        clip()
-      } else if (bookId) playBeside(bookId, index, delta)
+      const { bookId, index } = get()
+      if (bookId) playBeside(bookId, index, delta)
     },
-    /** 播放条上的大按钮 */
+    /** 播放条上的大按钮。正好在念一个词、一句话时，它停下，接着听播放条上的书 */
     toggle() {
-      const { clips, playing, bookId, index } = get()
-      if (clips && get().clipPaused) clip()
-      else if (clips || playing) pause()
+      const { playing, bookId, index } = get()
+      if (playing) stop()
       else if (bookId) playBook(bookId, index)
     },
-    /** 停在哪一句，由阅读画面告诉它 */
+    /** 停在哪一句，由阅读画面告诉它。换了一本书，原来那本就听到这里 */
     place(bookId: string, index: number) {
-      if (!get().playing) set({ bookId, index })
+      reading = bookId
+      if (!get().playing) set((s) => ({ ...s, bookId, index, bar: s.bar && s.bookId === bookId }))
     },
     /** 换了速度、换了声音：放文件的直接变，系统的声音要从这一句重新开始 */
     refresh({ restart = false } = {}) {
@@ -477,11 +439,21 @@ export function createPlayback(ports: PlaybackPorts) {
       }
       if (found >= 0) arrive(found)
     },
-    /** 关掉播放条 */
+    /** 关掉播放条。这本书也放下，免得之后按耳机上的播放又响起来 */
     dismiss() {
-      parked = null
       stop()
-      set({ bar: false })
+      forget()
+    },
+    /** 离开这本书的画面。keep 是开着后台播放：正在连续听的接着听，停着的也还能从播放条继续 */
+    leave(bookId: string, keep: boolean) {
+      if (reading === bookId) reading = null
+      const s = get()
+      const mine = s.bookId === bookId
+      const goesOn = mine && keep && s.bar
+      if (s.playing && !mine) return
+      // 只听一句、念一个词，不跟着出去
+      if (s.clip || s.one || !goesOn) stop()
+      if (mine && !goesOn) forget()
     },
     /** 现在读到第几秒 */
     time(): number {

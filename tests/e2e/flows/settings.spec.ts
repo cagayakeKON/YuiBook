@@ -19,7 +19,7 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
   const labels = ['shelf', 'favorites', 'lookup', 'settings']
   await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`)))
   await expect(app.nav.settings).toHaveAccessibleName(text('common', 'nav.settings'))
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   await app.nav.settings.click()
   await expect(app.settings.page).toBeVisible()
   await expect(app.settings.dialog).toBeHidden()
@@ -40,7 +40,7 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
     expect(size.width).toBeCloseTo(sizes[0]?.width ?? 0, 0)
     expect(size.height).toBeGreaterThanOrEqual(44)
     expect(size.left).toBeGreaterThanOrEqual(0)
-    expect(size.right).toBeLessThanOrEqual(320)
+    expect(size.right).toBeLessThanOrEqual(360)
     expect(size.fits).toBe(true)
   }
   await app.nav.settings.click()

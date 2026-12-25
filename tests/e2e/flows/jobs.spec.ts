@@ -62,7 +62,7 @@ test('取消导入，书也从书架上拿掉；撤销就回来', async ({ app, 
 })
 
 test('几件事因为同一个原因停下，只说一次，能直接去设置', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   await app.start()
   await app.jobs.pretend([
     { id: 'align/yume', kind: 'align', bookId: 'yume', state: 'paused', done: 56, total: 100, cost: 2.31, error: 'openrouter.credit' },

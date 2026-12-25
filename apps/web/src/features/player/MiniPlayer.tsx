@@ -1,37 +1,12 @@
 import { styled } from '@mui/material/styles'
-import { language } from '@yuibook/languages'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { create } from 'zustand'
 import { endOf, faceOf, timelineOf, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, typeSize, wearColors } from '../../theme/index.ts'
 import { BookText, IconButton, Pressable, Seal } from '../../ui/index.ts'
 import { player, usePlayer } from './player.ts'
-
-const useShelfControl = create<{ bookId: string | null }>(() => ({ bookId: null }))
-
-/** 只在展开书的主操作整行可见时，由它接替这个播放条。 */
-export function useShelfPlayback(bookId: string) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (node.isConnected) useShelfControl.setState({ bookId: entry && entry.intersectionRatio >= 0.98 ? bookId : null })
-      },
-      { threshold: [0, 0.98, 1], rootMargin: '0px 0px -76px 0px' },
-    )
-    observer.observe(node)
-    return () => {
-      observer.disconnect()
-      if (useShelfControl.getState().bookId === bookId) useShelfControl.setState({ bookId: null })
-    }
-  }, [bookId])
-  return ref
-}
 
 const Bar = styled('div')(({ theme }) => ({
   position: 'absolute',
@@ -75,51 +50,43 @@ const Controls = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'c
 export function MiniPlayer() {
   const { t } = useTranslation('player')
   const go = useGo()
-  const { bookId, index, playing, making, clips, clip, clipPaused } = usePlayer((s) => ({ bookId: s.bookId, index: s.index, playing: s.playing, making: s.making, clips: s.clips, clip: s.clip, clipPaused: s.clipPaused }))
-  const one = clips?.[clip]
-  const book = useData((s) => s.library.book(one ? one.bookId : bookId))
-  const at = one ? (one.index ?? 0) : index
+  // 临时念一个词、一句话时，条上还是原来在听的书，只是停着
+  const { bookId, index, playing, making } = usePlayer((s) => ({ bookId: s.bookId, index: s.index, playing: s.playing, making: s.making && s.playing }))
+  const book = useData((s) => s.library.book(bookId))
   const root = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLElement>(null)
-  const active = playing || (clips !== null && !clipPaused)
   const seed = book?.record.look.seed
   useLayoutEffect(() => {
     if (root.current && seed) wearColors(root.current, seed)
   }, [seed])
   // 读到哪里的那条线，直接改宽度，不用重画整条
   useEffect(() => {
-    if (!line.current) return
-    if (clips) {
-      line.current.style.width = `${((clip + 1) / clips.length) * 100}%`
-      return
-    }
     if (!book) return
     const timeline = timelineOf(book)
     const draw = () => {
-      const from = timeline.starts[at] ?? 0
+      const from = timeline.starts[index] ?? 0
       const part = Math.max(0, player.time() - from)
-      if (line.current) line.current.style.width = `${((from + Math.min(part, endOf(timeline, at) - from)) / timeline.duration) * 100}%`
+      if (line.current) line.current.style.width = `${((from + Math.min(part, endOf(timeline, index) - from)) / timeline.duration) * 100}%`
     }
     draw()
     if (!playing) return
     const id = setInterval(draw, 120)
     return () => clearInterval(id)
-  }, [book, at, playing, clips, clip])
-  const s = book?.sentences[at]
-  const lang = book?.lang ?? (one ? language(one.lang) : null)
-  if (!lang) return null
+  }, [book, index, playing])
+  if (!book) return null
+  const s = book.sentences[index]
   return (
-    <Bar ref={root} role="region" aria-label={t('now')} data-testid={ids.player.mini} data-clip={clips ? clip + 1 : undefined} data-total={clips?.length} data-id={book ? `${book.id}/${s?.id}` : undefined} data-state={active ? 'playing' : 'paused'}>
-      {book ? <Seal face={faceOf(book)} size="var(--seal)" /> : <span />}
-      <Line data-testid={ids.player.miniOpen} disabled={!book} title={book ? t('back') : undefined} onClick={() => book && go(paths.read(book.id), { state: s ? { sentenceId: s.id } : {} })}>
-        <BookText as="b" lang={lang}>
-          {s?.text ?? one?.text ?? ''}
+    <Bar ref={root} role="region" aria-label={t('now')} data-testid={ids.player.mini} data-id={`${book.id}/${s?.id}`} data-state={playing ? 'playing' : 'paused'}>
+      <Seal face={faceOf(book)} size="var(--seal)" />
+      <Line data-testid={ids.player.miniOpen} title={t('back')} onClick={() => go(paths.read(book.id), { book: book.id })}>
+        <BookText as="b" lang={book.lang}>
+          {s?.text ?? ''}
         </BookText>
-        {clips ? <small>{t('queue', { n: clip + 1, total: clips.length })}</small> : book && <small>{s?.translation || book.title}</small>}
+        <small>{s?.translation || book.title}</small>
       </Line>
       <Controls>
         <IconButton className="skip" testId={ids.player.miniPrevious} size="medium" icon="previous" label={t('previous')} onClick={() => player.step(-1)} />
-        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} icon={active ? 'pause' : 'play'} label={active ? t('pause') : t('play')} onClick={player.toggle} sx={active ? { borderRadius: corner.field } : {}} />
+        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('pause') : t('play')} onClick={player.toggle} sx={playing ? { borderRadius: corner.field } : {}} />
         <IconButton className="skip" testId={ids.player.miniNext} size="medium" icon="next" label={t('next')} onClick={() => player.step(1)} />
         <IconButton testId={ids.player.miniClose} size="medium" icon="close" label={t('close')} onClick={player.dismiss} />
       </Controls>
@@ -127,8 +94,5 @@ export function MiniPlayer() {
     </Bar>
   )
 }
-/** 播放条现在露不露出来，外壳要给它留地方。单独听一句时不出现 */
-export function useMiniPlayer(): boolean {
-  const shelf = useShelfControl((s) => s.bookId)
-  return usePlayer((s) => (s.clips ? s.clipKind === 'list' : s.bar && s.bookId !== null && s.bookId !== shelf))
-}
+/** 播放条现在露不露出来，外壳要给它留地方。只有听书才有：单独念一个词、一句话时不出现，也不把正在听的那条藏起来 */
+export const useMiniPlayer = (): boolean => usePlayer((s) => s.bar && s.bookId !== null)

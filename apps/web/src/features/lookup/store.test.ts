@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { paths } from '../../navigation.ts'
 import { lookup, useLookup } from './store.ts'
@@ -165,4 +165,29 @@ test('收藏详情读取失败后重试，逐层返回仍归收藏；再从阅�
   lookup.open(current, { direct: true })
   expect(useLookup.getState()).toMatchObject({ direct: true, from: null, pile: [] })
   expect(lookup.back()).toBe(false)
+})
+
+describe('翻看收藏时不自己去问', () => {
+  const inside = { type: 'favorite', id: 'inside' } as const
+  const open = (ref: typeof old | typeof current | typeof inside, options = {}) => {
+    mocks.read.mockReturnValueOnce({ ref })
+    lookup.open(ref, options)
+  }
+  test('从收藏打开、在旁栏里换一条，都只看存着的；再点进去的一层是人要查的，退回来又只是看', () => {
+    open(old, { direct: true, from: paths.favorites })
+    expect(useLookup.getState()).toMatchObject({ browsing: true, asked: false })
+    lookup.show(current)
+    expect(useLookup.getState()).toMatchObject({ browsing: true, asked: false })
+    open(inside, { asked: true })
+    expect(useLookup.getState()).toMatchObject({ browsing: true, asked: true })
+    lookup.back()
+    expect(useLookup.getState()).toMatchObject({ ref: current, browsing: true, asked: false })
+  })
+  test('自己打开查询，不接着看收藏里的那一条，也不再是翻看', () => {
+    lookup.show(current)
+    lookup.visit()
+    expect(useLookup.getState()).toMatchObject({ status: 'home', browsing: false })
+    open(old, { direct: true, from: paths.lookup })
+    expect(useLookup.getState().browsing).toBe(false)
+  })
 })

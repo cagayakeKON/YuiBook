@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { nameHere } from './space.ts'
 
 /**
- * 每本书上次眼前的那一页。只是这台设备上的几个数字，不同步：换一台设备，排版就不一样了。
- * 打开书时靠它先只画这一页，不用等整章排完。丢了也没关系，只是文字晚一点出来。
+ * 每本书上次眼前的那一页，和那一章里每一份字排在哪里。只是这台设备上的几个数字，不同步：换一台设备，排版就不一样了。
+ * 打开书时靠它先只画这一页，不用等前面的都排完。丢了也没关系，只是文字晚一点出来。
  */
 const lastPage = z.object({
   /** 排版和这一章的字数。有一样变了就不能用 */
@@ -12,14 +12,10 @@ const lastPage = z.object({
   /** 在这一页上开头的句子，从第几句到第几句（含） */
   first: z.number(),
   last: z.number(),
-  /** 这一页上有第几块到第几块（不含） */
-  from: z.number(),
-  to: z.number(),
-  /** 第一块从哪一页、哪一栏、多高的地方开始 */
   page: z.number(),
-  column: z.number(),
-  top: z.number(),
   pages: z.number(),
+  /** 每一份从哪一栏、多高的地方开始 */
+  starts: z.array(z.object({ column: z.number(), top: z.number() })),
 })
 export type LastPage = z.infer<typeof lastPage>
 

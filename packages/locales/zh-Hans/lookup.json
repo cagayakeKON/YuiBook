@@ -68,6 +68,7 @@
   "unknown": "还没有这个词的意思",
   "section": {
     "source": "原文",
+    "elsewhere": "书里别的地方",
     "places": "{{count}} 处",
     "senses": "意思和例句",
     "examples": "例句",

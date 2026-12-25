@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
 import { file } from '../../files/rain.ts'
@@ -227,8 +228,8 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   const reader = await start(app)
   await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
-  // 竖屏在底部面板中点词展开说明。
-  await reader.openWord('雪')
+  // 选中这个词，再点格子里的问号才去查。
+  await reader.pickWord('雪')
   await reader.wordLink('雪').click()
   await expect(app.lookup.meaning).toContainText('雪的意思')
   await expect(app.lookup.senses.filter({ hasText: '雪的第一种意思' })).toBeVisible()
@@ -254,20 +255,37 @@ test('收藏页一条条翻过去，一次请求都不发', async ({ app, servic
     await app.favorites.items.nth(n).click()
     await expect(app.lookup.result).toHaveCount(0)
   }
+  // 主动点开详情，看的也只是存着的
+  for (const kind of ['word', 'sentence', 'grammar'] as const) {
+    await app.favorites.kind(kind).click()
+    const name = (await app.favorites.items.first().getAttribute('data-id')) ?? ''
+    await app.favorites.details(name).click()
+    await expect(app.lookup.result).toHaveAttribute('data-id', name)
+    await app.page.waitForTimeout(400)
+    await app.lookup.leave()
+    await expect(app.lookup.result).toHaveCount(0)
+  }
   expect(services.chats).toHaveLength(0)
 })
 
-test('主动看详情自动列出更多意思和例句，关掉回到筛选结果，再看不重复查询', async ({ app, services }) => {
+test('看详情不自己去查，点了才查一次；关掉回到筛选结果，再看不重复查询', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.start('/favorites')
   const f = app.favorites
   await f.search.fill('瓜実顔')
-  await f.density.click()
+  await f.show({ density: 'compact' })
   await expect(f.item('瓜実顔').locator('.line')).toBeHidden()
   await expect(app.lookup.result).toHaveCount(0)
   for (let i = 0; i < 2; i++) {
     await f.details('瓜実顔').click()
+    await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+    if (i === 0) {
+      await expect(app.lookup.detail).toBeVisible()
+      await app.page.waitForTimeout(400)
+      expect(services.chats).toHaveLength(0)
+      await app.lookup.detail.click()
+    }
     await expect(app.lookup.senses.first()).toContainText('瓜実顔的第一种意思')
     await expect(app.lookup.senses.first()).toContainText('これは瓜実顔の例です。')
     await expect(app.lookup.senses.first()).toContainText('这是例句的译文。')
@@ -276,6 +294,26 @@ test('主动看详情自动列出更多意思和例句，关掉回到筛选结�
     await expect(f.search).toHaveValue('瓜実顔')
     expect(services.chats.filter((c) => c.response_format?.json_schema.name === 'entry')).toHaveLength(1)
   }
+})
+
+test('没有连接 AI 时，收藏的详情不催人连接，也没有查询的按钮', async ({ app }) => {
+  await app.start('/favorites')
+  await app.favorites.details('瓜実顔').click()
+  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+  await expect(app.lookup.meaning).toBeVisible()
+  await app.page.waitForTimeout(400)
+  for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.lookup.askOpen), app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
+
+  // 从句子的详情再点进一个词，也一样
+  await app.start('/favorites')
+  await app.favorites.kind('sentence').click()
+  await app.favorites.details((await app.favorites.items.first().getAttribute('data-id')) ?? '').click()
+  await app.lookup.part(0).click()
+  await app.lookup.partOpen.click()
+  await expect(app.lookup.result).toHaveAttribute('data-kind', 'word')
+  await expect(app.lookup.meaning).toBeVisible()
+  await app.page.waitForTimeout(400)
+  await expect(app.page.getByTestId(ids.explain.trouble)).toHaveCount(0)
 })
 
 test('查询：打字、图片都能问，问过的不再请求；接着问的留着', async ({ app, page, services }) => {

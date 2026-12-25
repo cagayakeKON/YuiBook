@@ -63,8 +63,8 @@ const Uses = styled('div')({
   '& > button[aria-pressed=true]': { background: role('secondary-container'), color: role('on-secondary-container'), '& small': { color: 'inherit' } },
   '& i': { width: 12, height: 12, borderRadius: corner.joint },
   '& small': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
-  // 数字和单位不拆开
-  '& b': { gridColumn: 2, whiteSpace: 'nowrap', fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
+  // 放不下时在数字和单位之间折行，不切掉
+  '& b': { gridColumn: 2, fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 500, fontVariantNumeric: 'tabular-nums' },
   '@container pane (min-width:640px)': { gridTemplateColumns: 'repeat(4,1fr)' },
 })
 const Row = styled('div')({

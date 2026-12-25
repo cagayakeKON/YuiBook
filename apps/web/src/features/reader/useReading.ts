@@ -1,6 +1,7 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
-import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, restartBook, run, setProgress, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, restartBook, run, setProgress, useBackgroundPlayback, useSettings } from '../../data/index.ts'
 import { loadWordTable } from '../../engine/text/facts.ts'
+import { takePlay } from '../../navigation.ts'
 import { deviceKind } from '../../platform/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
@@ -10,6 +11,15 @@ import { reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
 const SAVE_PAUSE = 300
+/** 刚离开的那本书。等一下再停，因为开发时 React 会把每个画面拆下来又马上装回去 */
+let left: { bookId: string; timer: ReturnType<typeof setTimeout> } | null = null
+function settle(bookId?: string) {
+  if (!left) return
+  const { bookId: from, timer } = left
+  clearTimeout(timer)
+  left = null
+  if (from !== bookId) player.leave(from, useBackgroundPlayback.getState().on)
+}
 /** 打开书时回到上次的地方，读的时候随时记下来 */
 export function useProgress(book: Book): void {
   const { id } = book
@@ -19,6 +29,7 @@ export function useProgress(book: Book): void {
   // 点一句的时候，词性和重音已经查得到
   useEffect(() => void loadWordTable(book.lang.code), [book.lang.code])
   useEffect(() => {
+    settle(id)
     run(openBook({ bookId: id }))
     const s = player.getState()
     if (s.playing && s.bookId !== id) player.stop()
@@ -37,6 +48,12 @@ export function useProgress(book: Book): void {
     player.place(id, Math.max(0, getData().library.book(id)?.indexOf(useReader.getState().at) ?? 0))
     // 从书架点正文命中时，第一次订阅之前就已经定位好了。
     const initial = useReader.getState().at
+    // 从书架上点的播放：进来就念，不等整章画完。没有读过的从正文第一句开始
+    if (takePlay(id) && !player.getState().playing) {
+      const now = getData().library.book(id)
+      const at = now ? positionOf(getData(), now) : -1
+      if (now) player.playBook(id, at < 0 ? bodyOf(now).from : at)
+    }
     if (initial && getData().records.progress.get(id)?.sentenceId !== initial) timer = setTimeout(save, SAVE_PAUSE, initial)
     const stop = useReader.subscribe((s2, old) => {
       if (s2.at === old.at && s2.ended === old.ended) return
@@ -49,6 +66,8 @@ export function useProgress(book: Book): void {
         clearTimeout(timer)
         save(useReader.getState().at)
       }
+      settle()
+      left = { bookId: id, timer: setTimeout(settle, 0) }
     }
   }, [id])
 }
@@ -226,9 +245,9 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
     if (!s) return
     const w = target.closest<HTMLElement>('[data-word]')?.dataset.word
     const word = w === undefined ? null : Number(w)
-    const { playing, index, bookId, clips } = player.getState()
+    const { playing, index, bookId } = player.getState()
     const { tap, sentenceAction } = useSettings.getState()
-    const mine = playing && bookId === book.id && !clips
+    const mine = playing && bookId === book.id
     reader.quiet()
     onPlain()
     if (sentenceAction === 'none') return

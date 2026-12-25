@@ -5,7 +5,7 @@ const port = Number(new URL(serverEnv.YUIBOOK_URL).port)
 const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } = { ...devices['iPad (gen 7)'] }
 const { defaultBrowserType: _d, viewport: _e, deviceScaleFactor: _f, ...phone } = { ...devices['Pixel 7'] }
 
-/** 流程只跑两种主要的尺寸，画面检查跑全部五种。见 document/测试规范.md */
+/** 流程只跑两种主要的尺寸，画面检查跑全部六种。见 document/测试规范.md */
 export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
@@ -39,6 +39,8 @@ export default defineConfig({
     { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 1180, height: 820 } } },
     { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', viewport: { width: 820, height: 1180 } } },
     { name: 'screen-phone', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
+    // 支持的最窄的手机
+    { name: 'screen-phone-small', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 360, height: 800 } } },
     { name: 'screen-desktop', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
     { name: 'screen-wide', testDir: './e2e/screens', use: { browserName: 'chromium', viewport: { width: 2560, height: 1440 } } },
   ],

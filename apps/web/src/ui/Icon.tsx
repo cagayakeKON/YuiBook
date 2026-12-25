@@ -28,6 +28,9 @@ const PATHS = {
   chart: 'M5 19.5h14M7.5 16v-4.5M12 16V6.5M16.5 16V9.5',
   compactList: 'M4 6h1M9 6h11M4 12h1M9 12h11M4 18h1M9 18h11',
   standardList: 'M4 4h16v6H4zM4 14h16v6H4z',
+  columns: 'M4 4.5h6.5v15H4zM13.5 4.5H20v15h-6.5z',
+  /** 只看其中一部分：越往下越短 */
+  filter: 'M4 7h16M7.5 12h9M10.5 17h3',
   headphones: 'M3 14v-2a9 9 0 0 1 18 0v2M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z',
   list: 'M5 7h14M5 12h14M5 17h9',
   contents: 'M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.8 6.5h.01M4.8 12h.01M4.8 17.5h.01',

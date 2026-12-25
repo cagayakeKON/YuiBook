@@ -12,6 +12,10 @@ export interface Spot {
   id: string
   word: number | null
 }
+/** 解析开着的那一句。选中的是词组时，phrase 是它从第几个字开始 */
+export interface Opened extends Spot {
+  phrase?: number
+}
 export interface Selection {
   /** 从哪一句开始选的 */
   id: string
@@ -33,7 +37,7 @@ export interface ReaderState {
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
   actions: (Spot & Pick<Selection, 'rects' | 'at'>) | null
-  open: Spot | null
+  open: Opened | null
   /** 点开一句时加一。连续朗读自己走到下一句不算 */
   openTurn: number
   /** 用户自己翻过、滚过了 */
@@ -71,7 +75,7 @@ export const reader = {
   leave: () => get().anchor && set({ anchor: null, highlight: null }),
   open: (id: string, word: number | null = null, source: 'tap' | 'playback' = 'tap') => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + (source === 'tap' ? 1 : 0), anchor: { id, word }, noting: s.open?.id === id ? s.noting : 0 })),
   /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
-  pick: (word: number | null) => set((s) => (s.open ? { open: { ...s.open, word } } : s)),
+  pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) } } : s)),
   /** 去书里的另一处，只是过去，不点开 */
   goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
   close: () => set({ ...QUIET, open: null, noting: 0 }),

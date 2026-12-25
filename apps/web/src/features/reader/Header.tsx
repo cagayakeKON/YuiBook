@@ -29,7 +29,6 @@ const Root = styled('header')({
   '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
   '& > .end': { flex: 'none' },
-  '@media (max-width: 350px)': { '&[data-over=all] > .end > [data-percent]': { display: 'none' } },
   '&[data-compact] > .end:has(button:nth-of-type(4)) > span': { display: 'none' },
   '&[data-compact]': { paddingInline: 8, '& > .start': { marginRight: 4 }, '& > div': { gap: 2 } },
   '& button': { backgroundColor: 'var(--button-bg)' },
@@ -74,6 +73,8 @@ const pageText = (t: TFunction<'reader'>, page: number, pages: number | null) =>
 
 /** 比这窄就是手机，或者手机横着、旁边开着解析 */
 const COMPACT = 520
+/** 旁边开着解析、正文拉得比这窄时，翻页的箭头中间不写页数，章名才写得下 */
+const NO_COUNT = 440
 const openLookUp = () => {
   lookup.visit()
   reader.lookUp(true)
@@ -139,7 +140,7 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
           // 很窄的手机上留地方给章名。读到哪里，目录和播放条里都有
           <Folio data-testid={ids.reader.folio} title={paged ? t('layoutPages') : summary} data-percent={paged ? undefined : ''}>
             {arrows && <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={page === 0 && !hasPrevious} onClick={() => onTurn(-1)} />}
-            {paged && pages !== null && (
+            {paged && pages !== null && !(arrows && layout.width < NO_COUNT) && (
               <span data-narrow={arrows || undefined}>
                 {pageText(t, page, pages)}
                 <small>{t(arrows ? 'chapterPagesShort' : 'chapterPages')}</small>

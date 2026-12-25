@@ -19,7 +19,7 @@ const Kinds = styled(Segmented<FavoriteForm['kind']>)({ display: 'flex', margin:
 const TagsLabel = styled('p')(({ theme }) => ({ ...theme.typography.body2, color: role('on-surface-variant'), margin: '18px 0 10px' }))
 const Hint = styled('p')({ fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), marginTop: 14, '&:empty': { marginTop: 0 }, '&[role=alert]': { color: role('error') } })
 
-const BLANK: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
+const BLANK: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', detail: '', example: '', translation: '' }
 
 /** 打字时就先填好书里有的读音和意思。用户自己写过的不动 */
 function useForm({ draft, text = '', kind = 'word', explainLang }: EditFavorite) {
@@ -65,28 +65,49 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   const from = !draft && isFromBook(target) ? state.library.book(target.source.from === 'book' ? target.source.bookId : undefined) : undefined
   const changed = JSON.stringify([start, first.note, first.tags]) !== JSON.stringify([form, note, tags])
   const close = useCloseDraft(editFavoriteDialog, changed)
-  const save = () => {
+  /** 存好了没有。没写内容时停在那一栏 */
+  const save = (): boolean => {
     if (!form.text.trim()) {
       setEmpty(true)
       content.current?.focus()
       content.current?.scrollIntoView({ block: 'center' })
-      return
+      return false
     }
     editFavoriteDialog.close()
-    if (old && !changed) return
+    if (old && !changed) return true
     const other = known ? state.records.notes.get(target.id)?.text : undefined
     // 换成已经收藏过的内容时，两边的笔记都留着
     const notes = [...new Set([other, note].map((x) => x?.trim()).filter((x) => !!x))].join('\n')
     const undo = run(saveFavorite({ favorite: { ...target, tags }, note: notes, ...(old ? { replaces: old.id } : {}) }))
     toast(old ? t('common:message.saved') : t('common:message.favorited'), { label: t('common:action.undo'), run: undo })
     onSaved?.(target.id)
+    return true
+  }
+  /** 一次要写好几条时，存好马上开一张新的，种类和标签接着用 */
+  const again = () => {
+    if (save()) editFavoriteDialog.open({ kind: form.kind, tags, ...(value.explainLang ? { explainLang: value.explainLang } : {}), ...(onSaved ? { onSaved } : {}) })
   }
   const lang = form.text.trim() ? detectLanguage(form.text).code : defaultLanguage.code
   const place = fixed && old ? favoritePlace(state.library, old) : null
   const hint = empty ? t('edit.empty') : known ? t('edit.known') : from ? t('edit.inBook', { title: from.title }) : ''
-  const field = (key: 'reading' | 'meaning' | 'example' | 'translation', testId: string, label: string, book = false) => <Field testId={testId} label={label} value={form[key]} onChange={(v) => change({ [key]: v })} multiline maxRows={8} {...(book ? { lang, book } : {})} />
+  const field = (key: 'reading' | 'meaning' | 'detail' | 'example' | 'translation', testId: string, label: string, book = false) => <Field testId={testId} label={label} value={form[key]} onChange={(v) => change({ [key]: v })} multiline maxRows={8} {...(book ? { lang, book } : {})} />
   return (
-    <Dialog testId={ids.favorites.editDialog} open={open} size="form" title={!draft ? t('edit.titleNew') : old ? t('edit.titleEdit') : t('edit.titleChange')} onClose={close} onSubmit={save} actions={<SaveActions cancelId={ids.favorites.editCancel} saveId={ids.favorites.editSave} onCancel={close} />}>
+    <Dialog
+      testId={ids.favorites.editDialog}
+      open={open}
+      size="form"
+      title={!draft ? t('edit.titleNew') : old ? t('edit.titleEdit') : t('edit.titleChange')}
+      onClose={close}
+      onSubmit={save}
+      actions={<SaveActions cancelId={ids.favorites.editCancel} saveId={ids.favorites.editSave} onCancel={close} />}
+      extra={
+        !draft && (
+          <Button testId={ids.favorites.editAgain} edge="start" onClick={again}>
+            {t('edit.again')}
+          </Button>
+        )
+      }
+    >
       {fixed ? (
         <Head>
           <BookText as="b" lang={lang}>
@@ -106,7 +127,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
           <Field
             testId={ids.favorites.editText}
             inputRef={content}
-            label={`${draft ? t(`edit.${form.kind}`) : t('edit.content')} · ${t('edit.required')}`}
+            label={`${t(`edit.${form.kind}`)} · ${t('edit.required')}`}
             value={form.text}
             onChange={(text) => {
               setEmpty(false)
@@ -128,8 +149,9 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
       </Hint>
       <FieldRow reverse>
         {form.kind === 'word' && field('reading', ids.favorites.editReading, t('edit.reading'), true)}
-        {field('meaning', ids.favorites.editMeaning, t('edit.meaning'))}
+        {field('meaning', ids.favorites.editMeaning, t(form.kind === 'sentence' ? 'edit.translated' : 'edit.meaning'))}
       </FieldRow>
+      {!fixed && form.kind === 'grammar' && field('detail', ids.favorites.editUsage, t('edit.usage'))}
       {!fixed && form.kind !== 'sentence' && <>{field('example', ids.favorites.editExample, t('edit.example'), true)}</>}
       {extras ? (
         <>

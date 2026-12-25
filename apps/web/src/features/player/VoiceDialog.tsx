@@ -34,8 +34,8 @@ function Voice({ value, voice, lang, title, price, on }: { value: string; voice:
   const { t } = useTranslation('player')
   const mannerOf = useMannerOf()
   const labelOf = useVoiceLabel()
-  const playing = usePlayer((s) => s.clipKind === 'sample' && s.clips?.[s.clip]?.sampleId === value)
-  const making = usePlayer((s) => s.clipKind === 'sample' && s.clips?.[s.clip]?.voice === voice && s.making)
+  const playing = usePlayer((s) => s.clip?.sampleId === value)
+  const making = usePlayer((s) => s.making && s.clip?.sampleId !== undefined && s.clip.voice === voice)
   const [cached, setCached] = useState<boolean | null>(null)
   const clip = trialOf(voice, lang)
   const { text, lang: code } = clip
@@ -60,7 +60,7 @@ function Voice({ value, voice, lang, title, price, on }: { value: string; voice:
             data-state={playing ? 'playing' : cached ? 'cached' : 'ready'}
             disabled={cached === null && !playing}
             aria-label={t(playing ? 'voices.stopName' : 'voices.tryName', { voice })}
-            onClick={() => (playing ? player.stop() : player.playClips([{ ...clip, sampleId: value }], 0, 'sample'))}
+            onClick={() => (playing ? player.stop() : player.playClip({ ...clip, sampleId: value }))}
           >
             {t(playing ? 'voices.stop' : 'voices.try')}
           </Button>
@@ -102,7 +102,7 @@ export function VoiceDialog() {
     } else setSettings({ voice: it })
   }
   const close = () => {
-    if (player.getState().clipKind === 'sample') player.stop()
+    if (player.getState().clip?.sampleId !== undefined) player.stop()
     dialog.close()
   }
   return (

@@ -191,7 +191,7 @@ export function Rail() {
         <Recent>
           <h3>{t('nav.recent')}</h3>
           {recent.map((b, i) => (
-            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id))} {...hold(bookActions.at(b.id))}>
+            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
               <Seal face={faceOf(b)} size="var(--seal)" />
               <span>
                 <BookText as="b" lang={b.lang}>

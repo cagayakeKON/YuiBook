@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { cutting, type Spot } from '../../data/index.ts'
 import { termsOf } from '../../i18n/terms.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
+import { role, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { BookText, Excerpt } from '../../ui/index.ts'
 import { SpeakWord } from './SpeakWord.tsx'
 import { useWordFacts } from './useWordFacts.ts'
@@ -27,16 +27,53 @@ const Head = styled('div')({
 const Line = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', marginTop: 4, '& > p': { minWidth: 0, lineHeight: 1.55 } })
 const Notes = styled('small')({ display: 'block', marginTop: 4, fontSize: '.88em', lineHeight: 1.5, color: 'var(--quiet-fg)', '& > span': { display: 'block' } })
 
-/** 书里写成了别的样子：剪下那一小段，标出这个词，后面写变形 */
-export function WordSpot({ spot: { text, word }, lang, native }: { spot: Spot; lang: Language; native: string }) {
+interface SpotProps {
+  spot: Spot
+  lang: Language
+  native: string
+}
+/** 书里的写法是什么变形，和给读屏软件念的那句话 */
+function useSpot({ spot: { text, word }, lang, native }: SpotProps) {
   const { t } = useTranslation('reader')
   const facts = useWordFacts(lang.code, { lemma: word.lemma, reading: word.lemmaReading, pos: word.pos, type: word.type, form: word.form })
   const terms = termsOf(lang.code, native)
   const form = terms.form({ pos: word.pos, form: facts.form ?? word.form })
-  // 音标是书里这个写法的，写在它旁边
-  const label = [form, !lang.readingAbove && word.reading].filter(Boolean).join(' ')
   const cut = cutting(text, word.at, lang.space)
-  return <Excerpt testId={ids.word.excerpt} cutting={cut} lang={lang} label={{ text: label, lang: terms.lang }} spoken={form ? t('writtenForm', { text: cut.text, form }) : t('written', { text: cut.text })} />
+  // 音标是书里这个写法的，写在它旁边
+  return { cut, lang: terms.lang, label: [form, !lang.readingAbove && word.reading].filter(Boolean).join(' '), spoken: form ? t('writtenForm', { text: cut.text, form }) : t('written', { text: cut.text }) }
+}
+/** 书里写成了别的样子：剪下那一小段，标出这个词，后面写变形 */
+export function WordSpot(props: SpotProps) {
+  const { cut, lang, label, spoken } = useSpot(props)
+  return <Excerpt testId={ids.word.excerpt} cutting={cut} lang={props.lang} label={{ text: label, lang }} spoken={spoken} />
+}
+const Form = styled('span')({
+  display: 'inline-flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  fontSize: typeSize.captionSmall,
+  lineHeight: '20px',
+  color: role('on-surface-variant'),
+  '& > b': { fontWeight: 500, color: `var(--word, ${role('on-surface')})`, overflowWrap: 'anywhere' },
+  '& > b + i::before': { content: '"·"', margin: '0 5px' },
+})
+const Hidden = styled('span')(visuallyHidden)
+/** 原句就在旁边时，不用再剪一段：只写书里的写法和变形，如“敷いて·て形” */
+export function WordForm(props: SpotProps) {
+  const { cut, lang, label, spoken } = useSpot(props)
+  return (
+    <Form data-testid={ids.word.form} data-id={cut.text} title={spoken}>
+      <Hidden>{spoken}</Hidden>
+      <BookText as="b" lang={props.lang} aria-hidden>
+        {cut.text}
+      </BookText>
+      {label && (
+        <i lang={lang} aria-hidden>
+          {label}
+        </i>
+      )}
+    </Form>
+  )
 }
 
 interface WordFaceProps {

@@ -11,7 +11,7 @@ export interface Listed {
 }
 /**
  * 一句里要列出来的词：同一个词、意思也一样的只列一次，写法不同就把每一种都写上（見た、見て）。
- * 词组和不同的词义不能合并。功能词保留各自的词位，点中有释义的功能词时也展开完整词卡。
+ * 词组和不同的词义不能合并。功能词保留各自的词位，一直写在最后，点中了也不换地方。
  */
 export function listed(s: Sentence, picked: number | null): { main: Listed[]; particles: Listed[] } {
   const on = picked === null ? undefined : s.words[picked]
@@ -38,6 +38,5 @@ export function listed(s: Sentence, picked: number | null): { main: Listed[]; pa
     const spots = spotsOf(s, words).map((spot) => (selected && wordText(s, selected) === wordText(s, spot.word) ? { ...spot, word: selected } : spot))
     return { word, text: wordText(s, first), on: !!selected, spots }
   })
-  const compact = (x: Listed) => isFunctionWord(x.word) && !(x.on && x.word.meaning)
-  return { main: all.filter((x) => !compact(x)), particles: all.filter(compact) }
+  return { main: all.filter((x) => !isFunctionWord(x.word)), particles: all.filter((x) => isFunctionWord(x.word)) }
 }

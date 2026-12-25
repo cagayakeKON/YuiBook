@@ -2,12 +2,12 @@ import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
 import { type ComponentProps, memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
+import { type Book, type Chapter, type ChapterBlock, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, typeSize, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
 import { Figure, InlineImage } from './Figure.tsx'
-import type { Slice } from './opening.ts'
+import type { Run } from './runs.ts'
 import { reader } from './store.ts'
 
 /**
@@ -20,10 +20,6 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   top: 'var(--top)',
   height: 'var(--height)',
   width: 'var(--width)',
-  padding: '0 var(--pad)',
-  columnGap: 'calc(var(--pad) * 2)',
-  columnFill: 'auto',
-  columnCount: 'var(--columns)' as unknown as number,
   fontWeight: 500,
   fontSize: 'var(--font)',
   lineHeight: 'var(--line)',
@@ -31,22 +27,23 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   lineBreak: 'strict',
   textSpacingTrim: 'normal',
   hangingPunctuation: 'allow-end',
+  // 每一份自己分栏，从哪一栏开始由 useRuns 量好以后写在 left 上。它和垫在开头的空白会盖住上一份最后几行，所以只有字和图接得到点按
+  '& > [data-run]': { position: 'absolute', top: 0, left: 0, height: '100%', width: '100%', padding: '0 var(--pad)', columnGap: 'calc(var(--pad) * 2)', columnFill: 'auto', columnCount: 'var(--columns)' as unknown as number, pointerEvents: 'none', '& > :not(.lead)': { pointerEvents: 'auto' } },
   '&[data-justify]': { textAlign: 'justify' },
   '&:not([data-justify])': { hyphens: 'manual', overflowWrap: 'anywhere' },
-  '& > aside': { color: role('on-surface-variant'), fontFamily: fonts.ui, fontSize: typeSize.caption, lineHeight: '22px', paddingBottom: 8, textAlign: 'start', breakAfter: 'avoid' },
-  '& > div[data-paragraph]': { orphans: 1, widows: 2, textWrap: 'pretty' },
-  '&[data-justify] > div[data-paragraph]:not([data-flush])': { textIndent: '1em' },
+  '& > [data-run] > aside': { color: role('on-surface-variant'), fontFamily: fonts.ui, fontSize: typeSize.caption, lineHeight: '22px', paddingBottom: 8, textAlign: 'start', breakAfter: 'avoid' },
+  '& > [data-run] > div[data-paragraph]': { orphans: 1, widows: 2, textWrap: 'pretty' },
+  '&[data-justify] > [data-run] > div[data-paragraph]:not([data-flush])': { textIndent: '1em' },
   // 标题、场景分隔都占整数行，左右两页的行才对得齐
-  '& > div[data-style=heading]': { fontSize: '1.3em', lineHeight: 'calc(var(--line) / 1.3)', fontWeight: 700, marginBottom: 'calc(var(--line) / 1.3 * 1em)', breakAfter: 'avoid', textAlign: 'left' },
-  '& > div[data-style=heading] + div[data-style=heading]': { marginTop: 'calc(var(--line) / -1.3 * 1em)' },
-  '& > div[data-style=quote]': { paddingInlineStart: '2em' },
-  '& > div[data-style=verse]': { paddingInlineStart: '1.5em', textAlign: 'left' },
-  '& > hr': { border: 0, margin: 'calc(var(--line) * .5em) 0', textAlign: 'center', color: role('on-surface-variant'), '&::after': { content: '"＊　＊　＊"', fontSize: '.8em', lineHeight: 'calc(var(--line) / .8)' } },
+  '& > [data-run] > div[data-style=heading]': { fontSize: '1.3em', lineHeight: 'calc(var(--line) / 1.3)', fontWeight: 700, marginBottom: 'calc(var(--line) / 1.3 * 1em)', breakAfter: 'avoid', textAlign: 'left' },
+  '& > [data-run] > div[data-style=heading] + div[data-style=heading]': { marginTop: 'calc(var(--line) / -1.3 * 1em)' },
+  '& > [data-run] > div[data-style=quote]': { paddingInlineStart: '2em' },
+  '& > [data-run] > div[data-style=verse]': { paddingInlineStart: '1.5em', textAlign: 'left' },
+  '& > [data-run] > hr': { border: 0, margin: 'calc(var(--line) * .5em) 0', textAlign: 'center', color: role('on-surface-variant'), '&::after': { content: '"＊　＊　＊"', fontSize: '.8em', lineHeight: 'calc(var(--line) / .8)' } },
   '& em': { fontStyle: 'normal', textEmphasis: 'filled sesame', textEmphasisPosition: 'over right' },
   '&:not([data-justify]) em': { fontStyle: 'italic', textEmphasis: 'none' },
-  '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { justifyContent: 'start', padding: '1.2em 0 .35em', '--text-fg': role('on-surface-variant') }, '&:not([data-start])': { breakInside: 'avoid' } },
-  '& > [data-style=heading]:has(+ figure)': { marginBottom: '.25em', textWrap: 'balance' },
-  '& > .lead:not([data-part])': { height: 'var(--height)', breakAfter: 'column' },
+  '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { justifyContent: 'start', padding: '1.2em 0 .35em', '--text-fg': role('on-surface-variant') } },
+  '& > [data-run] > [data-style=heading]:has(+ figure)': { marginBottom: '.25em', textWrap: 'balance' },
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
   '& .tail': { whiteSpace: 'nowrap' },
@@ -74,7 +71,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     '&[data-saved]:not([data-on])': { textDecorationColor: role('outline-variant') },
   },
   // 往下滚：跟着页面往下排
-  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > .lead': { display: 'none' } },
+  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > [data-run]': { position: 'static', height: 'auto', width: 'auto', padding: 0, columnCount: 'auto', '& > .lead': { display: 'none' } } },
 })
 
 /** 不传整本书：书里每做好一句解释就换一份，那样每一句都要重画 */
@@ -87,6 +84,7 @@ interface SentenceProps {
   on: boolean
   open: boolean
   word: number | null
+  until: number | null
   noted: boolean
   saved: ReadonlySet<string>
   /** 一段的最后一句：末尾几个字连着走，不让“た。”单独占一行 */
@@ -122,7 +120,7 @@ export function Sample({ book, s, ruby }: { book: Book; s: Sentence; ruby: boole
     return <Text key={i} bookId={book.id} lang={book.lang} s={s} at={from} text={p.text} reading={p.word?.reading} ruby={ruby} />
   })
 }
-const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, located, word, noted, saved, last }: SentenceProps) {
+const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, located, word, until, noted, saved, last }: SentenceProps) {
   let at = 0
   const all = pieces(s)
   const texts = all.map((p) => p.text)
@@ -131,9 +129,10 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
   const glued = last && lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
   const parts = all.map((p, i) => {
     const from = at
+    const n = p.n ?? -1
     at += p.text.length
     return p.word ? (
-      <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={wordSaved(saved, p.word) || undefined} data-on={(open && word === p.n) || undefined}>
+      <span key={p.n} data-testid={ids.reader.word} data-id={p.n} data-word={p.n} data-class={wordClass(p.word)} data-saved={wordSaved(saved, p.word) || undefined} data-on={(open && word !== null && n >= word && n <= (until ?? word)) || undefined}>
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
       </span>
     ) : (
@@ -167,36 +166,68 @@ interface FlowProps {
   plate: boolean
   /** 一页一页翻，不是往下滚 */
   paged: boolean
-  /** 只画第几块到第几块（不含） */
-  from?: number
-  to?: number
-  /** 前面的没有画，第一块从哪一栏、多高的地方开始 */
-  start?: Slice['start']
+  /** 这一章拆成的几份，画着第几份到第几份（不含） */
+  runs: readonly Run[]
+  from: number
+  to: number
   ruby: boolean
   /** 正在读的一句 */
   on: number
   open: number
+  /** 标出第几个词到第几个词。词组不止一个 */
   word: number | null
+  until: number | null
   action: number
   actionTip: boolean
 }
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, from = 0, to = Number.POSITIVE_INFINITY, start = null, ruby, on, open, word, action, actionTip, highlight, tip }: FlowProps) {
+interface PartProps extends Pick<FlowProps, 'highlight' | 'tip' | 'paged' | 'ruby' | 'on' | 'open' | 'word' | 'until' | 'action' | 'actionTip'> {
+  bookId: string
+  lang: Book['lang']
+  run: Run
+  blocks: readonly ChapterBlock[]
+  noted: ReadonlySet<string>
+  saved: ReadonlySet<string>
+}
+/** 一章里的一小份。点一句、念到下一句时，只重画有这一句的那一份 */
+const Part = memo(function Part({ bookId, lang, run, blocks, paged, ruby, on, open, word, until, action, actionTip, highlight, tip, noted, saved }: PartProps) {
   const { t } = useTranslation('reader')
-  const saved = useDataShallow((s) => savedWords(s, book.lang.code))
-  const noted = useDataShallow((s) => notedSentences(s, book))
   const sentence = (s: Sentence, i: number, block: readonly Sentence[]) => {
     const mine = s.index === open
-    return <SentenceText key={s.id} bookId={book.id} lang={book.lang} s={s} ruby={ruby} located={s.id === highlight} on={s.index === on || s.index === action || mine} open={mine} word={mine ? word : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
+    return <SentenceText key={s.id} bookId={bookId} lang={lang} s={s} ruby={ruby} located={s.id === highlight} on={s.index === on || s.index === action || mine} open={mine} word={mine ? word : null} until={mine ? until : null} noted={noted.has(s.id)} saved={saved} last={i === block.length - 1} />
   }
   return (
-    <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
-      {(start ? start.column > 0 : plate) && <div className="lead" />}
-      {start && <div className="lead" data-part="" style={{ height: start.top }} />}
-      {plate && !start && from === 0 && tip !== undefined && (
+    <div data-run={run.key} data-scroll={paged ? undefined : ''}>
+      <div className="lead" />
+      {tip !== undefined && (
         <aside data-testid={ids.reader.readingTip} style={{ visibility: tip ? 'visible' : 'hidden' }}>
           {t(actionTip ? 'actions.hint' : 'tapTip')}
         </aside>
       )}
+      {blocks.slice(run.from, run.to).map((b) =>
+        b.type === 'text' ? (
+          <div key={b.key} data-paragraph="" data-style={b.style} data-flush={b.style === 'heading' || b.style === 'verse' || lang.startsFlush(b.sentences[0]?.text ?? '') ? '' : undefined}>
+            {b.sentences.map(sentence)}
+          </div>
+        ) : b.type === 'image' ? (
+          <Figure key={b.key} bookId={bookId} image={b} />
+        ) : (
+          <hr key={b.key} />
+        ),
+      )}
+    </div>
+  )
+})
+/** 不在这一份里的，都当作没有，这一份就不用重画 */
+const within = (run: Run, sentence: number): number => (sentence >= run.first && sentence <= run.last ? sentence : -1)
+
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
+  const { t } = useTranslation('reader')
+  const saved = useDataShallow((s) => savedWords(s, book.lang.code))
+  const noted = useDataShallow((s) => notedSentences(s, book))
+  const { blocks } = chapter
+  const lit = book.indexOf(highlight)
+  return (
+    <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
       {!paged && from === 0 && previous && !plate && (
         <div className="turn" data-start="">
           <Button testId={ids.reader.previousChapter} variant="text" icon="chevronLeft" onClick={() => reader.turnTo(previous.id, 'end')}>
@@ -204,19 +235,32 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
           </Button>
         </div>
       )}
-      {chapter.blocks?.slice(from, to).map((b) =>
-        b.type === 'text' ? (
-          <div key={b.key} data-paragraph="" data-style={b.style} data-flush={b.style === 'heading' || b.style === 'verse' || book.lang.startsFlush(b.sentences[0]?.text ?? '') ? '' : undefined}>
-            {b.sentences.map(sentence)}
-          </div>
-        ) : b.type === 'image' ? (
-          <Figure key={b.key} bookId={book.id} image={b} />
-        ) : (
-          <hr key={b.key} />
-        ),
-      )}
-      <div data-end="" />
-      {!paged && next && chapter.blocks && to >= chapter.blocks.length && (
+      {blocks &&
+        runs.slice(from, to).map((run) => {
+          const opened = within(run, open)
+          return (
+            <Part
+              key={run.key}
+              bookId={book.id}
+              lang={book.lang}
+              run={run}
+              blocks={blocks}
+              paged={paged}
+              ruby={ruby}
+              on={within(run, on)}
+              open={opened}
+              word={opened < 0 ? null : word}
+              until={opened < 0 ? null : until}
+              action={within(run, action)}
+              actionTip={actionTip}
+              highlight={within(run, lit) < 0 ? null : highlight}
+              {...(plate && run === runs[0] && tip !== undefined ? { tip } : {})}
+              noted={noted}
+              saved={saved}
+            />
+          )
+        })}
+      {!paged && next && blocks && to >= runs.length && (
         <div className="turn">
           <Button testId={ids.reader.nextChapter} variant="tonal" size="large" iconEnd="chevronRight" onClick={() => reader.turnTo(next.id, 'start')}>
             {t('nextChapter')}

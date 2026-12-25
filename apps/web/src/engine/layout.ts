@@ -40,7 +40,7 @@ export const PANEL_MIN = 320
 /** 竖屏时播放条占的高度，和它上面那一行翻页按钮的高度 */
 export const PLAYER = 104
 export const FOOT = 44
-export const PAGE_MIN = 340
+export const PAGE_MIN = 380
 /** 解析和正文都要留出能读的宽度 */
 export const clampRatio = (ratio: number, width: number): number => Math.max(PANEL_MIN / width, Math.min(1 - PAGE_MIN / width, ratio))
 

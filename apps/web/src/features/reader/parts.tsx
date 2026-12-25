@@ -203,8 +203,8 @@ export function Translation({ ex, lang, Line, onWrite, extra }: TranslationProps
 }
 const Missing = styled('span')({ fontSize: '1rem', lineHeight: '26px', fontWeight: 400, color: role('on-surface-variant') })
 
-export function NoteField({ book, s, inputRef }: { book: Book; s: Sentence; inputRef?: React.Ref<HTMLTextAreaElement> }) {
+export function NoteField({ book, s, inputRef, rows = 2 }: { book: Book; s: Sentence; inputRef?: React.Ref<HTMLTextAreaElement>; rows?: number }) {
   const { t } = useTranslation('reader')
   const [text, setText] = useNote(sentenceDraft(placeOf(book, s)))
-  return <Field testId={ids.reader.note} label={t('note')} hideLabel look="note" multiline minRows={2} maxRows={5} value={text} onChange={setText} placeholder={t('notePlaceholder')} {...(inputRef ? { inputRef } : {})} />
+  return <Field testId={ids.reader.note} label={t('note')} hideLabel look="note" multiline minRows={rows} maxRows={5} value={text} onChange={setText} placeholder={t('notePlaceholder')} {...(inputRef ? { inputRef } : {})} />
 }

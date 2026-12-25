@@ -9,7 +9,7 @@ import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, IconButton, Pressable, TextInput, toast, withUndo } from '../../ui/index.ts'
-import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
+import { Asking, TroubleButtons, troubleOf, useConnected, useSlow } from '../explain/index.ts'
 import { Part } from './Cards.tsx'
 import { useAnswerRows } from './useWhole.ts'
 
@@ -99,10 +99,15 @@ function Asked({ question, now, onRetry }: { question: string; now: Answering; o
   )
 }
 
-/** 接着问。问过的留着，下次打开同样的内容还在 */
-export function FollowUps({ r }: { r: ResultView }) {
+/**
+ * 接着问。问过的留着，下次打开同样的内容还在。
+ * quiet 是在翻看收藏：问过的照样看得见，提问的地方点了才打开，没接上 AI、又没有现成的回答时不提。
+ */
+export function FollowUps({ r, quiet = false }: { r: ResultView; quiet?: boolean }) {
   const { t } = useTranslation('lookup')
   const [text, setText] = useState('')
+  const [opened, setOpened] = useState(!quiet)
+  const connected = useConnected()
   const rows = useAnswerRows(talkKey(nativeOf(r), r))
   const talks = rows?.find((x) => x.key === talkKey(nativeOf(r), r))?.talks ?? []
   const start = talkIn(r, '')
@@ -129,6 +134,15 @@ export function FollowUps({ r }: { r: ResultView }) {
       { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true },
     )
   }
+  const can = connected === true || suggestions.some((x) => x.answer)
+  const opener = quiet && !opened && can && (
+    <Button testId={ids.lookup.askOpen} edge="start" icon="ask" onClick={() => setOpened(true)}>
+      {t('section.followUp')}
+    </Button>
+  )
+  // 还没有问过，就只是一个按钮，不占一整段
+  if (quiet && !opened && !talks.length && !asked.length) return opener || null
+  const composing = opened && (!quiet || connected === true)
   return (
     <Part title={t('section.followUp')}>
       <div aria-live="polite">
@@ -147,37 +161,45 @@ export function FollowUps({ r }: { r: ResultView }) {
           />
         ))}
       </div>
-      <Suggestions>
-        {suggestions.map((x) => (
-          <li key={x.question}>
-            <Suggestion data-testid={ids.lookup.suggestion} data-id={x.question} onClick={() => (x.answer ? void background(() => keepTalk(r, x.question, x.answer), { area: 'lookup', level: 'error', code: 'lookup.failed' }) : ask(x.question))}>
-              <span>{x.question}</span>
-              {x.answer && <small>{t('followUp.ready')}</small>}
-              <Icon name="chevronRight" size={18} />
-            </Suggestion>
-          </li>
-        ))}
-      </Suggestions>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          ask(text)
-        }}
-      >
-        <Ask
-          testId={ids.lookup.question}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault()
+      {opener}
+      {opened && (
+        <Suggestions>
+          {suggestions.map(
+            (x) =>
+              (composing || x.answer) && (
+                <li key={x.question}>
+                  <Suggestion data-testid={ids.lookup.suggestion} data-id={x.question} onClick={() => (x.answer ? void background(() => keepTalk(r, x.question, x.answer), { area: 'lookup', level: 'error', code: 'lookup.failed' }) : ask(x.question))}>
+                    <span>{x.question}</span>
+                    {x.answer && <small>{t('followUp.ready')}</small>}
+                    <Icon name="chevronRight" size={18} />
+                  </Suggestion>
+                </li>
+              ),
+          )}
+        </Suggestions>
+      )}
+      {composing && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            ask(text)
           }}
-          label={t('followUp.about', { query: r.query })}
-          look="search"
-          value={text}
-          onChange={setText}
-          placeholder={t('followUp.hint')}
-          input={{ enterKeyHint: 'send' }}
-          endAdornment={<IconButton testId={ids.lookup.askMore} disabled={!text.trim() || known.has(text.trim()) || asked.some((a) => a.question === text.trim() && !a.now.code)} icon="send" type="submit" label={t('followUp.submit')} />}
-        />
-      </form>
+        >
+          <Ask
+            testId={ids.lookup.question}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault()
+            }}
+            label={t('followUp.about', { query: r.query })}
+            look="search"
+            value={text}
+            onChange={setText}
+            placeholder={t('followUp.hint')}
+            input={{ enterKeyHint: 'send' }}
+            endAdornment={<IconButton testId={ids.lookup.askMore} disabled={!text.trim() || known.has(text.trim()) || asked.some((a) => a.question === text.trim() && !a.now.code)} icon="send" type="submit" label={t('followUp.submit')} />}
+          />
+        </form>
+      )}
     </Part>
   )
 }

@@ -1,6 +1,6 @@
 import { language } from '@yuibook/languages'
 import { describe, expect, test } from 'vitest'
-import { citations, exampleOf, leadOf, pairUp, patternAt } from './study.ts'
+import { arrange, citations, exampleOf, leadOf, type Natural, pairUp, patternAt } from './study.ts'
 
 const { width } = language('ja')
 
@@ -20,6 +20,38 @@ describe('单词表怎么排', () => {
     ['没有词', [], []],
   ])('%s', (_, fits, rows) => {
     expect(pairUp(fits)).toEqual(rows)
+  })
+})
+
+describe('每一格怎么排', () => {
+  // 手机上的样子：一栏能写字的地方约 160
+  const room = { width: 371, gap: 12, pad: 20, apart: 10, sound: 36, actions: 72, em: 16, above: true }
+  const short: Natural = { reading: 40, lemma: 44, meaning: 32, line: 50 }
+  const shapes = (cells: Natural[], more: Partial<typeof room> = {}) => arrange(cells, { ...room, ...more }).shapes
+
+  test('短的两个一行；意思写不下一行的占满一行；再长的写到下面', () => {
+    expect(shapes([short, short])).toEqual(['half', 'half'])
+    expect(shapes([short, { ...short, meaning: 150 }])).toEqual(['row', 'row'])
+    expect(shapes([{ ...short, meaning: 900 }])).toEqual(['flow'])
+  })
+  test('右上角的喇叭、右下角的两个按钮要用的地方，选中以前就留着', () => {
+    expect(shapes([short, { ...short, line: 88 }])).toEqual(['row', 'row'])
+    expect(shapes([short, { ...short, reading: 124 }])).toEqual(['row', 'row'])
+    expect(shapes([short, { ...short, line: 87, reading: 123 }])).toEqual(['half', 'half'])
+  })
+  test('意思从同一个地方写起，特别长的那个词不把别的往右推', () => {
+    expect(arrange([short, { ...short, lemma: 80 }], room).head).toBe(80)
+    expect(arrange([short, { ...short, lemma: 200 }], room).head).toBe(48)
+  })
+  test('读音写在原形下面的语言，意思旁边有两行，可以换一次行', () => {
+    const wide = { width: 671, gap: 26, pad: 24, apart: 16 }
+    const long = { reading: 50, lemma: 60, meaning: 224, line: 20 }
+    expect(shapes([long, long], wide)).toEqual(['row', 'row'])
+    expect(shapes([long, long], { ...wide, above: false })).toEqual(['half', 'half'])
+  })
+  test('没有词，或者窄得什么都放不下，也不出错', () => {
+    expect(shapes([])).toEqual([])
+    expect(shapes([short, short], { width: 90 })).toEqual(['flow', 'flow'])
   })
 })
 

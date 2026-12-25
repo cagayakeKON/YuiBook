@@ -39,8 +39,8 @@ export class Lookup extends Base {
   /** 句子里点开的那个词，再往里看它的详情 */
   readonly partOpen = this.get(ids.lookup.partOpen)
   readonly answers = this.get(ids.lookup.answer)
-  /** 查询里的几种意思。书里点开的词也列着同样的几条，不算 */
-  readonly senses = this.page.locator(`[data-testid="${ids.lookup.sense}"]:not([data-testid="${ids.reader.wordDetail}"] *)`)
+  /** 查询里的几种意思 */
+  readonly senses = this.get(ids.lookup.sense)
   readonly detail = this.get(ids.lookup.detail)
   readonly more = this.get(ids.lookup.more)
   readonly redo = this.get(ids.lookup.menuRedo)

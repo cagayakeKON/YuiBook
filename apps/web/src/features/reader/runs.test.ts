@@ -1,0 +1,106 @@
+import * as fc from 'fast-check'
+import { describe, expect, test } from 'vitest'
+import type { ChapterBlock, Sentence } from '../../data/index.ts'
+import { computeLayout } from '../../engine/layout.ts'
+import { covers, grown, lookOf, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns } from './runs.ts'
+
+/** size 是词数。四个字算一个词 */
+const block = (index: number, size = 100, style = 'body'): ChapterBlock => ({ key: `text-${index}`, type: 'text', style, sentences: [{ index, text: '雨'.repeat(size * 4), words: [] } as unknown as Sentence] }) as ChapterBlock
+const picture = (n: number) => ({ key: `image-${n}`, type: 'image', file: 'a.png', size: 'page', width: 800, height: 1200 }) as ChapterBlock
+const blocks = Array.from({ length: 60 }, (_, i) => block(i))
+const runs = splitRuns(blocks)
+
+describe('一章拆成一份一份', () => {
+  test('每份取够词数，一块不多一块不少', () => {
+    expect(runs).toHaveLength(20)
+    expect(runs[1]).toEqual({ key: 'text-3', from: 3, to: 6, first: 3, last: 5, size: 300 })
+    fc.assert(
+      fc.property(fc.array(fc.oneof(fc.integer({ min: 0, max: 900 }), fc.constant('picture'), fc.constant('heading')), { maxLength: 80 }), (kinds) => {
+        const all = kinds.map((k, i) => (typeof k === 'number' ? block(i, k) : k === 'picture' ? picture(i) : block(i, 5, 'heading')))
+        const cut = splitRuns(all)
+        expect(cut[0]?.from).toBe(0)
+        expect(cut.at(-1)?.to).toBe(all.length)
+        expect(cut.slice(1).map((r) => r.from)).toEqual(cut.slice(0, -1).map((r) => r.to))
+        expect(new Set(cut.map((r) => r.key)).size).toBe(cut.length)
+      }),
+    )
+  })
+  test('标题和插图的上下有空，不在它们旁边断开', () => {
+    const all = [block(0, 400), picture(1), block(2, 400), block(3, 5, 'heading'), block(4, 400), block(5, 400)]
+    expect(splitRuns(all).map((r) => r.key)).toEqual(['text-0', 'text-5'])
+  })
+  test('改长了一段以后照原来的地方断开，别的几份不用重画', () => {
+    const edited = blocks.map((b, i) => (i === 4 ? block(4, 900) : b))
+    expect(splitRuns(edited, new Set(runs.map((r) => r.key))).map((r) => r.key)).toEqual(runs.map((r) => r.key))
+    expect(splitRuns(edited).map((r) => r.key)).not.toEqual(runs.map((r) => r.key))
+  })
+  test('空的一章也有一份；找不到的句子是 -1', () => {
+    expect(splitRuns([])).toEqual([{ key: 'empty', from: 0, to: 0, first: -1, last: -1, size: 0 }])
+    expect(runWith(runs, 4)).toBe(1)
+    expect(runWith(runs, -1)).toBe(-1)
+    expect(runWith(runs, 999)).toBe(-1)
+    expect(runWith(splitRuns([picture(0)]), 0)).toBe(-1)
+  })
+})
+
+describe('先画哪几份', () => {
+  /** 每份占一栏半：第 n 份从 1.5n 栏开始 */
+  const starts: Start[] = runs.map((_, i) => ({ column: Math.floor(i * 1.5), top: i % 2 ? 300 : 0 }))
+  test('翻页时只画停着的那一页上的几份', () => {
+    expect(rangeOn(starts, 6, 7)).toEqual({ from: 4, to: 6 })
+    expect(rangeOn(starts, 0, 1)).toEqual({ from: 0, to: 2 })
+    // 前一份停在上一栏的底，这一份正好从顶上开始：前一份不用画
+    expect(rangeOn(starts, 3, 3)).toEqual({ from: 2, to: 3 })
+    // 从半栏开始的，前一份也在这一栏里
+    expect(rangeOn(starts, 4, 4)).toEqual({ from: 2, to: 4 })
+  })
+  test('往下滚时前后各画一段，到头就停', () => {
+    expect(rangeAround(runs, 10)).toEqual({ from: 9, to: 13 })
+    expect(rangeAround(runs, 0).from).toBe(0)
+    expect(rangeAround(runs, 19).to).toBe(20)
+    expect(rangeAround(splitRuns(blocks.slice(0, 5)), 0)).toEqual({ from: 0, to: 2 })
+  })
+  test('一页上的字画全了没有：前一份、后一份都要看', () => {
+    const range = { from: 4, to: 6 }
+    const [start, end] = [starts[4], { column: 8, top: 120 }]
+    expect(covers(range, 20, start, end, 6, 7)).toBe(true)
+    expect(covers(range, 20, start, end, 8, 9)).toBe(false)
+    expect(covers(range, 20, start, end, 4, 5)).toBe(false)
+    // 从半栏开始画的，那一栏的上半截还缺着
+    expect(covers({ from: 5, to: 6 }, 20, starts[5], end, 7, 7)).toBe(false)
+    expect(covers({ from: 0, to: 20 }, 20, undefined, undefined, 0, 99)).toBe(true)
+    expect(covers({ from: 0, to: 0 }, 20, undefined, undefined, 0, 0)).toBe(false)
+  })
+  test('不管从哪里开始、往哪边翻，每次只多一份，最后一定是整章', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60 }), fc.nat(), fc.array(fc.constantFrom(-1, 0, 1), { minLength: 1 }), (total, n, turns) => {
+        let range: Range = { from: n % total, to: (n % total) + 1 }
+        for (let i = 0; i < total - 1; i++) {
+          const next = grown(range, total, i, turns[i % turns.length])
+          expect(range.from - next.from + next.to - range.to).toBe(1)
+          range = next
+        }
+        expect(range).toEqual({ from: 0, to: total })
+        expect(grown(range, total, 0)).toEqual(range)
+      }),
+    )
+  })
+  test('等着往哪边翻，就先画哪一边', () => {
+    expect(grown({ from: 4, to: 6 }, 20, 0, -1)).toEqual({ from: 3, to: 6 })
+    expect(grown({ from: 4, to: 6 }, 20, 2, 1)).toEqual({ from: 4, to: 7 })
+  })
+})
+
+test('窗口、字号、字体、注音或者正文变了，就不算同一种排版', () => {
+  const layout = computeLayout({ width: 1180, height: 820, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 })
+  const look = lookOf(layout, 'serif/true', runs)
+  expect(lookOf({ ...layout }, 'serif/true', splitRuns([...blocks]))).toBe(look)
+  const others = [
+    lookOf(computeLayout({ width: 820, height: 1180, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 }), 'serif/true', runs),
+    lookOf({ ...layout, fontSize: layout.fontSize + 2 }, 'serif/true', runs),
+    lookOf(layout, 'sans/true', runs),
+    lookOf(layout, 'serif/false', runs),
+    lookOf(layout, 'serif/true', splitRuns([...blocks.slice(1), block(200, 101)])),
+  ]
+  expect(new Set([look, ...others]).size).toBe(6)
+})

@@ -1,37 +1,20 @@
 import { styled } from '@mui/material/styles'
 import { type GrammarPoint, wordClass } from '@yuibook/shared'
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
+import { type ElementType, type ReactNode, useId, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, cutting, grammarDraft, type Sentence, setSettings, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, stateLayer, typeSize, wordColors } from '../../theme/index.ts'
-import { BookText, Excerpt, Icon, Pressable, SkeletonLines } from '../../ui/index.ts'
+import { role, typeSize, wordColors } from '../../theme/index.ts'
+import { BookText, Excerpt, Icon, SkeletonLines } from '../../ui/index.ts'
 import type { Explaining } from '../explain/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { placeOf } from './parts.tsx'
 import { citations, exampleOf, leadOf, patternAt, wordsWithin } from './study.ts'
-import { reveal } from './Vocabulary.tsx'
 
 const RULE = `1px solid color-mix(in srgb, ${role('outline-variant')} 78%, transparent)`
-const Section = styled('section')({ borderTop: RULE, '& > h2': { font: 'inherit', margin: '0 -10px' } })
-/** 整条都能点：左边一小段书的颜色，标题，收起时的提要，右边一个箭头 */
-const Head = styled(Pressable)({
-  ...stateLayer,
-  width: '100%',
-  minHeight: 54,
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 10,
-  padding: '14px 10px',
-  borderRadius: corner.book,
-  '&::before': { content: '""', flex: 'none', width: 4, height: '1.1em', marginTop: '.22em', borderRadius: corner.tick, background: role('primary') },
-  '& > svg': { flex: 'none', marginTop: '.05em', color: role('on-surface-variant'), transition: 'transform .16s' },
-  '&[aria-expanded=true] > svg': { transform: 'rotate(180deg)' },
-  // 标题和提要一行放不下时，提要整个换到下一行
-  '& > .title': { flex: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 16px', lineHeight: 1.55 },
-  '& > .title > b': { fontSize: '1.04em', fontWeight: 600 },
-  '&.Mui-focusVisible': { outlineOffset: -2 },
-})
+/** 没有助词时，词表最后一行自己有线，紧跟着的一节就不再画一条 */
+const AFTER_WORDS = '[data-vocabulary]:not(:has(> ul + ul)):has(> ul) + &'
+const Section = styled('section')({ borderTop: RULE, [AFTER_WORDS]: { borderTopColor: 'transparent' }, '& > h2': { font: 'inherit', margin: '0 -10px' } })
 /** 提要按短句换行，不从一个词中间断开 */
 const Lead = styled('span')({
   fontSize: '.95em',
@@ -42,7 +25,19 @@ const Lead = styled('span')({
 })
 const Inside = styled('div')({ padding: '0 0 18px' })
 
+/** 展开的内容要看得见：一屏放得下就整个露出来，放不下就把那一行放到最上面 */
+function reveal(el: HTMLElement) {
+  const box = el.closest<HTMLElement>('[data-study]')
+  if (!box) return
+  const row = (el.previousElementSibling as HTMLElement | null) ?? el
+  const [area, top, bottom] = [box.getBoundingClientRect(), row.getBoundingClientRect().top - 8, el.getBoundingClientRect().bottom + 12]
+  if (bottom > area.bottom) box.scrollTop += Math.min(bottom - area.bottom, top - area.top)
+  else if (top < area.top) box.scrollTop += top - area.top
+}
+
 interface FoldProps {
+  /** 整条标题的样子，两种排法各有一个。里面依次是标题、提要、箭头 */
+  Head: ElementType
   testId: string
   title: string
   open: boolean
@@ -53,7 +48,7 @@ interface FoldProps {
   children: ReactNode
 }
 /** 句子结构、语法各是一段，上下排着。整条标题都能点，两段可以一起展开 */
-function Fold({ testId, title, open, waiting, lead, onToggle, children }: FoldProps) {
+function Fold({ Head, testId, title, open, waiting, lead, onToggle, children }: FoldProps) {
   const root = useRef<HTMLElement>(null)
   const inside = useId()
   const pressed = useRef(false)
@@ -75,10 +70,8 @@ function Fold({ testId, title, open, waiting, lead, onToggle, children }: FoldPr
             onToggle()
           }}
         >
-          <span className="title">
-            <b>{title}</b>
-            {!open && lead}
-          </span>
+          <b>{title}</b>
+          {!open && lead}
           {!waiting && <Icon name="chevronDown" size={22} />}
         </Head>
       </h2>
@@ -108,8 +101,14 @@ function Citing({ text, s, book }: { text: string; s: Sentence; book: Book }) {
   )
 }
 
-/** side 是横屏右边那一栏。那里地方大，展开与否另记一份 */
-export function Syntax({ book, ex, side }: { book: Book; ex: Explaining; side: boolean }) {
+interface SectionProps {
+  book: Book
+  ex: Explaining
+  /** 横屏右边那一栏。那里地方大，展开与否另记一份 */
+  side: boolean
+  Head: ElementType
+}
+export function Syntax({ book, ex, side, Head }: SectionProps) {
   const { t } = useTranslation('reader')
   const open = useSettings((x) => (side ? x.sideStructure : x.showStructure))
   const { s, asking } = ex
@@ -117,6 +116,7 @@ export function Syntax({ book, ex, side }: { book: Book; ex: Explaining; side: b
   const { phrases, more } = leadOf(s.structure, book.lang.width)
   return (
     <Fold
+      Head={Head}
       testId={ids.reader.toggleStructure}
       title={t('structure')}
       open={open && !!s.structure}
@@ -198,7 +198,7 @@ function GrammarItem({ book, s, point }: { book: Book; s: Sentence; point: Gramm
     </Point>
   )
 }
-export function Grammar({ book, ex, side }: { book: Book; ex: Explaining; side: boolean }) {
+export function Grammar({ book, ex, side, Head }: SectionProps) {
   const { t } = useTranslation('reader')
   const open = useSettings((x) => (side ? x.sideGrammar : x.showGrammar))
   const { s } = ex
@@ -206,6 +206,7 @@ export function Grammar({ book, ex, side }: { book: Book; ex: Explaining; side: 
   if (!first) return null
   return (
     <Fold
+      Head={Head}
       testId={ids.reader.toggleGrammar}
       title={t('grammar')}
       open={open}

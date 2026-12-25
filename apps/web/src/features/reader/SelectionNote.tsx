@@ -196,7 +196,7 @@ function ActionButtons({ book, s, word }: { book: Book; s: Sentence; word: numbe
   const listen = () => {
     reader.quiet()
     const current = player.getState()
-    const following = current.playing && current.bookId === book.id && !current.clips && !current.one
+    const following = current.playing && current.bookId === book.id && !current.one
     player.playBook(book.id, s.index, following || useSettings.getState().tap === 'onward' ? {} : { one: true })
   }
   return (

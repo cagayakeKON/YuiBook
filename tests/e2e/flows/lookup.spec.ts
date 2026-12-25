@@ -131,7 +131,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
     test('阅读时点一个词，退回刚才那一句，解释还开着', async ({ app, page }) => {
       const reader = await app.openBook('yume')
       await reader.seeDetails('c001-0003', 0)
-      await reader.openWord('女')
+      await reader.pickWord('女')
       await reader.wordLink('女').click()
       await expect(app.lookup.result).toHaveAttribute('data-id', '女')
 
@@ -181,7 +181,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
 test('点词看过以后，再自己打开查询，是从首页开始的', async ({ app }) => {
   const reader = await app.openBook('yume')
   await reader.seeDetails('c001-0003', 0)
-  await reader.openWord('女')
+  await reader.pickWord('女')
   await reader.wordLink('女').click()
   await app.lookup.close.click()
   await expect(app.lookup.sheet).toBeHidden()

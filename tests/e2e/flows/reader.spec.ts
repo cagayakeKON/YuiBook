@@ -57,6 +57,26 @@ test.describe('点一句，看解释', () => {
     await expect.poll(() => page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded'))).toBe(true)
     await expect.poll(async () => Math.abs(((await reader.analysis.boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2)
   })
+  test('翻页时每一页上的每个词都点得到', async ({ app, page }) => {
+    const reader = await app.openBook('yume')
+    await reader.turnBy('pages')
+    const pages = Number(/\/ (\d+)/.exec((await reader.folio.textContent()) ?? '')?.[1])
+    expect(pages).toBeGreaterThan(1)
+    for (let n = 1; n <= pages; n++) {
+      await expect(reader.folio).toContainText(`${n} / ${pages}`)
+      expect(await reader.untappable()).toEqual([])
+      if (n < pages) await page.keyboard.press('ArrowRight')
+    }
+  })
+  test('书的字体一直没有来，按下翻页也马上翻过去', async ({ app, page }) => {
+    await page.route(/\.woff2/, () => new Promise<void>(() => undefined))
+    const reader = await app.openBook('yume')
+    await reader.turnBy('pages')
+    const before = await reader.folio.textContent()
+    await page.keyboard.press('ArrowRight')
+    // 不等、不重试：按键处理完，就已经在下一页了
+    expect(await reader.folio.textContent()).not.toBe(before)
+  })
   test.describe('开着动画', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
     test('打开详解时字体才装好，原句也不被面板盖住', async ({ app, page }) => {
@@ -238,27 +258,15 @@ test('按回车把一句拆成两句，再撤销', async ({ app }) => {
 })
 
 test.describe('听', () => {
-  test('按播放就一句句往下读，正在读的那句标出来；离开以后播放条还在', async ({ app }) => {
+  test('按播放就一句句往下读，正在读的那句标出来', async ({ app }) => {
     const reader = await app.openBook('yume')
     await reader.toggleSound()
     await expect(reader.sound.bar).toHaveAttribute('data-state', 'playing')
     await reader.sound.next.click()
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
-
-    await reader.back.click()
-    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
-    await expect(app.mini.bar).toBeHidden()
-    await app.shelf.spine('rasho').click()
-    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
-    await expect(app.mini.bar).toHaveAttribute('data-id', /^yume\//)
-    await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
-    await app.mini.toggle.click()
-    await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
-    await app.mini.close.click()
-    await expect(app.mini.bar).toBeHidden()
   })
-  test('320 宽跳句、倍速和声音入口互不覆盖，时间轴仍能操作', async ({ app, page }) => {
-    await page.setViewportSize({ width: 320, height: 568 })
+  test('360 宽跳句、倍速和声音入口互不覆盖，时间轴仍能操作', async ({ app, page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
     const reader = await app.openBook('yume')
     await reader.showBar()
     const { sound } = reader
@@ -501,7 +509,7 @@ test('仅定位不打开解释。点原句再解释，清空与收起查找都�
 })
 
 test('窄分屏阅读设置完整，键盘改字号后可以单独重置', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   const reader = await app.openBook('yume')
   await reader.openSettings()
   const { panel, size, reset, close } = reader.settings
@@ -518,8 +526,8 @@ test('窄分屏阅读设置完整，键盘改字号后可以单独重置', async
   await expect(reader.text).toHaveAttribute('data-ruby', 'off')
 })
 
-test('320 宽下保留原句，面板首屏能看到译文，选中的词滚一下就到', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+test('360 宽下保留原句，面板首屏能看到译文，选中的词滚一下就到', async ({ app, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
   const reader = await app.openBook('yume')
   await reader.seeDetails('c001-0003', 0)
   await expect(reader.translation).toBeVisible()
@@ -588,6 +596,13 @@ test('正文聚焦后 J 和 K 可以静默移句，回车解释。调整分栏�
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
   await reader.grip.press('ArrowLeft')
   await expect(reader.grip).toHaveAttribute('aria-valuenow', '53')
+  for (const [key, limit] of [
+    ['Home', 'aria-valuemin'],
+    ['End', 'aria-valuemax'],
+  ] as const) {
+    await reader.grip.press(key)
+    await expect(reader.grip).toHaveAttribute('aria-valuenow', `${await reader.grip.getAttribute(limit)}`)
+  }
   await expect(reader.sentence('c001-0002')).toBeInViewport()
   expect(await app.heard()).toEqual([])
 })
@@ -632,7 +647,7 @@ test('听原句在最前面，按下变成停止，收藏的是整句', async ({
 })
 
 test('一次选了很多词，浮层在屏幕里，能一直往下看，原句的选区还在', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   const reader = await app.openBook('yume')
   await reader.select('c001-0003', 0, 12)
   const { note, words, more } = reader.selection

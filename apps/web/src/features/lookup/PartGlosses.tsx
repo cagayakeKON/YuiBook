@@ -109,7 +109,7 @@ export function PartDetail({ r }: { r: ResultView }) {
         speakId={ids.lookup.partSpeak}
         action={
           <>
-            <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref)} />
+            <IconButton testId={ids.lookup.partOpen} icon="ask" size="medium" label={t('action.lookUpWord')} onClick={() => open(ref, true)} />
             {!isFunctionWord(part) && draft && <SaveButton draft={draft} testId={ids.lookup.partSave} size="medium" label={t('action.favoriteWord')} />}
           </>
         }

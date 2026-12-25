@@ -36,7 +36,7 @@ describe('不用 AI 就能答的', () => {
     expect(findLocal(shelf.get(), shelf.sentence(0).text)).toEqual({ type: 'sentence', ...at(0) })
   })
   test('自己收藏过的', () => {
-    const draft = draftOf(shelf.get(), { kind: 'word', text: '蜻蛉', reading: '', meaning: '蜻蜓', example: '', translation: '' })
+    const draft = draftOf(shelf.get(), { kind: 'word', text: '蜻蛉', reading: '', meaning: '蜻蜓', detail: '', example: '', translation: '' })
     shelf.run(addFavorite(draft))
     const ref = findLocal(shelf.get(), '蜻蛉')
     expect(ref).toEqual({ type: 'favorite', id: draft.id })

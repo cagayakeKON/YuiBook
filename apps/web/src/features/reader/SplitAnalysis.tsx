@@ -1,13 +1,18 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, setSettings, useSettings } from '../../data/index.ts'
+import { type Book, type Sentence, sentenceDraft, setSettings, useData, useSettings } from '../../data/index.ts'
 import { clampSplit, SPLIT_BAR, SPLIT_MIN, splitMax } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { useExplain } from '../explain/index.ts'
-import { OriginalBar, Steps, Study } from './Study.tsx'
-import { reader } from './store.ts'
+import { corner, role, SAFE_BOTTOM, stateLayer } from '../../theme/index.ts'
+import { Pressable } from '../../ui/index.ts'
+import { type Explaining, useExplain } from '../explain/index.ts'
+import { showPicked } from './dom.ts'
+import { Grammar, Syntax } from './Folds.tsx'
+import { NoteField, placeOf, Translation } from './parts.tsx'
+import { SplitBar, SplitSteps } from './SplitBar.tsx'
+import { SplitVocabulary } from './SplitVocabulary.tsx'
+import { reader, useReader } from './store.ts'
 import { useNoteFocus } from './useNoteFocus.ts'
 
 /** 竖屏：上面是正文，下面是解释，中间一条线。没有浮起来的面板，也不重复写一遍原句 */
@@ -60,7 +65,42 @@ const Scroll = styled('div')({
   padding: '20px var(--inset) 4px',
   '--help-margin': '0 0 16px',
 })
-const Foot = styled(Steps)({ marginInline: 'var(--inset)', '& > button': { marginInline: -10 } })
+const Foot = styled(SplitSteps)({ marginInline: 'var(--inset)', '& > button': { marginInline: -10 } })
+/** 译文是这一栏的第一行，左边一条书的颜色 */
+const Line = styled('div')({
+  position: 'relative',
+  margin: '0 0 14px',
+  paddingLeft: 16,
+  fontSize: '1.14em',
+  lineHeight: 1.6,
+  fontWeight: 500,
+  textWrap: 'pretty',
+  overflowWrap: 'anywhere',
+  '&::before': { content: '""', position: 'absolute', inset: '.3em auto .3em 0', width: 4, borderRadius: corner.tick, background: role('primary') },
+})
+/** 左边一小段书的颜色，标题，收起时的提要，右边一个箭头。标题和提要一行放不下时，提要整个换到下一行 */
+const Head = styled(Pressable)({
+  ...stateLayer,
+  width: '100%',
+  minHeight: 54,
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  gap: '2px 16px',
+  padding: '14px 38px 14px 24px',
+  borderRadius: corner.book,
+  lineHeight: 1.55,
+  '&::before': { content: '""', position: 'absolute', left: 10, top: 'calc(14px + .22em)', width: 4, height: '1.1em', borderRadius: corner.tick, background: role('primary') },
+  '& > b': { fontSize: '1.04em', fontWeight: 600 },
+  '& > svg': { position: 'absolute', right: 10, top: 'calc(14px + .05em)', color: role('on-surface-variant'), transition: 'transform .16s' },
+  '&[aria-expanded=true] > svg': { transform: 'rotate(180deg)' },
+  '&.Mui-focusVisible': { outlineOffset: -2 },
+})
+const Note = styled('div')({
+  borderTop: `1px solid color-mix(in srgb, ${role('outline-variant')} 78%, transparent)`,
+  padding: '14px 0 18px',
+  '& .MuiInputBase-root': { background: `color-mix(in srgb, ${role('on-surface')} 4%, transparent)`, borderRadius: corner.control, minHeight: 64, padding: '12px 16px', fontSize: '1em', lineHeight: 1.7 },
+})
 
 const STEP = 0.04
 /** 拖得比最矮的还低这么多，就是要收起来 */
@@ -71,6 +111,7 @@ interface SplitProps {
   auto: boolean
   s: Sentence
   word: number | null
+  phrase: number | null
   height: number
   /** 软键盘开着，地方都留给正在写的笔记 */
   typing: boolean
@@ -80,7 +121,7 @@ interface SplitProps {
   extra?: ReactNode
   onStep(delta: number): void
 }
-export function SplitAnalysis({ book, auto, s: stored, word, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
+export function SplitAnalysis({ book, auto, s: stored, word, phrase, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
   const { t, i18n } = useTranslation('reader')
   const kept = useSettings((x) => x.splitRatio)
   const [ratio, setRatio] = useState(kept)
@@ -98,12 +139,15 @@ export function SplitAnalysis({ book, auto, s: stored, word, height, typing, onL
   useLayoutEffect(() => {
     const box = scroll.current
     if (!box) return
-    box.querySelector('[data-vocabulary] > [data-on]')?.scrollIntoView({ block: 'nearest' })
+    const cancel = showPicked(box)
     const observer = new ResizeObserver(() => {
       if (document.activeElement === note.current) note.current?.scrollIntoView({ block: 'nearest' })
     })
     observer.observe(box)
-    return () => observer.disconnect()
+    return () => {
+      cancel()
+      observer.disconnect()
+    }
   }, [word, stored.id])
   const settle = (next: number) => {
     const r = clampSplit(next, height)
@@ -113,17 +157,36 @@ export function SplitAnalysis({ book, auto, s: stored, word, height, typing, onL
   return (
     <Root ref={root} data-analysis-sheet="" data-asking={ex.asking || undefined} data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown, '--inset': 'clamp(18px,5vw,44px)' } as CSSProperties}>
       <Original>
-        <OriginalBar book={book} s={ex.s} closeLabel={t('collapse')} onListenOnce={onListenOnce} />
+        <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
       </Original>
       <Handle ratio={shown} height={height} root={root} onMove={setRatio} onSettle={settle} />
       <Pane data-typing={typing || undefined}>
         <Scroll ref={scroll} data-study="">
-          <Study key={stored.id} book={book} ex={ex} word={word} side={false} note={note} onEdit={onEdit} extra={extra} />
+          <Fragment key={stored.id}>
+            <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
+            <SplitVocabulary book={book} ex={ex} word={word} phrase={phrase} />
+            <Syntax book={book} ex={ex} side={false} Head={Head} />
+            <Grammar book={book} ex={ex} side={false} Head={Head} />
+            <Noting book={book} ex={ex} input={note} />
+          </Fragment>
         </Scroll>
         {!typing && <Foot book={book} s={ex.s} onStep={onStep} />}
       </Pane>
     </Root>
   )
+}
+
+/** 地方小，写过笔记、正要写的时候才有这一栏 */
+function Noting({ book, ex: { s }, input }: { book: Book; ex: Explaining; input: Ref<HTMLTextAreaElement> }) {
+  const has = useData((x) => x.records.notes.has(sentenceDraft(placeOf(book, s)).id))
+  // 清空了笔记，正在写的那一栏也不能突然没有了
+  const [had] = useState(has)
+  const noting = useReader((x) => x.noting > 0)
+  return noting || had || has ? (
+    <Note>
+      <NoteField book={book} s={s} inputRef={input} />
+    </Note>
+  ) : null
 }
 
 interface HandleProps {

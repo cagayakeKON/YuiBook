@@ -90,7 +90,6 @@ const Options = styled('div')({
   // 声音是谁的，总是写出来，不只画一个图标
   '& > .source': { maxWidth: 132, padding: '0 10px', gap: 6, lineHeight: '16px', whiteSpace: 'normal', textAlign: 'left', '& > .MuiButton-startIcon': { margin: 0 } },
   'footer:not([data-full]) > div > &': { '& > .source': { maxWidth: 108, fontSize: typeSize.captionSmall, textWrap: 'balance' }, '& > .wide': { display: 'none' } },
-  '@media (max-width:359.95px)': { '&& > .source': { maxWidth: 72, padding: '0 4px', justifyContent: 'center', textAlign: 'center' }, '&& > .source > .MuiButton-startIcon': { display: 'none' } },
 })
 const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: corner.surface, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: corner.field } })
 

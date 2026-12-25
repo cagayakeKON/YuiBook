@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { keepLastPage, type LastPage, lastPageOf } from './lastPage.ts'
 
-const page: LastPage = { look: 'a', chapter: 'c001', first: 1, last: 3, from: 0, to: 4, page: 0, column: 0, top: 0, pages: 9 }
+const page: LastPage = {
+  look: 'a',
+  chapter: 'c001',
+  first: 1,
+  last: 3,
+  page: 0,
+  pages: 9,
+  starts: [
+    { column: 1, top: 0 },
+    { column: 2, top: 80.5 },
+  ],
+}
 const local = new Map<string, string>()
 beforeEach(() => {
   local.clear()

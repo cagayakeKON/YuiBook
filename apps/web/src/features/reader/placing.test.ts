@@ -35,7 +35,7 @@ describe('放在哪里', () => {
     expect(to).toMatchObject({ side: 'below', room: 760 - 6 - 410 - CLEAR })
   })
   it('正文里看不到完整的一条时，才盖住书眉或播放条', () => {
-    const to = place({ ...base, area: box(0, 64, 320, 420), screen: box(0, 0, 320, 568), rects: [box(40, 200, 200, 330)], least: 190 })
+    const to = place({ ...base, area: box(0, 64, 360, 420), screen: box(0, 0, 360, 800), rects: [box(40, 200, 200, 330)], least: 190 })
     expect(to).toMatchObject({ side: 'below', top: 340 })
   })
   it('整屏都选上了，也有完整的一条', () => {

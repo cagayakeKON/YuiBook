@@ -59,16 +59,28 @@ test('旧设置默认点搜索结果直接解释，切换到仅定位会同步�
   expect(useSettings.getState()).toMatchObject({ searchResult: 'explain', tap: 'quiet' })
 })
 
-test('句子操作、播放条和收藏密度按设备类型保存，旧设置仍保留原来的朗读选择', () => {
-  expect(useSettings.getState()).toMatchObject({ sentenceAction: 'actions', playerBar: 'auto', compactFavorites: false })
-  const saved = { sentenceAction: 'listen', playerBar: 'hidden', compactFavorites: true } as const
+test('句子操作、播放条、收藏的密度和栏数按设备类型保存，旧设置仍保留原来的朗读选择', () => {
+  expect(useSettings.getState()).toMatchObject({ sentenceAction: 'actions', playerBar: 'auto', compactFavorites: false, favoriteColumns: null })
+  const saved = { sentenceAction: 'listen', playerBar: 'hidden', compactFavorites: true, favoriteColumns: 3 } as const
   setSettings(saved)
   expect(recordOf('ipad')).toMatchObject(saved)
   expect(recordOf('all')).not.toHaveProperty('sentenceAction')
   expect(recordOf('all')).not.toHaveProperty('playerBar')
   expect(recordOf('all')).not.toHaveProperty('compactFavorites')
-  arrive('phone', { sentenceAction: 'none', playerBar: 'always', compactFavorites: false })
+  expect(recordOf('all')).not.toHaveProperty('favoriteColumns')
+  arrive('phone', { sentenceAction: 'none', playerBar: 'always', compactFavorites: false, favoriteColumns: 2 })
   expect(useSettings.getState()).toMatchObject(saved)
-  arrive('ipad', { sentenceAction: 'unknown', playerBar: 1, compactFavorites: 'no' })
+  arrive('ipad', { sentenceAction: 'unknown', playerBar: 1, compactFavorites: 'no', favoriteColumns: 4 })
   expect(useSettings.getState()).toMatchObject(saved)
+})
+
+test('收藏的先后每台设备都一样；看不懂的值不用', () => {
+  expect(useSettings.getState().favoriteOrder).toBe('recent')
+  setSettings({ favoriteOrder: 'book' })
+  expect(recordOf('all')).toMatchObject({ favoriteOrder: 'book' })
+  expect(recordOf('ipad') ?? {}).not.toHaveProperty('favoriteOrder')
+  arrive('all', { favoriteOrder: 'unknown' })
+  expect(useSettings.getState().favoriteOrder).toBe('book')
+  arrive('all', { favoriteOrder: 'recent' })
+  expect(useSettings.getState().favoriteOrder).toBe('recent')
 })

@@ -1,15 +1,20 @@
 import { styled } from '@mui/material/styles'
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Book, Sentence } from '../../data/index.ts'
 import { clampRatio } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, motion, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { corner, motion, role, SAFE_BOTTOM, stateLayer } from '../../theme/index.ts'
+import { Icon, Pressable } from '../../ui/index.ts'
 import { useExplain } from '../explain/index.ts'
-import { OriginalBar, Steps, Study } from './Study.tsx'
+import { showPicked } from './dom.ts'
+import { Grammar, Syntax } from './Folds.tsx'
+import { NoteField, Translation } from './parts.tsx'
+import { SideBar } from './SideBar.tsx'
+import { SideVocabulary } from './SideVocabulary.tsx'
 import { useNoteFocus } from './useNoteFocus.ts'
 
-/** 横屏：像摊开的书的另一页，到边为止，和正文只隔一条线 */
+/** 横屏右边的一栏：像摊开的书的另一页，到边为止，和正文只隔一条线。竖屏的在 SplitAnalysis，两边各排各的 */
 const Root = styled('section')({
   position: 'absolute',
   zIndex: 4,
@@ -29,8 +34,9 @@ const Root = styled('section')({
   animation: `slide-in .28s ${motion.page}`,
   '[data-leaving] > &': { animation: `slide-out .2s ${motion.page} forwards` },
 })
+const RULE = `1px solid color-mix(in srgb, ${role('outline-variant')} 78%, transparent)`
 /** 高度和左边的书眉一样，两边的图标在一条线上 */
-const Original = styled(OriginalBar)({ flex: 'none', height: 80, padding: '8px calc(var(--inset) - 10px) 0', '@media (max-height:500px)': { height: 56, paddingTop: 0 } })
+const Bar = styled(SideBar)({ flex: 'none', height: 80, margin: '0 var(--inset)', borderBottom: RULE, '@media (max-height:500px)': { height: 52 } })
 const Body = styled('div')({
   flex: 1,
   minHeight: 0,
@@ -38,18 +44,50 @@ const Body = styled('div')({
   overscrollBehavior: 'contain',
   scrollbarWidth: 'none',
   '&::-webkit-scrollbar': { display: 'none' },
-  padding: '10px var(--inset) 24px',
-  '--help-margin': '0 0 18px',
-  '@media (max-height:500px)': { paddingTop: 2 },
+  padding: '0 var(--inset) 28px',
+  '--help-margin': '0 0 6px',
 })
-const Foot = styled(Steps)({ marginInline: 'var(--inset)', '& > button': { marginInline: -10 }, '@media (max-height:500px)': { '& > button': { minHeight: 44 } } })
+/** 译文自己占一段，和上面的按钮、下面的词表各隔一条线，不会以为喇叭念的是它 */
+const Lead = styled('div')({ borderBottom: RULE, padding: '24px 0 22px', '&:empty': { display: 'none' }, '@media (max-height:500px)': { padding: '12px 0' } })
+const Line = styled('div')({ fontSize: '1.24em', lineHeight: 1.55, fontWeight: 500, textWrap: 'pretty', overflowWrap: 'anywhere' })
+/** 标题一样宽，两条的提要从同一个地方写起 */
+const Head = styled(Pressable)({
+  ...stateLayer,
+  width: '100%',
+  minHeight: 54,
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(4.6em,auto) minmax(0,1fr) 22px',
+  alignItems: 'baseline',
+  columnGap: 10,
+  padding: '14px 12px',
+  borderRadius: corner.book,
+  lineHeight: 1.55,
+  '&::before': { content: '""', width: 4, height: '1.1em', transform: 'translateY(.2em)', borderRadius: corner.tick, background: role('primary') },
+  '& > b': { fontSize: '1.04em', fontWeight: 600 },
+  '& > svg': { gridColumn: 4, alignSelf: 'start', marginTop: '.1em', color: role('on-surface-variant'), transition: 'transform .16s' },
+  '&[aria-expanded=true] > svg': { transform: 'rotate(180deg)' },
+  '&.Mui-focusVisible': { outlineOffset: -2 },
+  // 很窄时提要换到标题下面，不挤成一条细长的字
+  '@container reader-panel (max-width: 460px)': { gridTemplateColumns: 'auto minmax(0,1fr) 22px', '& > svg': { gridColumn: 3, gridRow: 1 }, '& > :not(b,svg)': { gridColumn: '2/-1' } },
+})
+/** 安静的一行：想写的时候直接写，写多了自己变高 */
+const Note = styled('div')({
+  borderTop: RULE,
+  padding: '10px 0',
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0,1fr)',
+  columnGap: 10,
+  '& > svg': { marginTop: 11, color: role('on-surface-variant') },
+  '& .MuiInputBase-root': { background: 'transparent', minHeight: 44, padding: '9px 10px', borderRadius: corner.control, fontSize: '1em', lineHeight: 1.6 },
+})
 
-interface AnalysisProps {
+interface SideProps {
   ratio: number
   book: Book
   auto: boolean
   s: Sentence
   word: number | null
+  phrase: number | null
   onListen(): void
   onListenOnce(): void
   onEdit(): void
@@ -59,7 +97,7 @@ interface AnalysisProps {
   onResize(ratio: number): void
   onResized(ratio: number): void
 }
-export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: AnalysisProps) {
+export function SideAnalysis({ book, auto, s: stored, word, phrase, onListen, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: SideProps) {
   const { t } = useTranslation(['reader', 'common'])
   const body = useRef<HTMLDivElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
@@ -72,17 +110,27 @@ export function Analysis({ book, auto, s: stored, word, onListen, onListenOnce, 
   useLayoutEffect(() => {
     const box = body.current
     if (!box || box.contains(document.activeElement)) return
-    box.querySelector('[data-vocabulary] > [data-on]')?.scrollIntoView({ block: 'nearest' })
+    return showPicked(box)
   }, [word, stored.id, s.words])
   useNoteFocus(note)
   return (
     <Root data-reader-aside="" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
       <Grip ratio={ratio} onResize={onResize} onResized={onResized} />
-      <Original book={book} s={s} closeLabel={t('closeAnalysis')} onListenOnce={onListenOnce} onListen={onListen} />
+      <Bar book={book} s={s} onStep={onStep} onListenOnce={onListenOnce} onListen={onListen} />
       <Body ref={body} data-study="">
-        <Study key={stored.id} book={book} ex={ex} word={word} side note={note} onEdit={onEdit} extra={extra} />
+        <Fragment key={stored.id}>
+          <Lead>
+            <Translation ex={ex} lang={book.lang} Line={Line} onWrite={onEdit} extra={extra} />
+          </Lead>
+          <SideVocabulary book={book} ex={ex} word={word} phrase={phrase} />
+          <Syntax book={book} ex={ex} side Head={Head} />
+          <Grammar book={book} ex={ex} side Head={Head} />
+          <Note>
+            <Icon name="edit" size={20} />
+            <NoteField book={book} s={s} inputRef={note} rows={1} />
+          </Note>
+        </Fragment>
       </Body>
-      <Foot book={book} s={s} onStep={onStep} />
     </Root>
   )
 }
@@ -103,7 +151,7 @@ const GripRoot = styled('div')({
 })
 const STEP = 0.03
 /** 正文和解释之间的分界，可以拖 */
-function Grip({ ratio: current, onResize, onResized }: Pick<AnalysisProps, 'ratio' | 'onResize' | 'onResized'>) {
+function Grip({ ratio: current, onResize, onResized }: Pick<SideProps, 'ratio' | 'onResize' | 'onResized'>) {
   const { t } = useTranslation(['reader', 'common'])
   const [held, setHeld] = useState(false)
   const frame = useRef(0)
@@ -116,11 +164,12 @@ function Grip({ ratio: current, onResize, onResized }: Pick<AnalysisProps, 'rati
     onResized(ratio(e.clientX))
   }
   const key = (e: KeyboardEvent<HTMLElement>) => {
-    const d = { ArrowLeft: STEP, ArrowUp: STEP, ArrowRight: -STEP, ArrowDown: -STEP }[e.key]
-    if (!d) return
+    // Home 收到最窄，End 拉到最宽，和上下分开的那条线一样
+    const to = { ArrowLeft: current + STEP, ArrowUp: current + STEP, ArrowRight: current - STEP, ArrowDown: current - STEP, Home: 0, End: 1 }[e.key]
+    if (to === undefined) return
     e.preventDefault()
     e.stopPropagation()
-    onResized(current + d)
+    onResized(to)
   }
   return (
     <GripRoot

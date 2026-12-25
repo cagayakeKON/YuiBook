@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test'
+import { ids } from '@yuibook/web/src/testids.ts'
 import { file } from '../../files/rain.ts'
 import { lyrics, partly, recording, wrong } from '../../files/recording.ts'
 import type { App } from '../pages/app.ts'
@@ -12,22 +14,87 @@ async function openForm(app: App, id = 'rasho') {
   return reader
 }
 
-test('收藏连播暂停保留正在听的条目，继续和关闭分开', async ({ app, page }) => {
-  await page.setViewportSize({ width: 1180, height: 820 })
-  await app.start('/favorites')
-  await app.favorites.playAll.click()
-  await app.mini.next.click()
-  await app.mini.toggle.click()
-  await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
-  const index = Number(await app.mini.bar.getAttribute('data-clip'))
-  const total = Number(await app.mini.bar.getAttribute('data-total'))
-  expect(index).toBeGreaterThan(1)
-  await expect(app.mini.open).toContainText(text('player', 'queue', { n: index, total }))
-  await app.favorites.playAll.click()
-  await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
-  await expect(app.mini.bar).toHaveAttribute('data-clip', String(index))
-  await app.mini.close.click()
-  await expect(app.mini.bar).toBeHidden()
+test.describe('收藏里一次只念一条', () => {
+  /** 出声的按钮自己换回来，就是念完了 */
+  const done = async (app: App, button: Locator) => {
+    await expect(button).toHaveAttribute('data-state', 'sounding')
+    await expect(button).not.toHaveAttribute('data-state', 'sounding')
+    // 要是会接着放下一条，这么久早就响了
+    await app.page.waitForTimeout(1200)
+  }
+  test('念一个词、念一句原句，念完都自己停，不接着念下一条，也没有播放条', async ({ app }) => {
+    await app.start('/favorites')
+    const f = app.favorites
+    await f.speak('瓜実顔').click()
+    await done(app, f.speak('瓜実顔'))
+    expect(await app.heard()).toEqual(['朗读 瓜実顔'])
+    await expect(app.mini.bar).toHaveCount(0)
+
+    await f.kind('sentence').click()
+    const play = f.items.first().getByTestId(ids.favorites.itemPlay)
+    await play.click()
+    await done(app, play)
+    expect(await app.heard()).toHaveLength(2)
+    await expect(app.mini.bar).toHaveCount(0)
+    await expect(app.lookup.result).toHaveCount(0)
+  })
+  test('念到一半换一条，前一条停下，只念新的；再点一下就停', async ({ app }) => {
+    await app.start('/favorites')
+    const f = app.favorites
+    await f.speak('瓜実顔').click()
+    await expect(f.speak('瓜実顔')).toHaveAttribute('data-state', 'sounding')
+    await f.speak('判然').click()
+    await expect(f.speak('判然')).toHaveAttribute('data-state', 'sounding')
+    await expect(f.speak('瓜実顔')).not.toHaveAttribute('data-state', 'sounding')
+    await f.speak('判然').click()
+    await expect(f.speak('判然')).not.toHaveAttribute('data-state', 'sounding')
+    await app.page.waitForTimeout(1000)
+    expect(await app.heard()).toHaveLength(2)
+  })
+  test('标题栏、两个菜单、选多条的操作栏里，都没有连着放的入口', async ({ app, page }) => {
+    await app.start('/favorites')
+    const f = app.favorites
+    const named = (root: Locator) => root.locator('button,[role=menuitem]').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
+    const { menuSelect, menuCopyAll, menuTags, menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
+    // 列表以外能按的，一样样都认得
+    const head = new Set(await named(f.root.locator('header')))
+    const { kind, filter, display, more, add } = ids.favorites
+    expect([...head].sort()).toEqual([kind, filter, display, more, add].sort())
+    await page.getByTestId(more).click()
+    await expect(page.getByTestId(menuSelect)).toBeVisible()
+    expect(await named(page.getByRole('menu'))).toEqual([menuSelect, menuCopyAll, menuTags])
+    await page.keyboard.press('Escape')
+    await f.item('瓜実顔').click({ button: 'right' })
+    await expect(f.menuItem('Details')).toBeVisible()
+    expect(await named(page.getByRole('menu'))).toEqual([menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuSelect, menuRemove])
+    await f.menuItem('Select').click()
+    await expect(f.pick.count).toContainText('1')
+    expect((await named(f.pick.bar)).sort()).toEqual([pickExit, pickAll, pickTag, pickCopy, pickRemove].sort())
+    expect(await app.heard()).toHaveLength(0)
+  })
+  test('后台正听着的书让它先念，念完书还在播放条上，按一下接着听', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.playInBackground()
+    await reader.toggleSound()
+    await expect(reader.root).toHaveAttribute('data-playback', 'playing')
+    await reader.back.click()
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
+    await app.nav.favorites.click()
+    const place = async () => (await app.mini.bar.getAttribute('data-id')) ?? ''
+    const before = await place()
+    await app.favorites.speak('瓜実顔').click()
+    // 点之前书还在往下念，停下来以后的那一句才是要留住的
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
+    const at = await place()
+    expect(at >= before).toBe(true)
+    await done(app, app.favorites.speak('瓜実顔'))
+    expect(await last(app)).toBe('朗读 瓜実顔')
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
+    await expect(app.mini.bar).toHaveAttribute('data-id', at)
+    await app.mini.toggle.click()
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
+    await expect(app.mini.bar).toHaveAttribute('data-id', /^yume\//)
+  })
 })
 
 test('长章打开解释仍有时间段，拖到最右能播放最后一句', async ({ app, page }) => {
@@ -59,7 +126,7 @@ test('长章打开解释仍有时间段，拖到最右能播放最后一句', as
 
 test.describe('配上录音', () => {
   test('只有录音，没有歌词，也能配上，并写明时间是估计的；关掉再打开还在', async ({ app, page }) => {
-    await page.setViewportSize({ width: 320, height: 568 })
+    await page.setViewportSize({ width: 360, height: 800 })
     const reader = await openForm(app)
     await expect(app.recording.submit).toBeDisabled()
     await app.recording.sound.setInputFiles(recording())

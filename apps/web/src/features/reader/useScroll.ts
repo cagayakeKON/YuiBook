@@ -8,6 +8,7 @@ import { player, usePlayer } from '../player/index.ts'
 import { allSentences, firstRect, indexIn, lastRect, sentenceOf, wordOf } from './dom.ts'
 import { reader, useReader } from './store.ts'
 import type { Position } from './usePages.ts'
+import type { Runs } from './useRuns.ts'
 import { intersects, readingArea, readingIndex } from './visible.ts'
 
 /** 正在读的那句停在离顶上两成多的地方 */
@@ -30,9 +31,11 @@ interface Input {
   active: boolean
   /** 字体变了就换一个值，要重新量 */
   version: string
+  /** 画好了哪几份 */
+  flow: Runs
 }
 /** 正文上下滚动。往下滚时书眉和播放条收起来，往上滚一点就回来 */
-export function useScroll({ track, book, chapter, previous, next, plate, layout, active, version }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(): void } {
+export function useScroll({ track, book, chapter, previous, next, plate, layout, active, version, flow }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(): void } {
   const [view, setView] = useState({ offset: 0, atTop: true })
   const [calm, setCalm] = useState(false)
   const ready = chapter.blocks !== null
@@ -126,7 +129,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     if (word) d = top < high && word.top >= high && word.bottom <= low ? 0 : Math.max(top - high, word.bottom - low)
     // 竖屏在书的开头看详解时，把扉页间距和已隐藏的入门提示滚出书眉。正文中段只移动被面板挡住的部分。
     if (plate && !layout.side) {
-      const first = root.querySelector('article > :not(.lead, aside)')
+      const first = root.querySelector('article > [data-run] > :not(.lead, aside)')
       if (first?.matches('[data-paragraph]')) d = Math.max(d, first.getBoundingClientRect().top - area.top - 12)
     }
     if (Math.abs(d) > 2) glide(d, reveal)
@@ -331,12 +334,14 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       if (!root) return
       reader.move()
       reader.leave()
-      const end = delta < 0 ? root.scrollTop < 2 : root.scrollTop > root.scrollHeight - root.clientHeight - 2
+      // 前后还有没补上的，就还没有到头
+      const end = delta < 0 ? root.scrollTop < 2 && flow.from === 0 : root.scrollTop > root.scrollHeight - root.clientHeight - 2 && flow.to >= flow.runs.length
       const other = delta < 0 ? previous : next
       if (end && other) reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
       else glide(delta * innerHeight * 0.8)
     },
     show(index) {
+      flow.need(index)
       const root = track.current
       if (root && book.indexOf(useReader.getState().open?.id) === index) return reveal()
       const el = root && sentenceOf(root, index)
