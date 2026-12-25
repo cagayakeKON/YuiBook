@@ -74,20 +74,20 @@ export const PictureCard = styled('div')(({ theme }) => ({
   [theme.containerQueries('page').up(860)]: { gridTemplateColumns: 'minmax(0,1.15fr) minmax(0,1fr)', '& > :last-child': { padding: 40 } },
 }))
 /** 用户自己的图片整张都看得见，不裁掉 */
-export const OwnPicture = styled('div')({ position: 'relative', width: 'fit-content', margin: 'auto', '& > img': { display: 'block', maxWidth: '100%', maxHeight: 'min(32dvh,380px)' } })
+export const OwnPicture = styled('div')({ position: 'relative', width: 'fit-content', margin: 'auto', '& > img': { display: 'block', maxWidth: '100%', maxHeight: 'var(--picture,min(32dvh,380px))' } })
 export const Picture = styled('div')(({ theme }) => ({
   position: 'relative',
   overflow: 'hidden',
   minHeight: 120,
-  maxHeight: 'min(32dvh,380px)',
+  maxHeight: 'var(--picture,min(32dvh,380px))',
   background: role('surface-container'),
   '&[data-own]': { display: 'grid', alignItems: 'center' },
   '& > img': { width: '100%', maxHeight: 'min(32dvh,380px)', display: 'block', objectFit: 'contain' },
   // 图上的一行字，指着右边那一行时亮起来
   '& u': { position: 'absolute', borderRadius: radius.book, transition: 'background .2s, box-shadow .2s' },
   '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 34%, transparent)`, boxShadow: `0 0 0 3px ${role('accent')}` },
-  // 右边的字比图长时，图靠上，下面就是纸
-  [theme.containerQueries('page').up(860)]: { minHeight: 0, alignSelf: 'start', background: 'none', '& > img': { aspectRatio: '4/3', height: 'auto' } },
+  // 右边的字比图长时，图靠上，下面就是纸。框和图一样大，“放大原图”总在图的角上
+  [theme.containerQueries('page').up(860)]: { '--picture': 'min(48dvh,460px)', minHeight: 0, alignSelf: 'start', justifySelf: 'center', width: 'fit-content', margin: '32px 0 32px 32px', borderRadius: radius.inner, background: 'none', '& > img': { aspectRatio: '4/3', height: 'auto' } },
 }))
 
 /** 标题上面的一小行：词性，或者出自哪本书 */

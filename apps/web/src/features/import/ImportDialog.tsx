@@ -8,7 +8,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { canDrop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, BookText, Button, Cover, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
+import { type BookFace, BookText, Button, ChoiceRow, Cover, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
 import { chooseFile, closeImport, confirmImport, type Message, pasteText, setImport, useImport } from './store.ts'
 
 const Status = styled('p')({
@@ -19,15 +19,7 @@ const Status = styled('p')({
   fontVariantNumeric: 'tabular-nums',
   '&[data-look=error]': { color: role('error') },
 })
-const Language = styled('div')({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: '8px 16px',
-  margin: '12px 0 0',
-  '& > b': { flex: '1 0 110px', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
-  '& > p': { margin: 0, flex: '1 1 100%' },
-})
+const Language = styled(ChoiceRow)({ marginTop: 12, '& + &': { marginTop: 4 }, '& > p': { margin: 0, flex: '1 1 100%' } })
 const Chapters = styled('div')({
   borderRadius: radius.field,
   background: role('surface-container'),
@@ -62,7 +54,7 @@ const Existing = styled('div')({
 const Choose = styled('div')({
   display: 'grid',
   justifyItems: 'center',
-  marginTop: 8,
+  marginTop: 16,
   padding: '40px 20px 24px',
   borderRadius: radius.outer,
   background: role('paper'),
@@ -185,12 +177,12 @@ export function ImportDialog() {
         </>
       }
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', alignItems: 'center', marginTop: 16 }}>
         <Button testId={ids.import.pickFile} variant="tonal" disabled={step === 'starting'} onClick={pick}>
           {file || failedName ? t('otherFile') : t('file')}
         </Button>
         {(file || failedName) && (
-          <Button testId={ids.import.clearFile} disabled={step === 'starting'} onClick={pasteText}>
+          <Button testId={ids.import.clearFile} edge="start" disabled={step === 'starting'} onClick={pasteText}>
             {t('paste')}
           </Button>
         )}
@@ -316,7 +308,7 @@ export function ImportDialog() {
             </ol>
           </Chapters>
           {preview.chapters.length > 6 && (
-            <Button testId={ids.import.expand} onClick={() => setExpanded(expanded === preview ? null : preview)}>
+            <Button testId={ids.import.expand} edge="start" sx={{ mt: 1 }} onClick={() => setExpanded(expanded === preview ? null : preview)}>
               {expanded === preview ? t('collapse') : t('showChapters', { count: preview.chapters.length })}
             </Button>
           )}

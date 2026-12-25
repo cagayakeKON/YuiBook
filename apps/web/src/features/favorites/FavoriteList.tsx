@@ -137,7 +137,7 @@ const Body = styled('div')({
     '&[data-long] > .word': lineClamp(3),
     '@container favorite (max-width: 340px)': { paddingInline: `12px ${ACTION}px`, gap: '0 8px' },
   },
-  '&[aria-pressed]': { cursor: 'pointer', paddingLeft: 58, paddingRight: 16, borderRadius: 0, '& > :is(.reading,.word)': { marginRight: 0 } },
+  '&[aria-pressed]': { cursor: 'pointer', paddingLeft: 58, paddingRight: 16, borderRadius: 0, '& > :is(.reading,.word)': { marginRight: 0 }, '& .example': { marginLeft: 0 } },
 })
 const Check = styled('i')({
   position: 'absolute',

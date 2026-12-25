@@ -22,7 +22,8 @@ const Root = styled('figure')({
   // 占整数行，后面的字才和旁边那一页的行对得齐
   '--fits': 'min(var(--natural-height), calc((var(--width) / var(--columns) - var(--pad) * 2) * var(--ratio)))',
   '&[data-size=small]': { height: 'min(var(--art-height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
-  '& > button': { display: 'block', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
+  // 高度里的 em 是正文的字号。按钮自己的字号小，不跟着正文的话，图会比留出的位置高，压住下面的第一行字
+  '& > button': { display: 'block', fontSize: 'inherit', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
   '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--art-height)', objectFit: 'contain', borderRadius: 'inherit' },
   '[data-scroll] > [data-style=heading] + &': { '&&[data-size=page]': { marginTop: '.35em' } },
   // 图的大小也定好，图读进来时就不用再排一次。iPad 的内核里，分栏的正文有一处要重排，整章都要重排

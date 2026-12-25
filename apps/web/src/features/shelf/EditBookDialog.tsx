@@ -8,12 +8,11 @@ import { originalOf } from '../../data/start.ts'
 import { SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
-import { Button, Cover, Dialog, Field, FieldRow, FootNote, NativePick, Pressable, toast } from '../../ui/index.ts'
+import { Button, ChoiceRow, Cover, Dialog, Field, FieldRow, FootNote, NativePick, Pressable, toast } from '../../ui/index.ts'
 import { changeCover, editBook } from './actions.ts'
 
 const CoverPick = styled(Pressable)(({ theme }) => ({ ...theme.typography.button, width: '100%', borderRadius: radius.book, backgroundImage: 'none', color: role('primary'), textAlign: 'center', '& > span:last-of-type': { display: 'block', padding: '8px 0' } }))
 
-const ExplainLine = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '16px 0' })
 const SHORT = 600
 function Editor({ book, open }: { book: Book; open: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
@@ -110,14 +109,14 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
         <Field testId={ids.shelf.editTitle} label={t('edit.name')} value={form.title} onChange={set('title')} lang={lang} book maxLength={80} />
         <Field testId={ids.shelf.editAuthor} label={t('edit.author')} value={form.author} onChange={set('author')} lang={lang} book placeholder={t('edit.optional')} />
       </FieldRow>
-      <ExplainLine>
+      <ChoiceRow sx={{ mt: 3 }}>
         <span>{t('common:originalLanguage')}</span>
-        <b>{t(`common:language.${lang as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)}</b>
-      </ExplainLine>
-      <ExplainLine>
+        <span>{t(`common:language.${lang as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)}</span>
+      </ChoiceRow>
+      <ChoiceRow>
         <span>{t('common:explainLanguage')}</span>
         <NativePick testId={ids.shelf.editExplainLanguage} label={t('common:explainLanguage')} value={form.explainLang} onChange={set('explainLang')} />
-      </ExplainLine>
+      </ChoiceRow>
       {form.explainLang !== start.explainLang && (
         <FootNote role="status" data-testid={ids.shelf.editExplainHint}>
           {sample ? t('edit.sampleLanguage') : t('edit.changeLanguage')}
@@ -128,7 +127,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
       ) : (
         <Field testId={ids.shelf.editText} label={t('edit.text')} value={form.text} onChange={set('text')} lang={lang} book area="min(34vh,320px)" />
       )}
-      {!whole && <FootNote>{t('edit.sectionHint')}</FootNote>}
+      {!whole && <FootNote sx={{ mt: 2 }}>{t('edit.sectionHint')}</FootNote>}
       <FootNote sx={{ mt: 2 }}>{whole ? t('edit.ownHint') : t('edit.sampleHint')}</FootNote>
     </Dialog>
   )

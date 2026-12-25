@@ -39,7 +39,7 @@ export function TwoNotes({ id, text, others }: { id: string; text: string; other
           </Note>
         ))}
       </Pair>
-      <Button testId={ids.lookup.joinNotes} sx={{ mt: 1, ml: -1.5 }} onClick={() => choose(versions.join('\n\n'))}>
+      <Button testId={ids.lookup.joinNotes} edge="start" sx={{ mt: 1 }} onClick={() => choose(versions.join('\n\n'))}>
         {others.length > 1 ? t('note.joinAll') : t('note.join')}
       </Button>
     </section>

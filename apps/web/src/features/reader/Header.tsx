@@ -3,9 +3,9 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
-import { useChapterTitle } from '../../i18n/chapter.ts'
+import { useBookProgress, useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, corner, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
+import { bookFont, corner, ellipsis, fonts, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { reader, useReader } from './store.ts'
@@ -26,7 +26,6 @@ const Root = styled('header')({
   transition: 'opacity .2s',
   viewTransitionName: 'reader-head',
   '--button-bg': 'transparent',
-  // 按钮垫了底色时，两个圆不能挨在一起
   '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },
   '& > .end': { flex: 'none' },
@@ -35,10 +34,11 @@ const Root = styled('header')({
   '&[data-compact]': { paddingInline: 8, '& > .start': { marginRight: 4 }, '& > div': { gap: 2 } },
   '& button': { backgroundColor: 'var(--button-bg)' },
   '& button:hover': { backgroundColor: 'var(--button-bg)' },
-  // 盖在画上面时，按钮垫一块深色才看得清
-  '&[data-over]:not([data-over=beside]) > .start, &[data-over=all] > .end': { color: '#fff', textShadow: '0 1px 6px #000c', '--icon-fg': '#fff', '--pressed-fg': '#fff', '--button-bg': '#000000a8' },
-  '&[data-over][data-plain] > .start, &[data-over=all][data-plain] > .end': { color: role('on-hero'), textShadow: 'none', '--icon-fg': role('on-hero'), '--pressed-fg': role('on-hero'), '--button-bg': 'transparent' },
-  '&[data-over][data-image] > .start, &[data-over=all][data-image] > .end': { '--button-bg': '#000000b3' },
+  // 盖在画上面时，两头各垫一条半透明的深色，里面的按钮不再各垫一块
+  '&[data-over]:not([data-over=beside]) > .start, &[data-over=all] > .end': { color: '#fff', '--icon-fg': '#fff', '--pressed-fg': '#fff', borderRadius: radius.outer, background: '#00000094', backdropFilter: 'blur(16px)' },
+  '&[data-over]:not([data-over=beside]) > .start > button:last-child': { paddingRight: 12 },
+  '&[data-over][data-plain] > .start, &[data-over=all][data-plain] > .end': { color: role('on-hero'), '--icon-fg': role('on-hero'), '--pressed-fg': role('on-hero'), background: 'none', backdropFilter: 'none' },
+  '&[data-over][data-image] > .start, &[data-over=all][data-image] > .end': { background: '#000000b3' },
   // 封面整张放在中间，按钮在它两边的浅底上
   '&[data-over=beside]': { '--button-bg': role('surface') },
   '&[data-scroll]': { top: 0, padding: '0 14px 0 8px', background: role('surface'), '&[data-over]': { background: 'none' } },
@@ -65,7 +65,7 @@ const Folio = styled('span')({
   whiteSpace: 'nowrap',
   '& small': { fontSize: typeSize.captionSmall, marginLeft: 6 },
   '& > span[data-narrow]': { display: 'grid', justifyItems: 'center', lineHeight: '17px', '& small': { marginLeft: 0, textAlign: 'center', whiteSpace: 'normal', maxWidth: 54 } },
-  '[data-over=all]:not([data-plain]) &': { padding: '5px 8px', background: '#000000a8', borderRadius: corner.surface },
+  '[data-over=all]:not([data-plain]) &': { marginLeft: 14, marginRight: 4 },
 })
 const Badge = styled('b')({ position: 'absolute', top: 2, right: 2, minWidth: 17, fontSize: typeSize.captionSmall, lineHeight: '17px', fontVariantNumeric: 'tabular-nums', background: role('primary'), color: role('on-primary'), borderRadius: corner.chip, pointerEvents: 'none' })
 const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
@@ -106,6 +106,7 @@ interface HeaderProps {
 export function Header({ bar, playing, onBar, onPause, book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, onBack, onMark, onTurn }: HeaderProps) {
   const { t } = useTranslation(['reader', 'common'])
   const titleOf = useChapterTitle()
+  const progressOf = useBookProgress()
   const listing = useReader((s) => (s.pop === 'contents' || s.pop === 'bookmarks' ? s.pop : null))
   const several = book.chapters.length > 1
   const list = several ? 'contents' : 'bookmarks'
@@ -115,7 +116,7 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
   const more = useMenu()
   const name = several ? titleOf(chapter) : compact && book.section ? book.section : joinTitle(book.title, book.section)
   const arrows = side && paged && tight
-  const summary = t('bookProgress', { n: chapter.index + 1, total: book.chapters.length, progress: percent })
+  const summary = progressOf(book, chapter, percent)
   const bookmark = marked && marked > 1 ? t('bookmark.multiple', { count: marked }) : null
   const cover = book.record.cover.kind
   const over = !onPlate ? undefined : side && !paged && cover === 'image' ? 'beside' : two ? 'start' : 'all'

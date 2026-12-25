@@ -90,7 +90,8 @@ const Row = styled('div')({
   padding: '12px 10px 12px 18px',
   background: role('paper'),
   '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
-  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+  // 只在隔开的点那里换行，数字和单位不拆开
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', wordBreak: 'keep-all', overflowWrap: 'anywhere' },
 })
 const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 /** 整理：一本一本删。是花钱买的，所以先问一次 */

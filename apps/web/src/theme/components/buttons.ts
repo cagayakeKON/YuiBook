@@ -36,6 +36,9 @@ export const buttons: Components<Theme> = {
         ...hitArea(4),
         '&:active': { ...((stateLayer['&:active'] as object) ?? {}), borderRadius: 14 },
         '&.Mui-disabled': disabled,
+        // 没有底色的按钮：字（有图标时是图标）和上下的文字对齐，边距留在外面，只有按下去时才看得到
+        '&[data-edge=start]': { marginLeft: -12, '&:has(> .MuiButton-startIcon)': { marginLeft: -8 } },
+        '&[data-edge=end]': { marginRight: -12, '&:has(> .MuiButton-endIcon)': { marginRight: -8 } },
         variants: [
           { props: { size: 'large' }, style: { height: 52, borderRadius: 26, padding: '0 24px', fontSize: 16, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' } },
           {
@@ -156,9 +159,35 @@ export const buttons: Components<Theme> = {
     },
   },
   MuiCheckbox: {
-    styleOverrides: { root: { padding: 0, marginLeft: -1, backgroundImage: 'none', color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&.Mui-disabled': { opacity: 0.5 }, '&:hover': { backgroundColor: 'transparent' } } },
+    styleOverrides: {
+      root: {
+        padding: 0,
+        marginLeft: -1,
+        backgroundImage: 'none',
+        color: role('on-surface-variant'),
+        '& svg': { width: 26, height: 26 },
+        width: 24,
+        height: 24,
+        '&.Mui-checked': { color: role('primary') },
+        '&.Mui-disabled': { color: role('on-surface-variant'), opacity: 0.5 },
+        '&:hover': { backgroundColor: 'transparent' },
+      },
+    },
   },
   MuiRadio: {
-    styleOverrides: { root: { padding: 0, marginLeft: -1, backgroundImage: 'none', color: role('on-surface-variant'), '& svg': { width: 26, height: 26 }, width: 24, height: 24, '&.Mui-checked': { color: role('primary') }, '&:hover': { backgroundColor: 'transparent' } } },
+    styleOverrides: {
+      root: {
+        padding: 0,
+        marginLeft: -1,
+        backgroundImage: 'none',
+        color: role('on-surface-variant'),
+        '& svg': { width: 26, height: 26 },
+        width: 24,
+        height: 24,
+        '&.Mui-checked': { color: role('primary') },
+        '&.Mui-disabled': { color: role('on-surface-variant'), opacity: 0.5 },
+        '&:hover': { backgroundColor: 'transparent' },
+      },
+    },
   },
 }

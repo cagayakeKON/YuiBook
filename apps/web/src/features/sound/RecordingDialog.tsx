@@ -130,7 +130,7 @@ function Form({ book }: { book: Book }) {
             <p>
               {t('form.firstMissing', { n: first + 1 })} {example && <BookText lang={book.lang}>{example.text}</BookText>}
             </p>
-            <Button testId={ids.sound.fixMissing} variant="tonal" disabled={!ready || !example} onClick={() => void submit(true)} sx={{ mt: 1, minHeight: 44, height: 'auto', whiteSpace: 'normal' }}>
+            <Button testId={ids.sound.fixMissing} variant="tonal" disabled={!ready || !example} onClick={() => void submit(true)} sx={{ mt: 3, minHeight: 44, height: 'auto', whiteSpace: 'normal' }}>
               {t('form.fix', { n: first + 1 })}
             </Button>
           </>

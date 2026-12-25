@@ -129,7 +129,7 @@ export function JobsDialog() {
           <section key={reason}>
             <Stopped reason={reason} />
             {count > 0 && (
-              <Button testId={ids.jobs.recover} data-id={reason} variant="tonal" onClick={() => queue.recovered(reason)} sx={{ mt: 1 }}>
+              <Button testId={ids.jobs.recover} data-id={reason} variant="tonal" onClick={() => queue.recovered(reason)} sx={{ mt: 3 }}>
                 {t('recover', { count })}
               </Button>
             )}

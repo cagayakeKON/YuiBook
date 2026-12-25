@@ -13,16 +13,18 @@ export interface ButtonProps extends Omit<MuiButtonProps, 'startIcon' | 'endIcon
   pressed?: boolean
   /** 点了以后还在等 */
   busy?: boolean
+  /** 单独一行、没有底色的按钮：字和这一边的文字对齐 */
+  edge?: 'start' | 'end'
   children: ReactNode
 }
-export function Button({ testId, icon, iconEnd, pressed, busy, ...rest }: ButtonProps) {
-  return <MuiButton data-testid={testId} aria-pressed={pressed} aria-busy={busy} startIcon={busy ? <Spin size={22} /> : icon && <Icon name={icon} filled={icon === 'bookmark' ? !!pressed : icon === 'play' || icon === 'pause'} />} endIcon={iconEnd && <Icon name={iconEnd} />} {...rest} />
+export function Button({ testId, icon, iconEnd, pressed, busy, edge, ...rest }: ButtonProps) {
+  return <MuiButton data-testid={testId} data-edge={edge} aria-pressed={pressed} aria-busy={busy} startIcon={busy ? <Spin size={22} /> : icon && <Icon name={icon} filled={icon === 'bookmark' ? !!pressed : icon === 'play' || icon === 'pause'} />} endIcon={iconEnd && <Icon name={iconEnd} />} {...rest} />
 }
 
-/** 打开别的网站。不告诉对方是从哪里来的。字和上下的文字对齐，所以往左收掉自己的边距 */
+/** 打开别的网站。不告诉对方是从哪里来的 */
 export function LinkButton({ testId, href, children }: { testId: string; href: string; children: ReactNode }) {
   return (
-    <MuiButton data-testid={testId} size="small" sx={{ height: 'auto', minHeight: 40, py: 1, ml: -3, whiteSpace: 'normal', textAlign: 'left' }} {...({ component: 'a', href, target: '_blank', rel: 'noopener noreferrer' } as object)}>
+    <MuiButton data-testid={testId} data-edge="start" size="small" sx={{ height: 'auto', minHeight: 40, py: 1, whiteSpace: 'normal', textAlign: 'left' }} {...({ component: 'a', href, target: '_blank', rel: 'noopener noreferrer' } as object)}>
       {children}
     </MuiButton>
   )

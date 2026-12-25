@@ -5,6 +5,7 @@
   "chapterPagesShort": "Chapter",
   "layoutPages": "Page numbers in this chapter change with text size and layout",
   "bookProgress": "Chapter {{n}} of {{total}} · {{progress}}% of book",
+  "bookPercent": "{{progress}}% of book",
   "keyboard": "Book text. J for next sentence, K for previous, Enter for an explanation.",
   "scrollTip": "Scroll down to start ↑",
   "pageTip": "Swipe left to turn the page ←",

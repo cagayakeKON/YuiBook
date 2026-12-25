@@ -4,8 +4,8 @@
   "ask": {
     "label": "Text to look up",
     "hint": "A word, a phrase, a sentence, or a picture",
-    "hintShort": "Word, sentence or picture",
-    "other": "Look up something else",
+    "hintShort": "Word, text or image",
+    "other": "Look up another",
     "image": "Choose a picture",
     "imageHint": "Selecting an image starts a lookup. If AI is needed, the image goes to your AI provider.",
     "submit": "Look up",
@@ -107,7 +107,7 @@
   },
   "bookLanguage": "Book language · {{language}}",
   "defaultLanguage": "Default explanations · {{language}}",
-  "recordLanguage": "Saved explanation · {{language}}",
+  "recordLanguage": "Explained in {{language}}",
   "toReading": "Back to book",
   "otherLanguage": "View saved {{language}} explanation",
   "toFavorites": "Back to list"

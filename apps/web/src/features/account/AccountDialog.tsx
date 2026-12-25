@@ -150,7 +150,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
       extra={
         at === 'signIn' && (
           // 字和上面的输入框对齐，手机上英语的三个按钮也放得下一行
-          <Button testId={ids.account.forgot} sx={{ ml: -3 }} disabled={busy} onClick={() => go({ at: 'code', forgot: true })}>
+          <Button testId={ids.account.forgot} edge="start" disabled={busy} onClick={() => go({ at: 'code', forgot: true })}>
             {t('signIn.forgot')}
           </Button>
         )
@@ -236,7 +236,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
       )}
       {field === 'password' && status}
       {(at === 'signIn' || making) && (
-        <Button testId={ids.account.displayPassword} aria-pressed={visible} size="small" onClick={() => show(!visible)}>
+        <Button testId={ids.account.displayPassword} edge="start" aria-pressed={visible} size="small" onClick={() => show(!visible)}>
           {t(visible ? 'signIn.hide' : 'signIn.show')}
         </Button>
       )}
@@ -256,7 +256,7 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
           />
           {field === 'code' && status}
           {step.forgot && (
-            <Button testId={ids.account.adminHelp} aria-expanded={help} onClick={() => expand(!help)}>
+            <Button testId={ids.account.adminHelp} edge="start" aria-expanded={help} onClick={() => expand(!help)}>
               {t('code.admin')}
             </Button>
           )}

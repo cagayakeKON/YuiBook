@@ -59,7 +59,7 @@ const StripBar = styled('div', { shouldForwardProp: (p) => p !== 'look' })<{ loo
   '& > i': { display: 'block', height: '100%', borderRadius: 3, background: role('primary') },
   '& > u': { position: 'absolute', top: -3, bottom: -3, width: 6, marginLeft: -3, borderRadius: 3, background: role('accent') },
   '& > u[data-saved]': { top: -7, bottom: 'auto', width: 4, height: 4, marginLeft: -2, background: role('primary') },
-  variants: [{ props: { look: 'thin' }, style: { height: 4, marginBlock: '3px 3px' } }],
+  variants: [{ props: { look: 'thin' }, style: { height: 4 } }],
 })
 /** 句子太多时一段一段看不清，改成一整条 */
 const MAX_SEGMENTS = 90

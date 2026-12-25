@@ -176,17 +176,19 @@ function SentenceHeader({ whole, writing }: { whole: Whole; writing: boolean }) 
 const Hidden = styled('h1')(visuallyHidden)
 
 const Lines = styled('ul')({ margin: '0 -12px' })
+/** 图上的一行字和它的意思。一行放不下时，意思另起一行，两边都不挤 */
 const Line = styled(Pressable)({
   width: '100%',
   display: 'flex',
+  flexWrap: 'wrap',
   justifyContent: 'space-between',
-  gap: 16,
+  gap: '0 16px',
   alignItems: 'center',
   minHeight: 48,
   padding: '4px 12px',
   borderRadius: radius.row,
   '& > b': { fontWeight: 600, fontSize: typeSize.subtitle, lineHeight: '28px' },
-  '& > span:last-of-type': { fontSize: typeSize.bodySmall, color: role('on-surface-variant'), textAlign: 'right' },
+  '& > span:last-of-type': { fontSize: typeSize.bodySmall, color: role('on-surface-variant') },
   '&[data-on]': { backgroundColor: role('secondary-container') },
 })
 function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {

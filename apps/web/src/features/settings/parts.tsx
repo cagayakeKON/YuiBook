@@ -20,10 +20,13 @@ const Root = styled('div')({
   minHeight: 64,
   padding: '12px 12px 12px 18px',
   background: role('paper'),
+  // 宽的时候名字和说明挨着，怎么选在右边、上下居中。窄的时候说明另起一行，用整行的宽度
+  '& > .text': { display: 'contents', '@container pane (min-width:480px)': { display: 'block', flex: '1 1 200px', minWidth: 0 } },
   // 名字太长时在标点那里换行，不从一个词中间断开
-  '& > p': { flex: '1 1 120px', minWidth: 0, wordBreak: 'keep-all', overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
-  // 名字和现在的值在一行，说明在下面用整行的宽度
-  '& > small': { order: 1, flex: '0 0 100%', paddingRight: 6, overflowWrap: 'anywhere', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
+  '& > .text > p': { flex: '1 1 120px', minWidth: 0, wordBreak: 'keep-all', overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  '& > .text > small': { display: 'block', order: 1, flex: '0 0 100%', paddingRight: 6, overflowWrap: 'anywhere', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
+  // 按钮比名字高，说明往上收一点，看得出是在说这个名字
+  '@container pane (max-width:479.95px)': { '& > .text:not(:last-child) > small': { marginTop: -4 } },
 })
 interface LineProps {
   title: ReactNode
@@ -32,11 +35,13 @@ interface LineProps {
   'data-testid'?: string
   'data-id'?: string
 }
-/** 左边是名字，右边是怎么选，下面是说明 */
+/** 左边是名字和说明，右边是怎么选 */
 export const Line = ({ title, hint, children, ...rest }: LineProps) => (
   <Root {...rest}>
-    <p>{title}</p>
-    {hint && <small>{hint}</small>}
+    <div className="text">
+      <p>{title}</p>
+      {hint && <small>{hint}</small>}
+    </div>
     {children}
   </Root>
 )

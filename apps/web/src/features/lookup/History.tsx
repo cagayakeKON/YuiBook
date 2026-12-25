@@ -40,7 +40,7 @@ export function History({ query, few }: { query: string; few: number }) {
       <SectionHead>
         <h2>{query.trim() ? t('history.matching') : t('history.title')}</h2>
         {!query.trim() && list.length > 1 && (
-          <Button testId={ids.lookup.historyClear} sx={{ mr: -3 }} onClick={() => undo(t('history.cleared', { count: list.length }), run(clearLookups({})))}>
+          <Button testId={ids.lookup.historyClear} edge="end" onClick={() => undo(t('history.cleared', { count: list.length }), run(clearLookups({})))}>
             {t('history.clear')}
           </Button>
         )}

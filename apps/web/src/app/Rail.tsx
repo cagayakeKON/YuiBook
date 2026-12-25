@@ -9,7 +9,7 @@ import { openSettings, setDark, useAttention, useDark } from '../features/settin
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
-import { ellipsis, hideScrollbar, rail, role } from '../theme/index.ts'
+import { ellipsis, hideScrollbar, hitArea, rail, role } from '../theme/index.ts'
 import { BookText, holdable, Icon, IconButton, Ring, Seal, useLongPress, Wordmark } from '../ui/index.ts'
 import { NAV } from './navigation.ts'
 import { useNav } from './useNav.ts'
@@ -116,6 +116,19 @@ const StateButton = styled(ButtonBase)(({ theme }) => ({
   '&[data-state=stopped] small, &[data-state=expired], &[data-state=full]': { color: role('error') },
   ...wide(theme, { width: '100%', padding: '0 16px 0 12px', marginBottom: 4, '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
 }))
+/** 窄的时候和上面的导航一样，字写在图标下面。宽的时候只是一个图标 */
+const SettingsButton = styled(ButtonBase)(({ theme }) => ({
+  ...theme.typography.caption,
+  lineHeight: '16px',
+  flexDirection: 'column',
+  gap: 4,
+  width: 56,
+  height: 56,
+  borderRadius: 16,
+  // 只有图标时和旁边的图标按钮一样大，点击范围也一样
+  '@media (max-height:560px)': { height: 40, ...hitArea(4, 0), '& > .short': { display: 'none' } },
+  ...wide(theme, { width: 40, height: 40, borderRadius: 20, ...hitArea(4), '& > .short': { display: 'none' } }),
+}))
 /** 窄的时候和上面的导航一样，字写在图标下面 */
 const ImportButton = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.caption,
@@ -211,7 +224,10 @@ export function Rail() {
           <span className="short">{t('nav.importShort')}</span>
           <span className="long">{t('nav.import')}</span>
         </ImportButton>
-        <IconButton testId={ids.app.settings} icon="settings" label={t('nav.settings')} onClick={() => openSettings()} />
+        <SettingsButton data-testid={ids.app.settings} aria-label={t('nav.settings')} title={t('nav.settings')} onClick={() => openSettings()}>
+          <Icon name="settings" />
+          <span className="short">{t('nav.settings')}</span>
+        </SettingsButton>
         <IconButton testId={ids.app.theme} icon={isDark ? 'sun' : 'moon'} label={isDark ? t('nav.toLight') : t('nav.toDark')} onClick={() => setDark(!isDark)} />
       </Foot>
     </Root>

@@ -28,19 +28,21 @@ const Head = styled(SectionHead)(({ theme }) => ({
   // 一行放不下时收成一个按钮，点开后占满下一行
   [theme.containerQueries('page').down(900)]: {
     '& > h2': { flex: 1 },
-    '& > .toggle': { display: 'inline-flex', order: 1, marginRight: -4 },
-    '& > .sort': { order: 1 },
-    '& > .search': { display: 'none', order: 2, width: '100%' },
+    // 放大镜和关闭在最右边，点开以后还在原来的位置
+    '& > .sort': { order: 1, marginRight: 0 },
+    '& > .toggle': { display: 'inline-flex', order: 2, marginRight: -8 },
+    '& > .search': { display: 'none', order: 3, width: '100%' },
     '& > .search[data-open=true]': { display: 'flex' },
   },
-  [theme.containerQueries('page').down(620)]: { '& > .MuiToggleButtonGroup-root': { order: 2, width: '100%' } },
+  [theme.containerQueries('page').down(620)]: { '& > .MuiToggleButtonGroup-root': { order: 3, width: '100%' } },
 }))
 const Grid = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '32px var(--gap)' })
 const Item = styled('article')(({ theme }) => ({
   ...holdable,
   width: 'calc((100% - var(--gap)*(var(--columns) - 1))/var(--columns) - .1px)',
   position: 'relative',
-  '& > [data-strip]': { marginTop: 12 },
+  // 句子条有一段一段的和一整条的，占一样高，下面的书名才在同一条线上
+  '& > [data-strip]': { display: 'grid', alignItems: 'center', height: 10, marginTop: 12 },
   '& strong': { fontWeight: 600, fontSize: typeSize.bodyLarge, lineHeight: '24px', ...lineClamp(3) },
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), '& svg': { display: 'inline', verticalAlign: -3, marginLeft: 8, color: role('primary') } },
   [theme.containerQueries('page').up(1500)]: { '& strong': { fontSize: typeSize.subtitleLarge, lineHeight: '28px' } },
@@ -61,7 +63,7 @@ const Found = styled('div')({
   '& ul': { maxWidth: 960 },
   '& li > button > small': { gridColumn: 2, gridRow: 3, marginTop: 3, fontSize: typeSize.captionSmall, display: 'flex', gap: 8, '& > span': { ...lineClamp(1), whiteSpace: 'normal', minWidth: 0, overflowWrap: 'anywhere' }, '& > em': { fontStyle: 'normal', flexShrink: 0 } },
   '& > h3': { fontWeight: 500, fontSize: typeSize.bodyLarge, lineHeight: '24px', marginBottom: 8, '& > small': { fontSize: typeSize.caption, fontWeight: 400, color: role('on-surface-variant'), marginLeft: 12 } },
-  '& > button': { margin: '12px 0 0 -12px' },
+  '& > button': { marginTop: 12 },
 })
 
 function BookItem({ book }: { book: Book }) {
@@ -167,18 +169,6 @@ export function Library() {
           ]}
         />
       </Head>
-      {books.some((b) => b.record.sample) && (
-        <Button
-          sx={{ mb: 1 }}
-          testId={ids.shelf.samples}
-          onClick={() => {
-            setSettings({ hideSampleBooks: !hideSamples })
-            setShelf({ limit: 8 })
-          }}
-        >
-          {hideSamples ? t('showSamples') : t('hideSamples')}
-        </Button>
-      )}
       <div ref={grid}>
         {query.trim() && shown.length > 0 && <FootNote sx={{ mb: 2 }}>{t('titleMatches', { count: shown.length })}</FootNote>}
         {(shown.length > 0 || !query) && (
@@ -218,7 +208,7 @@ export function Library() {
               })}
             </IndexList>
             {next !== null && (
-              <Button testId={ids.shelf.foundAll} onClick={() => setShelf({ limit: next })}>
+              <Button testId={ids.shelf.foundAll} edge="start" onClick={() => setShelf({ limit: next })}>
                 {t('foundAll')}
               </Button>
             )}
@@ -239,8 +229,23 @@ export function Library() {
             </Button>
           </Nothing>
         )}
+        {/* 示例书收起来还是放出来，不常用，放在封面的后面，不挡在标题和书中间 */}
+        {!query && books.some((b) => b.record.sample) && (
+          <FootNote sx={{ mt: shown.length ? 7 : 2 }}>
+            <Button
+              testId={ids.shelf.samples}
+              edge="start"
+              onClick={() => {
+                setSettings({ hideSampleBooks: !hideSamples })
+                setShelf({ limit: 8 })
+              }}
+            >
+              {hideSamples ? t('showSamples') : t('hideSamples')}
+            </Button>
+          </FootNote>
+        )}
         {removed > 0 && !query && (
-          <FootNote sx={{ mt: 9 }}>
+          <FootNote sx={{ mt: books.some((b) => b.record.sample) ? 2 : 9 }}>
             {t('removedSamples', { count: removed })}
             <Button
               testId={ids.shelf.restore}

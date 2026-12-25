@@ -25,13 +25,15 @@ const Sheet = styled('form')({
   '--field-ground': role('paper'),
   '& > h1': { fontSize: typeSize.titleLarge, lineHeight: '32px', fontWeight: 500, textWrap: 'balance', overflowWrap: 'anywhere', marginTop: 20 },
   '& > p': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', overflowWrap: 'anywhere', marginTop: 6 },
-  '& > p + p': { marginTop: 14 },
+  '& > p + p, & > [role=alert] + p': { marginTop: 14 },
+  '& > button + div': { marginTop: 6 },
 })
 const Scopes = styled('div')({ display: 'grid', gap: 2, margin: '18px 0 14px', borderRadius: radius.inner, overflow: 'hidden', '& > label': { padding: '12px 14px', borderRadius: radius.joint, background: role('paper') } })
 /** 说明。上面是卡片或者提醒，离开一点 */
 const Terms = styled('p')({ '&&': { marginTop: 14 } })
 const Wrong = styled('p')({ minHeight: 24, '&&': { color: role('error'), fontSize: typeSize.caption, lineHeight: '20px', marginTop: 12 } })
-const Actions = styled('div')({ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 20 })
+/** 离开在左边，要决定的在右边。一行放不下时，“不允许”和“允许”一起换行，不拆开 */
+const Actions = styled('div')({ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 20, '& > :first-child': { marginRight: 'auto' }, '& > div': { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 } })
 
 /**
  * 外面的 AI 来连接时打开的一页：没有登录就先登录，再问允许什么。
@@ -107,7 +109,7 @@ export function ConsentPage({ search }: { search: string }) {
   )
 
   const leave = (
-    <Button testId={ids.consent.leave} disabled={!!busy} onClick={() => location.assign('/')}>
+    <Button testId={ids.consent.leave} edge="start" disabled={!!busy} onClick={() => location.assign('/')}>
       {t('ask.leave')}
     </Button>
   )
@@ -126,7 +128,7 @@ export function ConsentPage({ search }: { search: string }) {
             <Wrong role="alert" data-testid={ids.consent.status} data-state={wrong ?? 'idle'}>
               {wrong && whyNot(wrong, account)}
             </Wrong>
-            <Button testId={ids.consent.help} aria-expanded={help} onClick={() => showHelp(!help)}>
+            <Button testId={ids.consent.help} edge="start" aria-expanded={help} onClick={() => showHelp(!help)}>
               {account('signIn.forgot')}
             </Button>
             {help && <p>{t('signIn.help')}</p>}
@@ -183,7 +185,7 @@ export function ConsentPage({ search }: { search: string }) {
           <>
             <h1>{t('ask.title', { name: view.asked.name })}</h1>
             <p data-testid={ids.consent.who} data-id={view.asked.site ?? 'here'}>
-              {t('ask.who', { site: view.asked.site ?? t('ask.here'), email: view.asked.email })}
+              {t('ask.who', { site: view.asked.site ?? t('ask.here') })} <Email>{view.asked.email}</Email>
             </p>
             {view.asked.site === null && (
               <Notice testId={ids.consent.local} title={t('ask.here')}>
@@ -206,7 +208,7 @@ export function ConsentPage({ search }: { search: string }) {
             {!!view.asked.previous.length && <p>{t('ask.replace', { permissions: permissions(view.asked.previous) })}</p>}
             <p>{t('ask.choose')}</p>
             {view.asked.scopes.includes('records:add') && (
-              <Button testId={ids.consent.addOnly} disabled={!!busy} onClick={() => setScopes(['records:add'])}>
+              <Button testId={ids.consent.addOnly} edge="start" disabled={!!busy} onClick={() => setScopes(['records:add'])}>
                 {t('ask.only')}
               </Button>
             )}
@@ -220,8 +222,10 @@ export function ConsentPage({ search }: { search: string }) {
             <Terms>{t('ask.safe')}</Terms>
             <Actions>
               {leave}
-              {deny(t('ask.no'))}
-              {go(busy === 'yes' ? t('ask.going', { name: view.asked.name }) : t(closed ? 'closed.yes' : 'ask.yes'), !scopes.length)}
+              <div>
+                {deny(t('ask.no'))}
+                {go(busy === 'yes' ? t('ask.going', { name: view.asked.name }) : t(closed ? 'closed.yes' : 'ask.yes'), !scopes.length)}
+              </div>
             </Actions>
           </>
         )}

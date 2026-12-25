@@ -1,3 +1,4 @@
+import { styled } from '@mui/material/styles'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -8,12 +9,15 @@ import { modelFor } from '../../engine/models.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
+import { radius, role } from '../../theme/index.ts'
 import { BookText, Button, CheckRow, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
 import { useCloudBook } from '../cloud/index.ts'
 import { openJobs } from '../jobs/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { isPrepared } from './store.ts'
 
+/** 可选的一项，和上面几件事用同样的底色和边距，图标和方框在同一条竖线上 */
+const Assist = styled('div')({ marginTop: 8, borderRadius: radius.field, background: role('surface-container'), overflow: 'hidden', '& > label': { padding: '14px 18px', gap: 16, borderRadius: 0 } })
 const dialog = createDialogStore<{ bookId: string }>()
 export function openAlign(bookId: string): void {
   // 刚配上录音就来对齐时，手机上“已配上录音”的提示会盖住下面的按钮
@@ -110,7 +114,9 @@ function Form({ book }: { book: Book }) {
       {plan && problem !== 'format' && problem !== 'cloud' && (
         <>
           <What plan={plan} duration={book.record.audio?.duration ?? 0} asks={asks} />
-          <CheckRow testId={ids.sound.alignAssist} id="assist" title={t('align.assist')} detail={t('align.assistDetail', { model: modelFor('decide').name })} disabled={askKey !== 'on'} checked={asks} onChange={setAssist} />
+          <Assist>
+            <CheckRow testId={ids.sound.alignAssist} id="assist" title={t('align.assist')} detail={t('align.assistDetail', { model: modelFor('decide').name })} disabled={askKey !== 'on'} checked={asks} onChange={setAssist} />
+          </Assist>
           <FootNote sx={{ mt: 4 }}>{t('align.resume')}</FootNote>
         </>
       )}

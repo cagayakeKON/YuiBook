@@ -127,14 +127,14 @@ export function AppSettings() {
             ))}
           </Card>
           {!all && view.changes.length > FIRST && (
-            <Button testId={ids.apps.older} sx={{ mt: 1 }} onClick={() => setAll(true)}>
+            <Button testId={ids.apps.older} edge="start" sx={{ mt: 1 }} onClick={() => setAll(true)}>
               {t('change.older')}
             </Button>
           )}
         </Block>
       )}
       {view.open && (
-        <Button testId={ids.apps.manual} sx={{ mt: 3, ml: -1.5 }} onClick={() => registerDialog.open({ done: () => void doing(connected.view) })}>
+        <Button testId={ids.apps.manual} edge="start" sx={{ mt: 3 }} onClick={() => registerDialog.open({ done: () => void doing(connected.view) })}>
           {t('manual.open')}
         </Button>
       )}

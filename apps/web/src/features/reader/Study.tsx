@@ -69,7 +69,7 @@ const Bar = styled('div')({
   alignItems: 'center',
   gap: 2,
   '& > u': { flex: 1 },
-  '& > .play': { flex: '0 1 auto', height: 44, padding: '0 16px 0 14px', fontSize: typeSize.bodySmall, lineHeight: '20px', whiteSpace: 'normal', '& > .MuiButton-startIcon': { margin: '0 8px 0 0' } },
+  '& > .play': { flex: '0 1 auto', height: 44, padding: '0 16px 0 14px', fontSize: typeSize.bodySmall, lineHeight: '20px', whiteSpace: 'normal', '& > .MuiButton-startIcon': { margin: 0 } },
 })
 interface OriginalBarProps {
   book: Book

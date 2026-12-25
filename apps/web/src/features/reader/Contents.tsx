@@ -5,7 +5,7 @@ import { useStore } from 'zustand'
 import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { chaptersOf, importJob } from '../../engine/text/index.ts'
-import { useChapterTitle } from '../../i18n/chapter.ts'
+import { useBookProgress, useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { Button, Floating, Pressable, Segmented } from '../../ui/index.ts'
@@ -48,6 +48,7 @@ const Heading = styled('h2')({ padding: '8px 14px 4px', fontSize: typeSize.capti
 export function Contents({ book, chapter, progress, tall, marking, bookmarks, children }: { book: Book; chapter: Chapter; progress: number; tall: boolean; marking: boolean; bookmarks: number; children: ReactNode }) {
   const { t } = useTranslation('reader')
   const titleOf = useChapterTitle()
+  const progressOf = useBookProgress()
   const box = useRef<HTMLDivElement>(null)
   const several = book.chapters.length > 1
   const marks = marking || !several
@@ -103,7 +104,7 @@ export function Contents({ book, chapter, progress, tall, marking, bookmarks, ch
           {joinTitle(book.title, book.section, book.author)}
         </span>
         {!several && <>{t('bookmark.title')} · </>}
-        {t('bookProgress', { n: chapter.index + 1, total: book.chapters.length, progress })}
+        {progressOf(book, chapter, progress)}
       </Heading>
       {marks && children}
       {!marks && body.length > 0 && <ul>{body.map(row)}</ul>}

@@ -18,9 +18,18 @@ export const openVoices = (bookId: string | null = null): void => {
 }
 /** 跟着设置里的默认声音 */
 const DEFAULT = ''
-const List = styled('div')({ marginTop: 12, '& .MuiFormGroup-root': { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,244px),1fr))', gap: 4 } })
+const List = styled('div')({ marginTop: 12, '& .MuiFormGroup-root': { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,236px),1fr))', gap: '4px 20px' } })
 
-const Sample = styled('div')({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 4, alignItems: 'center', overflowWrap: 'anywhere', '& small': { whiteSpace: 'normal' }, '& > div': { textAlign: 'center', fontVariantNumeric: 'tabular-nums' }, '& > div > small': { display: 'block', fontSize: '0.8rem' } })
+const Sample = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(72px,auto)',
+  gap: 4,
+  alignItems: 'center',
+  overflowWrap: 'anywhere',
+  '& small': { whiteSpace: 'normal' },
+  '& > div': { textAlign: 'center', fontVariantNumeric: 'tabular-nums' },
+  '& > div > small': { display: 'block', fontSize: '0.8rem' },
+})
 function Voice({ value, voice, lang, title, price, on }: { value: string; voice: string; lang: { code: string; speech: { trial: string } }; title?: string; price: number | null; on: boolean }) {
   const { t } = useTranslation('player')
   const mannerOf = useMannerOf()

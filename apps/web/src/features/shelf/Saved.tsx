@@ -149,8 +149,8 @@ export function SavedSection() {
     <Section>
       <SectionHead>
         <h2>{t('saved')}</h2>
-        {samples > 0 && <small>{t('favorites:samples', { count: samples })}</small>}
-        <Button testId={ids.shelf.allFavorites} iconEnd="chevronRight" onClick={() => go(paths.favorites)} sx={{ mr: -3 }}>
+        {samples > 0 && samples < total && <small>{t('favorites:samples', { count: samples })}</small>}
+        <Button testId={ids.shelf.allFavorites} iconEnd="chevronRight" onClick={() => go(paths.favorites)} edge="end">
           {t('savedAll', { count: total })}
         </Button>
       </SectionHead>

@@ -6,7 +6,7 @@ import { styled } from '@mui/material/styles'
 import { type FormEvent, type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { partOf } from '../testids.ts'
-import { role } from '../theme/index.ts'
+import { role, typeSize } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
@@ -32,7 +32,8 @@ const Form = styled('form')(({ theme }) => ({
     display: 'grid',
     flex: 'none',
     gridTemplateColumns: 'var(--aside) minmax(0,1fr)',
-    gridTemplateRows: 'auto auto auto',
+    // 封面比旁边的字高时，多出来的空放在标题那几行的下面，不把它们撑开
+    gridTemplateRows: 'auto 1fr auto',
     alignItems: 'start',
     columnGap: 18,
     padding: '28px 28px 0',
@@ -52,6 +53,7 @@ const Form = styled('form')(({ theme }) => ({
     },
     [theme.breakpoints.up(800)]: {
       '--aside': '208px',
+      gridTemplateRows: 'auto auto auto',
       columnGap: 36,
       padding: '32px 32px 0',
       '& > *, & > .MuiDialogContent-root > *': { gridColumn: 2 },
@@ -68,6 +70,17 @@ export const FieldRow = styled('div', { shouldForwardProp: (p) => p !== 'reverse
   [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)' },
   variants: [{ props: { reverse: true }, style: { [theme.breakpoints.up('sm')]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.5fr)' } } }],
 }))
+/** 左边名字、右边选一个的一行。上下几行和输入框一样，左右两边都对齐 */
+export const ChoiceRow = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '4px 16px',
+  minHeight: 44,
+  '& > :first-child': { flex: '1 0 110px', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  '& > :nth-child(2):last-child:not(.MuiInputBase-root)': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant') },
+  '& > .MuiInputBase-root': { marginRight: -8 },
+})
 const Space = styled('span')({ flex: 1 })
 /** 没有按钮的弹窗，下面留一点空 */
 const Foot = styled('div')({ flex: 'none', height: 12 })

@@ -77,7 +77,7 @@
   },
   "ask": {
     "title": "Let {{name, before}} use your YuiBook?",
-    "who": "{{site}} · signed in as {{email}}",
+    "who": "{{site}} · signed in as",
     "here": "A program on this device",
     "read": "See your records",
     "readHint": "Shelf, progress, favorites, notes and lookups",

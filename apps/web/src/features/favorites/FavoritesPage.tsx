@@ -8,6 +8,7 @@ import {
   allFavorites,
   allTags,
   type Book,
+  brief,
   type FavoriteView,
   faceOf,
   filterFavorites,
@@ -22,6 +23,7 @@ import { ids } from '../../testids.ts'
 import { ellipsis, fadeBelow, radius, role, typeSize } from '../../theme/index.ts'
 import {
   ActionMenu,
+  BookText,
   Button,
   FootNote,
   IconButton,
@@ -78,6 +80,17 @@ const Head = styled('div')(({ theme }) => ({
   [theme.containerQueries('page').down(390)]: { gap: 0, '& > h1': { fontSize: typeSize.title }, '& > button': { width: 44 } },
 }))
 const DetailBody = styled('div')({ padding: '8px 8px 64px' })
+/** 选多条时右边列出选了哪些。选了几条，左边最上面写着 */
+const Picked = styled('ul')({
+  padding: '12px 20px',
+  '& > li': {
+    padding: '12px 0',
+    overflowWrap: 'anywhere',
+    '& > b': { display: 'block', fontSize: typeSize.subtitle, lineHeight: '28px', fontWeight: 600 },
+    '& > span': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant') },
+  },
+  '& > li + li': { borderTop: `1px solid ${role('outline-variant')}` },
+})
 /** 往下翻时筛选留在上面；手机上只留种类那一行 */
 const Filters = styled('div')(({ theme }) => ({
   position: 'sticky',
@@ -473,13 +486,17 @@ export function FavoritesPage() {
           <Detail testId={ids.favorites.detail} label={t('detail')} scrollRef={lookupScroll}>
             <DetailBody>
               {picking ? (
-                <Nothing>
-                  <h2>{chosen.length ? t('pick.count', { count: chosen.length }) : t('pick.none')}</h2>
-                  {chosen.slice(0, 6).map((v) => (
-                    <p key={v.id}>{v.text}</p>
+                <Picked aria-label={t('pick.count', { count: chosen.length })}>
+                  {chosen.slice(0, 40).map((v) => (
+                    <li key={v.id}>
+                      <BookText as="b" lang={v.lang}>
+                        {v.text}
+                      </BookText>
+                      <span>{brief(v.meaning)}</span>
+                    </li>
                   ))}
-                  {chosen.length > 6 && <p>…</p>}
-                </Nothing>
+                  {chosen.length > 40 && <li>…</li>}
+                </Picked>
               ) : !shown.length ? (
                 none
               ) : (

@@ -32,6 +32,8 @@ const Grid = styled('div')({
   gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
   columnGap: GAP,
   marginInline: -10,
+  // 第一行上面不画线，译文和单词中间的空已经分开了
+  '& > button:first-of-type, & > [data-shape=half]:first-of-type + [data-shape=half]': { borderTopColor: 'transparent' },
   // 展开的内容自己有底色，紧接着的那一行上面不再画线
   '& > [data-word-detail] + *, & > [data-word-detail] + [data-shape=half] + [data-shape=half]': { borderTopColor: 'transparent' },
 })
@@ -71,8 +73,8 @@ const Cell = styled(Pressable)({
   '&.Mui-focusVisible': { zIndex: 1, outlineOffset: -2 },
   '&[data-on]': { background: 'var(--picked)', borderRadius: radius.small, borderTopColor: 'transparent', '& > svg': { opacity: 1 }, '&::before': { content: '""', position: 'absolute', inset: '0 auto 0 0', width: 4, borderRadius: `${radius.small}px 0 0 ${radius.small}px`, background: role('primary') } },
   '&[aria-expanded=true]': { borderRadius: `${radius.small}px ${radius.small}px 0 0`, '& > svg': { transform: 'rotate(180deg)' }, '&::before': { borderRadius: `${radius.small}px 0 0 0` } },
-  // 选中的那一行下面的线不再画
-  '&[data-on] + *': { borderTopColor: 'transparent' },
+  // 选中的那一行下面的线不再画。并排的两格，旁边那一格的线留着
+  '&[data-on]:not([data-shape=half]) + *': { borderTopColor: 'transparent' },
 })
 const Detail = styled('div')({
   gridColumn: '1/-1',

@@ -35,6 +35,7 @@ const Actions = styled('div')({
   alignItems: 'center',
   justifyContent: 'flex-end',
   '& > button': { minHeight: 44, height: 'auto', maxWidth: '100%', whiteSpace: 'normal', paddingInline: 12 },
+  '& > .MuiButton-filled': { minWidth: 72, paddingInline: 20 },
   gap: 8,
 })
 const Sum = styled('p')({

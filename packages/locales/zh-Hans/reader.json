@@ -5,6 +5,7 @@
   "chapterPagesShort": "本章",
   "layoutPages": "本章页码随版式和字号变化",
   "bookProgress": "第 {{n}} / {{total}} 章 · 全书 {{progress}}%",
+  "bookPercent": "全书 {{progress}}%",
   "keyboard": "正文。J 下一句，K 上一句，回车查看解释。",
   "scrollTip": "向上滑动开始阅读 ↑",
   "pageTip": "向左滑动翻页 ←",

@@ -69,7 +69,7 @@
   },
   "ask": {
     "title": "让 {{name, before}}使用你的 YuiBook？",
-    "who": "{{site}} · 当前账号 {{email}}",
+    "who": "{{site}} · 当前账号",
     "here": "这台设备上的程序",
     "read": "看记录",
     "readHint": "书架、进度、收藏、笔记、查过的",

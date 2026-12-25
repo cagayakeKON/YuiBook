@@ -68,7 +68,7 @@ const Row = styled('li')({
   background: role('paper'),
   '&[aria-current=true]': { background: role('primary-container') },
   '@media (hover: hover)': { '&:not([aria-current=true]):hover': { background: role('surface-container-low') }, '& > .edit:not(:focus-within)': { opacity: 0 }, '&:hover > .edit, &[aria-current=true] > .edit': { opacity: 1 } },
-  [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingInline: 8, gap: '0 4px', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
+  [NARROW]: { gridTemplateColumns: 'minmax(0,1fr) auto', paddingInline: 16, gap: '0 4px', '& > .text': { gridColumn: '1/-1' }, '& > .time': { order: 2, margin: '8px 0 0', justifySelf: 'start' }, '& > .edit': { order: 3, alignSelf: 'end' } },
 })
 /** 整行已经会变色，字自己不再盖一层 */
 const Text = styled(Pressable)({ backgroundImage: 'none', fontSize: typeSize.subtitleLarge, lineHeight: 1.75, fontWeight: 500, padding: '8px 0', minHeight: 44, borderRadius: radius.small })

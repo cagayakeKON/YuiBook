@@ -83,9 +83,11 @@ const Row = styled('div')({
 /** 窄屏先显示日期和总计，选中日期后在下一行读每项用量。 */
 const Table = styled('div')({
   maxHeight: 360,
+  marginTop: 12,
   '& tr.detail': { display: 'none' },
   '@container pane (max-width:660px)': {
     '& tr > :nth-child(n+3)': { display: 'none' },
+    '& tr > :nth-child(2)': { paddingRight: 18 },
     '& tr.detail': { display: 'table-row', '& td': { padding: '8px 18px', whiteSpace: 'normal' } },
     '& tr.detail div': { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   },

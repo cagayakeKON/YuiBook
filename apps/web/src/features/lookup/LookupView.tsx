@@ -50,6 +50,8 @@ const Top = styled('div')(({ theme }) => ({
   },
   [theme.breakpoints.down('sm')]: { padding: '8px 0' },
 }))
+/** 笔记有两份时放在最前面，和下面的内容对齐 */
+const Conflict = styled('div')({ padding: '4px var(--columns-pad,0) 28px' })
 const Body = styled('div')({ animation: enterAnimation, '&[data-still]': { animation: 'none' } })
 
 /** 现在看的结果。取消收藏以后，正在看的内容不会跟着消失 */
@@ -77,7 +79,7 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
   const full = r.kind === 'sentence' || r.kind === 'image'
   return (
     <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={writing || whole.asking ? 'waiting' : 'done'}>
-      {conflict && notes}
+      {conflict && <Conflict>{notes}</Conflict>}
       <ResultHeader whole={whole} writing={writing} />
       {!writing && whole.meaning === 'none' && r.query && <OtherLanguages query={r.query} native={nativeOf(r)} />}
       <TwoColumns

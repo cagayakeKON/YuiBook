@@ -101,7 +101,7 @@ export const SectionHead = styled('div')(({ theme }) => ({
   '& > h2': { ...theme.typography.h2, marginRight: 'auto' },
 }))
 /** 列表最下面的一句说明 */
-export const FootNote = styled('p')({ width: '100%', color: role('on-surface-variant'), fontSize: 14, lineHeight: '22px', '& > button': { marginInline: 4 } })
+export const FootNote = styled('p')({ width: '100%', color: role('on-surface-variant'), fontSize: 14, lineHeight: '22px', '& > button:not([data-edge])': { marginInline: 4 } })
 /** 什么也没找到时 */
 export const Nothing = styled('div')({ padding: '40px 4px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 18, fontSize: 18, lineHeight: '28px', overflowWrap: 'anywhere' })
 export const RowScroll = styled('div')({ overflow: 'auto hidden', ...hideScrollbar })
