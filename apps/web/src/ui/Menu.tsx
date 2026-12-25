@@ -9,9 +9,13 @@ import { useBackLayer } from './useBackLayer.ts'
 
 export interface Action {
   testId: string
+  /** 同一个 testId 有好几项时，区分是哪一项 */
+  id?: string
   label: string
   icon?: IconName
   danger?: boolean
+  /** 几项里选一个时，选着的是不是它 */
+  checked?: boolean
   onSelect(): void
 }
 export type ActionGroups = (Action | false | null | undefined)[][]
@@ -75,13 +79,15 @@ export function ActionMenu({ control, groups, label, heading }: { control: MenuC
           <MenuItem
             key={a.testId + a.label}
             data-testid={a.testId}
+            data-id={a.id}
+            {...(a.checked === undefined ? {} : { role: 'menuitemradio', 'aria-checked': a.checked })}
             data-danger={a.danger || undefined}
             onClick={() => {
               control.close()
               a.onSelect()
             }}
           >
-            {a.icon ? <Icon name={a.icon} size={20} /> : <Blank />}
+            {a.icon || a.checked ? <Icon name={a.icon ?? 'check'} size={20} /> : <Blank />}
             {a.label}
           </MenuItem>
         )),

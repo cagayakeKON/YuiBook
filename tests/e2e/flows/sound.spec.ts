@@ -18,7 +18,8 @@ test.describe('收藏里一次只念一条', () => {
   /** 出声的按钮自己换回来，就是念完了 */
   const done = async (app: App, button: Locator) => {
     await expect(button).toHaveAttribute('data-state', 'sounding')
-    await expect(button).not.toHaveAttribute('data-state', 'sounding')
+    // 有录音的，放的是书里那一句，有几秒长
+    await expect(button).not.toHaveAttribute('data-state', 'sounding', { timeout: 15_000 })
     // 要是会接着放下一条，这么久早就响了
     await app.page.waitForTimeout(1200)
   }
@@ -36,7 +37,19 @@ test.describe('收藏里一次只念一条', () => {
     await done(app, play)
     expect(await app.heard()).toHaveLength(2)
     await expect(app.mini.bar).toHaveCount(0)
-    await expect(app.lookup.result).toHaveCount(0)
+    await expect(f.detail.root).toHaveCount(0)
+  })
+  test('详情里念单词、念原句，也都是念完就停，没有播放条', async ({ app }) => {
+    await app.start('/favorites')
+    const { detail } = app.favorites
+    await app.favorites.open('瓜実顔')
+    await detail.speak.click()
+    await done(app, detail.speak)
+    expect(await app.heard()).toEqual(['朗读 瓜実顔'])
+    await detail.play.click()
+    await done(app, detail.play)
+    expect(await app.heard()).toHaveLength(2)
+    await expect(app.mini.bar).toHaveCount(0)
   })
   test('念到一半换一条，前一条停下，只念新的；再点一下就停', async ({ app }) => {
     await app.start('/favorites')
@@ -56,21 +69,23 @@ test.describe('收藏里一次只念一条', () => {
     await app.start('/favorites')
     const f = app.favorites
     const named = (root: Locator) => root.locator('button,[role=menuitem]').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
-    const { menuSelect, menuCopyAll, menuTags, menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
+    const { menuSelect, menuCopyAll, menuTags, mine, clearSamples, menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
     // 列表以外能按的，一样样都认得
     const head = new Set(await named(f.root.locator('header')))
-    const { kind, filter, display, more, add } = ids.favorites
-    expect([...head].sort()).toEqual([kind, filter, display, more, add].sort())
+    const { kind, filter, sort, columns, searchOpen, more, add } = ids.favorites
+    expect([...head].filter((id) => id !== searchOpen).sort()).toEqual([kind, filter, sort, columns, more, add].sort())
     await page.getByTestId(more).click()
     await expect(page.getByTestId(menuSelect)).toBeVisible()
-    expect(await named(page.getByRole('menu'))).toEqual([menuSelect, menuCopyAll, menuTags])
+    expect(await named(page.getByRole('menu'))).toEqual([menuSelect, menuCopyAll, menuTags, mine, clearSamples])
     await page.keyboard.press('Escape')
     await f.item('瓜実顔').click({ button: 'right' })
     await expect(f.menuItem('Details')).toBeVisible()
     expect(await named(page.getByRole('menu'))).toEqual([menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuSelect, menuRemove])
     await f.menuItem('Select').click()
     await expect(f.pick.count).toContainText('1')
-    expect((await named(f.pick.bar)).sort()).toEqual([pickExit, pickAll, pickTag, pickCopy, pickRemove].sort())
+    expect((await named(f.pick.bar)).filter((id) => id !== searchOpen && id !== filter).sort()).toEqual([pickExit, pickAll].sort())
+    const below = page.getByRole('toolbar', { name: text('favorites', 'pick.actions') })
+    expect(await named(below)).toEqual([pickTag, pickCopy, pickRemove])
     expect(await app.heard()).toHaveLength(0)
   })
   test('后台正听着的书让它先念，念完书还在播放条上，按一下接着听', async ({ app }) => {

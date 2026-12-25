@@ -619,6 +619,7 @@ test('听原句在最前面，按下变成停止，收藏的是整句', async ({
   await expect(reader.listenOnce).toHaveAttribute('data-state', 'paused')
   await reader.saveSentence.click()
   await app.start('/favorites')
+  await app.favorites.kind('all').click()
   await expect(app.favorites.items.first()).toHaveAttribute('data-kind', 'sentence')
 })
 

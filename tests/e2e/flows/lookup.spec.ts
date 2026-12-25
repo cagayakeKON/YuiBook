@@ -155,7 +155,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
     })
     test('收藏里没有，去查一下，退回收藏，要找的字还在', async ({ app, page }) => {
       await app.start('/favorites')
-      await app.favorites.search.fill('蜻蛉')
+      await app.favorites.find('蜻蛉')
       await app.favorites.lookUp.click()
       await expect(app.lookup.error).toBeVisible()
 

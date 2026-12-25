@@ -169,15 +169,10 @@ test('书架上只找到一本时，封面不变大', async ({ app }) => {
 
 test('收藏里找不到时，旁边不留着上一个词', async ({ app }) => {
   await app.start('/favorites')
-  if ((app.page.viewportSize()?.width ?? 0) >= 960) {
-    await app.favorites.details('瓜実顔').click()
-    await expect(app.lookup.result).toBeVisible()
-  }
-  await app.favorites.search.fill('どこにもない言葉')
+  if ((app.page.viewportSize()?.width ?? 0) >= 740) await app.favorites.open('瓜実顔')
+  await app.favorites.find('どこにもない言葉')
   await expect(app.favorites.none).toBeVisible()
-  await expect(app.lookup.result).toHaveCount(0)
-  await expect(app.lookup.meaning).toHaveCount(0)
-  await expect(app.favorites.detail).toHaveCount(0)
+  await expect(app.favorites.detail.root).toHaveCount(0)
 })
 
 test.describe('声音', () => {

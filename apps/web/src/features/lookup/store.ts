@@ -12,13 +12,10 @@ interface Snapshot {
   ref: ResultRef
   scroll: number
   from: string | null
-  asked: boolean
 }
 interface OpenOptions {
   direct?: boolean
   from?: string
-  /** 是人自己要查才打开的，不是顺着翻过来的 */
-  asked?: boolean
   history?: LookupRecord
 }
 export interface LookupState {
@@ -45,22 +42,16 @@ export interface LookupState {
   direct: boolean
   /** 独立详情页所属的栏目。阅读面板直达时没有栏目。 */
   from: string | null
-  /** 在翻看收藏：只看存着的，不自己去问 AI。一层层点进去也一样 */
-  browsing: boolean
-  /** 翻看收藏时，这一条是人自己要查才打开的，那就去查 */
-  asked: boolean
   /** 换一次内容加一。查好了接着显示，不算换 */
   turn: number
 }
-const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], direct: false, from: null, browsing: false, asked: false, turn: 0 }
+const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], direct: false, from: null, turn: 0 }
 export const useLookup = create<LookupState>(() => HOME)
 const { getState: get, setState: set } = useLookup
 
 /** 送去看的图片最长的一边 */
 const IMAGE_SIZE = 1568
 let job = 0
-/** 详情从旁栏换到整屏、再换回来时，原来滚到哪里 */
-let carried: number | null = null
 let pendingRef: { ref: ResultRef; options: OpenOptions; job: number } | null = null
 /** 显示结果的那一块，返回时要回到原来的位置。同一时间只有一块 */
 export const lookupScroll: { current: HTMLElement | null } = { current: null }
@@ -71,8 +62,8 @@ const show = (next: Partial<LookupState>) => {
   scroller()?.scrollTo({ top: 0 })
 }
 const push = (): Snapshot[] => {
-  const { status, ref, pile, from, asked } = get()
-  return status === 'result' && ref ? [...pile, { ref, from, asked, scroll: scroller()?.scrollTop ?? 0 }] : pile
+  const { status, ref, pile } = get()
+  return status === 'result' && ref ? [...pile, { ref, from: get().from, scroll: scroller()?.scrollTop ?? 0 }] : pile
 }
 const remember = (ref: ResultRef) => {
   const found = resolveResult(getData(), ref)
@@ -98,14 +89,14 @@ export const lookup = {
     job++
     show({ direct: true })
   },
-  /** 自己打开查询。上次是从别处直接点进来的、在翻收藏的，就从首页开始，不然接着看上次的 */
+  /** 自己打开查询。上次是从别处直接点进来的，就从首页开始，不然接着看上次的 */
   visit() {
-    if (get().direct || get().browsing) lookup.home()
+    if (get().direct) lookup.home()
   },
   /** 打开一个结果。direct 是从别处直接点进来的。书里已经没有它了就返回 false */
   open(ref: ResultRef, options: OpenOptions = {}): boolean {
-    const { direct = false, asked = false, history } = options
-    const origin = { direct: direct || get().direct, from: direct ? (options.from ?? null) : get().from, browsing: direct ? options.from === paths.favorites : get().browsing, asked }
+    const { direct = false, history } = options
+    const origin = { direct: direct || get().direct, from: direct ? (options.from ?? null) : get().from }
     const mine = ++job
     const found = resolveResult(getData(), ref)
     if (!found) {
@@ -135,17 +126,7 @@ export const lookup = {
   /** 在收藏的详情栏里看一条，不记进“查过的” */
   show(ref: ResultRef) {
     job++
-    show({ status: 'result', ref, browsing: true })
-  },
-  /** 同一个详情换个地方显示：转过屏幕时，旁栏和整屏互相换。内容、看到第几层都不变，也不重新查 */
-  handOver(from: string | null) {
-    carried = scroller()?.scrollTop ?? null
-    set({ direct: from !== null, from })
-  },
-  /** 换过来以后，滚到原来的位置 */
-  arrive() {
-    if (carried !== null) scroller()?.scrollTo({ top: carried })
-    carried = null
+    show({ status: 'result', ref })
   },
   async ask(text: string, { image = null, at = null, fresh = false, bookId = at?.bookId ?? null, native: requested }: Asking = {}) {
     const query = text.trim()
@@ -162,7 +143,7 @@ export const lookup = {
       }
       const local = findLocal(getData(), query, native, at)
       if (local && lookup.open(local)) {
-        set({ from: request.from, browsing: false })
+        set({ from: request.from })
         return
       }
       const known = await attempt(
@@ -180,7 +161,7 @@ export const lookup = {
       }
       if (known.value) {
         lookup.open({ type: 'free', result: { ...known.value, explainLang: native } })
-        set({ from: request.from, browsing: false })
+        set({ from: request.from })
         return
       }
     }
@@ -229,10 +210,10 @@ export const lookup = {
   /** 退一层。退到头了返回 false */
   back(): boolean {
     job++
-    const { pile, error, query, direct, browsing, turn } = get()
+    const { pile, error, query, direct, turn } = get()
     const last = pile.at(-1)
     if (last) {
-      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), direct, from: last.from, browsing, asked: last.asked, turn: turn + 1 })
+      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), direct, from: last.from, turn: turn + 1 })
       requestAnimationFrame(() => scroller()?.scrollTo({ top: last.scroll }))
       return true
     }

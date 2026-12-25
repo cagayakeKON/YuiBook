@@ -13,15 +13,15 @@ import { lookup } from './store.ts'
  */
 export const ResultPlace = createContext<'page' | 'here' | (() => void)>('page')
 
-/** 打开一个词、一句话。书里已经没有它了就返回 false。asked 是点了“查这个词”，翻看收藏时只有这样才去问 AI */
-export function useOpenResult(): (ref: ResultRef, asked?: boolean) => boolean {
+/** 打开一个词、一句话。书里已经没有它了就返回 false */
+export function useOpenResult(): (ref: ResultRef) => boolean {
   const place = useContext(ResultPlace)
   const { pathname } = useLocation()
   const go = useGo()
   return useCallback(
-    (ref, asked = false) => {
-      if (place === 'here') return lookup.open(ref, { asked })
-      if (!lookup.open(ref, place === 'page' ? { direct: true, asked, from: pathname } : { direct: true, asked })) return false
+    (ref) => {
+      if (place === 'here') return lookup.open(ref)
+      if (!lookup.open(ref, place === 'page' ? { direct: true, from: pathname } : { direct: true })) return false
       if (place === 'page') go(paths.lookup)
       else place()
       return true

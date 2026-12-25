@@ -213,14 +213,19 @@ export interface FavoriteFilter {
   kind: FavoriteKind | 'all'
   bookId: string
   tagId: string
+  /** 不是从书里来的：自己加的，或者查询时存的 */
+  from: '' | 'own' | 'lookup'
   /** 只看哪个外面的 AI 存的 */
   by: string
   query: string
-  order: 'recent' | 'book'
+  order: 'recent' | 'oldest' | 'book'
 }
 export function filterFavorites(list: FavoriteView[], f: FavoriteFilter): FavoriteView[] {
   const q = f.query.trim().toLowerCase()
-  const found = list.filter((v) => (!f.mine || !v.record.sample) && (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.by || v.record.by === f.by) && (!q || favoriteMatch(v, q)))
+  const found = list.filter(
+    (v) => (!f.mine || !v.record.sample) && (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.from || (v.record.source.from === f.from && !v.record.by)) && (!f.by || v.record.by === f.by) && (!q || favoriteMatch(v, q)),
+  )
+  if (f.order === 'oldest') found.reverse()
   if (f.order === 'book') {
     // 几本书之间还是最近存过的在前，一本书里面照它的先后
     const turns = [...new Set(found.map((v) => v.book))]

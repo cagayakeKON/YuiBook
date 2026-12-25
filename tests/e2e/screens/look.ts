@@ -10,10 +10,10 @@ const COVERS = [ids.shelf.bookCover, ids.shelf.art, ids.shelf.spine]
 /** 用尺子量出来的问题：横向滚动、太小的按钮、被切掉的字、叠在一起的字、没有铺满 */
 export const layoutProblems = (page: Page, { pseudo = false } = {}): Promise<string[]> =>
   page.evaluate(
-    ([inText, pseudo, table]) => {
+    ([inText, pseudo, table, kinds]) => {
       const problems: string[] = []
       // 分段选择放不下时本来就能横着滚。真的语言要放得下，假语言不用
-      const SEGMENTS = '.MuiToggleButtonGroup-root'
+      const SEGMENTS = `.MuiToggleButtonGroup-root,[data-testid="${kinds}"]`
       // 五列的表格在手机上放不下，本来就是在自己的框里横着滚
       const TABLE = `[data-testid="${table}"]`
       const name = (el: Element) => {
@@ -125,7 +125,7 @@ export const layoutProblems = (page: Page, { pseudo = false } = {}): Promise<str
         }
       return [...new Set(problems)].slice(0, 12)
     },
-    [IN_TEXT, pseudo, ids.settings.usageTableBox] as const,
+    [IN_TEXT, pseudo, ids.settings.usageTableBox, ids.favorites.kinds] as const,
   )
 
 /** 内容离画面左右两边最远空了多少。宽屏时要铺满，不能缩在中间 */

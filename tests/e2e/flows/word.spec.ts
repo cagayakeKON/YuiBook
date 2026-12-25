@@ -71,13 +71,15 @@ test('以前收藏的单词也有标签和朗读按钮；查不到重音就不�
   const tags = (text: string) => app.favorites.row(text).getByTestId(ids.word.tags).locator('[data-id]')
   await expect(tags('瓜実顔')).toHaveText(['名', '0·4'])
   await expect(tags('判然')).toHaveText(['副'])
-  // 朗读按钮在这一条的右上角，在单词的右边，不低过单词那一行
+  // 朗读按钮在单词的右边，不高过读音、不低过单词那一行
   const [word, reading, speaker] = [await box(app.favorites.item('瓜実顔').locator('.word')), await box(app.favorites.item('瓜実顔').locator('.reading')), await box(app.favorites.speak('瓜実顔'))]
   expect(speaker.x).toBeGreaterThanOrEqual(word.x + word.width - 1)
   const middle = speaker.y + speaker.height / 2
   expect(middle).toBeGreaterThan(reading.y)
   expect(middle).toBeLessThan(word.y + word.height)
-  expect([Math.round(speaker.width), Math.round(speaker.height)]).toEqual([44, 44])
+  // 看得见的小一点，外面还有一圈也点得到
+  const more = await app.favorites.speak('瓜実顔').evaluate((el) => ['width', 'height'].map((k) => Number.parseFloat(getComputedStyle(el, '::after').getPropertyValue(k))))
+  expect(Math.min(...more)).toBeGreaterThanOrEqual(44)
 })
 
 test('同一个词在阅读、收藏、详情里念，只请求一次，念的是原形', async ({ app, services }) => {

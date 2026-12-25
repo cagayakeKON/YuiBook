@@ -127,6 +127,11 @@ async function asking(app: App, name = 'Claude', redirect?: string) {
   await page.goto(`${page.url()}&pseudo`)
   await expect(app.consent.page).toHaveAttribute('data-state', 'ask')
 }
+/** 换到这一种，打开最前面那一条的详情 */
+async function openFirst({ favorites }: App, kind: 'sentence' | 'grammar') {
+  await favorites.kind(kind).click()
+  await favorites.open((await favorites.items.first().getAttribute('data-id')) ?? '')
+}
 /** 一条收藏，两台设备上的笔记不一样 */
 async function twoNotes(app: App) {
   await openAccount(app)
@@ -140,7 +145,7 @@ async function twoNotes(app: App) {
   })
   const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
   await app.start(`/favorites${pseudo ? '?pseudo' : ''}`)
-  await app.favorites.details('夕立').click()
+  await app.favorites.open('夕立')
   await expect(app.lookup.twoNotes).toBeVisible()
 }
 const alignJob = (state: string, more = {}) => ({ id: 'align/rasho', kind: 'align' as const, bookId: 'rasho', state, done: 50, total: 93, cost: 1.12, ...more })
@@ -656,39 +661,34 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   missing: { path: '/read/nope' },
-  favoritesCompact: {
+  favoritesDetail: { path: '/favorites', go: (app) => app.favorites.open('瓜実顔'), shot: true },
+  favoritesSentence: { path: '/favorites', go: (app) => openFirst(app, 'sentence') },
+  favoritesGrammar: { path: '/favorites', go: (app) => openFirst(app, 'grammar') },
+  favoritesNote: {
     path: '/favorites',
     go: async (app) => {
-      // 第二次来时已经是紧凑的了
-      if (!(await app.favorites.compact.first().isVisible())) await app.favorites.show({ density: 'compact' })
-      await expect(app.favorites.compact.first()).toBeVisible()
-    },
-  },
-  favoritesDetail: {
-    path: '/favorites',
-    go: async (app) => {
-      await app.favorites.details('瓜実顔').click()
-      await expect(app.lookup.result).toBeVisible()
-    },
-  },
-  favoritesDeep: {
-    path: '/favorites',
-    go: async (app) => {
-      await app.favorites.kind('sentence').click()
-      await app.favorites.details((await app.favorites.items.first().getAttribute('data-id')) ?? '').click()
-      await app.lookup.part(0).click()
-      await app.lookup.partOpen.click()
-      await expect(app.lookup.meaning).toBeVisible()
+      await app.favorites.open('判然')
+      await app.favorites.detail.write.click()
+      await expect(app.favorites.detail.input).toBeFocused()
     },
   },
   favorites: { path: '/favorites', shot: true, fill: true },
   favoritesFilter: { path: '/favorites', go: (app) => app.favorites.filter.button.click() },
-  favoritesDisplay: { path: '/favorites', go: (app) => app.favorites.display.button.click() },
+  favoritesSort: { path: '/favorites', go: (app) => app.favorites.sort.click() },
+  favoritesAll: { path: '/favorites', go: (app) => app.favorites.kind('all').click(), fill: true },
   favoritesColumns: {
     path: '/favorites',
     go: async (app) => {
-      await app.favorites.show({ columns: (app.page.viewportSize()?.width ?? 0) < 600 ? 2 : 3 })
-      await expect(app.favorites.items.first()).toBeVisible()
+      await app.favorites.columns((app.page.viewportSize()?.width ?? 0) < 600 ? 2 : 3)
+      await app.favorites.kind('all').click()
+    },
+  },
+  favoritesOne: { path: '/favorites', go: (app) => app.favorites.columns(1) },
+  favoritesSearch: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.find('死')
+      await expect(app.favorites.hint).toBeVisible()
     },
   },
   favoritesPick: {
@@ -701,7 +701,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   favoritesEmpty: {
     path: '/favorites',
     go: async (app) => {
-      if (!(await app.favorites.empty.isVisible())) await app.favorites.clearSamples.click()
+      if (!(await app.favorites.empty.isVisible())) await app.favorites.samples('clearSamples')
     },
   },
   addFavorite: { path: '/favorites', go: (app) => app.favorites.add.click() },
@@ -842,9 +842,10 @@ test.describe('英语界面', () => {
     'tapMode',
     'selection',
     'selectionMany',
-    'favoritesCompact',
     'favoritesDetail',
-    'favoritesDeep',
+    'favoritesSentence',
+    'favoritesGrammar',
+    'favoritesNote',
     'lookup',
     'readerQuiet',
     'bookmarks',
@@ -856,8 +857,10 @@ test.describe('英语界面', () => {
     'align',
     'favorites',
     'favoritesFilter',
-    'favoritesDisplay',
+    'favoritesSort',
+    'favoritesAll',
     'favoritesColumns',
+    'favoritesSearch',
     'favoritesPick',
     'addFavorite',
     'lookupWord',

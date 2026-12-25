@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import { allFavorites, allTags, filterFavorites, useData, useSettings } from '../../data/index.ts'
-import { inOrder, sheetsOf } from './sheets.ts'
 import { useFavorites } from './store.ts'
 
-/** 列表里现在有哪些：全部、筛过的、分成几张纸、选中的 */
+/** 列表里现在有哪些：全部、筛过的、选中的 */
 export function useList() {
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
@@ -18,15 +17,17 @@ export function useList() {
       order,
       bookId: all.some((v) => v.book?.id === wanted.bookId) ? wanted.bookId : '',
       tagId: allTags(records).some((x) => x.id === wanted.tagId) ? wanted.tagId : '',
+      from: all.some((v) => v.record.source.from === wanted.from && !v.record.by) ? wanted.from : '',
       by: all.some((v) => v.record.by === wanted.by) ? wanted.by : '',
     }),
     [wanted, order, all, records],
   )
-  const shown = useMemo(() => filterFavorites(all, filter), [all, filter])
-  const sheets = useMemo(() => sheetsOf(shown, order), [shown, order])
-  const keys = useMemo(() => inOrder(sheets).map((v) => v.id), [sheets])
+  /** 只差种类没有筛：每一种各有几条从这里数 */
+  const found = useMemo(() => filterFavorites(all, { ...filter, kind: 'all' }), [all, filter])
+  const shown = useMemo(() => (filter.kind === 'all' ? found : found.filter((v) => v.kind === filter.kind)), [found, filter.kind])
+  const keys = useMemo(() => shown.map((v) => v.id), [shown])
   // 选中以后换了筛选，看不见的也还选着
   const chosen = useMemo(() => all.filter((v) => picked?.has(v.id)), [all, picked])
   const samples = useMemo(() => all.filter((v) => v.record.sample).length, [all])
-  return { all, filter, shown, sheets, keys, picked, chosen, samples }
+  return { all, filter, found, shown, keys, picked, chosen, samples }
 }

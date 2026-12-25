@@ -49,23 +49,6 @@ export function citations(text: string, sentence: string): Cited[] {
   return out
 }
 
-/**
- * 语法的名字里写出来的字，在原句的哪里。例如「〜ている」是「横たえている」的最后三个字。
- * 至少两个字、只出现一次才认；写成几种样子的、中间隔着别的词的，都不猜。
- */
-export function patternAt(title: string, sentence: string): [number, number] | null {
-  const bare = title.replace(/[（(][^）)]*[）)]/g, '').trim()
-  if (/[／/…]/.test(bare)) return null
-  const parts = bare.split(/[〜～~]/).filter((p) => p.trim())
-  const core = parts.length === 1 ? (parts[0] ?? '').trim() : ''
-  if (core.length < 2) return null
-  const at = sentence.indexOf(core)
-  if (at < 0 || sentence.indexOf(core, at + 1) >= 0) return null
-  // 字母的语言要是整个的词
-  if (/^[a-z]/i.test(core) && (/[a-z]/i.test(sentence[at - 1] ?? '') || /[a-z]/i.test(sentence[at + core.length] ?? ''))) return null
-  return [at, at + core.length]
-}
-
 /** 原句的一段拆成词，每一截知道自己属于哪个词 */
 export function wordsWithin(s: Sentence, [from, to]: readonly [number, number]): { text: string; word: Sentence['words'][number] | null }[] {
   const out: { text: string; word: Sentence['words'][number] | null }[] = []

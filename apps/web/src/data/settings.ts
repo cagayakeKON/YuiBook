@@ -9,10 +9,8 @@ import { nameHere } from './space.ts'
 export type Turning = 'pages' | 'scroll'
 /** 在正文里点一句时怎么读：从这句一直往下读、只读这一句、不读 */
 export type Tap = 'onward' | 'once' | 'quiet'
-/** 收藏排几栏。手机上最多两栏 */
-export type Columns = 1 | 2 | 3
-/** 收藏里同一本书的怎么排：新存的在前，或者照书里的先后 */
-export type FavoriteOrder = 'recent' | 'book'
+/** 收藏怎么排：新存的在前、早存的在前，或者照书里的先后 */
+export type FavoriteOrder = 'recent' | 'oldest' | 'book'
 /** 用到 AI 的四件事：解释和解析、朗读、语音识别、对齐时判断是哪一句 */
 export type ModelUse = 'text' | 'speech' | 'hear' | 'decide'
 /** 名字一起存着，没有网也知道选的是什么 */
@@ -45,9 +43,6 @@ export interface Settings {
   sideGrammar: boolean
   sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
-  compactFavorites: boolean
-  /** 收藏排几栏，和密度无关。null 是还没选过，跟着宽度排 */
-  favoriteColumns: Columns | null
   favoriteOrder: FavoriteOrder
   tap: Tap
   /** 书架和书内查找正文共用。直接点击原文仍按 tap 朗读。 */
@@ -93,9 +88,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   sideGrammar: z.boolean(),
   sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
-  compactFavorites: z.boolean(),
-  favoriteColumns: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
-  favoriteOrder: z.enum(['recent', 'book']),
+  favoriteOrder: z.enum(['recent', 'oldest', 'book']),
   tap: z.enum(['onward', 'once', 'quiet']),
   searchResult: z.enum(['explain', 'locate']),
   learnedTap: z.boolean(),
@@ -118,7 +111,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar', 'compactFavorites', 'favoriteColumns'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -143,8 +136,6 @@ export const useSettings = create<Settings>()(
       sideGrammar: true,
       sentenceAction: 'actions',
       playerBar: 'auto',
-      compactFavorites: false,
-      favoriteColumns: null,
       favoriteOrder: 'recent',
       tap: 'once',
       searchResult: 'explain',

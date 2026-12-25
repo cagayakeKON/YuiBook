@@ -8,6 +8,7 @@ import { ids } from '../../testids.ts'
 import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, EmptyLayout, EmptyWords, Pressable, Seal } from '../../ui/index.ts'
 import { useToggleSaved } from '../saving/index.ts'
+import { favorites } from './store.ts'
 
 /** 本子的第一页：横线上写着书里的一句话 */
 const Sheet = styled('div')(({ theme }) => ({
@@ -69,7 +70,7 @@ export function EmptyFavorites({ book }: { book: Book | undefined }) {
           <Button testId={ids.favorites.emptyShelf} variant="tonal" size="large" icon="library" onClick={() => go(paths.shelf)}>
             {t('empty.shelf')}
           </Button>
-          <Button testId={ids.favorites.emptyAdd} size="large" icon="plus" onClick={() => editFavoriteDialog.open({})}>
+          <Button testId={ids.favorites.emptyAdd} size="large" icon="plus" onClick={() => editFavoriteDialog.open({ onSaved: favorites.added })}>
             {t('empty.add')}
           </Button>
         </div>

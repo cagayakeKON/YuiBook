@@ -69,7 +69,6 @@
   "unknown": "This word has no meaning yet",
   "section": {
     "source": "In your books",
-    "elsewhere": "Elsewhere in your books",
     "places_one": "{{count}} place",
     "places_other": "{{count}} places",
     "senses": "Meanings and examples",

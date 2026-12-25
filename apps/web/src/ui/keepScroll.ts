@@ -12,5 +12,5 @@ export function useKeepScroll(key: string): (el: HTMLElement | null) => (() => v
     [key],
   )
 }
-/** 再点一次当前的导航，回到最上面 */
-export const scrollToTop = (smooth: boolean): void => document.querySelector('main')?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
+/** 再点一次当前的导航，回到最上面。标题栏不跟着滚的画面，滚的是里面标了 data-scroller 的那一块 */
+export const scrollToTop = (smooth: boolean): void => (document.querySelector('main [data-scroller]') ?? document.querySelector('main'))?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })

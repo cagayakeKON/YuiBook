@@ -50,6 +50,7 @@ export const typeSize = {
   titleLarge: 24,
   headingSmall: 26,
   heading: 28,
+  headingMedium: 30,
   headingLarge: 32,
   displaySmall: 36,
   display: 38,

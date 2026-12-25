@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import type { GrammarPoint } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
-import { type Book, grammarDraft, type Sentence } from '../../data/index.ts'
+import { type Book, grammarDraft, patternAt, type Sentence } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, role } from '../../theme/index.ts'
 import { BookText, Pressable } from '../../ui/index.ts'
@@ -11,7 +11,7 @@ import { RULE, size } from './look.ts'
 import { placeOf } from './parts.tsx'
 import { Nothing, Waiting } from './Structure.tsx'
 import { type Opened, reader } from './store.ts'
-import { exampleOf, patternAt, wholeWords } from './study.ts'
+import { exampleOf, wholeWords } from './study.ts'
 
 const Point = styled('li')({
   position: 'relative',

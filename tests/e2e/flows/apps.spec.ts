@@ -63,7 +63,7 @@ test('打开总开关，同意以后 Claude 存的单词马上看得到；一起
   await expect(app.apps.app('Claude')).toHaveCount(0)
   expect(await claude.save('水瓜')).toBe(401)
   await app.start('/favorites')
-  await app.favorites.search.fill('硝子戸')
+  await app.favorites.find('硝子戸')
   await expect(app.favorites.items).toHaveCount(0, { timeout: 15_000 })
 })
 test('登录后直接看恢复范围和所选权限，拒绝不改变开关', async ({ app, page }) => {
