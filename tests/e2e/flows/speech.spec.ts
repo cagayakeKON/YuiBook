@@ -150,7 +150,7 @@ test('选声音不合成，独立试听不改默认，已存的样音可复用�
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.settings.go('models')
-  await app.settings.model('speech').click()
+  await (await app.settings.revealModel('speech')).click()
   await app.settings.voice.click()
   await app.speech.voice('Puck').click()
   await app.speech.voice('Kore').click()

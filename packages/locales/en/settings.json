@@ -284,5 +284,65 @@
     "import": "Import interrupted",
     "tasks": "Background tasks couldn’t start",
     "render": "This page couldn’t be displayed"
+  },
+  "phone": {
+    "previewLabel": "Reading preview",
+    "themeLabel": "Theme",
+    "systemLanguage": "System",
+    "explainLabel": "Explanations",
+    "languageHint": "Only changes menus and controls, not book translations or explanations.",
+    "explainHint": "Default for new books, lookups and model trials. Existing books keep their own language under Edit.",
+    "groups": {
+      "ai": "AI services",
+      "accountData": "Account & data",
+      "manageServices": "Manage services"
+    },
+    "home": {
+      "modelsTitle": "Models & keys",
+      "modelsSummary": "Lookup, reading and alignment",
+      "usageTitle": "Usage & costs",
+      "noUsage": "No usage",
+      "loadFailed": "Load failed",
+      "accountTitle": "Account & sync",
+      "signedOut": "Signed out",
+      "synced": "Synced",
+      "syncing": "Syncing",
+      "offline": "Offline",
+      "pending": "Pending",
+      "savedTitle": "Saved data",
+      "savedEmpty": "Empty",
+      "savedItems": "Text & audio",
+      "noErrors": "No errors"
+    },
+    "keys": {
+      "oneLinked": "1 linked",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "checkKeys": "Check keys",
+      "serviceKeys": "Service keys",
+      "count": "{{connected, number}} / {{total, number}}",
+      "sharedNote": "A key is shared by features using that service and stays on this device."
+    },
+    "ai": {
+      "title": "AI settings",
+      "reset": "Reset",
+      "textTitle": "Explanations & lookup",
+      "speechTitle": "Read aloud",
+      "alignTitle": "Recording alignment",
+      "textModel": "Text model",
+      "speechModel": "Voice model",
+      "voiceMode": "Read aloud mode",
+      "aiVoice": "AI voice",
+      "deviceVoice": "Device voice",
+      "deviceVoiceSummary": "Device voice, no key required",
+      "deviceVoiceHint": "The built-in device voice needs no service key.",
+      "voiceLabel": "Default voice",
+      "hearModel": "Speech recognition",
+      "decideModel": "Alignment decisions",
+      "decideHint": "Optional check for ambiguous matches"
+    },
+    "saved": {
+      "syncNotice": "Deleting synced data removes it from every synced device. Books, favorites and notes are kept."
+    }
   }
 }

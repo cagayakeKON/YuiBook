@@ -24,6 +24,8 @@ import { LookSettings } from './LookSettings.tsx'
 import { ModelPicker } from './ModelPicker.tsx'
 import { ModelSettings } from './ModelSettings.tsx'
 import { PeopleSettings } from './PeopleSettings.tsx'
+import { isPhoneDevice } from './phone/device.ts'
+import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 import { StoredContent } from './StoredContent.tsx'
 import { closeSettings, manage, NAMES, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
 import { UsageSettings } from './UsageSettings.tsx'
@@ -72,6 +74,11 @@ export function SettingsPage({ desktop }: { desktop: ReactNode }) {
 }
 
 function SettingsContent({ open, page = false, onClose }: { open: boolean; page?: boolean; onClose(): void }) {
+  if (page && isPhoneDevice()) return <PhoneSettingsPage open={open} />
+  return <PaneSettingsContent open={open} page={page} onClose={onClose} />
+}
+
+function PaneSettingsContent({ open, page = false, onClose }: { open: boolean; page?: boolean; onClose(): void }) {
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
   const { section, picking, tidying, managing } = useSettingsView()
   const here = useAccount((s) => s.here)

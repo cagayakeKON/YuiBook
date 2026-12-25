@@ -170,6 +170,12 @@ export const ids = {
     storedDialog: 'settings-stored-dialog',
     storedCancel: 'settings-stored-cancel',
     storedSubmit: 'settings-stored-submit',
+    aiGroup: 'settings-ai-group',
+    aiVoiceMode: 'settings-ai-voice-mode',
+    aiProvider: 'settings-ai-provider',
+    aiUsage: 'settings-ai-usage',
+    sheet: 'settings-sheet',
+    sheetClose: 'settings-sheet-close',
   },
   jobs: {
     open: 'jobs-open-button',

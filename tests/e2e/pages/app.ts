@@ -128,11 +128,42 @@ export class App extends Base {
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     close: this.get(ids.settings.close),
     back: this.get(ids.settings.back),
-    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics') => this.get(ids.settings.section, id),
-    /** 打开设置，走到这一类 */
-    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics') => {
+    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => this.get(ids.settings.section, id),
+    /** 打开设置，走到这一类。手机独立页里外观和语言就在首页，密钥在 AI 设置的服务管理里。 */
+    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => {
       await this.settings.open.click()
+      if (id === 'look') {
+        const row = this.settings.section('look')
+        await expect(row.or(this.settings.preview).first()).toBeVisible()
+        if (await row.isVisible()) await row.click()
+        return
+      }
+      if (id === 'keys') {
+        const row = this.settings.section('keys')
+        const models = this.settings.section('models')
+        await expect(row.or(models).first()).toBeVisible()
+        if (await row.isVisible()) {
+          await row.click()
+        } else {
+          await models.click()
+          await this.settings.modelKeys.click()
+        }
+        return
+      }
       await this.settings.section(id).click()
+    },
+    aiGroup: (id: 'text' | 'speech' | 'align') => this.get(ids.settings.aiGroup, id),
+    aiVoiceMode: (id: 'ai' | 'system') => this.get(ids.settings.aiVoiceMode, id),
+    aiProvider: (id: 'openrouter' | 'deepgram') => this.get(ids.settings.aiProvider, id),
+    aiUsage: this.get(ids.settings.aiUsage),
+    sheet: this.get(ids.settings.sheet),
+    sheetClose: this.get(ids.settings.sheetClose),
+    /** 手机 AI 设置按用途折叠，必要时先展开对应用途再返回模型行。 */
+    revealModel: async (use: 'text' | 'speech' | 'hear' | 'decide') => {
+      const group = use === 'text' ? 'text' : use === 'speech' ? 'speech' : 'align'
+      const header = this.settings.aiGroup(group)
+      if ((await header.isVisible()) && (await header.getAttribute('aria-expanded')) !== 'true') await header.click()
+      return this.settings.model(use)
     },
     model: (use: 'text' | 'speech' | 'hear' | 'decide') => this.get(ids.settings.model, use),
     modelOption: (id: string) => this.get(ids.settings.modelOption, id),

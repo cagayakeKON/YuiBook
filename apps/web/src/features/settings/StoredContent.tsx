@@ -21,7 +21,7 @@ interface Kept {
 }
 type Stored = Kept[] | null | 'failed'
 /** 解释和朗读都读完才知道总数。旧请求不能覆盖刚刷新的一次。 */
-function useStored(): [Stored, () => void] {
+export function useStored(): [Stored, () => void] {
   const [{ revision, rows }, set] = useState<{ revision: number; rows: Stored }>({ revision: 0, rows: null })
   useEffect(() => {
     let active = true

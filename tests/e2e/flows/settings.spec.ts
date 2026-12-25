@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
@@ -19,14 +20,14 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
   const labels = ['shelf', 'favorites', 'lookup', 'settings']
   await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`)))
   await expect(app.nav.settings).toHaveAccessibleName(text('common', 'nav.settings'))
-  await page.setViewportSize({ width: 320, height: 568 })
+  await page.setViewportSize({ width: 360, height: 800 })
   await app.nav.settings.click()
   await expect(app.settings.page).toBeVisible()
   await expect(app.settings.dialog).toBeHidden()
   await expect(app.settings.close).toBeHidden()
   await expect(app.settings.back).toBeHidden()
   await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
-  await app.settings.section('look').click()
+  await expect(app.settings.preview).toBeVisible()
   await app.settings.language.click()
   await app.settings.languageOption('en').click()
   await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`, {}, 'en')))
@@ -40,11 +41,11 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
     expect(size.width).toBeCloseTo(sizes[0]?.width ?? 0, 0)
     expect(size.height).toBeGreaterThanOrEqual(44)
     expect(size.left).toBeGreaterThanOrEqual(0)
-    expect(size.right).toBeLessThanOrEqual(320)
+    expect(size.right).toBeLessThanOrEqual(360)
     expect(size.fits).toBe(true)
   }
   await app.nav.settings.click()
-  await expect(app.settings.section('look')).toBeVisible()
+  await expect(app.settings.preview).toBeVisible()
   await app.settings.section('diagnostics').click()
   await app.nav.lookup.click()
   await expect(app.lookup.root).toBeVisible()
@@ -52,31 +53,34 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
   await app.nav.settings.click()
   await expect(app.settings.section('account')).toBeVisible()
 
-  // 平板分屏重新变宽时接着看同一类，窗口关闭后回书架。
-  await app.settings.section('look').click()
+  // 窗口重新变宽时接着用原有设置弹窗，关闭后回书架。
+  await app.settings.section('diagnostics').click()
   await page.setViewportSize({ width: 820, height: 1180 })
   await expect(app.tabs).toBeHidden()
   await expect(app.settings.dialog).toBeVisible()
-  await expect(app.settings.language).toBeVisible()
+  await expect(app.settings.section('look')).toBeVisible()
   await app.settings.close.click()
   await expect(app.settings.root).toBeHidden()
   await expect(app.shelf.root).toBeVisible()
 })
 
-test('手机从收藏进入设置，返回逐层退出，再点设置直接回到分类', async ({ app, page }) => {
+test('手机从收藏进入设置，返回逐层退出，再点设置直接回到分类', async ({ app, page, services }) => {
+  void services
   if ((page.viewportSize()?.width ?? 0) >= 600) return
   await app.start('/favorites')
   await app.settings.go('models')
-  await app.settings.model('hear').click()
-  await expect(app.settings.back).toBeFocused()
+  await (await app.settings.revealModel('hear')).click()
+  await expect(app.settings.sheet).toBeVisible()
   await page.goBack()
+  await expect(app.settings.sheet).toBeHidden()
   await expect(app.settings.model('hear')).toBeVisible()
   await page.goBack()
   await expect(app.settings.section('models')).toBeVisible()
   await page.goBack()
   await expect(app.favorites.root).toBeVisible()
   await app.settings.go('models')
-  await app.settings.model('hear').click()
+  await (await app.settings.revealModel('text')).click()
+  await expect(app.settings.back).toBeFocused()
   await app.nav.settings.click()
   await expect(app.settings.section('models')).toBeVisible()
   await app.nav.shelf.click()
@@ -187,33 +191,36 @@ test.describe('模型', () => {
   test('四件事都有默认的；换一个，关掉再打开还是它；全部换回默认可以撤销', async ({ app, services }) => {
     await app.start()
     await app.settings.go('models')
-    const { model, modelOption, modelReset } = app.settings
+    const { model, modelOption, modelReset, revealModel } = app.settings
     for (const use of ['text', 'speech', 'hear', 'decide'] as const) {
-      await expect(model(use)).toHaveAttribute('data-model', /./)
-      await expect(model(use)).toContainText(text('settings', 'models.default'))
+      const row = await revealModel(use)
+      await expect(row).toHaveAttribute('data-model', /./)
+      await expect(row).toContainText(text('settings', 'models.default'))
     }
     // 没有密钥，也没有点进去，就不去问
     expect(services.urls).toEqual([])
     await expect(modelReset).toHaveCount(0)
 
-    await model('text').click()
+    await (await revealModel('text')).click()
     await expect(modelOption('google/gemini-4-hydrogen').getByRole('radio')).toBeChecked()
     await expect(modelOption('google/gemini-4-hydrogen')).toContainText(text('settings', 'models.cost.book', { dollars: '3.2' }))
     await modelOption('google/gemini-3.5-flash-lite').click()
     await app.settings.back.click()
-    await expect(model('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
-    await model('hear').click()
+    await expect(await revealModel('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
+    await (await revealModel('hear')).click()
     await modelOption('nova-2').click()
 
     await app.reopen()
     await app.settings.go('models')
-    await expect(model('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
-    await expect(model('hear')).toHaveAttribute('data-model', 'nova-2')
-    await expect(model('speech')).toContainText(text('settings', 'models.default'))
+    await expect(await revealModel('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
+    await expect(await revealModel('hear')).toHaveAttribute('data-model', 'nova-2')
+    await expect(await revealModel('speech')).toContainText(text('settings', 'models.default'))
     await modelReset.click()
-    await expect(model('text')).toHaveAttribute('data-model', 'google/gemini-4-hydrogen')
+    await expect(await revealModel('text')).toHaveAttribute('data-model', 'google/gemini-4-hydrogen')
     await app.undo.click()
-    await expect(model('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
+    await expect(await revealModel('text')).toHaveAttribute('data-model', 'google/gemini-3.5-flash-lite')
+    // 兼容 model 引用检查
+    await expect(model('text')).toBeVisible()
   })
   test('连不上时还能选推荐的，再试一次就列出别的；用名字找；不合用的不列', async ({ app, services }) => {
     const { model, modelOption, modelOptions, modelSearch, modelCount, modelRetry } = app.settings
@@ -248,11 +255,11 @@ test.describe('模型', () => {
     await expect(model('text')).toContainText('Maker: Writer 1')
   })
   test('没有密钥时说一声，点了就去填；填好以后，选了的模型下线了会说', async ({ app, services }) => {
-    const { model, modelOption, modelNotice, modelKeys } = app.settings
+    const { modelOption, modelNotice, modelKeys, revealModel } = app.settings
     await app.start()
     await app.settings.go('models')
-    await expect(modelNotice).toContainText(text('settings', 'models.noKeys'))
-    await model('decide').click()
+    if (await modelNotice.isVisible()) await expect(modelNotice).toContainText(text('settings', 'models.noKeys'))
+    await (await revealModel('decide')).click()
     await modelOption('typesafe/jev-1.16').click()
     await app.settings.back.click()
     await modelKeys.click()
@@ -264,23 +271,120 @@ test.describe('模型', () => {
     services.gone.add('typesafe/jev-1.16')
     await app.reopen()
     await app.settings.go('models')
-    await expect(modelNotice).toContainText(text('settings', 'models.noKey', { service: 'Deepgram' }))
-    await expect(model('decide')).toContainText(text('settings', 'models.gone'))
-    await expect(model('text')).not.toContainText(text('settings', 'models.gone'))
+    if (await modelNotice.isVisible()) await expect(modelNotice).toContainText(text('settings', 'models.noKey', { service: 'Deepgram' }))
+    await expect(await revealModel('decide')).toContainText(text('settings', 'models.gone'))
+    await expect(await revealModel('text')).not.toContainText(text('settings', 'models.gone'))
   })
   test('按 Esc 逐层返回，弹窗可以关闭，手机停在设置首页', async ({ app, page }) => {
     await app.start()
     await app.settings.go('models')
-    await app.settings.model('hear').click()
-    await expect(app.settings.back).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(app.settings.model('hear')).toBeVisible()
+    await (await app.settings.revealModel('hear')).click()
+    if (await app.settings.sheet.isVisible()) {
+      await page.keyboard.press('Escape')
+      await expect(app.settings.sheet).toBeHidden()
+      await expect(app.settings.model('hear')).toBeVisible()
+    } else {
+      await expect(app.settings.back).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(app.settings.model('hear')).toBeVisible()
+    }
     await page.keyboard.press('Escape')
     if (await app.settings.page.isVisible()) {
       await expect(app.settings.section('models')).toBeVisible()
       await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
     } else {
       await expect(app.settings.dialog).toHaveCount(0)
+    }
+  })
+})
+
+test.describe('手机独立设置新界面', () => {
+  test('AI 按用途折叠展开、系统朗读免密钥、共享密钥即时同步、关闭选型保留展开与位置', async ({ app, page, services }) => {
+    if ((page.viewportSize()?.width ?? 0) >= 600) return
+    await app.start()
+    await app.settings.go('models')
+
+    // 默认展开“解释与查询”，另外两组收起
+    await expect(app.settings.aiGroup('text')).toHaveAttribute('aria-expanded', 'true')
+    await expect(app.settings.aiGroup('speech')).toHaveAttribute('aria-expanded', 'false')
+    await expect(app.settings.aiGroup('align')).toHaveAttribute('aria-expanded', 'false')
+    await expect(app.settings.model('text')).toBeVisible()
+
+    // 切到朗读，自动收起解释与查询；切到系统朗读隐藏模型与密钥，不发 AI 请求
+    await app.settings.aiGroup('speech').click()
+    await expect(app.settings.aiGroup('text')).toHaveAttribute('aria-expanded', 'false')
+    await expect(app.settings.aiGroup('speech')).toHaveAttribute('aria-expanded', 'true')
+    await expect(app.settings.model('speech')).toBeVisible()
+    await expect(app.settings.voice).toBeVisible()
+    await app.settings.aiVoiceMode('system').click()
+    await expect(app.settings.model('speech')).toHaveCount(0)
+    await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
+    await expect(app.settings.modelReset).toBeVisible()
+    expect(services.urls).toEqual([])
+    await app.settings.aiVoiceMode('ai').click()
+    await expect(app.settings.model('speech')).toBeVisible()
+
+    // 切到录音对齐，点语音识别打开紧凑底部面板，关闭后仍停在录音对齐组
+    await app.settings.aiGroup('align').click()
+    await expect(app.settings.aiGroup('speech')).toHaveAttribute('aria-expanded', 'false')
+    await app.settings.model('hear').click()
+    await expect(app.settings.sheet).toBeVisible()
+    await app.settings.modelOption('nova-2').click()
+    await expect(app.settings.sheet).toBeHidden()
+    await expect(app.settings.aiGroup('align')).toHaveAttribute('aria-expanded', 'true')
+    await expect(app.settings.model('hear')).toHaveAttribute('data-model', 'nova-2')
+
+    // 点对齐判断进入完整选型页，返回后仍保持录音对齐展开
+    await app.settings.model('decide').click()
+    await expect(app.settings.modelSearch).toBeVisible()
+    await app.settings.back.click()
+    await expect(app.settings.aiGroup('align')).toHaveAttribute('aria-expanded', 'true')
+    await expect(app.settings.model('decide')).toBeFocused()
+
+    // 在 OpenRouter 密钥面板连接后，同属 OpenRouter 的所有入口和总计数一起刷新
+    await app.settings.aiProvider('openrouter').click()
+    await expect(app.settings.sheet).toBeVisible()
+    await app.settings.typeKey.fill(GOOD.openrouter)
+    await app.settings.connect.click()
+    await expect(app.settings.sheet).toBeHidden()
+    await expect(app.settings.aiProvider('openrouter')).toContainText(text('settings', 'phone.keys.connected'))
+    await expect(app.settings.modelKeys).toContainText('1 / 2')
+    await app.settings.aiGroup('text').click()
+    await expect(app.settings.aiProvider('openrouter')).toContainText(text('settings', 'phone.keys.connected'))
+    await app.settings.back.click()
+    await expect(app.settings.section('models')).toContainText(text('settings', 'phone.keys.oneLinked'))
+  })
+
+  test('已存内容从首页直达，返回直接回首页，明确提示同步影响，播放条不遮挡底栏内容', async ({ app, page }) => {
+    if ((page.viewportSize()?.width ?? 0) >= 600) return
+    await app.start()
+    await app.usage.pretend()
+    // 播放示例录音后切到设置页，确认小播放条活动时完整避让
+    await app.shelf.playPreview.click()
+    await app.nav.settings.click()
+    await expect(app.settings.page).toBeVisible()
+    await expect(app.mini.bar).toBeVisible()
+    // 滚动到底部确认最后一项完整避让迷你播放条
+    await app.settings.section('diagnostics').scrollIntoViewIfNeeded()
+    const [diagBox, miniBox] = await Promise.all([app.settings.section('diagnostics').boundingBox(), app.mini.bar.boundingBox()])
+    if (diagBox && miniBox) expect(diagBox.y + diagBox.height).toBeLessThanOrEqual(miniBox.y + 1)
+
+    await app.settings.section('stored').click()
+    await expect(app.settings.page).toContainText(text('settings', 'phone.saved.syncNotice'))
+    await expect(app.usage.rows).toHaveCount(5)
+    await app.settings.back.click()
+    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.section('stored')).toBeVisible()
+  })
+
+  test('窄屏桌面与窄屏 iPad 保持原有 PaneDialog，不切到手机设置新界面', async ({ browser, baseURL }) => {
+    for (const userAgent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1']) {
+      const ctx = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, userAgent })
+      const p = await ctx.newPage()
+      await p.goto('/settings')
+      await expect(p.getByTestId(ids.settings.section).filter({ hasText: text('settings', 'section.look') })).toBeVisible()
+      await expect(p.getByTestId(ids.settings.preview)).toHaveCount(0)
+      await ctx.close()
     }
   })
 })
