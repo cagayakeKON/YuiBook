@@ -191,3 +191,66 @@ test('点词看过以后，再自己打开查询，是从首页开始的', async
 
   await expect(app.lookup.home).toBeVisible()
 })
+
+test('独立查询：输入实时筛选本机历史、Shift+Enter 换行、Enter 提交且不发额外请求', async ({ app, services }) => {
+  await app.start('/lookup')
+  for (const q of ['女', '髪', '羅生門', '瓜実顔']) {
+    await app.lookup.ask(q)
+    await expect(app.lookup.result).toHaveAttribute('data-id', q)
+    await app.lookup.back.click()
+  }
+  await expect(app.lookup.home).toBeVisible()
+  // 手机首页只展示最近 3 条和全部入口；宽屏右侧栏展示全部记录
+  if (await app.lookup.historyAll.isVisible()) {
+    await expect(app.lookup.historyItems).toHaveCount(3)
+    await app.lookup.input.fill('羅生')
+    await expect(app.lookup.historyItems).toHaveCount(1)
+    await expect(app.lookup.history('羅生門')).toBeVisible()
+    await app.lookup.historyAll.click()
+    await expect(app.lookup.historyView).toBeVisible()
+    await app.lookup.back.click()
+    await expect(app.lookup.input).toHaveValue('羅生')
+    await app.lookup.input.fill('找不到的词')
+    await expect(app.lookup.historyEmpty).toBeVisible()
+  } else {
+    await expect(app.lookup.historyItems).toHaveCount(4)
+    await app.lookup.input.fill('羅生')
+    await expect(app.lookup.historyItems).toHaveCount(1)
+    await expect(app.lookup.history('羅生門')).toBeVisible()
+    await app.lookup.input.fill('找不到的词')
+    await expect(app.lookup.historyEmpty).toBeVisible()
+  }
+  // Shift+Enter 插入换行不提交，Enter 直接提交查询
+  await app.lookup.input.fill('瓜実顔')
+  await app.lookup.input.press('Shift+Enter')
+  await expect(app.lookup.home).toBeVisible()
+  await app.lookup.input.fill('瓜実顔')
+  await app.lookup.input.press('Enter')
+  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
+  // 宽屏在结果页保留右侧历史栏并高亮当前项，可直接切换历史条目
+  if (await app.lookup.history('瓜実顔').isVisible()) {
+    await expect(app.lookup.history('瓜実顔')).toHaveAttribute('aria-current', 'true')
+    await app.lookup.history('羅生門').click()
+    await expect(app.lookup.result).toHaveAttribute('data-id', '羅生門')
+    await expect(app.lookup.history('羅生門')).toHaveAttribute('aria-current', 'true')
+  }
+  expect(services.chats).toHaveLength(0)
+})
+
+test('独立查询：同一张图片可重复选择，句子词块可直接朗读', async ({ app, page }) => {
+  await app.start('/lookup')
+  const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png').split(',')[1] ?? '')
+  const file = { name: 'same.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') }
+  await app.lookup.imageFile.setInputFiles(file)
+  await expect(app.lookup.error).toBeVisible()
+  await app.lookup.back.click()
+  await expect(app.lookup.home).toBeVisible()
+  await app.lookup.imageFile.setInputFiles(file)
+  await expect(app.lookup.error).toBeVisible()
+  await app.lookup.back.click()
+
+  await app.lookup.example('sentence').click()
+  await expect(app.lookup.tokenSpeak.first()).toBeVisible()
+  await app.lookup.tokenSpeak.first().click()
+  await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
+})
