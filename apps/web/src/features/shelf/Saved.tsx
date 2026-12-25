@@ -2,12 +2,12 @@ import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { type CSSProperties, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData } from '../../data/index.ts'
+import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, heroSurface, radius, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead } from '../../ui/index.ts'
+import { ellipsis, heroSurface, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
+import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead, useThemeColorPreview } from '../../ui/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
 import { setShelf, useShelf } from './store.ts'
@@ -66,6 +66,9 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
   const open = useOpenResult()
   const card = useRef<HTMLElement>(null)
   const quote = useShelf((s) => s.quote)
+  const themeColor = useSettings((s) => s.themeColor)
+  const previewColor = useThemeColorPreview((s) => s.color)
+  const fixedColor = seedForThemeColor(previewColor ?? themeColor) !== null
   const n = ((quote % list.length) + list.length) % list.length
   const v = list[n]
   if (!v) return null
@@ -84,7 +87,7 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
   const { place } = v
   const from = v.bookTitle || (v.record.source.from === 'own' ? t('fromOwn') : t('fromLookup'))
   return (
-    <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} style={v.book ? faceStyle(faceOf(v.book)) : undefined}>
+    <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} style={!fixedColor && v.book ? faceStyle(faceOf(v.book)) : undefined}>
       <Top>
         {v.book && <Seal face={faceOf(v.book)} size={32} />}
         <span>

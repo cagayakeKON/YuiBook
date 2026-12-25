@@ -9,10 +9,13 @@ import { thisIs } from './data/sync/server.ts'
 import { ConsentPage } from './features/account/ConsentPage.tsx'
 import { startI18n } from './i18n/index.ts'
 import { deviceKind } from './platform/index.ts'
+import { seedForThemeColor, wearColors } from './theme/index.ts'
 
 /** 授权的那一页，见 account.html */
-const { uiLanguage, theme } = useSettings.getState()
+const { uiLanguage, theme, themeColor } = useSettings.getState()
 if (theme !== 'system') document.documentElement.dataset.theme = theme
+const manualSeed = seedForThemeColor(themeColor)
+if (manualSeed) wearColors(document.documentElement, manualSeed)
 thisIs(deviceKind())
 await startI18n(uiLanguage)
 createRoot(document.getElementById('root') as HTMLElement).render(

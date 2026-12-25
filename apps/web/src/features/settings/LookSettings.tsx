@@ -7,6 +7,7 @@ import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, NativePick, Pick, Segmented } from '../../ui/index.ts'
 import { Card, Group, Line } from './parts.tsx'
+import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from './ThemeColorPicker.tsx'
 
 const SYSTEM = 'system'
 /** 换了解释语言，马上看到一句话会解释成什么样。和阅读时的例句一样，左边一条细线 */
@@ -26,6 +27,9 @@ export function LookSettings() {
   const { t } = useTranslation('settings')
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
+  const { activeColor, isFollow } = useThemeColorDisplay()
+  const activeLabel = useThemeColorLabel(activeColor)
+  const colorStatus = isFollow ? t('themeColor.followBookHint') : activeLabel
   return (
     <>
       <Group>{t('scope.app')}</Group>
@@ -45,6 +49,9 @@ export function LookSettings() {
               { value: 'dark', label: t('dark') },
             ]}
           />
+        </Line>
+        <Line title={t('themeColor.label')} hint={<span data-testid={ids.settings.themeColorValue}>{colorStatus}</span>}>
+          <ThemeColorPicker split />
         </Line>
       </Card>
       <Group>{t('scope.explain')}</Group>

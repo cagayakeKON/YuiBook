@@ -99,6 +99,24 @@
   "languageHint": "只改按钮和菜单，不影响书里的译文和解释。",
   "followSystem": "跟随系统",
   "theme": "外观",
+  "themeColor": {
+    "label": "主题色",
+    "followBook": "跟随当前书",
+    "followBookHint": "跟随当前打开的书变换颜色。",
+    "custom": "自定义",
+    "customColor": "自定义主题色",
+    "customValue": "自定义 · {{color}}",
+    "swatches": {
+      "crimson": "茜红",
+      "terracotta": "赤陶",
+      "amber": "琥珀",
+      "forest": "松绿",
+      "teal": "深青",
+      "ocean": "海蓝",
+      "indigo": "靛紫",
+      "plum": "梅紫"
+    }
+  },
   "light": "浅色",
   "dark": "深色",
   "system": "系统",

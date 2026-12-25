@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { STOCK_LOOKS } from '../data/look.ts'
 import { readSample } from '../testing/shelf.ts'
 import { hctFromHex, hexFromHct } from './hct.ts'
+import { matchThemeSwatch, parseThemeColor, seedForThemeColor, THEME_COLOR_SWATCHES } from './presets.ts'
 import { colorVars, DEFAULT_SEED, type Role, type Seed, SPOT_ROLES, schemeOf } from './roles.ts'
 import { seedFromPixels } from './seed.ts'
 
@@ -38,6 +39,7 @@ const PAIRS: [Role, Role][] = [
 const samples = ((await readSample('index.json')) as { books: { id: string; look: { seed: Seed } }[] }).books
 const seeds: [string, Seed][] = [
   ...samples.map((b) => [b.id, b.look.seed] as [string, Seed]),
+  ...THEME_COLOR_SWATCHES.map((swatch) => [`主题色 ${swatch.id}`, swatch.seed] as [string, Seed]),
   ...Array.from({ length: 40 }, (_, i) => STOCK_LOOKS.pick(`书${i}`).seed)
     .filter((s, i, all) => all.findIndex((o) => o[0] === s[0]) === i)
     .map((s) => [`备用 ${s[0]}`, s] as [string, Seed]),
@@ -56,6 +58,37 @@ describe('字看得清：对比度都够 4.5', () => {
       fc.property(hex, fc.option(fc.integer({ min: 0, max: 359 })), (main, hue) => check([main, hue, null])),
       { numRuns: 60 },
     )
+  })
+  test('手动自定义主题色的极端颜色在深浅模式下对比度也都够 4.5', () => {
+    for (const hex of ['#000000', '#ffffff', '#808080', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff']) {
+      const seed = seedForThemeColor(hex)
+      expect(seed).not.toBeNull()
+      if (seed) check(seed)
+    }
+  })
+})
+
+describe('手动主题色板与解析', () => {
+  test('八组内置主题色各有独立的主色，覆盖不同色相', () => {
+    expect(THEME_COLOR_SWATCHES).toHaveLength(8)
+    const hexes = THEME_COLOR_SWATCHES.map((s) => s.seed[0])
+    expect(new Set(hexes).size).toBe(8)
+    const lightPrimaries = THEME_COLOR_SWATCHES.map((s) => schemeOf(s.seed).primary[0])
+    const darkPrimaries = THEME_COLOR_SWATCHES.map((s) => schemeOf(s.seed).primary[1])
+    expect(new Set(lightPrimaries).size).toBe(8)
+    expect(new Set(darkPrimaries).size).toBe(8)
+  })
+  test('有效十六进制颜色正常规范化并生成种子，无效或空值安全回退为 null', () => {
+    expect(parseThemeColor(' #1D6F4E ')).toBe('#1d6f4e')
+    expect(matchThemeSwatch('#1D6F4E')?.id).toBe('forest')
+    expect(seedForThemeColor('#1D6F4E')).toBe(THEME_COLOR_SWATCHES[3].seed)
+    expect(seedForThemeColor('#2A6F4E')).toEqual(['#2a6f4e', null, null])
+    expect(seedForThemeColor('#2a6f4e')).toBe(seedForThemeColor('#2A6F4E'))
+    for (const bad of [null, undefined, '', '   ', '#123', '#1234567', '#zzzzzz', 'forest', 123, {}]) {
+      expect(parseThemeColor(bad)).toBeNull()
+      expect(matchThemeSwatch(bad)).toBeNull()
+      expect(seedForThemeColor(bad)).toBeNull()
+    }
   })
 })
 

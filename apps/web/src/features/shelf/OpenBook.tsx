@@ -8,7 +8,7 @@ import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
-import { artStyle, BookText, Button, Cover, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress } from '../../ui/index.ts'
+import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { listen, useIsPlaying, useShelfPlayback } from '../player/index.ts'
 import { bookActions } from './actions.ts'
@@ -175,7 +175,7 @@ export function OpenBook({ book }: { book: Book }) {
         data-morph=""
         data-title={titleStyle(face)}
         aria-label={t('open', { title: book.title })}
-        style={{ ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
+        style={{ ...faceStyle(face), ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
         onClick={open}
         {...hold(bookActions.at(book.id))}
       >

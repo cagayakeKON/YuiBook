@@ -72,3 +72,19 @@ test('句子操作、播放条和收藏密度按设备类型保存，旧设置�
   arrive('ipad', { sentenceAction: 'unknown', playerBar: 1, compactFavorites: 'no' })
   expect(useSettings.getState()).toMatchObject(saved)
 })
+
+test('手动主题色在所有设备间同步且独立于深浅模式，无效值被忽略，切回 null 恢复跟随当前书', () => {
+  expect(useSettings.getState().themeColor).toBeNull()
+  setSettings({ themeColor: '#1D6F4E' })
+  expect(recordOf('all')).toMatchObject({ themeColor: '#1d6f4e' })
+  expect(recordOf('ipad')).not.toHaveProperty('themeColor')
+
+  arrive('all', { themeColor: '#2A6F4E', theme: 'dark' })
+  expect(useSettings.getState()).toMatchObject({ themeColor: '#2a6f4e', theme: 'dark' })
+
+  arrive('all', { themeColor: 'not-a-color', theme: 'light' })
+  expect(useSettings.getState()).toMatchObject({ themeColor: '#2a6f4e', theme: 'light' })
+
+  arrive('all', { themeColor: null })
+  expect(useSettings.getState()).toMatchObject({ themeColor: null, theme: 'light' })
+})

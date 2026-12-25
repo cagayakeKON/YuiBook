@@ -12,6 +12,7 @@ import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids, partOf } from '../../../testids.ts'
 import { useStored } from '../StoredContent.tsx'
 import type { Section } from '../store.ts'
+import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from '../ThemeColorPicker.tsx'
 import { useSettingsAlert } from '../useAttention.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
@@ -34,6 +35,8 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
   const { t } = useTranslation(['settings', 'account', 'common'])
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
+  const { activeColor } = useThemeColorDisplay()
+  const colorLabel = useThemeColorLabel(activeColor)
   const here = useAccount((s) => s.here)
   const sync = useSync()
   const alert = useSettingsAlert(true)
@@ -123,6 +126,17 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
                 </SegButton>
               ))}
             </SegGroup>
+          </RowStatic>
+
+          <RowStatic data-row="">
+            <span className="row-icon">
+              <PhoneIcon name="palette" />
+            </span>
+            <RowName>{t('themeColor.label')}</RowName>
+            <RowTail>
+              <span data-testid={ids.settings.themeColorValue}>{colorLabel}</span>
+            </RowTail>
+            <ThemeColorPicker />
           </RowStatic>
 
           <RowButton ref={uiTrigger} data-row="" data-testid={ids.settings.language} aria-expanded={inlinePicker === 'ui'} onClick={() => togglePicker('ui')}>

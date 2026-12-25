@@ -6,8 +6,8 @@ import { around, type Book, faceOf, findBooks, markText, positionOf, recentBooks
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { elevation, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useBackLayer, useLongPress, useWidth } from '../../ui/index.ts'
+import { elevation, lineClamp, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
+import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useBackLayer, useLongPress, useThemeColorPreview, useWidth } from '../../ui/index.ts'
 import { CloudBadge, CloudText } from '../cloud/index.ts'
 import { Incomplete, useFound } from '../finding/index.ts'
 import { openImport } from '../import/index.ts'
@@ -71,9 +71,12 @@ function BookItem({ book }: { book: Book }) {
   const go = useGo()
   const face = faceOf(book)
   const at = useData((s) => positionOf(s, book))
+  const themeColor = useSettings((s) => s.themeColor)
+  const previewColor = useThemeColorPreview((s) => s.color)
+  const fixedColor = seedForThemeColor(previewColor ?? themeColor) !== null
   const hold = useLongPress()
   return (
-    <Item data-testid={ids.shelf.book} data-id={book.id} style={faceStyle(face)} {...hold(bookActions.at(book.id))}>
+    <Item data-testid={ids.shelf.book} data-id={book.id} style={fixedColor ? undefined : faceStyle(face)} {...hold(bookActions.at(book.id))}>
       <Front>
         <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { morph: true, from: e.currentTarget.querySelector('span') })}>
           <Cover face={face} />

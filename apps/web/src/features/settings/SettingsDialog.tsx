@@ -27,6 +27,7 @@ import { PeopleSettings } from './PeopleSettings.tsx'
 import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 import { StoredContent } from './StoredContent.tsx'
 import { closeSettings, manage, NAMES, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
+import { useThemeColorLabel } from './ThemeColorPicker.tsx'
 import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
 import { useUsage } from './useUsage.ts'
@@ -105,7 +106,8 @@ function PaneSettingsContent({ open, onClose }: { open: boolean; onClose(): void
   const cost = usage.failed ? t('usage.readFailed') : usage.spent === null ? (usage.rows ? t('summary.unused') : '') : t('summary.month', { cost: usage.spent })
   const native = useNativeLang()
   const explanation = nativeLanguages.find((l) => l.code === native)?.label ?? native
-  const { theme, models } = useSettings()
+  const { theme, themeColor, models } = useSettings()
+  const colorLabel = useThemeColorLabel(themeColor)
   const keys = { openrouter: useStore(openrouter.connection, keyStatus), deepgram: useStore(deepgram.connection, keyStatus) } as const
   useEffect(() => {
     if (open) for (const it of [openrouter, deepgram]) void it.refresh()
@@ -122,6 +124,7 @@ function PaneSettingsContent({ open, onClose }: { open: boolean; onClose(): void
         { text: t('summary.language', { language: uiLanguages.find((l) => l.code === i18n.language)?.name ?? i18n.language }) },
         { text: t('summary.explain', { language: explanation }) },
         { text: theme === 'system' ? t('followSystem') : t(theme) },
+        ...(themeColor ? [{ text: colorLabel }] : []),
       ],
     },
     {

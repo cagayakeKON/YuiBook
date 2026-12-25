@@ -101,6 +101,24 @@
   "languageHint": "Changes buttons and menus only, not the translations and explanations in books.",
   "followSystem": "Follow system",
   "theme": "Appearance",
+  "themeColor": {
+    "label": "Theme color",
+    "followBook": "Follow book",
+    "followBookHint": "Matches the current book.",
+    "custom": "Custom",
+    "customColor": "Custom theme color",
+    "customValue": "Custom · {{color}}",
+    "swatches": {
+      "crimson": "Crimson",
+      "terracotta": "Terracotta",
+      "amber": "Amber",
+      "forest": "Forest",
+      "teal": "Teal",
+      "ocean": "Ocean",
+      "indigo": "Indigo",
+      "plum": "Plum"
+    }
+  },
   "light": "Light",
   "dark": "Dark",
   "system": "System",

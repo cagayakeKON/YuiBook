@@ -23,6 +23,8 @@ export interface Settings {
   /** null 只用于资料库还没打开时，打开后就确定下来。 */
   nativeLang: NativeCode | null
   theme: 'system' | 'light' | 'dark'
+  /** 手动指定的整个应用主题色；null 表示跟随当前书 */
+  themeColor: string | null
   slimRail: boolean
   /** 字号的档位，0 是合适的大小 */
   zoom: number
@@ -70,13 +72,28 @@ export const RATES: readonly number[] = [0.75, 1, 1.25, 1.5]
 /** 每点一下换到下一档，最后一档回到第一档 */
 export const nextRate = (rate: number): number => RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+/** 规范化用户设置的主题色；无效或空值回退为 null（跟随当前书） */
+export function normalizeThemeColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return HEX_COLOR.test(trimmed) ? trimmed.toLowerCase() : null
+}
+
 const turning = z.enum(['pages', 'scroll'])
 const choice = z.object({ id: z.string(), name: z.string() })
+const themeColorSchema = z
+  .string()
+  .trim()
+  .regex(HEX_COLOR)
+  .transform((value) => value.toLowerCase())
+  .nullable()
 /** 从别的设备来的，对得上才用。更新的应用存的、坏了的，不要 */
 const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   uiLanguage: z.string().nullable(),
   nativeLang: z.custom<NativeCode>(isNativeLang),
   theme: z.enum(['system', 'light', 'dark']),
+  themeColor: themeColorSchema,
   slimRail: z.boolean(),
   zoom: z.number().int().min(ZOOM.min).max(ZOOM.max),
   bookFace: z.enum(['serif', 'sans']),
@@ -121,12 +138,19 @@ export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' 
 /** 这一项记在哪一条里 */
 export const placeOf = (key: string, screen: Screen): string => (BY_SCREEN.includes(key) ? screen : EVERYWHERE)
 
+export function mergePersistedSettings(persisted: unknown, current: Settings): Settings {
+  const saved = persisted && typeof persisted === 'object' ? (persisted as Partial<Settings>) : {}
+  const next = { ...current, ...saved }
+  return { ...next, themeColor: normalizeThemeColor(next.themeColor) }
+}
+
 export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
       uiLanguage: null,
       nativeLang: null,
       theme: 'system',
+      themeColor: null,
       slimRail: false,
       zoom: 0,
       bookFace: 'serif',
@@ -160,6 +184,8 @@ export const useSettings = create<Settings>()(
       version: 3,
       // 以前默认不全标，所以只有自己选过“不标”的才保持不显示
       migrate: (old, version) => (version < 3 ? { ...(old as Settings), ruby: (old as { ruby?: unknown }).ruby !== 'off' } : (old as Settings)),
+      // 旧设置缺少 themeColor 或存在损坏值时，安全回退为 null（跟随当前书）
+      merge: mergePersistedSettings,
     },
   ),
 )
@@ -169,5 +195,5 @@ export const useNativeLang = (): NativeCode => useSettings((s) => s.nativeLang ?
 /** 切到和系统一样的深浅，就是又跟着系统走了 */
 export const themeFor = (dark: boolean, systemDark: boolean): Settings['theme'] => (dark === systemDark ? 'system' : dark ? 'dark' : 'light')
 export function setSettings(change: Partial<Settings>): void {
-  useSettings.setState(change)
+  useSettings.setState('themeColor' in change ? { ...change, themeColor: normalizeThemeColor(change.themeColor) } : change)
 }

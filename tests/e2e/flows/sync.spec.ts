@@ -225,3 +225,32 @@ test('另一台导入的书还没有传完：设置里说一声；用同一个�
   await expect(app.account.elsewhere).toHaveCount(0)
   await close()
 })
+test('手动主题色在两台设备间同步，换书时保持固定，切回跟随当前书后另一台立即恢复本书配色', async ({ app, browser }) => {
+  const { other, close } = await two(app, browser)
+  try {
+    await other.start()
+    await expect(other.shelf.openBook).toHaveAttribute('data-id', 'yume')
+    await other.shelf.spine('rasho').click()
+    await expect(other.shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    const rashoColor = await other.color()
+
+    await app.settings.go('look')
+    await app.settings.themeColor('crimson').click()
+    const crimsonColor = await app.color()
+    await app.settings.dismiss()
+
+    await expect.poll(other.color, { timeout: 15_000 }).toBe(crimsonColor)
+    await other.shelf.spine('oz').click()
+    await expect(other.shelf.openBook).toHaveAttribute('data-id', 'oz')
+    expect(await other.color()).toBe(crimsonColor)
+
+    await app.settings.go('look')
+    await app.settings.themeColor('book').click()
+    await app.settings.dismiss()
+
+    await expect.poll(other.color, { timeout: 15_000 }).not.toBe(crimsonColor)
+    expect(await other.color()).not.toBe(rashoColor)
+  } finally {
+    await close()
+  }
+})

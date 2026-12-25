@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
@@ -131,6 +132,175 @@ test('选深色，关掉再打开还是深色；跟随系统时听系统的', as
   await app.settings.go('look')
   await app.settings.theme('system').click()
   expect(await scheme()).toBe('light dark')
+})
+
+test.describe('手动主题色', () => {
+  test('默认跟随当前书；选色板、键盘切换、自定义取色实时生效并独立于深浅色，换书、阅读、导航和重载均保持固定，切回跟随立即恢复当前书配色', async ({ app, page }) => {
+    test.slow()
+    const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+    await app.start()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+    const yumeColor = await app.color()
+
+    // 打开外观设置：默认勾选“跟随当前书”
+    await app.settings.go('look')
+    await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'false')
+    await expect(app.settings.themeColor('forest')).toHaveAccessibleName(text('settings', 'themeColor.swatches.forest'))
+
+    // 单击色板立即生效、显示勾选并保持深浅模式独立
+    await app.settings.themeColor('forest').click()
+    await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
+    await expect(app.settings.themeColor('forest').locator('svg')).toHaveCount(1)
+    await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'false')
+    await expect(app.settings.themeColorValue).toHaveText(text('settings', 'themeColor.swatches.forest'))
+    await expect.poll(app.color).not.toBe(yumeColor)
+    const forestLight = await app.color()
+    expect(await scheme()).toBe('light dark')
+
+    // 切换深浅外观不影响手动主题色
+    await app.settings.theme('dark').click()
+    expect(await scheme()).toBe('dark')
+    await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
+    const forestDark = await app.color()
+    expect(forestDark).not.toBe(forestLight)
+    await app.settings.theme('light').click()
+    expect(await scheme()).toBe('light')
+    expect(await app.color()).toBe(forestLight)
+
+    // 键盘方向键、Home、End 可切换命名色板
+    await app.settings.themeColor('forest').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(app.settings.themeColor('teal')).toHaveAttribute('aria-checked', 'true')
+    await expect(app.settings.themeColorValue).toHaveText(text('settings', 'themeColor.swatches.teal'))
+    await page.keyboard.press('Home')
+    await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'true')
+    const crimsonLight = await app.color()
+    expect(crimsonLight).not.toBe(forestLight)
+    await page.keyboard.press('End')
+    await expect(app.settings.themeColor('plum')).toHaveAttribute('aria-checked', 'true')
+    await app.settings.themeColor('crimson').click()
+    await app.settings.dismiss()
+
+    // 书架换书、进入阅读、收藏、查询和重载期间，手动主题色保持固定；书籍封面保留各自配色
+    const coverHeroBefore = await app.shelf.cover('rasho').evaluate((el) => getComputedStyle(el.querySelector('span') ?? el).getPropertyValue('--hero'))
+    await app.shelf.spine('rasho').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    expect(await app.color()).toBe(crimsonLight)
+    const coverHeroAfter = await app.shelf.cover('rasho').evaluate((el) => getComputedStyle(el.querySelector('span') ?? el).getPropertyValue('--hero'))
+    expect(coverHeroAfter).toBe(coverHeroBefore)
+
+    await app.shelf.read.click()
+    await expect(app.reader.root).toHaveAttribute('data-id', 'rasho')
+    expect(await app.color()).toBe(crimsonLight)
+
+    await app.reader.showHeader()
+    await app.reader.back.click()
+    await app.nav.favorites.click()
+    await expect(app.favorites.root).toBeVisible()
+    expect(await app.color()).toBe(crimsonLight)
+
+    await app.nav.lookup.click()
+    await expect(app.lookup.root).toBeVisible()
+    expect(await app.color()).toBe(crimsonLight)
+
+    await app.reopen()
+    expect(await app.color()).toBe(crimsonLight)
+
+    // 自定义取色实时生效并持久化
+    await app.settings.go('look')
+    await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'true')
+    await app.settings.themeColorCustom.fill('#2a6f8a')
+    await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'selected')
+    await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'false')
+    await expect(app.settings.themeColorValue).toContainText('#2A6F8A')
+    const customLight = await app.color()
+    expect(customLight).not.toBe(crimsonLight)
+    await app.settings.dismiss()
+
+    await app.reopen()
+    expect(await app.color()).toBe(customLight)
+
+    // 切回“跟随当前书”后立即恢复当前打开书（rasho）的配色，再换书恢复随书变化
+    await app.settings.go('look')
+    await app.settings.themeColor('book').click()
+    await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'idle')
+    await expect.poll(app.color).not.toBe(customLight)
+    const rashoColor = await app.color()
+    await app.settings.dismiss()
+
+    await app.nav.shelf.click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    expect(await app.color()).toBe(rashoColor)
+    await app.shelf.spine('yume').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+    await expect.poll(app.color).toBe(yumeColor)
+  })
+
+  test('旧版缺失或损坏的主题色设置安全回退为跟随当前书', async ({ app, page }) => {
+    await app.start()
+    const yumeColor = await app.color()
+
+    // 写入缺少 themeColor 的旧版设置和损坏值，重载后都安全回退为跟随当前书
+    for (const raw of [
+      { state: { theme: 'light', zoom: 1 }, version: 3 },
+      { state: { theme: 'light', themeColor: 'not-a-valid-hex' }, version: 3 },
+    ]) {
+      await page.evaluate((payload) => {
+        const key = Object.keys(localStorage).find((k) => k.endsWith('yuibook.settings')) ?? 'yuibook.settings'
+        localStorage.setItem(key, JSON.stringify(payload))
+      }, raw)
+      await app.start('/')
+      expect(await app.color()).toBe(yumeColor)
+      await app.settings.go('look')
+      await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
+      await app.settings.dismiss()
+    }
+  })
+
+  test('360px 窄屏竖屏下中英文主题色行无横向溢出、触控目标足够大并即时更新阅读预览', async ({ app, page }) => {
+    if ((page.viewportSize()?.width ?? 0) >= 600) return
+    await page.setViewportSize({ width: 360, height: 800 })
+    await app.start('/settings')
+    await expect(app.settings.preview).toBeVisible()
+
+    const checkGeometry = async () => {
+      const report = await page.evaluate(
+        ([optionId, customId]) => {
+          const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+          const controls = [...document.querySelectorAll(`[data-testid="${optionId}"], [data-testid="${customId}"]`)]
+          const tooSmall = controls
+            .map((el) => {
+              const box = (el.matches('input') && el.closest('label')) || el
+              const r = box.getBoundingClientRect()
+              const more = getComputedStyle(box, '::after')
+              const grown = more.position === 'absolute' && more.content !== 'none'
+              const w = Math.max(r.width, grown ? Number.parseFloat(more.width) : 0)
+              const h = Math.max(r.height, grown ? Number.parseFloat(more.height) : 0)
+              return { id: el.getAttribute('data-id') ?? 'custom', w: Math.round(w), h: Math.round(h), right: Math.round(r.right) }
+            })
+            .filter((item) => item.w < 43.5 || item.h < 43.5 || item.right > 361)
+          return { overflow, count: controls.length, tooSmall }
+        },
+        [ids.settings.themeColor, ids.settings.themeColorCustom] as const,
+      )
+      expect(report.overflow).toBe(false)
+      expect(report.count).toBe(10)
+      expect(report.tooSmall).toEqual([])
+    }
+
+    await checkGeometry()
+    const beforePreview = await app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await app.settings.themeColor('forest').click()
+    await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(() => app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(beforePreview)
+
+    await app.settings.language.click()
+    await app.settings.languageOption('en').click()
+    await expect(app.settings.themeColorValue).toHaveText(text('settings', 'themeColor.swatches.forest', {}, 'en'))
+    await checkGeometry()
+  })
 })
 
 test.describe('密钥', () => {

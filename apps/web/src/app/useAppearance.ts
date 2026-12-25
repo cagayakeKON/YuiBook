@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect } from 'react'
-import { useSettings } from '../data/index.ts'
+import { faceOf, useCurrentBook, useSettings } from '../data/index.ts'
 import { changeLanguage } from '../i18n/index.ts'
 import { fadeView } from '../navigation.ts'
+import { DEFAULT_SEED, seedForThemeColor, shapeVar, wearColors } from '../theme/index.ts'
+import { usePageLook, useThemeColorPreview } from '../ui/index.ts'
 
 /** 颜色一下子换好，不一块一块地变。中间是灰底配浅字，看不清 */
 function atOnce(change?: () => void) {
@@ -12,10 +14,24 @@ function atOnce(change?: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.instant))
 }
 
-/** 把外观和语言的设置用到整个页面上 */
+/** 把外观、主题色和语言的设置用到整个页面上 */
 export function useAppearance(): void {
   const theme = useSettings((s) => s.theme)
+  const themeColor = useSettings((s) => s.themeColor)
   const language = useSettings((s) => s.uiLanguage)
+  const pageLook = usePageLook((s) => s.look)
+  const previewColor = useThemeColorPreview((s) => s.color)
+  const currentBook = useCurrentBook()
+  const activeLook = pageLook ?? (currentBook ? faceOf(currentBook).look : undefined)
+  const effectiveSeed = seedForThemeColor(previewColor ?? themeColor) ?? activeLook?.seed ?? DEFAULT_SEED
+  const effectiveShape = activeLook?.shape ?? 'sunny'
+
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    wearColors(root, effectiveSeed)
+    root.style.setProperty('--shape', shapeVar(effectiveShape))
+  }, [effectiveSeed, effectiveShape])
+
   useLayoutEffect(() => {
     const root = document.documentElement
     if ((root.dataset.theme ?? 'system') === theme) return

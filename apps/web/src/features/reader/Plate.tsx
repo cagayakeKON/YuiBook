@@ -5,7 +5,7 @@ import { type Book, faceOf, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, fonts, lineClamp, radius, role, SAFE_BOTTOM, shapeMask, typeSize } from '../../theme/index.ts'
-import { Cover } from '../../ui/index.ts'
+import { Cover, faceStyle } from '../../ui/index.ts'
 
 const TEXT_SHADOW = '0 2px 18px #0008'
 const Root = styled('div')({
@@ -94,7 +94,7 @@ export function Plate({ book, layout, guide = false }: { book: Book; layout: Rea
       data-image={face.cover === 'image' ? '' : undefined}
       data-vertical={vertical ? '' : undefined}
       data-long={title.length > (book.lang.verticalTitle ? 5 : 30) ? '' : undefined}
-      style={{ fontFamily: bookFont(book.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}) } as CSSProperties}
+      style={{ ...faceStyle(face), fontFamily: bookFont(book.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}) } as CSSProperties}
     >
       {face.cover === 'image' && <Cover face={face} style={{ width: 'min(100cqw,calc(100cqh*2/3))' }} />}
       <h1 data-testid={ids.reader.plateTitle}>{title}</h1>

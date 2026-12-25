@@ -3,6 +3,7 @@ import { resources, terms } from '@yuibook/locales'
 import { favoriteKinds, posCodes } from '@yuibook/shared'
 import { expect, test } from 'vitest'
 import { MODELS, USES } from '../engine/models.ts'
+import { THEME_COLOR_SWATCHES } from '../theme/presets.ts'
 
 /** 模板前后缀只能查出一整组都漏掉的情况。枚举增加时还要逐个确认运行时会拼出的键。 */
 for (const [language, { common, settings }] of Object.entries(resources)) {
@@ -16,6 +17,9 @@ for (const [language, { common, settings }] of Object.entries(resources)) {
       for (const key of ['use', 'hint', 'placeholder'] as const) expect(settings.keys[service][key]).toMatch(/\S/)
       for (const { note } of suggested) if (note) expect(settings.models.note[note]).toMatch(/\S/)
     }
+  })
+  test(`${language} 每组内置主题色都有显示名称`, () => {
+    for (const swatch of THEME_COLOR_SWATCHES) expect(settings.themeColor.swatches[swatch.id]).toMatch(/\S/)
   })
 }
 for (const [native, { word, use }] of Object.entries(terms)) {

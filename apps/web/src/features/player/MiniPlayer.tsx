@@ -3,11 +3,11 @@ import { language } from '@yuibook/languages'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { create } from 'zustand'
-import { endOf, faceOf, timelineOf, useData } from '../../data/index.ts'
+import { endOf, faceOf, timelineOf, useData, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { corner, elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, typeSize, wearColors } from '../../theme/index.ts'
-import { BookText, IconButton, Pressable, Seal } from '../../ui/index.ts'
+import { colorVars, corner, DEFAULT_SEED, elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, seedForThemeColor, typeSize, wearColors } from '../../theme/index.ts'
+import { BookText, IconButton, Pressable, Seal, useThemeColorPreview } from '../../ui/index.ts'
 import { player, usePlayer } from './player.ts'
 
 const useShelfControl = create<{ bookId: string | null }>(() => ({ bookId: null }))
@@ -82,9 +82,14 @@ export function MiniPlayer() {
   const root = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLElement>(null)
   const active = playing || (clips !== null && !clipPaused)
-  const seed = book?.record.look.seed
+  const themeColor = useSettings((s) => s.themeColor)
+  const previewColor = useThemeColorPreview((s) => s.color)
+  const seed = seedForThemeColor(previewColor ?? themeColor) ?? book?.record.look.seed
   useLayoutEffect(() => {
-    if (root.current && seed) wearColors(root.current, seed)
+    const el = root.current
+    if (!el) return
+    if (seed) wearColors(el, seed)
+    else for (const k of Object.keys(colorVars(DEFAULT_SEED))) el.style.removeProperty(k)
   }, [seed])
   // 读到哪里的那条线，直接改宽度，不用重画整条
   useEffect(() => {

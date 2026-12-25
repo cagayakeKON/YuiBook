@@ -5,8 +5,8 @@ import { type KeyboardEvent, type MouseEvent, memo, type ReactNode, useMemo } fr
 import { useTranslation } from 'react-i18next'
 import { around, type FavoriteView, faceOf, favoriteMatch, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, lineClamp, radius, role, typeSize, wellColor, wordColors } from '../../theme/index.ts'
-import { BookText, Button, faceStyle, holdable, Icon, IconButton, Marked, type Point, Seal, useLongPress } from '../../ui/index.ts'
+import { corner, ellipsis, lineClamp, radius, role, seedForThemeColor, typeSize, wellColor, wordColors } from '../../theme/index.ts'
+import { BookText, Button, faceStyle, holdable, Icon, IconButton, Marked, type Point, Seal, useLongPress, useThemeColorPreview } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
@@ -307,6 +307,9 @@ interface FavoriteListProps {
 export function FavoriteList({ list, current, picked, onOpen, onMenu, onRemove, none }: FavoriteListProps) {
   const { t } = useTranslation('favorites')
   const compact = useSettings((s) => s.compactFavorites)
+  const themeColor = useSettings((s) => s.themeColor)
+  const previewColor = useThemeColorPreview((s) => s.color)
+  const fixedColor = seedForThemeColor(previewColor ?? themeColor) !== null
   const groups = useMemo(() => groupsOf(list), [list])
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
@@ -337,7 +340,7 @@ export function FavoriteList({ list, current, picked, onOpen, onMenu, onRemove, 
         const first = g[0] as FavoriteView
         const book = first.book
         return (
-          <Group key={key} style={book ? faceStyle(faceOf(book)) : undefined}>
+          <Group key={key} style={!fixedColor && book ? faceStyle(faceOf(book)) : undefined}>
             <Title>
               {book ? <Seal face={faceOf(book)} size={36} /> : <Icon name={first.bookTitle ? 'library' : first.record.by ? 'spark' : first.record.source.from === 'own' ? 'edit' : 'ask'} />}
               {first.bookTitle ? <BookText lang={book?.lang ?? first.lang}>{first.bookTitle}</BookText> : <span>{first.record.by ? t('fromApp', { by: first.record.by }) : first.record.source.from === 'own' ? t('fromOwn') : t('fromLookup')}</span>}
