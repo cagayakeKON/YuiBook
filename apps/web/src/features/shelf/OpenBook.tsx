@@ -83,18 +83,19 @@ const Track = styled('div')(({ theme }) => ({
   [theme.containerQueries('page').up(620)]: { marginBottom: 22 },
   '@media (max-height:660px)': { marginBottom: 10 },
 }))
+// 读和听一直在一行。字太长时在按钮里换行，两个一起变高，不切掉字
 const ReadingActions = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1.08fr) minmax(0,1fr)',
   gap: 12,
   maxWidth: 360,
-  '& > button': { width: '100%', minWidth: 0, height: 50, paddingInline: 12 },
+  '& > button': { width: '100%', minWidth: 0, height: 'auto', minHeight: 50, padding: '6px 12px', lineHeight: '20px', whiteSpace: 'normal', wordBreak: 'keep-all' },
   '& > button:last-of-type': { fontSize: typeSize.bodySmall, backgroundColor: `color-mix(in srgb, ${role('primary')} 10%, ${role('paper')})`, color: role('primary') },
   '& .short': { display: 'none', fontVariantNumeric: 'tabular-nums' },
   '@container reading-actions (max-width: 299px)': {
     gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr)',
     gap: 10,
-    '& > button': { height: 48, paddingInline: 6 },
+    '& > button': { minHeight: 48, paddingInline: 6 },
     '& > button:last-of-type': { gap: 4, '& > .full': { display: 'none' }, '& > .short': { display: 'inline' } },
   },
 })

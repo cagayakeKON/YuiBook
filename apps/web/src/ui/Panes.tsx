@@ -2,7 +2,7 @@ import MuiDialog from '@mui/material/Dialog'
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
-import { ellipsis, fadeBelow, motion, PHONE_TABS_HEIGHT, radius, role } from '../theme/index.ts'
+import { ellipsis, fadeBelow, motion, PHONE_TABS_HEIGHT, radius, role, visuallyHidden } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
@@ -76,6 +76,8 @@ export function PaneDialog<K extends string>({ page = false, testIds, labels, op
   )
   const header = (
     <header>
+      {/* 整页点进某一类以后，大标题只给读屏听 */}
+      {page && back && <HiddenTitle>{title}</HiddenTitle>}
       {back && <IconButton ref={backButton} testId={testIds.back} icon="back" label={labels.back} onClick={back} />}
       {page && !back ? <PageTitle id={id}>{title}</PageTitle> : wide ? <h3>{inner?.title ?? now?.title}</h3> : <h2 id={id}>{inner?.title ?? now?.title ?? title}</h2>}
       {!page && <IconButton testId={testIds.close} icon="close" label={labels.close} onClick={onClose} />}
@@ -129,6 +131,7 @@ function ToastPlace() {
 
 const TWO = '(min-width:720px)'
 const PageTitle = styled('h1')(({ theme }) => ({ ...theme.typography.h1, flex: 1, ...ellipsis }))
+const HiddenTitle = styled('h1')(visuallyHidden)
 const Root = styled('div')({
   display: 'flex',
   flex: 1,

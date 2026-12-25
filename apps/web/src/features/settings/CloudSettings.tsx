@@ -75,7 +75,7 @@ export function CloudSettings() {
         </Notice>
       )}
       {(space || lost) && (
-        <Lead data-testid={ids.account.cloudUsed} style={{ marginBottom: 8 }}>
+        <Lead data-testid={ids.account.cloudUsed} style={{ margin: '16px 0 8px' }}>
           {space ? `${t('cloud.used', { used: space.used, limit: space.limit })} · ${t('cloud.left', { size: Math.max(0, space.limit - space.used) })}` : t('cloud.offline')}
         </Lead>
       )}

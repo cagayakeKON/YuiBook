@@ -9,7 +9,7 @@ import { isNetwork } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
-import { Button, dismissNotice, FootNote, Notice, toast } from '../../ui/index.ts'
+import { Button, dismissNotice, Email, FootNote, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, whyNot } from '../account/index.ts'
 import { Block, Card, Group, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
@@ -58,7 +58,7 @@ export function AccountSettings() {
   return (
     <>
       <Card data-testid={ids.account.email} data-id={here.email}>
-        <Line title={here.email} {...(account?.admin && { hint: t('admin') })}>
+        <Line title={<Email>{here.email}</Email>} {...(account?.admin && { hint: t('admin') })}>
           <Button testId={ids.account.copyEmail} icon="copy" onClick={async () => toast((await copyText(here.email)) ? t('common:message.copied') : t('common:message.copyFailed'))}>
             {t('copyEmail')}
           </Button>

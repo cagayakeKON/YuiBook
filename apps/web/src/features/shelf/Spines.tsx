@@ -59,8 +59,10 @@ const Spine = styled(Pressable)(({ theme }) => ({
     whiteSpace: 'nowrap',
     textOverflow: 'ellipsis',
   },
-
-  '@container (min-width: 100px)': { '&&[data-level] > b': { writingMode: 'horizontal-tb', inset: '16px 8px auto', whiteSpace: 'normal', textWrap: 'balance', textAlign: 'center', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', maxWidth: 'calc(100% - 16px)' } },
+  // 书脊够宽时横着写。字的大小跟着书脊走，十个字母的词也放得下一行，不从中间断开
+  '@container (min-width: 100px)': {
+    '&&[data-level] > b': { fontSize: '13.6cqi', lineHeight: 1.3, writingMode: 'horizontal-tb', inset: '16px 8px auto', whiteSpace: 'normal', textWrap: 'balance', textAlign: 'center', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', maxWidth: 'calc(100% - 16px)' },
+  },
   '& > i': { position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)' },
   '&[data-level] > b': { bottom: 36, fontSize: typeSize.caption, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
   '& > small': { display: 'none' },

@@ -20,12 +20,13 @@ const Root = styled('div')({
   minHeight: 64,
   padding: '12px 12px 12px 18px',
   background: role('paper'),
-  '& > p': { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
+  // 名字太长时在标点那里换行，不从一个词中间断开
+  '& > p': { flex: '1 1 120px', minWidth: 0, wordBreak: 'keep-all', overflowWrap: 'anywhere', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 },
   // 名字和现在的值在一行，说明在下面用整行的宽度
   '& > small': { order: 1, flex: '0 0 100%', paddingRight: 6, overflowWrap: 'anywhere', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' },
 })
 interface LineProps {
-  title: string
+  title: ReactNode
   hint?: ReactNode
   children?: ReactNode
   'data-testid'?: string

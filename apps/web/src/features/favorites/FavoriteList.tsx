@@ -44,6 +44,8 @@ const Title = styled('h2')(({ theme }) => ({
 const ABOVE = 18
 /** 按这一行自己的宽度排版，一屏排几栏都一样 */
 const NARROW = '@container favorite (max-width: 559px)'
+/** 右边「详情」占的宽 */
+const ACTION = 76
 const Row = styled('li')({
   ...holdable,
   container: 'favorite / inline-size',
@@ -60,13 +62,12 @@ const Row = styled('li')({
   '&[data-lazy]': { contentVisibility: 'auto', containIntrinsicSize: 'auto 100px' },
   '&[data-lazy][data-compact]': { containIntrinsicSize: 'auto 64px' },
   '& > .actions': { position: 'absolute', top: 'calc(var(--head) + 14px - 22px)', right: 8, display: 'flex' },
-  '& > .actions > .MuiButton-root': { height: 44, minHeight: 44, paddingInline: 6, fontSize: typeSize.caption, gap: 2, minWidth: 0 },
+  // 字长的语言在按钮里换行，不盖住左边的意思
+  '& > .actions > .MuiButton-root': { height: 44, minHeight: 44, maxWidth: ACTION, paddingInline: 6, fontSize: typeSize.caption, lineHeight: '16px', whiteSpace: 'normal', textAlign: 'right', gap: 2, minWidth: 0 },
   '& > .actions .MuiButton-endIcon': { margin: 0 },
   // 选中的一行整行换颜色，里面的小字跟着变
   '&[data-on]': { background: role('primary-container'), color: role('on-primary-container'), '--icon-fg': 'currentColor', '--quiet': 'currentColor', '--tag': 'color-mix(in srgb, currentColor 12%, transparent)', '--mark-bg': role('paper') },
 })
-/** 右边「详情」占的宽 */
-const ACTION = 76
 const Body = styled('div')({
   position: 'relative',
   textAlign: 'left',

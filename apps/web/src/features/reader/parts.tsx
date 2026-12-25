@@ -41,7 +41,15 @@ export function WordMeaning({ ex, book, word, meaning }: { ex: Explaining; book:
   return <Faint>{t('none')}</Faint>
 }
 
-const Link = styled(Pressable)({ display: 'inline', verticalAlign: 'baseline', borderRadius: radius.small, font: 'inherit', color: 'inherit', userSelect: 'text' })
+const Link = styled(Pressable)({
+  position: 'relative',
+  borderRadius: radius.small,
+  font: 'inherit',
+  color: 'inherit',
+  userSelect: 'text',
+  // 只有一个字的词也按得准。右边挨着朗读，多出来的往左边放
+  '&::after': { content: '""', position: 'absolute', inset: '-8px 0 -8px auto', width: 'calc(100% + 10px)', minWidth: 44 },
+})
 /** 去看这个词的全部内容 */
 export const useOpenWord = (book: Book, s: Sentence, word: Word) => {
   const open = useOpenResult()

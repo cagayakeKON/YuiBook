@@ -6,7 +6,7 @@ import { admin, useAccount } from '../../data/account.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
-import { Button, toast } from '../../ui/index.ts'
+import { Button, Email, toast } from '../../ui/index.ts'
 import { accountRequest } from '../account/index.ts'
 import { Block, Card, Group, Lead, Line } from './parts.tsx'
 
@@ -101,7 +101,7 @@ export function PeopleSettings() {
           <Lead>{t('people.replaced')}</Lead>
           <Card>
             {all.people.map((p) => (
-              <Line key={p.id} data-testid={ids.account.person} data-id={p.email} title={p.email} {...(p.id === me ? { hint: t('people.you') } : p.admin ? { hint: t('admin') } : {})}>
+              <Line key={p.id} data-testid={ids.account.person} data-id={p.email} title={<Email>{p.email}</Email>} {...(p.id === me ? { hint: t('people.you') } : p.admin ? { hint: t('admin') } : {})}>
                 {p.id !== me && (
                   <Button testId={ids.account.reset} disabled={issuing} onClick={() => void issue(p.email, p.id)}>
                     {t('people.reset')}

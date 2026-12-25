@@ -13,7 +13,7 @@ import { citations, exampleOf, leadOf, patternAt, wordsWithin } from './study.ts
 import { reveal } from './Vocabulary.tsx'
 
 const RULE = `1px solid color-mix(in srgb, ${role('outline-variant')} 78%, transparent)`
-const Section = styled('section')({ borderTop: RULE, '& > h3': { font: 'inherit', margin: '0 -10px' } })
+const Section = styled('section')({ borderTop: RULE, '& > h2': { font: 'inherit', margin: '0 -10px' } })
 /** 整条都能点：左边一小段书的颜色，标题，收起时的提要，右边一个箭头 */
 const Head = styled(Pressable)({
   ...stateLayer,
@@ -64,7 +64,7 @@ function Fold({ testId, title, open, waiting, lead, onToggle, children }: FoldPr
   }, [open])
   return (
     <Section ref={root}>
-      <h3>
+      <h2>
         <Head
           data-testid={testId}
           disabled={!!waiting}
@@ -81,7 +81,7 @@ function Fold({ testId, title, open, waiting, lead, onToggle, children }: FoldPr
           </span>
           {!waiting && <Icon name="chevronDown" size={22} />}
         </Head>
-      </h3>
+      </h2>
       {open && <Inside id={inside}>{children}</Inside>}
     </Section>
   )

@@ -7,7 +7,7 @@ import { isNetwork, type NetworkTrouble, type Trouble, troubleOf } from '../../d
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
-import { Button, CheckRow, Field, Notice, Wordmark } from '../../ui/index.ts'
+import { Button, CheckRow, Email, Field, Notice, Wordmark } from '../../ui/index.ts'
 import { whyNot } from './words.ts'
 
 const inlineFailure = { area: 'account', level: 'error', code: 'account.failed', visible: true } as const
@@ -158,7 +158,7 @@ export function ConsentPage({ search }: { search: string }) {
             {view.asked.status !== 'working' && (
               <>
                 <p>
-                  {view.asked.email} · {t(view.asked.open ? 'result.on' : 'result.off')}
+                  <Email>{view.asked.email}</Email> · {t(view.asked.open ? 'result.on' : 'result.off')}
                 </p>
                 <p>
                   {view.asked.name} · {permissions(view.asked.previous) || t('result.none')}

@@ -32,6 +32,8 @@ const Grid = styled('div')({
   gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
   columnGap: GAP,
   marginInline: -10,
+  // 展开的内容自己有底色，紧接着的那一行上面不再画线
+  '& > [data-word-detail] + *, & > [data-word-detail] + [data-shape=half] + [data-shape=half]': { borderTopColor: 'transparent' },
 })
 /** 一格：左边读音、原形、词性和重音，右边是在这一句里的意思 */
 const Cell = styled(Pressable)({
@@ -70,7 +72,7 @@ const Cell = styled(Pressable)({
   '&[data-on]': { background: 'var(--picked)', borderRadius: radius.small, borderTopColor: 'transparent', '& > svg': { opacity: 1 }, '&::before': { content: '""', position: 'absolute', inset: '0 auto 0 0', width: 4, borderRadius: `${radius.small}px 0 0 ${radius.small}px`, background: role('primary') } },
   '&[aria-expanded=true]': { borderRadius: `${radius.small}px ${radius.small}px 0 0`, '& > svg': { transform: 'rotate(180deg)' }, '&::before': { borderRadius: `${radius.small}px 0 0 0` } },
   // 选中的那一行下面的线不再画
-  '&[data-on] + *, [data-word-detail] + *, [data-word-detail] + * + [data-shape=half]': { borderTopColor: 'transparent' },
+  '&[data-on] + *': { borderTopColor: 'transparent' },
 })
 const Detail = styled('div')({
   gridColumn: '1/-1',
@@ -252,7 +254,7 @@ function useFits(entries: readonly Entry[]) {
       const em = Number.parseFloat(getComputedStyle(el).fontSize)
       const heads = cells.map((c) => Math.max(...[...c.querySelectorAll<HTMLElement>(':scope > :is(.reading,.lemma,.tags)')].map((x) => x.offsetWidth)))
       // 意思从同一个地方写起。特别长的不算，只把自己的往右推
-      const head = Math.ceil(Math.max(em * 3, ...heads.filter((w) => w <= inner * 0.5)))
+      const head = Math.ceil(Math.max(em * 3, ...heads.filter((w) => w <= inner * 0.56)))
       el.style.setProperty('--head', `${head}px`)
       const next = cells.map((c, i) => {
         const meaning = c.querySelector<HTMLElement>(':scope > .meaning')

@@ -76,6 +76,8 @@ async function inCloud(app: App): Promise<string> {
     await other.recording.submit.click()
     await signIn(app, me)
     await expect(app.account.dialog).toHaveCount(0)
+    // 手机上设置占满整页，要回到书架才看得到封面
+    if (await app.settings.page.isVisible()) await app.settings.dismiss()
     const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
     await expect(app.shelf.cloudBadges).toHaveCount(1, { timeout: 25_000 })
     await other.page.context().close()
