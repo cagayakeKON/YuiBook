@@ -1,4 +1,3 @@
-import { ids } from '@yuibook/web/src/testids.ts'
 import { readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
@@ -377,14 +376,48 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.section('stored')).toBeVisible()
   })
 
-  test('窄屏桌面与窄屏 iPad 保持原有 PaneDialog，不切到手机设置新界面', async ({ browser, baseURL }) => {
-    for (const userAgent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1']) {
-      const ctx = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, userAgent })
-      const p = await ctx.newPage()
-      await p.goto('/settings')
-      await expect(p.getByTestId(ids.settings.section).filter({ hasText: text('settings', 'section.look') })).toBeVisible()
-      await expect(p.getByTestId(ids.settings.preview)).toHaveCount(0)
-      await ctx.close()
-    }
+  test('手机与 iPad 分屏直接打开窄屏设置时都显示阅读预览', async ({ app, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await app.start('/settings')
+    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.section('stored')).toBeVisible()
+    await expect(app.settings.section('look')).toHaveCount(0)
+  })
+})
+
+test.describe('桌面浏览器调整窗口', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', isMobile: false, hasTouch: false })
+
+  test('设置与底栏在 600 像素同步切换，不需要刷新', async ({ app, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await app.start()
+    await app.nav.settings.click()
+    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.section('stored')).toBeVisible()
+    await page.setViewportSize({ width: 600, height: 844 })
+    await expect(app.tabs).toBeHidden()
+    await expect(app.settings.dialog).toBeVisible()
+    await expect(app.settings.section('look')).toBeVisible()
+    await page.setViewportSize({ width: 599, height: 844 })
+    await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
+    await expect(app.settings.dialog).toBeHidden()
+    await expect(app.settings.preview).toBeVisible()
+  })
+
+  test('从侧栏打开设置后缩窄，保留当前分类，再放宽关闭仍回到原栏目', async ({ app, page }) => {
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await app.start('/favorites')
+    await app.settings.go('models')
+    await expect(app.settings.model('text')).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 850 })
+    await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
+    await expect(app.settings.aiGroup('text')).toBeVisible()
+    await app.settings.back.click()
+    await expect(app.settings.preview).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await expect(app.settings.dialog).toBeVisible()
+    await app.settings.close.click()
+    await expect(app.favorites.root).toBeVisible()
+    await expect(app.settings.root).toBeHidden()
   })
 })

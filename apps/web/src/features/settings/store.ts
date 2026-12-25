@@ -5,7 +5,7 @@ export type Section = 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagno
 /** 名字是专有的，不用翻译 */
 export const NAMES = { openrouter: 'OpenRouter', deepgram: 'Deepgram' } as const
 interface State {
-  open: false | 'dialog' | 'page'
+  open: false | 'dialog' | 'rail' | 'page'
   /** null 是还没选哪一类 */
   section: Section | null
   /** 正在给哪件事选模型 */
@@ -17,8 +17,10 @@ interface State {
 }
 const initial = { section: null, picking: null, tidying: false, managing: null }
 export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
-/** 底栏进入时从分类开始。页面内的快捷操作沿用当前容器，不再叠加一个设置弹窗。 */
-export const openSettingsPage = (): void => useSettingsView.setState({ ...initial, open: 'page' })
+/** 只有主导航的设置会随窗口缩窄转入独立页。保留已选分类和详情。 */
+export const openRailSettings = (): void => useSettingsView.setState({ ...initial, open: 'rail' })
+export const openSettingsPage = (resume: boolean): void => useSettingsView.setState(resume ? { open: 'page' } : { ...initial, open: 'page' })
+/** 页面内的快捷操作沿用当前容器，不再叠加一个设置弹窗。 */
 export const openSettings = (section: Section | null = null): void => useSettingsView.setState((s) => ({ ...initial, open: s.open || 'dialog', section }))
 /** 云端放不下时，直接到能删东西的地方 */
 export const openCloudSpace = (): void => useSettingsView.setState((s) => ({ ...initial, open: s.open || 'dialog', section: 'account', managing: 'cloud' }))

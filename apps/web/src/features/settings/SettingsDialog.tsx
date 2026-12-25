@@ -3,7 +3,7 @@ import { nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
 import { useNativeLang, useSettings } from '../../data/index.ts'
@@ -24,7 +24,6 @@ import { LookSettings } from './LookSettings.tsx'
 import { ModelPicker } from './ModelPicker.tsx'
 import { ModelSettings } from './ModelSettings.tsx'
 import { PeopleSettings } from './PeopleSettings.tsx'
-import { isPhoneDevice } from './phone/device.ts'
 import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 import { StoredContent } from './StoredContent.tsx'
 import { closeSettings, manage, NAMES, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
@@ -32,11 +31,15 @@ import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
 import { useUsage } from './useUsage.ts'
 
-const IDS = { page: ids.settings.page, dialog: ids.settings.dialog, pane: ids.settings.section, back: ids.settings.back, close: ids.settings.close }
+const IDS = { dialog: ids.settings.dialog, pane: ids.settings.section, back: ids.settings.back, close: ids.settings.close }
+
+// 与侧栏和底栏的切换共用 sm 断点，不根据浏览器的设备标识判断。
+const useNarrowSettings = () => useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
 
 /** 从阅读、任务等位置进入设置时，保留原画面。登录提醒只在全局监听一次。 */
 export function SettingsDialog() {
   const { t } = useTranslation('account')
+  const narrow = useNarrowSettings()
   const { open, section } = useSettingsView()
   const { here, trouble } = useAccount()
   const expired = !!here && needsSignIn(trouble)
@@ -53,36 +56,51 @@ export function SettingsDialog() {
         })
     }
   }, [expired, open, section, t])
-  return open === 'page' ? null : <SettingsContent open={!!open} onClose={closeSettings} />
+  if (open === 'rail' && narrow) return <MoveToSettingsPage />
+  return open === 'page' ? null : <PaneSettingsContent open={!!open} onClose={closeSettings} />
 }
 
-/** 手机底栏的独立页面。分屏变宽或在电脑上直接打开同一地址时，仍用书架上的设置弹窗。 */
-export function SettingsPage({ desktop }: { desktop: ReactNode }) {
-  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
+/** 从侧栏打开后缩窄窗口，把设置交给底栏，记住原来所在的栏目。 */
+function MoveToSettingsPage() {
+  const { pathname } = useLocation()
   const navigate = useNavigate()
-  const active = useSettingsView((s) => s.open === 'page')
+  const moved = useRef(false)
+  useEffect(() => {
+    // 同一次缩窗只入栈一次，避免开发模式重复执行时多出一层返回。
+    if (moved.current || pathname === paths.settings) return
+    moved.current = true
+    void navigate(paths.settings, { state: { settingsFrom: pathname } })
+  }, [navigate, pathname])
+  return null
+}
+
+/** 底栏的独立页面。窗口变宽后接着使用设置弹窗。 */
+export function SettingsPage({ desktop }: { desktop: ReactNode }) {
+  const narrow = useNarrowSettings()
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const from = state?.settingsFrom
+  const returnTo = from === paths.favorites || from === paths.lookup ? from : paths.shelf
+  const open = useSettingsView((s) => s.open)
+  const resume = useRef(open === 'rail')
   useLayoutEffect(() => {
-    openSettingsPage()
+    openSettingsPage(resume.current)
     return closeSettings
   }, [])
+  if (narrow) return open === 'page' ? <PhoneSettingsPage open /> : null
   return (
     <>
-      {!phone && desktop}
-      {active && <SettingsContent open page={phone} onClose={() => void navigate(paths.shelf, { replace: true })} />}
+      {desktop}
+      {open === 'page' && <PaneSettingsContent open onClose={() => void navigate(returnTo, { replace: true })} />}
     </>
   )
 }
 
-function SettingsContent({ open, page = false, onClose }: { open: boolean; page?: boolean; onClose(): void }) {
-  if (page && isPhoneDevice()) return <PhoneSettingsPage open={open} />
-  return <PaneSettingsContent open={open} page={page} onClose={onClose} />
-}
-
-function PaneSettingsContent({ open, page = false, onClose }: { open: boolean; page?: boolean; onClose(): void }) {
+function PaneSettingsContent({ open, onClose }: { open: boolean; onClose(): void }) {
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
   const { section, picking, tidying, managing } = useSettingsView()
   const here = useAccount((s) => s.here)
-  const alert = useSettingsAlert(page)
+  const alert = useSettingsAlert(false)
   const usage = useUsage(open)
   const cost = usage.failed ? t('usage.readFailed') : usage.spent === null ? (usage.rows ? t('summary.unused') : '') : t('summary.month', { cost: usage.spent })
   const native = useNativeLang()
@@ -157,7 +175,6 @@ function PaneSettingsContent({ open, page = false, onClose }: { open: boolean; p
   }
   return (
     <PaneDialog
-      page={page}
       testIds={IDS}
       labels={{ back: t('common:action.back'), close: t('common:action.close') }}
       open={open}

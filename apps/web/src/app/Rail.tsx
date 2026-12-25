@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { allFavorites, faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
-import { openSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
+import { openRailSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
@@ -224,7 +224,7 @@ export function Rail() {
           <span className="short">{t('nav.importShort')}</span>
           <span className="long">{t('nav.import')}</span>
         </ImportButton>
-        <SettingsButton data-testid={ids.app.settings} aria-label={t('nav.settings')} title={t('nav.settings')} onClick={() => openSettings()}>
+        <SettingsButton data-testid={ids.app.settings} aria-label={t('nav.settings')} title={t('nav.settings')} onClick={openRailSettings}>
           <Icon name="settings" />
           <span className="short">{t('nav.settings')}</span>
         </SettingsButton>
