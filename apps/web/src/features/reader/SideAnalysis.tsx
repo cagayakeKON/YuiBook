@@ -197,6 +197,7 @@ interface SideProps extends ChosenProps {
   /** 正在查的时候放在右边的 */
   extra?: ReactNode
   onStep(delta: number): void
+  /** 拖动期间仅做视觉宽度预览，松手后由 onResized 一次性精排并保存 */
   onResize(ratio: number): void
   /** null 是还原成没有拖过的样子 */
   onResized(ratio: number | null): void
@@ -244,11 +245,13 @@ function Grip({ ratio: current, onResize, onResized }: Pick<SideProps, 'ratio' |
   const [held, setHeld] = useState(false)
   const frame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  const ratio = (x: number) => (innerWidth - x) / innerWidth
+  const ratio = (x: number) => clampRatio((innerWidth - x) / innerWidth, innerWidth)
+  const [live, setLive] = useState<number | null>(null)
   const end = (e: PointerEvent) => {
     if (!held) return
     cancelAnimationFrame(frame.current)
     setHeld(false)
+    setLive(null)
     onResized(ratio(e.clientX))
   }
   const key = (e: KeyboardEvent<HTMLElement>) => {
@@ -267,8 +270,8 @@ function Grip({ ratio: current, onResize, onResized }: Pick<SideProps, 'ratio' |
       aria-label={t('resize')}
       aria-valuemin={Math.round(clampRatio(0, innerWidth) * 100)}
       aria-valuemax={Math.round(clampRatio(1, innerWidth) * 100)}
-      aria-valuenow={Math.round(current * 100)}
-      aria-valuetext={t('percent', { n: Math.round(current * 100) })}
+      aria-valuenow={Math.round((live ?? current) * 100)}
+      aria-valuetext={t('percent', { n: Math.round((live ?? current) * 100) })}
       data-testid={ids.reader.grip}
       data-held={held ? '' : undefined}
       onPointerDown={(e) => {
@@ -280,7 +283,11 @@ function Grip({ ratio: current, onResize, onResized }: Pick<SideProps, 'ratio' |
         if (!held) return
         const { clientX } = e
         cancelAnimationFrame(frame.current)
-        frame.current = requestAnimationFrame(() => onResize(ratio(clientX)))
+        frame.current = requestAnimationFrame(() => {
+          const next = ratio(clientX)
+          setLive(next)
+          onResize(next)
+        })
       }}
       onPointerUp={end}
       onPointerCancel={end}
