@@ -3,12 +3,14 @@ import { flushSync } from 'react-dom'
 import { type Chapter, type ChapterBlock, lastPageOf, SPACE } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { useMoving } from '../../navigation.ts'
+import { hasMouse } from '../../platform/index.ts'
 import { fontsReady, loadFontsForRange, loadImagesForRange } from './assets.ts'
+import { lacking, learnHeights, newTall, refitted, rescaled, resting, rolling, runAtY, runsBetween, type Tall } from './buffer.ts'
 import { firstRect, lastRect } from './dom.ts'
 import { agreement, fitBefore, forget, type Local, newLocal, pageOfColumn, roughRows, setEnd, showing } from './local.ts'
 import { discard, recall, record } from './measured.ts'
 import { batchFor, lastTouch, learned, PATIENCE, restFor, starved, watchTouch } from './pace.ts'
-import { contentHash, covers, estimateRunHeight, grown, lookOf, MEASURE_BATCH, mergePinned, type Range, type Run, rangeAround, rangeOn, runWith, type Start, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
+import { contentHash, covers, grown, lookOf, MEASURE_BATCH, mergePinned, type Range, type Run, rangeAround, rangeOn, runWith, type Start, scrollLookOf, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 import { useReader } from './store.ts'
 import { trace } from './trace.ts'
 
@@ -49,8 +51,10 @@ const LOCALS = 4
 const SETTLE = 200
 /** 要去的地方就在后面几份里，就马上画；再远的分批测算 */
 const CLOSE = 3
-/** 停下来不滚这么久，才往上面补：补的时候要对一次位置，会打断手指甩出去的滚动 */
+/** 停下来不滚这么久，才往上面补：补的时候要对一次位置，会打断手指甩出去的滚动。电脑上也从这时起才收走远处的 */
 const STILL = 160
+/** 电脑上点过、按过键以后，这么久没有再动才整理前后的正文：先让解析那一栏画出来 */
+const CLICKED = 300
 /** 离画好的最上面只剩这么远了，不等停下也要补 */
 const NEAR = 700
 /** 翻页过渡（320ms）结束后再回收远端正文，避免动画中途卸载元素 */
@@ -129,35 +133,23 @@ const PARKED = -9999
 /** 停在这里的一章有几页 */
 const pagesTo = (end: Start | undefined, columns: number) => (end ? Math.floor(end.column / columns) + 1 : 1)
 
-function sumSpacers(runs: readonly Run[], heights: readonly (number | undefined)[], from: number, to: number, layout: ReaderLayout): { topSpacer: number; bottomSpacer: number } {
-  let topSpacer = 0
-  for (let i = 0; i < from; i++) {
-    const r = runs[i]
-    if (r) topSpacer += heights[i] ?? estimateRunHeight(r, layout)
-  }
-  let bottomSpacer = 0
-  for (let i = to; i < runs.length; i++) {
-    const r = runs[i]
-    if (r) bottomSpacer += heights[i] ?? estimateRunHeight(r, layout)
-  }
-  return { topSpacer: Math.round(topSpacer), bottomSpacer: Math.round(bottomSpacer) }
-}
-
-/** 收集当前页面不能回收的块索引（选区、焦点、当前展开/高亮/朗读句及扉页附近的块 0） */
+/** 收集当前页面不能回收的块索引（选区、焦点、当前展开/高亮/朗读句及扉页附近的块 0）。选区从头到尾的每一份都留着，复制时中间不缺字 */
 function collectPinnedRuns(article: Element | null, runs: readonly Run[], extraPins: readonly number[]): number[] {
   const set = new Set<number>()
   for (const idx of extraPins) if (idx >= 0 && idx < runs.length) set.add(idx)
-  const pinNode = (node: Node | null | undefined) => {
+  const pinNode = (node: Node | null | undefined): number | undefined => {
     if (!node || !article) return
     const el = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('[data-run-index]')
     if (!el || !article.contains(el)) return
     const idx = Number(el.dataset.runIndex)
-    if (Number.isInteger(idx) && idx >= 0 && idx < runs.length) set.add(idx)
+    if (!Number.isInteger(idx) || idx < 0 || idx >= runs.length) return
+    set.add(idx)
+    return idx
   }
   const sel = typeof getSelection === 'function' ? getSelection() : null
   if (sel && !sel.isCollapsed) {
-    pinNode(sel.anchorNode)
-    pinNode(sel.focusNode)
+    const [a, b] = [pinNode(sel.anchorNode), pinNode(sel.focusNode)]
+    if (a !== undefined && b !== undefined) for (let i = Math.min(a, b) + 1; i < Math.max(a, b); i++) set.add(i)
   }
   if (typeof document !== 'undefined' && document.activeElement && article?.contains(document.activeElement)) {
     pinNode(document.activeElement)
@@ -175,9 +167,8 @@ interface View extends Range {
   measure: Range | null
   /** 窗口之外需固定保留的块索引 */
   extra: number[]
-  /** 滚动模式上下占位高度 */
-  topSpacer: number
-  bottomSpacer: number
+  /** 往下滚的长章：每一份的上边离第一份多远，没有画的几段照它留空（buffer.ts） */
+  tops: readonly number[]
   /** 当前排版/缓冲已稳定 */
   settled: boolean
   /** 从第几份排起，栏从它数起（local.ts）。null 是按整章从头排的位置摆 */
@@ -192,6 +183,7 @@ export interface Bounds {
   last: number | null
 }
 const UNKNOWN: Bounds = { first: null, last: null }
+const NO_TOPS: readonly number[] = []
 
 export interface Runs {
   runs: readonly Run[]
@@ -199,8 +191,7 @@ export interface Runs {
   to: number
   extra: readonly number[]
   measure: Range | null
-  topSpacer: number
-  bottomSpacer: number
+  tops: readonly number[]
   blank: boolean
   /** 当前首屏已加载且不再处于空白等待 */
   ready: boolean
@@ -236,8 +227,14 @@ export interface Runs {
   covers(page: number): boolean
   /** 通知当前所在页码（翻页模式下按 ±2 页滑动有界窗口并在过渡后回收远端块） */
   syncPage(page: number, expand?: boolean): void
-  /** 通知当前滚动位置（长章滚动模式下按视口前后窗口滑动并保留测量占位高度） */
-  syncScroll(scrollTop: number, clientHeight: number): void
+  /** 滚到了哪里：长章往下滚时按它补前面、收后面。gliding 是程序自己在滑 */
+  syncScroll(scrollTop: number, clientHeight: number, gliding: boolean): void
+  /** 自己对位置时挪了多少。不是人在滚，不算方向和快慢 */
+  shifted(by: number): void
+  /** 离滚动区开头 top 到 bottom 的地方画着哪几份。整章都画着的短章不用它，是 null */
+  runsIn(top: number, bottom: number): HTMLElement[] | null
+  /** 画着的几份高度变了、已经排好还没有画到屏幕上时叫一声，由 useScroll 对位置 */
+  resized: RefObject<(() => void) | null>
   /** 马上把全书的第几句画出来，不等慢慢补 */
   need(sentence: number): void
   /** 人已经要翻过去了，那一页还没有画好：马上补那一边，不等字体、图和过场 */
@@ -269,20 +266,20 @@ interface Spots {
   memory: string
   starts: (Start | undefined)[]
   ends: (Start | undefined)[]
-  heights: (number | undefined)[]
   measuredTo: number
   fromCache: boolean
   verified: boolean
   cachedPages: number | null
 }
-const emptySpots = (memory: string): Spots => ({ memory, starts: [], ends: [], heights: [], measuredTo: 0, fromCache: false, verified: false, cachedPages: null })
+const emptySpots = (memory: string): Spots => ({ memory, starts: [], ends: [], measuredTo: 0, fromCache: false, verified: false, cachedPages: null })
 
 /**
  * 打开书、换章时只画眼前的几份，其余的在不忙的时候分批测量与准备。
  * 长章（超过 WINDOW_THRESHOLD 块）启用有界挂载窗口：
  * - 翻页模式保留位置元数据，DOM 常驻当前页前后各 2 页，后台用离屏小批次测出精确总页数与持久化缓存；
  *   没有存着的排版、又停在中间时，先从那一句所在的一份排起（local.ts），马上能读能翻；整章在后面另外排好；
- * - 滚动模式保留上下已测高度占位，随滚动平移窗口并配合锚点补偿，避免整章常驻。
+ * - 滚动模式按累计高度留空（buffer.ts），只画眼前和前后几份。高度由 ResizeObserver 在排好以后告诉，不在滚动时去量。
+ *   电脑上往滚的方向一次补一份，停稳以后再收；手机和平板一次换一整个窗口。
  */
 export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged, plate, layout, style, version }: Input): Runs {
   const { id, blocks } = chapter
@@ -299,7 +296,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   const total = runs.length
   const windowed = total > WINDOW_THRESHOLD
   const contentSig = useMemo(() => (blocks ? printOf(blocks) : ''), [blocks])
-  const look = useMemo(() => (paged ? `${lookOf(layout, style, runs, { space: SPACE, content: contentSig })}/${plate}` : `scroll/${layout.width}/${layout.fontSize}/${layout.lineHeight}/${style}/${contentSig}`), [paged, layout, style, runs, plate, contentSig])
+  const look = useMemo(() => (paged ? `${lookOf(layout, style, runs, { space: SPACE, content: contentSig })}/${plate}` : scrollLookOf(layout, style, contentSig)), [paged, layout, style, runs, plate, contentSig])
   const key = `${book}/${id}/${total > 0}`
   const memory = `${book}/${id}/${look}`
   const last = useMemo(() => {
@@ -316,6 +313,32 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   const locals = useRef(new Map<string, Local>())
   const fontKey = `${lang}/${style}`
   const line = layout.fontSize * layout.lineHeight
+
+  /** 电脑上往下滚：滚的时候多留几屏，停稳再收 */
+  const roomy = useMemo(() => !paged && layout.side && hasMouse(), [paged, layout.side])
+  /** 往下滚时每一种排版的高度。开合解析换了行宽，换回来还用原来量过的 */
+  const talls = useRef(new Map<string, Tall>())
+  /** 画面上现在用的那一种，和它的一个字占多大：换行宽时照比例换算 */
+  const shownTall = useRef<{ chapter: string; tall: Tall; scale: number } | null>(null)
+  const scale = (layout.fontSize * line) / textWidth(layout)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: memory 里写着所有会改变高度的东西，别的变了不用重算
+  const tall = useMemo<Tall | null>(() => {
+    if (paged || !windowed || !blocks) return null
+    const old = talls.current.get(memory)
+    let mine = old
+    if (!mine) {
+      const rowsOf = roughRows(runs, blocks, { em: textWidth(layout) / layout.fontSize, rows: Math.max(1, Math.floor(layout.height / line)) })
+      const rough = runs.map((_, n) => rowsOf(n) * line)
+      const was = shownTall.current
+      mine = newTall(was?.chapter === `${book}/${id}` && was.tall.guess.length === total ? rescaled(was.tall, scale / was.scale, rough) : rough)
+    }
+    talls.current.delete(memory)
+    talls.current.set(memory, mine)
+    for (const key of talls.current.keys()) if (talls.current.size > LOCALS) talls.current.delete(key)
+    return mine
+  }, [paged, windowed, memory])
+  /** 第一份的上边离滚动区开头多远：扉页、上边的留白、“上一章”。换过一次窗口才重新量一次 */
+  const origin = useRef<number | null>(null)
   const currentPageRef = useRef(0)
   /** 刚翻过页、手指还拖着：后台的事等一等，不和动画抢 */
   const busyUntil = useRef(0)
@@ -345,7 +368,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
 
   const begin = (): View => {
     foldedRef.current = false
-    const base = { key, look, measure: null as Range | null, extra: [] as number[], topSpacer: 0, bottomSpacer: 0, local: null, epoch: 0, shift: 0 }
+    const base = { key, look, measure: null as Range | null, extra: [] as number[], tops: tall?.tops ?? NO_TOPS, local: null, epoch: 0, shift: 0 }
     if (!total) return { ...base, from: 0, to: 0, blank: false, settled: false }
     const now = at()
     const { edge } = useReader.getState()
@@ -354,10 +377,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       if (windowed) {
         // 滚动长章首屏先挂紧凑 2–3 块加快首屏出字，空闲后再平滑扩到稳态 5 块缓冲窗
         const r = rangeAround(runs, here, 160, 420)
-        const heights = spots.current.memory === memory ? spots.current.heights : []
-        const spacers = sumSpacers(runs, heights, r.from, r.to, layout)
         const steady = rangeAround(runs, here, 450, 900)
-        return { ...base, ...r, ...spacers, blank: false, settled: r.from <= steady.from && r.to >= steady.to }
+        return { ...base, ...r, blank: false, settled: !roomy && r.from <= steady.from && r.to >= steady.to }
       }
       const r = rangeAround(runs, here)
       return { ...base, ...r, blank: false, settled: r.from === 0 && r.to >= total }
@@ -398,7 +419,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         view = begin()
       } else {
         const here = Math.max(0, runWith(runs, at()))
-        const base = { key, look, measure: null, extra: [], topSpacer: 0, bottomSpacer: 0, local: null, epoch: 0, shift: 0 }
+        const base = { key, look, measure: null, extra: [], tops: NO_TOPS, local: null, epoch: 0, shift: 0 }
         if (here < CLOSE) {
           const to = Math.min(total, Math.max(here + 2, 2))
           view = { ...base, from: 0, to, blank: false, settled: to >= total }
@@ -410,19 +431,21 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       }
     } else {
       const here = Math.max(0, runWith(runs, at()))
-      if (windowed) {
-        const r = rangeAround(runs, here, 160, 420)
-        const spacers = sumSpacers(runs, [], r.from, r.to, layout)
+      if (tall) {
         const steady = rangeAround(runs, here, 450, 900)
-        view = { key, look, ...r, ...spacers, blank: false, measure: null, extra: [], settled: r.from <= steady.from && r.to >= steady.to, local: null, epoch: 0, shift: 0 }
+        // 电脑上只重排眼前的几份，别的先不画：点开解析、正文变窄时，这一帧要做的才少
+        const [root, was] = [track.current, shownTall.current]
+        const seen = roomy && root && origin.current !== null && was?.chapter === `${book}/${id}` && was.tall.guess.length === total ? refitted(was.tall.tops, tall.tops, root.scrollTop - origin.current, root.clientHeight) : null
+        const r = seen && here >= seen.from && here < seen.to ? seen : rangeAround(runs, here, 160, 420)
+        view = { key, look, ...r, tops: tall.tops, blank: false, measure: null, extra: [], settled: !roomy && r.from <= steady.from && r.to >= steady.to, local: null, epoch: 0, shift: 0 }
       } else {
-        view = { ...view, look, to: Math.min(total, view.to), topSpacer: 0, bottomSpacer: 0, local: null }
+        view = { ...view, look, to: Math.min(total, view.to), tops: NO_TOPS, local: null }
       }
     }
     setState(view)
   }
 
-  const { from, to, blank, measure, extra, topSpacer, bottomSpacer, settled, local, epoch, shift } = view
+  const { from, to, blank, measure, extra, tops, settled, local, epoch, shift } = view
   const [moves, setMoves] = useState(0)
   /** 上一次摆的时候是第几次换位置：换的这一次每一份都挪了，可是眼前的字没有动 */
   const epochSeen = useRef(0)
@@ -481,20 +504,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   useLayoutEffect(() => {
     const article = track.current?.querySelector('article')
     if (!article || !total) return
-    if (!paged) {
-      // 滚动模式：在同版式下持续记录当前挂载块的真实高度，供回收时精确占位
-      if (spots.current.memory !== memory) {
-        spots.current = { ...emptySpots(memory), verified: true }
-      }
-      for (const el of article.querySelectorAll<HTMLElement>(':scope > [data-run]')) {
-        const idx = Number(el.dataset.runIndex)
-        if (Number.isInteger(idx) && idx >= 0 && idx < total) {
-          const h = el.getBoundingClientRect().height
-          if (h > 0) spots.current.heights[idx] = h
-        }
-      }
-      return
-    }
+    if (!paged) return
 
     const pitch = layout.width / columns
     const now = [memory, blocks, version, again, pitch]
@@ -710,6 +720,50 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     if (moved) setMoves((n) => n + 1)
   }, [track, paged, total, memory, blocks, version, again, from, to, extraKey, measureFrom, measureTo, blank, prepared, local, epoch, layout.width, columns])
 
+  // 往下滚：画着的几份排好以后，浏览器自己告诉它们多高。滚动时、换窗口时都不用去量，也就不会逼着它提前排版
+  const resized = useRef<(() => void) | null>(null)
+  const watching = useRef<{ observer: ResizeObserver; drawn: Map<number, HTMLElement> } | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 换了一章、换了排版就换一个观察器，旧的不会再写进来
+  useLayoutEffect(() => {
+    if (paged || !total) return
+    const words = textWidth(layout)
+    const drawn = new Map<number, HTMLElement>()
+    const observer = new ResizeObserver((entries) => {
+      const seen = entries.flatMap(({ target, borderBoxSize, contentRect }) => {
+        const n = Number((target as HTMLElement).dataset.runIndex)
+        // 正拖着分隔线、刚拖过窗口时行宽是临时的，量到的不记
+        return drawn.get(n) === target ? [[n, Math.abs(contentRect.width - words) <= 1 ? (borderBoxSize?.[0]?.blockSize ?? contentRect.height) : 0] as const] : []
+      })
+      const learned = tall && learnHeights(tall, seen)
+      if (seen.length && (learned || !tall || seen.some(([, height]) => !height))) resized.current?.()
+    })
+    watching.current = { observer, drawn }
+    if (tall) shownTall.current = { chapter: `${book}/${id}`, tall, scale }
+    return () => {
+      observer.disconnect()
+      watching.current = null
+    }
+  }, [paged, total, tall, key, look])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 换了窗口才去找新画上的、拆掉的
+  useLayoutEffect(() => {
+    const now = watching.current
+    const article = track.current?.querySelector('article')
+    if (!now || !article) return
+    origin.current = null
+    const here = new Map<number, HTMLElement>()
+    for (const el of article.children) if (el instanceof HTMLElement && el.dataset.runIndex !== undefined) here.set(Number(el.dataset.runIndex), el)
+    for (const [n, el] of now.drawn) {
+      if (here.get(n) === el) continue
+      now.observer.unobserve(el)
+      now.drawn.delete(n)
+    }
+    for (const [n, el] of here) {
+      if (now.drawn.has(n)) continue
+      now.drawn.set(n, el)
+      now.observer.observe(el)
+    }
+  }, [track, paged, total, tall, key, look, from, to, extraKey, layout, blocks])
+
   const covered = useCallback(
     (page: number) => {
       const { from: f, to: t } = range.current
@@ -754,14 +808,26 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     const endBlock = scanning ? blocks.length : (runs[Math.min(runs.length - 1, Math.max(from, to - 1))]?.to ?? blocks.length)
     void Promise.allSettled([loadFontsForRange(article, fontKey, blocks, startBlock, endBlock), loadImagesForRange(book, blocks, startBlock, endBlock)]).then(() => {
       done()
-      if (live) setArrived((n) => n + 1)
+      // 往下滚时没有栏要核对，高度变了 ResizeObserver 会说
+      if (live && paged) setArrived((n) => n + 1)
     })
     const timer = setTimeout(done, blank && local !== null ? NEARBY : ASSETS)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [track, book, id, blocks, waits, blank, style, fontKey, runs, from, to, local, key, look])
+  }, [track, book, id, blocks, waits, paged, blank, style, fontKey, runs, from, to, local, key, look])
+
+  /**
+   * 电脑上往下滚的长章：眼前的都好了，就把整章用到的字体一次取来。
+   * 每取到一个字体文件，浏览器都要把画着的正文全部重排、重画一遍。滚到新的一份才取，就会一边滚一边停。
+   */
+  const steady = roomy && !!tall && settled && prepared && !waits
+  useEffect(() => {
+    const article = track.current?.querySelector('article')
+    if (!steady || !blocks || !article) return
+    return whenIdle(() => void Promise.allSettled([loadFontsForRange(article, fontKey, blocks, 0, blocks.length)]))
+  }, [track, steady, blocks, fontKey])
 
   // 字体/图到达后复核当前可见块（只扫已挂载的几块，不扫 76 块）
   // biome-ignore lint/correctness/useExhaustiveDependencies: 字体或布局变更后复查一次可见块
@@ -968,8 +1034,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       }, PATIENCE.chapter)
     }
 
-    // 滚动模式：长章空闲时温和补足到有界 5 块稳态窗（绝不补到 76 块）；短章沿用温和补齐
-    if (settled || !prepared || waits) return
+    // 滚动模式：长章空闲时温和补足到有界 5 块稳态窗（绝不补到 76 块）；短章沿用温和补齐。电脑上的长章由 tidy 整理
+    if (settled || !prepared || waits || (windowed && roomy)) return
     const root = track.current
     let timer: ReturnType<typeof setTimeout> | undefined
     let scrolled = Number.NEGATIVE_INFINITY
@@ -997,10 +1063,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
           return
         }
         const next = growUp ? { from: cur.from - 1, to: cur.to } : { from: cur.from, to: cur.to + 1 }
-        const heights = spots.current.memory === memory ? spots.current.heights : []
-        const spacers = sumSpacers(runs, heights, next.from, next.to, layout)
         const done = next.from <= wantFrom && next.to >= wantTo
-        setState((v) => (v.key === cur.key && v.from === cur.from && v.to === cur.to ? { ...v, ...next, ...spacers, settled: done } : v))
+        setState((v) => (v.key === cur.key && v.from === cur.from && v.to === cur.to ? { ...v, ...next, tops: tall?.tops ?? NO_TOPS, settled: done } : v))
         return
       }
       const next = grown(cur, total, turns.current)
@@ -1018,7 +1082,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       clearTimeout(timer)
       root?.removeEventListener('scroll', mark)
     }
-  }, [track, paged, windowed, blank, waits, settled, prepared, total, from, to, measureFrom, measureTo, counted.memory, key, look, runs, columns, memory, layout, local, epoch, wholeFonts, fontKey, lacks, wider])
+  }, [track, paged, windowed, blank, waits, settled, prepared, total, from, to, measureFrom, measureTo, counted.memory, key, look, runs, columns, memory, layout, tall, roomy, local, epoch, wholeFonts, fontKey, lacks, wider])
 
   useEffect(() => () => clearTimeout(recycleTimer.current), [])
   useEffect(watchTouch, [])
@@ -1094,65 +1158,119 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     [paged, windowed, placesOf, lacks, wider, track, runs, total, columns, key, look],
   )
 
-  /** 滚动模式有界窗口平移：接近已挂载边界时采样当前块高并平滑换窗，保留锚点 */
-  const syncScroll = useCallback(
-    (scrollTop: number, clientHeight: number) => {
-      if (paged || !windowed || foldedRef.current) return
-      const article = track.current?.querySelector('article')
-      if (!article) return
-      const cur = range.current
-      const sp = spots.current
-      if (sp.memory !== memory) return
-      // 先把当前已挂载块的真实高度记入缓存，回收后以实测高度占位
-      for (const el of article.querySelectorAll<HTMLElement>(':scope > [data-run]')) {
-        const idx = Number(el.dataset.runIndex)
-        if (Number.isInteger(idx) && idx >= 0 && idx < total) {
-          const h = el.getBoundingClientRect().height
-          if (h > 0) sp.heights[idx] = h
-        }
-      }
-      const mountedRuns = [...article.querySelectorAll<HTMLElement>(':scope > [data-run]')]
-      if (!mountedRuns.length) return
-      const firstBox = mountedRuns[0]?.getBoundingClientRect()
-      const lastBox = mountedRuns.at(-1)?.getBoundingClientRect()
-      if (!firstBox || !lastBox) return
-      const margin = Math.max(clientHeight * 1.3, 900)
-      const nearTop = cur.from > 0 && firstBox.top > -margin
-      const nearBottom = cur.to < total && lastBox.bottom < clientHeight + margin
-      if (!nearTop && !nearBottom) return
-      // 找到当前处于视口中央附近的块，以此为新窗口中心
-      const midY = clientHeight * 0.4
-      let centerIdx = cur.from
-      for (const el of mountedRuns) {
-        const r = el.getBoundingClientRect()
-        const idx = Number(el.dataset.runIndex)
-        if (Number.isInteger(idx) && r.bottom >= 0) {
-          centerIdx = idx
-          if (r.top <= midY && r.bottom >= midY) break
-        }
-      }
-      // 如果滚动条被快速拉动到占位区（mountedRuns 全在视口外），按高度累加定位目标块
-      if (lastBox.bottom < 0 || firstBox.top > clientHeight) {
-        let acc = 0
-        for (let i = 0; i < total; i++) {
-          const h = sp.heights[i] ?? estimateRunHeight(runs[i] as Run, layout)
-          if (acc + h >= scrollTop + midY) {
-            centerIdx = i
-            break
-          }
-          acc += h
-          centerIdx = i
-        }
-      }
-      const desired = rangeAround(runs, centerIdx, 500, 1000)
-      const pinRuns = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
-      const allPins = collectPinnedRuns(article, runs, pinRuns)
-      const merged = mergePinned(desired, allPins, total)
-      if (merged.range.from === cur.from && merged.range.to === cur.to && merged.extra.join(',') === cur.extra.join(',')) return
-      const spacers = sumSpacers(runs, sp.heights, merged.range.from, merged.range.to, layout)
-      setState((v) => (v.key === key && v.look === look ? { ...v, ...merged.range, extra: merged.extra, ...spacers } : v))
+  /** 第一份的上边离滚动区开头多远。换过窗口以后的第一次才量 */
+  const originNow = useCallback((): number | null => {
+    if (origin.current !== null) return origin.current
+    const root = track.current
+    const [n, el] = watching.current?.drawn.entries().next().value ?? []
+    if (!root || !tall || !el || n === undefined) return null
+    origin.current = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - (tall.tops[n] ?? 0)
+    return origin.current
+  }, [track, tall])
+  /** 换一个窗口。选着的字、开着的一句在外面的另外留着。眼前正缺字时 now 马上画，不等下一帧 */
+  const slide = useCallback(
+    (next: Range, now = false): boolean => {
+      const pins = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
+      const all = collectPinnedRuns(track.current?.querySelector('article') ?? null, runs, pins)
+      const merged = roomy ? { range: next, extra: all.filter((n) => n < next.from || n >= next.to).sort((a, b) => a - b) } : mergePinned(next, all, total)
+      const same = (v: View) => v.from === merged.range.from && v.to === merged.range.to && v.extra.join() === merged.extra.join()
+      if (!tall || same(range.current)) return false
+      const set = () => setState((v) => (v.key === key && v.look === look && !same(v) ? { ...v, ...merged.range, extra: merged.extra, tops: tall.tops } : v))
+      if (now) flushSync(set)
+      else set()
+      return true
     },
-    [paged, windowed, track, memory, total, runs, layout, key, look],
+    [track, runs, total, tall, roomy, key, look],
+  )
+  /** 上一次滚到哪里、什么时候、往哪边、多快 */
+  const saw = useRef({ y: 0, at: Number.NEGATIVE_INFINITY, way: 0 as -1 | 0 | 1, speed: 0, filling: false })
+  /** 等着整理。叫一声就不等了 */
+  const tidying = useRef<(() => void) | null>(null)
+  /** 还不能整理：字体没有到、过场还在放 */
+  const early = useRef(true)
+  early.current = !prepared || waits
+  /** 电脑上停稳以后：前后各补到一屏，远处的收走。一次一份，人一动就让开 */
+  const tidy = useCallback(() => {
+    if (!roomy || !tall || tidying.current || foldedRef.current) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let idle = () => {}
+    const busy = () => Math.max(saw.current.at + STILL, lastTouch() + CLICKED) - performance.now()
+    const step = () => {
+      const wait = busy()
+      if (wait > 0) timer = setTimeout(step, wait)
+      else idle = whenIdle(work)
+    }
+    const work = () => {
+      if (busy() > 0) return step()
+      tidying.current = null
+      const root = track.current
+      const start = originNow()
+      const cur = range.current
+      if (foldedRef.current || early.current || !root || start === null || cur.key !== key || cur.look !== look) return
+      if (slide(resting(cur, tall.tops, { y: root.scrollTop - start, h: root.clientHeight, way: 0, speed: 0 }))) return
+      setState((v) => (v.key === key && v.look === look && !v.settled ? { ...v, settled: true } : v))
+    }
+    tidying.current = () => {
+      clearTimeout(timer)
+      idle()
+      tidying.current = null
+    }
+    step()
+  }, [track, roomy, tall, key, look, originNow, slide])
+  // 换过一次窗口就接着看还缺不缺
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 窗口变了、字体到了、过场放完了都要接着整理
+  useEffect(() => {
+    if (prepared && !waits) tidy()
+  }, [tidy, prepared, waits, from, to, extraKey])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 换了一章、换了排版，排着的旧整理就不做了
+  useEffect(() => () => tidying.current?.(), [tidy])
+
+  /** 滚到了这里：先看眼前缺不缺，再看前面够不够。只用记着的高度算，不问页面 */
+  const syncScroll = useCallback(
+    (scrollTop: number, clientHeight: number, gliding: boolean) => {
+      if (!tall || foldedRef.current) return
+      const start = originNow()
+      const cur = range.current
+      if (start === null || cur.key !== key || cur.look !== look || !clientHeight) return
+      const y = scrollTop - start
+      const tops = tall.tops
+      if (!roomy) {
+        if (gliding) return
+        const margin = Math.max(clientHeight * 1.3, 900)
+        const nearTop = cur.from > 0 && (tops[cur.from] ?? 0) - y > -margin
+        const nearBottom = cur.to < total && (tops[cur.to] ?? 0) - y < clientHeight + margin
+        if (nearTop || nearBottom) slide(rangeAround(runs, runAtY(tops, y + clientHeight * 0.4), 500, 1000), lacking(cur, tops, { y, h: clientHeight, way: 0, speed: 0 }))
+        return
+      }
+      const last = saw.current
+      const now = performance.now()
+      const by = scrollTop - last.y
+      if (Math.abs(by) >= 0.5) {
+        const gap = now - last.at
+        // 隔了一阵才又滚的，从头算快慢
+        const speed = gap > STILL ? 0 : (Math.abs(by) / clientHeight / Math.max(4, gap)) * 1000
+        saw.current = { y: scrollTop, at: now, way: by > 0 ? 1 : -1, speed: gap > STILL ? 0 : last.speed * 0.7 + speed * 0.3, filling: last.filling && by > 0 === last.way > 0 }
+      }
+      const sight = { y, h: clientHeight, way: saw.current.way, speed: saw.current.speed }
+      const next = rolling(cur, runs, tops, sight, saw.current.filling)
+      saw.current.filling = next.filling
+      slide(next.range, lacking(cur, tops, sight))
+      tidy()
+    },
+    [tall, roomy, total, runs, key, look, originNow, slide, tidy],
+  )
+  const shifted = useCallback((by: number) => {
+    saw.current.y += by
+  }, [])
+  const runsIn = useCallback(
+    (top: number, bottom: number): HTMLElement[] | null => {
+      const start = tall && originNow()
+      const drawn = watching.current?.drawn
+      if (!tall || start === null || !drawn) return null
+      const { from, to } = runsBetween(tall.tops, top - start, bottom - start)
+      return Array.from({ length: to - from }, (_, i) => drawn.get(from + i)).filter((el) => el !== undefined)
+    },
+    [tall, originNow],
   )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: beginLocal 每次画都新做，它用到的（字体、正文）也列在这里
@@ -1164,9 +1282,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       // 已经在当前排版的 blank 扫描中时，不打断正在推进的测算批次
       if (paged && cur.blank && cur.local === null && cur.key === key && cur.look === look) return
       if (!paged) {
-        const next = rangeAround(runs, here, windowed ? 450 : 160, windowed ? 900 : 600)
-        const spacers = windowed ? sumSpacers(runs, spots.current.memory === memory ? spots.current.heights : [], next.from, next.to, layout) : { topSpacer: 0, bottomSpacer: 0 }
-        flushSync(() => setState((v) => ({ ...v, ...next, ...spacers, extra: [], blank: false })))
+        // 电脑上先画那一句的前后，其余的停稳以后再补
+        const next = roomy && windowed ? rangeAround(runs, here, 160, 420) : rangeAround(runs, here, windowed ? 450 : 160, windowed ? 900 : 600)
+        flushSync(() => setState((v) => ({ ...v, ...next, tops: tall?.tops ?? NO_TOPS, extra: [], blank: false })))
         return
       }
       const sp = spots.current
@@ -1196,7 +1314,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         flushSync(() => setState((v) => ({ ...v, from: 0, to: Math.min(total, here + 2), blank: false, measure: null, local: null })))
       }
     },
-    [runs, paged, windowed, memory, last, columns, total, layout, key, look, placesOf, fontKey, blocks],
+    [runs, paged, windowed, tall, roomy, memory, last, columns, total, layout, key, look, placesOf, fontKey, blocks],
   )
 
   const runsOnPage = useCallback(
@@ -1269,8 +1387,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     to,
     extra,
     measure,
-    topSpacer,
-    bottomSpacer,
+    tops,
     blank,
     ready,
     whole,
@@ -1297,6 +1414,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     covers: covered,
     syncPage,
     syncScroll,
+    shifted,
+    runsIn,
+    resized,
     need,
     reach,
     fold: () => {

@@ -20,8 +20,10 @@ const SETTLED = 140
 /** 滚动期间每隔这么多像素通知一次书签/读完复核，避免每帧触发整个阅读页 React 重渲染 */
 const VIEW_BUCKET = 120
 
-/** 只收集与当前可视阅读区纵向相交的 1–2 个块里的句子，使滚动扫描成本与整章长度解耦 */
-function visibleScrollSentences(root: HTMLElement, area: Bounds): HTMLElement[] {
+/** 只收集与当前可视阅读区纵向相交的 1–2 个块里的句子，使滚动扫描成本与整章长度解耦。那里还没有画出来，就一句也没有 */
+function visibleScrollSentences(root: HTMLElement, area: Bounds, flow: Runs): HTMLElement[] {
+  const known = flow.runsIn(area.top + root.scrollTop, area.bottom + root.scrollTop)
+  if (known) return known.flatMap(allSentences)
   const article = root.querySelector('article')
   if (!article) return allSentences(root)
   const runEls = [...article.querySelectorAll<HTMLElement>(':scope > [data-run]')]
@@ -67,15 +69,18 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
   const [view, setView] = useState({ offset: 0, atTop: true })
   const [calm, setCalm] = useState(false)
   const ready = chapter.blocks !== null
-  const { runs, syncScroll } = flow
+  const { runs, syncScroll, shifted, resized } = flow
   /** 上次自己滚动的时间。自己滚的不算用户在读，书眉不收 */
   const auto = useRef(0)
+  const shownChapter = useRef(chapter.id)
+  /** 上一次看的时候滚到了哪里 */
+  const rolled = useRef(0)
   /** 开合解析之前，点的那个词在屏幕上的高度 */
   const held = useRef<number | undefined>(undefined)
   /** 点开一句之前，那一句在屏幕上的高度。收起来时回到这里；用户自己滚过就不算了 */
   const home = useRef<{ id: string; top: number } | null>(null)
-  /** 眼前的那一句和它的高度。字体后来才装好、或上方补/回收块时，靠它把画面留在原处 */
-  const anchor = useRef<{ id: string; top: number } | null>(null)
+  /** 眼前的那一句和它的高度，y 是那时滚到了哪里。字体后来才装好、或上方补/回收块时，靠它把画面留在原处 */
+  const anchor = useRef<{ id: string; el: HTMLElement; top: number; y: number } | null>(null)
 
   /** 无论解释是否打开，始终用原句定位。 */
   const topOf = useCallback(
@@ -120,6 +125,9 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     },
     [track, topOf, glide],
   )
+  const latest = useRef(flow)
+  latest.current = flow
+  /** 眼前读到第几句。-1 是还在扉页，或者只看得见图、空着的地方 */
   const here = useCallback(() => {
     const root = track.current
     const state = useReader.getState()
@@ -132,7 +140,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     }
     const page = plate && (root.firstElementChild?.getBoundingClientRect().bottom ?? 0) > area.bottom - 8
     if (page) return -1
-    const sentences = visibleScrollSentences(root, area)
+    const sentences = visibleScrollSentences(root, area, latest.current)
     const i = readingIndex(area, sentences, -1, false)
     return indexIn(sentences[i])
   }, [track, book, plate, runs])
@@ -141,10 +149,48 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     if (!root) return
     const index = here()
     const id = book.ids[index]
-    const top = topOf(index)
-    anchor.current = id && top !== undefined ? { id, top } : null
+    const el = sentenceOf(root, index, runs)
+    const top = firstRect(el)?.top
+    // 眼前是还没画出来的地方：留着上一次可信的位置
+    if (id && el && top !== undefined) anchor.current = { id, el, top, y: root.scrollTop }
+    else if (index >= 0 || root.scrollTop < innerHeight * 0.6) anchor.current = null
     return index
-  }, [track, book, topOf, here])
+  }, [track, book, here, runs])
+  /**
+   * 上面的正文变高变矮了（刚画出来的一份和估的不一样高、字体和图到了）：眼前的那一句留在原处。
+   * 同一批里变了几份，只挪一次。scrolled 是这一帧人又滚了，滚的那一段不算。下面变的不会让它动。
+   */
+  const settle = useCallback(
+    (scrolled: boolean) => {
+      const root = track.current
+      const kept = anchor.current
+      if (!root || !kept?.el.isConnected || shownChapter.current !== chapter.id) return
+      const top = firstRect(kept.el)?.top
+      const y = root.scrollTop
+      if (top === undefined) return
+      const by = top - kept.top + (scrolled ? y - kept.y : 0)
+      // 停在书的最开头、什么都没点开时，就一直停在最开头
+      if (Math.abs(by) <= 0.5 || (y <= 0 && !useReader.getState().open)) return
+      if (gliding.current) {
+        gliding.current.late = true
+        return
+      }
+      root.scrollTop += by
+      const moved = root.scrollTop - y
+      // 这一段不是人滚的：书眉不收，也不算滚的方向和快慢
+      rolled.current += moved
+      shifted(moved)
+      anchor.current = { ...kept, top: top - moved, y: root.scrollTop }
+    },
+    [track, chapter.id, shifted],
+  )
+  useLayoutEffect(() => {
+    if (!active) return
+    resized.current = () => settle(false)
+    return () => {
+      resized.current = null
+    }
+  }, [active, resized, settle])
   const reveal = useCallback(
     (instant = false) => {
       const root = track.current
@@ -197,12 +243,15 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     const root = track.current
     if (!root || !active) return
     let frame = 0
-    let last = root.scrollTop
+    rolled.current = root.scrollTop
     const scrolled = () => {
       if (gliding.current) wait()
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
+        // 上一帧以后刚补了一份、还没有对过位置的，先对好，不然会当成是人滚的
+        if (ready && innerWidth === width.current) settle(true)
         const y = root.scrollTop
+        const last = rolled.current
         const resizing = innerWidth !== width.current
         if (Math.abs(y - last) > 6) {
           // 转了屏幕、还没有重新排版时，浏览器会自己挪一下，不是用户滚走的
@@ -221,25 +270,27 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
           }
           // 在设置里换了字号，画面会自己挪一下，设置还开着
           if (!mine && s.pop !== 'find' && s.pop !== 'sound') reader.quiet()
-          last = y
+          rolled.current = y
         }
         measure()
         if (!ready || resizing) return
+        const state = useReader.getState()
+        // 先补上眼前缺的，再看读到了哪一句
+        if (!state.edge) syncScroll(y, root.clientHeight, gliding.current !== null)
         const index = remember() ?? -1
         // 正在跟读、换章、或自动滑向搜索目标时不覆盖目标位置。
-        const state = useReader.getState()
         if (!layout.paged && !player.getState().playing && !state.edge && !(gliding.current && state.anchor)) {
           if (index >= 0) reader.place(book.ids[index] ?? null)
           else if (plate && root.scrollTop < innerHeight * 0.6) reader.place(null)
         }
-        if (!gliding.current && !state.edge) syncScroll(y, root.clientHeight)
       })
     }
     measure()
     // 用户一动手，就不再自己对位置
-    const taken = () => {
-      // 点下时页面可能刚滚到这里，上一帧排队的滚动不能关掉随后打开的菜单。
-      last = root.scrollTop
+    const taken = (e: Event) => {
+      // 点下时页面可能刚滚到这里，上一帧排队的滚动不能关掉随后打开的菜单。自己刚挪过的那一段也不算人滚的。
+      // 别的时候滚轮不能这样记：浏览器常常先滚好、再告诉这里，每次都记就永远看不出人滚过（2026-12-26）
+      if (e.type === 'pointerdown' || gliding.current || Date.now() - auto.current < 900) rolled.current = root.scrollTop
       gliding.current = null
       auto.current = 0
     }
@@ -252,14 +303,13 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       root.removeEventListener('scroll', scrolled)
       for (const type of ['pointerdown', 'wheel'] as const) root.removeEventListener(type, taken)
     }
-  }, [track, active, ready, book, layout.paged, plate, remember, wait, measure, runs, syncScroll])
+  }, [track, active, ready, book, layout.paged, plate, remember, wait, measure, runs, settle, syncScroll])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 按新的宽度排好了
   useLayoutEffect(() => {
     width.current = innerWidth
   }, [layout])
   const placed = useRef<ReaderLayout | null>(null)
-  const shownChapter = useRef(chapter.id)
   const shown = useRef<string | null>(null)
   const shownTurn = useRef(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: 排版变了才重新找位置
@@ -288,7 +338,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       if (edge) reader.place(book.ids[here()] ?? null)
       return
     }
-    // 字体装好了、换了字号、拖了解析的宽度、改了一句、窗口补/回收了上方块：眼前的那一句留在原处
+    // 字体装好了、换了字号、拖了解析的宽度、改了一句：眼前的那一句留在原处。补上、收走上面几份的由 settle 管
     const kept = placed.current?.side === layout.side ? anchor.current : null
     if (kept && gliding.current && placed.current === layout) {
       gliding.current.late = true
@@ -411,7 +461,13 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       const area = readingArea(root)
       if (top === undefined || bottom === undefined || top < area.top + 8 || bottom > area.bottom - 8) jump(index, true)
     },
-    visible: () => Math.max(chapter.from, here()),
+    visible() {
+      const index = here()
+      if (index >= 0) return index
+      // 眼前没有字（整页的图、还没画出来的地方）：按上一次读到的算，不当成回到了这一章的开头
+      const at = book.indexOf(useReader.getState().at)
+      return at >= chapter.from && at < chapter.from + chapter.count ? at : chapter.from
+    },
     inView(index) {
       const root = track.current
       const el = root && sentenceOf(root, index, runs)

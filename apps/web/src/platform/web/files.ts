@@ -83,6 +83,8 @@ export async function coverImage(file: Blob): Promise<{ image: string; pixels: U
   }
 }
 export const prefersReducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** 主要用鼠标或触控板，不是手指 */
+export const hasMouse = (): boolean => matchMedia('(hover: hover) and (pointer: fine)').matches
 /** 有鼠标才拖得了文件 */
 export const canDrop = (): boolean => matchMedia('(hover: hover)').matches
 let lastKey = 0
