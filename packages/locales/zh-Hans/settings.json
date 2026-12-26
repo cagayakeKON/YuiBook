@@ -328,7 +328,7 @@
     "keys": {
       "oneLinked": "已连接 1 项",
       "connected": "已连接",
-      "notConnected": "未连接",
+      "notConnected": "尚未配置 {{service}} 密钥，请在下方的“服务密钥”中填写。",
       "checkKeys": "需检查密钥",
       "serviceKeys": "服务密钥",
       "count": "{{connected, number}} / {{total, number}}",

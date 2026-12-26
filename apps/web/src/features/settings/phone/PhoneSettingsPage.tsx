@@ -20,7 +20,7 @@ import { UsageSettings } from '../UsageSettings.tsx'
 import { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
 import { type AiGroup, PhoneAiSettings } from './PhoneAiSettings.tsx'
-import { PhoneHearSheet, PhoneKeySheet, type ProviderId } from './PhoneAiSheets.tsx'
+import { PhoneHearSheet } from './PhoneAiSheets.tsx'
 import { type InlinePicker, PhoneSettingsHome } from './PhoneSettingsHome.tsx'
 import { HeaderAction, HeaderBack, HiddenPageTitle, HomeTitle, PhoneHeader, PhoneMain, PhoneRoot, SubpageBody, SubTitle, SyncImpactNote } from './styles.ts'
 
@@ -35,7 +35,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const [inlinePicker, setInlinePicker] = useState<InlinePicker>(null)
   const [aiGroup, setAiGroup] = useState<AiGroup | null>('text')
   const [fromAi, setFromAi] = useState(false)
-  const [keySheet, setKeySheet] = useState<ProviderId | null>(null)
 
   const mainRef = useRef<HTMLElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
@@ -51,7 +50,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   // 再点底栏“设置”或回到首页时，清理局部弹层和展开状态
   useEffect(() => {
     if (section === null && !tidying && !pwaOpen) {
-      setKeySheet(null)
       setFromAi(false)
       setAiGroup('text')
       aiScrollRef.current = 0
@@ -76,13 +74,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     requestAnimationFrame(() => restoreFocusTo('data-return', aiFocusRef.current))
   }
 
-  const closeKeySheet = () => {
-    setKeySheet(null)
-    requestAnimationFrame(() => restoreFocusTo('data-return', aiFocusRef.current))
-  }
-
   const backAction = (): (() => void) | undefined => {
-    if (keySheet) return closeKeySheet
     if (hearSheetOpen) return closeHearSheet
     if (fullPicking) return () => pickModel(null)
     if (pwaOpen) return () => openPwaSettings(false)
@@ -104,7 +96,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
 
   const onBack = backAction()
 
-  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && (effectiveSection === 'keys' || effectiveSection === 'usage') ? 1 : 0) + (tidying ? 1 : 0) + (pwaOpen ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0) + (keySheet ? 1 : 0)
+  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && (effectiveSection === 'keys' || effectiveSection === 'usage') ? 1 : 0) + (tidying ? 1 : 0) + (pwaOpen ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0)
 
   useBackLayers(layerCount, () => onBack?.())
 
@@ -167,12 +159,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     aiScrollRef.current = mainRef.current?.scrollTop ?? 0
     aiFocusRef.current = returnKey
     pickModel(use)
-  }
-
-  const openProviderFromAi = (service: ProviderId, returnKey: string) => {
-    aiScrollRef.current = mainRef.current?.scrollTop ?? 0
-    aiFocusRef.current = returnKey
-    setKeySheet(service)
   }
 
   const openKeysFromAi = (returnKey: string) => {
@@ -241,7 +227,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
       return <SubpageBody>{managed[managing]}</SubpageBody>
     }
     if (effectiveSection === 'models') {
-      return <PhoneAiSettings usage={usage} expanded={aiGroup} onExpanded={setAiGroup} onPickModel={pickModelFromAi} onOpenProvider={openProviderFromAi} onOpenKeys={openKeysFromAi} onOpenUsage={openUsageFromAi} />
+      return <PhoneAiSettings usage={usage} expanded={aiGroup} onExpanded={setAiGroup} onPickModel={pickModelFromAi} onOpenKeys={openKeysFromAi} onOpenUsage={openUsageFromAi} />
     }
     if (effectiveSection === 'keys')
       return (
@@ -309,7 +295,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
         {body}
       </PhoneMain>
       {hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}
-      {keySheet && <PhoneKeySheet id={keySheet} onClose={closeKeySheet} />}
     </PhoneRoot>
   )
 }

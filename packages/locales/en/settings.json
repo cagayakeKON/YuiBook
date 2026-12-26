@@ -341,7 +341,7 @@
     "keys": {
       "oneLinked": "1 linked",
       "connected": "Connected",
-      "notConnected": "Not connected",
+      "notConnected": "No {{service}} key configured. Add it under Service keys below.",
       "checkKeys": "Check keys",
       "serviceKeys": "Service keys",
       "count": "{{connected, number}} / {{total, number}}",

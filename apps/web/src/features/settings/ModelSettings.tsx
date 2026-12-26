@@ -11,7 +11,7 @@ import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, toast } from '../../ui/index.ts'
 import { Block, Card, Group, Lead } from './parts.tsx'
 import { QuoteSwitch } from './QuoteSwitch.tsx'
-import { NAMES, pickModel, showSection } from './store.ts'
+import { NAMES, pickModel } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
 const ICONS: Record<ModelUse, IconName> = { text: 'spark', speech: 'speak', hear: 'mic', decide: 'select' }
@@ -97,15 +97,7 @@ export function ModelSettings() {
         </Card>
       </Block>
       {first && (
-        <Notice
-          testId={ids.settings.modelNotice}
-          title={missing.length > 1 ? t('models.noKeys') : t('models.noKey', { service: NAMES[first] })}
-          action={
-            <Button testId={ids.settings.modelKeys} variant="filled" onClick={() => showSection('keys')}>
-              {t('keys.enter')}
-            </Button>
-          }
-        >
+        <Notice testId={ids.settings.modelNotice} title={missing.length > 1 ? t('models.noKeys') : t('models.noKey', { service: NAMES[first] })}>
           {missing.map((s) => (
             <span key={s} style={{ display: 'block' }}>
               {NAMES[s]} · {t(`keys.state.${connected[s]}`)}

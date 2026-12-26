@@ -12,7 +12,6 @@ import { QuoteSwitch } from '../QuoteSwitch.tsx'
 import { NAMES } from '../store.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
-import type { ProviderId } from './PhoneAiSheets.tsx'
 import { AiCard, AiDeviceHint, AiHeaderRow, AiInnerBox, AiInnerName, AiInnerRow, AiInnerTail, AiVoiceSwitch, GroupBody, GroupSection, PhoneNote, RowButton, RowName, RowTail, SegButton, SegGroup, SubGroupLabel } from './styles.ts'
 
 export type AiGroup = 'text' | 'speech' | 'align'
@@ -31,12 +30,11 @@ interface AiSettingsProps {
   expanded: AiGroup | null
   onExpanded(next: AiGroup | null): void
   onPickModel(use: ModelUse, returnKey: string): void
-  onOpenProvider(service: ProviderId, returnKey: string): void
   onOpenKeys(returnKey: string): void
   onOpenUsage(returnKey: string): void
 }
 
-export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOpenProvider, onOpenKeys, onOpenUsage }: AiSettingsProps) {
+export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOpenKeys, onOpenUsage }: AiSettingsProps) {
   const { t } = useTranslation('settings')
   const { models, voice } = useSettings()
   const hasBook = !!useCurrentBook()
@@ -70,16 +68,6 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
   const hearName = modelName(hearModel, systemLabel)
   const decideName = modelName(decideModel, systemLabel)
 
-  const statusText = (status: ReturnType<typeof keyStatus>) => {
-    if (status === 'ready') return { text: t('phone.keys.connected'), bad: false, muted: false }
-    if (status === 'none') return { text: t('phone.keys.notConnected'), bad: false, muted: false }
-    if (status === 'replace' || status === 'storage') return { text: t(`keys.state.${status}`), bad: true, muted: false }
-    return { text: t(`keys.state.${status}`), bad: false, muted: true }
-  }
-
-  const orDisplay = statusText(orStatus)
-  const dgDisplay = statusText(dgStatus)
-
   const connectedCount = [orStatus, dgStatus].filter((s) => s === 'ready').length
   const hasKeyError = [orStatus, dgStatus].some((s) => s === 'replace' || s === 'storage')
   const keysTail = hasKeyError ? { text: t('phone.keys.checkKeys'), bad: true } : { text: t('phone.keys.count', { connected: connectedCount, total: 2 }), bad: false }
@@ -96,17 +84,15 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
     if (isDeviceVoice) chooseModel('speech', lastAiSpeech.current ?? defaultModel('speech'))
   }
 
-  const providerRow = (service: ProviderId, scope: AiGroup) => {
-    const info = service === 'openrouter' ? orDisplay : dgDisplay
-    const returnKey = `provider:${scope}:${service}`
+  const keyHint = (service: 'openrouter' | 'deepgram') => {
+    const status = service === 'openrouter' ? orStatus : dgStatus
+    if (status === 'ready') return null
+    const name = NAMES[service]
+    const message = status === 'none' ? t('phone.keys.notConnected', { service: name }) : `${name} · ${t(`keys.state.${status}`)}`
     return (
-      <AiInnerRow data-testid={ids.settings.aiProvider} data-id={service} data-return={returnKey} onClick={() => onOpenProvider(service, returnKey)}>
-        <AiInnerName>{NAMES[service]}</AiInnerName>
-        <AiInnerTail data-bad={info.bad ? '' : undefined} data-muted={info.muted ? '' : undefined}>
-          <span>{info.text}</span>
-          <PhoneIcon name="right" size={16} />
-        </AiInnerTail>
-      </AiInnerRow>
+      <AiDeviceHint data-testid={ids.settings.aiProvider} data-id={service}>
+        {message}
+      </AiDeviceHint>
     )
   }
 
@@ -143,7 +129,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
                 <PhoneIcon name="right" size={16} />
               </AiInnerTail>
             </AiInnerRow>
-            {providerRow('openrouter', 'text')}
+            {keyHint('openrouter')}
           </AiInnerBox>
         )}
       </AiCard>
@@ -202,7 +188,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
                     </AiInnerTail>
                   </AiInnerRow>
                 )}
-                {providerRow('openrouter', 'speech')}
+                {keyHint('openrouter')}
               </>
             )}
           </AiInnerBox>
@@ -239,7 +225,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
                 <PhoneIcon name="right" size={16} />
               </AiInnerTail>
             </AiInnerRow>
-            {providerRow('deepgram', 'align')}
+            {keyHint('deepgram')}
             <AiInnerRow data-testid={ids.settings.model} data-id="decide" data-model={decideModel.id} data-return="model:decide" onClick={() => onPickModel('decide', 'model:decide')}>
               <AiInnerName>
                 {t('phone.ai.decideModel')}
@@ -250,15 +236,18 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
                 <PhoneIcon name="right" size={16} />
               </AiInnerTail>
             </AiInnerRow>
-            {providerRow('openrouter', 'align')}
+            {keyHint('openrouter')}
           </AiInnerBox>
         )}
+      </AiCard>
+
+      <AiCard>
+        <QuoteSwitch />
       </AiCard>
 
       <GroupSection>
         <SubGroupLabel>{t('phone.groups.manageServices')}</SubGroupLabel>
         <GroupBody>
-          <QuoteSwitch />
           <RowButton data-row="" data-testid={ids.settings.modelKeys} data-return="keys" onClick={() => onOpenKeys('keys')}>
             <span className="row-icon">
               <PhoneIcon name="key" />

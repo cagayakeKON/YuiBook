@@ -434,7 +434,7 @@ test.describe('模型', () => {
     await app.settings.go('models')
     await expect(model('text')).toContainText('Maker: Writer 1')
   })
-  test('没有密钥时说一声，点了就去填；填好以后，选了的模型下线了会说', async ({ app, services }) => {
+  test('没有密钥时只提示，在密钥页填写；填好以后，选了的模型下线了会说', async ({ app, services }) => {
     const { modelOption, modelNotice, modelKeys, revealModel } = app.settings
     await app.start()
     await app.settings.go('models')
@@ -442,7 +442,12 @@ test.describe('模型', () => {
     await (await revealModel('decide')).click()
     await modelOption('typesafe/jev-1.16').click()
     await app.settings.back.click()
-    await modelKeys.click()
+    if (await modelNotice.isVisible()) {
+      await expect(modelKeys).toHaveCount(0)
+      await app.settings.section('keys').click()
+    } else {
+      await modelKeys.click()
+    }
     await app.settings.key('openrouter').enter.click()
     await app.settings.typeKey.fill(GOOD.openrouter)
     await app.settings.connect.click()
@@ -521,16 +526,19 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.aiGroup('align')).toHaveAttribute('aria-expanded', 'true')
     await expect(app.settings.model('decide')).toBeFocused()
 
-    // 在 OpenRouter 密钥面板连接后，同属 OpenRouter 的所有入口和总计数一起刷新
-    await app.settings.aiProvider('openrouter').click()
-    await expect(app.settings.sheet).toBeVisible()
+    await expect(app.settings.aiProvider('openrouter')).toBeVisible()
+    await expect(app.settings.aiProvider('openrouter')).not.toHaveRole('button')
+    await app.settings.modelKeys.click()
+    await app.settings.key('openrouter').enter.click()
     await app.settings.typeKey.fill(GOOD.openrouter)
     await app.settings.connect.click()
-    await expect(app.settings.sheet).toBeHidden()
-    await expect(app.settings.aiProvider('openrouter')).toContainText(text('settings', 'phone.keys.connected'))
+    await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
+    await app.settings.back.click()
+    await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
+    await expect(app.settings.aiProvider('deepgram')).toBeVisible()
     await expect(app.settings.modelKeys).toContainText('1 / 2')
     await app.settings.aiGroup('text').click()
-    await expect(app.settings.aiProvider('openrouter')).toContainText(text('settings', 'phone.keys.connected'))
+    await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
     await app.settings.back.click()
     await expect(app.settings.section('models')).toContainText(text('settings', 'phone.keys.oneLinked'))
   })
