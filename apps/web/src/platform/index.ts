@@ -20,7 +20,7 @@ export type * from './types.ts'
 export * from './web/audio.ts'
 export * from './web/awake.ts'
 export * from './web/device.ts'
-export { canDrop, copyText, coverImage, fitImage, keepStorage, prefersReducedMotion, shortOf, shouldFocus, shrinkImage } from './web/files.ts'
+export { canDrop, copyText, coverImage, fitImage, hasMouse, keepStorage, prefersReducedMotion, shortOf, shouldFocus, shrinkImage } from './web/files.ts'
 export * from './web/mediaSession.ts'
 export * from './web/pwa.ts'
 
