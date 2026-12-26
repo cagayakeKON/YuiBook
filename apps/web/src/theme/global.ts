@@ -12,7 +12,7 @@ export const globalStyles: CSSObject = {
   ...registered,
   '@font-face': { fontFamily: '"Chinese Marks"', src: `url("${marks}") format("woff2")`, fontWeight: '100 900', fontDisplay: 'swap', unicodeRange: 'U+201C-201D,U+2026' },
   ':root:lang(zh)': { '--marks': '"Chinese Marks"' },
-  ':root': { colorScheme: 'light dark', ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
+  ':root': { colorScheme: 'light dark', backgroundColor: role('surface'), ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
   ':root[data-theme=light]': { colorScheme: 'light' },
   ':root[data-theme=dark]': { colorScheme: 'dark' },
   // 刚打开页面时不渐变，免得深色模式下先闪一下白

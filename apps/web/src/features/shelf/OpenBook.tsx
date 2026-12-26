@@ -13,7 +13,7 @@ import { CloudText } from '../cloud/index.ts'
 import { holdAudio, listen, useIsPlaying } from '../player/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
-import { RightPage, Spread } from './spread.ts'
+import { RightPage, Spread, usePaperAction } from './spread.ts'
 
 const Art = styled(Pressable)(({ theme }) => ({
   ...holdable,
@@ -137,6 +137,7 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
 /** 摊开的那本书：左边是画，右边是停下来的那一段正文 */
 export function OpenBook({ book }: { book: Book }) {
   const { t } = useTranslation(['shelf', 'common'])
+  const action = usePaperAction()
   const go = useGo()
   const face = faceOf(book)
   const at = useData((s) => positionOf(s, book))
@@ -219,7 +220,7 @@ export function OpenBook({ book }: { book: Book }) {
             </div>
           </Track>
           <ReadingActions>
-            <Button testId={ids.shelf.read} variant="accent" size="large" onClick={open}>
+            <Button testId={ids.shelf.read} variant={action} size="large" onClick={open}>
               {at < 0 ? t('start') : t('resume')}
             </Button>
             <Button testId={ids.shelf.play} variant="tonal" size="large" icon={playing ? 'pause' : 'play'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={play}>

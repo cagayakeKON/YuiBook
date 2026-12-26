@@ -1,5 +1,14 @@
 import { styled } from '@mui/material/styles'
-import { radius, role } from '../../theme/index.ts'
+import { useSettings } from '../../data/index.ts'
+import { radius, role, seedForThemeColor, WHITE_THEME } from '../../theme/index.ts'
+import { useThemeColorPreview } from '../../ui/index.ts'
+
+/** 纯白纸面上的主按钮用靛蓝，亮蓝留给深色块。 */
+export function usePaperAction() {
+  const color = useSettings((s) => s.themeColor)
+  const preview = useThemeColorPreview((s) => s.color)
+  return seedForThemeColor(preview ?? color) === WHITE_THEME ? 'filled' : 'accent'
+}
 
 /** 书架最上面的一排：摊开的书，旁边立着书脊。空的书架也是这几块，只是书是空白的 */
 export const Top = styled('section')(({ theme }) => ({

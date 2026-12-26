@@ -136,6 +136,37 @@ test('选深色，关掉再打开还是深色；跟随系统时听系统的', as
 })
 
 test.describe('手动主题色', () => {
+  test('自定义纯白用白底靛蓝，重开后阅读仍是纯白，深色外观保留深底', async ({ app, page }, info) => {
+    const white = 'rgb(255, 255, 255)'
+    const indigo = 'rgb(63, 81, 181)'
+    const preview = async (name: string) => {
+      if (!process.env.YUIBOOK_REVIEW) return
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: `${process.env.YUIBOOK_REVIEW}/${info.project.name}-${name}.png`, scale: 'css', animations: 'disabled' })
+    }
+    await page.addInitScript(() => localStorage.setItem('yuibook.pwa.installHintSeen', '1'))
+    await app.start()
+    await app.settings.go('look')
+    await app.settings.colors.click()
+    await app.settings.themeColorCustom.fill('#ffffff')
+    await expect(app.settings.themeColorValue).toContainText('#FFFFFF')
+    await expect.poll(app.color).toBe(indigo)
+    await preview('settings')
+    await app.settings.dismiss()
+    await expect(page.locator('body')).toHaveCSS('background-color', white)
+    await expect(app.shelf.read).toHaveCSS('background-color', indigo)
+    await expect(app.shelf.read).toHaveCSS('color', white)
+    await preview('shelf')
+    const reader = await app.openBook('yume')
+    await expect(reader.root).toHaveCSS('background-color', white)
+    await reader.openQuietly('c001-0003')
+    await preview('reader')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(reader.root).not.toHaveCSS('background-color', white)
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(reader.root).toHaveCSS('background-color', white)
+  })
+
   test('默认跟随当前书；选色板、键盘切换、自定义取色实时生效并独立于深浅色，换书、阅读、导航和重载均保持固定，切回跟随立即恢复当前书配色', async ({ app, page }) => {
     test.slow()
     const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
