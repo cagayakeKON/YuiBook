@@ -61,6 +61,49 @@ export class Reader extends Base {
       [first, last] as const,
     )
   }
+  /**
+   * 只选一句里的这几个字，不管词从哪里分开，像长按时系统自己选的那样。原文里没有的，就在注音里找。
+   * on 是手指按着的字，系统选到的不一定是它；by 是用什么选的
+   */
+  async selectText(sentence: string, text: string, { on = text, by = 'touch' }: { on?: string; by?: 'touch' | 'mouse' } = {}) {
+    await this.sentence(sentence).scrollIntoViewIfNeeded()
+    await this.sentence(sentence).evaluate(
+      (el, [wanted, pressed, pointerType]) => {
+        const letters = { plain: [] as { node: Node; at: number }[], ruby: [] as { node: Node; at: number }[] }
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          const node = walker.currentNode
+          for (let at = 0; at < (node.textContent?.length ?? 0); at++) letters[node.parentElement?.closest('rt') ? 'ruby' : 'plain'].push({ node, at })
+        }
+        const find = (what: string) => {
+          for (const all of [letters.plain, letters.ruby]) {
+            const from = all
+              .map(({ node, at }) => node.textContent?.[at])
+              .join('')
+              .indexOf(what)
+            const [a, b] = [all[from], all[from + what.length - 1]]
+            if (a && b) return { a, b }
+          }
+          throw new Error(`这一句里没有“${what}”`)
+        }
+        const finger = find(pressed).a.node.parentElement
+        const { a, b } = find(wanted)
+        finger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }))
+        getSelection()?.setBaseAndExtent(a.node, a.at, b.node, b.at + 1)
+        finger?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType }))
+      },
+      [text, on, by] as const,
+    )
+  }
+  /** 选区里现在是哪几个字，不算注音 */
+  pickedText = () =>
+    this.page.evaluate(() => {
+      const picked = getSelection()
+      if (!picked?.rangeCount) return ''
+      const copy = picked.getRangeAt(0).cloneContents()
+      for (const rt of copy.querySelectorAll('rt')) rt.remove()
+      return copy.textContent ?? ''
+    })
   readonly selection = { note: this.get(ids.reader.selection), more: this.get(ids.reader.selectionMore), copy: this.get(ids.reader.selectionCopy), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
   /** 从现在起，记下每次打开书的动画开始和放完时画了什么 */
   watchOpening() {

@@ -6,7 +6,7 @@ import { deviceKind } from '../../platform/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { withRuby } from './placing.ts'
-import { readSelection } from './SelectionNote.tsx'
+import { completeWord, type Held, heldAt, readSelection } from './SelectionNote.tsx'
 import { type ReaderState, reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
@@ -191,11 +191,19 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
   const pointer = useRef('')
   /** 最后点在哪里。拖系统的手柄时收不到，就用按下去的地方 */
   const spot = useRef({ x: 0, y: 0 })
+  /** 刚按下去的那个词。选区用过一次就放掉，后面拖手柄时不再看它 */
+  const held = useRef<Held | null>(null)
   const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const grab = useCallback(() => {
+    // 鼠标是一个字一个字拖的，要几个字就是几个字
+    if (track.current && pointer.current !== 'mouse' && getSelection()?.isCollapsed === false) {
+      completeWord(track.current, held.current)
+      held.current = null
+    }
     const selection = track.current && readSelection(track.current, latest.current.book, { ...spot.current, by: pointer.current === 'touch' ? 'touch' : 'mouse' })
-    if (selection) reader.select(selection)
+    // 补成整个词以后，选区的变化会再来一次，内容和刚才的一样，不用再打开一遍
+    if (selection && JSON.stringify(selection) !== JSON.stringify(useReader.getState().selection)) reader.select(selection)
   }, [track])
   // 手机和平板上选字用的是系统的手柄，拖手柄时没有普通的点击，只能听选区的变化。
   // 等的这一会儿里画面可能重画（正在播放、刚滚动过），不能因此就不等了
@@ -316,6 +324,7 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
       onPointerDown: (e: PointerEvent) => {
         clearTimeout(pending.current)
         pointer.current = e.pointerType
+        held.current = heldAt(e.target as Element)
         spot.current = { x: e.clientX, y: e.clientY }
       },
       onPointerUp: (e: PointerEvent) => {
