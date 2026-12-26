@@ -1,5 +1,5 @@
 import { language, wrongTarget } from '@yuibook/languages'
-import { type Explained, type GrammarPoint, type PosCode, posCodes, type WordFix } from '@yuibook/shared'
+import { type Explained, type GrammarPoint, type PosCode, posCodes, syntaxOf, type WordFix } from '@yuibook/shared'
 import { readPartly } from './json.ts'
 import { type Line, mustExplain, type Name, WHY } from './prompt.ts'
 
@@ -70,7 +70,15 @@ export function readExplained(text: string, lines: readonly Line[], lang: string
     return [
       {
         index,
-        explained: { translation: wordsIn(it.translation), words, phrases, structure: wordsIn(it.structure), grammar: grammar.filter((g, i) => grammar.findIndex((x) => x.id === g.id) === i), ...(fixes.length && { fixes: fixes.filter((f, i) => fixes.findIndex((x) => x.at === f.at) === i) }) },
+        explained: {
+          translation: wordsIn(it.translation),
+          words,
+          phrases,
+          structure: wordsIn(it.structure),
+          ...(it.syntax ? { syntax: syntaxOf(line.text, it.syntax) } : {}),
+          grammar: grammar.filter((g, i) => grammar.findIndex((x) => x.id === g.id) === i),
+          ...(fixes.length && { fixes: fixes.filter((f, i) => fixes.findIndex((x) => x.at === f.at) === i) }),
+        },
         whole: done(it),
         translated: done(it) || 'words' in it,
       },

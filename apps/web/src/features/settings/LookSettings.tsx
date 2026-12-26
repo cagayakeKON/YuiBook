@@ -55,8 +55,14 @@ export function LookSettings({ narrow, onOpenJobs }: { narrow: boolean; onOpenJo
           ]}
         />
       </Line>
-      <Line title={t('themeColor.label')} hint={<span data-testid={ids.settings.themeColorValue}>{colorStatus}</span>}>
-        <ThemeColorPicker split />
+      <Line title={t('themeColor.label')}>
+        <details>
+          <summary data-testid={ids.settings.colors} style={{ cursor: 'pointer', paddingBlock: 12 }}>
+            <span aria-hidden="true" style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', marginInlineEnd: 6, background: role('primary') }} />
+            <span data-testid={ids.settings.themeColorValue}>{colorStatus}</span>
+          </summary>
+          <ThemeColorPicker split />
+        </details>
       </Line>
     </>
   )

@@ -8,6 +8,7 @@ import { catalog, keyStatus, loadCatalog, openrouter } from '../../../engine/ope
 import { ids } from '../../../testids.ts'
 import { openVoices, useVoiceLabel } from '../../player/index.ts'
 import { LISTED } from '../ModelSettings.tsx'
+import { QuoteSwitch } from '../QuoteSwitch.tsx'
 import { NAMES } from '../store.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
@@ -257,6 +258,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
       <GroupSection>
         <SubGroupLabel>{t('phone.groups.manageServices')}</SubGroupLabel>
         <GroupBody>
+          <QuoteSwitch />
           <RowButton data-row="" data-testid={ids.settings.modelKeys} data-return="keys" onClick={() => onOpenKeys('keys')}>
             <span className="row-icon">
               <PhoneIcon name="key" />

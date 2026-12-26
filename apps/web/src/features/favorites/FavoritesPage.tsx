@@ -14,6 +14,7 @@ import {
   setSettings,
   useCurrentBook,
   useFavoriteColumns,
+  useFavoriteDisplay,
 } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, PHONE_TABS_HEIGHT, role } from '../../theme/index.ts'
@@ -74,7 +75,12 @@ const Paper = styled('div')(({ theme }) => ({
     scrollbarWidth: 'thin',
     scrollbarColor: `${role('outline-variant')} transparent`,
   },
-  [theme.breakpoints.down('sm')]: { '& > [data-scroller]': { padding: '0 14px 30px' } },
+  [theme.breakpoints.down('sm')]: {
+    background: 'transparent',
+    borderRadius: 0,
+    '&::after': { display: 'none' },
+    '& > [data-scroller]': { padding: '0 0 28px', scrollbarWidth: 'none' },
+  },
 }))
 
 export function FavoritesPage() {
@@ -107,6 +113,8 @@ export function FavoritesPage() {
   useBackLayer(reading !== null, close)
 
   const layout = useMediaQuery((theme) => theme.breakpoints.down('sm')) ? 'phone' : 'wide'
+  const display = useFavoriteDisplay()
+  const mobile = layout === 'phone' ? display : undefined
   const wanted = chosenColumns(
     useFavoriteColumns((s) => s.choice),
     layout,
@@ -248,14 +256,15 @@ export function FavoritesPage() {
       <Body className="body" ref={measure}>
         <Paper inert={full}>
           <div ref={scroller} data-scroller="">
-            <KeepPlace layout={[reading !== null, picking, columns].join()} anchor={anchor} scroller={scroller} refocus={refocus}>
+            <KeepPlace layout={[reading !== null, picking, columns, JSON.stringify(mobile)].join()} anchor={anchor} scroller={scroller} refocus={refocus}>
               {shown.length ? (
                 <Grid
                   list={shown}
                   columns={columns}
                   query={filter.query}
                   mixed={filter.kind === 'all'}
-                  origin={columns === 1}
+                  mobile={mobile}
+                  origin={mobile ? (columns === 1 ? mobile.quote : mobile.pairQuote) : columns === 1}
                   current={reading?.id ?? null}
                   picked={picked}
                   onOpen={onOpen}

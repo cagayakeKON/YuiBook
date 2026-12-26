@@ -24,7 +24,7 @@ export function pieceFor({ byNative, ...piece }: Piece, native: string): Piece {
     return { ...word, meaning: found?.meaning ?? '', note: found?.note ?? '' }
   })
   const { joined: _, phrases: _phrases, ...shared } = piece
-  return { ...shared, translation: own?.translation ?? '', structure: own?.structure ?? '', grammar: own?.grammar ?? [], words, ...(own?.phrases.length && { phrases: own.phrases }), ...(own?.joined && { joined: own.joined }) }
+  return { ...shared, translation: own?.translation ?? '', ...(own?.syntax && { syntax: own.syntax }), structure: own?.structure ?? '', grammar: own?.grammar ?? [], words, ...(own?.phrases.length && { phrases: own.phrases }), ...(own?.joined && { joined: own.joined }) }
 }
 
 /** 一起修改各语言共用的原文、分词和读音。只把其他语言的解释另存，空白不占一份。 */
@@ -40,7 +40,7 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
       byNative[native] = previous
       continue
     }
-    const { translation, structure, grammar, words, phrases = [], joined } = make(native)
+    const { translation, structure, syntax, grammar, words, phrases = [], joined } = make(native)
     const known = new Map(intact ? previous?.words.map((w) => [w.at.join(), w]) : [])
     const meanings = words.flatMap(({ at, meaning, note }) => {
       if (!meaning && !note) return []
@@ -49,7 +49,7 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
     })
     const { joined: _, ...before } = previous ?? {}
     if (translation || structure || grammar.length || meanings.length || phrases.length || joined) {
-      byNative[native] = { ...before, translation, structure, grammar, words: meanings, phrases, ...(joined && { joined }) }
+      byNative[native] = { ...before, translation, structure, ...(syntax && { syntax }), grammar, words: meanings, phrases, ...(joined && { joined }) }
     }
   }
   return Object.keys(byNative).length ? { ...result, byNative } : result
@@ -93,6 +93,7 @@ export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'w
     ...piece,
     translation: piece.translation || by.translation,
     structure: piece.structure || by.structure,
+    syntax: piece.syntax ?? by.syntax,
     grammar: piece.grammar.length ? piece.grammar : by.grammar,
     phrases: piece.phrases?.length ? piece.phrases : by.phrases,
     words: piece.words.map((old) => {
@@ -111,5 +112,5 @@ export function howExplained(piece: Piece, asked: 'done' | 'refused' | null): Ho
   return asked && piece.translation ? 'part' : 'no'
 }
 /** 把现在看到的解释整个带走，不管是谁写的。没有译文的不算 */
-export const carried = ({ translation, structure, words, phrases = [], grammar, fixes }: Filled): Explained | undefined =>
-  translation ? { translation, structure, phrases, grammar, ...(fixes && { fixes }), words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined
+export const carried = ({ translation, structure, syntax, words, phrases = [], grammar, fixes }: Filled): Explained | undefined =>
+  translation ? { translation, structure, ...(syntax && { syntax }), phrases, grammar, ...(fixes && { fixes }), words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined

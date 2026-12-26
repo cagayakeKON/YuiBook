@@ -54,14 +54,14 @@ const Feature = styled(Pressable)({
     pointerEvents: 'none',
   },
   '& > .reading': {
-    fontSize: 12,
+    fontSize: typeSize.labelSmall,
     lineHeight: '18px',
     letterSpacing: '.14em',
     color: 'inherit',
     opacity: 0.9,
   },
   '& > .headword': {
-    fontSize: 32,
+    fontSize: typeSize.headingLarge,
     lineHeight: '42px',
     fontWeight: 600,
     letterSpacing: '.04em',
@@ -86,7 +86,7 @@ const Feature = styled(Pressable)({
   '@container lookup-main (min-width: 500px)': {
     minHeight: 158,
     padding: '20px 24px',
-    '& > .headword': { fontSize: 38, lineHeight: '48px' },
+    '& > .headword': { fontSize: typeSize.display, lineHeight: '48px' },
     '& > .meaning': { fontSize: typeSize.bodySmall },
     '& > .sentence': { display: 'block' },
   },
@@ -113,7 +113,7 @@ const CompactRow = styled(Pressable)({
   },
   '& > .kind': {
     flex: 'none',
-    fontSize: 12,
+    fontSize: typeSize.labelSmall,
     lineHeight: '18px',
     fontWeight: 500,
     color: role('primary'),

@@ -145,12 +145,14 @@ test.describe('手动主题色', () => {
 
     // 打开外观设置：默认勾选“跟随当前书”
     await app.settings.go('look')
+    await app.settings.colors.click()
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'false')
     await expect(app.settings.themeColor('forest')).toHaveAccessibleName(text('settings', 'themeColor.swatches.forest'))
 
     // 单击色板立即生效、显示勾选并保持深浅模式独立
     await app.settings.themeColor('forest').click()
+    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     await expect(app.settings.themeColor('forest').locator('svg')).toHaveCount(1)
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'false')
@@ -210,8 +212,10 @@ test.describe('手动主题色', () => {
 
     // 自定义取色实时生效并持久化
     await app.settings.go('look')
+    await app.settings.colors.click()
     await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'true')
     await app.settings.themeColorCustom.fill('#2a6f8a')
+    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
     await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'selected')
     await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'false')
     await expect(app.settings.themeColorValue).toContainText('#2A6F8A')
@@ -224,7 +228,9 @@ test.describe('手动主题色', () => {
 
     // 切回“跟随当前书”后立即恢复当前打开书（rasho）的配色，再换书恢复随书变化
     await app.settings.go('look')
+    await app.settings.colors.click()
     await app.settings.themeColor('book').click()
+    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
     await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'idle')
     await expect.poll(app.color).not.toBe(customLight)
@@ -255,6 +261,7 @@ test.describe('手动主题色', () => {
       await app.start('/')
       expect(await app.color()).toBe(yumeColor)
       await app.settings.go('look')
+      await app.settings.colors.click()
       await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
       await app.settings.dismiss()
     }
@@ -265,6 +272,7 @@ test.describe('手动主题色', () => {
     await page.setViewportSize({ width: 360, height: 800 })
     await app.start('/settings')
     await expect(app.settings.preview).toBeVisible()
+    await app.settings.colors.click()
 
     const checkGeometry = async () => {
       const report = await page.evaluate(
@@ -294,12 +302,14 @@ test.describe('手动主题色', () => {
     await checkGeometry()
     const beforePreview = await app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)
     await app.settings.themeColor('forest').click()
+    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(beforePreview)
 
     await app.settings.language.click()
     await app.settings.languageOption('en').click()
     await expect(app.settings.themeColorValue).toHaveText(text('settings', 'themeColor.swatches.forest', {}, 'en'))
+    await app.settings.colors.click()
     await checkGeometry()
   })
 })

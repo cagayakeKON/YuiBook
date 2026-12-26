@@ -4,8 +4,9 @@ import { nativeLanguages } from '@yuibook/languages'
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, excerpt, lookupId, nativeOf, positionOf, type ResultView, resolveResult, type Sentence, screenOf, useData, useNativeLang, withSentence } from '../../data/index.ts'
+import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, screenOf, useData, useNativeLang, withSentence } from '../../data/index.ts'
 import { answering } from '../../engine/explain/index.ts'
+import { useQuotes } from '../../engine/quotes.ts'
 import { deviceKind, shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
@@ -84,7 +85,7 @@ const Passage = styled('figure')({
   color: role('on-primary-container'),
   '& > blockquote': {
     margin: 0,
-    fontSize: 22,
+    fontSize: typeSize.title,
     fontWeight: 600,
     lineHeight: '32px',
     ...lineClamp(2),
@@ -101,10 +102,7 @@ const Passage = styled('figure')({
 
 /** 和书架摊开的那一页共用阅读位置，只取已载入的原文。 */
 const BookQuote = memo(function BookQuote({ book }: { book: Book }) {
-  const position = useData((s) => positionOf(s, book))
-  const line = excerpt(book, position)
-    .flatMap((p) => p.parts)
-    .find((p) => p.when === 'here' || p.when === 'none')
+  const line = useQuotes((s) => (s.on ? s.books[book.id]?.quote : undefined))
   if (!line) return null
   const chapter = book.chapterAt(line.index)?.title || book.section
   return (
@@ -132,7 +130,7 @@ const HomeTitleRow = styled('div')(({ theme }) => ({
   [theme.breakpoints.up('sm')]: {
     minHeight: 68,
     padding: '10px 2px 14px',
-    '& > h1': { fontSize: 30, lineHeight: '38px' },
+    '& > h1': { fontSize: typeSize.headingMedium, lineHeight: '38px' },
   },
   '&[data-desktop]': {
     alignItems: 'center',
@@ -167,7 +165,7 @@ const CompactDisclosure = styled('p')({
   gap: 6,
   margin: '0 18px 8px',
   '@container lookup-main (min-width: 560px)': { margin: '0 26px 8px' },
-  fontSize: 12,
+  fontSize: typeSize.labelSmall,
   lineHeight: '18px',
   color: role('on-surface-variant'),
   '& > svg': { flex: 'none', marginTop: 2 },
@@ -191,7 +189,7 @@ const ResultLangRow = styled('div')({
     display: 'inline-flex',
     alignItems: 'center',
     gap: 5,
-    fontSize: 12,
+    fontSize: typeSize.labelSmall,
     lineHeight: '18px',
     color: role('on-surface-variant'),
   },

@@ -138,6 +138,10 @@ export function listen(book: Book, position: number): void {
   }
   if (!useBackgroundPlayback.getState().on) return
   run(openBook({ bookId: book.id }))
+  if (player.pausedIndex(book.id) >= 0) {
+    player.resume()
+    return
+  }
   player.playBook(book.id, position < 0 ? bodyOf(book).from : position)
 }
 

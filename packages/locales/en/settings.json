@@ -1,4 +1,6 @@
 {
+  "quotes": "AI-selected passages",
+  "quoteHint": "When you leave a book, some sentences on screen may occasionally be sent to your configured AI. Charges may apply.",
   "title": "Settings",
   "section": {
     "look": "Interface",

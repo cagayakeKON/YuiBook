@@ -179,10 +179,12 @@ export function createPlayback(ports: PlaybackPorts) {
     return t.count
   }
 
-  function playBook(bookId: string, at: number, { one = false, system = false } = {}) {
+  function playBook(bookId: string, at: number, { one = false, system = false, continuing = false } = {}) {
     if (!canPlay(bookId)) return
     const me = ++turn
     hush()
+    restart = continuing ? paused : null
+    paused = null
     bySystem = system
     const t = ports.track(bookId)
     if (!t?.count) return
@@ -296,6 +298,10 @@ export function createPlayback(ports: PlaybackPorts) {
     )
   }
   function record(url: string, from: number, me: number) {
+    const point = restart
+    restart = null
+    const segment = piece ?? track()?.sound?.(get().index)
+    if (point && point.index === get().index && point.url === url && segment && point.at >= from && point.at < segment.to) from = point.at
     playFrom(url, from, me, () => {
       const { waiting, aside, index } = get()
       const t = track()
@@ -379,12 +385,41 @@ export function createPlayback(ports: PlaybackPorts) {
   /** 一本书念到头了：这次就听完了，播放条也收起来 */
   function end() {
     stop()
+    paused = null
     if (reading === get().bookId) set({ bar: false })
     else forget()
   }
   /** 放下这本书。之后按耳机上的播放，不会又响起来 */
-  const forget = () => set({ bar: false, bookId: null })
+  const forget = () => {
+    paused = null
+    set({ bar: false, bookId: null })
+  }
+  function time(): number {
+    const { index, playing: on, waiting, aside, making } = get()
+    const t = track()
+    if (!t) return 0
+    const sound = t.sound?.(index)
+    const from = t.starts[index] ?? 0
+    const to = sound ? from + sound.to - sound.from : span(t, index).to
+    if (!on && paused) return paused.time
+    if (!on || making || (sound && !onTick)) return from
+    if (waiting) return to
+    // 时间轴是按长短估计的，念的时候按念到这一句的几分之几来画
+    if (piece) return from + (to - from) * Math.max(0, Math.min(1, (ports.audio.time() - piece.from) / Math.max(0.01, piece.to - piece.from)))
+    const at = from + (sound ? ports.audio.time() - sound.from : ((Date.now() - spokenAt) / 1000) * ports.options().rate)
+    return aside ? at : Math.max(from, Math.min(to, at))
+  }
+
+  type Point = { time: number; url: string | null; at: number; index: number }
+  let paused: Point | null = null
+  let restart: Point | null = null
+  function remember() {
+    const state = get()
+    if (state.playing && !state.one && !state.clip) paused = { time: time(), url: onTick ? playing : null, at: ports.audio.time(), index: state.index }
+    restart = null
+  }
   function stop() {
+    remember()
     turn++
     hush()
     bySystem = false
@@ -393,6 +428,7 @@ export function createPlayback(ports: PlaybackPorts) {
 
   /** 单独念一小段。正在听的书停下来，播放条还留着它 */
   function playClip(c: Clip) {
+    remember()
     const me = ++turn
     hush()
     set({ playing: false, one: false, ...REST, clip: c })
@@ -448,7 +484,7 @@ export function createPlayback(ports: PlaybackPorts) {
     /** 接着听停下来的那本书 */
     resume() {
       const { clip, playing, bookId, index } = get()
-      if (!clip && !playing && bookId) playBook(bookId, index)
+      if ((!clip || paused) && !playing && bookId) playBook(bookId, index, { continuing: true })
     },
     step(delta: number) {
       const { bookId, index } = get()
@@ -458,13 +494,15 @@ export function createPlayback(ports: PlaybackPorts) {
     toggle() {
       const { playing, bookId, index } = get()
       if (playing) stop()
-      else if (bookId) playBook(bookId, index)
+      else if (bookId) playBook(bookId, index, { continuing: true })
     },
     /** 停在哪一句，由阅读画面告诉它。换了一本书，原来那本就听到这里 */
     place(bookId: string, index: number) {
       const switched = reading !== bookId
       reading = bookId
       if (switched) invalidate()
+      if (paused && get().bookId === bookId) return
+      paused = null
       if (!get().playing) set((s) => ({ ...s, bookId, index, bar: s.bar && s.bookId === bookId }))
     },
     /** 换了速度、换了声音：放文件的直接变，系统的声音要从这一句重新开始 */
@@ -517,19 +555,7 @@ export function createPlayback(ports: PlaybackPorts) {
       if (mine && !goesOn) forget()
     },
     /** 现在读到第几秒 */
-    time(): number {
-      const { index, playing: on, waiting, aside, making } = get()
-      const t = track()
-      if (!t) return 0
-      const sound = t.sound?.(index)
-      const from = t.starts[index] ?? 0
-      const to = sound ? from + sound.to - sound.from : span(t, index).to
-      if (!on || making) return from
-      if (waiting) return to
-      // 时间轴是按长短估计的，念的时候按念到这一句的几分之几来画
-      if (piece) return from + (to - from) * Math.max(0, Math.min(1, (ports.audio.time() - piece.from) / Math.max(0.01, piece.to - piece.from)))
-      const at = from + (sound ? ports.audio.time() - sound.from : ((Date.now() - spokenAt) / 1000) * ports.options().rate)
-      return aside ? at : Math.max(from, Math.min(to, at))
-    },
+    time,
+    pausedIndex: (id: string) => (get().bookId === id && paused ? get().index : -1),
   }
 }

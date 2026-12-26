@@ -50,6 +50,7 @@ export const miniPlayerSpace = {
 
 /** 功能界面的字号和圆角。保留现有书页的排版尺寸。 */
 export const typeSize = {
+  labelSmall: 12,
   captionSmall: 13,
   caption: 14,
   bodySmall: 15,
@@ -62,6 +63,7 @@ export const typeSize = {
   title: 22,
   titleLarge: 24,
   headingSmall: 26,
+  pageTitle: 27,
   heading: 28,
   headingMedium: 30,
   headingLarge: 32,
@@ -71,4 +73,4 @@ export const typeSize = {
   example: 76,
   exampleWide: 104,
 } as const
-export const corner = { ...radius, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36 } as const
+export const corner = { ...radius, compactControl: 13, compactPanel: 19, phoneButton: 23, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36 } as const

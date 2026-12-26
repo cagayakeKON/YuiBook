@@ -1,18 +1,35 @@
 import { styled } from '@mui/material/styles'
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteColumns, type FavoriteView, favoriteMatch } from '../../data/index.ts'
+import { type FavoriteColumns, type FavoriteDisplay, type FavoriteView, faceOf, favoriteMatch } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
-import type { Point } from '../../ui/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
+import { BookText, type Point } from '../../ui/index.ts'
+import { MiniCover } from './covers.tsx'
 import { RULE } from './look.ts'
 import { step } from './move.ts'
 import { Row } from './Row.tsx'
 
-/**
- * 从头到尾一张连续的网格，照存的先后（或者书里的先后）一条接一条，不按书、日期、句子分开。
- * 二十个词来自二十个句子，两栏也是整整十行。
- */
+const Section = styled('section')({
+  background: role('paper'),
+  borderRadius: corner.inner,
+  padding: '0 15px 3px',
+  marginBottom: 10,
+  '& > h2': {
+    margin: 0,
+    paddingTop: 6,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 39,
+    color: role('on-surface-variant'),
+    fontSize: typeSize.caption,
+    fontWeight: 600,
+    '& > span': { maxWidth: '80%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+    '&::after': { content: '""', flex: 1, height: 1, background: RULE },
+  },
+  '& > ul[data-columns="2"]': { position: 'relative', '&::after': { content: '""', position: 'absolute', left: '50%', insetBlock: '10px', width: 1, background: RULE } },
+})
 const Rows = styled('ul')(({ theme }) => ({
   display: 'grid',
   gridTemplateColumns: 'repeat(var(--columns),minmax(0,1fr))',
@@ -29,6 +46,7 @@ const Hint = styled('p')({ margin: 0, padding: '9px 3px 5px', fontSize: typeSize
 const EAGER_TAIL = 24
 
 interface GridProps {
+  mobile?: FavoriteDisplay | undefined
   list: FavoriteView[]
   columns: FavoriteColumns
   query: string
@@ -40,7 +58,7 @@ interface GridProps {
   onMenu(v: FavoriteView, place: Point): void
   onRemove(v: FavoriteView): void
 }
-export function Grid({ list, columns, query, mixed, origin, current, picked, onOpen, onMenu, onRemove }: GridProps) {
+export function Grid({ mobile, list, columns, query, mixed, origin, current, picked, onOpen, onMenu, onRemove }: GridProps) {
   const { t } = useTranslation('favorites')
   // 只在原句、笔记里才找得到的，一条里看不出为什么找到它，说一声
   const found = query.trim() ? new Set(list.map((v) => favoriteMatch(v, query))) : null
@@ -62,14 +80,42 @@ export function Grid({ list, columns, query, mixed, origin, current, picked, onO
       go(at + 1 < list.length ? at + 1 : at - 1)
     }
   }
+
+  // 仅合并相邻的同一来源，绝不改变排序。跨组时键盘导航仍以列表为准。
+  const groups: { start: number; items: FavoriteView[]; source: string }[] = []
+  for (const [i, v] of list.entries()) {
+    const from = v.record.source
+    const source = mobile ? (from.from === 'book' ? from.bookId : '') : ''
+    const last = groups.at(-1)
+    if (last && last.source === source) last.items.push(v)
+    else groups.push({ start: i, source, items: [v] })
+  }
   return (
-    <>
+    <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }} onKeyDown={onKeyDown} aria-label={t('title')}>
       {hint && <Hint data-testid={ids.favorites.hint}>{t(`hint.${hint}`)}</Hint>}
-      <Rows data-columns={columns} style={{ '--columns': columns } as CSSProperties} onKeyDown={onKeyDown}>
-        {list.map((v, i) => (
-          <Row key={v.id} v={v} lazy={i >= 12 && i < list.length - EAGER_TAIL} mixed={mixed} origin={origin} current={picked === null && current === v.id} picked={picked ? picked.has(v.id) : null} onOpen={onOpen} onMenu={onMenu} />
-        ))}
-      </Rows>
-    </>
+      {groups.map(({ items, start }) => {
+        const first = items[0]
+        if (!first) return null
+        const grid = (
+          <Rows key={first.id} data-dense={mobile?.compact || undefined} data-columns={columns} style={{ '--columns': columns } as CSSProperties}>
+            {items.map((v, i) => (
+              <Row key={v.id} mobile={mobile} v={v} lazy={start + i >= 12 && start + i < list.length - EAGER_TAIL} mixed={mixed} origin={origin} current={picked === null && current === v.id} picked={picked ? picked.has(v.id) : null} onOpen={onOpen} onMenu={onMenu} />
+            ))}
+          </Rows>
+        )
+        if (!mobile) return grid
+        return (
+          <Section key={first.id}>
+            {first.bookTitle && (
+              <h2>
+                {first.book && <MiniCover face={faceOf(first.book)} />}
+                <BookText lang={first.book?.lang ?? first.lang}>{first.bookTitle}</BookText>
+              </h2>
+            )}
+            {grid}
+          </Section>
+        )
+      })}
+    </fieldset>
   )
 }

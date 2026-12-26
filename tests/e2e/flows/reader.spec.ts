@@ -723,3 +723,36 @@ test('360x800 竖屏翻页展开临时播放条后点词看详解，保持版心
   await expect(reader.folio).toHaveText(folioBefore)
   expect(await snapshot()).toEqual(before)
 })
+
+for (const mode of ['scroll', 'pages'] as const) {
+  test(`听书定位后暂停，时间、句子和实际发声位置一起保留（${mode}）`, async ({ app, page }) => {
+    const reader = await app.openBook('yume')
+    await reader.turnBy(mode)
+    await reader.toggleSound()
+    const { rail, toggle, clock } = reader.sound
+    for (const n of [3, 22]) {
+      await rail.locator('i').nth(n).click()
+      await expect(rail).toHaveAttribute('aria-valuenow', String(n + 1))
+      const start = Number((await app.heard()).at(-1)?.split(' ')[1])
+      await page.waitForTimeout(380)
+      await toggle.click()
+      const time = await clock.textContent()
+      if (n === 22) {
+        await reader.showHeader()
+        await reader.openSettings()
+        await reader.settings.ruby.click()
+        await expect(reader.text).toHaveAttribute('data-ruby', 'off')
+        await reader.settings.close.click()
+      }
+      await page.waitForTimeout(420)
+      await expect(clock).toHaveText(time ?? '')
+      await expect(rail).toHaveAttribute('aria-valuenow', String(n + 1))
+      const calls = (await app.heard()).length
+      await toggle.click()
+      await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(calls)
+      const resumed = Number((await app.heard()).at(-1)?.split(' ')[1])
+      expect(resumed).toBeGreaterThan(start)
+      await expect(rail).toHaveAttribute('aria-valuenow', String(n + 1))
+    }
+  })
+}

@@ -5,11 +5,22 @@ import { Base } from './base.ts'
 export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
   /** 换几栏。手机上只有一个按钮，写的是换成几栏，已经是了就没有 */
+  readonly display = this.get(ids.favorites.display)
+  readonly doneDisplay = this.get(ids.favorites.displayDone)
+  readonly showMeaning = this.get(ids.favorites.showMeaning)
+  readonly showQuote = this.get(ids.favorites.showQuote)
+  readonly compact = this.get(ids.favorites.density, 'compact')
   readonly columnButtons = this.get(ids.favorites.columns)
   column = (n: number) => this.get(ids.favorites.columns, String(n))
   async columns(n: number) {
+    const mobile = await this.display.isVisible()
+    if (mobile) await this.display.click()
     await this.columnButtons.first().waitFor()
-    if (await this.column(n).isVisible()) await this.column(n).click()
+    await this.column(n).click()
+    if (mobile) {
+      await this.doneDisplay.click()
+      await expect(this.doneDisplay).toBeHidden()
+    }
   }
   readonly sort = this.get(ids.favorites.sort)
   order = (v: 'recent' | 'oldest' | 'book') => this.get(ids.favorites.order, v)
@@ -42,6 +53,8 @@ export class Favorites extends Base {
   readonly filter = {
     button: this.get(ids.favorites.filter),
     panel: this.get(ids.favorites.filterPanel),
+    searchSource: this.get(ids.favorites.searchSource),
+    searchTag: this.get(ids.favorites.searchTag),
     option: (label: string) => this.get(ids.favorites.filterOption).filter({ hasText: label }),
     chips: this.get(ids.favorites.filterChip),
     chip: (label: string) => this.get(ids.favorites.filterChip).filter({ hasText: label }),

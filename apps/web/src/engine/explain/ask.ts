@@ -28,6 +28,7 @@ export interface How {
   bookId: string | null
   /** 回答大约写多少 token。思考的另外加 */
   about: number
+  limit?: number
   images?: readonly string[]
 }
 export interface Answer extends Pick<Told, 'text' | 'finish'> {
@@ -41,13 +42,13 @@ const THINKING = 6_000
 /** 问一次，花了多少都记下来，不管回答能不能用 */
 export const createAsk =
   ({ chat, ledger, model: modelNow, onGuess }: AskTools): Ask =>
-  async (prompt, { pace, bookId, about, images = [], running }, onText) => {
+  async (prompt, { pace, bookId, about, images = [], running, limit }, onText) => {
     const model = await modelNow()
     if (images.length && !model.sees) throw new Error('explain.blind')
     const user: Part[] = [...images.map((image) => ({ image })), { text: prompt.user }]
-    const most = model.capped ? THINKING + Math.ceil(about * 3) : null
+    const most = limit ?? (model.capped ? THINKING + Math.ceil(about * 3) : null)
     if (running && !running()) throw new Error('stopped')
-    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace, running }, onText)
+    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace, running, ...(limit && { once: true }) }, onText)
     const input = tokensOf(prompt.system + prompt.user)
     const output = tokensOf(told.text)
     const half = pace === 'flex' && model.flex ? 0.5 : 1

@@ -147,3 +147,12 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
     </MuiDialog>
   )
 }
+
+export function FullPageDialog({ testId, label, children, onClose }: { testId: string; label: string; children: ReactNode; onClose(): void }) {
+  useBackLayer(true, onClose)
+  return (
+    <MuiDialog open fullScreen onClose={onClose} slotProps={{ paper: { 'aria-label': label, sx: { margin: 0, width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0 } } }} data-testid={testId}>
+      {children}
+    </MuiDialog>
+  )
+}

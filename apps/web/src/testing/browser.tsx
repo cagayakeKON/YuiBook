@@ -306,17 +306,22 @@ export async function widthCacheAndResize() {
   if (!root) throw Error('root')
   const seen: number[] = []
   const app = createRoot(root)
+  // WebKit 忙时第一帧可能晚于 80 毫秒。等观察结果，重挂载仍然只断言首帧。
+  const waitForMeasurement = async (ready: () => boolean) => {
+    const deadline = performance.now() + 3000
+    while (!ready() && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 16))
+  }
   app.render(<WidthHarness log={seen} />)
-  await new Promise((r) => setTimeout(r, 80))
+  await waitForMeasurement(() => seen.at(-1) === 320)
   const firstMeasured = seen.at(-1) ?? 0
   root.querySelector('button')?.click()
-  await new Promise((r) => setTimeout(r, 80))
+  await waitForMeasurement(() => seen.at(-1) === 480)
   const resized = seen.at(-1) ?? 0
   app.unmount()
   const remountSeen: number[] = []
   const app2 = createRoot(root)
   app2.render(<WidthBox w={480} log={remountSeen} />)
-  await new Promise((r) => setTimeout(r, 30))
+  await waitForMeasurement(() => remountSeen.length > 0)
   app2.unmount()
   return { firstMeasured, resized, remountInitial: remountSeen[0] ?? 0 }
 }
