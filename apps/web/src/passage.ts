@@ -55,7 +55,7 @@ const FLY = 380
 const LIFT = 160
 const GONE = 140
 const ARRIVE = 120
-/** 这么久还没有换到新画面，就把旧的放回来 */
+/** 这么久还没有换到新画面、换好以后还没有放完，就直接收起来。后台排整章在等它，不能一直占着 */
 const LOST = 5000
 /** 一开始就看得出在动，后面慢慢停 */
 const SOON = 'cubic-bezier(.2,0,0,1)'
@@ -243,6 +243,7 @@ export function depart(scene: Scene, cover: HTMLElement | null = null): boolean 
     // 还没有换过去又回头了：把底揭开
     p.arrived = true
     if (scene === 'shell') refocus()
+    p.lost = setTimeout(stop, LOST)
     unveil(p, before, GONE)
     return true
   }
@@ -318,6 +319,7 @@ export function arrive(scene: Scene): void {
   }
   p.arrived = true
   clearTimeout(p.lost)
+  p.lost = setTimeout(stop, LOST)
   if (p.way === 'in') enter(p, next)
   else leave(p)
   if (covered(p)) unveil(p, 1, FADE)

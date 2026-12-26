@@ -152,3 +152,17 @@ test('不要动画的人：马上换过去，书架一样停在原处', async ({
   await expect(app.shelf.root).toBeVisible()
   expect(Math.abs(((await cover.boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(1)
 })
+test('动画一直不报放完：过几秒自己收起来，整章照样排好', async ({ app, page }) => {
+  await app.start()
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const it = animate.apply(this, args)
+      it.pause()
+      return it
+    }
+  })
+  await app.shelf.cover('rasho').click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
+  await settled(app)
+})
