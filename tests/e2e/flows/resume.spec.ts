@@ -11,9 +11,19 @@ test.beforeEach(async ({ page }) => {
   // 应用说自己走了哪条路。平时没有人听，只在测试和测速时有
   await page.addInitScript(() => {
     const told: string[] = []
-    Object.assign(window, { told, __yuibookTrace: (name: string, value: unknown) => name === 'path' && told.push(String(value)) })
+    const counted: Record<string, number> = {}
+    Object.assign(window, {
+      told,
+      counted,
+      __yuibookTrace: (name: string, value: unknown) => {
+        counted[name] = (counted[name] ?? 0) + 1
+        if (name === 'path') told.push(String(value))
+      },
+    })
   })
 })
+/** 这一次打开应用以后，量了几份（measured）、接着用了几份（reused） */
+const count = (app: App, name: 'measured' | 'reused') => app.page.evaluate((x) => (window as unknown as { counted: Record<string, number> }).counted[x] ?? 0, name)
 const paths = (app: App) => app.page.evaluate(() => (window as unknown as { told: string[] }).told)
 
 /** 导入以后停在第二章的某一句，再去掉存着的排版，回到书架 */
@@ -83,6 +93,34 @@ test('没有存着的排版：先画停着的那一句，后面补齐以后眼�
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
   await expect(app.reader.folio).toContainText(' / ')
   expect((await paths(app)).at(-1)).toBe('exact-session')
+})
+
+test('整章还没有排完就合上，再打开：量过的接着用，每一份的位置和从头量的一模一样', async ({ app }) => {
+  const { book, at } = await leaveAt(app, '記録290')
+  const settled = async () => {
+    await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
+    await expect.poll(async () => (await kept(app)).length).toBe(1)
+    const [, page] = (await kept(app))[0] ?? []
+    return { pages: page?.pages, starts: page?.starts }
+  }
+  await app.shelf.cover(book).click()
+  await expect(app.reader.sentence(at)).toBeInViewport()
+  // 眼前几份量完，整章也从头量了几份
+  await expect.poll(() => count(app, 'measured'), { intervals: [20] }).toBeGreaterThan(9)
+  expect(await app.reader.root.getAttribute('data-state')).toBe('opening')
+  await app.reader.back.click()
+  await expect(app.shelf.root).toBeVisible()
+  await app.shelf.cover(book).click()
+  await expect(app.reader.sentence(at)).toBeInViewport()
+  const again = await settled()
+  expect(await count(app, 'reused')).toBeGreaterThan(0)
+
+  // 重新打开应用，什么都没有量过
+  await app.reader.back.click()
+  await forget(app)
+  await app.shelf.cover(book).click()
+  await expect(app.reader.sentence(at)).toBeInViewport()
+  expect(again).toEqual(await settled())
 })
 
 test('刚打开就往回翻、来回翻，前后都接得上', async ({ app }) => {

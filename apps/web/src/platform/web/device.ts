@@ -9,3 +9,6 @@ export function deviceKind({ userAgent, maxTouchPoints }: Pick<Navigator, 'userA
   if (/Macintosh/.test(userAgent)) return 'mac'
   return /Linux|CrOS/.test(userAgent) ? 'linux' : 'other'
 }
+
+/** 内存很小的设备：看不见的画面不留着。浏览器不说有多少内存（iPad 都不说），就当作够用 */
+export const scarceMemory = (): boolean => ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 2

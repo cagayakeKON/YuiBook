@@ -8,7 +8,7 @@ import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
 import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
-import { leaveCover, paths, type ReadTarget, useGo } from '../../navigation.ts'
+import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, role, SAFE_BOTTOM, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
@@ -48,7 +48,7 @@ import { elementBounds, revealOffset } from './visible.ts'
 const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface') })
 const Announce = styled('span')(visuallyHidden)
 /** 开着解析时只画正文这一栏，后面的页不能从解析边缘露出来。 */
-const PageFrame = styled('div')({ position: 'absolute', inset: 0, '&[data-beside]': { right: 'var(--panel)', overflow: 'clip' } })
+const PageFrame = styled('div')({ position: 'absolute', inset: 0, overflow: 'clip', '&[data-beside]': { right: 'var(--panel)' } })
 const Track = styled('div')({
   position: 'absolute',
   inset: 0,
@@ -323,14 +323,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     cancelNeighborLoads()
     flushLastPages()
     flow.fold()
-    go(paths.shelf, { book: book.id, from: null })
+    go(paths.shelf, { book: book.id })
   }
-  const cover = useRef(overCover)
-  cover.current = overCover
-  useLayoutEffect(() => {
-    leaveCover(null)
-    return () => leaveCover(cover.current ? book.id : null)
-  }, [book.id])
+  useLayoutEffect(() => leftBook, [])
   // 短文的末句可能只是解释下方的下文。当前明确点开的句子或定位命中仍在眼前时，以它为准。
   const end = bodyOf(book).to - 1
   const [seenEnd, setSeenEnd] = useState(false)

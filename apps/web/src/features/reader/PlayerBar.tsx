@@ -22,7 +22,6 @@ const Root = styled('footer')({
   padding: '0 var(--margin)',
   pointerEvents: 'none',
   transition: 'opacity .2s',
-  viewTransitionName: 'reader-bar',
   container: 'player / inline-size',
   // 横屏往下滚：正文到播放条就慢慢变淡，不从它的四边露出半行字
   '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: `-${FADE * 2}px 0 -20px`, background: `linear-gradient(transparent, ${role('surface')} 60%)` },

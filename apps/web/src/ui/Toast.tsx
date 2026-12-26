@@ -5,6 +5,7 @@ import { attempt, background, type Failure } from '../errors.ts'
 import { partOf } from '../testids.ts'
 import { Button } from './buttons.tsx'
 import { createUndoStack, type Step } from './undoStack.ts'
+import { useToastMiddle } from './useToastPlace.ts'
 
 interface Action {
   label: string
@@ -70,14 +71,16 @@ function press({ action, step }: Message) {
 
 export function Toaster({ testId }: { testId: string }) {
   const m = useToast()
+  const middle = useToastMiddle((s) => s.at)
   return (
     <Snackbar
       key={m.id}
+      data-toast-room=""
       open={m.open}
       autoHideDuration={m.action?.unasked ? 20_000 : m.action ? 6000 : 2600}
       onClose={(_, reason) => reason !== 'clickaway' && closeToast()}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      sx={{ pointerEvents: 'none', '& button': { pointerEvents: 'auto' }, top: 'var(--toast-top, auto)', bottom: 'var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px))) !important', left: { sm: 'var(--toast-middle, 50%) !important' } }}
+      sx={{ pointerEvents: 'none', '& button': { pointerEvents: 'auto' }, top: 'var(--toast-top, auto)', bottom: 'var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px))) !important', left: { sm: `${middle === undefined ? '50%' : `${middle}px`} !important` } }}
     >
       <SnackbarContent
         data-testid={testId}

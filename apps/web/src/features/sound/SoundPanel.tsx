@@ -127,7 +127,7 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
     </RadioOption>
   )
   return (
-    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-tall={tall ? '' : undefined} data-toast={message ? '' : undefined}>
+    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-toast-room="" data-tall={tall ? '' : undefined} data-toast={message ? '' : undefined}>
       <header>
         <h2>{t('panel')}</h2>
         <IconButton testId={ids.sound.panelClose} size="medium" icon="close" label={t('common:action.close')} onClick={onLeave} />

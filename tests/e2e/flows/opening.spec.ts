@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { file, longBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test } from '../test.ts'
@@ -55,6 +56,28 @@ test('动画还没放完就翻页，补上整章以后翻过去，不会丢', as
   const before = Number.parseInt((await app.reader.folio.textContent()) ?? '', 10)
   await page.keyboard.press('ArrowRight')
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await expect(app.reader.folio).toContainText(`${before + 1} /`)
+})
+test('阅读画面刚换上来的那一刻就按了翻页键，也算数', async ({ app, page }) => {
+  const { id, paged } = await leaveInMiddle(app)
+  test.skip(!paged, '往下滚时没有页')
+  // 换画面要忙一会儿，这中间按的键排着队，画面一换好就到，比 React 收尾还早
+  await page.evaluate(
+    ({ root, folio }) => {
+      const watch = new MutationObserver(() => {
+        const reader = document.querySelector(`[data-testid="${root}"]:not([data-closed] *)`)
+        if (reader?.getAttribute('data-state') !== 'opening') return
+        watch.disconnect()
+        Object.assign(window, { was: reader.querySelector(`[data-testid="${folio}"]`)?.textContent })
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      })
+      watch.observe(document.body, { childList: true, subtree: true })
+    },
+    { root: ids.reader.page, folio: ids.reader.folio },
+  )
+  await app.shelf.cover(id).click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  const before = Number.parseInt(await page.evaluate(() => (window as unknown as { was: string }).was), 10)
   await expect(app.reader.folio).toContainText(`${before + 1} /`)
 })
 test('窗口大小变了，上次那一页对不上：先空着，排到了再从原来的那一句显示', async ({ app, page }) => {

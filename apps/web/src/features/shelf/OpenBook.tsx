@@ -173,7 +173,7 @@ export function OpenBook({ book }: { book: Book }) {
   const length = usesRecording(book) ? t(at < 0 ? 'playTotal' : 'playLeft', { time: left }) : `${t('listenAloud')} ≈ ${left}`
   const progress = t('progressHint', { n: Math.max(0, at + 1), total, saved: saved.length })
   return (
-    <Spread data-testid={ids.shelf.openBook} data-id={book.id}>
+    <Spread data-testid={ids.shelf.openBook} data-id={book.id} data-anchor="open">
       <Art
         title={[book.title, book.author].filter(Boolean).join(' · ')}
         data-testid={ids.shelf.art}

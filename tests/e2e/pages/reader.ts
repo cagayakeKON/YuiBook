@@ -63,7 +63,7 @@ export class Reader extends Base {
     return this.page.addInitScript(
       ({ root, word, sentence }) => {
         const look = () => {
-          const page = document.querySelector<HTMLElement>(`[data-testid="${root}"]`)
+          const page = document.querySelector<HTMLElement>(`[data-testid="${root}"]:not([data-closed] *)`)
           const words: Record<string, [number, number]> = {}
           for (const e of page?.querySelectorAll<HTMLElement>(`[data-testid="${word}"]`) ?? []) {
             const r = e.getClientRects()[0]
@@ -74,15 +74,12 @@ export class Reader extends Base {
         }
         const seen = { look, openings: [] as unknown[] }
         Object.assign(window, { seen })
-        const start = document.startViewTransition.bind(document)
-        document.startViewTransition = (update) => {
-          const move = start(update)
-          void move.ready.then(() => {
-            const covers = document.getAnimations().filter((a) => a.effect instanceof KeyframeEffect && a.effect.pseudoElement === '::view-transition-old(book)')
-            seen.openings.push({ ...look(), coverLeaves: covers.length > 0 })
-          })
-          return move
-        }
+        // 过场的底开始揭开，就是第一次看见正文
+        new MutationObserver((list) => {
+          if (!location.pathname.startsWith('/read/') || !list.some(({ target }) => target instanceof HTMLElement && target.matches('[data-passage-sheet][data-passing=""]'))) return
+          const leaves = document.getAnimations().some(({ effect }) => effect instanceof KeyframeEffect && effect.target?.matches('[data-passage-ghost]') && effect.getKeyframes().at(-1)?.opacity === '0')
+          seen.openings.push({ ...look(), coverLeaves: leaves })
+        }).observe(document, { subtree: true, attributeFilter: ['data-passing'] })
       },
       { root: ids.reader.page, word: ids.reader.word, sentence: ids.reader.sentence },
     )

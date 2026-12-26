@@ -6,6 +6,8 @@ import { useMoving } from '../../navigation.ts'
 import { fontsReady, loadFontsForRange, loadImagesForRange } from './assets.ts'
 import { firstRect, lastRect } from './dom.ts'
 import { agreement, fitBefore, forget, type Local, newLocal, pageOfColumn, roughRows, setEnd, showing } from './local.ts'
+import { discard, recall, record } from './measured.ts'
+import { batchFor, lastTouch, learned, PATIENCE, restFor, starved, watchTouch } from './pace.ts'
 import { contentHash, covers, estimateRunHeight, grown, lookOf, MEASURE_BATCH, mergePinned, type Range, type Run, rangeAround, rangeOn, runWith, type Start, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 import { useReader } from './store.ts'
 import { trace } from './trace.ts'
@@ -38,7 +40,7 @@ const printOf = (blocks: readonly ChapterBlock[]): string => {
 }
 
 /** 图和字体备不齐，最多等这么久 */
-const PATIENCE = 1500
+const ASSETS = 1500
 /** 从中间打开时，眼前几份的字体最多等这么久。再久就先用别的字体画出来，取到以后再对一次位置 */
 const NEARBY = 500
 /** 换过几次排版以后，再换回来还能停在原来的那一页。只留最近几种 */
@@ -56,8 +58,8 @@ const RECYCLE_DELAY = 380
 /** 翻页缓存复用校验容差（CSS 像素） */
 const VERIFY_EPS = 1.5
 
-/** 翻页无缓存远跳及后台补测时每批同时测量的块数（WebKit 多栏重排更重，减半压低单次最差停顿） */
-const measureBatchSize = (): number => (typeof CSS !== 'undefined' && CSS.supports('-webkit-nbsp-mode', 'space') ? 2 : MEASURE_BATCH)
+/** 最近量一份要多久（毫秒）。换一本书也接着用，机器还是同一台 */
+let each = 0
 
 /** 等到不忙的时候再做。iPad 上没有 requestIdleCallback，就等画完这一帧 */
 function whenIdle(work: () => void): () => void {
@@ -240,7 +242,7 @@ export interface Runs {
   need(sentence: number): void
   /** 人已经要翻过去了，那一页还没有画好：马上补那一边，不等字体、图和过场 */
   reach(delta: number): void
-  /** 要离开了：取消后续补排，在非 WebKit 隐藏离屏块 */
+  /** 要离开了：后台的事马上停下 */
   fold(): void
 }
 
@@ -317,6 +319,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   const currentPageRef = useRef(0)
   /** 刚翻过页、手指还拖着：后台的事等一等，不和动画抢 */
   const busyUntil = useRef(0)
+  /** 后台的下一件事从什么时候开始等的。0 是没有在等 */
+  const since = useRef(0)
   const held = useRef(false)
   const foldedRef = useRef(false)
   const recycleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -518,6 +522,14 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     const seen = pieces.filter((x) => !x.measuring)
     let moved = false
 
+    /**
+     * 量出来的能不能记下来再用。要真的从这个高度画的：差半个像素以内 put 不会挪它，量到的是原来那个高度的。
+     * 用到的字形也要都取到了；夹着图的字要等图，不记。
+     */
+    const sure = (n: number, el: Element, start: Start) => {
+      const run = runs[n]
+      return drawn.get(el)?.top === start.top && !!run && !!blocks && fontsReady(fontKey, blocks, run.from, run.to) && !blocks.slice(run.from, run.to).some((b) => b.type === 'text' && b.sentences.some((s) => s.marks.some((m) => m.type === 'image')))
+    }
     /** 照整章的位置摆，没有量过的顺便量出停在哪里 */
     const placeExact = (list: readonly Piece[]) => {
       for (const { n, el, measuring } of list) {
@@ -534,6 +546,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         const measured = endOf(article, el, pitch)
         if (!measured) continue
         sp.ends[n] = measured
+        if (sure(n, el, next)) record(memory, n, next, measured)
         if (n + 1 >= total) continue
         const prevStart = sp.starts[n + 1]
         if (!prevStart || prevStart.column !== measured.column || Math.abs(prevStart.top - measured.top) > 0.5) {
@@ -562,7 +575,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         if (mine.ends[n]) continue
         trace('measured', n)
         const end = endOf(article, el, pitch)
-        if (end) setEnd(mine, n, end)
+        if (!end) continue
+        setEnd(mine, n, end)
+        if (sure(n, el, start)) record(memory, n, start, end)
       }
       for (const { n, el } of list.toReversed()) {
         if (n >= at) continue
@@ -578,6 +593,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
             mine.starts[n] = fit.start
             mine.ends[n] = fit.end
             mine.lo = Math.min(mine.lo, n)
+            if (sure(n, el, fit.start)) record(memory, n, fit.start, fit.end)
           }
         }
         const start = mine.starts[n]
@@ -608,6 +624,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         if (after) forget(mine, after.n, at)
         if (before) forget(mine, before.n, at)
         if (after || before) {
+          discard(memory)
           moved = true
           placeLocal(mine, seen)
         }
@@ -617,11 +634,12 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       placeExact(pieces)
       // 字体到了、版心变了、又用上了以前排过的：先核对画出来的和记着的是不是一样，一样就接着用，不一样就重新排。
       // 字体还没有取到时量出来的不算数，等取到以后（arrived）再核对
-      const sure = !relaid || (!!known && !!blocks && fontsReady(fontKey, blocks, runs[from]?.from ?? 0, runs[to - 1]?.to ?? 0))
-      const bad = fresh && sure ? staleRun(article, seen, sp, total, pitch, columns) : -1
+      const trusted = !relaid || (!!known && !!blocks && fontsReady(fontKey, blocks, runs[from]?.from ?? 0, runs[to - 1]?.to ?? 0))
+      const bad = fresh && trusted ? staleRun(article, seen, sp, total, pitch, columns) : -1
       if (bad >= 0) {
         const resetFrom = sp.fromCache ? 0 : bad
         placed.delete(memory)
+        discard(memory)
         rejected.current = memory
         Object.assign(sp, { fromCache: false, verified: false, cachedPages: null, measuredTo: Math.min(sp.measuredTo, resetFrom) })
         setCounted({ memory: '', pages: 0 })
@@ -738,7 +756,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       done()
       if (live) setArrived((n) => n + 1)
     })
-    const timer = setTimeout(done, blank && local !== null ? NEARBY : PATIENCE)
+    const timer = setTimeout(done, blank && local !== null ? NEARBY : ASSETS)
     return () => {
       live = false
       clearTimeout(timer)
@@ -769,19 +787,56 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
 
   // 后台分批测量与缓冲调度
   const turns = useRef(0)
-  /** 不忙的时候再做，手指拖着、刚翻过去的动画还没有放完时也等一等 */
-  const whenQuiet = (work: () => void): (() => void) => {
+  /** 不忙的时候再做：手指拖着、刚翻过去的动画还没有放完、刚点过时等一等，等太久了也做（pace.ts） */
+  const whenQuiet = (work: (hurried: boolean) => void, patience: number): (() => void) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    since.current ||= performance.now()
     const step = () => {
-      const rest = held.current ? RECYCLE_DELAY : busyUntil.current - performance.now()
-      if (rest > 0) timer = setTimeout(step, rest)
-      else work()
+      if (foldedRef.current) return
+      const wait = { now: performance.now(), since: since.current, held: held.current, busyUntil: busyUntil.current, touched: lastTouch() }
+      const rest = restFor(wait, patience)
+      if (rest > 0) {
+        timer = setTimeout(step, rest)
+        return
+      }
+      trace('idle', wait.now - since.current)
+      since.current = 0
+      work(starved(wait))
     }
     const cancel = whenIdle(step)
     return () => {
       cancel()
       clearTimeout(timer)
     }
+  }
+  /**
+   * 整章从头排，接着量下一批。以前从一样的高度量过的不用再量，直接接上（measured.ts）；
+   * 最后一份总要真的量一次，章尾在第几页由它说了算。
+   */
+  const nextBatch = (hurried: boolean): Range => {
+    const sp = spots.current
+    if (sp.memory !== memory) return { from: 0, to: Math.min(total, 1) }
+    let n = sp.measuredTo
+    while (n < total - 1 && blocks && fontsReady(fontKey, blocks, runs[n]?.from ?? 0, runs[n]?.to ?? 0)) {
+      const start = n === 0 ? first : sp.starts[n]
+      const end = start && recall(memory, n, start)
+      if (!start || !end) break
+      trace('reused', n)
+      sp.starts[n] = start
+      sp.ends[n] = end
+      sp.starts[n + 1] = end
+      n++
+    }
+    sp.measuredTo = n
+    return { from: n, to: Math.min(total, n + (hurried ? 1 : batchFor(each, MEASURE_BATCH))) }
+  }
+  /** 量这一批，记下用了多久。一口气做完才算得准，也不会拆到下一帧去 */
+  const measureNow = (batch: Range, update: (v: View) => View) => {
+    const start = performance.now()
+    flushSync(() => setState(update))
+    const took = performance.now() - start
+    each = learned(each, batch.to - batch.from, took)
+    trace('cost', took)
   }
   /** 整章排好了，眼前的字在两种排法里又正好一样：换到整章的位置上，页码差几页记在 shift 里。对不上就接着用原来的 */
   const rejoin = (): Partial<View> => {
@@ -798,7 +853,6 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次测完一批后推进下一批
   useEffect(() => {
     if (!total || foldedRef.current) return
-    const batch = measureBatchSize()
     if (paged) {
       const sp = spots.current
       // 1. blank 远跳扫描：等待字形就绪后用短宏任务分批测算（批间让出主线程）
@@ -815,31 +869,33 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
           return
         }
         if (!prepared) return
-        const nextFrom = sp.memory === memory ? sp.measuredTo : 0
-        const nextTo = Math.min(total, nextFrom + batch)
+        // 眼前空着，人在等：不用让开
         const timer = setTimeout(() => {
           if (foldedRef.current) return
-          setState((v) => (v.key === key && v.look === look && v.blank ? { ...v, measure: { from: nextFrom, to: nextTo } } : v))
+          const { from: nextFrom } = nextBatch(false)
+          const batch = { from: nextFrom, to: Math.min(total, nextFrom + Math.max(2, batchFor(each, MEASURE_BATCH))) }
+          measureNow(batch, (v) => (v.key === key && v.look === look && v.blank ? { ...v, measure: batch } : v))
         }, 0)
         return () => clearTimeout(timer)
       }
-      if (waits || settled) return
+      if (waits || settled) {
+        since.current = 0
+        return
+      }
       if (local !== null) {
-        let timer: ReturnType<typeof setTimeout> | undefined
         const same = (v: View) => v.key === key && v.look === look && v.local === local && !v.blank
-        const step = () => {
-          if (foldedRef.current) return
-          const rest = held.current ? RECYCLE_DELAY : busyUntil.current - performance.now()
-          if (rest > 0) {
-            timer = setTimeout(step, rest)
-            return
-          }
-          // 先补紧挨着的两页，再远一页，往后的先补
-          const page = currentPageRef.current
+        /** 先补紧挨着的两页，再远一页，往后的先补 */
+        const missing = () => {
           for (const by of [1, -1, 2, -2]) {
-            const way = lacks(range.current, page + by)
+            const way = lacks(range.current, currentPageRef.current + by)
             // 往后翻的那一页只看后面够不够，往前的只看前面
-            if (!way || way !== Math.sign(by)) continue
+            if (way && way === Math.sign(by)) return way
+          }
+          return 0
+        }
+        const step = (hurried: boolean) => {
+          const way = missing()
+          if (way) {
             setState((v) => (same(v) ? wider({ ...v, measure: null }, way) : v))
             return
           }
@@ -854,20 +910,18 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
             })
             return
           }
-          const done = spots.current.memory === memory ? spots.current.measuredTo : 0
-          if (done < total) setState((v) => (same(v) ? { ...v, measure: { from: done, to: Math.min(total, done + batch) } } : v))
-          else setState((v) => (same(v) ? { ...v, ...rejoin(), measure: null, settled: true } : v))
+          if (spots.current.memory === memory && spots.current.measuredTo >= total) {
+            setState((v) => (same(v) ? { ...v, ...rejoin(), measure: null, settled: true } : v))
+            return
+          }
+          const batch = nextBatch(hurried)
+          measureNow(batch, (v) => (same(v) ? { ...v, measure: batch } : v))
         }
-        const cancel = whenIdle(step)
-        return () => {
-          cancel()
-          clearTimeout(timer)
-        }
+        return whenQuiet(step, missing() ? PATIENCE.neighbor : PATIENCE.chapter)
       }
       // 2. 缓存或全章起点已完整：长章每次空闲只多挂 1 块直至覆盖 ±2 页窗口，避免单帧连挂 4 块造成停顿尖峰
       if (sp.measuredTo >= total) {
-        const cancel = whenQuiet(() => {
-          if (foldedRef.current) return
+        return whenQuiet(() => {
           const article = track.current?.querySelector('article') ?? null
           const pinRuns = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
           if (currentPageRef.current <= 2) pinRuns.push(0)
@@ -897,25 +951,21 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
               setState((v) => (v.key === key && v.look === look ? { ...v, ...next, measure: null, settled: next.from === 0 && next.to >= total } : v))
             }
           }
-        })
-        return cancel
+        }, PATIENCE.neighbor)
       }
       // 3. 仍有未测块：等待首屏字体/图就绪后，长章用离屏小批次推进总页数，短章按需补齐
       if (!prepared) return
-      const cancel = whenQuiet(() => {
-        if (foldedRef.current) return
+      return whenQuiet((hurried) => {
         if (windowed) {
-          const nextFrom = spots.current.measuredTo
-          if (nextFrom >= total) return
-          const nextTo = Math.min(total, nextFrom + batch)
-          setState((v) => (v.key === key && v.look === look ? { ...v, measure: { from: nextFrom, to: nextTo } } : v))
+          if (spots.current.measuredTo >= total) return
+          const batch = nextBatch(hurried)
+          measureNow(batch, (v) => (v.key === key && v.look === look ? { ...v, measure: batch } : v))
         } else {
           const cur = range.current
           const next = grown(cur, total, turns.current++)
           setState((v) => (v.key === key && v.look === look ? { ...v, ...next } : v))
         }
-      })
-      return cancel
+      }, PATIENCE.chapter)
     }
 
     // 滚动模式：长章空闲时温和补足到有界 5 块稳态窗（绝不补到 76 块）；短章沿用温和补齐
@@ -971,6 +1021,15 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   }, [track, paged, windowed, blank, waits, settled, prepared, total, from, to, measureFrom, measureTo, counted.memory, key, look, runs, columns, memory, layout, local, epoch, wholeFonts, fontKey, lacks, wider])
 
   useEffect(() => () => clearTimeout(recycleTimer.current), [])
+  useEffect(watchTouch, [])
+  // 不管怎么离开的（返回按钮、浏览器后退），画面一换就全部停下
+  useLayoutEffect(() => {
+    foldedRef.current = false
+    return () => {
+      foldedRef.current = true
+      clearTimeout(recycleTimer.current)
+    }
+  }, [])
 
   /** 翻页后同步窗口：向前立即扩展覆盖缓冲页，远端回收延后至翻页动画结束 */
   const syncPage = useCallback(
@@ -1171,7 +1230,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         }
         if (delta > 0 && sp.measuredTo < total) {
           const mFrom = sp.measuredTo
-          setState((v) => (v.key === key && !v.blank ? { ...v, measure: { from: mFrom, to: Math.min(total, mFrom + measureBatchSize()) } } : v))
+          setState((v) => (v.key === key && !v.blank ? { ...v, measure: { from: mFrom, to: Math.min(total, mFrom + 2) } } : v))
           return
         }
       }
@@ -1243,24 +1302,6 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     fold: () => {
       foldedRef.current = true
       clearTimeout(recycleTimer.current)
-      const root = track.current
-      if (!root || CSS.supports('-webkit-nbsp-mode', 'space')) return
-      const viewBox = root.getBoundingClientRect()
-      const away = [...root.querySelectorAll<HTMLElement>('article > [data-run]')].flatMap((el) => {
-        const idx = Number(el.dataset.runIndex)
-        const box = el.getBoundingClientRect()
-        const places = placesOf(range.current)
-        const [start, end] = [places?.starts[idx], places?.ends[idx]]
-        const pitch = layout.width / columns
-        const left = paged && start ? viewBox.left + start.column * pitch : box.left
-        const right = paged && end ? viewBox.left + (end.column + 1) * pitch : box.right
-        const seen = left < innerWidth && right > 0 && (paged || (box.top < innerHeight && box.bottom > 0))
-        return seen ? [] : [{ el, height: box.height }]
-      })
-      for (const { el, height } of away) {
-        if (!paged) el.style.height = `${height}px`
-        el.style.contentVisibility = 'hidden'
-      }
     },
   }
 }
