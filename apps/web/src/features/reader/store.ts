@@ -1,5 +1,6 @@
 import { chapterOf } from '@yuibook/shared'
 import { create } from 'zustand'
+import type { PicturePlace } from '../../data/index.ts'
 import type { Box } from './placing.ts'
 
 export interface Pointed {
@@ -43,6 +44,8 @@ export interface ReaderState {
   at: string | null
   /** 显示的是哪一章。null 是正文的第一章 */
   chapter: string | null
+  /** 眼前只有图、没有句子时，是正文的哪一块。at 还是图旁边的那一句 */
+  picture: string | null
   /** 刚翻到这一章：停在开头还是结尾。停好以后就清掉 */
   edge: 'start' | 'end' | null
   /** 解析开着的是哪一句，标出其中哪个词 */
@@ -77,6 +80,7 @@ const START: ReaderState = {
   confirmed: false,
   at: null,
   chapter: null,
+  picture: null,
   edge: null,
   actions: null,
   open: null,
@@ -106,16 +110,25 @@ export const anchorWord = (s: Pick<ReaderState, 'open' | 'anchor'>): number | nu
 
 const QUIET = { pop: null, selection: null, actions: null } as const
 export const reader = {
-  enter: (at: string | null, bookId: string | null = null) => set((s) => ({ ...START, bookId, session: s.session + 1, requestSeq: s.requestSeq + 1, confirmed: false, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null })),
+  /** 打开一本书。picture 是上次停在哪张图：先回到图那里，at 是图旁边的那一句，图在另一章时没有 */
+  enter: (at: string | null, bookId: string | null = null, picture: PicturePlace | null = null) =>
+    set((s) => ({
+      ...START,
+      bookId,
+      session: s.session + 1,
+      requestSeq: s.requestSeq + 1,
+      confirmed: false,
+      ...(picture ? { at: at && chapterOf(at) === picture.chapter ? at : null, chapter: picture.chapter, picture: picture.block } : { at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null }),
+    })),
   /** 确认当前会话的阅读画面已实际呈现，允许按原规则延迟保存进度 */
   confirm: (bookId: string, session: number) => {
     const s = get()
     if (s.bookId === bookId && s.session === session && !s.confirmed) set({ confirmed: true })
   },
-  /** 读到这里了 */
-  place: (at: string | null) => (get().at !== at || get().edge || !get().confirmed) && set({ at, edge: null, confirmed: true, ...(at ? { chapter: chapterOf(at) } : {}) }),
+  /** 读到这里了。眼前只有图时，picture 是哪一张 */
+  place: (at: string | null, picture: string | null = null) => (get().at !== at || get().picture !== picture || get().edge || !get().confirmed) && set({ at, picture, edge: null, confirmed: true, ...(at ? { chapter: chapterOf(at) } : {}) }),
   /** 翻到另一章 */
-  turnTo: (chapter: string, edge: 'start' | 'end') => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: null, open: null, anchor: null, highlight: null, noting: 0, chapter, edge })),
+  turnTo: (chapter: string, edge: 'start' | 'end') => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: null, picture: null, open: null, anchor: null, highlight: null, noting: 0, chapter, edge })),
   move: () => get().moved || set({ moved: true }),
   end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
@@ -125,16 +138,16 @@ export const reader = {
    * near 是手指点在哪个词上：只用来让正文停在那里，不选中它，解释也不滚过去。word 是从查询、搜索来的，原句里标出它。
    */
   open: (id: string, { near = null, word = null, confirmed = true }: { near?: number | null; word?: number | null; confirmed?: boolean } = {}) =>
-    set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: confirmed ? true : s.confirmed, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
+    set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: confirmed ? true : s.confirmed, at: id, chapter: chapterOf(id), picture: null, edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
   /** 连续朗读走到了下一句，解释跟着换。不是用户要看的，手机上还停在刚才那一样 */
-  follow: (id: string) => set({ ...QUIET, confirmed: true, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
+  follow: (id: string) => set({ ...QUIET, confirmed: true, at: id, chapter: chapterOf(id), picture: null, edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
   /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
   pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) }, part: 'words' } : s)),
   /** 在句子结构、语法里点了一段：原句里标出这几个字。null 是放开 */
   locate: (span: [number, number] | null, part: Part) => set((s) => (s.open ? { open: { id: s.open.id, word: null, ...(span && { span }) }, part } : s)),
   turn: (part: Part) => set({ part }),
   /** 去书里的另一处，只是过去，不点开。未确认展示前不覆盖已保存进度 */
-  goTo: (id: string, highlight = false) => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 })),
+  goTo: (id: string, highlight = false) => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: id, chapter: chapterOf(id), picture: null, edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 })),
   close: () => set({ ...QUIET, open: null, noting: 0 }),
   /** 收起所有小面板 */
   actions: (actions: ReaderState['actions']) => set({ ...QUIET, actions }),

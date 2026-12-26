@@ -561,6 +561,39 @@ export class Reader extends Base {
     if (!found?.id) throw new Error('眼前没有句子')
     return found
   }
+  /** 往下滚时：露出来最多的是哪张图、它离正文区顶上多远，旁边有没有字 */
+  artInView = () =>
+    this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const shown = (e: Element) => {
+        const r = e.getBoundingClientRect()
+        return Math.min(area.bottom, r.bottom) - Math.max(area.top, r.top)
+      }
+      const [art] = [...root.querySelectorAll<HTMLElement>('[data-block]')].filter((e) => shown(e) > 0).sort((a, b) => shown(b) - shown(a))
+      return { block: art?.dataset.block ?? '', top: art ? Math.round(art.getBoundingClientRect().top - area.top) : Number.NaN, words: [...root.querySelectorAll('[data-sentence]')].some((e) => shown(e) > 0) }
+    })
+  /** 往下滚的长章里连着两张整页的图：先去图前面的那一句，再滚到眼前只有图、后一张露得多。返回后一张 */
+  async scrollToPair(before: string): Promise<string> {
+    await this.openFind()
+    await this.find.input.fill(before)
+    await this.find.items.first().click()
+    await expect(this.find.panel).toBeHidden()
+    // 手机上解析会盖住下半边，看得见的就不是后一张了
+    if (await this.analysis.isVisible()) await this.close.click()
+    await this.rest()
+    // 自己跳过去以后的一小会儿，滚动不算人滚的
+    await this.page.waitForTimeout(1000)
+    await this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const [, second] = [...root.querySelectorAll<HTMLElement>('[data-block]')].slice(-2)
+      if (second) root.scrollTop += second.getBoundingClientRect().bottom - area.bottom
+    })
+    await this.showHeader()
+    await this.rest()
+    const { block, words } = await this.artInView()
+    expect(words).toBe(false)
+    return block
+  }
   /** 正文一行多宽 */
   lineWidth = () => this.scroller.evaluate((root) => [...root.querySelectorAll<HTMLElement>('article [data-paragraph][data-style="body"]')].at(0)?.getBoundingClientRect().width ?? 0)
   /** 眼前整句都看得见的第一句 */

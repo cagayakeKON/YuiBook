@@ -14,6 +14,19 @@ export const rain = (title = '雨の本'): Uint8Array =>
     coverImage: 'cover.svg',
     pages: ['<div><img src="cover.svg"/></div>', `<h2>一　雪の朝</h2><p>　<ruby>平塚<rt>ひらつか</rt></ruby>先生が雪を見た。</p>${filler(40)}`, `<h2>二　雨の夜</h2><div><img src="art.svg" alt="雨の絵"/></div>${filler(40)}`, `<h2>三　猫</h2>${filler(40)}<p>　猫が一匹いた。</p>`],
   })
+/** 图里没有句子的几种地方：正文前面单独一章的彩页；第一章开头的两张图；夹在两章之间、只有图的一章 */
+export const pictureBook = (): Uint8Array =>
+  makeEpub({
+    title: '絵の本',
+    author: '某人',
+    nav: [
+      ['一　朝', 'p2.xhtml'],
+      ['第二章', 'p3.xhtml'],
+      ['三　夜', 'p4.xhtml'],
+    ],
+    images: { 'art.svg': drawing(800, 1200, '#a64'), 'two.svg': drawing(800, 1200, '#46a') },
+    pages: ['<div><img src="art.svg"/></div>', `<div><img src="art.svg"/></div><div><img src="two.svg"/></div><h2>一　朝</h2>${filler(40)}`, '<div><img src="two.svg"/></div>', `<h2>三　夜</h2>${filler(40)}`],
+  })
 /** 只有一章，很长，每段长短不一样，中间夹着一张图。用来看打开时画多少、动不动 */
 export const longBook = (): Uint8Array => {
   const paragraph = (n: number) => `<p>\u3000${`<ruby>雨<rt>あめ</rt></ruby>が降っていた。私は窓のそばで本を${n}冊読んでいた。`.repeat((n % 4) + 1)}</p>`

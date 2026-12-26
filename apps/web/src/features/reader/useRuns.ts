@@ -298,6 +298,12 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   const contentSig = useMemo(() => (blocks ? printOf(blocks) : ''), [blocks])
   const look = useMemo(() => (paged ? `${lookOf(layout, style, runs, { space: SPACE, content: contentSig })}/${plate}` : scrollLookOf(layout, style, contentSig)), [paged, layout, style, runs, plate, contentSig])
   const key = `${book}/${id}/${total > 0}`
+  /** 停在第几份：眼前只有图时看图，不然看读到的那一句。都没有是 -1 */
+  const seat = (): number => {
+    const { picture } = useReader.getState()
+    const block = picture ? (blocks ?? []).findIndex((b) => b.key === picture) : -1
+    return block >= 0 ? runs.findIndex((r) => block >= r.from && block < r.to) : runWith(runs, at())
+  }
   const memory = `${book}/${id}/${look}`
   const last = useMemo(() => {
     const found = paged ? lastPageOf(book) : null
@@ -371,8 +377,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     const base = { key, look, measure: null as Range | null, extra: [] as number[], tops: tall?.tops ?? NO_TOPS, local: null, epoch: 0, shift: 0 }
     if (!total) return { ...base, from: 0, to: 0, blank: false, settled: false }
     const now = at()
-    const { edge } = useReader.getState()
-    const here = now >= 0 ? Math.max(0, runWith(runs, now)) : edge === 'end' ? total - 1 : 0
+    const { edge, picture } = useReader.getState()
+    const seated = seat()
+    const here = seated >= 0 ? seated : now < 0 && edge === 'end' ? total - 1 : 0
     if (!paged) {
       if (windowed) {
         // 滚动长章首屏先挂紧凑 2–3 块加快首屏出字，空闲后再平滑扩到稳态 5 块缓冲窗
@@ -384,9 +391,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       return { ...base, ...r, blank: false, settled: r.from === 0 && r.to >= total }
     }
     if (known) {
-      const seen = last && last.look === look && now >= last.first && now <= last.last ? last.page : null
+      const seen = last && last.look === look && !picture && now >= last.first && now <= last.last ? last.page : null
       const pageOf = (s: Start | undefined, or: number) => (s ? Math.floor(s.column / columns) : or)
-      const [a, b] = seen !== null ? [seen, seen] : edge === 'end' ? [known.pages - 1, known.pages - 1] : now < 0 ? [0, 0] : [pageOf(known.starts[here], 0), pageOf(known.starts[here + 1], known.pages - 1)]
+      const [a, b] = seen !== null ? [seen, seen] : edge === 'end' ? [known.pages - 1, known.pages - 1] : seated < 0 ? [0, 0] : [pageOf(known.starts[here], 0), pageOf(known.starts[here + 1], known.pages - 1)]
       currentPageRef.current = a
       const r = rangeOn(known.starts, a * columns, b * columns + columns - 1)
       trace('path', known === last ? 'exact-persisted' : 'exact-session')
@@ -400,7 +407,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
     }
     if (windowed) {
       trace('path', 'local')
-      return { ...base, ...beginLocal(now < 0 && edge === 'end' ? tail() : here, now) }
+      return { ...base, ...beginLocal(seated < 0 && edge === 'end' ? tail() : here, now) }
     }
     // 不太长的一章，中间没有缓存：首帧先让出绘制（保证点击反馈与解析面板立刻出字），随后按小批次离屏分栏测算
     trace('path', 'blank')
@@ -418,7 +425,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       if (known) {
         view = begin()
       } else {
-        const here = Math.max(0, runWith(runs, at()))
+        const here = Math.max(0, seat())
         const base = { key, look, measure: null, extra: [], tops: NO_TOPS, local: null, epoch: 0, shift: 0 }
         if (here < CLOSE) {
           const to = Math.min(total, Math.max(here + 2, 2))
@@ -430,7 +437,7 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         }
       }
     } else {
-      const here = Math.max(0, runWith(runs, at()))
+      const here = Math.max(0, seat())
       if (tall) {
         const steady = rangeAround(runs, here, 450, 900)
         // 电脑上只重排眼前的几份，别的先不画：点开解析、正文变窄时，这一帧要做的才少
@@ -459,8 +466,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
   const measureFrom = measure?.from ?? -1
   const measureTo = measure?.to ?? -1
 
-  const where = useRef(at)
-  where.current = at
+  const where = useRef({ at, seat })
+  where.current = { at, seat }
   const pinsRef = useRef(pinnedSentences)
   pinsRef.current = pinnedSentences
   const range = useRef(view)
@@ -660,8 +667,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
         trace('path', 'mismatch')
         if (resetFrom === 0 && from > 0) {
           // 眼前的字先从这里排起，整章在后面重新量，不用空着等
-          const here = Math.max(0, runWith(runs, where.current()))
-          if (windowed) setState((v) => ({ ...v, ...beginLocal(here, where.current()), blank: false }))
+          const here = Math.max(0, where.current.seat())
+          if (windowed) setState((v) => ({ ...v, ...beginLocal(here, where.current.at()), blank: false }))
           else setState((v) => ({ ...v, from: 0, to: 0, blank: true, measure: null, extra: [], settled: false }))
           setMoves((n) => n + 1)
           return
@@ -694,9 +701,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
 
     // 处于 blank 远跳扫描时，只要已测覆盖目标句所在整页，立刻切入目标页并清除 blank
     if (blank) {
-      const nowAt = where.current()
+      const seated = where.current.seat()
       const { edge } = useReader.getState()
-      const here = nowAt >= 0 ? Math.max(0, runWith(runs, nowAt)) : edge === 'end' ? total - 1 : 0
+      const here = seated >= 0 ? seated : edge === 'end' ? total - 1 : 0
       const targetStart = sp.starts[here]
       const targetEnd = sp.ends[here]
       if (sp.measuredTo >= total) {
@@ -924,9 +931,9 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       // 1. blank 远跳扫描：等待字形就绪后用短宏任务分批测算（批间让出主线程）
       if (blank) {
         if (sp.memory === memory && sp.measuredTo >= total) {
-          const nowAt = where.current()
+          const seated = where.current.seat()
           const { edge } = useReader.getState()
-          const here = nowAt >= 0 ? Math.max(0, runWith(runs, nowAt)) : edge === 'end' ? total - 1 : 0
+          const here = seated >= 0 ? seated : edge === 'end' ? total - 1 : 0
           const targetStart = sp.starts[here]
           const p = edge === 'end' ? Math.max(0, pagesTo(sp.ends[total - 1], columns) - 1) : targetStart ? Math.floor(targetStart.column / columns) : 0
           currentPageRef.current = p
@@ -1047,8 +1054,8 @@ export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged
       if (foldedRef.current) return
       const cur = range.current
       if (windowed) {
-        const nowAt = where.current()
-        const here = nowAt >= 0 ? Math.max(0, runWith(runs, nowAt)) : cur.from
+        const seated = where.current.seat()
+        const here = seated >= 0 ? seated : cur.from
         const target = rangeAround(runs, here, 450, 900)
         const wantTo = Math.max(cur.to, target.to)
         const wantFrom = Math.min(cur.from, target.from)

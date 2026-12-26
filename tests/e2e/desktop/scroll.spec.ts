@@ -1,6 +1,6 @@
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
-import { file, pairedBooks } from '../../files/rain.ts'
+import { file, pairedBooks, resumeBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test } from '../test.ts'
@@ -240,4 +240,36 @@ test('读到中间换字号、开关注音：正在读的那句还在眼前，�
   const rested = await reader.rest()
   inOrder(rested)
   expect((await reader.blanks()).blank).toBe(0)
+})
+
+test('停在长章中间连着的整页图上离开：再打开还是那张图，前后补齐时它不动', async ({ app, page }) => {
+  await page.setViewportSize(NARROW)
+  await app.start()
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file(resumeBook(), 'resume.epub'))
+  await expect(app.importing.chapters).toBeVisible({ timeout: 20_000 })
+  await app.importing.submit.click()
+  const { reader } = app
+  await expect(reader.root).toHaveAttribute('data-state', 'ready', { timeout: 25_000 })
+  await reader.turnBy('scroll')
+  const book = (await reader.root.getAttribute('data-id')) ?? ''
+  const art = await reader.scrollToPair('記録660）')
+  expect(art).not.toBe('')
+  // 位置停一会儿才存
+  await page.waitForTimeout(500)
+  for (const cold of [false, true]) {
+    await reader.back.click()
+    await expect(app.shelf.root).toBeVisible()
+    if (cold) await app.start()
+    await app.shelf.cover(book).click()
+    await expect(reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
+    // 刚打开就是那张图；前后的正文补齐、估的高度换成量的以后，它也没有动
+    await expect.poll(async () => (await reader.artInView()).block).toBe(art)
+    const { top } = await reader.artInView()
+    await reader.rest()
+    const now = await reader.artInView()
+    expect(now.block).toBe(art)
+    expect(Math.abs(now.top - top)).toBeLessThanOrEqual(2)
+    await page.waitForTimeout(500)
+  }
 })
