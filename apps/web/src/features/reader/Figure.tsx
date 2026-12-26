@@ -29,7 +29,9 @@ const Root = styled('figure')({
   // 图的大小也定好，图读进来时就不用再排一次。iPad 的内核里，分栏的正文有一处要重排，整章都要重排
   '--wide': 'min(var(--natural), calc(var(--width) / var(--columns) - var(--pad) * 2), calc(var(--art-height) / var(--ratio)))',
   ':not([data-scroll]) > &[data-known] img': { width: 'var(--wide)', height: 'calc(var(--wide) * var(--ratio))' },
-  '[data-scroll] > &': { contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' }, '& img': { maxHeight: '88svh' } },
+  // 往下滚时也一样，按读进来以后的大小先占好。不然图还没来时高度是 0，翻回只有图的一章会停错地方
+  '[data-scroll] > &[data-known] img': { width: 'min(var(--natural), calc(var(--art-height) / var(--ratio)))' },
+  '[data-scroll] > &': { '--art-height': '88svh', contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' } },
 })
 /** 图还没有存好，或者原书里就缺了这张 */
 const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--art-height)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })

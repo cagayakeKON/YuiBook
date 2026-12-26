@@ -1,5 +1,5 @@
 import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
-import { type Book, bodyOf, firstChapter, getData, openBook, positionOf, restartBook, run, setProgress, useBackgroundPlayback, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, firstChapter, getData, keepLastPicture, openBook, positionOf, restartBook, run, setProgress, useBackgroundPlayback, useSettings } from '../../data/index.ts'
 import { loadWordTable } from '../../engine/text/facts.ts'
 import { takePlay } from '../../navigation.ts'
 import { deviceKind } from '../../platform/index.ts'
@@ -7,10 +7,13 @@ import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { withRuby } from './placing.ts'
 import { readSelection } from './SelectionNote.tsx'
-import { reader, useReader } from './store.ts'
+import { type ReaderState, reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
 const SAVE_PAUSE = 300
+/** 停在哪里：存进度要用的几样 */
+type Stop = Pick<ReaderState, 'at' | 'ended' | 'chapter' | 'edge' | 'picture'>
+const stopOf = ({ at, ended, chapter, edge, picture }: ReaderState): Stop => ({ at, ended, chapter, edge, picture })
 /** 刚离开的那本书。等一下再停，因为开发时 React 会把每个画面拆下来又马上装回去 */
 let left: { bookId: string; timer: ReturnType<typeof setTimeout> } | null = null
 function settle(bookId?: string) {
@@ -36,19 +39,27 @@ export function useProgress(book: Book): void {
     const mySession = useReader.getState().bookId === id ? useReader.getState().session : -1
     let timer: ReturnType<typeof setTimeout> | undefined
     /** 本次阅读会话最后确认呈现过的位置；严格绑定当前书与会话，防止卸载补写或目标未显示时跨书/错位覆盖 */
-    let seen: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null } | null = null
-    const save = (snap: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null }) => {
+    let seen: Stop | null = null
+    /** 眼前只有图时另外记下是哪一张；有字就去掉，以进度为准。要在存好进度以后 */
+    const keepPicture = ({ chapter, picture }: Stop) => {
+      const { library, records } = getData()
+      const now = library.book(id)
+      const where = chapter ?? (now && firstChapter(now)?.id)
+      if (now) keepLastPicture(id, records.progress.get(id)?.sentenceId ?? null, picture && where ? { chapter: where, block: picture } : null)
+    }
+    const save = (snap: Stop) => {
       const now = getData().library.book(id)
       if (!now) return
-      // 回到扉页等于从头读；只是在看彩页、版权页，就不改进度
+      // 回到扉页等于从头读；只是在看彩页、版权页，就不改进度，停在哪张图另外记
       const onPlate = !snap.chapter || snap.chapter === firstChapter(now)?.id
       // 看完了最后一句，就算读完；不然只有一两页的书永远停在这一页的第一句
       const sentenceId = snap.ended ? now.ids[bodyOf(now).to - 1] : snap.at
       if (sentenceId) run(setProgress({ bookId: id, sentenceId, on: deviceKind() }))
       else if (onPlate && !snap.edge && positionOf(getData(), now) >= 0) run(restartBook({ bookId: id }))
+      keepPicture(snap)
       player.place(id, Math.max(0, now.indexOf(snap.at)))
     }
-    const schedule = (snap: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null }) => {
+    const schedule = (snap: Stop) => {
       seen = snap
       clearTimeout(timer)
       timer = setTimeout(() => {
@@ -64,8 +75,9 @@ export function useProgress(book: Book): void {
       if (now) player.playBook(id, at < 0 ? bodyOf(now).from : at)
     }
     const current = useReader.getState()
-    if (current.bookId === id && current.session === mySession && current.confirmed && current.at && getData().records.progress.get(id)?.sentenceId !== current.at) {
-      schedule({ at: current.at, ended: current.ended, chapter: current.chapter, edge: current.edge })
+    if (current.bookId === id && current.session === mySession && current.confirmed) {
+      if (current.at && getData().records.progress.get(id)?.sentenceId !== current.at) schedule(stopOf(current))
+      else keepPicture(current)
     }
     const stop = useReader.subscribe((s2, old) => {
       if (s2.bookId !== id || (mySession >= 0 && s2.session !== mySession)) return
@@ -73,10 +85,11 @@ export function useProgress(book: Book): void {
         // 新跳转目标尚未真正显示，取消针对未到达位置的挂起保存，保留此前最后确认位置
         return
       }
-      if (s2.at === old.at && s2.ended === old.ended && s2.confirmed === old.confirmed) return
-      const snap = { at: s2.at, ended: s2.ended, chapter: s2.chapter, edge: s2.edge }
+      if (s2.at === old.at && s2.picture === old.picture && s2.ended === old.ended && s2.confirmed === old.confirmed) return
+      const snap = stopOf(s2)
       if (s2.confirmed !== old.confirmed && s2.at && getData().records.progress.get(id)?.sentenceId === s2.at && !s2.ended) {
         seen = snap
+        keepPicture(snap)
         return
       }
       schedule(snap)

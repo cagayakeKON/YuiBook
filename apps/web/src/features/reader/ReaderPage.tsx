@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
@@ -551,7 +551,8 @@ function showTarget(id: string, word: number | null, source?: ReadTarget['source
 function enterBook(book: Book, target: ReadTarget | null) {
   const hit = book.ids[book.indexOf(target?.sentenceId)]
   const at = hit ?? book.ids[positionOf(getData(), book)]
-  reader.enter(at ?? null, book.id)
+  const picture = hit ? null : lastPictureOf(book.id, getData().records.progress.get(book.id)?.sentenceId ?? null)
+  reader.enter(at ?? null, book.id, picture && book.chapters.some((c) => c.id === picture.chapter) ? picture : null)
   if (hit && target) {
     if (target.source === 'search' && player.getState().playing) player.stop()
     showTarget(hit, target.word ?? null, target.source, false)

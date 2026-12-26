@@ -1,4 +1,4 @@
-import { file, resumeBook } from '../../files/rain.ts'
+import { file, pictureBook, resumeBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test } from '../test.ts'
 
@@ -304,4 +304,100 @@ test('开了就关二十次：每次都回到那一句，书架停在原处，�
   await app.shelf.cover(book).click()
   await expect(app.reader.sentence(at)).toBeInViewport()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
+})
+
+/** 只有图的一章、章首的图，里面没有句子，进度记不下：要另外记着，不能退回到读过的那一句（2026-12-26） */
+for (const way of ['pages', 'scroll'] as const)
+  test(`${way === 'pages' ? '翻页' : '滚动'}时停在只有图的地方离开，再打开还是那张图；读了字就回到字`, async ({ app, page }) => {
+    await app.start()
+    await app.openImport.click()
+    await app.importing.file.setInputFiles(file(pictureBook(), 'pictures.epub'))
+    await expect(app.importing.chapters).toBeVisible({ timeout: 15_000 })
+    await app.importing.submit.click()
+    const { reader } = app
+    const ready = () => expect(reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
+    await ready()
+    if ((await reader.root.getAttribute('data-layout')) === 'scroll' ? way === 'pages' : way === 'scroll') await reader.turnBy(way)
+    const book = (await reader.root.getAttribute('data-id')) ?? ''
+    const chapter = (id: string) => expect(reader.text).toHaveAttribute('data-id', id)
+    /** 合上再从书架打开。cold 是连应用也重新打开 */
+    const again = async ({ cold = false } = {}) => {
+      await reader.showHeader()
+      await reader.back.click()
+      await expect(app.shelf.root).toBeVisible()
+      if (cold) await app.start()
+      await app.shelf.cover(book).click()
+      await ready()
+    }
+
+    // 第一页是彩页：翻到第二页，再翻回来。正文从第二章开始，扉页在它前面
+    await chapter('c002')
+    await page.keyboard.press('ArrowLeft')
+    await chapter('c001')
+    await reader.goTo('c002')
+    await chapter('c002')
+    await page.keyboard.press('ArrowLeft')
+    await chapter('c001')
+    await expect(reader.picture.open).toBeInViewport()
+    await again()
+    await chapter('c001')
+    await expect(reader.picture.open).toBeInViewport()
+    await again({ cold: true })
+    await chapter('c001')
+    await expect(reader.picture.open).toBeInViewport()
+
+    // 读过后面的字，再翻回夹在中间的图
+    await reader.goTo('c004')
+    await expect(reader.sentence('c004-0001')).toBeInViewport()
+    await page.waitForTimeout(500)
+    await page.keyboard.press('ArrowLeft')
+    await chapter('c003')
+    await again()
+    await chapter('c003')
+    await expect(reader.picture.open).toBeInViewport()
+
+    // 又去读了字，图就不算数了
+    await reader.goTo('c004')
+    await expect(reader.sentence('c004-0001')).toBeInViewport()
+    await again()
+    await chapter('c004')
+    await expect(reader.sentence('c004-0001')).toBeInViewport()
+  })
+
+test('章首连着两张图，还没有读到字：停在哪张离开，再打开就是哪张', async ({ app, page }) => {
+  await app.start()
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file(pictureBook(), 'pictures.epub'))
+  await expect(app.importing.chapters).toBeVisible({ timeout: 15_000 })
+  await app.importing.submit.click()
+  const { reader } = app
+  const ready = () => expect(reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
+  await ready()
+  if ((await reader.root.getAttribute('data-layout')) === 'scroll') await reader.turnBy('pages')
+  test.skip((await reader.root.getAttribute('data-layout')) === 'two', '一次看两页时，这两张图旁边都有扉页或者字')
+  const book = (await reader.root.getAttribute('data-id')) ?? ''
+  const here = async () => [await reader.text.getAttribute('data-id'), ...(await reader.onPage())]
+  let old = ['']
+  for (let i = 0; i < 2; i++) {
+    await reader.flip('ArrowRight')
+    const now = await here()
+    expect(now).toEqual(['c002', expect.stringMatching(/^#/)])
+    expect(now).not.toEqual(old)
+    old = now as string[]
+    await reader.back.click()
+    await expect(app.shelf.root).toBeVisible()
+    await app.shelf.cover(book).click()
+    await ready()
+    await expect.poll(here).toEqual(now)
+  }
+  // 从头读：回到扉页，不是那张图
+  await reader.flip('ArrowRight')
+  await page.waitForTimeout(500)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(here).toEqual(old)
+  await reader.back.click()
+  await app.shelf.menu(book, 'Restart')
+  await app.shelf.cover(book).click()
+  await ready()
+  await expect(reader.plate).toBeInViewport()
 })

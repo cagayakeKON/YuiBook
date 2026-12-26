@@ -68,3 +68,18 @@ test('会话归属与首屏确认隔离：切书、过期会话与未确认远�
   reader.place('c001-0005')
   expect(useReader.getState()).toMatchObject({ at: 'c001-0005', confirmed: true })
 })
+
+test('停在图上时记着是哪张图，去了任何一句就不再算', () => {
+  reader.enter('c002-0001', 'book-a', { chapter: 'c002', block: 'image-3' })
+  expect(useReader.getState()).toMatchObject({ at: 'c002-0001', chapter: 'c002', picture: 'image-3', anchor: null, confirmed: false })
+  // 图在另一章：那一章里还没有读到哪一句
+  reader.enter('c002-0001', 'book-a', { chapter: 'c001', block: 'image-0' })
+  expect(useReader.getState()).toMatchObject({ at: null, chapter: 'c001', picture: 'image-0' })
+
+  for (const go of [() => reader.place('c002-0001'), () => reader.goTo('c002-0001'), () => reader.open('c002-0001'), () => reader.follow('c002-0001'), () => reader.turnTo('c003', 'start'), () => reader.enter('c002-0001', 'book-a')]) {
+    reader.place('c002-0002', 'image-3')
+    expect(useReader.getState()).toMatchObject({ at: 'c002-0002', picture: 'image-3', confirmed: true })
+    go()
+    expect(useReader.getState().picture).toBeNull()
+  }
+})

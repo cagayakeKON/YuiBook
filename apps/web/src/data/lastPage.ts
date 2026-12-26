@@ -15,10 +15,10 @@ const lastPage = z.object({
   page: z.number(),
   pages: z.number(),
   /**
-   * 这一页上没有句子开头时，眼前是哪里：很长的一句的第几个字，或者哪一张图。at 是那时记着读到第几句。
+   * 这一页上没有句子开头时，眼前是很长的一句的第几个字。at 是第几句。停在图上的另外记（lastPicture.ts）。
    * 换了排版再打开也用得上。同步的进度只记到句子，这个只在这台设备上
    */
-  spot: z.object({ at: z.number(), offset: z.number().optional(), block: z.string().optional() }).optional(),
+  spot: z.object({ at: z.number(), offset: z.number().optional() }).optional(),
   /** 每一份从哪一栏、多高的地方开始 */
   starts: z.array(z.object({ column: z.number(), top: z.number() })),
 })

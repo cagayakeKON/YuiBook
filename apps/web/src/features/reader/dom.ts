@@ -13,6 +13,9 @@ export const sentenceOf = (root: ParentNode, index: number, runs?: readonly Run[
   return root.querySelector<HTMLElement>(`[data-sentence="${index}"]`)
 }
 
+/** 正文里的一张图 */
+export const pictureOf = (root: ParentNode, block: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-block="${CSS.escape(block)}"]`)
+
 export const allSentences = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-sentence]')]
 
 /** 只收集指定块范围内的句子，避免对整章数千句做线性扫描 */
