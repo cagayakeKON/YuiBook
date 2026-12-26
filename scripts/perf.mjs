@@ -5,6 +5,8 @@
  *   node scripts/perf.mjs --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --baseline <基线dist> --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --dist apps/web/dist --device desktop --book paired-long --scenarios diagnose
+ *   node scripts/perf.mjs --baseline <基线dist> --dist apps/web/dist --device desktop-wide --mode scroll --book private-ja-novel --trials 3 --only "scroll-boundary,direct-explain"
+ *     桌面的两组再加 --trace，每个版本最后另录一遍轨迹，只报画了几帧、丢了几帧和时间花在哪里。--trials 0 就只录轨迹
  *   node scripts/perf.mjs --builds "A=<dist>,B=<dist>@novt,C=<dist>@norise" --device ipad-landscape --book paired-long --trials 3 --only exit-back
  *
  * 每个版本写成 名字=打包目录，后面可以加：@novt 去掉浏览器自带的过场，@norise 去掉书脊和摊开的书进场的动画，@novt-norise 两样都去掉。
@@ -22,6 +24,7 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ids } from '../apps/web/src/testids.ts'
 import { denseBook, pairedBooks } from '../tests/files/rain.ts'
+import { bringTo, DESKTOP, DESKTOP_FIELDS, desktopTable, pickTargets, runDesktopTrial } from './perf-desktop.mjs'
 import { PROBE_IDS, PROBE_SCRIPT } from './perf-probe.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -96,6 +99,7 @@ function parseArgs(argv) {
     only: null,
     out: null,
     keepSeed: null,
+    trace: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
@@ -151,6 +155,8 @@ function parseArgs(argv) {
     } else if (k === '--max-load' && v) {
       quiet.max = Number(v)
       i++
+    } else if (k === '--trace') {
+      args.trace = true
     } else if (k === '--keep-seed' && v) {
       args.keepSeed = resolve(v)
       i++
@@ -167,6 +173,8 @@ function deviceConfig(name) {
   if (name === 'phone') return { name, browser: 'chromium', options: { ...phone, viewport: { width: 390, height: 844 } }, defaultPaged: false, hasRecent: false }
   if (name === 'phone-small') return { name, browser: 'chromium', options: { ...phone, viewport: { width: 360, height: 800 } }, defaultPaged: false, hasRecent: false }
   if (name === 'desktop') return { name, browser: 'chromium', options: { viewport: { width: 1440, height: 900 } }, defaultPaged: true, hasRecent: true }
+  // 桌面滚动的主要场景，用 --mode scroll
+  if (name === 'desktop-wide') return { name, browser: 'chromium', options: { viewport: { width: 1920, height: 960 } }, defaultPaged: true, hasRecent: true }
   throw new Error(`Unknown device preset: ${name}`)
 }
 
@@ -305,7 +313,7 @@ function getFixtureSpec(bookKey, privateEpubPath) {
   throw new Error(`Unknown book: ${bookKey}`)
 }
 
-async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir) {
+async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir, wide = false) {
   const { ctx, page } = await launchIsolated(devCfg, seedDir, motion, origin)
   try {
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
@@ -396,9 +404,12 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
       structure = { chapters: 1, totalSentences: 38, sample: true }
     }
 
+    if (wide) targets = { ...targets, ...(await pickTargets(page, bookId, targets.mid)) }
+
     if (!fixture.sampleBookId) {
       await page.evaluate(
-        async ({ id, targetIds }) => {
+        // 桌面的两组会滚出去很远再点，那一段都要有存好的解释
+        async ({ id, targetIds, ahead }) => {
           const db = await new Promise((res, rej) => {
             const req = indexedDB.open('yuibook-content')
             req.onsuccess = () => res(req.result)
@@ -418,7 +429,7 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
               const baseNum = Number.parseInt(sid.slice(sid.indexOf('-') + 1), 10)
               const pack = await getTextPack(ch)
               if (!pack?.sentences) continue
-              for (let d = -12; d <= 12; d++) {
+              for (let d = -12; d <= ahead; d++) {
                 const n = baseNum + d
                 if (n < 1) continue
                 const nearId = `${ch}-${String(n).padStart(4, '0')}`
@@ -450,7 +461,7 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
             db.close()
           }
         },
-        { id: bookId, targetIds: [targets.start, targets.mid, targets.end] },
+        { id: bookId, targetIds: [targets.start, targets.mid, targets.end], ahead: wide ? 700 : 12 },
       )
     }
 
@@ -513,7 +524,8 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
         await page.waitForFunction((rp) => document.querySelector(`[data-testid="${rp}"]`)?.getAttribute('data-state') === 'ready', ids.reader.page, { timeout: 25_000 })
         const isScroll = (await page.getByTestId(ids.reader.page).getAttribute('data-layout')) === 'scroll'
         if (isScroll) {
-          await page.locator(`[data-testid="${ids.reader.sentence}"][data-id="${sid}"]`).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          // 长章只画着眼前几份，远处的一句要一段一段滚过去才有
+          await bringTo(page, sid)
         } else {
           for (let step = 0; step < 120; step++) {
             const vis = await page.evaluate((id) => window.__perf.sentenceVisibleInViewport(id).ok, sid)
@@ -1170,6 +1182,39 @@ async function runDiagnose(origin, seedDir, meta) {
   }
 }
 
+/** 一组新开的浏览器。成对地跑：两个版本都做成的才算一对，缺了就补跑，最多多跑两对 */
+async function runDesktop(args, server, devCfg, meta, builds, turnOf, push) {
+  const once = async (b, name, options) => {
+    const trialDir = mkdtempSync(join(tmpdir(), 'yb-desk-'))
+    cpSync(b.seed, trialDir, { recursive: true })
+    server.setDir(b.dist)
+    const load = await idle()
+    let ctx
+    try {
+      const launched = await launchIsolated(devCfg, trialDir, args.motion, server.origin, b.variant)
+      ctx = launched.ctx
+      const rows = await runDesktopTrial(ctx, launched.page, server.origin, meta, name, options)
+      for (const [scenario, row] of rows) push(b, scenario, { ...row, load })
+      return rows.length > 1 && rows.every(([, r]) => r.ok)
+    } finally {
+      if (ctx) await ctx.close().catch(() => {})
+      await new Promise((r) => setTimeout(r, 60))
+      rmSafe(trialDir)
+    }
+  }
+  for (const name of [...args.only].filter((n) => DESKTOP.has(n))) {
+    let pairs = 0
+    for (let i = 0; pairs < args.trials && i < args.trials + 2; i++) {
+      process.stderr.write(`[perf] ${name} ${i + 1} (valid ${pairs}/${args.trials})\n`)
+      const done = []
+      for (const b of turnOf(i)) done.push(await once(b, name))
+      if (done.every(Boolean)) pairs++
+    }
+    if (args.trials && name === 'scroll-boundary') for (const b of builds) await once(b, name, { audit: true })
+  }
+  if (args.trace) for (const b of builds) await once(b, 'trace', { trace: true })
+}
+
 const PHASES = ['navMs', 'snapStartMs', 'snapDoneMs', 'commitMs', 'frameMs', 'snapReadyMs', 'moveMs', 'snapEndMs']
 const FIELDS = [
   'feedbackMs',
@@ -1195,6 +1240,7 @@ const FIELDS = [
   'mountedBlocks',
   'peakNodes',
   'peakHeapMB',
+  ...DESKTOP_FIELDS,
 ]
 function aggregateGroup(rows) {
   const failures = rows.filter((r) => !r.ok)
@@ -1319,7 +1365,8 @@ async function runBuilds(args, server, devCfg, seedDir, meta) {
         }
       }
     }
-    const inSession = args.only ? [...args.only].some((n) => !COLD[n]) : true
+    if (args.only) await runDesktop(args, server, devCfg, meta, builds, turnOf, push)
+    const inSession = args.only ? [...args.only].some((n) => !COLD[n] && !DESKTOP.has(n)) : true
     if (inSession) {
       const chunks = Math.min(builds.length === 3 ? 3 : 4, args.trials)
       for (let c = 0; c < chunks; c++) {
@@ -1352,6 +1399,8 @@ async function main() {
   const args = parseArgs(process.argv.slice(2))
   args.builds ??= [...(args.baseline ? [{ label: 'baseline', dist: args.baseline, variant: null }] : []), { label: args.baseline ? 'candidate' : 'single', dist: args.dist, variant: null }]
   const devCfg = deviceConfig(args.device)
+  const wide = !!args.only && [...args.only].some((n) => DESKTOP.has(n))
+  if (wide && (args.mode !== 'scroll' || !args.device.startsWith('desktop'))) throw new Error('scroll-boundary and direct-explain need --mode scroll and a desktop device')
   const fixture = getFixtureSpec(args.book, args.privateEpub)
   const server = await startStaticServer(args.builds[0].dist, args.port)
   const tempRoot = mkdtempSync(join(tmpdir(), 'yb-perf-seed-'))
@@ -1365,7 +1414,7 @@ async function main() {
       // 本机的资料跟着网址走，换了端口就读不到
       if (meta.origin !== server.origin) throw new Error(`Seed was made for ${meta.origin}; run with the same --port`)
     } else {
-      meta = { ...(await prepareSeedProfile(devCfg, args.motion, args.mode, server.origin, fixture, seedDir)), origin: server.origin }
+      meta = { ...(await prepareSeedProfile(devCfg, args.motion, args.mode, server.origin, fixture, seedDir, wide)), origin: server.origin }
       if (args.keepSeed) writeFileSync(seedMetaPath, JSON.stringify(meta, null, 2))
     }
 
@@ -1396,7 +1445,7 @@ async function main() {
     report.env.quiet = { maxLoad: quiet.max, waitedMs: Math.round(quiet.waited), gaveUp: quiet.gaveUp }
     if (args.out) writeFileSync(args.out, JSON.stringify(report))
     console.log(JSON.stringify(report.env))
-    console.log(args.scenarios === 'diagnose' ? JSON.stringify(report.results, null, 1) : table(report.results))
+    console.log(args.scenarios === 'diagnose' ? JSON.stringify(report.results, null, 1) : [table(report.results), ...(wide ? [desktopTable(report.results)] : [])].join('\n'))
   } finally {
     await server.close()
     rmSafe(tempRoot)

@@ -37,6 +37,8 @@ export default defineConfig({
     // Playwright WebKit 启用 Service Worker 时会绕过 context.route（导致假 AI 服务与外网拦截失效）；SW 离线与更新仅在 Chromium 测，真机在 Safari 复核。见 document/测试规范.md
     { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
+    // 电脑：真的鼠标和滚轮，不是拉宽了的触摸设备。窗口多大由每个测试自己定
+    { name: 'desktop', testDir: './e2e/desktop', use: { browserName: 'chromium', viewport: { width: 1920, height: 960 } } },
     { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 820, height: 1180 } } },
     { name: 'screen-phone', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },

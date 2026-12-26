@@ -455,6 +455,71 @@ export class Reader extends Base {
     const box = await this.plate.boundingBox()
     if (leavePlate && box && box.x > -width / 2 && box.y > -height / 2) await this.page.keyboard.press('ArrowRight')
   }
+  /** 用鼠标滚轮滚，正数往下。鼠标放在正文中间，像人一样一格一格地滚 */
+  async wheel(total: number, step = 120) {
+    const box = await this.scroller.boundingBox()
+    if (!box) throw new Error('没有正文')
+    await this.page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2)
+    for (let left = Math.abs(total); left > 0; left -= step) await this.page.mouse.wheel(0, Math.sign(total) * Math.min(step, left))
+  }
+  /** 一下子拖到这一章的几成处，像拖滚动条。在两帧之间拖，不然拖的那一帧浏览器还来不及告诉应用 */
+  jumpTo = (part: number) =>
+    this.scroller.evaluate(async (e, p) => {
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 4)))
+      e.scrollTop = e.scrollHeight * p
+    }, part)
+  /** 画着的是第几份到第几份正文，按书里的顺序 */
+  drawn = () => this.scroller.evaluate((root) => [...root.querySelectorAll<HTMLElement>('article > [data-run]')].map((e) => Number(e.dataset.runIndex)))
+  /** 等停稳：该补的补了、该收的收了，画着的不再变 */
+  async rest(): Promise<number[]> {
+    let last = ''
+    await expect(async () => {
+      const now = `${await this.drawn()} ${await this.scroller.evaluate((e) => e.scrollTop)}`
+      const same = now === last
+      last = now
+      expect(same).toBe(true)
+    }).toPass({ intervals: [400], timeout: 15_000 })
+    return this.drawn()
+  }
+  /** 从现在起，每画出一帧看一次眼前：有没有空着没画的地方，最多同时画着几份 */
+  watchBlank = () =>
+    this.scroller.evaluate((root) => {
+      const seen = { blank: 0, most: 0 }
+      Object.assign(window, { blanks: seen })
+      const look = () => {
+        const area = root.getBoundingClientRect()
+        const empty = [...root.querySelectorAll('article > .spacer')].some((e) => {
+          const r = e.getBoundingClientRect()
+          return r.bottom > area.top + 1 && r.top < area.bottom - 1
+        })
+        if (empty) seen.blank++
+        seen.most = Math.max(seen.most, root.querySelectorAll('article > [data-run]').length)
+      }
+      // 这一帧画好以后再看，不然会看到还没有补上的样子
+      const frame = () => {
+        setTimeout(look, 0)
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+  blanks = () => this.page.evaluate(() => (window as unknown as { blanks: { blank: number; most: number } }).blanks)
+  /** 眼前的句子里靠中间的一句，和它里面一个没有断行的词 */
+  async inMiddle(): Promise<{ id: string; word: number }> {
+    const found = await this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const middle = area.top + area.height / 2
+      const words = [...root.querySelectorAll<HTMLElement>('[data-sentence] [data-word]')].flatMap((e) => {
+        const [r, more] = e.getClientRects()
+        return r && !more && r.top > area.top + 80 && r.bottom < area.bottom - 80 ? [{ e, far: Math.abs(r.top - middle) }] : []
+      })
+      const { e } = words.sort((a, b) => a.far - b.far)[0] ?? {}
+      return e ? { id: e.closest<HTMLElement>('[data-sentence]')?.dataset.id ?? '', word: Number(e.dataset.word) } : null
+    })
+    if (!found?.id) throw new Error('眼前没有句子')
+    return found
+  }
+  /** 正文一行多宽 */
+  lineWidth = () => this.scroller.evaluate((root) => [...root.querySelectorAll<HTMLElement>('article [data-paragraph][data-style="body"]')].at(0)?.getBoundingClientRect().width ?? 0)
   /** 眼前整句都看得见的第一句 */
   async firstInView() {
     const id = await this.get(ids.reader.sentence).evaluateAll(

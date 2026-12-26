@@ -1,11 +1,12 @@
 import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
-import { type ComponentProps, memo } from 'react'
+import { type ComponentProps, Fragment, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, type ChapterBlock, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, typeSize, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText, Button } from '../../ui/index.ts'
+import { slotsOf } from './buffer.ts'
 import { Figure, InlineImage } from './Figure.tsx'
 import type { Range, Run } from './runs.ts'
 import { reader } from './store.ts'
@@ -32,6 +33,8 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   // 后台离线测算区沿用完全一致的正文分栏与样式，但不参与视觉、点击、焦点和读屏
   '& > [data-measure-run]': { visibility: 'hidden', pointerEvents: 'none', '& > *': { pointerEvents: 'none' } },
   '& > .spacer': { pointerEvents: 'none' },
+  // 段落里面用不到版面的宽度。不往下传，开合解析时才不用给每个字重算一遍样式：画着十份时一次省 12 毫秒（2026-12-26）
+  '& [data-paragraph]': { '--panel': 'initial', '--width': 'initial', '--pad': 'initial', '--plate': 'initial' },
   '&[data-justify]': { textAlign: 'justify' },
   '&:not([data-justify])': { hyphens: 'manual', overflowWrap: 'anywhere' },
   '& > [data-run] > aside, & > [data-measure-run] > aside': { color: role('on-surface-variant'), fontFamily: fonts.ui, fontSize: typeSize.caption, lineHeight: '22px', paddingBottom: 8, textAlign: 'start', breakAfter: 'avoid' },
@@ -56,7 +59,8 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     boxDecorationBreak: 'clone',
     WebkitBoxDecorationBreak: 'clone',
     padding: '.16em 0',
-    '&[data-on]': { background: role('secondary-container') },
+    // 选中马上看得出来，放开时才慢慢淡掉
+    '&[data-on]': { background: role('secondary-container'), transition: 'none' },
     '&[data-located]': { background: role('primary-container'), color: role('on-primary-container'), boxShadow: `inset 0 -2px ${role('primary')}` },
     '&[data-noted]::after': { content: '""', display: 'inline-block', width: '.32em', height: '.32em', borderRadius: '50%', margin: '0 .1em', verticalAlign: '.5em', background: role('accent') },
   },
@@ -76,7 +80,13 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   // 选中的是连着的几个词，中间的空格和标点也标上，不断开
   '& [data-open] [data-between]': { background: role('primary-container'), boxShadow: `inset 0 -3px ${role('primary')}` },
   // 往下滚：跟着页面往下排
-  '&[data-scroll]': { position: 'static', width: 'auto', height: 'auto', padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))', '& > [data-run]': { position: 'static', height: 'auto', width: 'auto', padding: 0, columnCount: 'auto', '& > .lead': { display: 'none' } } },
+  '&[data-scroll]': {
+    position: 'static',
+    width: 'auto',
+    height: 'auto',
+    padding: '44px var(--pad) max(var(--reading-tail,40vh),calc(160px + var(--keyboard,0px)))',
+    '& > [data-run]': { display: 'flow-root', position: 'static', height: 'auto', width: 'auto', padding: 0, columnCount: 'auto', '& > .lead': { display: 'none' } },
+  },
 })
 
 /** 不传整本书：书里每做好一句解释就换一份，那样每一句都要重画 */
@@ -203,9 +213,8 @@ interface FlowProps {
   measure?: Range | null
   /** 正在画着的几份摆的位置和整章的不一样，测算时要另外画一次 */
   apart?: boolean
-  /** 滚动模式回收远端块后的上下已测占位高度 */
-  topSpacer?: number
-  bottomSpacer?: number
+  /** 往下滚的长章：每一份的上边离第一份多远，没有画的几段照它留空。短章整章都画，是空的 */
+  tops?: readonly number[]
   ruby: boolean
   /** 正在读的一句 */
   on: number
@@ -227,6 +236,7 @@ interface PartProps extends Pick<FlowProps, 'highlight' | 'tip' | 'paged' | 'rub
   measuring?: boolean
 }
 const EMPTY_SET: ReadonlySet<string> = new Set()
+const NO_TOPS: readonly number[] = []
 
 /** 一章里的一小份。点一句、念到下一句时，只重画有这一句的那一份 */
 const Part = memo(function Part({ bookId, lang, run, runIndex, blocks, paged, ruby, on, open, word, until, action, actionTip, highlight, tip, noted, saved, measuring }: PartProps) {
@@ -277,7 +287,7 @@ const Part = memo(function Part({ bookId, lang, run, runIndex, blocks, paged, ru
 /** 不在这一份里的，都当作没有，这一份就不用重画 */
 const within = (run: Run, sentence: number): number => (sentence >= run.first && sentence <= run.last ? sentence : -1)
 
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, extra, measure, apart = false, topSpacer = 0, bottomSpacer = 0, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, extra, measure, apart = false, tops = NO_TOPS, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
   const { t } = useTranslation('reader')
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
@@ -311,12 +321,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
       />
     )
   }
-  const visibleIndices: number[] = []
-  if (blocks) {
-    if (extra?.length) for (const idx of extra) if (idx < from) visibleIndices.push(idx)
-    for (let i = Math.max(0, from); i < Math.min(runs.length, to); i++) visibleIndices.push(i)
-    if (extra?.length) for (const idx of extra) if (idx >= to) visibleIndices.push(idx)
-  }
+  const { slots, tail } = slotsOf(blocks ? runs.length : 0, { from, to }, extra ?? [], tops)
   const measureIndices: number[] = []
   if (blocks && paged && measure && measure.to > measure.from) {
     for (let i = Math.max(0, measure.from); i < Math.min(runs.length, measure.to); i++) {
@@ -327,17 +332,22 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
-      {!paged && from === 0 && previous && !plate && (
+      {!paged && (from === 0 || tops.length > 0) && previous && !plate && (
         <div className="turn" data-start="">
           <Button testId={ids.reader.previousChapter} variant="text" icon="chevronLeft" onClick={() => reader.turnTo(previous.id, 'end')}>
             {t('previousChapter')}
           </Button>
         </div>
       )}
-      {!paged && topSpacer > 0 && <div className="spacer" style={{ height: topSpacer }} aria-hidden="true" />}
-      {visibleIndices.map((idx) => renderPart(idx, false))}
+      {slots.map(({ run, gap }) => (
+        // 每一份认自己的编号：前面收走、补上几份时，画着的不重画
+        <Fragment key={runs[run]?.key}>
+          {gap > 0 && <div className="spacer" style={{ height: gap }} aria-hidden="true" />}
+          {renderPart(run, false)}
+        </Fragment>
+      ))}
       {measureIndices.map((idx) => renderPart(idx, true))}
-      {!paged && bottomSpacer > 0 && <div className="spacer" style={{ height: bottomSpacer }} aria-hidden="true" />}
+      {tail > 0 && <div className="spacer" style={{ height: tail }} aria-hidden="true" />}
       {!paged && next && blocks && to >= runs.length && (
         <div className="turn">
           <Button testId={ids.reader.nextChapter} variant="tonal" size="large" iconEnd="chevronRight" onClick={() => reader.turnTo(next.id, 'start')}>

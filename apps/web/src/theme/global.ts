@@ -75,7 +75,8 @@ export const globalStyles: CSSObject = {
   '@keyframes pop': { from: { opacity: 0, transform: 'scale(.94)' } },
   '@keyframes lift': { from: { transform: 'translateY(5px)' } },
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
-  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' } },
+  // 位置照旧慢慢停下，字先显出来：点一句以后马上看得见是哪一句的译文
+  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' }, '20%': { opacity: 1 } },
   '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(60px)' } },
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {

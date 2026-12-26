@@ -94,6 +94,9 @@ export function readingSize(lineWidth: number, side: boolean, low: boolean): num
   return low ? 19 : Math.round(20 + growth * (side ? 3 : 5))
 }
 
+/** 往下滚时打开解析，正文两边至少还留这么多才保持原来的行宽（2026-12-26） */
+const SPARE_PAD = 96
+
 /** 每种屏幕单独定字号、行宽和行距；版心一行约 17 到 30 个字 */
 export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ...input }: LayoutInput): ReaderLayout {
   const side = isSide(W, H)
@@ -110,7 +113,9 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
   const panelFont = Math.max(14, 17 + (side ? 0 : Math.round((base - 20) * 0.4)) + zoom)
   /** 一行最多几个字。横屏往下滚时只有一栏，放宽一些，两边才不会太空 */
   const line = !side ? 26 : paged ? 30 : W < 1600 ? 38 : 42
-  const pad = Math.round(two ? gutter : Math.max(gutter, (width - fontSize * line) / 2))
+  const middle = (width - fontSize * line) / 2
+  // 横屏往下滚：打开解析先从两边的留白里让，还剩得下 SPARE_PAD 就不改行宽，字不用重新换行。右栏的宽度是单数时也不凑整，差一个像素也会换行
+  const pad = side && !paged && middle >= (open ? SPARE_PAD : gutter) ? middle : Math.round(two ? gutter : Math.max(gutter, middle))
   const tight = pad < 48
   const top = low ? 56 : side ? Math.max(72, H * 0.115) : 70 + (base - 20) * 3
   // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
