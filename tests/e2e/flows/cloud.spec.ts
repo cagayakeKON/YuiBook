@@ -176,7 +176,7 @@ test('云端放不下了：手机点红字直接到云端空间，宽屏顺着�
     await app.account.cloud.click()
   }
   await expect(app.account.notice).toContainText(text('account', 'full'))
-  await app.settings.close.click()
+  await app.settings.dismiss()
   await app.jobs.entry.click()
   await expect(app.jobs.notice).toContainText(text('jobs', 'stop.full'))
   await app.jobs.close.click()

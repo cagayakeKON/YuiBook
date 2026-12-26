@@ -5,6 +5,7 @@ import { setSettings, useCurrentBook, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, DEFAULT_SEED, hitArea, matchThemeSwatch, parseThemeColor, role, schemeOf, seedForThemeColor, stateLayer, THEME_COLOR_SWATCHES, typeSize, wellColor } from '../../theme/index.ts'
 import { Icon, Pressable, setThemeColorPreview, useThemeColorPreview } from '../../ui/index.ts'
+import { DesktopColors } from './DesktopColors.tsx'
 
 const PickerRoot = styled('div')({
   width: '100%',
@@ -167,7 +168,7 @@ export function useThemeColorDisplay(): { activeColor: string | null; isFollow: 
 }
 
 /** 紧凑主题色选择：跟随当前书、八组命名色板与自定义取色，实时预览并立即保存 */
-export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; onDone?(): void }) {
+export function ThemeColorPicker({ split = false, onDone, desktop }: { split?: boolean; onDone?(): void; desktop?: (value: string | null) => void }) {
   const { t } = useTranslation('settings')
   const { activeColor, isFollow } = useThemeColorDisplay()
   const currentBook = useCurrentBook()
@@ -179,7 +180,8 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
   const customInputRef = useRef<HTMLInputElement>(null)
   const selectPreset = (next: string | null) => {
     setThemeColorPreview(null)
-    setSettings({ themeColor: next })
+    if (desktop) desktop(next)
+    else setSettings({ themeColor: next })
   }
   // 只有原生取色器确认的 change 落盘，拖动只更新预览。收起和取消不写入。
   useEffect(() => {
@@ -307,6 +309,12 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
     </SwatchSlot>
   )
 
+  if (desktop)
+    return (
+      <DesktopColors select={selectPreset} initialColor={customInputValue}>
+        {swatches}
+      </DesktopColors>
+    )
   if (split)
     return (
       <>

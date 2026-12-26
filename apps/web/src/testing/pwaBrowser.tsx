@@ -1,7 +1,7 @@
 import { bookRecord } from '@yuibook/shared'
 import type { ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { Providers } from '../app/Providers.tsx'
 import { Rail } from '../app/Rail.tsx'
@@ -11,7 +11,7 @@ import { useCloud, useSync } from '../data/sync/index.ts'
 import { AccountDialog } from '../features/account/index.ts'
 import { ImportDialog, openImport } from '../features/import/index.ts'
 import { PwaProvider, StandaloneHint } from '../features/pwa/index.ts'
-import { SettingsDialog } from '../features/settings/index.ts'
+import { SettingsDialog, SettingsPage } from '../features/settings/index.ts'
 import { PhoneSettingsPage } from '../features/settings/phone/PhoneSettingsPage.tsx'
 import { startI18n } from '../i18n/index.ts'
 import { createPwaController, detectInstallEnvironment, type PwaController } from '../platform/index.ts'
@@ -134,6 +134,7 @@ export async function mountPwaRailAndSettings(mode: 'desktop' | 'phone') {
           {mode === 'desktop' ? (
             <>
               <Rail />
+              <Outlet />
               <SettingsDialog />
             </>
           ) : (
@@ -141,6 +142,7 @@ export async function mountPwaRailAndSettings(mode: 'desktop' | 'phone') {
           )}
         </PwaProvider>
       ),
+      children: [{ path: 'settings', element: <SettingsPage /> }],
     },
   ])
   mountInRoot(

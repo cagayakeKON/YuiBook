@@ -5,7 +5,7 @@ import { type ModelChoice, type ModelUse, useSettings } from '../../data/index.t
 import { chooseModel, chosenModel, costOf, defaultModel, MODELS, modelName, type Suggested, SYSTEM_VOICE } from '../../engine/models.ts'
 import { type Catalog, catalog, type Listable, type Listed, loadCatalog } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag } from '../../ui/index.ts'
+import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag, toast } from '../../ui/index.ts'
 import { openVoices, useVoiceLabel } from '../player/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
 import { TryModel, useTried } from './TryModel.tsx'
@@ -71,7 +71,7 @@ function More({ use, found, fits }: { use: Listable; found: Catalog; fits: Liste
 }
 
 /** 给一件事选模型。选了马上生效 */
-export function ModelPicker({ use }: { use: ModelUse }) {
+export function ModelPicker({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
   const [typed, setTyped] = useState('')
   const { models, voice } = useSettings()
@@ -100,7 +100,9 @@ export function ModelPicker({ use }: { use: ModelUse }) {
   const others = listable ? found.models.filter(fits) : []
   const choose = (id: string) => {
     const it = suggested.find((m) => m.id === id) ?? (mine?.id === id ? mine : listed(id))
-    if (it) chooseModel(use, it)
+    if (!it) return
+    chooseModel(use, it)
+    if (desktop && id !== now.id) toast(t('desktop.changed', { name: t(`models.${use}.name`) }), { label: t('common:action.undo'), run: () => chooseModel(use, now) })
   }
   return (
     <>

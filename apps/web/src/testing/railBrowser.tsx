@@ -14,7 +14,7 @@ import { paths } from '../navigation.ts'
 
 let activeRoot: Root | null = null
 
-/** 真的外壳、导航和设置弹窗，栏目里面是空的。从收藏开始，看得出关上设置以后有没有换栏目 */
+/** 从收藏进入真实的设置页，其余栏目只占位。 */
 export async function mountRail(lang: UiLanguage) {
   await startI18n(lang)
   setSettings({ slimRail: false })
@@ -36,7 +36,7 @@ export async function mountRail(lang: UiLanguage) {
           { path: paths.shelf, element: <main /> },
           { path: paths.favorites, element: <main /> },
           { path: paths.lookup, element: <main /> },
-          { path: paths.settings, element: <SettingsPage desktop={<main />} /> },
+          { path: paths.settings, element: <SettingsPage /> },
         ],
       },
     ],

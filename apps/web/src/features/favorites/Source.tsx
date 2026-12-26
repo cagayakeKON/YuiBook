@@ -49,7 +49,7 @@ const HandleArea = styled('div')({
   padding: '10px 0 4px',
   touchAction: 'none',
   cursor: 'grab',
-  '& > span': { width: 36, height: 4, borderRadius: 99, background: role('outline-variant') },
+  '& > span': { width: 36, height: 4, borderRadius: corner.round, background: role('outline-variant') },
 })
 const SheetHead = styled('div')({
   flex: 'none',

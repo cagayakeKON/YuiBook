@@ -5,7 +5,7 @@ import { useAccount } from '../../data/account.ts'
 import { diagnostics, LOG_LIMIT, logLevels } from '../../diagnostics.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, IconButton, Segmented } from '../../ui/index.ts'
 import { LogCopy, useLogDetails } from '../../ui/LogCopy.tsx'
 
@@ -35,12 +35,12 @@ const LevelControl = styled('div')({
   marginBottom: 12,
   '& > span': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
   '& > [role=group]': { display: 'flex', width: '100%' },
-  '& button': { flex: 1, minHeight: 42, paddingInline: 6, fontSize: 13 },
+  '& button': { flex: 1, minHeight: 42, paddingInline: 6, fontSize: typeSize.captionSmall },
 })
 const Terminal = styled('section')({
   background: '#14191f',
   color: '#e2e9ef',
-  borderRadius: 18,
+  borderRadius: corner.panel,
   overflow: 'hidden',
   position: 'relative',
   colorScheme: 'dark',
@@ -51,7 +51,7 @@ const Terminal = styled('section')({
     gap: 6,
     padding: '0 15px',
     minHeight: 44,
-    fontSize: 13,
+    fontSize: typeSize.captionSmall,
     lineHeight: '20px',
     fontVariantNumeric: 'tabular-nums',
     color: '#bcc8d5',
@@ -72,7 +72,7 @@ const Output = styled('div')({
   userSelect: 'text',
   WebkitUserSelect: 'text',
   fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", monospace',
-  fontSize: 13,
+  fontSize: typeSize.captionSmall,
   lineHeight: '21px',
   fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'pre-wrap',
@@ -81,7 +81,7 @@ const Output = styled('div')({
   textAlign: 'left',
   '&:focus-visible': { outline: '2px solid #92c6ff', outlineOffset: -2 },
   '& ::selection': { background: '#346292', color: '#fff' },
-  '& [data-date]': { color: '#aebccc', display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, margin: '14px 0 5px' },
+  '& [data-date]': { color: '#aebccc', display: 'flex', alignItems: 'center', gap: 10, fontSize: typeSize.labelSmall, margin: '14px 0 5px' },
   '& [data-level]:first-of-type [data-date]': { marginTop: 0 },
   '& [data-date]::after': { content: '""', height: 1, flex: 1, background: '#34404b' },
   '& time': { color: '#a5b6c9' },
@@ -91,7 +91,7 @@ const Output = styled('div')({
   '& [data-level]': { paddingBlock: 2 },
   '& [data-level=error], & [data-level=critical]': { color: '#ffd7d6' },
   '& em': { display: 'block', fontStyle: 'normal', color: '#b9c6d5', textAlign: 'center', paddingBlock: 36 },
-  '@media(max-width:599.95px)': { height: 'clamp(190px, calc(100dvh - 440px), 70dvh)', paddingInline: 12, fontSize: 12, lineHeight: '20px' },
+  '@media(max-width:599.95px)': { height: 'clamp(190px, calc(100dvh - 440px), 70dvh)', paddingInline: 12, fontSize: typeSize.labelSmall, lineHeight: '20px' },
 })
 const Details = styled('div')({
   fontSize: typeSize.caption,

@@ -12,6 +12,7 @@ import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, dismissNotice, Email, FootNote, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, serverDialog, whyNot } from '../account/index.ts'
+import { CloudSummary } from './CloudSettings.tsx'
 import { Block, Card, Group, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
 
@@ -28,7 +29,7 @@ const Guest = styled('div')({
 const JUST = 6 * 60_000
 
 /** 设置里的“账号”：没有登录时说清楚有什么用；登录以后看设备、改密码、退出 */
-export function AccountSettings() {
+export function AccountSettings({ desktop = false }: { desktop?: boolean } = {}) {
   const { t } = useTranslation(['account', 'apps', 'common'])
   const { here, account, trouble } = useAccount()
   const full = useCloud((s) => s.full)
@@ -39,7 +40,7 @@ export function AccountSettings() {
   if (!here)
     return (
       <>
-        <Guest>
+        <Guest sx={desktop ? { background: role('surface-container-low'), padding: 3 } : {}}>
           <h3>{t('out.title')}</h3>
           <p>{t('out.lead')}</p>
           <p>{t('out.gain')}</p>
@@ -71,6 +72,7 @@ export function AccountSettings() {
         <ServerLine />
       </Card>
       <Elsewhere />
+      {desktop && !expired && <CloudSummary key={here.id} />}
       {expired && (
         <Notice
           testId={ids.account.notice}
@@ -96,9 +98,9 @@ export function AccountSettings() {
         </Block>
       )}
       <Card sx={{ mt: 6 }}>
-        {!expired && <TapLine testId={ids.account.cloud} title={t('cloud.title')} hint={t(full ? 'cloud.full' : 'cloud.hint')} onClick={() => manage('cloud')} />}
-        {!expired && <TapLine testId={ids.apps.open} title={t('apps:title')} hint={t('apps:hint')} onClick={() => manage('apps')} />}
-        {account?.admin && <TapLine testId={ids.account.people} title={t('people.title')} hint={t('people.hint')} onClick={() => manage('people')} />}
+        {!expired && <TapLine testId={ids.account.cloud} returnTo="cloud" title={t('cloud.title')} hint={t(full ? 'cloud.full' : 'cloud.hint')} onClick={() => manage('cloud')} />}
+        {!expired && <TapLine testId={ids.apps.open} returnTo="apps" title={t('apps:title')} hint={t('apps:hint')} onClick={() => manage('apps')} />}
+        {account?.admin && <TapLine testId={ids.account.people} returnTo="people" title={t('people.title')} hint={t('people.hint')} onClick={() => manage('people')} />}
         {!expired && <TapLine testId={ids.account.change} title={t('change.title')} onClick={() => accountDialog.open({ at: 'password' })} />}
         <TapLine testId={ids.account.leave} title={t('leave.title')} bad onClick={() => accountDialog.open({ at: 'leave' })} />
       </Card>

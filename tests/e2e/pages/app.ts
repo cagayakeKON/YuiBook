@@ -33,7 +33,7 @@ export class App extends Base {
   readonly toast = this.get(ids.app.toast)
   readonly undo = this.get(partOf.action(ids.app.toast))
   readonly tabs = this.get(ids.app.tabs)
-  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.tabs.getByTestId(ids.app.settings) }
+  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.get(ids.app.settings) }
   readonly rail = this.get(ids.app.rail)
   readonly openImport = this.get(ids.app.import)
   readonly importing = {
@@ -147,7 +147,7 @@ export class App extends Base {
     dialog: this.get(ids.settings.dialog),
     page: this.get(ids.settings.page),
     root: this.get(ids.settings.dialog).or(this.get(ids.settings.page)),
-    /** 由底栏进入的设置从底栏离开，快捷入口仍关弹窗。 */
+    /** 从主导航进入的设置可直接切回书架，快捷入口仍关弹窗。 */
     dismiss: async () => {
       if (await this.settings.page.isVisible()) await this.nav.shelf.click()
       else await this.settings.close.click()
@@ -160,7 +160,15 @@ export class App extends Base {
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     quotes: this.get(ids.settings.quotes),
+    desktop: this.get(ids.settings.page).and(this.page.locator('[data-desktop]')),
     colors: this.get(ids.settings.colors),
+    showPalette: async () => {
+      if (!(await this.settings.themeColor('book').isVisible())) await this.settings.colors.click()
+    },
+    colorApply: this.get(ids.settings.colorApply),
+    colorHex: this.get(ids.settings.colorHex),
+    keyConfirm: this.get(ids.settings.keyConfirm),
+    keyCancel: this.get(ids.settings.keyCancel),
     themeColor: (id: string) => this.get(ids.settings.themeColor, id),
     themeColorCustom: this.get(ids.settings.themeColorCustom),
     themeColorValue: this.get(ids.settings.themeColorValue),

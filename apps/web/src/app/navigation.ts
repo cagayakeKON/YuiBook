@@ -8,5 +8,5 @@ export const NAV: Destination[] = [
   { key: 'shelf', path: paths.shelf, icon: 'library', testId: ids.app.navShelf },
   { key: 'favorites', path: paths.favorites, icon: 'bookmark', testId: ids.app.navFavorites },
   { key: 'lookup', path: paths.lookup, icon: 'ask', testId: ids.app.navLookup },
+  { key: 'settings', path: paths.settings, icon: 'settings', testId: ids.app.settings },
 ]
-export const PHONE_NAV: Destination[] = [...NAV, { key: 'settings', path: paths.settings, icon: 'settings', testId: ids.app.settings }]
