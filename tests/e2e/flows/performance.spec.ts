@@ -59,13 +59,13 @@ test('1,500 句长章：有界挂载保持低 DOM 量、补齐前后字位不漂
   // 翻页模式下验证：持久缓存冷启动命中，以及等长改字后 contentHash 变化触发缓存失效并仍准确回到原句
   if (paged) {
     const beforeCache = await page.evaluate(() => localStorage.getItem('yuibook.lastPages') ?? '')
-    expect(beforeCache).toContain('r2/')
+    expect(beforeCache).toContain('r3/')
     await app.reopen()
     await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
     await expect(app.reader.sentence(at)).toBeInViewport()
     expect(await page.locator('article > [data-run]').count()).toBeLessThanOrEqual(14)
 
-    // 等长改字（同字符数、不同字形）应使 r2 排版指纹失效，重开后仍精准定位到该句
+    // 等长改字（同字符数、不同字形）应使排版指纹失效，重开后仍精准定位到该句
     const original = (await app.reader.plain(at)) ?? ''
     if (original.length >= 2) {
       const replacement = `${original[0] === 'あ' ? 'い' : 'あ'}${original.slice(1)}`

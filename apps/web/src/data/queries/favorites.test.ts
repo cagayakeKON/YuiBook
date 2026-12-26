@@ -65,6 +65,19 @@ describe('一条收藏的样子', () => {
       expect(view.line.filter((x) => x.mark)).toEqual([{ mark: true, text: '辛い' }])
     }
   })
+  test('记着读音的收藏不用去全部的书里找；没有记读音的才找，找到的和以前一样', () => {
+    const { library, records } = shelf.get()
+    const kept = [...records.favorites.values()].find((f) => f.kind === 'word' && f.reading && f.source.from === 'book') as FavoriteRecord
+    const searched: string[] = []
+    const get = (key: string) => {
+      searched.push(key)
+      return library.words.get(key)
+    }
+    const watched = { ...library, words: { ...library.words, get } }
+    expect(favoriteView({ library: watched, records }, kept).reading).toBe(kept.reading)
+    expect(searched).toEqual([])
+    expect(favoriteView({ library: watched, records }, { ...kept, reading: '' }).reading).toBe(kept.reading)
+  })
   test('单词带着读音、意思和标出来的原句', () => {
     const v = find('瓜実顔')
     expect(v).toMatchObject({ kind: 'word', bookTitle: '夢十夜', reading: 'うりざねがお' })

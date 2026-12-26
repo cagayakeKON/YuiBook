@@ -9,11 +9,16 @@ const lastPage = z.object({
   /** 排版和这一章的内容指纹。有一样变了就不能用 */
   look: z.string(),
   chapter: z.string(),
-  /** 在这一页上开头的句子，从第几句到第几句（含） */
+  /** 在这一页上开头的句子，从第几句到第几句（含）。眼前的页还没有对上这里的页码时，写成从 0 到 -1，只用 starts */
   first: z.number(),
   last: z.number(),
   page: z.number(),
   pages: z.number(),
+  /**
+   * 这一页上没有句子开头时，眼前是哪里：很长的一句的第几个字，或者哪一张图。at 是那时记着读到第几句。
+   * 换了排版再打开也用得上。同步的进度只记到句子，这个只在这台设备上
+   */
+  spot: z.object({ at: z.number(), offset: z.number().optional(), block: z.string().optional() }).optional(),
   /** 每一份从哪一栏、多高的地方开始 */
   starts: z.array(z.object({ column: z.number(), top: z.number() })),
 })

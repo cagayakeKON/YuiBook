@@ -5,6 +5,11 @@
  *   node scripts/perf.mjs --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --baseline <基线dist> --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --dist apps/web/dist --device desktop --book paired-long --scenarios diagnose
+ *   node scripts/perf.mjs --builds "A=<dist-a>,B=<dist-b>@main,C=<dist-b>@worker" --device ipad-landscape --book paired-long --trials 30 --only cold-launch-cover-miss
+ *
+ * 每个版本写成 名字=打包目录，后面可以加 @main、@worker、@off，只在这次隔离的资料里打开候选的估算方式。
+ * 计时从输入事件算起，分开记：首个反馈、正确的正文、能点到正文、过场结束、后台补排结束；
+ * 停顿分成过场里的和过场以后的两段。探针在输入之前就装好，不会漏掉最早的几帧。
  *
  * 注意：--private-epub 仅用于本机隔离测试，报告中只记录脱敏代号（private-ja-novel）与结构计数，不记录路径、书名或正文。
  */
@@ -15,7 +20,8 @@ import { cpus, platform, release, tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ids } from '../apps/web/src/testids.ts'
-import { pairedBooks } from '../tests/files/rain.ts'
+import { denseBook, pairedBooks } from '../tests/files/rain.ts'
+import { PROBE_IDS, PROBE_SCRIPT } from './perf-probe.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const requireFromTests = createRequire(new URL('../tests/package.json', import.meta.url))
@@ -27,6 +33,29 @@ function rmSafe(dir) {
   } catch {
     // Windows 下浏览器进程释放临时目录句柄可能略晚于 ctx.close，忽略残余清理锁以免中断长跑测试
   }
+}
+
+/** 这台电脑最近一小会儿有多忙，0 到 1 */
+async function loadOf(ms = 350) {
+  const sum = () => cpus().reduce((n, c) => ({ idle: n.idle + c.times.idle, all: n.all + Object.values(c.times).reduce((a, b) => a + b, 0) }), { idle: 0, all: 0 })
+  const a = sum()
+  await new Promise((r) => setTimeout(r, ms))
+  const b = sum()
+  return Number((1 - (b.idle - a.idle) / Math.max(1, b.all - a.all)).toFixed(3))
+}
+/** 等别的程序静下来再量，最多等 waitMs。等不到就照跑，每一行都记下当时有多忙 */
+const quiet = { max: 0.25, waitMs: 600_000, waited: 0, gaveUp: 0 }
+async function idle() {
+  const t0 = performance.now()
+  let load = await loadOf()
+  while (load > quiet.max && performance.now() - t0 < quiet.waitMs) {
+    await new Promise((r) => setTimeout(r, 1500))
+    load = await loadOf()
+  }
+  const took = performance.now() - t0
+  if (took > 1000) quiet.waited += took
+  if (load > quiet.max) quiet.gaveUp++
+  return load
 }
 
 const MIME = {
@@ -54,6 +83,7 @@ function parseArgs(argv) {
   const args = {
     dist: resolve(root, 'apps/web/dist'),
     baseline: null,
+    builds: null,
     port: 5281,
     device: 'ipad-landscape',
     motion: 'normal',
@@ -74,6 +104,13 @@ function parseArgs(argv) {
       i++
     } else if (k === '--baseline' && v) {
       args.baseline = resolve(v)
+      i++
+    } else if (k === '--builds' && v) {
+      args.builds = v.split(',').map((one) => {
+        const [, label, path, variant] = /^([^=]+)=(.+?)(?:@(off|main|worker))?$/.exec(one.trim()) ?? []
+        if (!label || !path) throw new Error(`Bad --builds entry: ${one}`)
+        return { label, dist: resolve(path), variant: variant ?? null }
+      })
       i++
     } else if (k === '--port' && v) {
       args.port = Number(v)
@@ -109,6 +146,9 @@ function parseArgs(argv) {
       i++
     } else if (k === '--out' && v) {
       args.out = resolve(v)
+      i++
+    } else if (k === '--max-load' && v) {
+      quiet.max = Number(v)
       i++
     } else if (k === '--keep-seed' && v) {
       args.keepSeed = resolve(v)
@@ -169,134 +209,6 @@ async function startStaticServer(initialDir, port) {
   }
 }
 
-const PROBE_IDS = {
-  readerPage: ids.reader.page,
-  readerText: ids.reader.text,
-  readerScroller: ids.reader.scroller,
-  readerSentence: ids.reader.sentence,
-  readerWord: ids.reader.word,
-  readerFolio: ids.reader.folio,
-  readerActions: ids.reader.actions,
-  readerAnalysis: ids.reader.analysis,
-  readerTranslation: ids.reader.translation,
-  readerWordItem: ids.reader.wordItem,
-  readerParticle: ids.reader.particle,
-  shelfPage: ids.shelf.page,
-  shelfCover: ids.shelf.bookCover,
-  shelfArt: ids.shelf.art,
-}
-
-/** 注入页面内的纯观测脚本（不改应用行为，基线与候选完全共用同一份探针） */
-const PROBE_SCRIPT = (T) => {
-  const perfProbe = {
-    inputTs: 0,
-    inputType: '',
-    active: false,
-    rafTimes: [],
-    rafId: 0,
-    longTasks: [],
-    longTaskSupported: false,
-    observer: null,
-  }
-  const captureInput = (e) => {
-    const now = performance.now()
-    const ts = typeof e.timeStamp === 'number' && e.timeStamp > 0 && Math.abs(now - e.timeStamp) < 5000 ? e.timeStamp : now
-    perfProbe.inputTs = ts
-    perfProbe.inputType = e.type
-  }
-  for (const ev of ['pointerdown', 'click', 'keydown']) {
-    window.addEventListener(ev, captureInput, { capture: true, passive: true })
-  }
-  try {
-    if (typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
-      perfProbe.longTaskSupported = true
-      perfProbe.observer = new PerformanceObserver((list) => {
-        if (!perfProbe.active) return
-        for (const entry of list.getEntries()) {
-          perfProbe.longTasks.push({ start: entry.startTime, duration: entry.duration })
-        }
-      })
-      perfProbe.observer.observe({ type: 'longtask', buffered: false })
-    }
-  } catch {
-    perfProbe.longTaskSupported = false
-  }
-  const tick = (t) => {
-    if (!perfProbe.active) return
-    perfProbe.rafTimes.push(t)
-    perfProbe.rafId = requestAnimationFrame(tick)
-  }
-  const startWindow = () => {
-    perfProbe.active = true
-    perfProbe.rafTimes = []
-    perfProbe.longTasks = []
-    cancelAnimationFrame(perfProbe.rafId)
-    perfProbe.rafId = requestAnimationFrame(tick)
-    return performance.now()
-  }
-  const stopWindow = (t0) => {
-    perfProbe.active = false
-    cancelAnimationFrame(perfProbe.rafId)
-    const times = perfProbe.rafTimes
-    const deltas = []
-    if (times.length > 0 && t0 > 0) {
-      const firstGap = times[0] - t0
-      if (firstGap > 0) deltas.push(firstGap)
-    }
-    for (let i = 1; i < times.length; i++) deltas.push(times[i] - times[i - 1])
-    const longestStallMs = deltas.length ? Math.max(...deltas) : 0
-    const longTaskMaxMs = perfProbe.longTaskSupported ? (perfProbe.longTasks.length ? Math.max(...perfProbe.longTasks.map((x) => x.duration)) : 0) : null
-    return {
-      deltas,
-      frameCount: deltas.length,
-      longestStallMs: Number(longestStallMs.toFixed(2)),
-      longTaskMaxMs: longTaskMaxMs === null ? null : Number(longTaskMaxMs.toFixed(2)),
-      longTaskCount: perfProbe.longTaskSupported ? perfProbe.longTasks.length : null,
-      pctUnder20ms: deltas.length ? Number(((deltas.filter((d) => d <= 20).length / deltas.length) * 100).toFixed(1)) : 100,
-      stalls50ms: deltas.filter((d) => d >= 50).length,
-    }
-  }
-  const sentenceVisibleInViewport = (sentenceId) => {
-    const stage = document.querySelector(`[data-testid="${T.readerPage}"]`)
-    if (!stage) return { ok: false, reason: 'no-stage' }
-    const article = stage.querySelector(`[data-testid="${T.readerText}"]`)
-    if (!article) return { ok: false, reason: 'no-article' }
-    const artStyle = getComputedStyle(article)
-    if (artStyle.visibility === 'hidden' || Number.parseFloat(artStyle.opacity) <= 0.01) return { ok: false, reason: 'article-hidden' }
-    const scroller = stage.querySelector(`[data-testid="${T.readerScroller}"]`)
-    if (scroller && scroller.dataset.scroll === undefined) {
-      const m = /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*([^,]+),/.exec(getComputedStyle(scroller).transform)
-      const tx = m ? Number.parseFloat(m[1]) : 0
-      if (tx > 20) return { ok: false, reason: 'blank-shifted' }
-    }
-    const el = stage.querySelector(`[data-testid="${T.readerSentence}"][data-id="${CSS.escape(sentenceId)}"]`)
-    if (!el) return { ok: false, reason: 'sentence-not-mounted' }
-    const rects = [...el.getClientRects()].filter((r) => r.width > 1 && r.height > 1)
-    if (!rects.length) return { ok: false, reason: 'sentence-empty-rects' }
-    const visible = rects.some((r) => r.right > 2 && r.left < innerWidth - 2 && r.bottom > 2 && r.top < innerHeight - 2)
-    if (!visible) return { ok: false, reason: 'sentence-offscreen' }
-    return { ok: true, state: stage.dataset.state || '' }
-  }
-  const domStats = () => {
-    const stage = document.querySelector(`[data-testid="${T.readerPage}"]`)
-    const mem = performance.memory
-    return {
-      runs: stage ? stage.querySelectorAll('[data-run]').length : 0,
-      sentences: stage ? stage.querySelectorAll(`[data-testid="${T.readerSentence}"]`).length : 0,
-      words: stage ? stage.querySelectorAll(`[data-testid="${T.readerWord}"]`).length : 0,
-      readerNodes: stage ? stage.querySelectorAll('*').length : 0,
-      totalNodes: document.querySelectorAll('*').length,
-      jsHeapMB: mem ? Number((mem.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null,
-    }
-  }
-  const buildId = () => {
-    const scripts = [...document.querySelectorAll('script[src]')]
-    const main = scripts.find((s) => /\/assets\/index-[^/]+\.js$/.test(s.getAttribute('src') || ''))
-    return main?.getAttribute('src')?.split('/').pop() || 'unknown'
-  }
-  Object.assign(window, { __perf: { ids: T, probe: perfProbe, startWindow, stopWindow, sentenceVisibleInViewport, domStats, buildId } })
-}
-
 /** 统计学汇总：按方案规定的 ceil(0.95 * n) 取 P95（仅样本 >= 20 时报 P95） */
 export function summarize(values) {
   const valid = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b)
@@ -314,7 +226,7 @@ export function summarize(values) {
   }
 }
 
-async function launchIsolated(devCfg, userDataDir, motion, origin) {
+async function launchIsolated(devCfg, userDataDir, motion, origin, variant = null) {
   const browserType = devCfg.browser === 'webkit' ? webkit : chromium
   const ctx = await browserType.launchPersistentContext(userDataDir, {
     ...devCfg.options,
@@ -328,9 +240,14 @@ async function launchIsolated(devCfg, userDataDir, motion, origin) {
     (route) => route.abort(),
   )
   await ctx.addInitScript(PROBE_SCRIPT, PROBE_IDS)
+  // 只在这份隔离的资料里打开候选，和用户的资料无关
+  await ctx.addInitScript((v) => (v ? localStorage.setItem('yuibook.reader.estimate', v) : localStorage.removeItem('yuibook.reader.estimate')), variant)
   const page = ctx.pages()[0] ?? (await ctx.newPage())
   return { ctx, page }
 }
+
+/** 两章各 1,500 句：日语、英语，有没有密集注音 */
+const DENSE = { 'ja-dense': { lang: 'ja', ruby: true }, 'ja-plain': { lang: 'ja', ruby: false }, 'en-dense': { lang: 'en', ruby: true }, 'en-plain': { lang: 'en', ruby: false } }
 
 function getFixtureSpec(bookKey, privateEpubPath) {
   if (bookKey === 'paired-long') {
@@ -354,6 +271,9 @@ function getFixtureSpec(bookKey, privateEpubPath) {
       expectedChapters: 80,
       expectedSentences: 12000,
     }
+  }
+  if (DENSE[bookKey]) {
+    return { key: bookKey, bytes: denseBook(DENSE[bookKey]), fileName: `${bookKey}.epub`, targets: { start: 'c001-0005', mid: 'c001-0751', end: 'c001-1440' }, expectedChapters: 2, expectedSentences: 3000 }
   }
   if (bookKey === 'private-ja-novel') {
     if (!privateEpubPath || !existsSync(privateEpubPath)) throw new Error('Private EPUB not found')
@@ -556,12 +476,14 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
     }
 
     const jumpAndMark = async (sid, addMark) => {
-      if (fixture.key === 'paired-long' || fixture.key === 'paired-short') {
+      if (fixture.key === 'paired-long' || fixture.key === 'paired-short' || DENSE[fixture.key]) {
         const chNum = Number.parseInt(sid.slice(1, sid.indexOf('-')), 10)
         const sNum = Number.parseInt(sid.slice(sid.indexOf('-') + 1), 10)
         const unit = fixture.key === 'paired-short' ? chNum - 1 : (chNum - 1) * 10 + Math.floor((sNum - 1) / 150)
         const posInUnit = (sNum - 1) % 150
-        const query = posInUnit === 0 ? `第${unit + 1}節　雨と記憶` : `記録${unit * 149 + posInUnit}`
+        // 密集注音那几本一章一个标题，后面的句子从 1 起编号
+        const mark = (chNum - 1) * 1499 + sNum - 1
+        const query = DENSE[fixture.key] ? (DENSE[fixture.key].lang === 'en' ? `note ${mark})` : `記録${mark}）`) : posInUnit === 0 ? `第${unit + 1}節　雨と記憶` : `記録${unit * 149 + posInUnit}`
         const tools = page.getByTestId(ids.reader.tools)
         if (await tools.isVisible()) await tools.click()
         await page.getByTestId(ids.reader.find).click()
@@ -651,176 +573,92 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
   }
 }
 
-async function measureOpenAction(page, targetSentenceId, triggerFn, { timeoutMs = 15_000 } = {}) {
-  const tStart = await page.evaluate(() => window.__perf.startWindow())
+/** 先装好探针再点，最早的几帧也算得进去 */
+async function measureOpenAction(page, targetId, triggerFn, { timeoutMs = 15_000 } = {}) {
+  await page.evaluate((opts) => void window.__perf.arm('open', opts), { targetId, timeout: timeoutMs })
   await triggerFn()
-  return page.evaluate(
-    async ({ targetId, fallbackT0, timeout }) => {
-      const T = window.__perf.ids
-      const t0 = window.__perf.probe.inputTs >= fallbackT0 - 50 ? window.__perf.probe.inputTs : fallbackT0
-      let feedbackMs = null
-      let usableMs = null
-      let animEndMs = null
-      let backfillEndMs = null
-      let initialDom = null
-      let failReason = null
-
-      const deadline = performance.now() + timeout
-      while (performance.now() < deadline) {
-        await new Promise((r) => requestAnimationFrame(r))
-        const now = performance.now()
-        const stage = document.querySelector(`[data-testid="${T.readerPage}"]`)
-        if (feedbackMs === null && stage) {
-          const r = stage.getBoundingClientRect()
-          if (r.width > 0 && r.height > 0) feedbackMs = now - t0
-        }
-        if (usableMs === null) {
-          const vis = window.__perf.sentenceVisibleInViewport(targetId)
-          if (vis.ok) {
-            await new Promise((r) => requestAnimationFrame(r))
-            usableMs = performance.now() - t0
-            initialDom = window.__perf.domStats()
-          }
-        }
-        if (backfillEndMs === null && stage?.getAttribute('data-state') === 'ready') {
-          backfillEndMs = now - t0
-        }
-        if (usableMs !== null) break
-      }
-      if (usableMs === null) {
-        failReason = window.__perf.sentenceVisibleInViewport(targetId).reason || 'timeout'
-      }
-      const anims = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
-      if (anims.length) {
-        await Promise.race([Promise.allSettled(anims.map((a) => a.finished)), new Promise((r) => setTimeout(r, 1500))])
-      }
-      animEndMs = performance.now() - t0
-      const settleEnd = performance.now() + 2500
-      while (backfillEndMs === null && performance.now() < settleEnd) {
-        await new Promise((r) => requestAnimationFrame(r))
-        const stage = document.querySelector(`[data-testid="${T.readerPage}"]`)
-        if (stage?.getAttribute('data-state') === 'ready') {
-          backfillEndMs = performance.now() - t0
-          break
-        }
-      }
-      await new Promise((r) => setTimeout(r, 200))
-      const win = window.__perf.stopWindow(t0)
-      const finalDom = window.__perf.domStats()
-      return {
-        ok: failReason === null,
-        failReason,
-        feedbackMs: feedbackMs === null ? null : Number(feedbackMs.toFixed(1)),
-        usableMs: usableMs === null ? null : Number(usableMs.toFixed(1)),
-        animEndMs: animEndMs === null ? null : Number(animEndMs.toFixed(1)),
-        backfillEndMs: backfillEndMs === null ? null : Number(backfillEndMs.toFixed(1)),
-        longestStallMs: win.longestStallMs,
-        longTaskMaxMs: win.longTaskMaxMs,
-        initialDom,
-        finalDom,
-      }
-    },
-    { targetId: targetSentenceId, fallbackT0: tStart, timeout: timeoutMs },
-  )
+  return page.evaluate(() => window.__perf.result())
 }
 
-async function measureExitAction(page, expectedScrollTop, triggerFn) {
-  const tStart = await page.evaluate(() => window.__perf.startWindow())
+async function measureExitAction(page, triggerFn) {
+  await page.evaluate((opts) => void window.__perf.arm('exit', opts), { timeout: 10_000, tail: 150 })
   await triggerFn()
-  return page.evaluate(
-    async ({ wantScroll, fallbackT0 }) => {
-      const T = window.__perf.ids
-      const t0 = window.__perf.probe.inputTs >= fallbackT0 - 50 ? window.__perf.probe.inputTs : fallbackT0
-      let feedbackMs = null
-      let usableMs = null
-      let animEndMs = null
-      let scrollDeltaPx = null
-      let failReason = null
-      const deadline = performance.now() + 10_000
-      while (performance.now() < deadline) {
-        await new Promise((r) => requestAnimationFrame(r))
-        const now = performance.now()
-        const shelf = document.querySelector(`[data-testid="${T.shelfPage}"]`)
-        if (shelf) {
-          const r = shelf.getBoundingClientRect()
-          if (r.width > 0 && r.height > 0) {
-            if (feedbackMs === null) feedbackMs = now - t0
-            const cover = shelf.querySelector(`[data-testid="${T.shelfCover}"], [data-testid="${T.shelfArt}"]`)
-            if (cover && cover.getBoundingClientRect().width > 0) {
-              await new Promise((r) => requestAnimationFrame(r))
-              usableMs = performance.now() - t0
-              const scroller = shelf.closest('main') || shelf
-              scrollDeltaPx = Math.abs((scroller.scrollTop ?? 0) - wantScroll)
-              break
-            }
-          }
-        }
-      }
-      if (usableMs === null) failReason = 'shelf-timeout'
-      const anims = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
-      if (anims.length) {
-        await Promise.race([Promise.allSettled(anims.map((a) => a.finished)), new Promise((r) => setTimeout(r, 1500))])
-      }
-      animEndMs = performance.now() - t0
-      await new Promise((r) => setTimeout(r, 150))
-      const win = window.__perf.stopWindow(t0)
-      return {
-        ok: failReason === null && (scrollDeltaPx === null || scrollDeltaPx <= 4),
-        failReason: failReason || (scrollDeltaPx !== null && scrollDeltaPx > 4 ? `scroll-jump-${Math.round(scrollDeltaPx)}px` : null),
-        feedbackMs: feedbackMs === null ? null : Number(feedbackMs.toFixed(1)),
-        usableMs: usableMs === null ? null : Number(usableMs.toFixed(1)),
-        animEndMs: animEndMs === null ? null : Number(animEndMs.toFixed(1)),
-        longestStallMs: win.longestStallMs,
-        longTaskMaxMs: win.longTaskMaxMs,
-        scrollDeltaPx: scrollDeltaPx === null ? null : Number(scrollDeltaPx.toFixed(1)),
-      }
-    },
-    { wantScroll: expectedScrollTop, fallbackT0: tStart },
-  )
+  return page.evaluate(() => window.__perf.result())
 }
 
-async function runColdLaunchTrial(devCfg, motion, origin, seedDir, meta, { clearLastPage = false, waitIdleMs = 0 } = {}) {
+async function measureTurn(page, key) {
+  await page.evaluate((delta) => void window.__perf.armTurn(delta), key === 'ArrowRight' ? 1 : -1)
+  await page.keyboard.press(key)
+  return page.evaluate(() => window.__perf.result())
+}
+
+/** 从书架上的哪里进书 */
+const entryOf = (page, entry, bookId) => (entry === 'continue' ? page.getByTestId(ids.shelf.read) : entry === 'recent' ? page.getByTestId(ids.app.recent).and(page.locator(`[data-id="${bookId}"]`)) : page.getByTestId(ids.shelf.bookCover).and(page.locator(`[data-id="${bookId}"]`))).first()
+
+/**
+ * 每次都是新开的浏览器和一份新的资料。
+ * miss 去掉存着的排版；idle 是书架出来以后等多久再点，0 是刚启动就点。
+ */
+const COLD = {
+  'cold-launch-cover-hit': { entry: 'cover', miss: false, idle: 0 },
+  'cold-launch-cover-miss': { entry: 'cover', miss: true, idle: 0 },
+  'first-open-miss': { entry: 'cover', miss: true, idle: 500 },
+  'reopen-restarted-hit': { entry: 'cover', miss: false, idle: 500 },
+  'cold-continue-hit': { entry: 'continue', miss: false, idle: 0 },
+  'cold-continue-miss': { entry: 'continue', miss: true, idle: 0 },
+  'cold-recent-hit': { entry: 'recent', miss: false, idle: 0 },
+  'cold-recent-miss': { entry: 'recent', miss: true, idle: 0 },
+  // 字一出来马上往回翻、往后翻
+  'cold-turn-back-miss': { entry: 'cover', miss: true, idle: 500, turn: 'ArrowLeft' },
+  'cold-turn-next-miss': { entry: 'cover', miss: true, idle: 500, turn: 'ArrowRight' },
+}
+const CORE_COLD = new Set(['cold-launch-cover-hit', 'cold-launch-cover-miss', 'first-open-miss', 'reopen-restarted-hit'])
+const coldScenarios = (args, meta, devCfg) =>
+  Object.keys(COLD).filter((name) => {
+    const c = COLD[name]
+    if (c.miss && meta.actualLayout === 'scroll') return false
+    if (c.entry === 'recent' && !devCfg.hasRecent) return false
+    return args.only ? args.only.has(name) : args.scenarios === 'all' || (args.scenarios === 'core' && CORE_COLD.has(name))
+  })
+
+async function runColdLaunchTrial(devCfg, motion, origin, build, meta, name) {
+  const { entry, miss, idle, turn } = COLD[name]
   const trialDir = mkdtempSync(join(tmpdir(), 'yb-trial-'))
-  cpSync(seedDir, trialDir, { recursive: true })
-  const cacheState = meta.actualLayout === 'scroll' ? 'scroll-cold-restarted' : clearLastPage ? 'paged-cache-miss' : 'restarted-lastPage-hit'
+  cpSync(build.seed, trialDir, { recursive: true })
+  const cacheState = meta.actualLayout === 'scroll' ? 'scroll-cold-restarted' : miss ? 'paged-cache-miss' : 'restarted-lastPage-hit'
   let ctx
   try {
-    const launched = await launchIsolated(devCfg, trialDir, motion, origin)
+    const launched = await launchIsolated(devCfg, trialDir, motion, origin, build.variant)
     ctx = launched.ctx
     const page = launched.page
-    if (clearLastPage) {
-      await page.addInitScript(() => {
-        localStorage.removeItem('yuibook.lastPages')
-      })
-    }
+    if (miss) await page.addInitScript(() => localStorage.removeItem('yuibook.lastPages'))
     const navStart = performance.now()
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-    const cover = page
-      .getByTestId(ids.shelf.bookCover)
-      .and(page.locator(`[data-id="${meta.bookId}"]`))
-      .first()
-    await cover.waitFor({ state: 'visible', timeout: 40_000 })
+    const from = entryOf(page, entry, meta.bookId)
+    await from.waitFor({ state: 'visible', timeout: 40_000 })
     const bootToClickableMs = Number((performance.now() - navStart).toFixed(1))
     const buildId = await page.evaluate(() => window.__perf.buildId())
-    if (waitIdleMs > 0) await page.waitForTimeout(waitIdleMs)
-
-    const openRes = await measureOpenAction(page, meta.targets.midVisible, async () => {
-      await cover.click()
-    })
+    if (idle > 0) await page.waitForTimeout(idle)
+    if (turn) {
+      await from.click()
+      await page.waitForFunction((id) => window.__perf.sentenceVisibleInViewport(id).ok, meta.targets.midVisible, { timeout: 15_000 })
+      return { ...(await measureTurn(page, turn)), buildId, cacheState }
+    }
+    const openRes = await measureOpenAction(page, meta.targets.midVisible, () => from.click())
     return { ...openRes, bootToClickableMs, buildId, cacheState }
   } catch (err) {
     return { ok: false, failReason: `launch:${err?.name || 'error'}`, cacheState }
   } finally {
     if (ctx) await ctx.close().catch(() => {})
-    await new Promise((r) => setTimeout(r, 80))
+    await new Promise((r) => setTimeout(r, 60))
     rmSafe(trialDir)
   }
 }
 
-async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, scenarios, only = null) {
+async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, scenarios, only = null, variant = null) {
   const trialDir = mkdtempSync(join(tmpdir(), 'yb-session-'))
   cpSync(seedDir, trialDir, { recursive: true })
-  const { ctx, page } = await launchIsolated(devCfg, trialDir, motion, origin)
+  const { ctx, page } = await launchIsolated(devCfg, trialDir, motion, origin, variant)
   const results = {}
   const want = (name) => !only || only.has(name)
   const push = (name, row) => {
@@ -861,13 +699,6 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
       })
       await page.waitForTimeout(160)
     }
-    const getShelfScroll = () =>
-      page.evaluate(() => {
-        const shelf = document.querySelector(`[data-testid="${window.__perf.ids.shelfPage}"]`)
-        const scroller = shelf?.closest('main') || shelf
-        return scroller?.scrollTop ?? 0
-      })
-
     await openCover()
     await page.waitForFunction((id) => window.__perf.sentenceVisibleInViewport(id).ok, meta.targets.midVisible, { timeout: 20_000 })
     await page.waitForFunction((rp) => document.querySelector(`[data-testid="${rp}"]`)?.getAttribute('data-state') === 'ready', ids.reader.page, { timeout: 20_000 })
@@ -882,12 +713,11 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
         for (let i = 0; i < trials; i++) {
           if (want('reopen-cover') || want('exit-back')) {
             const cover = await prepareCover()
-            const scrollBefore = await getShelfScroll()
             const rCover = await measureOpenAction(page, meta.targets.midVisible, () => cover.click())
             if (want('reopen-cover')) push('reopen-cover', { ...rCover, cacheState: isPaged ? 'in-session-placed-hit' : 'scroll-resident', buildId })
 
             await wakeHeader()
-            const rExit = await measureExitAction(page, scrollBefore, () => page.getByTestId(ids.reader.back).click())
+            const rExit = await measureExitAction(page, () => page.getByTestId(ids.reader.back).click())
             if (want('exit-back')) push('exit-back', { ...rExit, buildId })
             await page.waitForTimeout(100)
           }
@@ -900,10 +730,9 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
                 ;(shelf?.closest('main') || shelf)?.scrollTo(0, 0)
               })
               await page.waitForTimeout(50)
-              const s0 = await getShelfScroll()
               const rCont = await measureOpenAction(page, meta.targets.midVisible, () => readBtn.click())
               if (want('reopen-continue')) push('reopen-continue', { ...rCont, cacheState: isPaged ? 'in-session-placed-hit' : 'scroll-resident', buildId })
-              const rGoBack = await measureExitAction(page, s0, () => page.goBack())
+              const rGoBack = await measureExitAction(page, () => page.evaluate(() => window.__perf.goBack()))
               if (want('exit-browser-back')) push('exit-browser-back', { ...rGoBack, buildId })
               await page.waitForTimeout(100)
             }
@@ -929,43 +758,16 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
       if (want('input-during-open')) {
         for (let i = 0; i < Math.min(trials, 30); i++) {
           const cover = await prepareCover()
-          const s0 = await getShelfScroll()
           await cover.click()
           await page.waitForFunction((id) => window.__perf.sentenceVisibleInViewport(id).ok, meta.targets.midVisible, { timeout: 15_000 })
           if (isPaged) {
-            const beforeFolio = (await page.getByTestId(ids.reader.folio).textContent()) || ''
-            const beforePage = Number.parseInt(beforeFolio, 10)
-            const t0 = await page.evaluate(() => window.__perf.startWindow())
-            await page.keyboard.press('ArrowRight')
-            const turnRes = await page.evaluate(
-              async ({ prev, fallbackT0 }) => {
-                const T = window.__perf.ids
-                const start = window.__perf.probe.inputTs >= fallbackT0 - 50 ? window.__perf.probe.inputTs : fallbackT0
-                const deadline = performance.now() + 6000
-                let responseMs = null
-                let afterPage = null
-                while (performance.now() < deadline) {
-                  await new Promise((r) => requestAnimationFrame(r))
-                  const txt = document.querySelector(`[data-testid="${T.readerFolio}"]`)?.textContent || ''
-                  const cur = Number.parseInt(txt, 10)
-                  if (Number.isFinite(cur) && cur !== prev) {
-                    afterPage = cur
-                    responseMs = performance.now() - start
-                    break
-                  }
-                }
-                await new Promise((r) => setTimeout(r, 120))
-                const win = window.__perf.stopWindow(start)
-                return { ok: afterPage === prev + 1, failReason: afterPage === prev + 1 ? null : `expected-${prev + 1}-got-${afterPage}`, usableMs: responseMs === null ? null : Number(responseMs.toFixed(1)), longestStallMs: win.longestStallMs, longTaskMaxMs: win.longTaskMaxMs }
-              },
-              { prev: beforePage, fallbackT0: t0 },
-            )
+            const turnRes = await measureTurn(page, 'ArrowRight')
             push('input-during-open', { ...turnRes, buildId })
             await page.keyboard.press('ArrowLeft')
             await page.waitForTimeout(100)
           } else {
             await wakeHeader()
-            const rQuickExit = await measureExitAction(page, s0, () => page.getByTestId(ids.reader.back).click())
+            const rQuickExit = await measureExitAction(page, () => page.getByTestId(ids.reader.back).click())
             push('input-during-open', { ...rQuickExit, buildId })
             await page.waitForTimeout(100)
             continue
@@ -985,29 +787,7 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
           const turnCount = trials
           for (let i = 0; i < turnCount; i++) {
             const dir = i % 2 === 0 ? 'ArrowRight' : 'ArrowLeft'
-            const beforeFolio = (await page.getByTestId(ids.reader.folio).textContent()) || ''
-            const t0 = await page.evaluate(() => window.__perf.startWindow())
-            await page.keyboard.press(dir)
-            const res = await page.evaluate(
-              async ({ prev, fallbackT0 }) => {
-                const T = window.__perf.ids
-                const start = window.__perf.probe.inputTs >= fallbackT0 - 50 ? window.__perf.probe.inputTs : fallbackT0
-                let changedMs = null
-                const deadline = performance.now() + 4000
-                while (performance.now() < deadline) {
-                  await new Promise((r) => requestAnimationFrame(r))
-                  const txt = document.querySelector(`[data-testid="${T.readerFolio}"]`)?.textContent || ''
-                  if (txt !== prev) {
-                    changedMs = performance.now() - start
-                    break
-                  }
-                }
-                await new Promise((r) => setTimeout(r, 200))
-                const win = window.__perf.stopWindow(start)
-                return { ok: changedMs !== null, usableMs: changedMs === null ? null : Number(changedMs.toFixed(1)), longestStallMs: win.longestStallMs, pctUnder20ms: win.pctUnder20ms, stalls50ms: win.stalls50ms, longTaskMaxMs: win.longTaskMaxMs }
-              },
-              { prev: beforeFolio, fallbackT0: t0 },
-            )
+            const res = await measureTurn(page, dir)
             push('page-turn', { ...res, buildId })
           }
         } else if (!isPaged && want('scroll-read')) {
@@ -1222,10 +1002,9 @@ async function runInSessionBatch(devCfg, motion, origin, seedDir, meta, trials, 
       await page.getByTestId(ids.shelf.page).waitFor({ state: 'visible', timeout: 15_000 })
       for (let c = 0; c < 20; c++) {
         const cover = await prepareCover()
-        const s0 = await getShelfScroll()
         const o = await measureOpenAction(page, meta.targets.midVisible, () => cover.click())
         await wakeHeader()
-        const e = await measureExitAction(page, s0, () => page.getByTestId(ids.reader.back).click())
+        const e = await measureExitAction(page, () => page.getByTestId(ids.reader.back).click())
         enterExits.push({ cycle: c + 1, openUsableMs: o.usableMs, openStallMs: o.longestStallMs, exitUsableMs: e.usableMs, exitStallMs: e.longestStallMs, dom: o.finalDom })
       }
       await openCover()
@@ -1303,7 +1082,6 @@ async function runDiagnose(origin, seedDir, meta) {
     }
 
     const phases = []
-    let diagScroll = 0
     phases.push(
       await profilePhase('cold-launch-to-cover-open', async () => {
         await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
@@ -1313,16 +1091,12 @@ async function runDiagnose(origin, seedDir, meta) {
           .first()
         await cover.waitFor({ state: 'visible', timeout: 25_000 })
         await cover.scrollIntoViewIfNeeded()
-        diagScroll = await page.evaluate(() => {
-          const shelf = document.querySelector(`[data-testid="${window.__perf.ids.shelfPage}"]`)
-          return (shelf?.closest('main') || shelf)?.scrollTop ?? 0
-        })
         return measureOpenAction(page, meta.targets.midVisible, () => cover.click())
       }),
     )
     phases.push(
       await profilePhase('exit-back-to-shelf', async () => {
-        return measureExitAction(page, diagScroll, () => page.getByTestId(ids.reader.back).click())
+        return measureExitAction(page, () => page.getByTestId(ids.reader.back).click())
       }),
     )
     await page.waitForTimeout(300)
@@ -1344,7 +1118,8 @@ async function runDiagnose(origin, seedDir, meta) {
         return true
       }),
     )
-    await page.evaluate(() => localStorage.removeItem('yuibook.lastPages'))
+    // 离开页面时会把排版存下来，所以要在下一次打开的最前面去掉
+    await page.addInitScript(() => localStorage.removeItem('yuibook.lastPages'))
     await page.getByTestId(ids.reader.back).click()
     await page.getByTestId(ids.shelf.page).waitFor({ state: 'visible', timeout: 15_000 })
     phases.push(
@@ -1366,45 +1141,71 @@ async function runDiagnose(origin, seedDir, meta) {
   }
 }
 
+const FIELDS = ['feedbackMs', 'textMs', 'interactiveMs', 'animEndMs', 'backfillEndMs', 'usableMs', 'animStallMs', 'animPctUnder20ms', 'laterStallMs', 'longestStallMs', 'longTaskMaxMs', 'pctUnder20ms', 'bootToClickableMs', 'measuredBlocks', 'mountedBlocks', 'peakNodes', 'peakHeapMB']
 function aggregateGroup(rows) {
   const failures = rows.filter((r) => !r.ok)
   const okRows = rows.filter((r) => r.ok)
+  const tally = (pick) => {
+    const out = {}
+    for (const r of rows) {
+      const key = pick(r)
+      if (key) out[key] = (out[key] ?? 0) + 1
+    }
+    return out
+  }
   const out = {
     total: rows.length,
     ok: okRows.length,
     failures: failures.length,
-    failureReasons: [...new Set(failures.map((f) => f.failReason).filter(Boolean))],
+    failureReasons: tally((r) => (r.ok ? null : r.failReason)),
     cacheStates: [...new Set(rows.map((r) => r.cacheState).filter(Boolean))],
-    feedbackMs: summarize(okRows.map((r) => r.feedbackMs)),
-    usableMs: summarize(okRows.map((r) => r.usableMs)),
-    animEndMs: summarize(okRows.map((r) => r.animEndMs)),
-    backfillEndMs: summarize(okRows.map((r) => r.backfillEndMs)),
-    longestStallMs: summarize(okRows.map((r) => r.longestStallMs)),
-    longTaskMaxMs: summarize(okRows.map((r) => r.longTaskMaxMs)),
-    bootToClickableMs: summarize(okRows.map((r) => r.bootToClickableMs)),
+    /** 应用自己说的缓存路径。旧版本不说，留空 */
+    paths: tally((r) => r.path),
+    estimates: tally((r) => r.estimate && String(r.estimate).split(':')[0]),
   }
-  const under20 = okRows.map((r) => r.pctUnder20ms).filter((x) => typeof x === 'number')
-  if (under20.length) {
-    out.pctUnder20ms = summarize(under20)
-    out.stalls50msTotal = okRows.reduce((n, r) => n + (r.stalls50ms ?? 0), 0)
+  for (const f of FIELDS) {
+    const v = summarize(okRows.map((r) => r[f]))
+    if (v.n) out[f] = v
   }
-  const initRuns = okRows.map((r) => r.initialDom?.runs).filter((x) => typeof x === 'number')
-  const finalRuns = okRows.map((r) => r.finalDom?.runs).filter((x) => typeof x === 'number')
-  const finalNodes = okRows.map((r) => r.finalDom?.readerNodes).filter((x) => typeof x === 'number')
-  const heap = okRows.map((r) => r.finalDom?.jsHeapMB).filter((x) => typeof x === 'number')
-  if (initRuns.length) out.initialMountedRuns = summarize(initRuns)
-  if (finalRuns.length) out.finalMountedRuns = summarize(finalRuns)
-  if (finalNodes.length) out.finalReaderNodes = summarize(finalNodes)
-  if (heap.length) out.jsHeapMB = summarize(heap)
+  const stalls = okRows.map((r) => r.stalls50ms).filter((x) => typeof x === 'number')
+  if (stalls.length) out.stalls50msTotal = stalls.reduce((n, x) => n + x, 0)
+  for (const [name, pick] of [
+    ['initialMountedRuns', (r) => r.initialDom?.runs],
+    ['finalMountedRuns', (r) => r.finalDom?.runs],
+    ['finalReaderNodes', (r) => r.finalDom?.readerNodes],
+  ]) {
+    const v = summarize(okRows.map(pick))
+    if (v.n) out[name] = v
+  }
   return out
 }
+/** 给人看的一张表：每行一个版本的一种操作 */
+function table(results) {
+  const cols = ['ok/n', 'feedback', 'text', 'interactive', 'animEnd', 'backfill', 'animStall', 'laterStall', 'blocks', 'nodes']
+  const cell = (v) => (v?.n ? `${v.median}/${v.p95 ?? '-'}/${v.max}` : '-')
+  const lines = [`scenario | build | ${cols.join(' | ')}   (median/P95/worst)`]
+  const labels = Object.keys(results)
+  const names = [...new Set(labels.flatMap((l) => Object.keys(results[l].summary ?? {})))]
+  for (const name of names)
+    for (const l of labels) {
+      const g = results[l].summary?.[name]
+      if (!g || g.total === undefined) continue
+      const text = g.textMs ?? g.usableMs
+      lines.push(
+        [name, l, `${g.ok}/${g.total}`, cell(g.feedbackMs), cell(text), cell(g.interactiveMs), cell(g.animEndMs), cell(g.backfillEndMs), cell(g.animStallMs), cell(g.laterStallMs ?? g.longestStallMs), cell(g.measuredBlocks), cell(g.peakNodes)].join(' | ') +
+          (g.failures ? `  FAIL ${JSON.stringify(g.failureReasons)}` : '') +
+          (Object.keys(g.paths ?? {}).length ? `  ${JSON.stringify(g.paths)}` : ''),
+      )
+    }
+  return lines.join('\n')
+}
 
-async function refreshSeedForBuild(devCfg, motion, origin, srcSeedDir, meta, distDir, server) {
+async function refreshSeedForBuild(devCfg, motion, origin, srcSeedDir, meta, { dist: distDir, variant }, server) {
   const outDir = mkdtempSync(join(tmpdir(), 'yb-seed-ref-'))
   cpSync(srcSeedDir, outDir, { recursive: true })
   if (meta.actualLayout === 'scroll') return outDir
   server.setDir(distDir)
-  const { ctx, page } = await launchIsolated(devCfg, outDir, motion, origin)
+  const { ctx, page } = await launchIsolated(devCfg, outDir, motion, origin, variant)
   try {
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
     const cover = page
@@ -1427,145 +1228,70 @@ async function refreshSeedForBuild(devCfg, motion, origin, srcSeedDir, meta, dis
   return outDir
 }
 
-async function runSuiteForBuild(label, distDir, server, devCfg, args, seedDir, meta) {
-  const buildSeed = await refreshSeedForBuild(devCfg, args.motion, server.origin, seedDir, meta, distDir, server)
-  server.setDir(distDir)
-  const raw = {}
-  const push = (k, v) => {
-    raw[k] ??= []
-    raw[k].push(v)
-  }
-
-  try {
-    if (args.scenarios === 'diagnose') {
-      return { label, diagnose: await runDiagnose(server.origin, buildSeed, meta) }
-    }
-
-    const want = (name) => !args.only || args.only.has(name)
-    const coldCount = args.trials
-    if (want('cold-launch-cover-hit')) {
-      process.stderr.write(`[perf:${label}] cold-launch-cover-hit x${coldCount}\n`)
-      for (let i = 0; i < coldCount; i++) {
-        push('cold-launch-cover-hit', await runColdLaunchTrial(devCfg, args.motion, server.origin, buildSeed, meta, { clearLastPage: false, waitIdleMs: 0 }))
-      }
-    }
-    if (meta.actualLayout !== 'scroll') {
-      if (want('cold-launch-cover-miss')) {
-        process.stderr.write(`[perf:${label}] cold-launch-cover-miss x${coldCount}\n`)
-        for (let i = 0; i < Math.min(coldCount, 30); i++) {
-          push('cold-launch-cover-miss', await runColdLaunchTrial(devCfg, args.motion, server.origin, buildSeed, meta, { clearLastPage: true, waitIdleMs: 0 }))
-        }
-      }
-      if (want('first-open-miss')) {
-        process.stderr.write(`[perf:${label}] first-open-miss x${coldCount}\n`)
-        for (let i = 0; i < Math.min(coldCount, 30); i++) {
-          push('first-open-miss', await runColdLaunchTrial(devCfg, args.motion, server.origin, buildSeed, meta, { clearLastPage: true, waitIdleMs: 500 }))
-        }
-      }
-      if (want('reopen-restarted-hit')) {
-        process.stderr.write(`[perf:${label}] reopen-restarted-hit x${coldCount}\n`)
-        for (let i = 0; i < Math.min(coldCount, 30); i++) {
-          push('reopen-restarted-hit', await runColdLaunchTrial(devCfg, args.motion, server.origin, buildSeed, meta, { clearLastPage: false, waitIdleMs: 500 }))
-        }
-      }
-    } else if (want('reopen-restarted-scroll-cold')) {
-      process.stderr.write(`[perf:${label}] reopen-restarted-scroll-cold x${coldCount}\n`)
-      for (let i = 0; i < Math.min(coldCount, 30); i++) {
-        push('reopen-restarted-scroll-cold', await runColdLaunchTrial(devCfg, args.motion, server.origin, buildSeed, meta, { clearLastPage: false, waitIdleMs: 500 }))
-      }
-    }
-
-    process.stderr.write(`[perf:${label}] in-session batch x${args.trials}\n`)
-    const session = await runInSessionBatch(devCfg, args.motion, server.origin, buildSeed, meta, args.trials, args.scenarios, args.only)
-    for (const [k, v] of Object.entries(session)) {
-      raw[k] = v
-    }
-
-    const summary = {}
-    for (const [k, v] of Object.entries(raw)) {
-      summary[k] = Array.isArray(v) ? aggregateGroup(v) : v
-    }
-    return { label, buildId: raw['cold-launch-cover-hit']?.[0]?.buildId || 'unknown', summary }
-  } finally {
-    rmSafe(buildSeed)
-  }
-}
-
-async function runAlternatingCompare(args, server, devCfg, seedDir, meta) {
-  const baseSeed = await refreshSeedForBuild(devCfg, args.motion, server.origin, seedDir, meta, args.baseline, server)
-  const candSeed = await refreshSeedForBuild(devCfg, args.motion, server.origin, seedDir, meta, args.dist, server)
-  const builds = [
-    { label: 'baseline', dist: args.baseline, seed: baseSeed, raw: {}, buildId: '' },
-    { label: 'candidate', dist: args.dist, seed: candSeed, raw: {}, buildId: '' },
-  ]
-  const push = (b, k, row) => {
-    b.raw[k] ??= []
-    b.raw[k].push(row)
+/** 各个版本轮流跑，每一轮换一个先跑的；同一时刻只开一个浏览器 */
+async function runBuilds(args, server, devCfg, seedDir, meta) {
+  const builds = args.builds.map((b) => ({ ...b, raw: {}, buildId: '', seed: '' }))
+  const turnOf = (i) => builds.map((_, k) => builds[(i + k) % builds.length])
+  const push = (b, name, row) => {
+    b.raw[name] ??= []
+    b.raw[name].push(row)
     if (row.buildId) b.buildId = row.buildId
   }
-
   try {
-    const want = (name) => !args.only || args.only.has(name)
-    const wantCold = want('cold-launch-cover-hit') || want('cold-launch-cover-miss') || want('first-open-miss') || want('reopen-restarted-hit') || want('reopen-restarted-scroll-cold')
-    if (wantCold) {
+    for (const b of builds) b.seed = await refreshSeedForBuild(devCfg, args.motion, server.origin, seedDir, meta, b, server)
+    if (args.scenarios === 'diagnose') {
+      const [b] = builds
+      server.setDir(b.dist)
+      return { [b.label]: { diagnose: await runDiagnose(server.origin, b.seed, meta) } }
+    }
+    const cold = coldScenarios(args, meta, devCfg)
+    if (cold.length) {
       for (let i = 0; i < args.trials; i++) {
-        process.stderr.write(`[perf:compare] cold trial ${i + 1}/${args.trials}\n`)
-        const order = i % 2 === 0 ? [0, 1] : [1, 0]
-        for (const idx of order) {
-          const b = builds[idx]
+        process.stderr.write(`[perf] cold ${i + 1}/${args.trials}\n`)
+        for (const b of turnOf(i)) {
           server.setDir(b.dist)
-          if (want('cold-launch-cover-hit')) push(b, 'cold-launch-cover-hit', await runColdLaunchTrial(devCfg, args.motion, server.origin, b.seed, meta, { clearLastPage: false, waitIdleMs: 0 }))
-          if (meta.actualLayout !== 'scroll') {
-            if (want('cold-launch-cover-miss')) push(b, 'cold-launch-cover-miss', await runColdLaunchTrial(devCfg, args.motion, server.origin, b.seed, meta, { clearLastPage: true, waitIdleMs: 0 }))
-            if (want('first-open-miss')) push(b, 'first-open-miss', await runColdLaunchTrial(devCfg, args.motion, server.origin, b.seed, meta, { clearLastPage: true, waitIdleMs: 500 }))
-            if (want('reopen-restarted-hit')) push(b, 'reopen-restarted-hit', await runColdLaunchTrial(devCfg, args.motion, server.origin, b.seed, meta, { clearLastPage: false, waitIdleMs: 500 }))
-          } else if (want('reopen-restarted-scroll-cold')) {
-            push(b, 'reopen-restarted-scroll-cold', await runColdLaunchTrial(devCfg, args.motion, server.origin, b.seed, meta, { clearLastPage: false, waitIdleMs: 500 }))
+          for (const name of cold) {
+            const load = await idle()
+            push(b, name, { ...(await runColdLaunchTrial(devCfg, args.motion, server.origin, b, meta, name)), load })
           }
         }
       }
     }
-
-    const chunks = Math.min(3, args.trials)
-    const basePerChunk = Math.floor(args.trials / chunks)
-    const remainder = args.trials % chunks
-    for (let c = 0; c < chunks; c++) {
-      const n = basePerChunk + (c < remainder ? 1 : 0)
-      const order = c % 2 === 0 ? [0, 1] : [1, 0]
-      for (const idx of order) {
-        const b = builds[idx]
-        process.stderr.write(`[perf:compare] session chunk ${c + 1}/${chunks} (${b.label}, n=${n})\n`)
-        server.setDir(b.dist)
-        const session = await runInSessionBatch(devCfg, args.motion, server.origin, b.seed, meta, n, c === chunks - 1 ? args.scenarios : 'core', args.only)
-        for (const [k, v] of Object.entries(session)) {
-          if (Array.isArray(v)) {
-            b.raw[k] ??= []
-            b.raw[k].push(...v)
-          } else {
-            b.raw[k] = v
+    const inSession = args.only ? [...args.only].some((n) => !COLD[n]) : true
+    if (inSession) {
+      const chunks = Math.min(builds.length === 3 ? 3 : 4, args.trials)
+      for (let c = 0; c < chunks; c++) {
+        const n = Math.floor(args.trials / chunks) + (c < args.trials % chunks ? 1 : 0)
+        for (const b of turnOf(c)) {
+          process.stderr.write(`[perf] session ${c + 1}/${chunks} ${b.label} n=${n}\n`)
+          server.setDir(b.dist)
+          const load = await idle()
+          const session = await runInSessionBatch(devCfg, args.motion, server.origin, b.seed, meta, n, c === chunks - 1 || args.scenarios !== 'all' ? args.scenarios : 'core', args.only, b.variant)
+          for (const [name, v] of Object.entries(session)) {
+            if (Array.isArray(v)) for (const row of v) push(b, name, { ...row, load })
+            else b.raw[name] = v
           }
         }
       }
     }
-
     const out = {}
     for (const b of builds) {
       const summary = {}
       for (const [k, v] of Object.entries(b.raw)) summary[k] = Array.isArray(v) ? aggregateGroup(v) : v
-      out[b.label] = { buildId: b.buildId, summary }
+      out[b.label] = { buildId: b.buildId, variant: b.variant, summary, raw: b.raw }
     }
     return out
   } finally {
-    rmSafe(baseSeed)
-    rmSafe(candSeed)
+    for (const b of builds) if (b.seed) rmSafe(b.seed)
   }
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+  args.builds ??= [...(args.baseline ? [{ label: 'baseline', dist: args.baseline, variant: null }] : []), { label: args.baseline ? 'candidate' : 'single', dist: args.dist, variant: null }]
   const devCfg = deviceConfig(args.device)
   const fixture = getFixtureSpec(args.book, args.privateEpub)
-  const server = await startStaticServer(args.baseline || args.dist, args.port)
+  const server = await startStaticServer(args.builds[0].dist, args.port)
   const tempRoot = mkdtempSync(join(tmpdir(), 'yb-perf-seed-'))
   const seedDir = args.keepSeed || join(tempRoot, 'seed')
   const seedMetaPath = join(seedDir, 'perf-meta.json')
@@ -1574,8 +1300,10 @@ async function main() {
     let meta
     if (args.keepSeed && existsSync(seedMetaPath)) {
       meta = JSON.parse(readFileSync(seedMetaPath, 'utf8'))
+      // 本机的资料跟着网址走，换了端口就读不到
+      if (meta.origin !== server.origin) throw new Error(`Seed was made for ${meta.origin}; run with the same --port`)
     } else {
-      meta = await prepareSeedProfile(devCfg, args.motion, args.mode, server.origin, fixture, seedDir)
+      meta = { ...(await prepareSeedProfile(devCfg, args.motion, args.mode, server.origin, fixture, seedDir)), origin: server.origin }
       if (args.keepSeed) writeFileSync(seedMetaPath, JSON.stringify(meta, null, 2))
     }
 
@@ -1599,12 +1327,14 @@ async function main() {
     const report = {
       timestamp: new Date().toISOString(),
       env,
-      results: args.baseline ? await runAlternatingCompare(args, server, devCfg, seedDir, meta) : await runSuiteForBuild('single', args.dist, server, devCfg, args, seedDir, meta),
+      results: await runBuilds(args, server, devCfg, seedDir, meta),
     }
 
-    const json = JSON.stringify(report, null, 2)
-    if (args.out) writeFileSync(args.out, json)
-    console.log(json)
+    // 原始数据一行一次，方便复核；屏幕上只印汇总
+    report.env.quiet = { maxLoad: quiet.max, waitedMs: Math.round(quiet.waited), gaveUp: quiet.gaveUp }
+    if (args.out) writeFileSync(args.out, JSON.stringify(report))
+    console.log(JSON.stringify(report.env))
+    console.log(args.scenarios === 'diagnose' ? JSON.stringify(report.results, null, 1) : table(report.results))
   } finally {
     await server.close()
     rmSafe(tempRoot)

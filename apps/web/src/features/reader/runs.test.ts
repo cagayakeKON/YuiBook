@@ -2,7 +2,7 @@ import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChapterBlock, Sentence } from '../../data/index.ts'
 import { computeLayout } from '../../engine/layout.ts'
-import { contentHash, covers, estimateRunHeight, grown, lookOf, mergePinned, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
+import { contentHash, covers, estimateRunHeight, grown, lookOf, mergePinned, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 
 /** size 是词数。四个字算一个词 */
 const block = (index: number, size = 100, style = 'body', text?: string): ChapterBlock => ({ key: `text-${index}`, type: 'text', style, sentences: [{ index, text: text ?? '雨'.repeat(size * 4), marks: [], words: [] } as unknown as Sentence] }) as ChapterBlock
@@ -95,7 +95,7 @@ test('窗口、字号、字体、注音、资料空间或正文内容变了，�
   const layout = computeLayout({ width: 1180, height: 820, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 })
   const baseSig = contentHash(blocks)
   const look = lookOf(layout, 'serif/true', runs, { space: 'guest', content: baseSig })
-  expect(look.startsWith('r2/')).toBe(true)
+  expect(look.startsWith('r3/')).toBe(true)
   expect(lookOf({ ...layout }, 'serif/true', splitRuns([...blocks]), { space: 'guest', content: contentHash([...blocks]) })).toBe(look)
   // 同长度改字：runs 长度与句数完全不变，但 contentHash 必须变化
   const sameLenEdited = blocks.map((b, i) => (i === 5 ? block(5, 100, 'body', '雪'.repeat(400)) : b))
@@ -119,6 +119,25 @@ test('窗口、字号、字体、注音、资料空间或正文内容变了，�
     lookOf(layout, 'serif/true', splitRuns([...blocks.slice(1), block(200, 101)]), { space: 'guest', content: baseSig }),
   ]
   expect(new Set([look, ...others]).size).toBe(8)
+})
+
+describe('版心一样就共用一份排版', () => {
+  const at = (panel: number, more: Partial<Parameters<typeof computeLayout>[0]> = {}) => computeLayout({ width: 1440, height: 900, open: true, paged: true, zoom: 0, ruby: true, ratio: panel / 1440, ...more })
+  const lookAt = (layout: ReturnType<typeof computeLayout>, style = 'serif/true') => lookOf(layout, style, runs, { space: 'guest', content: contentHash(blocks) })
+  test('1440 × 900、默认字号、一栏：解析宽 380、400、450 时版心都是 690，边距不一样也算同一种', () => {
+    const three = [380, 400, 450].map((w) => at(w))
+    expect(three.map((l) => l.panel)).toEqual([380, 400, 450])
+    expect(three.map(textWidth)).toEqual([690, 690, 690])
+    expect(new Set(three.map((l) => l.pad)).size).toBe(3)
+    expect(new Set(three.map((l) => lookAt(l))).size).toBe(1)
+  })
+  test('版心的宽、高，栏数，字号，行距，字体和注音，只要一样不同就不共用', () => {
+    const base = at(400)
+    const others = [at(620), at(400, { height: 860 }), at(400, { open: false }), at(400, { zoom: 1 }), { ...base, lineHeight: base.lineHeight + 0.1 }]
+    const all = [lookAt(base), ...others.map((l) => lookAt(l)), lookAt(base, 'sans/true'), lookAt(base, 'serif/false')]
+    expect(textWidth(at(620))).not.toBe(690)
+    expect(new Set(all).size).toBe(all.length)
+  })
 })
 
 describe('长章有界挂载窗口与固定块合并', () => {

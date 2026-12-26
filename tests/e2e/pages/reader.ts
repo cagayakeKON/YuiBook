@@ -97,6 +97,53 @@ export class Reader extends Base {
       return { first, now: look() }
     })
   }
+  /** 眼前这一页上的字和图，按读的顺序。字写成 句子/第几个词，只算开头在这一页上的；图写成 块的编号 */
+  onPage = (): Promise<string[]> =>
+    this.scroller.evaluate(
+      (track, { word, sentence }) => {
+        const inside = (e: Element) => {
+          const r = e.getClientRects()[0]
+          return !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
+        }
+        return [...track.querySelectorAll<HTMLElement>(`[data-testid="${word}"], [data-block]`)].filter(inside).map((e) => (e.dataset.block !== undefined ? `#${e.dataset.block}` : `${e.closest<HTMLElement>(`[data-testid="${sentence}"]`)?.dataset.id}/${e.dataset.id}`))
+      },
+      { word: ids.reader.word, sentence: ids.reader.sentence },
+    )
+  /** 一章里所有的字和图，按读的顺序，写法和 onPage 一样。从存着的正文里取，不看画面 */
+  inChapter = (chapter: string): Promise<string[]> =>
+    this.page.evaluate(
+      async ({ book, chapter }) => {
+        const db = await new Promise<IDBDatabase>((done, fail) => {
+          const open = indexedDB.open('yuibook-content')
+          open.onsuccess = () => done(open.result)
+          open.onerror = () => fail(open.error)
+        })
+        const text = await new Promise<{ sentences: { id: string; words: unknown[] }[]; blocks: { type: string; sentences?: string[] }[] }>((done, fail) => {
+          const get = db.transaction('files').objectStore('files').get(`books/${book}/text/${chapter}.json`)
+          get.onsuccess = () => done(get.result.data)
+          get.onerror = () => fail(get.error)
+        })
+        db.close()
+        return text.sentences.flatMap((s) => s.words.map((_, n) => `${s.id}/${n}`))
+      },
+      { book: new URL(this.page.url()).pathname.split('/').pop() ?? '', chapter },
+    )
+  /** 用键盘翻一页，等眼前换成别的 */
+  async flip(to: 'ArrowRight' | 'ArrowLeft', before?: string[]): Promise<string[]> {
+    const old = (before ?? (await this.onPage())).join()
+    await this.page.keyboard.press(to)
+    let now: string[] = []
+    await expect
+      .poll(
+        async () => {
+          now = await this.onPage()
+          return now.join()
+        },
+        { intervals: [20, 40, 80], timeout: 5000 },
+      )
+      .not.toBe(old)
+    return now
+  }
   /** 眼前开头的第一句 */
   firstSentence = () =>
     this.page.evaluate(() => {

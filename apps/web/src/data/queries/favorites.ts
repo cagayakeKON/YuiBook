@@ -160,9 +160,12 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
   const place = favoritePlace(library, f)
   // 仍可跳回原文，但换过解释语言的书不能覆盖收藏时的原句和译文。
   const live = place?.book.record.explainLang === (f.explainLang ?? NATIVE) ? place.book.sentences[place.index] : undefined
-  const entry = f.kind === 'word' && place ? library.words.get(wordKey(f.lang, f.text)) : undefined
   const here = f.kind === 'word' ? live?.words.find((w) => matchesWord(f, w)) : undefined
-  const head = entry ? headword(entry, here) : undefined
+  /** 收藏时没有记下读音的，才去全部的书里找。找一次要把读进来的正文都数一遍，回到书架时会卡一下 */
+  const readingInBooks = () => {
+    const entry = f.kind === 'word' && place ? library.words.get(wordKey(f.lang, f.text)) : undefined
+    return entry && headword(entry, here).lemmaReading
+  }
   // 单词的意思是收藏时那一句里的，以后不跟着变。那时还没有解释的，看现在有没有
   const now = f.kind === 'sentence' ? { meaning: '', detail: '' } : liveOf(live, f)
   const same = live?.text === (f.sentence?.text ?? f.text)
@@ -175,7 +178,7 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     kind: f.kind,
     lang: f.lang,
     text,
-    reading: f.own.reading ?? (f.reading || head?.lemmaReading || ''),
+    reading: f.own.reading ?? (f.reading || readingInBooks() || ''),
     unusual: !!here?.dictionaryReading,
     meaning: f.own.meaning ?? (f.kind === 'sentence' ? live?.translation || (live && !same ? '' : f.meaning) : f.meaning || now.meaning),
     detail: f.kind === 'sentence' ? live?.structure || (live && !same ? '' : f.detail) : f.detail || now.detail,

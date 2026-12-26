@@ -34,7 +34,7 @@ const Root = styled('figure')({
 /** 图还没有存好，或者原书里就缺了这张 */
 const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--art-height)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })
 
-export function Figure({ bookId, image, measuring = false }: { bookId: string; image: ImageOf; measuring?: boolean }) {
+export function Figure({ bookId, block, image, measuring = false }: { bookId: string; block: string; image: ImageOf; measuring?: boolean }) {
   const { t } = useTranslation(['reader', 'common'])
   const url = useBookImage(bookId, measuring ? '' : image.file)
   const [large, setLarge] = useState(false)
@@ -45,7 +45,7 @@ export function Figure({ bookId, image, measuring = false }: { bookId: string; i
     return <Root data-size={image.size} data-known={width && height ? '' : undefined} aria-hidden="true" style={vars} />
   }
   return (
-    <Root data-size={image.size} data-known={width && height ? '' : undefined} data-testid={ids.reader.picture} data-id={image.file} style={vars}>
+    <Root data-size={image.size} data-known={width && height ? '' : undefined} data-testid={ids.reader.picture} data-id={image.file} data-block={block} style={vars}>
       {url ? (
         <Pressable data-testid={ids.reader.pictureOpen} data-id={image.file} aria-label={t('openPicture')} onClick={() => setLarge(true)}>
           <img src={url} alt={alt} width={width || undefined} height={height || undefined} />

@@ -1,9 +1,9 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Book, type Chapter, keepLastPage } from '../../data/index.ts'
+import { type Book, type Chapter, keepLastPage, type LastPage, lastPageOf } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { motion } from '../../theme/index.ts'
-import { allSentences, firstRect, indexIn, lastRect, sentenceOf, sentencesInRuns, wordOf } from './dom.ts'
+import { allSentences, charRect, firstChar, firstRect, indexIn, lastRect, sentenceOf, sentencesInRuns, wordOf } from './dom.ts'
 import { reader, useReader } from './store.ts'
 import type { Runs } from './useRuns.ts'
 
@@ -41,16 +41,31 @@ interface Input {
   flow: Runs
 }
 
+interface Pages extends Position, Drag {
+  /** 第几页。从中间排起的一章，这个数字只用来摆位置，可以是负数，不能给人看；能给人看的时候 pages 不是 null */
+  page: number
+  pages: number | null
+  /** 在这一章的第一页、最后一页。还不知道时都不是 */
+  atStart: boolean
+  atEnd: boolean
+}
 /**
  * 翻页：正文排成一栏一栏，整条左右移动。
  * 第几页是从页面上量出来的，动画走到一半时量也对，因为量的是相对位置。
  */
-export function usePages({ track, book, chapter, previous, next, plate, layout, version, flow }: Input): Position & Drag & { page: number; pages: number | null } {
+export function usePages({ track, book, chapter, previous, next, plate, layout, version, flow }: Input): Pages {
   const [page, setPage] = useState(0)
   const now = useRef(page)
   const before = useRef<DOMRect | undefined>(undefined)
   const { side, paged, width } = layout
   const { pages, whole, blank, moves, covers, runs, runsOnPage, syncPage } = flow
+  /** 眼前没有句子开头：停在很长的一句的第几个字，或者哪一张图。去了别处（at、seq 换了）就不算数 */
+  const mark = useRef<(NonNullable<LastPage['spot']> & { seq: number }) | null>(null)
+  const marked = useCallback(() => {
+    const s = useReader.getState()
+    const { seq, ...spot } = mark.current ?? { seq: -1, at: -1 }
+    return seq === s.requestSeq && spot.at === book.indexOf(s.at) ? spot : null
+  }, [book])
   /** 要翻过去的那一页还没有画好，画好了再翻 */
   const waiting = useRef(0)
   const stillFrame = useRef(0)
@@ -81,6 +96,17 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     const i = book.indexOf(spot.id)
     return wordOf(root, i, spot.word, runs) ?? sentenceOf(root, i, runs)
   }, [track, book, runs])
+  /** 重新排版时跟着哪里走：点过的词、停着的那一句。停在很长的一句中间、一张图上时，跟着那个字、那张图 */
+  const place = useCallback((): DOMRect | undefined => {
+    const spot = marked()
+    const root = track.current
+    if (root && spot) {
+      const el = spot.block === undefined ? sentenceOf(root, spot.at, runs) : root.querySelector(`[data-block="${CSS.escape(spot.block)}"]`)
+      const rect = el && (spot.block === undefined ? charRect(el, spot.offset ?? 0) : firstRect(el))
+      if (rect) return rect
+    }
+    return firstRect(anchor())
+  }, [track, runs, anchor, marked])
 
   const move = useCallback(
     (to: number, { still = false } = {}) => {
@@ -88,7 +114,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       if (!root) return
       cancelAnimationFrame(stillFrame.current)
       stillFrame.current = 0
-      const nextPage = Math.max(0, to)
+      const nextPage = Math.max(flow.edges().first ?? Number.NEGATIVE_INFINITY, to)
       const nextTransform = `translateX(${-nextPage * width}px)`
       root.toggleAttribute('data-still', still)
       root.style.transform = nextTransform
@@ -102,25 +128,43 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       setPage((old) => (old === nextPage ? old : nextPage))
       syncPage(nextPage, !still)
     },
-    [track, width, syncPage],
+    [track, width, syncPage, flow.edges],
   )
 
-  /** 眼前的第一句。扉页和只有图的地方没有 */
+  const onPlatePage = () => plate && now.current === flow.edges().first
+  /**
+   * 眼前读到哪一句，只说真的看得见的。扉页没有。
+   * 这一页没有句子开头，就是很长的那一句，另外记下第几个字；只有图，就还是刚才那一句，另外记下哪张图。
+   */
   const here = () => {
     const root = track.current
-    if (!root || (plate && now.current === 0)) return null
+    const { at: old, requestSeq: seq } = useReader.getState()
+    mark.current = null
+    if (!root || onPlatePage()) return null
     const trackLeft = root.getBoundingClientRect().left
     const list = pageCandidates(root, now.current)
-    const found = list.find((e) => pageFromLeft(firstRect(e), trackLeft) >= now.current) ?? list.at(-1)
-    return book.ids[indexIn(found)] ?? null
+    const spans = list.map((e) => [pageFromLeft(firstRect(e), trackLeft), e] as const)
+    const starting = spans.find(([p]) => p === now.current)?.[1]
+    if (starting) return book.ids[indexIn(starting)] ?? null
+    const before = spans.filter(([p]) => p < now.current).at(-1)?.[1]
+    if (before && pageFromLeft(lastRect(before), trackLeft) >= now.current) {
+      const at = indexIn(before)
+      mark.current = { at, seq, offset: firstChar(before, (r) => pageFromLeft(r, trackLeft) >= now.current) }
+      return book.ids[at] ?? null
+    }
+    const block = [...root.querySelectorAll<HTMLElement>('[data-block]')].find((e) => pageFromLeft(firstRect(e), trackLeft) === now.current)?.dataset.block
+    // 从后一章翻回来，最后一页只有图：记图前面的那一句
+    const kept = old ?? book.ids[indexIn(before)] ?? null
+    if (block && kept) mark.current = { at: book.indexOf(kept), seq, block }
+    return kept
   }
   // 横屏开合解析时，正在读的那一行平移过去，而不是跳走
   useLayoutEffect(
     () =>
       useReader.subscribe((s, old) => {
-        if (side && paged && !!s.open !== !!old.open) before.current = firstRect(anchor() ?? track.current?.querySelector('[data-sentence]'))
+        if (side && paged && !!s.open !== !!old.open) before.current = place() ?? firstRect(track.current?.querySelector('[data-sentence]'))
       }),
-    [anchor, track, side, paged],
+    [place, track, side, paged],
   )
   /** 上一次对位置时是哪种排版。只是换了字体、挪了几个像素的，不用从头找 */
   const settled = useRef<unknown>(null)
@@ -143,18 +187,30 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     const s = useReader.getState()
     const spot = s.anchor ?? (s.at ? { id: s.at, word: null } : null)
     const spotIndex = spot ? book.indexOf(spot.id) : -1
+    if (firstMount && !edge && spotIndex >= 0) {
+      const kept = lastPageOf(book.id)
+      if (kept?.chapter === chapter.id && kept.spot?.at === spotIndex) mark.current = { ...kept.spot, seq: s.requestSeq }
+    }
     const fast = firstMount && !edge && !before.current && spot?.word == null && spotIndex >= 0 ? flow.knownPage(spotIndex) : null
-    const el = fast === null ? anchor() : null
-    // 页数要现在量的：换章的这一刻，画面上的页数还是旧的
-    const last = (flow.count() ?? 1) - 1
-    move(fast !== null ? fast : el ? pageOf(el) : edge === 'end' ? last : edge === 'start' || arriving || !chapter.blocks ? 0 : Math.min(now.current, flow.count() === null ? now.current : last), { still: true })
+    const at = fast === null ? place() : undefined
+    // 头尾要现在量的：换章的这一刻，画面上的还是旧的
+    const { first, last } = flow.edges()
+    move(fast !== null ? fast : at ? pageAt(at) : edge === 'end' ? (last ?? 0) : edge === 'start' || arriving || !chapter.blocks ? (first ?? 0) : last === null ? now.current : Math.min(now.current, last), { still: true })
     if (edge && chapter.blocks) reader.place(here())
-    if (arriving && !prefersReducedMotion()) root.querySelector('article')?.animate([{ opacity: 0 }, { opacity: 1 }], 160)
+    if (arriving && !flow.apart && !prefersReducedMotion()) root.querySelector('article')?.animate([{ opacity: 0 }, { opacity: 1 }], 160)
     const from = before.current
     before.current = undefined
-    const to = from ? firstRect(el ?? anchor()) : undefined
+    const to = from ? place() : undefined
     if (from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 240, easing: motion.page })
   }, [layout, chapter.id, chapter.blocks, version, moves, blank])
+  // 从中间排起的换到了整章的位置上：字在屏幕上一动不动，只是页码要改过来
+  const epoch = useRef(flow.epoch)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 每换一次只改一次页码
+  useLayoutEffect(() => {
+    const joined = flow.epoch > epoch.current
+    epoch.current = flow.epoch
+    if (joined && paged && !blank) move(now.current + flow.shift, { still: true })
+  }, [flow.epoch])
   // 补好一份就看一眼：等着翻的那一页好了没有
   // biome-ignore lint/correctness/useExhaustiveDependencies: 补好一份就看一次
   useLayoutEffect(() => {
@@ -167,16 +223,23 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 字体变了要重新量
   useEffect(() => {
     const root = track.current
-    const starts = paged && !blank && whole && !layout.panel && chapter.blocks && pages !== null ? flow.starts() : null
-    if (!root || !starts || pages === null) return
+    const exact = paged && !blank && whole && !layout.panel && chapter.blocks ? flow.exact() : null
+    if (!root || !exact) return
+    const spot = marked()
+    const extra = spot ? { spot } : {}
+    // 眼前的页和整章的页码还没有对上：只留每一份的位置，下次从句子算出是哪一页，不写猜的页码
+    if (pages === null) return keepLastPage(book.id, { look: flow.look, chapter: chapter.id, first: 0, last: -1, page: 0, ...exact, ...extra })
     const trackLeft = root.getBoundingClientRect().left
     const seen = pageCandidates(root, page).filter((e) => pageFromLeft(firstRect(e), trackLeft) === page)
     const [first, last] = [indexIn(seen[0]), indexIn(seen.at(-1))]
-    if (first >= 0) keepLastPage(book.id, { look: flow.look, chapter: chapter.id, first, last, page, pages, starts })
+    if (first >= 0) keepLastPage(book.id, { look: flow.look, chapter: chapter.id, first, last, page, ...exact })
+    else if (spot) keepLastPage(book.id, { look: flow.look, chapter: chapter.id, first: spot.at, last: spot.at, page, ...exact, spot })
   }, [track, book.id, chapter.id, chapter.blocks, paged, blank, whole, layout, moves, version, page, pages])
 
-  const past = (to: number) => to >= (flow.count() ?? Number.POSITIVE_INFINITY)
-  const beyond = (to: number) => (to < 0 ? previous : past(to) ? next : undefined)
+  /** 眼前几页的边不等于一章的头尾：头尾真的排到了才算 */
+  const past = (to: number) => to > (flow.edges().last ?? Number.POSITIVE_INFINITY)
+  const ahead = (to: number) => to < (flow.edges().first ?? Number.NEGATIVE_INFINITY)
+  const beyond = (to: number) => (ahead(to) ? previous : past(to) ? next : undefined)
   const turn = (delta: number) => {
     const root = track.current
     if (!root || blank) {
@@ -185,7 +248,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     }
     const to = now.current + delta
     const other = beyond(to)
-    const outside = to < 0 || past(to)
+    const outside = ahead(to) || past(to)
     if (!outside && !covers(to)) {
       waiting.current = delta
       flow.reach(delta)
@@ -197,24 +260,28 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     else reader.quiet()
     reader.leave()
     reader.move()
-    if (other) return reader.turnTo(other.id, to < 0 ? 'end' : 'start')
+    if (other) return reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
     move(outside ? now.current : to)
     reader.place(here())
   }
   return {
     page,
     pages,
+    atStart: page === flow.bounds.first,
+    atEnd: page === flow.bounds.last,
     turn,
     drag(dx) {
       const root = track.current
       if (!root || blank) return
+      flow.hold(true)
       const to = now.current - Math.sign(dx)
       // 前后没有了就拉不太动；下一章、下一页还没画出来，拉得动一半
-      const by = to >= 0 && !past(to) && covers(to) ? dx : dx * (beyond(to) || (to >= 0 && !whole) ? 0.5 : 0.25)
+      const by = !ahead(to) && !past(to) && covers(to) ? dx : dx * (beyond(to) || (!ahead(to) && !whole) ? 0.5 : 0.25)
       root.setAttribute('data-still', '')
       root.style.transform = `translateX(${by - now.current * width}px)`
     },
     drop(delta) {
+      flow.hold(false)
       const root = track.current
       if (!root) return
       root.removeAttribute('data-still')
