@@ -1,27 +1,35 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Sentence, setSettings, useSettings } from '../../data/index.ts'
-import { clampSplit, SPLIT_BAR, SPLIT_MIN, splitMax } from '../../engine/layout.ts'
+import { chosenRatio, SPLIT_BAR, SPLIT_MIN, splitMax, splitRatio, splitTapped, UNSET } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { useExplain } from '../explain/index.ts'
-import { OriginalBar, Steps, Study } from './Study.tsx'
-import { reader } from './store.ts'
-import { useNoteFocus } from './useNoteFocus.ts'
+import { corner, hideScrollbar, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { Pressable } from '../../ui/index.ts'
+import { type Explaining, useExplain } from '../explain/index.ts'
+import { GrammarPoints } from './GrammarPoints.tsx'
+import { RULE, size, unit } from './look.ts'
+import { NoteText, useNoting, WriteNote } from './Noting.tsx'
+import { Particles } from './Particles.tsx'
+import { SplitBar, SplitSteps } from './SplitBar.tsx'
+import { SplitVocabulary } from './SplitVocabulary.tsx'
+import { Structure } from './Structure.tsx'
+import { type Opened, type Part, reader, useReader } from './store.ts'
+import { Translation } from './Translation.tsx'
+import { useEntries } from './words.tsx'
 
 /** 竖屏：上面是正文，下面是解释，中间一条线。没有浮起来的面板，也不重复写一遍原句 */
 const Root = styled('section')({
+  ...unit,
   position: 'absolute',
   zIndex: 5,
   inset: 'auto 0 var(--keyboard,0px)',
   display: 'flex',
   flexDirection: 'column',
-  // 解释短就只占那么高，剩下的还给正文
-  maxHeight: `calc(${SPLIT_BAR}px + (100% - var(--keyboard,0px)) * var(--split))`,
-  // 还在查的时候先占好，不一点一点往上顶
-  '&[data-asking]': { height: `calc(${SPLIT_BAR}px + (100% - var(--keyboard,0px)) * var(--split))` },
-  fontSize: 'var(--panel-font)',
+  // 换一样看、内容还没有查到，高度都不变，正文不会上下跳
+  height: `calc(${SPLIT_BAR}px + (100% - var(--keyboard,0px)) * var(--split))`,
+  '--inset': 'clamp(16px,4.4vw,40px)',
+  fontSize: size(14),
   lineHeight: 1.6,
   color: role('on-surface'),
 })
@@ -30,47 +38,101 @@ const Original = styled('div')({
   position: 'relative',
   flex: 'none',
   height: SPLIT_BAR,
-  padding: '2px var(--inset) 0',
+  padding: '0 9px 0 14px',
   background: role('surface'),
   '&::before': { content: '""', position: 'absolute', inset: 'auto 0 100%', height: 18, pointerEvents: 'none', background: `linear-gradient(transparent,${role('surface')})` },
-  '& > div': { marginInline: -8 },
+  '@media (min-width: 700px)': { paddingInline: 'calc(var(--inset) - 6px)' },
 })
 const Divider = styled('div')({
   position: 'relative',
   zIndex: 2,
   flex: 'none',
   height: 1,
-  background: `color-mix(in srgb, ${role('primary')} 42%, ${role('outline-variant')})`,
+  background: role('outline-variant'),
   cursor: 'row-resize',
   touchAction: 'none',
   // 线很细，上下都留出手指按得到的地方。按钮在它上面一层
   '&::before': { content: '""', position: 'absolute', inset: '-10px 0 -20px' },
-  '&::after': { content: '""', position: 'absolute', left: '50%', top: -2, width: 36, height: 5, marginLeft: -18, borderRadius: corner.indicator, background: role('primary'), transition: 'width .16s, margin .16s' },
-  '&:hover::after, &[data-held]::after': { width: 52, marginLeft: -26 },
+  '&::after': { content: '""', position: 'absolute', left: '50%', top: -1.5, width: 44, height: 4, marginLeft: -22, borderRadius: corner.indicator, background: `color-mix(in srgb, ${role('primary')} 64%, ${role('outline-variant')})`, transition: 'background .16s' },
+  '&:hover::after, &[data-held]::after': { background: role('primary') },
   '&:focus-visible': { outline: 'none', '&::after': { outline: `2px solid ${role('primary')}`, outlineOffset: 3 } },
 })
-const Pane = styled('div')({ minHeight: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column', background: role('paper'), '&:not([data-typing])': { paddingBottom: SAFE_BOTTOM } })
-const Scroll = styled('div')({
-  minHeight: 0,
-  flex: '1 1 auto',
+const Pane = styled('div')({ minHeight: 0, flex: 1, display: 'flex', flexDirection: 'column', containerType: 'size', background: role('paper'), '&:not([data-typing])': { paddingBottom: SAFE_BOTTOM } })
+/** 译文留在上面，下面换哪一样看都在。很长的在自己这一块里滚 */
+const Lead = styled('div')({ flex: 'none', padding: '13px var(--inset) 4px', '--help-margin': '8px 0 4px', '&:empty': { padding: 0 } })
+const Quote = styled('div')({ position: 'relative' })
+const Text = styled('div')({
+  maxHeight: `min(${size(118)},32cqh)`,
   overflow: 'hidden auto',
   overscrollBehavior: 'contain',
-  scrollbarWidth: 'none',
-  '&::-webkit-scrollbar': { display: 'none' },
-  padding: '20px var(--inset) 4px',
-  '--help-margin': '0 0 16px',
+  scrollbarWidth: 'thin',
+  fontSize: size(17),
+  lineHeight: 1.7,
+  fontWeight: 550,
+  textWrap: 'pretty',
+  overflowWrap: 'anywhere',
 })
-const Foot = styled(Steps)({ marginInline: 'var(--inset)', '& > button': { marginInline: -10 } })
+const Tabs = styled('div')({
+  flex: 'none',
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 10,
+  padding: '0 calc(var(--inset) + 2px)',
+  borderBottom: `1px solid ${RULE}`,
+  '@media (min-width: 700px)': { justifyContent: 'flex-start', gap: 36 },
+})
+const Tab = styled(Pressable)({
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  minHeight: 44,
+  padding: '0 3px',
+  borderRadius: corner.indicator,
+  fontSize: size(14),
+  fontWeight: 500,
+  whiteSpace: 'nowrap',
+  color: role('on-surface-variant'),
+  // 放不下时四个一起让，写不完的用省略号，不叠在一起
+  minWidth: 0,
+  '& > span': { overflow: 'hidden', textOverflow: 'ellipsis' },
+  '& > small': { fontSize: size(11), fontWeight: 400, fontVariantNumeric: 'tabular-nums', opacity: 0.9 },
+  // 写过笔记的，后面一个小点
+  '& > i': { width: 5, height: 5, marginLeft: 1, borderRadius: '50%', background: role('primary') },
+  '&[aria-selected=true]': { color: role('primary'), fontWeight: 650, '&::before': { content: '""', position: 'absolute', inset: 'auto 1px -1px', height: 3, borderRadius: corner.indicator, background: role('primary') } },
+  '&.Mui-focusVisible': { outlineOffset: -3 },
+  // 相邻两个之间的空也按得到
+  '&::after': { content: '""', position: 'absolute', inset: '0 -5px' },
+})
+const Views = styled('div')({ position: 'relative', flex: 1, minHeight: 0 })
+/** 四样都在，只看得见一样，各自滚到哪里都留着 */
+const View = styled('div')({
+  position: 'absolute',
+  inset: 0,
+  overflow: 'hidden auto',
+  overscrollBehavior: 'contain',
+  ...hideScrollbar,
+  padding: '13px var(--inset) 24px',
+  '&[data-words]': { padding: '1px calc(var(--inset) - 7px) 20px', '& > h2': { marginInline: 7 }, '& > h2 + ul': { marginInline: 0 } },
+  '&[data-off]': { visibility: 'hidden' },
+})
+const NoteHead = styled('div')({ display: 'flex', alignItems: 'center', height: 32, marginBottom: 6, '& > h2': { margin: '0 auto 0 0', fontSize: size(15), lineHeight: 1.5, fontWeight: 600 } })
 
 const STEP = 0.04
 /** 拖得比最矮的还低这么多，就是要收起来 */
 const CLOSE = 0.1
 
-interface SplitProps {
+interface ChosenProps {
+  word: number | null
+  phrase: number | null
+  span?: Opened['span'] | undefined
+}
+interface SplitProps extends ChosenProps {
   book: Book
   auto: boolean
   s: Sentence
-  word: number | null
+  /** 第几次点开。同一句再点一次也从头看起 */
+  turn: number
   height: number
   /** 软键盘开着，地方都留给正在写的笔记 */
   typing: boolean
@@ -80,60 +142,113 @@ interface SplitProps {
   extra?: ReactNode
   onStep(delta: number): void
 }
-export function SplitAnalysis({ book, auto, s: stored, word, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
+export function SplitAnalysis({ book, auto, s: stored, turn, word, phrase, span, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
   const { t, i18n } = useTranslation('reader')
   const kept = useSettings((x) => x.splitRatio)
-  const [ratio, setRatio] = useState(kept)
-  const shown = clampSplit(ratio, height)
+  /** 正在拖的时候 */
+  const [dragged, setDragged] = useState<number | null>(null)
+  const shown = splitRatio(dragged === null ? kept : chosenRatio(dragged), height)
   const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const root = useRef<HTMLElement>(null)
-  const scroll = useRef<HTMLDivElement>(null)
-  const note = useRef<HTMLTextAreaElement>(null)
-  useNoteFocus(note)
-  // 换了一句从头看起
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 只看是不是换了一句
-  useLayoutEffect(() => void scroll.current?.scrollTo({ top: 0 }), [stored.id])
-  // 在原句里点了一个词，下面把它露出来。软键盘把这里挤矮时，正在写的笔记也要看得见
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 换了词、换了句子才滚
-  useLayoutEffect(() => {
-    const box = scroll.current
-    if (!box) return
-    box.querySelector('[data-vocabulary] > [data-on]')?.scrollIntoView({ block: 'nearest' })
-    const observer = new ResizeObserver(() => {
-      if (document.activeElement === note.current) note.current?.scrollIntoView({ block: 'nearest' })
-    })
-    observer.observe(box)
-    return () => observer.disconnect()
-  }, [word, stored.id])
-  const settle = (next: number) => {
-    const r = clampSplit(next, height)
-    setRatio(r)
-    setSettings({ splitRatio: r })
-  }
+  // 换一句、又点开一次，译文和下面都是新的一块，自然停在最上面。不用再滚，也就不会先闪一下别的地方
+  const fresh = `${stored.id}/${turn}`
   return (
-    <Root ref={root} data-analysis-sheet="" data-asking={ex.asking || undefined} data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown, '--inset': 'clamp(18px,5vw,44px)' } as CSSProperties}>
+    <Root ref={root} data-analysis-sheet="" data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown } as CSSProperties}>
       <Original>
-        <OriginalBar book={book} s={ex.s} closeLabel={t('collapse')} onListenOnce={onListenOnce} />
+        <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
       </Original>
-      <Handle ratio={shown} height={height} root={root} onMove={setRatio} onSettle={settle} />
+      <Handle
+        ratio={shown}
+        height={height}
+        root={root}
+        onMove={setDragged}
+        onSettle={(next) => {
+          setDragged(null)
+          setSettings({ splitRatio: next === UNSET ? next : splitRatio(next, height) })
+        }}
+      />
       <Pane data-typing={typing || undefined}>
-        <Scroll ref={scroll} data-study="">
-          <Study key={stored.id} book={book} ex={ex} word={word} side={false} note={note} onEdit={onEdit} extra={extra} />
-        </Scroll>
-        {!typing && <Foot book={book} s={ex.s} onStep={onStep} />}
+        <Lead key={`lead ${fresh}`}>
+          <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
+        </Lead>
+        <Study key={fresh} book={book} ex={ex} word={word} phrase={phrase} span={span} />
+        {!typing && <SplitSteps book={book} s={ex.s} onStep={onStep} />}
       </Pane>
     </Root>
+  )
+}
+
+const PARTS: readonly Part[] = ['words', 'structure', 'grammar', 'note']
+/** 词语、句子结构、语法、笔记，一次看一样 */
+function Study({ book, ex, word, phrase, span }: { book: Book; ex: Explaining } & ChosenProps) {
+  const { t } = useTranslation('reader')
+  const { s } = ex
+  const part = useReader((x) => x.part)
+  const { entries, particles } = useEntries({ book, ex, word })
+  const noting = useNoting(book, s)
+  const id = useId()
+  const names = { words: t('study.words'), structure: t('study.structure'), grammar: t('grammar'), note: t('note') }
+  const counts = { words: entries.length, structure: 0, grammar: s.grammar.length, note: 0 }
+  const views = {
+    words: (
+      <>
+        <SplitVocabulary book={book} ex={ex} phrase={phrase} entries={entries} />
+        <Particles book={book} ex={ex} particles={particles} side={false} />
+      </>
+    ),
+    structure: <Structure book={book} ex={ex} span={span} side={false} />,
+    grammar: <GrammarPoints book={book} ex={ex} span={span} side={false} />,
+    note: (
+      <>
+        <NoteHead>
+          <h2>{t('study.myNote')}</h2>
+          <WriteNote noting={noting} brief />
+        </NoteHead>
+        <NoteText book={book} s={s} noting={noting} />
+      </>
+    ),
+  }
+  const key = (e: KeyboardEvent<HTMLElement>) => {
+    const now = PARTS.indexOf(part)
+    const to = { ArrowRight: now + 1, ArrowLeft: now - 1, Home: 0, End: PARTS.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    const next = PARTS.at(to % PARTS.length) ?? part
+    reader.turn(next)
+    e.currentTarget.querySelector<HTMLElement>(`[data-id=${next}]`)?.focus()
+  }
+  return (
+    <>
+      <Tabs role="tablist" aria-label={t('analysis')} onKeyDown={key}>
+        {PARTS.map((p) => (
+          <Tab key={p} role="tab" id={`${id}${p}`} data-testid={ids.reader.studyTab} data-id={p} aria-selected={p === part} aria-controls={`${id}${p}-view`} tabIndex={p === part ? 0 : -1} onClick={() => reader.turn(p)}>
+            <span>{names[p]}</span>
+            {counts[p] > 0 && <small>{counts[p]}</small>}
+            {p === 'note' && !!noting.text && <i />}
+          </Tab>
+        ))}
+      </Tabs>
+      <Views>
+        {PARTS.map((p) => (
+          <View key={p} role="tabpanel" id={`${id}${p}-view`} aria-labelledby={`${id}${p}`} data-study={p === part ? '' : undefined} data-off={p === part ? undefined : ''} data-words={p === 'words' ? '' : undefined} data-vocabulary={p === 'words' ? '' : undefined} inert={p !== part}>
+            {views[p]}
+          </View>
+        ))}
+      </Views>
+    </>
   )
 }
 
 interface HandleProps {
   ratio: number
   height: number
-  root: React.RefObject<HTMLElement | null>
-  onMove(ratio: number): void
+  root: RefObject<HTMLElement | null>
+  /** null 是没有在拖 */
+  onMove(ratio: number | null): void
   onSettle(ratio: number): void
 }
-/** 正文和解释之间的线。拖动改高度；不方便拖的点一下，在一半和最高之间换；键盘用方向键 */
+/** 正文和解释之间的线。拖动改高度；不方便拖的点一下，见 splitTapped；键盘用方向键 */
 function Handle({ ratio, height, root, onMove, onSettle }: HandleProps) {
   const { t } = useTranslation('reader')
   const [held, setHeld] = useState(false)
@@ -148,14 +263,14 @@ function Handle({ ratio, height, root, onMove, onSettle }: HandleProps) {
     const from = start.current
     start.current = null
     setHeld(false)
-    if (!from || cancelled) return onMove(ratio)
-    if (!from.moved) return onSettle(ratio > max - 0.02 ? 0.5 : max)
+    if (!from || cancelled) return onMove(null)
+    if (!from.moved) return onSettle(splitTapped(ratio, height))
     const next = at(e.clientY)
     if (next < SPLIT_MIN - CLOSE) reader.close()
-    else onSettle(next)
+    else onSettle(chosenRatio(next))
   }
   const key = (e: KeyboardEvent<HTMLElement>) => {
-    const next = { ArrowUp: ratio + STEP, ArrowRight: ratio + STEP, ArrowDown: ratio - STEP, ArrowLeft: ratio - STEP, Home: SPLIT_MIN, End: max, Enter: ratio > max - 0.02 ? 0.5 : max }[e.key]
+    const next = { ArrowUp: ratio + STEP, ArrowRight: ratio + STEP, ArrowDown: ratio - STEP, ArrowLeft: ratio - STEP, Home: SPLIT_MIN, End: max, Enter: splitTapped(ratio, height) }[e.key]
     if (next === undefined) return
     e.preventDefault()
     e.stopPropagation()

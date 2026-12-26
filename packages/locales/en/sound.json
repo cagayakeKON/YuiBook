@@ -9,6 +9,8 @@
   "loop": "Repeat sentence",
   "loopHint": "Repeat sentence  L",
   "gap": "Pause after each sentence to repeat it",
+  "background": "Background playback",
+  "backgroundHint": "Keep listening after you leave the book. This device only.",
   "source": "Voice",
   "panel": "Sound",
   "recording": "Recording",

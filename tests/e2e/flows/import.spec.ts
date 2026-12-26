@@ -88,6 +88,27 @@ test.describe('导入 EPUB', () => {
     await expect(reader.folio).toHaveText(page ?? '')
     await expect(reader.sentence(id)).toBeInViewport()
   })
+  test('往回翻到上一章停在它的最后一页，再往后翻是下一章的开头', async ({ app, page }) => {
+    const reader = await importBook(app)
+    await reader.turnBy('pages')
+    // 几章的页数不一样。拿错了页数，就会停在中间，或者翻到空的地方
+    for (const [chapter, before] of [
+      ['c004', 'c003'],
+      ['c003', 'c002'],
+    ] as const) {
+      await reader.goTo(chapter)
+      await expect(reader.sentence(`${chapter}-0001`).first()).toBeInViewport()
+      await page.keyboard.press('ArrowLeft')
+      await expect(reader.text).toHaveAttribute('data-id', before)
+      await expect.poll(async () => /(\d+) \/ (\d+)/.exec((await reader.folio.textContent()) ?? '')?.slice(1)).toEqual([expect.any(String), expect.any(String)])
+      const [at, count] = /(\d+) \/ (\d+)/.exec((await reader.folio.textContent()) ?? '')?.slice(1) ?? []
+      expect(at).toBe(count)
+      expect(await reader.firstInView()).toContain(before)
+      await page.keyboard.press('ArrowRight')
+      await expect(reader.text).toHaveAttribute('data-id', chapter)
+      await expect(reader.sentence(`${chapter}-0001`).first()).toBeInViewport()
+    }
+  })
   test('点一句，词典切好的词和读音都在', async ({ app }) => {
     const reader = await importBook(app)
     await reader.seeDetails('c002-0002', 0)

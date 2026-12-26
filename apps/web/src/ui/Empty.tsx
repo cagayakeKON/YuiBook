@@ -1,4 +1,4 @@
-import { type CSSObject, styled, type Theme } from '@mui/material/styles'
+import { styled } from '@mui/material/styles'
 import type { ReactNode } from 'react'
 import { heroSurface, radius, role } from '../theme/index.ts'
 import { Icon, type IconName } from './Icon.tsx'
@@ -16,14 +16,6 @@ export const EmptyWords = styled('div')(({ theme }) => ({
   '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8 },
   [theme.containerQueries('page').up(940)]: { paddingTop: 20, '& > h1': { fontSize: 32, lineHeight: '44px' } },
 }))
-export const emptyCard = (theme: Theme): CSSObject => ({
-  ...heroSurface,
-  borderRadius: radius.outer,
-  padding: '24px 20px',
-  minHeight: 340,
-  display: 'flex',
-  [theme.containerQueries('page').up(940)]: { padding: '44px 56px', minHeight: 'calc((100dvh - 56px)/var(--zoom,1))' },
-})
 
 /** 打不开、找不到时：还是读书的样子，左边是封面，右边是字，只是封面是空白的 */
 export function BlankBook({ testId, icon, title, action, children }: { testId: string; icon: IconName; title: string; action: ReactNode; children: ReactNode }) {

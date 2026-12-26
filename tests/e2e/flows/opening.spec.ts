@@ -2,7 +2,7 @@ import { file, longBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test } from '../test.ts'
 
-/** 一章很长的书，打开时动画要顺：动画里只画眼前的几页，放完再补上整章 */
+/** 一章很长的书，打开时要顺：先只画眼前的几页，动画放完再一份一份补上整章 */
 // 要导入、翻页、关掉再打开，才轮到看动画
 test.beforeEach(() => test.slow())
 test.use({ contextOptions: { reducedMotion: 'no-preference' } })
@@ -57,13 +57,15 @@ test('动画还没放完就翻页，补上整章以后翻过去，不会丢', as
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
   await expect(app.reader.folio).toContainText(`${before + 1} /`)
 })
-test('窗口大小变了，上次那一页对不上：先空着，放完再从原来的那一句显示', async ({ app, page }) => {
+test('窗口大小变了，上次那一页对不上：先空着，排到了再从原来的那一句显示', async ({ app, page }) => {
   const { id, paged, at } = await leaveInMiddle(app)
   test.skip(!paged, '往下滚时不用知道上次那一页')
   await page.setViewportSize({ width: 1080, height: 760 })
   await app.shelf.cover(id).click()
   const { first, now } = await app.reader.opened()
-  expect(first).toMatchObject({ state: 'opening', drawn: 0 })
+  // 从章首排过来的几段在画面外面，不能让人看见别的页
+  expect(first).toMatchObject({ state: 'opening', words: {} })
+  expect(first.drawn).toBeLessThan(now.drawn / 2)
   expect(Object.keys(now.words).length).toBeGreaterThan(20)
   await expect(app.reader.sentence(at)).toBeInViewport()
 })

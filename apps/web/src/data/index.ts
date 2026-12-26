@@ -19,6 +19,7 @@ import { nameHere } from './space.ts'
 import { createDataStore, type DataState } from './store.ts'
 import { createLedger } from './usage/index.ts'
 
+export { setBackgroundPlayback, useBackgroundPlayback } from './backgroundPlayback.ts'
 export * from './commands/bookmarks.ts'
 export * from './commands/books.ts'
 export type { Undo } from './commands/core.ts'
@@ -31,6 +32,7 @@ export { cloud } from './content/cloud.ts'
 export type { BookContent } from './content/index.ts'
 export * from './explained.ts'
 export * from './explains/index.ts'
+export * from './favoriteColumns.ts'
 export { type Found, findSentences } from './find.ts'
 export type { Job, JobKind, JobState, JobTable } from './jobs/index.ts'
 export { keepLastPage, type LastPage, lastPageOf } from './lastPage.ts'
@@ -50,6 +52,7 @@ export type { DataState } from './store.ts'
 export * from './text.ts'
 export * from './usage/index.ts'
 export * from './usage/report.ts'
+export { setWordColumns, useWordColumns, type WordColumns } from './wordColumns.ts'
 
 export const dataStore = createDataStore()
 export const contentStore = createContentStore(CONTENT_DB)

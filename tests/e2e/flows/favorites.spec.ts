@@ -1,7 +1,48 @@
+import type { Locator, Page } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
+import type { App } from '../pages/app.ts'
 import { expect, test, text } from '../test.ts'
 
 test.beforeEach(({ app }) => app.start('/favorites'))
+
+// iPad 也算触屏，按宽度分
+const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600
+const top = async (app: App, name: string) => (await app.favorites.item(name).boundingBox())?.y ?? Number.NaN
+/** 滚到离上边 180 的地方，不管它原来在哪里 */
+const upTo = (app: App, name: string) => app.favorites.item(name).evaluate((row) => row.closest('[data-scroller]')?.scrollBy(0, row.getBoundingClientRect().top - 180))
+const nameAt = async (app: App, n: number) => (await app.favorites.items.nth(n).getAttribute('data-id')) ?? ''
+/** 字伸到外面去的 */
+const sticksOut = (box: Locator) =>
+  box.evaluate((el) => {
+    const edge = el.getBoundingClientRect()
+    return [...el.querySelectorAll('span,b,h1,p,q')].filter((x) => x.textContent && x.getBoundingClientRect().right > edge.right + 1).map((x) => x.textContent)
+  })
+/** 点得到的地方，按钮看得见的那一块外面还有一圈 */
+const reach = (button: Locator) =>
+  button.evaluate((el) => {
+    const [box, more] = [el.getBoundingClientRect(), getComputedStyle(el, '::after')]
+    return Math.round(Math.min(Math.max(box.width, Number.parseFloat(more.width) || 0), Math.max(box.height, Number.parseFloat(more.height) || 0)))
+  })
+const kindsOf = (app: App) => app.favorites.items.evaluateAll((list) => list.map((e) => (e as HTMLElement).dataset.kind))
+
+/** 每一条里的勾，都没有压在字上 */
+const clearOfText = (app: App) =>
+  app.favorites.items.evaluateAll((list) =>
+    list.flatMap((row) => {
+      const check = row.querySelector('.check')?.getBoundingClientRect()
+      if (!check) return [`${(row as HTMLElement).dataset.id} 没有勾`]
+      const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      const hit: string[] = []
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        // 空着的“详情”占着位置，看不见
+        if (!node.parentElement?.checkVisibility({ visibilityProperty: true })) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const b of range.getClientRects()) if (b.width > 1 && b.left < check.right - 1 && b.right > check.left + 1 && b.top < check.bottom - 1 && b.bottom > check.top + 1) hit.push(node.textContent ?? '')
+      }
+      return hit
+    }),
+  )
 
 test.describe('自己加', () => {
   test('什么都没填时说明，填好就排在最前面，关掉再打开还在', async ({ app }) => {
@@ -27,195 +68,614 @@ test.describe('自己加', () => {
     await app.favorites.edit.save.click()
     await expect(app.favorites.item('羅生門')).toBeVisible()
   })
+  test('语法能写用法；存好接着加一条，种类不变；列表里只写意思，用法和例句在详情里', async ({ app, services }) => {
+    const f = app.favorites
+    const { edit } = f
+    await f.add.click()
+    await edit.kind('grammar').click()
+    await edit.text.fill('〜ざるを得ない')
+    await edit.meaning.fill('不得不')
+    await edit.usage.fill('接在动词未然形后面，带有不情愿的语气。')
+    await edit.example.fill('行かざるを得ない。')
+    await edit.again.click()
+    // 马上是一张空的，种类接着用
+    await expect(edit.dialog).toBeVisible()
+    await expect(edit.text).toHaveValue('')
+    await expect(edit.kind('grammar')).toHaveAttribute('aria-pressed', 'true')
+    await edit.text.fill('〜にすぎない')
+    await edit.save.click()
+    await expect(edit.dialog).toHaveCount(0)
+
+    // 原来在看单词，加的是语法，就换到语法，新加的马上看得见
+    await expect(f.kind('grammar')).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.items.first()).toHaveAttribute('data-id', '〜にすぎない')
+    await expect(f.item('〜ざるを得ない')).toContainText('不得不')
+    await expect(f.item('〜ざるを得ない')).not.toContainText('行かざるを得ない。')
+    await f.open('〜ざるを得ない')
+    await expect(f.detail.root).toContainText('带有不情愿的语气')
+    await expect(f.detail.source).toContainText('行かざるを得ない。')
+    expect(services.chats).toHaveLength(0)
+  })
+  test('没写的地方说清楚，详情照样打得开；很长的字不撑破一条', async ({ app, page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const f = app.favorites
+    await f.columns(2)
+    for (const [kind, words] of [
+      ['word', 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerk'],
+      ['sentence', 'It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness.'],
+    ] as const) {
+      await f.add.click()
+      await f.edit.kind(kind).click()
+      await f.edit.text.fill(words)
+      await f.edit.save.click()
+      await expect(f.edit.dialog).toHaveCount(0)
+      const item = f.item(words)
+      await expect(item).toContainText(text('favorites', kind === 'word' ? 'noMeaning' : 'noTranslation'))
+      expect(await sticksOut(item)).toEqual([])
+      await f.open(words)
+      expect(await sticksOut(f.detail.root)).toEqual([])
+      await f.leave()
+    }
+  })
 })
 
 test.describe('选几条一起做', () => {
   test('一起删除，再一起撤销', async ({ app }) => {
-    const names = await Promise.all([0, 1].map((n) => app.favorites.items.nth(n).getAttribute('data-id')))
+    const names = [await nameAt(app, 0), await nameAt(app, 1)]
     await app.favorites.menu('Select')
-    for (const n of names) await app.favorites.item(n ?? '').click()
+    for (const n of names) await app.favorites.item(n).click()
     await expect(app.favorites.pick.count).toContainText('2')
     await app.favorites.pick.remove.click()
-    for (const n of names) await expect(app.favorites.item(n ?? '')).toHaveCount(0)
+    for (const n of names) await expect(app.favorites.item(n)).toHaveCount(0)
     await app.undo.click()
-    for (const n of names) await expect(app.favorites.item(n ?? '')).toBeVisible()
+    for (const n of names) await expect(app.favorites.item(n)).toBeVisible()
   })
-  test('一起加上一个新的标签', async ({ app, page }) => {
-    await page.setViewportSize({ width: 320, height: 568 })
-    const name = (await app.favorites.items.first().getAttribute('data-id')) ?? ''
-    await app.favorites.menu('Select')
-    await app.favorites.item(name).click()
-    // 窄屏变成单栏时，勾选框也不能挤到第一个词的字上。
-    expect(
-      await app.favorites.item(name).evaluate((row) => {
-        const [check, word] = row.children
-        return !!check && !!word && check.getBoundingClientRect().right < word.getBoundingClientRect().left
-      }),
-    ).toBe(true)
-    await app.favorites.pick.tag.click()
-    await app.favorites.tag.input.fill('考试')
-    await app.favorites.tag.input.press('Enter')
-    await expect(app.favorites.tag.option('考试')).toHaveAttribute('aria-pressed', 'true')
-    await app.favorites.tag.save.click()
-    await expect(app.favorites.item(name)).toContainText('考试')
+  test('换了种类以后，前面选的还在，写明有几条没显示；全选只管看得见的；一起删、一起撤销', async ({ app }) => {
+    const f = app.favorites
+    await f.menu('Select')
+    await f.item('瓜実顔').click()
+    await f.kind('grammar').click()
+    await f.item('〜たまま').click()
+    await expect(f.pick.count).toContainText('2')
+    await expect(f.pick.count).toContainText(text('favorites', 'pick.hidden', { count: 1 }))
+    // 全选只管眼前的，看不见的那一条不动
+    await f.pick.all.click()
+    await expect(f.pick.count).toContainText('4')
+    await f.pick.all.click()
+    await expect(f.pick.count).toContainText('1')
+    await f.item('〜たまま').click()
+    await f.pick.remove.click()
+    await expect(f.pick.bar).toHaveCount(0)
+    await f.kind('all').click()
+    await expect(f.items).toHaveCount(23)
+    await expect(f.item('瓜実顔')).toHaveCount(0)
+    await app.undo.click()
+    await expect(f.items).toHaveCount(25)
+  })
+  test('一起加上一个新的标签；360 宽的两栏里，勾也不压住字', async ({ app, page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const f = app.favorites
+    const name = await nameAt(app, 0)
+    await f.columns(2)
+    await f.menu('Select')
+    await f.item(name).click()
+    expect(await clearOfText(app)).toEqual([])
+    await f.pick.tag.click()
+    await f.tag.input.fill('考试')
+    await f.tag.input.press('Enter')
+    await expect(f.tag.option('考试')).toHaveAttribute('aria-pressed', 'true')
+    await f.tag.save.click()
+    await expect(f.pick.bar).toHaveCount(0)
+    await f.open(name)
+    await expect(f.detail.tag('考试')).toBeVisible()
   })
 })
 
 test('标签改名、删除，收藏都还在；能撤销', async ({ app }) => {
-  const count = await app.favorites.items.count()
-  await app.favorites.menu('Tags')
-  await app.favorites.tags.names.first().fill('长相')
-  await app.favorites.tags.remove('动作').click()
-  await app.favorites.tags.save.click()
-  await expect(app.favorites.root).toContainText('长相')
-  await expect(app.favorites.root).not.toContainText('动作')
-  await expect(app.favorites.items).toHaveCount(count)
+  const f = app.favorites
+  await f.kind('all').click()
+  await f.narrow('动作')
+  await expect(f.items).toHaveCount(5)
+  await f.menu('Tags')
+  await f.tags.names.first().fill('长相')
+  await f.tags.remove('动作').click()
+  await f.tags.save.click()
+  // 正在按它筛的标签没有了，就不筛了，不会变成一条都没有
+  await expect(f.items).toHaveCount(25)
+  await f.filter.button.click()
+  await expect(f.filter.option('长相')).toBeVisible()
+  await expect(f.filter.option('动作')).toHaveCount(0)
+  await f.filter.done.click()
   await app.undo.click()
-  await expect(app.favorites.root).toContainText('外貌')
+  await f.filter.button.click()
+  await expect(f.filter.option('外貌')).toBeVisible()
+  await expect(f.filter.option('动作')).toBeVisible()
 })
 
 test.describe('找', () => {
-  test('按种类看，再按字找；找不到时说明', async ({ app }) => {
-    await app.favorites.kind('grammar').click()
-    for (const kind of await app.favorites.items.evaluateAll((list) => list.map((e) => (e as HTMLElement).dataset.kind))) expect(kind).toBe('grammar')
-    await app.favorites.kind('all').click()
-    await app.favorites.search.fill('うりざね')
-    await expect(app.favorites.items).toHaveCount(1)
-    await app.favorites.search.fill('这个没有')
-    await expect(app.favorites.none).toBeVisible()
+  test('按种类看，再按字找；找不到时说明，别的种类里有就能换过去', async ({ app }) => {
+    const f = app.favorites
+    // 打开时先看单词
+    await expect(f.kind('word')).toHaveAttribute('aria-pressed', 'true')
+    for (const kind of ['sentence', 'grammar', 'word'] as const) {
+      await f.kind(kind).click()
+      expect(new Set(await kindsOf(app))).toEqual(new Set([kind]))
+    }
+    await f.find('うりざね')
+    await expect(f.items).toHaveCount(1)
+    await f.find('たまま')
+    await expect(f.none).toBeVisible()
+    await f.none.getByTestId(ids.favorites.others).click()
+    await expect(f.kind('all')).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.items).not.toHaveCount(0)
+    await f.find('这个没有')
+    await expect(f.none).toBeVisible()
+    await expect(f.none.getByTestId(ids.favorites.others)).toHaveCount(0)
+  })
+  test('原句里的字也找得到，列表里不写原句，说明在详情里看', async ({ app }) => {
+    const f = app.favorites
+    // 这几个字只在原句里
+    await f.find('横たえて')
+    await expect(f.item('瓜実顔')).toBeVisible()
+    await expect(f.item('瓜実顔')).not.toContainText('横たえて')
+    await expect(f.hint).toHaveText(text('favorites', 'hint.sentence'))
+    await f.open('瓜実顔')
+    await expect(f.detail.source).toContainText('横たえて')
+    await expect(f.detail.source.locator('mark')).toHaveText('瓜実顔')
+    await f.leave()
+    await expect(f.search).toHaveValue('横たえて')
+    // 词本身就有的，不用说明
+    await f.find('瓜実顔')
+    await expect(f.items.first()).toBeVisible()
+    await f.find('うりざねがお')
+    await expect(f.hint).toHaveCount(0)
+  })
+  test('手机上搜索先是一个图标，点开占住标题那一行；返回只收起搜索', async ({ app, page }) => {
+    test.skip(!phone(page), '宽屏一直有搜索框')
+    const f = app.favorites
+    await expect(f.search).toHaveCount(0)
+    await f.searchOpen.click()
+    await expect(f.search).toBeFocused()
+    await f.search.fill('うりざね')
+    await expect(f.items).toHaveCount(1)
+    await page.goBack()
+    await expect(f.search).toHaveCount(0)
+    await expect(f.items).toHaveCount(19)
+    await expect(f.searchOpen).toBeFocused()
   })
 })
 
-test('点详情，看到它的解释，再到书里的那一句', async ({ app }) => {
-  await app.favorites.details('瓜実顔').click()
-  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
-  await app.lookup.toBook()
-  await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+test.describe('来源和先后', () => {
+  test('书和标签一起用，标题旁边写着哪本书；一样样去掉，或者一次清掉', async ({ app }) => {
+    const f = app.favorites
+    await f.kind('all').click()
+    await f.narrow('夢十夜', '动作')
+    await expect(f.filter.button).toHaveAccessibleName(text('favorites', 'source.label', { name: '夢十夜' }))
+    await expect(f.filter.chips).toHaveCount(1)
+    await expect(f.items).toHaveCount(4)
+    await expect(f.kind('all')).toContainText('4')
+    await f.filter.chip('动作').click()
+    await expect(f.filter.chips).toHaveCount(0)
+    const inBook = await f.items.count()
+    expect(inBook).toBeGreaterThan(4)
+    expect(inBook).toBeLessThan(25)
+    await f.narrow('动作')
+    await expect(f.items).toHaveCount(4)
+    // 同一个标签再点一下就去掉
+    await f.narrow('动作')
+    await expect(f.items).toHaveCount(inBook)
+    await f.filter.button.click()
+    await f.filter.reset.click()
+    await expect(f.items).toHaveCount(25)
+    await expect(f.filter.reset).toBeDisabled()
+  })
+  test('按着筛选看，看完详情回来，筛的还在；筛到一条都没有时能清掉', async ({ app }) => {
+    const f = app.favorites
+    await f.kind('all').click()
+    await f.narrow('夢十夜', '动作')
+    const name = await nameAt(app, 1)
+    await f.open(name)
+    await expect(f.detail.count).toHaveText('2 / 4')
+    await f.leave()
+    await expect(f.items).toHaveCount(4)
+    await expect(f.details(name)).toBeFocused()
+    await f.kind('grammar').click()
+    await expect(f.none).toBeVisible()
+    await f.reset.click()
+    // 清掉的是筛选，正在看哪一种不变
+    await expect(f.kind('grammar')).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.items).toHaveCount(3)
+  })
+  test('最近、最早、按书三种先后；关掉再打开还是这样', async ({ app }) => {
+    const f = app.favorites
+    for (const words of ['蜻蛉', '硝子戸']) {
+      await f.add.click()
+      await f.edit.text.fill(words)
+      await f.edit.save.click()
+      await expect(f.items.first()).toHaveAttribute('data-id', words)
+    }
+    expect([await nameAt(app, 0), await nameAt(app, 1)]).toEqual(['硝子戸', '蜻蛉'])
+    await f.sortBy('oldest')
+    await expect(f.items.last()).toHaveAttribute('data-id', '硝子戸')
+    await f.kind('all').click()
+    await f.sortBy('book')
+    // 每本书都是单词、句子、语法
+    await expect.poll(async () => (await kindsOf(app))[0]).toBe('word')
+    await app.reopen()
+    await f.items.first().waitFor()
+    await expect(f.sort).toHaveAccessibleName(text('favorites', 'order.label', { name: text('favorites', 'order.book') }))
+    await f.sort.click()
+    await expect(f.order('book')).toHaveAttribute('aria-checked', 'true')
+    await f.order('recent').click()
+    await expect(f.items.first()).toHaveAttribute('data-id', '硝子戸')
+  })
 })
 
-test('匹配数、全选范围、示例总数独立，详情保留收藏导航', async ({ app }) => {
-  const f = app.favorites
-  await f.search.fill('瓜実顔')
-  await expect(f.items).toHaveCount(3)
-  await expect(f.items.first()).toHaveAttribute('data-id', '瓜実顔')
-  await expect(f.scope).toContainText(/3.*25/)
-  await expect(f.clearSamples).toContainText('25')
-  await f.details('瓜実顔').click()
-  await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
-  await expect(app.nav.favorites).toHaveAttribute('aria-current', 'page')
-  if (await app.lookup.root.isVisible()) await app.lookup.back.click()
-  await expect(f.search).toHaveValue('瓜実顔')
-  await f.menu('Select')
-  await f.pick.all.click()
-  await expect(f.pick.count).toContainText('3')
-  await expect(f.add).toHaveCount(0)
-  await f.pick.exit.click()
-  await f.search.fill('空白测试不存在')
-  await expect(f.none).toBeVisible()
-  await expect(app.lookup.result).toHaveCount(0)
-  await f.reset.click()
-  await expect(f.items).toHaveCount(25)
-})
-test('窄栏没有读音时原句仍在词义下方，列表末尾的清空按钮可点', async ({ app, page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
-  const f = app.favorites
-  const item = f.item('peep into')
-  await item.scrollIntoViewIfNeeded()
-  await expect
-    .poll(() =>
-      item.evaluate((row) => {
-        const word = row.querySelector('.word')?.getBoundingClientRect()
-        const meaning = row.querySelector('.meaning')?.getBoundingClientRect()
-        const line = row.querySelector('.line')?.getBoundingClientRect()
-        return !!word && !!meaning && !!line && word.bottom <= meaning.top && meaning.bottom <= line.top
-      }),
-    )
-    .toBe(true)
-  await f.clearSamples.evaluate((button) => button.scrollIntoView({ block: 'end' }))
-  await expect
-    .poll(() =>
-      f.clearSamples.evaluate((button) => {
-        const box = button.getBoundingClientRect()
-        return [box.top + 2, box.bottom - 2].every((y) => button.contains(document.elementFromPoint(box.left + box.width / 2, y)))
-      }),
-    )
-    .toBe(true)
+test.describe('示例', () => {
+  test('只看我的可以恢复，清空示例保留新收藏和笔记', async ({ app }) => {
+    const f = app.favorites
+    await f.samples('mine')
+    await expect(f.none).toBeVisible()
+    await f.add.click()
+    await f.edit.text.fill('蜻蛉')
+    await f.edit.extras.click()
+    await f.edit.note.fill('来自今天的阅读')
+    await f.edit.save.click()
+    await expect(f.item('蜻蛉')).toBeVisible()
+    await f.samples('clearSamples')
+    await expect(f.items).toHaveCount(1)
+    await f.open('蜻蛉')
+    await expect(f.detail.note).toHaveText('来自今天的阅读')
+    await f.leave()
+    await app.undo.click()
+    await expect(f.items).toHaveCount(20)
+  })
+  test('清空示例以后是空的画面，撤销就回来', async ({ app }) => {
+    await app.favorites.samples('clearSamples')
+    await expect(app.favorites.empty).toBeVisible()
+    await expect(app.toast).toContainText(text('favorites', 'samplesCleared'))
+    await app.undo.click()
+    await expect(app.favorites.item('瓜実顔')).toBeVisible()
+  })
 })
 
-test('只看我的可以恢复，清空示例保留新收藏和笔记', async ({ app }) => {
-  const f = app.favorites
-  await f.mine.click()
-  await expect(f.none).toBeVisible()
-  await f.add.click()
-  await f.edit.text.fill('蜻蛉')
-  await f.edit.extras.click()
-  await f.edit.note.fill('来自今天的阅读')
-  await f.edit.save.click()
-  await expect(f.items).toHaveCount(1)
-  await f.mine.click()
-  await expect(f.items).toHaveCount(26)
-  await f.clearSamples.click()
-  await expect(f.items).toHaveCount(1)
-  await expect(f.items.first()).toContainText('来自今天的阅读')
-  await app.undo.click()
-  await expect(f.items).toHaveCount(26)
+test.describe('详情', () => {
+  test('只有“详情”会打开；看得到书名、原句和译文，这个词标着颜色；能到书里的那一句，退回来详情还开着', async ({ app, page }) => {
+    const f = app.favorites
+    await f.item('瓜実顔').click({ position: { x: 30, y: 30 } })
+    await expect(f.detail.root).toHaveCount(0)
+    await f.open('瓜実顔')
+    await expect(f.detail.text).toHaveText('瓜実顔')
+    await expect(f.detail.meaning).toContainText('瓜子脸')
+    await expect(f.detail.source).toContainText('夢十夜')
+    await expect(f.detail.source).toContainText('輪郭の柔らかな瓜実顔')
+    await expect(f.detail.source).toContainText('女人把长发')
+    await expect(f.detail.source.locator('mark')).toHaveText('瓜実顔')
+    await expect(app.nav.favorites).toHaveAttribute('aria-current', 'page')
+    await f.detail.toBook.click()
+    await expect(app.reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+    for (let n = 0; n < 3 && !(await f.root.isVisible()); n++) {
+      await page.goBack()
+      await page.waitForTimeout(400)
+    }
+    await expect(f.detail.root).toHaveAttribute('data-id', '瓜実顔')
+  })
+  test('看完回来，列表在原来的位置，焦点回到那一条；键盘接着能用', async ({ app, page }) => {
+    const f = app.favorites
+    const name = await nameAt(app, 14)
+    await upTo(app, name)
+    const before = await top(app, name)
+    await f.open(name)
+    // 宽屏的旁栏只有关闭，手机上只有返回
+    expect((await f.detail.close.count()) + (await f.detail.back.count())).toBe(1)
+    await expect(f.root.locator('section[data-full]')).toHaveCount(phone(page) ? 1 : 0)
+    // 旁栏打开时列表变窄，点的那一条留在原来的高度
+    if (await f.item(name).isVisible()) expect(Math.abs((await top(app, name)) - before)).toBeLessThan(3)
+    await f.leave()
+    await expect(f.item(name)).toBeInViewport({ ratio: 0.99 })
+    expect(Math.abs((await top(app, name)) - before)).toBeLessThan(3)
+    await expect(f.details(name)).toBeFocused()
+    // 上下键走到旁边的一条，回车打开，Esc 关上
+    await page.keyboard.press('ArrowRight')
+    const next = await nameAt(app, 15)
+    await expect(f.details(next)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(f.detail.root).toHaveAttribute('data-id', next)
+    await page.keyboard.press('Escape')
+    await expect(f.detail.root).toHaveCount(0)
+    await expect(f.details(next)).toBeFocused()
+  })
+  test('系统的返回、再点一下“收藏”，都先关掉占满画面的详情，不离开收藏', async ({ app, page }) => {
+    const f = app.favorites
+    const name = await nameAt(app, 9)
+    await upTo(app, name)
+    const before = await top(app, name)
+    await f.open(name)
+    await page.goBack()
+    await expect(f.detail.root).toHaveCount(0)
+    await expect(f.root).toBeVisible()
+    if (!phone(page)) return
+    await f.open(name)
+    await app.nav.favorites.click()
+    await expect(f.detail.root).toHaveCount(0)
+    expect(Math.abs((await top(app, name)) - before)).toBeLessThan(3)
+  })
+  test('上一条、下一条照列表的先后走，列表跟着；走到头就不能再按，关掉以后停在看到的那一条', async ({ app }) => {
+    const f = app.favorites
+    await f.open(await nameAt(app, 0))
+    await expect(f.detail.previous).toBeDisabled()
+    await expect(f.detail.count).toHaveText('1 / 19')
+    for (let n = 0; n < 18; n++) await f.detail.next.click()
+    await expect(f.detail.count).toHaveText('19 / 19')
+    await expect(f.detail.next).toBeDisabled()
+    const last = (await f.detail.root.getAttribute('data-id')) ?? ''
+    await f.leave()
+    await expect(f.items.last()).toHaveAttribute('data-id', last)
+    await expect(f.item(last)).toBeInViewport({ ratio: 0.9 })
+    await expect(f.details(last)).toBeFocused()
+  })
+  test('笔记点了铅笔才能改，写着就在存；标签在详情里加', async ({ app, page }) => {
+    const f = app.favorites
+    await f.open('判然')
+    await expect(f.detail.input).toHaveCount(0)
+    await f.detail.write.click()
+    await expect(f.detail.input).toBeFocused()
+    await page.keyboard.type('清楚地。汉字是借来的。')
+    // 只是写完了，不关详情
+    await page.keyboard.press('Escape')
+    await expect(f.detail.root).toBeVisible()
+    await expect(f.detail.note).toHaveText('清楚地。汉字是借来的。')
+    await expect(f.detail.write).toBeFocused()
+    await f.detail.addTag.click()
+    await f.tag.input.fill('考试')
+    await f.tag.input.press('Enter')
+    await f.tag.save.click()
+    await expect(f.detail.tag('考试')).toBeVisible()
+    await app.reopen()
+    await f.open('判然')
+    await expect(f.detail.note).toHaveText('清楚地。汉字是借来的。')
+    await expect(f.detail.tag('考试')).toBeVisible()
+  })
+  test('句子写着是整句，语法写着用法，都不套单词的样子', async ({ app }) => {
+    const f = app.favorites
+    await f.kind('sentence').click()
+    await f.open('吾輩は猫である。')
+    await expect(f.detail.speak).toHaveCount(0)
+    await expect(f.detail.play).toBeVisible()
+    await expect(f.detail.source).toContainText('吾輩は猫である。')
+    await f.leave()
+    await f.kind('grammar').click()
+    await f.open('〜たまま')
+    await expect(f.detail.speak).toHaveCount(0)
+    await expect(f.detail.text).toHaveText('〜たまま')
+    await expect(f.detail.source.locator('mark')).toHaveText('たまま')
+  })
+  test('在详情里取消收藏：列表留在原来的地方，焦点给旁边的一条', async ({ app }) => {
+    const f = app.favorites
+    const name = await nameAt(app, 10)
+    const near = await nameAt(app, 9)
+    await upTo(app, name)
+    await f.open(name)
+    await f.detail.more.click()
+    await f.menuItem('Remove').click()
+    await expect(f.detail.root).toHaveCount(0)
+    await expect(f.item(name)).toHaveCount(0)
+    await expect(f.item(near)).toBeInViewport()
+    await expect(f.root.locator('[data-key]:focus')).toBeVisible()
+    await app.undo.click()
+    await expect(f.item(name)).toBeInViewport()
+  })
 })
 
-test('清空示例以后是空的画面，撤销就回来', async ({ app }) => {
-  await app.favorites.clearSamples.click()
-  await expect(app.favorites.empty).toBeVisible()
-  await expect(app.toast).toContainText(text('favorites', 'samplesCleared'))
-  await app.undo.click()
-  await expect(app.favorites.item('瓜実顔')).toBeVisible()
+test.describe('栏数', () => {
+  test('第一次打开：手机一栏，iPad 和电脑两栏；自己选过的，关掉再打开还在，换种类也不变', async ({ app, page }) => {
+    const f = app.favorites
+    await f.items.first().waitFor()
+    expect(await f.widths()).toHaveLength(phone(page) ? 1 : 2)
+    // 手机只有一个按钮，在一栏和两栏之间换；宽屏三个都在
+    await expect(f.columnButtons).toHaveCount(phone(page) ? 1 : 3)
+    const most = phone(page) ? 2 : 3
+    await f.columns(most)
+    expect(await f.widths()).toHaveLength(most)
+    for (const kind of ['sentence', 'all'] as const) {
+      await f.kind(kind).click()
+      expect(await f.widths()).toHaveLength(most)
+    }
+    await app.reopen()
+    await f.items.first().waitFor()
+    expect(await f.widths()).toHaveLength(most)
+    await f.columns(1)
+    expect(await f.widths()).toHaveLength(1)
+  })
+
+  test('二十个词接着排成一片：两栏十行，三栏七行，不按句子、书、日子分段，也不写原句', async ({ app, page }) => {
+    const f = app.favorites
+    await f.add.click()
+    await f.edit.text.fill('蜻蛉')
+    await f.edit.save.click()
+    await expect(f.items).toHaveCount(20)
+    for (const [columns, rows] of phone(page)
+      ? ([
+          [1, 20],
+          [2, 10],
+        ] as const)
+      : ([
+          [2, 10],
+          [3, 7],
+        ] as const)) {
+      await f.columns(columns)
+      await expect.poll(f.rows).toBe(rows)
+    }
+    const list = f.root.locator('[data-scroller]')
+    await expect(list.locator('ul[data-columns]')).toHaveCount(1)
+    await expect(list.locator('h2,h3,header')).toHaveCount(0)
+    await expect(f.item('瓜実顔')).not.toContainText('輪郭')
+  })
+
+  test('360 宽的两栏、820 宽的三栏：读音在单词上面，喇叭在右上角，详情在右下角，按得准，都不压着字', async ({ app, page }) => {
+    const small = phone(page)
+    await page.setViewportSize(small ? { width: 360, height: 800 } : { width: 820, height: 1180 })
+    const f = app.favorites
+    await f.columns(small ? 2 : 3)
+    const widths = await f.widths()
+    expect(widths).toHaveLength(small ? 2 : 3)
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(small ? 144 : 199)
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+    const row = f.row('瓜実顔')
+    // 字占的地方，不算同一行后面空着的
+    const boxOf = (x: Locator) =>
+      x.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const { x, y, right, bottom } = el.matches('li,button') ? el.getBoundingClientRect() : range.getBoundingClientRect()
+        return { x, y, right, bottom }
+      })
+    const [card, reading, word, meaning, speak, details] = await Promise.all([row, row.locator('.reading'), row.locator('.word'), row.locator('.gloss'), f.speak('瓜実顔'), f.details('瓜実顔')].map(boxOf))
+    if (!card || !reading || !word || !meaning || !speak || !details) throw new Error('少了一样')
+    // 量的是字的范围，WebKit 会差半个像素
+    expect(reading.bottom).toBeLessThanOrEqual(word.y + 2)
+    expect(word.bottom).toBeLessThanOrEqual(meaning.y + 1)
+    for (const button of [f.speak('瓜実顔'), f.details('瓜実顔')]) expect(await reach(button)).toBeGreaterThanOrEqual(44)
+    expect(speak.x).toBeGreaterThanOrEqual(word.right - 1)
+    expect(details.y).toBeGreaterThanOrEqual(speak.bottom - 1)
+    for (const b of [speak, details]) {
+      expect(b.y).toBeGreaterThanOrEqual(card.y - 1)
+      // 喇叭的图标和字对齐，外面空的一圈伸出去一点
+      expect(b.right).toBeLessThanOrEqual(card.right + 8)
+      expect(b.bottom).toBeLessThanOrEqual(card.bottom + 1)
+    }
+    await f.speak('瓜実顔').click()
+    await expect.poll(() => app.heard()).toEqual(['朗读 瓜実顔'])
+    await expect(f.detail.root).toHaveCount(0)
+  })
+
+  test('在最上面换栏数，列表不跳；滚下去以后换，眼前的那一条还在眼前', async ({ app, page }) => {
+    const f = app.favorites
+    const first = await nameAt(app, 0)
+    const before = await top(app, first)
+    const others = phone(page) ? [2, 1] : [3, 1, 2]
+    for (const n of others) {
+      await f.columns(n)
+      await expect.poll(async () => Math.abs((await top(app, first)) - before)).toBeLessThan(3)
+    }
+    const name = await nameAt(app, 12)
+    await upTo(app, name)
+    // 等记住了停在哪里
+    await page.waitForTimeout(300)
+    for (const n of others) {
+      await f.columns(n)
+      await expect(f.item(name)).toBeInViewport()
+    }
+  })
+
+  test('旁边开着详情时放不下就少排，关掉回到选的栏数，位置和焦点都还在', async ({ app, page }) => {
+    test.skip(phone(page), '手机的详情是整屏的')
+    await page.setViewportSize({ width: 1180, height: 820 })
+    const f = app.favorites
+    await f.columns(3)
+    const three = await f.widths()
+    expect(three).toHaveLength(3)
+    const name = await nameAt(app, 10)
+    await upTo(app, name)
+    const before = await top(app, name)
+    await f.open(name)
+    expect(await f.widths()).toHaveLength(2)
+    expect(Math.abs((await top(app, name)) - before)).toBeLessThan(3)
+    // 选的还是三栏，看得出来关掉以后会回来
+    await expect(f.column(2)).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.column(3)).toHaveAccessibleName(text('favorites', 'columns.kept', { name: text('favorites', 'columns.3') }))
+    await f.column(3).click()
+    await expect(app.toast).toContainText(text('favorites', 'columns.laterClose', { count: 3 }))
+    expect(await f.widths()).toHaveLength(2)
+    await f.leave()
+    expect(await f.widths()).toEqual(three)
+    await expect.poll(async () => Math.abs((await top(app, name)) - before)).toBeLessThan(3)
+    await expect(f.details(name)).toBeFocused()
+  })
+
+  test('开始选多条时字一点都不动，勾不压住字，退出以后栏数、种类和位置都还在', async ({ app, page }) => {
+    const f = app.favorites
+    const most = phone(page) ? 2 : 3
+    await f.columns(most)
+    const name = await nameAt(app, 9)
+    await upTo(app, name)
+    // 眼前的每一条，字都在原来的地方
+    const place = () =>
+      f.items.evaluateAll((list) =>
+        list
+          .filter((row) => row.getBoundingClientRect().top > 130 && row.getBoundingClientRect().bottom < innerHeight - 160)
+          .flatMap((row) => [row.querySelector('.word'), row.querySelector('.gloss')].map((x) => x && [(row as HTMLElement).dataset.id, ...['x', 'y', 'width', 'height'].map((k) => Math.round((x.getBoundingClientRect() as unknown as Record<string, number>)[k] ?? 0))].join(' '))),
+      )
+    const before = await place()
+    expect(before.length).toBeGreaterThan(4)
+    // 从这一条的菜单开始选，不用滚回最上面
+    await f.item(name).click({ button: 'right' })
+    await f.menuItem('Select').click()
+    await expect(f.pick.bar).toBeVisible()
+    await expect(f.item(name)).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.menuItem('Select')).toHaveCount(0)
+    await expect(f.item(name)).toBeFocused()
+    expect(await f.widths()).toHaveLength(most)
+    await expect.poll(place).toEqual(before)
+    expect(await clearOfText(app)).toEqual([])
+    const now = await top(app, name)
+    await page.keyboard.press('Escape')
+    await expect(f.pick.bar).toHaveCount(0)
+    expect(await f.widths()).toHaveLength(most)
+    await expect(f.kind('word')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(async () => Math.abs((await top(app, name)) - now)).toBeLessThan(3)
+    await expect(f.details(name)).toBeFocused()
+  })
 })
 
-test('没有筛选时不写范围；看完详情回来，列表在原来的位置，焦点回到那一条', async ({ app, page }) => {
+test('转过屏幕、窗口拉窄：接着看同一条，正在写的笔记不丢，回来还在原处', async ({ app, page }) => {
   const f = app.favorites
-  await expect(f.scope).toHaveCount(0)
-  const name = (await f.items.nth(20).getAttribute('data-id')) ?? ''
-  await f.item(name).evaluate((row) => row.scrollIntoView({ block: 'center' }))
-  const top = async () => (await f.item(name).boundingBox())?.y ?? Number.NaN
-  const before = await top()
-  await f.details(name).click()
-  await expect(app.lookup.result).toHaveAttribute('data-id', name)
-  // 宽屏的旁栏只有关闭，手机上只有返回
-  expect((await app.lookup.close.count()) + (await app.lookup.back.count())).toBe(1)
-  // 旁栏打开时列表变窄，点的那一条留在原来的高度
-  if (await f.root.isVisible()) expect(Math.abs((await top()) - before)).toBeLessThan(3)
-  await app.lookup.leave()
-  await expect(f.item(name)).toBeInViewport({ ratio: 1 })
-  expect(Math.abs((await top()) - before)).toBeLessThan(3)
-  await expect(f.details(name)).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(app.lookup.result).toHaveAttribute('data-id', name)
-})
-
-test('例句前面的按钮念例句，单词后面的念单词', async ({ app }) => {
-  const f = app.favorites
-  const play = f.row('瓜実顔').getByTestId(ids.favorites.itemPlay)
-  await play.click()
-  await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
-  const [button, line] = await Promise.all([play.boundingBox(), f.row('瓜実顔').locator('.line').boundingBox()])
-  expect(button && line && button.x < line.x && Math.abs(button.y + button.height / 2 - (line.y + line.height / 2)) < 12).toBe(true)
-})
-
-test('在句子的详情里又点进一个词：返回退一步，回到收藏一下子到列表', async ({ app }) => {
-  const f = app.favorites
-  await f.kind('sentence').click()
-  const name = (await f.items.first().getAttribute('data-id')) ?? ''
-  await f.details(name).click()
-  await expect(app.lookup.result).toHaveAttribute('data-id', name)
-  const deeper = async () => {
-    if (!(await app.lookup.partOpen.isVisible())) await app.lookup.part(0).click()
-    await app.lookup.partOpen.click()
-    await expect(app.lookup.result).not.toHaveAttribute('data-id', name)
+  await page.setViewportSize({ width: 1180, height: 820 })
+  const name = await nameAt(app, 12)
+  await upTo(app, name)
+  await f.open(name)
+  await f.detail.write.click()
+  await page.keyboard.type('写到一半')
+  for (const [width, height, beside] of [
+    [820, 1180, true],
+    [740, 900, true],
+    [739, 900, false],
+    [390, 844, false],
+    [1180, 820, true],
+    [700, 900, false],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(beside ? f.detail.close : f.detail.back).toBeVisible()
+    await expect(f.detail.root).toHaveAttribute('data-id', name)
+    await expect(f.detail.input).toHaveValue('写到一半')
+    await expect(f.detail.input).toBeFocused()
   }
-  await deeper()
-  await app.lookup.back.click()
-  await expect(app.lookup.result).toHaveAttribute('data-id', name)
-  await deeper()
-  await app.lookup.close.click()
-  await expect(app.lookup.result).toHaveCount(0)
+  await f.leave()
   await expect(f.item(name)).toBeInViewport()
   await expect(f.details(name)).toBeFocused()
+  await f.open(name)
+  await expect(f.detail.note).toHaveText('写到一半')
+})
+test('没开详情时转过屏幕，眼前的那一条还在眼前；手机和宽屏的栏数各记各的', async ({ app, page }) => {
+  const f = app.favorites
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await f.columns(3)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => (await f.widths()).length).toBe(1)
+  // 刚转过来的半秒多里还在看着那一条停稳。测试里的滚动不是手指滚的，要等它看完
+  await page.waitForTimeout(700)
+  const name = await nameAt(app, 12)
+  await upTo(app, name)
+  await page.waitForTimeout(300)
+  // 宽的时候整张列表都在眼前，转回来还在刚才那一条
+  for (const [width, height, columns] of [
+    [820, 1180, 3],
+    [1180, 820, 3],
+    [390, 844, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => (await f.widths()).length).toBe(columns)
+    await expect(f.item(name)).toBeInViewport()
+    await page.waitForTimeout(300)
+  }
 })

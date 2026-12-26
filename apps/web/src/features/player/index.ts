@@ -1,5 +1,5 @@
-export { MiniPlayer, useMiniPlayer, useShelfPlayback } from './MiniPlayer.tsx'
-export { canRedo, clipOf, isPlaying, listen, onPlaybackError, onStuck, playClip, player, prepareAudio, setGap, setLoop, setRate, useIsMaking, useIsPlaying, usePlayer } from './player.ts'
+export { MiniPlayer, useMiniPlayer } from './MiniPlayer.tsx'
+export { canRedo, clipOf, holdAudio, isPlaying, listen, onPlaybackError, onStuck, playClip, player, prepareAudio, setGap, setLoop, setRate, useIsMaking, useIsPlaying, usePlayer } from './player.ts'
 export { SpeakButton } from './SpeakButton.tsx'
 export { SpeechDialog } from './SpeechDialog.tsx'
 export { useSpeechOn, useSpoken, useSpokenProgress, useVoiceLabel } from './speech.ts'

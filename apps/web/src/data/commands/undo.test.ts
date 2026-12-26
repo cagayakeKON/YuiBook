@@ -14,7 +14,7 @@ beforeEach(async () => {
 
 const place = (n = 2) => ({ book: shelf.book(), index: n })
 const wordOf = (n = 2) => commands.wordDraft(shelf.get().library, place(n), shelf.sentence(n).words[1] as never)
-const ownFavorite = () => commands.draftOf(shelf.get(), { kind: 'word', text: '蜻蛉', reading: 'とんぼ', meaning: '蜻蜓', example: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
+const ownFavorite = () => commands.draftOf(shelf.get(), { kind: 'word', text: '蜻蛉', reading: 'とんぼ', meaning: '蜻蜓', detail: '', example: '蜻蛉が飛ぶ。', translation: '蜻蜓飞。' })
 const firstNoted = () => [...shelf.get().records.notes.keys()][0] as string
 const at = (n: number) => ({ bookId: 'yume', sentenceId: shelf.sentence(n).id })
 const lookup = (query: string) => commands.rememberLookup({ lang: 'ja', query, meaning: '意思', ref: { type: 'word', lang: 'ja', lemma: query } })

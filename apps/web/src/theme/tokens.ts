@@ -27,6 +27,8 @@ export const fonts = {
   gothic: '"Google Sans Flex Variable","Noto Sans JP Variable","Hiragino Sans","Yu Gothic",sans-serif',
 } as const
 export const bookFont = (l: Language): string => fonts[l.font]
+/** 译文写成正文时的衬线字体，按解释语言选。中文用设备上有的宋体，不另外下载 */
+export const proseFont = (native: string): string => ({ ja: fonts.mincho, en: fonts.literata })[native] ?? '"Source Han Serif SC","Noto Serif CJK SC","Songti SC",SimSun,serif'
 
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
@@ -48,6 +50,7 @@ export const typeSize = {
   titleLarge: 24,
   headingSmall: 26,
   heading: 28,
+  headingMedium: 30,
   headingLarge: 32,
   displaySmall: 36,
   display: 38,

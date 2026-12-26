@@ -9,6 +9,8 @@ import { nameHere } from './space.ts'
 export type Turning = 'pages' | 'scroll'
 /** 在正文里点一句时怎么读：从这句一直往下读、只读这一句、不读 */
 export type Tap = 'onward' | 'once' | 'quiet'
+/** 收藏怎么排：新存的在前、早存的在前，或者照书里的先后 */
+export type FavoriteOrder = 'recent' | 'oldest' | 'book'
 /** 用到 AI 的四件事：解释和解析、朗读、语音识别、对齐时判断是哪一句 */
 export type ModelUse = 'text' | 'speech' | 'hear' | 'decide'
 /** 名字一起存着，没有网也知道选的是什么 */
@@ -36,17 +38,14 @@ export interface Settings {
   tallTurning: Turning
   /** 横屏时，右边的解释占多宽 */
   panelRatio: number
-  /** 竖屏时，下面的解释最多占多高。内容短就只占内容那么高 */
+  /** 竖屏时，下面的解释占多高 */
   splitRatio: number
-  /** 竖屏时结构和语法是不是展开的 */
-  showStructure: boolean
-  showGrammar: boolean
-  /** 横屏时的，地方大，一开始就展开 */
+  /** 横屏时，右边的句子结构和语法是不是展开的 */
   sideStructure: boolean
   sideGrammar: boolean
   sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
-  compactFavorites: boolean
+  favoriteOrder: FavoriteOrder
   tap: Tap
   /** 书架和书内查找正文共用。直接点击原文仍按 tap 朗读。 */
   searchResult: 'explain' | 'locate'
@@ -102,13 +101,11 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   tallTurning: turning,
   panelRatio: z.number().min(0).max(1),
   splitRatio: z.number().min(0).max(1),
-  showStructure: z.boolean(),
-  showGrammar: z.boolean(),
   sideStructure: z.boolean(),
   sideGrammar: z.boolean(),
   sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
-  compactFavorites: z.boolean(),
+  favoriteOrder: z.enum(['recent', 'oldest', 'book']),
   tap: z.enum(['onward', 'once', 'quiet']),
   searchResult: z.enum(['explain', 'locate']),
   learnedTap: z.boolean(),
@@ -131,7 +128,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar', 'compactFavorites'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -159,13 +156,11 @@ export const useSettings = create<Settings>()(
       tallTurning: 'scroll',
       panelRatio: 0.5,
       splitRatio: 0.5,
-      showStructure: false,
-      showGrammar: false,
       sideStructure: true,
       sideGrammar: true,
       sentenceAction: 'actions',
       playerBar: 'auto',
-      compactFavorites: false,
+      favoriteOrder: 'recent',
       tap: 'once',
       searchResult: 'explain',
       learnedTap: false,

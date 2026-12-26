@@ -1,11 +1,35 @@
+import { expect } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
 export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
-  readonly density = this.get(ids.favorites.density)
-  /** 紧凑列表里的行 */
-  readonly compact = this.page.locator('li[data-compact]')
+  /** 换几栏。手机上只有一个按钮，写的是换成几栏，已经是了就没有 */
+  readonly columnButtons = this.get(ids.favorites.columns)
+  column = (n: number) => this.get(ids.favorites.columns, String(n))
+  async columns(n: number) {
+    await this.columnButtons.first().waitFor()
+    if (await this.column(n).isVisible()) await this.column(n).click()
+  }
+  readonly sort = this.get(ids.favorites.sort)
+  order = (v: 'recent' | 'oldest' | 'book') => this.get(ids.favorites.order, v)
+  async sortBy(v: 'recent' | 'oldest' | 'book') {
+    await this.sort.click()
+    await this.order(v).click()
+    await expect(this.order(v)).toBeHidden()
+  }
+  /** 第一行真的排了几栏，每一栏多宽 */
+  widths = () =>
+    this.root
+      .locator('ul[data-columns]')
+      .first()
+      .evaluate((list) =>
+        getComputedStyle(list)
+          .gridTemplateColumns.split(' ')
+          .map((w) => Math.round(Number.parseFloat(w))),
+      )
+  /** 一共排成了几行 */
+  rows = () => this.root.locator('li[data-card]').evaluateAll((list) => new Set(list.map((row) => Math.round(row.getBoundingClientRect().top))).size)
   details = (text: string) => this.get(ids.favorites.details, text)
   readonly items = this.get(ids.favorites.item)
   item = (text: string) => this.get(ids.favorites.item, text)
@@ -13,34 +37,98 @@ export class Favorites extends Base {
   row = (text: string) => this.page.locator('li').filter({ has: this.item(text) })
   speak = (text: string) => this.get(ids.favorites.itemSpeak, text)
   readonly add = this.get(ids.favorites.add)
-  readonly playAll = this.get(ids.favorites.playAll)
-  readonly scope = this.get(ids.favorites.scope)
-  readonly mine = this.get(ids.favorites.mine)
   readonly reset = this.get(ids.favorites.reset)
+  /** 标题旁边的来源。一项的名字写成 all、book:编号、from:own、by:谁、tag:编号 */
+  readonly filter = {
+    button: this.get(ids.favorites.filter),
+    panel: this.get(ids.favorites.filterPanel),
+    option: (label: string) => this.get(ids.favorites.filterOption).filter({ hasText: label }),
+    chips: this.get(ids.favorites.filterChip),
+    chip: (label: string) => this.get(ids.favorites.filterChip).filter({ hasText: label }),
+    reset: this.get(ids.favorites.filterReset),
+    done: this.get(ids.favorites.filterDone),
+  }
+  /** 点开来源，选几样，再收起来 */
+  async narrow(...labels: string[]) {
+    await this.filter.button.click()
+    for (const label of labels) await this.filter.option(label).click()
+    await this.filter.done.click()
+    await expect(this.filter.panel).toBeHidden()
+  }
   readonly search = this.get(ids.favorites.search)
-  /** 宽屏上右边的解释 */
-  readonly detail = this.get(ids.favorites.detail)
+  readonly searchOpen = this.get(ids.favorites.searchOpen)
+  readonly searchClose = this.get(ids.favorites.searchClose)
+  /** 找几个字。手机上要先点开 */
+  async find(words: string) {
+    await this.search.or(this.searchOpen).first().waitFor()
+    if (await this.searchOpen.isVisible()) await this.searchOpen.click()
+    await this.search.fill(words)
+  }
+  /** 有的是在原句、笔记里找到的，列表里看不出来，写一句 */
+  readonly hint = this.get(ids.favorites.hint)
+  /** 宽的时候在列表右边，窄的时候占满画面 */
+  readonly detail = {
+    root: this.get(ids.favorites.detail),
+    back: this.get(ids.favorites.detailBack),
+    close: this.get(ids.favorites.detailClose),
+    count: this.get(ids.favorites.detailCount),
+    previous: this.get(ids.favorites.detailPrevious),
+    next: this.get(ids.favorites.detailNext),
+    more: this.get(ids.favorites.detailMore),
+    text: this.get(ids.favorites.detailText),
+    meaning: this.get(ids.favorites.detailMeaning),
+    speak: this.get(ids.favorites.detailSpeak),
+    source: this.get(ids.favorites.detailSource),
+    play: this.get(ids.favorites.detailPlay),
+    toBook: this.get(ids.favorites.detailToBook),
+    tags: this.get(ids.favorites.detailTag),
+    tag: (name: string) => this.get(ids.favorites.detailTag, name),
+    addTag: this.get(ids.favorites.detailAddTag),
+    /** 以前查过、存着的别的意思和例句 */
+    extra: this.get(ids.favorites.detailExtra),
+    note: this.get(ids.favorites.noteText),
+    write: this.get(ids.favorites.noteEdit),
+    input: this.get(ids.favorites.noteInput),
+  }
+  /** 打开一条的详情 */
+  async open(name: string) {
+    await this.details(name).click()
+    await expect(this.detail.root).toHaveAttribute('data-id', name)
+  }
+  /** 离开详情。在旁边的只有关闭，占满画面的只有返回 */
+  async leave() {
+    await this.detail.close.or(this.detail.back).click()
+    await expect(this.detail.root).toHaveCount(0)
+  }
   readonly none = this.get(ids.favorites.none)
   /** 没有找到时，拿这几个字去查 */
   readonly lookUp = this.get(ids.favorites.lookUp)
   readonly empty = this.get(ids.favorites.empty)
-  readonly clearSamples = this.get(ids.favorites.clearSamples)
   kind = (v: 'all' | 'word' | 'sentence' | 'grammar') => this.get(ids.favorites.kind, v)
   /** 右键或长按一条时的菜单 */
-  menuItem = (item: 'Copy' | 'Edit' | 'Remove') => this.get(ids.favorites[`menu${item}`])
+  menuItem = (item: 'Copy' | 'Details' | 'Edit' | 'Remove' | 'Select') => this.get(ids.favorites[`menu${item}`])
   async menu(item: 'Select' | 'CopyAll' | 'Tags') {
     await this.get(ids.favorites.more).click()
     await this.get(ids.favorites[`menu${item}`]).click()
   }
+  /** 也在“更多”里：只看自己的、清掉示例 */
+  async samples(item: 'mine' | 'clearSamples') {
+    await this.get(ids.favorites.more).click()
+    await this.get(ids.favorites[item]).click()
+  }
   readonly edit = {
     dialog: this.get(ids.favorites.editDialog),
+    kind: (v: 'word' | 'sentence' | 'grammar') => this.get(ids.favorites.editKind, v),
     text: this.get(ids.favorites.editText),
     reading: this.get(ids.favorites.editReading),
     meaning: this.get(ids.favorites.editMeaning),
+    usage: this.get(ids.favorites.editUsage),
+    example: this.get(ids.favorites.editExample),
     extras: this.get(ids.favorites.extras),
     note: this.get(ids.favorites.editNote),
     hint: this.get(ids.favorites.editHint),
     save: this.get(ids.favorites.editSave),
+    again: this.get(ids.favorites.editAgain),
     cancel: this.get(ids.favorites.editCancel),
   }
   readonly pick = {

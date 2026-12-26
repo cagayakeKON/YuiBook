@@ -11,9 +11,9 @@ import { bookActions } from './actions.ts'
 /** 立着书脊的一排 */
 export const SpineRow = styled('div')(({ theme }) => ({
   display: 'flex',
-  // 七本书时旁边有六个书脊。320 宽扣除左右边距后还要保留每个 44px 的目标。
   gap: 6,
-  '@media (max-width:379px)': { gap: 4, '& > button:nth-child(n+7)': { display: 'none' } },
+  // 360 到 379 宽扣掉左右边距，一排放得下六个 44px 的书脊，第七个不放
+  '@media (max-width:379px)': { '& > button:nth-child(n+7)': { display: 'none' } },
   minWidth: 0,
   overflowX: 'auto',
   paddingTop: 8,

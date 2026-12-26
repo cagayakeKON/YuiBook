@@ -5,7 +5,7 @@ import { put } from '../commands/core.ts'
 import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
 import { indexLibrary } from '../library.ts'
 import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
-import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, unfilled, wordDraft, wordSaved } from './favorites.ts'
+import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteMatch, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, unfilled, wordDraft, wordSaved } from './favorites.ts'
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -17,7 +17,7 @@ const find = (text: string) => {
   if (!v) throw new Error(`没有收藏 ${text}`)
   return v
 }
-const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', example: '', translation: '' }
+const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', detail: '', example: '', translation: '' }
 const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2]) => {
   const favorite = draftOf(shelf.get(), { ...FORM, ...form }, base)
   shelf.run(saveFavorite({ favorite, note: '', ...(base ? { replaces: base.id } : {}) }))
@@ -88,7 +88,7 @@ describe('一条收藏的样子', () => {
 })
 
 describe('筛选', () => {
-  const NONE: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', by: '', query: '', order: 'recent' }
+  const NONE: FavoriteFilter = { kind: 'all', bookId: '', tagId: '', from: '', by: '', query: '', order: 'recent' }
   const show = (f: Partial<FavoriteFilter>) => filterFavorites(all(), { ...NONE, ...f })
   test('按种类、书和标签', () => {
     expect(show({ kind: 'word' }).every((v) => v.kind === 'word')).toBe(true)
@@ -111,6 +111,30 @@ describe('筛选', () => {
     expect(show({ by: 'Claude' }).map((v) => [v.id, v.notesDiffer])).toEqual([['ai', true]])
     expect(show({ by: 'ChatGPT' })).toEqual([])
     expect(show({}).filter((v) => v.notesDiffer)).toHaveLength(1)
+  })
+  test('只看自己加的、查询里存的；外面的 AI 存的不算自己加的', () => {
+    const own = save({ text: '薔薇', meaning: '玫瑰' })
+    const mine = shelf.get().records.favorites.get(own.id) as FavoriteRecord
+    shelf.store.write([put('favorites', { ...mine, id: 'ai', by: 'Claude' }), put('favorites', { ...mine, id: 'asked', source: { from: 'lookup' } } as FavoriteRecord)])
+    expect(show({ from: 'own' }).map((v) => v.id)).toEqual([own.id])
+    expect(show({ from: 'lookup' }).map((v) => v.id)).toEqual(['asked'])
+    expect(show({ from: 'own', query: '玫瑰' })).toHaveLength(1)
+  })
+  test('二十个词来自二十个句子、几本书，最近和最早都只看收藏的时间，正好反过来', () => {
+    const one = [...shelf.get().records.favorites.values()].find((f) => f.kind === 'word') as FavoriteRecord
+    const books = ['yume', 'oz', 'rashomon']
+    const twenty = Array.from({ length: 20 }, (_, i) => ({ ...one, id: `w${i}`, text: `词${i}`, createdAt: 9e14 + i, source: { from: 'book', bookId: books[i % 3], sentenceId: `s${i}`, title: '' } }) as FavoriteRecord)
+    shelf.store.write(twenty.map((f) => put('favorites', f)))
+    const mine = (order: FavoriteFilter['order']) => show({ kind: 'word', order }).filter((v) => v.id.startsWith('w') && v.text.startsWith('词'))
+    expect(mine('recent').map((v) => v.text)).toEqual(twenty.map((f) => f.text).reverse())
+    expect(mine('oldest').map((v) => v.text)).toEqual(twenty.map((f) => f.text))
+  })
+  test('原句里才有的字也找得到这个词，看得出是在原句里', () => {
+    const v = find('瓜実顔')
+    const part = v.sentence.replace('瓜実顔', ' ').split(' ')[0]?.slice(0, 4) ?? ''
+    expect(part).not.toBe('')
+    expect(show({ kind: 'word', query: part }).map((x) => x.text)).toContain('瓜実顔')
+    expect(favoriteMatch(v, part)).toBe('sentence')
   })
   test('按书里的顺序排时，前面的句子在前', () => {
     const places = show({ bookId: 'yume', order: 'book' }).map((v) => v.place?.index ?? -1)

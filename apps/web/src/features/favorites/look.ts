@@ -1,0 +1,132 @@
+import type { CSSObject } from '@mui/material/styles'
+import { corner, ellipsis, fonts, lineClamp, role, typeSize, wordColors } from '../../theme/index.ts'
+
+/**
+ * 一条照它自己的宽度排，一屏排几栏都一样：
+ * 够宽时单词还写出自哪本书；平时词、意思、喇叭、「详情」左右排；窄一点意思到下一行；
+ * 手机上排两栏时，喇叭在右上角，词性在左下角，「详情」在右下角。
+ */
+const ROOMY = '@container favorite (min-width: 640px)'
+const SNUG = '@container favorite (max-width: 365px)'
+const NARROW = '@container favorite (min-width: 213px) and (max-width: 289px)'
+const TINY = '@container favorite (max-width: 212px)'
+export const quiet = role('on-surface-variant')
+/** 条和条之间、几块之间的细线。比输入框的边再淡一点 */
+export const RULE = `color-mix(in srgb, ${role('outline-variant')} 58%, transparent)`
+const hidden: CSSObject = { display: 'none' }
+
+const word: CSSObject = {
+  // 词这一栏多宽。词比它长，就自己占一行，意思换到下面去，不缩小、也不断开
+  '--term': 'clamp(120px,39.5cqi,178px)',
+  '& .main': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 4px' },
+  '& .lemma': { flex: '0 0 auto', minWidth: 'min(100%,var(--term))', maxWidth: '100%', paddingRight: 4 },
+  '& .meaning': { flex: '1 1 0', minWidth: 'calc(100% - var(--term) - 5px)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px' },
+  // 平时标签在上、意思在下；意思自己占一整行时，两样写在同一行
+  '& .gloss': { flex: '1 1 calc((85cqi - 84px - 100%) * 999)' },
+}
+const piece: CSSObject = {
+  '& .main': { display: 'block' },
+  '& .text': { ...lineClamp(2), fontSize: typeSize.bodyLarge, lineHeight: 1.7, fontWeight: 500 },
+  '&[data-kind=grammar] .text': { color: role('primary'), fontWeight: 600 },
+  '& .text > i': { marginRight: 8, fontFamily: fonts.ui, fontSize: typeSize.captionSmall, fontWeight: 400, color: quiet, verticalAlign: 1 },
+  '& .translation': { ...lineClamp(2), marginTop: 2, fontSize: typeSize.caption, lineHeight: '22px', color: quiet },
+}
+
+export const rowLook: CSSObject = {
+  position: 'relative',
+  display: 'grid',
+  gridTemplate: '"main sound open" auto / minmax(0,1fr) 41px auto',
+  columnGap: 4,
+  alignItems: 'center',
+  alignContent: 'center',
+  width: '100%',
+  minHeight: 76,
+  margin: 0,
+  padding: '11px 0 11px 3px',
+  border: 0,
+  background: 'none',
+  color: 'inherit',
+  font: 'inherit',
+  textAlign: 'left',
+  overflowWrap: 'anywhere',
+  ...wordColors(),
+  '&[aria-pressed]': { cursor: 'pointer', outlineOffset: -3, borderRadius: corner.row },
+  '& mark': { borderRadius: corner.joint, background: role('primary-container'), boxShadow: `0 0 0 1px ${role('primary-container')}` },
+  '& .main': { gridArea: 'main', minWidth: 0 },
+  '& .lemma': { display: 'grid', gap: 2 },
+  '& .reading': { fontSize: typeSize.captionSmall, lineHeight: '18px', color: quiet },
+  '& .word': { fontSize: typeSize.titleMedium, lineHeight: '26px', fontWeight: 600, color: `var(--word, ${role('on-surface')})`, hyphens: 'auto' },
+  '& .gloss': { ...lineClamp(2), minWidth: 0, fontSize: typeSize.bodySmall, lineHeight: '24px' },
+  '& .missing': { color: quiet },
+  '& .flag': { marginRight: 6, fontSize: typeSize.captionSmall, fontWeight: 500, color: role('error') },
+  '& .origin': { ...hidden, gridArea: 'origin', alignItems: 'center', gap: 9, minWidth: 0, fontSize: typeSize.captionSmall, lineHeight: '20px', color: quiet, '& > span': ellipsis },
+  // 看得见的小，点得到的都不小于 44
+  '& .sound': { gridArea: 'sound', justifySelf: 'center', '--icon-fg': quiet, '& button': { width: 41, height: 41, '&::after': { inset: '-2px -3px' } }, '& button[data-state=sounding]': { '--icon-fg': `var(--word, ${role('primary')})` } },
+  '& .open': { gridArea: 'open', position: 'relative', justifySelf: 'end', minWidth: 44, height: 40, padding: '0 0 0 5px', fontSize: typeSize.captionSmall, lineHeight: '20px', '&::after': { inset: '-2px 0' }, gap: 1, '& > .MuiButton-endIcon': { margin: '0 -3px 0 0', '& > svg': { width: 16, height: 16 } } },
+  '&[data-kind=word]': word,
+  '&:not([data-kind=word])': piece,
+  [ROOMY]: {
+    '&[data-kind=word]': {
+      gridTemplate: '"lemma meaning sound open" auto / minmax(180px,28%) minmax(0,1fr) 44px auto',
+      columnGap: 14,
+      '& .main': { display: 'contents' },
+      '& .lemma': { gridArea: 'lemma', minWidth: 0 },
+      '& .meaning': { gridArea: 'meaning', minWidth: 0, flexWrap: 'nowrap', columnGap: 12 },
+      '& .gloss': { flex: '1 1 0' },
+    },
+    // 一栏的时候才有地方写出自哪本书。不是从书里来的，那一格空着，别的照样对齐
+    '&[data-kind=word][data-origin]': { gridTemplate: '"lemma meaning origin sound open" auto / minmax(180px,28%) minmax(0,1fr) minmax(150px,24%) 44px auto', '& .origin': { display: 'flex' } },
+  },
+  [SNUG]: {
+    gridTemplateColumns: 'minmax(0,1fr) 39px auto',
+    columnGap: 2,
+    minHeight: 68,
+    padding: '10px 0',
+    '&[data-kind=word]': { '--term': '34cqi' },
+    '& .word': { fontSize: typeSize.subtitleLarge, lineHeight: '24px' },
+    '& .gloss': { fontSize: typeSize.caption, lineHeight: '22px' },
+    '& .sound button': { width: 39 },
+    '& .open': { paddingLeft: 1 },
+  },
+  [NARROW]: {
+    '&[data-kind=word]': {
+      gridTemplate: '"lemma sound" auto "meaning open" auto / minmax(0,1fr) auto',
+      gap: '4px',
+      minHeight: 90,
+      padding: '11px 0',
+      '& .main': { display: 'contents' },
+      '& .lemma': { gridArea: 'lemma', minWidth: 0 },
+      '& .meaning': { gridArea: 'meaning', minWidth: 0, flexWrap: 'nowrap', gap: 6 },
+      '& .gloss': { flex: '1 1 0' },
+      '& .sound': { justifySelf: 'end', margin: '-6px 0' },
+      '& .open': { margin: '-7px 0' },
+    },
+    '&:not([data-kind=word])': { gridTemplate: '"main sound" auto "main open" auto / minmax(0,1fr) auto', '& .sound': { justifySelf: 'end' } },
+  },
+  [TINY]: {
+    alignItems: 'start',
+    alignContent: 'stretch',
+    height: '100%',
+    '&[data-kind=word]': {
+      // 一行里几条的最下面对齐，词再长也只往下写
+      gridTemplate: '"lemma lemma" auto "meaning meaning" 1fr "tag open" auto / minmax(0,1fr) auto',
+      gap: '2px 0',
+      minHeight: 109,
+      padding: '10px 0 1px',
+      '& .main, & .meaning': { display: 'contents' },
+      '& .lemma': { gridArea: 'lemma', minWidth: 0, gap: 0, paddingRight: 0, '& > :first-of-type': { paddingRight: 34 } },
+      '& .word': { fontSize: typeSize.subtitle },
+      '& .gloss': { gridArea: 'meaning', lineHeight: '21px' },
+      '& [data-tinted]': { gridArea: 'tag', alignSelf: 'center', justifySelf: 'start' },
+      '& .sound, & .check': { position: 'absolute', top: 0, right: -6 },
+    },
+    '&:not([data-kind=word])': {
+      gridTemplate: '"main main" 1fr "sound open" auto / minmax(0,1fr) auto',
+      padding: '10px 0 1px',
+      '& .text': { fontSize: typeSize.bodySmall, lineHeight: 1.6 },
+      '& .translation': { fontSize: typeSize.captionSmall, lineHeight: '20px' },
+      '& .sound': { justifySelf: 'start', marginLeft: -11 },
+    },
+    '& .open': { height: 40 },
+  },
+}

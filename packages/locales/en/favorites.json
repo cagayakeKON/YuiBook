@@ -1,10 +1,7 @@
 {
   "title": "Favorites",
-  "filter": "Filter by book or tag",
-  "all": "All",
-  "books": "Books",
+  "unfilter": "Stop filtering by {{name}}",
   "tags": "Tags",
-  "playAll": "Play all sentences",
   "add": "Add a favorite",
   "search": "Search favorites",
   "searchHint": "Word, meaning or sentence",
@@ -12,9 +9,9 @@
   "fromLookup": "Saved from lookup",
   "fromOwn": "Added by you",
   "fromApp": "Saved by {{by, before}}",
-  "apps": "Saved by",
-  "detail": "Details",
   "notFound": "Nothing in favorites matches “{{query}}”",
+  "noMeaning": "No meaning yet",
+  "noTranslation": "No translation yet",
   "none": {
     "any": {
       "all": "No favorites yet",
@@ -37,14 +34,12 @@
   },
   "samples_one": "{{count}} sample",
   "samples_other": "{{count}} samples",
-  "clearSamples": "Remove all {{count}} samples",
+  "clearSamples": "Clear {{count}} samples",
   "samplesCleared": "Samples cleared",
   "menu": {
     "select": "Select several",
     "copyAll": "Copy this list",
     "manageTags": "Manage tags",
-    "recent": "Newest first",
-    "book": "In book order",
     "edit": "Edit",
     "editSentence": "Edit this sentence",
     "tag": "Tags",
@@ -58,17 +53,17 @@
     "label": "Select several",
     "exit": "Stop selecting",
     "count": "{{count}} selected",
+    "hidden": "{{count}} hidden",
     "none": "Tap to select",
-    "all": "All",
-    "nothing": "None",
+    "all": "Select all",
+    "nothing": "Clear all",
     "tag": "Add tags",
-    "tagShort": "Tags",
     "copy": "Copy",
-    "copyShort": "Copy",
-    "remove": "Remove from favorites",
-    "removeShort": "Remove",
+    "remove": "Remove",
     "removed_one": "Removed {{count}} favorite",
-    "removed_other": "Removed {{count}} favorites"
+    "removed_other": "Removed {{count}} favorites",
+    "actions": "Selected favorites",
+    "allShort": "All"
   },
   "empty": {
     "title": "No favorites yet",
@@ -82,13 +77,14 @@
     "titleNew": "Add a favorite",
     "titleEdit": "Edit favorite",
     "titleChange": "Edit and save",
-    "content": "Content",
     "contentHint": "Japanese or English",
-    "word": "Word or phrase",
+    "word": "Word/phrase",
     "sentence": "Sentence",
     "grammar": "Grammar",
     "reading": "Reading",
     "meaning": "Meaning",
+    "translated": "Translation",
+    "usage": "Usage",
     "example": "Example sentence",
     "translation": "Its translation",
     "note": "Note",
@@ -98,7 +94,8 @@
     "empty": "Write what you want to save first.",
     "required": "Required",
     "more": "Add translation, note or tags",
-    "notes": "Add a note or tags"
+    "notes": "Add a note or tags",
+    "again": "Save & next"
   },
   "tag": {
     "new": "New tag",
@@ -110,7 +107,7 @@
     "hintEmpty": "Type a name and press Enter, for example “Hard” or “Chapter 1”.",
     "done": "Tagged",
     "manage": "Manage tags",
-    "manageHint": "Select a name to rename it. Removing a tag keeps your entries.",
+    "manageHint": "Select a name to rename it. Deleting a tag keeps your entries.",
     "delete": "Delete tag {{name}}",
     "count_one": "{{count}} item",
     "count_other": "{{count}} items",
@@ -128,26 +125,69 @@
     "use": "Use this one",
     "join": "Combine both in order",
     "joinAll": "Combine all in order",
-    "version": "Version {{n}}"
+    "version": "Version {{n}}",
+    "mine": "My note",
+    "write": "Write a note",
+    "edit": "Edit note"
   },
-  "pauseAll": "Pause playlist",
-  "scope": "{{count}} of {{total}} entries",
   "mine": "Only mine",
   "showAll": "Include samples",
   "sample": "Sample",
   "nothingMine": "No personal entries here",
   "reset": "Clear filters",
   "searchScope": "Search covers entries, readings, meanings, sentences, notes and tags.",
-  "match": {
-    "head": "Entry",
-    "meaning": "Meaning",
-    "sentence": "Sentence",
-    "note": "Note",
-    "tag": "Tag"
-  },
-  "compact": "Compact list",
-  "standard": "Standard list",
   "openDetail": "Details for {{word}}",
   "details": "Details",
-  "searchShort": "Search favorites"
+  "addShort": "Add",
+  "searchEnd": "Close search",
+  "toBook": "Back to the book",
+  "others": "{{count}} in All",
+  "source": {
+    "title": "Filter favorites",
+    "label": "Source: {{name}}",
+    "all": "All sources",
+    "gone": "book removed",
+    "reset": "Reset",
+    "see_one": "Show {{count}} item",
+    "see_other": "Show {{count}} items"
+  },
+  "hint": {
+    "sentence": "Some results match in the original sentence. See Details.",
+    "note": "Some results match in a note or tag. See Details."
+  },
+  "order": {
+    "title": "Sort by",
+    "label": "Sort: {{name}}",
+    "recent": "Newest first",
+    "oldest": "Oldest first",
+    "book": "By book"
+  },
+  "columns": {
+    "label": "Columns",
+    "1": "One column",
+    "2": "Two columns",
+    "3": "Three columns",
+    "to1": "Switch to one column",
+    "to2": "Switch to two columns",
+    "kept": "{{name}}, back when there is room",
+    "laterClose_one": "{{count}} column saved. It returns when you close the details.",
+    "laterClose_other": "{{count}} columns saved. They return when you close the details.",
+    "laterWide_one": "{{count}} column saved. It returns in a wider window.",
+    "laterWide_other": "{{count}} columns saved. They return in a wider window."
+  },
+  "detailTitle": {
+    "word": "Word",
+    "sentence": "Sentence",
+    "grammar": "Grammar"
+  },
+  "detailBack": "Back to favorites",
+  "detailClose": "Close details",
+  "previous": "Previous",
+  "next": "Next",
+  "extra": {
+    "senses": "Other meanings and examples",
+    "examples": "Examples",
+    "structure": "How the sentence is built"
+  },
+  "detail": "Details"
 }

@@ -141,11 +141,10 @@ export function aloud(clip: Clip, alone: boolean): Aloud | Promise<Aloud> {
   return attempt(loadAround(clip.bookId, chapter.index), { area: 'speech', level: 'warning', code: 'storage.cache', visible: !alone }).then((read) => (read.ok ? sayIt(clip, alone) : alone ? 'system' : { error: 'storage.cache' }))
 }
 
-/** 连续播放会预读下一章，单独听一句或收藏时只保留当前章。 */
-export function pinAudio(state: Pick<PlaybackState, 'bookId' | 'index' | 'playing' | 'one' | 'clips' | 'clip'>): () => void {
-  const clip = state.clips?.[state.clip]
-  const id = state.playing ? state.bookId : clip?.bookId
-  const index = state.playing ? state.index : clip?.index
+/** 连续播放会预读下一章，单独听一句时只保留当前章。 */
+export function pinAudio(state: Pick<PlaybackState, 'bookId' | 'index' | 'playing' | 'one' | 'clip'>): () => void {
+  const id = state.playing ? state.bookId : state.clip?.bookId
+  const index = state.playing ? state.index : state.clip?.index
   if (!id || index === undefined) return () => undefined
   const book = getData().library.book(id)
   const chapter = book?.chapterAt(index)

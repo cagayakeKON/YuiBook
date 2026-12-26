@@ -17,7 +17,7 @@ import { corner, ellipsis, radius, role, typeSize, visuallyHidden, wordColors } 
 import { ActionMenu, Bone, BookText, Button, Dialog, Icon, IconButton, Marked, Pressable, Ruby, Seal, SkeletonLines, Strip, Term, TermRow, TextInput, toast, useMenu, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
-import { clipOf, playClip, player, SpeakButton } from '../player/index.ts'
+import { clipOf, playClip, SpeakButton } from '../player/index.ts'
 import { NoteAndTags, SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { SpeakWord, useWordFacts, WordSpot, WordTags } from '../word/index.ts'
 import { OwnPicture } from './Cards.tsx'
@@ -582,7 +582,7 @@ function PictureAnswerCard({ r, writing }: { r: ResultView; writing: boolean }) 
                   onBlur={() => setLine(null)}
                   onClick={() => {
                     setLine(n)
-                    player.playClips([{ text, lang: r.lang }])
+                    playClip({ text, lang: r.lang })
                   }}
                 >
                   <span className="text">

@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, type Chapter, RATES, type Recording, run, setVoice, useSettings, usesRecording } from '../../data/index.ts'
+import { type Book, type Chapter, RATES, type Recording, run, setBackgroundPlayback, setVoice, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
 import { alignJob } from '../../engine/align/index.ts'
 import { BAR_MAX } from '../../engine/layout.ts'
 import { queue } from '../../engine/queue/index.ts'
@@ -69,6 +69,8 @@ const Row = styled(Pressable)({
   '&[data-danger]': { marginTop: 8, '&, & > svg': { color: role('error') } },
 })
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 48, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
+/** 名字长了自己折行，开关一直在右边 */
+const SwitchLine = styled(Line)({ flexWrap: 'nowrap', gap: 12, paddingBlock: 4, lineHeight: 1.4, '& > :last-child': { flex: 'none' } })
 
 function Action({ testId, icon, label, hint, danger, onClick }: { testId: string; icon: IconName; label: string; hint?: string; danger?: boolean; onClick(): void }) {
   return (
@@ -86,6 +88,7 @@ function Action({ testId, icon, label, hint, danger, onClick }: { testId: string
 export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; onLeave(): void; onCorrect(): void }) {
   const { t } = useTranslation(['sound', 'common'])
   const { rate, loop, gap } = useSettings()
+  const background = useBackgroundPlayback((s) => s.on)
   const message = useToastOpen()
   const [, refresh] = useState(0)
   useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
@@ -162,14 +165,21 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
         {t('rate')}
         <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
       </Line>
-      <Line>
+      <SwitchLine>
         {t('loop')}
         <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
-      </Line>
-      <Line>
+      </SwitchLine>
+      <SwitchLine>
         {t('gap')}
         <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
-      </Line>
+      </SwitchLine>
+      <SwitchLine>
+        <span>
+          {t('background')}
+          <small>{t('backgroundHint')}</small>
+        </span>
+        <Switch testId={ids.sound.backgroundSwitch} label={t('background')} checked={background} onChange={setBackgroundPlayback} />
+      </SwitchLine>
       {recording && (
         <>
           <hr />

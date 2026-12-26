@@ -7,6 +7,7 @@ const PATHS = {
   back: 'M19.5 12H5M11 5.8L4.8 12l6.2 6.2',
   send: 'M12 19V5.5M6 11l6-6 6 6',
   chevronDown: 'M7.5 10l4.5 4.5 4.5-4.5',
+  chevronUp: 'M7.5 14.5L12 10l4.5 4.5',
   play: 'M8 5.5l10.5 6.5L8 18.5z',
   pause: 'M7.5 6h3v12h-3zM13.5 6h3v12h-3z',
   previous: 'M17.5 6.5L9.5 12l8 5.5zM6.5 6.5v11',
@@ -26,8 +27,17 @@ const PATHS = {
   library: 'M5 5h3.5v14.5H5zM10.5 5H14v14.5h-3.5zM16 6.3l2.8-.7 3 13.2-2.8.7z',
   audio: 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4',
   chart: 'M5 19.5h14M7.5 16v-4.5M12 16V6.5M16.5 16V9.5',
-  compactList: 'M4 6h1M9 6h11M4 12h1M9 12h11M4 18h1M9 18h11',
-  standardList: 'M4 4h16v6H4zM4 14h16v6H4z',
+  columns: 'M4 4.5h6.5v15H4zM13.5 4.5H20v15h-6.5z',
+  /** 一列字、两列字、三列字 */
+  oneColumn: 'M4 5.5h16M4 12h16M4 18.5h16',
+  twoColumns: 'M3 5.5h7M14 5.5h7M3 12h7M14 12h7M3 18.5h7M14 18.5h7',
+  threeColumns: 'M2.5 5.5h4M10 5.5h4M17.5 5.5h4M2.5 12h4M10 12h4M17.5 12h4M2.5 18.5h4M10 18.5h4M17.5 18.5h4',
+  /** 排列的先后 */
+  sort: 'M4 6.5h9M4 11.5h6.5M4 16.5h4M17 5v14M13.5 15.5L17 19l3.5-3.5',
+  /** 去原来的地方：回到书里的那一句 */
+  goTo: 'M7 17L17 7M8.5 7H17v8.5',
+  /** 只看其中一部分：越往下越短 */
+  filter: 'M4 7h16M7.5 12h9M10.5 17h3',
   headphones: 'M3 14v-2a9 9 0 0 1 18 0v2M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z',
   list: 'M5 7h14M5 12h14M5 17h9',
   contents: 'M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.8 6.5h.01M4.8 12h.01M4.8 17.5h.01',

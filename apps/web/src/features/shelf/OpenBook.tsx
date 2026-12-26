@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, bodyOf, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useData, useDataShallow, usesRecording } from '../../data/index.ts'
+import { type Book, bodyOf, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useBackgroundPlayback, useData, useDataShallow, usesRecording } from '../../data/index.ts'
 import { loadPosition } from '../../data/start.ts'
 import { clock } from '../../engine/time.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -10,7 +10,7 @@ import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
 import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
-import { listen, useIsPlaying, useShelfPlayback } from '../player/index.ts'
+import { holdAudio, listen, useIsPlaying } from '../player/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
 import { RightPage, Spread } from './spread.ts'
@@ -24,7 +24,6 @@ const Art = styled(Pressable)(({ theme }) => ({
   borderRadius: `${radius.outer}px ${radius.outer}px 0 0`,
   background: `74% 50%/cover no-repeat ${role('hero')}`,
   color: '#fff',
-  viewTransitionName: 'book',
   ':root[data-swap] &': { viewTransitionName: 'var(--swap-name)' },
   '&::before': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(100deg,#0007,transparent 46%)' },
   '& > b': { position: 'absolute', left: 24, top: 24, fontWeight: 600, textShadow: '0 2px 20px #0009', overflow: 'hidden' },
@@ -144,7 +143,6 @@ export function OpenBook({ book }: { book: Book }) {
   const at = useData((s) => positionOf(s, book))
   const saved = useDataShallow((s) => [...savedSentences(s, book)])
   const playing = useIsPlaying(book.id)
-  const controls = useShelfPlayback(book.id)
   const { lang } = book
   // 读到的那一章还没有读进来
   const here = at < 0 ? firstChapter(book) : book.chapterAt(at)
@@ -161,7 +159,14 @@ export function OpenBook({ book }: { book: Book }) {
     if (last.current !== at && playing && !prefersReducedMotion()) text.current?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 350, easing: 'cubic-bezier(.2,0,0,1)' })
     last.current = at
   }, [at, playing])
-  const open = () => go(paths.read(book.id), { morph: true })
+  const open = () => go(paths.read(book.id), { book: book.id })
+  const background = useBackgroundPlayback((s) => s.on)
+  /** 开着后台播放，就在书架上念；没有开，就进书里念。正在念的，两种都是停下 */
+  const play = () => {
+    if (playing || background) return listen(book, at)
+    holdAudio()
+    go(paths.read(book.id), { book: book.id, play: true })
+  }
   const hold = useLongPress()
   const time = timelineOf(book)
   const left = clock(at < 0 ? time.duration : Math.max(0, time.duration - (time.starts[at] ?? 0)))
@@ -172,7 +177,7 @@ export function OpenBook({ book }: { book: Book }) {
       <Art
         title={[book.title, book.author].filter(Boolean).join(' · ')}
         data-testid={ids.shelf.art}
-        data-morph=""
+        data-morph={book.id}
         data-title={titleStyle(face)}
         aria-label={t('open', { title: book.title })}
         style={{ ...faceStyle(face), ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
@@ -213,11 +218,11 @@ export function OpenBook({ book }: { book: Book }) {
               <Strip lengths={stripLengths(book)} at={at} marks={new Set(saved)} />
             </div>
           </Track>
-          <ReadingActions ref={controls}>
+          <ReadingActions>
             <Button testId={ids.shelf.read} variant="accent" size="large" onClick={open}>
               {at < 0 ? t('start') : t('resume')}
             </Button>
-            <Button testId={ids.shelf.play} variant="tonal" size="large" icon={playing ? 'pause' : 'play'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={() => listen(book, at)}>
+            <Button testId={ids.shelf.play} variant="tonal" size="large" icon={playing ? 'pause' : 'play'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={play}>
               <span className="full">{playing ? t('pause') : length}</span>
               <span className="short">{playing ? t('pause') : usesRecording(book) ? left : t('listenAloud')}</span>
             </Button>

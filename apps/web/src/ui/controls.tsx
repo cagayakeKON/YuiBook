@@ -31,7 +31,6 @@ export function Segmented<V extends string | number>({ testId, label, value, opt
         options.some((o) => o.count !== undefined)
           ? {
               '@media (max-width:420px)': { '&.MuiToggleButtonGroup-root': { scrollbarWidth: 'thin', '&::-webkit-scrollbar': { display: 'block', height: 3 }, '&::-webkit-scrollbar-thumb': { background: role('outline-variant'), borderRadius: '4px' } }, '& > .MuiToggleButton-root': { paddingInline: '8px' } },
-              '@media (max-width:340px)': { '& > .MuiToggleButton-root': { paddingInline: '6px' } },
             }
           : undefined
       }

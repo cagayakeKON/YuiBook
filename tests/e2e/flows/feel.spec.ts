@@ -123,10 +123,10 @@ test('横屏翻页时把解析拖窄、拖宽，后面几页的字都不会从�
   const reader = await app.openBook('yume')
   if ((await reader.root.getAttribute('data-layout')) === 'scroll') return
   await reader.openQuietly('c001-0003')
-  // 正好一半宽时，那里是下一页的页边，本来就没有字。拖开了才看得出来
+  // 正好一半宽时，那里是下一页的页边，本来就没有字。拖到比一半宽，再一直收到快最窄，都看一遍
   for (const [key, times] of [
-    ['ArrowRight', 5],
-    ['ArrowLeft', 9],
+    ['ArrowLeft', 6],
+    ['ArrowRight', 8],
   ] as const) {
     for (let n = 0; n < times; n++) {
       const { width } = await box(reader.analysis)
@@ -169,15 +169,10 @@ test('书架上只找到一本时，封面不变大', async ({ app }) => {
 
 test('收藏里找不到时，旁边不留着上一个词', async ({ app }) => {
   await app.start('/favorites')
-  if ((app.page.viewportSize()?.width ?? 0) >= 960) {
-    await app.favorites.details('瓜実顔').click()
-    await expect(app.lookup.result).toBeVisible()
-  }
-  await app.favorites.search.fill('どこにもない言葉')
+  if ((app.page.viewportSize()?.width ?? 0) >= 740) await app.favorites.open('瓜実顔')
+  await app.favorites.find('どこにもない言葉')
   await expect(app.favorites.none).toBeVisible()
-  await expect(app.lookup.result).toHaveCount(0)
-  await expect(app.lookup.meaning).toHaveCount(0)
-  await expect(app.favorites.detail).toHaveCount(0)
+  await expect(app.favorites.detail.root).toHaveCount(0)
 })
 
 test.describe('声音', () => {

@@ -78,8 +78,8 @@ function BookItem({ book }: { book: Book }) {
   return (
     <Item data-testid={ids.shelf.book} data-id={book.id} style={fixedColor ? undefined : faceStyle(face)} {...hold(bookActions.at(book.id))}>
       <Front>
-        <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { morph: true, from: e.currentTarget.querySelector('span') })}>
-          <Cover face={face} />
+        <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { book: book.id, from: e.currentTarget.querySelector('span') })}>
+          <Cover face={face} morph={book.id} />
         </CoverButton>
         <CloudBadge book={book} />
       </Front>

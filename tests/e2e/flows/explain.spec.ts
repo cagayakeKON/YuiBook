@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
 import { file } from '../../files/rain.ts'
@@ -227,8 +228,8 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   const reader = await start(app)
   await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
-  // 竖屏在底部面板中点词展开说明。
-  await reader.openWord('雪')
+  // 选中这个词，再点格子里的问号才去查。
+  await reader.pickWord('雪')
   await reader.wordLink('雪').click()
   await expect(app.lookup.meaning).toContainText('雪的意思')
   await expect(app.lookup.senses.filter({ hasText: '雪的第一种意思' })).toBeVisible()
@@ -236,46 +237,45 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   const cards = () => services.chats.filter((c) => c.response_format?.json_schema.name === 'entry').length
   expect(cards()).toBe(1)
   await app.start('/favorites')
-  await app.favorites.details('雪').click()
-  await expect(app.lookup.senses.first()).toBeVisible()
+  // 查过的别的意思存在本机，详情里直接看得到
+  await app.favorites.open('雪')
+  await expect(app.favorites.detail.extra).toContainText('雪的第一种意思')
   await app.start('/lookup')
   await app.lookup.history('雪').click()
   await expect(app.lookup.senses.filter({ hasText: '雪的第一种意思' })).toBeVisible()
   expect(cards()).toBe(1)
 })
 
-test('收藏页一条条翻过去，一次请求都不发', async ({ app, services }) => {
-  await app.start()
-  await app.connect('openrouter', GOOD.openrouter)
-  await app.start('/favorites')
-  await expect(app.favorites.items.first()).toBeVisible()
-  await expect(app.lookup.result).toHaveCount(0)
-  for (let n = 0; n < 8; n++) {
-    await app.favorites.items.nth(n).click()
-    await expect(app.lookup.result).toHaveCount(0)
-  }
-  expect(services.chats).toHaveLength(0)
-})
-
-test('主动看详情自动列出更多意思和例句，关掉回到筛选结果，再看不重复查询', async ({ app, services }) => {
+test('收藏里点、开详情、一条条往下看、听一句，一次都不问 AI，也没有催着问的按钮', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.start('/favorites')
   const f = app.favorites
-  await f.search.fill('瓜実顔')
-  await f.density.click()
-  await expect(f.item('瓜実顔').locator('.line')).toBeHidden()
-  await expect(app.lookup.result).toHaveCount(0)
-  for (let i = 0; i < 2; i++) {
-    await f.details('瓜実顔').click()
-    await expect(app.lookup.senses.first()).toContainText('瓜実顔的第一种意思')
-    await expect(app.lookup.senses.first()).toContainText('これは瓜実顔の例です。')
-    await expect(app.lookup.senses.first()).toContainText('这是例句的译文。')
-    await app.lookup.leave()
-    await expect(app.lookup.result).toHaveCount(0)
-    await expect(f.search).toHaveValue('瓜実顔')
-    expect(services.chats.filter((c) => c.response_format?.json_schema.name === 'entry')).toHaveLength(1)
+  for (let n = 0; n < 6; n++) await f.items.nth(n).click({ position: { x: 20, y: 20 } })
+  await expect(f.detail.root).toHaveCount(0)
+  for (const kind of ['word', 'sentence', 'grammar'] as const) {
+    await f.kind(kind).click()
+    await f.open((await f.items.first().getAttribute('data-id')) ?? '')
+    for (let n = 0; n < 2; n++) await f.detail.next.click()
+    await expect(f.detail.count).toHaveText(/^3 /)
+    await app.page.waitForTimeout(400)
+    // 能按的都是收藏自己的，没有一个会去问 AI
+    const named = await f.detail.root.locator('button').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
+    expect(named.filter((id) => !id.startsWith('favorites-'))).toEqual([])
+    for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
+    await f.leave()
   }
+  expect(services.chats).toHaveLength(0)
+})
+
+test('没有连接 AI 时，收藏的详情照样看得全，不催人连接', async ({ app }) => {
+  await app.start('/favorites')
+  const f = app.favorites
+  await f.open('瓜実顔')
+  await expect(f.detail.meaning).toContainText('瓜子脸')
+  await expect(f.detail.source).toContainText('夢十夜')
+  await app.page.waitForTimeout(400)
+  for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
 })
 
 test('查询：打字、图片都能问，问过的不再请求；接着问的留着', async ({ app, page, services }) => {

@@ -29,6 +29,16 @@ const MIME: Record<string, string> = {
 }
 const SPA_ROUTE = /^\/(?:|favorites|lookup|settings|read\/[^/.]+)$/
 
+/** 收藏默认看单词。按笔记找到对应的句子，再打开详情核对笔记全文。 */
+async function expectSentenceNote(app: App, note: string, timeout = 15_000) {
+  const f = app.favorites
+  await f.kind('sentence').click()
+  await f.find(note)
+  await expect(f.items).toHaveCount(1, { timeout })
+  await f.open((await f.items.getAttribute('data-id')) ?? '')
+  await expect(f.detail.note).toHaveText(note)
+}
+
 test.describe('PWA 清单、路由隔离与离线冷启动', () => {
   test('清单、图标、/settings 入口可用，授权页不挂载清单', async ({ app, page, request }) => {
     const manifestReply = await request.get('/manifest.webmanifest')
@@ -97,7 +107,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     // 再次冷启动确认离线修改留在本机（等本地库落盘后再冷启动）。
     await app.reopen()
     await app.start('/favorites')
-    await expect(app.favorites.root).toContainText('离线笔记测试')
+    await expectSentenceNote(app, '离线笔记测试')
 
     // 未知路由与缺失资源断网时不得返回缓存的书架页面（在独立标签页核对，避免污染主测试页错误监听）。
     const probePage = await context.newPage()
@@ -145,7 +155,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       await signIn(other, me)
       await expect(other.account.email).toHaveAttribute('data-id', me, { timeout: 15_000 })
       await other.start('/favorites')
-      await expect(other.favorites.root).toContainText('离线笔记测试', { timeout: 15_000 })
+      await expectSentenceNote(other, '离线笔记测试')
     } finally {
       await other.page.context().close()
     }
@@ -166,7 +176,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     await expect(app.reader.sentence('c001-0001')).toHaveAttribute('data-noted', 'true')
     await app.reopen()
     await app.start('/favorites')
-    await expect(app.favorites.root).toContainText('访客本机笔记')
+    await expectSentenceNote(app, '访客本机笔记')
 
     await app.start('/')
     await app.openImport.click()
@@ -439,8 +449,10 @@ test.describe('Safari 首次导入引导、账号合并与分开选择及主屏�
     await app.reader.bookmarks.toggle.click()
     await app.reader.seeDetails('c002-0002', 0)
     await app.reader.saveSentence.click()
+    await app.reader.menu('Note')
     await app.reader.note.fill('Safari 笔记')
     await app.reader.note.blur()
+    await expect(app.reader.sentence('c002-0002')).toHaveAttribute('data-noted', 'true')
     await app.reader.showHeader()
     await app.reader.back.click()
 
@@ -471,7 +483,7 @@ test.describe('Safari 首次导入引导、账号合并与分开选择及主屏�
       await expect(homeApp.account.dialog).toHaveCount(0)
       await expect(homeApp.shelf.root).toContainText('雨の本', { timeout: 20_000 })
       await homeApp.nav.favorites.click()
-      await expect(homeApp.favorites.root).toContainText('Safari 笔记', { timeout: 20_000 })
+      await expectSentenceNote(homeApp, 'Safari 笔记', 20_000)
     } finally {
       await standaloneContext.close()
     }

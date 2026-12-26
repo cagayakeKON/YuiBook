@@ -96,7 +96,7 @@ test('没登录时的收藏带进账号，和另一台上的合在一起', async
   for (const on of [app, other]) {
     await on.nav.favorites.click()
     for (const word of ['硝子戸', '石段']) {
-      await on.favorites.search.fill(word)
+      await on.favorites.find(word)
       await expect(on.favorites.items).toHaveCount(1, { timeout: 15_000 })
     }
   }
@@ -156,15 +156,19 @@ test('两台没有连上时各写了一份笔记：两份都留着，选一份�
   const word = '瓜実顔'
   const open = async (on: App) => {
     await on.nav.favorites.click()
-    await on.favorites.details(word).click()
-    await on.lookup.note.or(on.lookup.twoNotes).waitFor()
+    await on.favorites.open(word)
+  }
+  /** 点了铅笔再写 */
+  const write = async (on: App, words: string) => {
+    await on.favorites.detail.write.click()
+    await on.favorites.detail.input.fill(words)
   }
   await open(app)
   await open(other)
   await context.route('**/api/**', (route) => route.abort())
-  await app.lookup.note.fill('先写的一份')
+  await write(app, '先写的一份')
   await app.page.waitForTimeout(600)
-  await other.lookup.note.fill('后写的一份')
+  await write(other, '后写的一份')
   await other.page.waitForTimeout(600)
   for (const on of [app, other]) await on.start()
   await synced(other)
@@ -174,13 +178,13 @@ test('两台没有连上时各写了一份笔记：两份都留着，选一份�
   await expect(app.lookup.twoNotes).toContainText('先写的一份', { timeout: 15_000 })
   await expect(app.lookup.twoNotes).toContainText('后写的一份')
   await app.lookup.useNote('early').click()
-  await expect(app.lookup.note).toHaveValue('先写的一份')
+  await expect(app.favorites.detail.note).toHaveText('先写的一份')
   await app.undo.click()
   await expect(app.lookup.twoNotes).toBeVisible()
   await app.lookup.joinNotes.click()
-  await expect(app.lookup.note).toHaveValue('先写的一份\n\n后写的一份')
+  await expect(app.favorites.detail.note).toHaveText('先写的一份\n\n后写的一份')
   await open(other)
-  await expect(other.lookup.note).toHaveValue('先写的一份\n\n后写的一份', { timeout: 15_000 })
+  await expect(other.favorites.detail.note).toHaveText('先写的一份\n\n后写的一份', { timeout: 15_000 })
   await close()
 })
 test('被另一台退出：不打断，导航里出现“要重新登录”；登录以后接着同步', async ({ app, browser }) => {

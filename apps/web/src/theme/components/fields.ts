@@ -58,6 +58,8 @@ export const fields: Components<Theme> = {
       input: {
         height: 'auto',
         padding: 0,
+        // 提示放不下时写成省略号，不切掉半个字
+        textOverflow: 'ellipsis',
         resize: 'none',
         color: role('on-surface'),
         '&::placeholder': { color: role('on-surface-variant'), opacity: 1 },

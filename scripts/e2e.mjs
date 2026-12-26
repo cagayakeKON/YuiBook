@@ -1,6 +1,6 @@
 /**
  * pnpm e2e：先打包，再用打包好的应用跑完整操作。
- * 只跑 iPad 横屏和手机；加 --all 再跑五种尺寸的画面检查。
+ * 只跑 iPad 横屏和手机；加 --all 再跑六种尺寸的画面检查。
  * 其余的参数直接交给 Playwright，例如 pnpm e2e reader.spec.ts --project=phone。
  */
 import { spawnSync } from 'node:child_process'

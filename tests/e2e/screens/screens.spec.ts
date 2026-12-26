@@ -127,6 +127,11 @@ async function asking(app: App, name = 'Claude', redirect?: string) {
   await page.goto(`${page.url()}&pseudo`)
   await expect(app.consent.page).toHaveAttribute('data-state', 'ask')
 }
+/** 换到这一种，打开最前面那一条的详情 */
+async function openFirst({ favorites }: App, kind: 'sentence' | 'grammar') {
+  await favorites.kind(kind).click()
+  await favorites.open((await favorites.items.first().getAttribute('data-id')) ?? '')
+}
 /** 一条收藏，两台设备上的笔记不一样 */
 async function twoNotes(app: App) {
   await openAccount(app)
@@ -140,7 +145,7 @@ async function twoNotes(app: App) {
   })
   const pseudo = new URL(app.page.url()).searchParams.has('pseudo')
   await app.start(`/favorites${pseudo ? '?pseudo' : ''}`)
-  await app.favorites.details('夕立').click()
+  await app.favorites.open('夕立')
   await expect(app.lookup.twoNotes).toBeVisible()
 }
 const alignJob = (state: string, more = {}) => ({ id: 'align/rasho', kind: 'align' as const, bookId: 'rasho', state, done: 50, total: 93, cost: 1.12, ...more })
@@ -560,15 +565,41 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/read/yume',
     go: async (app) => {
       await app.reader.openQuietly('c001-0003')
-      await app.reader.openWord('長い')
+      await app.reader.pickWord('長い')
     },
   },
-  readerFolds: {
+  readerStructure: {
     path: '/read/yume',
     go: async (app) => {
       await app.reader.openQuietly('c001-0003')
-      for (const fold of [app.reader.folds.structure, app.reader.folds.grammar]) if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-      await expect(app.reader.folds.grammarItems.first()).toBeVisible()
+      await app.reader.see('structure')
+      await app.reader.structurePart('女は').click()
+    },
+  },
+  readerGrammar: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      await app.reader.see('grammar')
+      await expect(app.reader.grammarItems.first()).toBeInViewport()
+    },
+  },
+  readerNote: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      await app.reader.see('note')
+      await app.reader.noteEdit.click()
+      await app.reader.note.fill('头发铺开的样子，很好看。')
+    },
+  },
+  // 右边一栏排成一栏；上下分开时没有这个选择
+  readerOneColumn: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openQuietly('c001-0003')
+      if (await app.reader.columns(1).isVisible()) await app.reader.columns(1).click()
+      await app.reader.pickWord('長い')
     },
   },
   selection: { path: '/read/yume', go: (app) => choose(app, 7, 7) },
@@ -643,32 +674,36 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   missing: { path: '/read/nope' },
-  favoritesCompact: {
+  favoritesDetail: { path: '/favorites', go: (app) => app.favorites.open('瓜実顔'), shot: true },
+  favoritesSentence: { path: '/favorites', go: (app) => openFirst(app, 'sentence') },
+  favoritesGrammar: { path: '/favorites', go: (app) => openFirst(app, 'grammar') },
+  favoritesNote: {
     path: '/favorites',
     go: async (app) => {
-      // 第二次来时已经是紧凑的了
-      if (!(await app.favorites.compact.first().isVisible())) await app.favorites.density.click()
-      await expect(app.favorites.compact.first()).toBeVisible()
-    },
-  },
-  favoritesDetail: {
-    path: '/favorites',
-    go: async (app) => {
-      await app.favorites.details('瓜実顔').click()
-      await expect(app.lookup.result).toBeVisible()
-    },
-  },
-  favoritesDeep: {
-    path: '/favorites',
-    go: async (app) => {
-      await app.favorites.kind('sentence').click()
-      await app.favorites.details((await app.favorites.items.first().getAttribute('data-id')) ?? '').click()
-      await app.lookup.part(0).click()
-      await app.lookup.partOpen.click()
-      await expect(app.lookup.meaning).toBeVisible()
+      await app.favorites.open('判然')
+      await app.favorites.detail.write.click()
+      await expect(app.favorites.detail.input).toBeFocused()
     },
   },
   favorites: { path: '/favorites', shot: true, fill: true },
+  favoritesFilter: { path: '/favorites', go: (app) => app.favorites.filter.button.click() },
+  favoritesSort: { path: '/favorites', go: (app) => app.favorites.sort.click() },
+  favoritesAll: { path: '/favorites', go: (app) => app.favorites.kind('all').click(), fill: true },
+  favoritesColumns: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.columns((app.page.viewportSize()?.width ?? 0) < 600 ? 2 : 3)
+      await app.favorites.kind('all').click()
+    },
+  },
+  favoritesOne: { path: '/favorites', go: (app) => app.favorites.columns(1) },
+  favoritesSearch: {
+    path: '/favorites',
+    go: async (app) => {
+      await app.favorites.find('死')
+      await expect(app.favorites.hint).toBeVisible()
+    },
+  },
   favoritesPick: {
     path: '/favorites',
     go: async (app) => {
@@ -679,7 +714,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   favoritesEmpty: {
     path: '/favorites',
     go: async (app) => {
-      if (!(await app.favorites.empty.isVisible())) await app.favorites.clearSamples.click()
+      if (!(await app.favorites.empty.isVisible())) await app.favorites.samples('clearSamples')
     },
   },
   addFavorite: { path: '/favorites', go: (app) => app.favorites.add.click() },
@@ -813,14 +848,18 @@ test.describe('英语界面', () => {
     'reader',
     'readerActions',
     'readerWord',
-    'readerFolds',
+    'readerStructure',
+    'readerGrammar',
+    'readerNote',
+    'readerOneColumn',
     'readerSettings',
     'tapMode',
     'selection',
     'selectionMany',
-    'favoritesCompact',
     'favoritesDetail',
-    'favoritesDeep',
+    'favoritesSentence',
+    'favoritesGrammar',
+    'favoritesNote',
     'lookup',
     'readerQuiet',
     'bookmarks',
@@ -831,6 +870,11 @@ test.describe('英语界面', () => {
     'alignMissing',
     'align',
     'favorites',
+    'favoritesFilter',
+    'favoritesSort',
+    'favoritesAll',
+    'favoritesColumns',
+    'favoritesSearch',
     'favoritesPick',
     'addFavorite',
     'lookupWord',

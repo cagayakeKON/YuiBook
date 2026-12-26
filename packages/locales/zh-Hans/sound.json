@@ -9,6 +9,8 @@
   "loop": "单句循环",
   "loopHint": "单句循环　L",
   "gap": "每句后留时间跟读",
+  "background": "后台播放",
+  "backgroundHint": "离开这本书后接着听，只用于这台设备",
   "source": "声音来源",
   "panel": "声音",
   "recording": "录音",

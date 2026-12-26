@@ -20,7 +20,8 @@ const Root = styled('div')({
   borderRadius: radius.outer,
   background: `78% 50%/cover no-repeat ${role('surface-container-high')}`,
   color: '#fff',
-  viewTransitionName: 'book',
+  // 看得见时才和书架上的封面连着动
+  '&[data-shown]': { viewTransitionName: 'book' },
   '&::after': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(90deg,#0006,transparent 45%)' },
   '& > h1, & > p': { position: 'absolute', zIndex: 1, margin: 0 },
   '& > h1': { left: '9%', top: 'max(74px,13%)', right: '9%', fontWeight: 600, fontSize: 'clamp(30px,min(13cqw,8cqh),80px)', lineHeight: 1.15, letterSpacing: '.08em', textShadow: TEXT_SHADOW, maxHeight: 'calc(100% - max(74px,13%) - var(--author) - 74px)', overflowWrap: 'anywhere' },
@@ -76,7 +77,7 @@ const Guide = styled('span')({
 })
 
 /** 扉页：这本书的画，书名和作者 */
-export function Plate({ book, layout, guide = false }: { book: Book; layout: ReaderLayout; guide?: boolean }) {
+export function Plate({ book, layout, guide = false, shown }: { book: Book; layout: ReaderLayout; guide?: boolean; shown: boolean }) {
   const { t, i18n } = useTranslation('reader')
   const face = faceOf(book)
   const title = book.section || book.title
@@ -87,6 +88,7 @@ export function Plate({ book, layout, guide = false }: { book: Book; layout: Rea
       lang={book.lang.code}
       title={joinTitle(title, author)}
       data-testid={ids.reader.plate}
+      data-shown={shown ? '' : undefined}
       data-two={layout.two ? '' : undefined}
       data-tall={layout.side ? undefined : ''}
       data-scroll={layout.paged ? undefined : ''}

@@ -12,7 +12,7 @@ import { ids } from '../../testids.ts'
 import { radius, role, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { ActionMenu, Bone, BookText, Button, Dialog, IconButton, Pressable, Ruby, Seal, toast, useMenu } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
-import { clipOf, player, SpeakButton } from '../player/index.ts'
+import { clipOf, playClip, SpeakButton } from '../player/index.ts'
 import { useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { SpeakWord, useWordFacts, WordSpot, WordTags } from '../word/index.ts'
 import { Actions, HeroCard, Label, lengthStyle, Meaning, OwnPicture, Picture, PictureCard, SentenceCard } from './Cards.tsx'
@@ -226,7 +226,7 @@ function PictureHeader({ r, writing }: { r: ResultView; writing: boolean }) {
         <Lines>
           {r.lines.map(({ text, meaning }, n) => (
             <li key={text}>
-              <Line data-testid={ids.lookup.line} data-id={n} data-on={line === n || undefined} onPointerEnter={() => setLine(n)} onPointerLeave={() => setLine(null)} onFocus={() => setLine(n)} onBlur={() => setLine(null)} onClick={() => player.playClips([{ text, lang: r.lang }])}>
+              <Line data-testid={ids.lookup.line} data-id={n} data-on={line === n || undefined} onPointerEnter={() => setLine(n)} onPointerLeave={() => setLine(null)} onFocus={() => setLine(n)} onBlur={() => setLine(null)} onClick={() => playClip({ text, lang: r.lang })}>
                 <BookText as="b" lang={r.lang}>
                   {text}
                 </BookText>

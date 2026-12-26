@@ -208,3 +208,20 @@ export function printed(text: string, at: number, marks: readonly TextMark[], { 
     return cuts.slice(1).map((end, n) => look(cuts[n] as number, end))
   })
 }
+
+/**
+ * 语法的名字里写出来的字，在原句的哪里。例如「〜ている」是「横たえている」的最后三个字。
+ * 至少两个字、只出现一次才认；写成几种样子的、中间隔着别的词的，都不猜。
+ */
+export function patternAt(title: string, sentence: string): [number, number] | null {
+  const bare = title.replace(/[（(][^）)]*[）)]/g, '').trim()
+  if (/[／/…]/.test(bare)) return null
+  const parts = bare.split(/[〜～~]/).filter((p) => p.trim())
+  const core = parts.length === 1 ? (parts[0] ?? '').trim() : ''
+  if (core.length < 2) return null
+  const at = sentence.indexOf(core)
+  if (at < 0 || sentence.indexOf(core, at + 1) >= 0) return null
+  // 字母的语言要是整个的词
+  if (/^[a-z]/i.test(core) && (/[a-z]/i.test(sentence[at - 1] ?? '') || /[a-z]/i.test(sentence[at + core.length] ?? ''))) return null
+  return [at, at + core.length]
+}

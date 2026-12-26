@@ -526,9 +526,11 @@ test.describe('手机独立设置新界面', () => {
 
   test('已存内容从首页直达，返回直接回首页，明确提示同步影响，播放条不遮挡底栏内容', async ({ app, page }) => {
     if ((page.viewportSize()?.width ?? 0) >= 600) return
-    await app.start()
+    const reader = await app.openBook('yume')
     await app.usage.pretend()
-    // 播放示例录音后切到设置页，确认小播放条活动时完整避让
+    // 先开启后台播放，回书架后从预览开始听。
+    await reader.playInBackground()
+    await reader.back.click()
     await app.shelf.playPreview.click()
     await app.nav.settings.click()
     await expect(app.settings.page).toBeVisible()

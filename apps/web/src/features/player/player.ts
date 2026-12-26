@@ -11,8 +11,8 @@ import { createRecordingUrls } from './recordings.ts'
 
 /** 录音的地址。从本机取要一点时间，所以打开书时先取好 */
 function activeRecording(): string | undefined {
-  const current = player.getState()
-  const id = current.clips?.[current.clip]?.bookId ?? (current.playing ? current.bookId : null)
+  const { clip, playing, bookId } = player.getState()
+  const id = clip?.bookId ?? (playing ? bookId : null)
   const audio = id && getData().library.book(id)?.recording?.audio
   return audio ? `${id}/${audio.id}` : undefined
 }
@@ -91,7 +91,7 @@ export const player = createPlayback({
 })
 let release = pinAudio(player.getState())
 player.subscribe((now, old) => {
-  if (now.bookId === old.bookId && now.index === old.index && now.playing === old.playing && now.one === old.one && now.clips === old.clips && now.clip === old.clip) return
+  if (now.bookId === old.bookId && now.index === old.index && now.playing === old.playing && now.one === old.one && now.clip === old.clip) return
   urls.expire()
   release()
   release = pinAudio(now)
@@ -107,7 +107,7 @@ dataStore.subscribe(({ library }, { library: old }) => {
   const { bookId, playing } = player.getState()
   if (playing && bookId && library.book(bookId)?.recording !== old.book(bookId)?.recording) player.follow()
 })
-bindMediaSession({ play: player.resume, pause: player.pause, previous: () => player.step(-1), next: () => player.step(1) })
+bindMediaSession({ play: player.resume, pause: player.stop, previous: () => player.step(-1), next: () => player.step(1) })
 
 export const usePlayer = <T>(select: (s: PlaybackState) => T): T => useStore(player, useShallow(select))
 /** 这本书是不是正在播放 */
@@ -130,10 +130,13 @@ export function listen(book: Book, position: number): void {
 /** 书里的一句 → 可以单独播放的一段 */
 /** 那一章没有读进来时，用收藏里存的那句话 */
 export const clipOf = (book: Book, index: number, text = ''): Clip => ({ bookId: book.id, index, text: book.sentences[index]?.text ?? text, lang: book.lang.code })
-export const playClip = (clip: Clip): void => player.playClips([clip])
-const same = (a: Clip | undefined, b: Clip): boolean => !!a && a.text === b.text && a.lang === b.lang && a.bookId === b.bookId && a.index === b.index && (a.voice ?? '') === (b.voice ?? '')
+/** 单独念一小段，念完就停 */
+export const playClip = (clip: Clip): void => player.playClip(clip)
+const same = (a: Clip | null, b: Clip): boolean => !!a && a.text === b.text && a.lang === b.lang && a.bookId === b.bookId && a.index === b.index && (a.voice ?? '') === (b.voice ?? '')
 /** 点了这一段，声音还没有拿到 */
-export const useIsMaking = (clip: Clip): boolean => usePlayer((s) => s.making && same(s.clips?.[s.clip], clip))
+export const useIsMaking = (clip: Clip): boolean => usePlayer((s) => s.making && same(s.clip, clip))
+/** 这一段真的在出声。还在生成、停下了、没有念成，都不算 */
+export const useIsSounding = (clip: Clip): boolean => usePlayer((s) => s.sounding && same(s.clip, clip))
 
 /** 用朗读念的，而且存着：可以重新念 */
 export async function canRedo(clip: Clip): Promise<boolean> {

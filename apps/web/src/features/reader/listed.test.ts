@@ -59,14 +59,17 @@ test('首个词还没释义时，同原形后续的不同词义仍要分开', ()
     ['看', true],
   ])
 })
-test('点中有释义的功能词时展开完整卡片，另一个同形词仍在助词行', () => {
+test('点中有释义的功能词，它还在原来的位置，只是亮着；另一个同形词不亮', () => {
   const s = sentence('雨は雪は', [
     ['は', { pos: 'ADP', meaning: '主题' }],
     ['は', { pos: 'ADP', meaning: '主题' }],
   ])
   const { main, particles } = listed(s, 1)
-  expect(main).toMatchObject([{ text: 'は', on: true, word: { at: [3, 4] } }])
-  expect(particles).toMatchObject([{ text: 'は', on: false, word: { at: [1, 2] } }])
+  expect(main).toEqual([])
+  expect(particles).toMatchObject([
+    { text: 'は', on: false, word: { at: [1, 2] } },
+    { text: 'は', on: true, word: { at: [3, 4] } },
+  ])
 })
 test('写法和原形只差大小写，不算不一样', () => {
   expect(listed(sentence('Rain fell.', [['Rain', { lemma: 'rain', pos: 'NOUN' }]]), null).main[0]?.spots).toEqual([])

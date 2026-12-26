@@ -6,6 +6,9 @@
   "play": "Play",
   "pause": "Pause",
   "close": "Close player",
+  "sayWord": "Say “{{word}}”",
+  "saySentence": "Hear “{{word}}”",
+  "stopWord": "Stop saying “{{word}}”",
   "error": {
     "blocked": "Playback didn’t start. Tap once more.",
     "noVoice": "This device has no voice for this language",
@@ -81,6 +84,5 @@
     "gentle": "Gentle",
     "learned": "Knowledgeable",
     "warm": "Warm"
-  },
-  "queue": "Favorites {{n}} / {{total}}"
+  }
 }

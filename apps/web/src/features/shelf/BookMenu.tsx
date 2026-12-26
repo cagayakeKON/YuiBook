@@ -45,7 +45,10 @@ export function BookMenu() {
       }
       label={t('common:action.moreOf', { title })}
       groups={[
-        [{ testId: ids.shelf.menuOpen, icon: 'book', label: t('menu.open'), onSelect: () => go(paths.read(book.id)) }, saved > 0 && { testId: ids.shelf.menuFavorites, icon: 'bookmark', label: t('menu.favorites', { count: saved }), onSelect: () => go(`${paths.favorites}?book=${encodeURIComponent(book.id)}`) }],
+        [
+          { testId: ids.shelf.menuOpen, icon: 'book', label: t('menu.open'), onSelect: () => go(paths.read(book.id), { book: book.id }) },
+          saved > 0 && { testId: ids.shelf.menuFavorites, icon: 'bookmark', label: t('menu.favorites', { count: saved }), onSelect: () => go(`${paths.favorites}?book=${encodeURIComponent(book.id)}`) },
+        ],
         [
           { testId: ids.shelf.menuAudio, icon: 'audio', label: book.recording ? t('menu.audioSettings') : t('menu.uploadAudio'), onSelect: () => go(paths.read(book.id), { state: { sound: true } }) },
           { testId: ids.shelf.menuPrepare, icon: 'spark', label: t('menu.prepare'), onSelect: () => openPrepare({ bookId: book.id }) },

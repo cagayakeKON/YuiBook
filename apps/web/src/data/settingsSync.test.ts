@@ -59,17 +59,16 @@ test('旧设置默认点搜索结果直接解释，切换到仅定位会同步�
   expect(useSettings.getState()).toMatchObject({ searchResult: 'explain', tap: 'quiet' })
 })
 
-test('句子操作、播放条和收藏密度按设备类型保存，旧设置仍保留原来的朗读选择', () => {
-  expect(useSettings.getState()).toMatchObject({ sentenceAction: 'actions', playerBar: 'auto', compactFavorites: false })
-  const saved = { sentenceAction: 'listen', playerBar: 'hidden', compactFavorites: true } as const
+test('句子操作、播放条按设备类型保存，旧设置仍保留原来的朗读选择', () => {
+  expect(useSettings.getState()).toMatchObject({ sentenceAction: 'actions', playerBar: 'auto' })
+  const saved = { sentenceAction: 'listen', playerBar: 'hidden' } as const
   setSettings(saved)
   expect(recordOf('ipad')).toMatchObject(saved)
   expect(recordOf('all')).not.toHaveProperty('sentenceAction')
   expect(recordOf('all')).not.toHaveProperty('playerBar')
-  expect(recordOf('all')).not.toHaveProperty('compactFavorites')
-  arrive('phone', { sentenceAction: 'none', playerBar: 'always', compactFavorites: false })
+  arrive('phone', { sentenceAction: 'none', playerBar: 'always' })
   expect(useSettings.getState()).toMatchObject(saved)
-  arrive('ipad', { sentenceAction: 'unknown', playerBar: 1, compactFavorites: 'no' })
+  arrive('ipad', { sentenceAction: 'unknown', playerBar: 1 })
   expect(useSettings.getState()).toMatchObject(saved)
 })
 
@@ -87,4 +86,22 @@ test('手动主题色在所有设备间同步且独立于深浅模式，无效�
 
   arrive('all', { themeColor: null })
   expect(useSettings.getState()).toMatchObject({ themeColor: null, theme: 'light' })
+})
+
+test('别的设备还是早一版，送来收藏的密度和栏数，不影响这里；云端的也不去掉', () => {
+  arrive('ipad', { compactFavorites: true, favoriteColumns: 3 })
+  expect(useSettings.getState()).not.toHaveProperty('favoriteColumns')
+  setSettings({ playerBar: 'always' })
+  expect(recordOf('ipad')).toMatchObject({ compactFavorites: true, favoriteColumns: 3, playerBar: 'always' })
+})
+
+test('收藏的先后每台设备都一样；看不懂的值不用', () => {
+  expect(useSettings.getState().favoriteOrder).toBe('recent')
+  setSettings({ favoriteOrder: 'book' })
+  expect(recordOf('all')).toMatchObject({ favoriteOrder: 'book' })
+  expect(recordOf('ipad') ?? {}).not.toHaveProperty('favoriteOrder')
+  arrive('all', { favoriteOrder: 'unknown' })
+  expect(useSettings.getState().favoriteOrder).toBe('book')
+  arrive('all', { favoriteOrder: 'oldest' })
+  expect(useSettings.getState().favoriteOrder).toBe('oldest')
 })

@@ -5,28 +5,39 @@ import { type Book, brief, faceOf, getData, pieces, positionOf, useData, wordDra
 import { editFavoriteDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { radius, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, EmptyLayout, EmptyWords, emptyCard, Pressable, Seal } from '../../ui/index.ts'
+import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
+import { BookText, Button, EmptyLayout, EmptyWords, Pressable, Seal } from '../../ui/index.ts'
 import { useToggleSaved } from '../saving/index.ts'
+import { favorites } from './store.ts'
 
-const Try = styled('div')(({ theme }) => ({
-  ...emptyCard(theme),
-  flexDirection: 'column',
-  gap: 20,
-  '& > p:first-of-type': { display: 'flex', alignItems: 'center', gap: 10, fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, '& > [lang]': { marginRight: 14 } },
-  '& > p:last-of-type': { opacity: 0.86 },
-  '& > div': { flex: 1, alignContent: 'center', fontSize: 'clamp(24px,4.2cqi,64px)', lineHeight: 2, fontWeight: 500, lineBreak: 'strict', textWrap: 'pretty', '&[data-loose]': { lineHeight: 1.7 } },
+/** 本子的第一页：横线上写着书里的一句话 */
+const Sheet = styled('div')(({ theme }) => ({
+  padding: '20px 20px 24px',
+  borderRadius: radius.outer,
+  background: role('paper'),
+  '& > .from': { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), '& > [lang]': ellipsis, '& > small': { flex: 'none', font: 'inherit' } },
+  '& > .lines': {
+    '--line': '2.1em',
+    margin: '16px 0 20px',
+    fontSize: 'clamp(22px,3.4cqi,40px)',
+    lineHeight: 'var(--line)',
+    fontWeight: 500,
+    lineBreak: 'strict',
+    backgroundImage: `repeating-linear-gradient(transparent 0 calc(var(--line) - 1px),${role('outline-variant')} calc(var(--line) - 1px) var(--line))`,
+  },
+  '& > p': { margin: 0, fontSize: typeSize.body, lineHeight: '26px', color: role('on-surface-variant') },
+  [theme.containerQueries('page').up(940)]: { padding: '36px 44px 40px', '& > .lines': { margin: '24px 0 28px' } },
 }))
-const Pick = styled(Pressable)({
+const Choice = styled(Pressable)({
   display: 'inline',
   verticalAlign: 'baseline',
   font: 'inherit',
   color: 'inherit',
   padding: '0 .06em',
   borderRadius: radius.small,
-  textDecoration: `underline dotted 2px color-mix(in srgb, ${role('accent')} 90%, transparent)`,
-  textUnderlineOffset: '.28em',
-  '@media (hover: hover)': { '&:hover': { color: role('accent') } },
+  textDecoration: `underline dotted 2px ${role('primary')}`,
+  textUnderlineOffset: '.24em',
+  '@media (hover: hover)': { '&:hover': { color: role('primary') } },
 })
 const canSave = (w: Word) => w.meaning !== '' && !isFunctionWord(w)
 /** 不太长，又有几个词可以点的一句 */
@@ -59,31 +70,31 @@ export function EmptyFavorites({ book }: { book: Book | undefined }) {
           <Button testId={ids.favorites.emptyShelf} variant="tonal" size="large" icon="library" onClick={() => go(paths.shelf)}>
             {t('empty.shelf')}
           </Button>
-          <Button testId={ids.favorites.emptyAdd} variant="tonal" size="large" icon="plus" onClick={() => editFavoriteDialog.open({})}>
+          <Button testId={ids.favorites.emptyAdd} size="large" icon="plus" onClick={() => editFavoriteDialog.open({ onSaved: favorites.added })}>
             {t('empty.add')}
           </Button>
         </div>
       </EmptyWords>
       {place && sentence && (
-        <Try>
-          <p>
-            <Seal face={faceOf(place.book)} size={32} />
+        <Sheet>
+          <div className="from">
+            <Seal face={faceOf(place.book)} size={28} />
             <BookText lang={place.book.lang}>{place.book.title}</BookText>
-            {t('common:sentenceNumber', { n: place.index + 1 })}
-          </p>
-          <BookText as="div" lang={place.book.lang} data-loose={place.book.lang.justify ? undefined : ''}>
+            <small>{t('common:sentenceNumber', { n: place.index + 1 })}</small>
+          </div>
+          <BookText as="div" className="lines" lang={place.book.lang}>
             {pieces(sentence).map((p) =>
               p.word && canSave(p.word) ? (
-                <Pick key={p.n} data-testid={ids.favorites.emptyWord} data-id={p.word.lemma} aria-label={t('empty.save', { word: p.text })} title={brief(p.word.meaning)} onClick={() => toggle(wordDraft(library, place, p.word as Word))}>
+                <Choice key={p.n} data-testid={ids.favorites.emptyWord} data-id={p.word.lemma} aria-label={t('empty.save', { word: p.text })} title={brief(p.word.meaning)} onClick={() => toggle(wordDraft(library, place, p.word as Word))}>
                   {p.text}
-                </Pick>
+                </Choice>
               ) : (
                 p.text
               ),
             )}
           </BookText>
           <p>{t('empty.try')}</p>
-        </Try>
+        </Sheet>
       )}
     </EmptyLayout>
   )

@@ -17,6 +17,12 @@ export const WRONG: Record<string, { why: string; l: string; r: string; p: strin
   ゅか: { why: 'none', l: '', r: '', p: 'X' },
 }
 
+/** 句子里有「腹を立てる」时，当作一个词组 */
+const phrasesIn = (list: string): { from: number; to: number }[] => {
+  const n = (word: string) => Number(list.match(new RegExp(`(\\d+)\\*${word}`))?.[1] ?? Number.NaN)
+  return n('腹') < n('立てる') ? [{ from: n('腹'), to: n('立てる') }] : []
+}
+
 /** 假的文本模型：照请求里的编号写一份格式对的回答 */
 export function write(asked: Asked): string {
   const text = wordsOf(asked)
@@ -32,7 +38,7 @@ export function write(asked: Asked): string {
       translation: say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
       words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
-      phrases: [],
+      phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),
       structure: say('先说在哪里，再说做什么。', 'The place comes before the action.', '場所の後に動作を述べます。'),
       grammar: [{ title: '〜た', m: say('说的是过去的事', 'Past tense', '過去の出来事') }],
     }))

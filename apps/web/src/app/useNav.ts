@@ -1,4 +1,5 @@
 import { useLocation } from 'react-router'
+import { favorites } from '../features/favorites/index.ts'
 import { lookup, useLookup } from '../features/lookup/index.ts'
 import { showSection } from '../features/settings/index.ts'
 import { paths, useGo } from '../navigation.ts'
@@ -20,7 +21,7 @@ export function useNav(destinations = NAV) {
       if (key === 'lookup') lookup.home()
       go(target.path)
     } else if (key === 'lookup' && useLookup.getState().status !== 'home') lookup.home()
-    else {
+    else if (key !== 'favorites' || !favorites.leaveDetail()) {
       if (key === 'settings') showSection(null)
       scrollToTop(!prefersReducedMotion())
     }

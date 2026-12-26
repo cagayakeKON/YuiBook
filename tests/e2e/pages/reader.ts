@@ -1,7 +1,9 @@
-import { expect } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
+/** 解释里的四样 */
+type Part = 'words' | 'structure' | 'grammar' | 'note'
 interface Drawn {
   state: string | undefined
   /** 一共画了几个词 */
@@ -24,6 +26,8 @@ export class Reader extends Base {
   readonly nextPage = this.get(ids.reader.nextPage)
   /** 一句，或者其中的一个词 */
   sentence = (id: string) => this.get(ids.reader.sentence, id).last()
+  /** 正在念的那一句 */
+  readonly spoken = this.get(ids.reader.sentence).and(this.page.locator('[data-on]'))
   /** 一句的原文，不算上面标的注音 */
   plain = (id: string) =>
     this.sentence(id).evaluate((e) => {
@@ -180,6 +184,16 @@ export class Reader extends Base {
         }
       return [...ids]
     })
+  /** 眼前的字里，有哪些被别的东西盖住、点不到。看每个词第一行的正中间 */
+  untappable = () =>
+    this.root.evaluate((root) =>
+      [...root.querySelectorAll('[data-word]')].flatMap((e) => {
+        const r = e.getClientRects()[0]
+        if (!r || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) return []
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return top?.closest('[data-word]') === e ? [] : [`${e.closest('[data-sentence]')?.getAttribute('data-id')} ${e.textContent}`]
+      }),
+    )
   readonly actions = this.get(ids.reader.actions)
   readonly explainAction = this.get(ids.reader.explain)
   readonly listenAction = this.get(ids.reader.actionListen)
@@ -205,15 +219,20 @@ export class Reader extends Base {
   readonly cellAt = (at: number) => this.analysis.locator(`[data-at="${at}"]`)
   /** 词表里的一格，用书里的写法找，保留大小写和活用 */
   readonly cell = (text: string) => this.get(ids.reader.wordItem, text).or(this.get(ids.reader.particle, text)).first()
+  readonly particles = this.get(ids.reader.particle)
   readonly cells = this.get(ids.reader.wordItem)
   readonly translation = this.get(ids.reader.translation)
-  /** 一格点开以后，接在那一行下面的内容 */
-  readonly wordDetail = this.get(ids.reader.wordDetail)
-  /** 点开一格。已经开着就不动 */
-  async openWord(text: string) {
+  /** 译文很长时，它自己在这里面滚 */
+  readonly translationBox = this.get(ids.reader.translationBox)
+  /** 选中的那一格，助词和词组也算 */
+  readonly picked = this.analysis.locator('[data-vocabulary] li[data-on]')
+  /** 一格里用来选中它的那个按钮。点左上角，不碰右边的喇叭和查询、收藏 */
+  tapCell = (cell: Locator) => cell.getByTestId(ids.reader.wordPick).click({ position: { x: 16, y: 22 } })
+  /** 选中一格。已经选中就不动 */
+  async pickWord(text: string) {
     const cell = this.cell(text)
-    if ((await cell.getAttribute('aria-expanded')) !== 'true') await cell.click()
-    await expect(this.wordDetail).toBeVisible()
+    if (!(await cell.getAttribute('data-on'))) await this.tapCell(cell)
+    await expect(cell).toHaveAttribute('data-on', 'true')
   }
   readonly note = this.get(ids.reader.note)
   /** 正在查、没有查到，和能按的按钮 */
@@ -223,23 +242,86 @@ export class Reader extends Base {
     retry: this.analysis.getByTestId(ids.explain.retry),
     settings: this.analysis.getByTestId(ids.explain.settings),
   }
-  /** 点开的词里去查询的按钮，用原形找 */
+  /** 选中的词里去查询的按钮，用原形找 */
   wordLink = (lemma: string) => this.get(ids.reader.wordLink, lemma).filter({ visible: true }).first()
   readonly close = this.get(ids.reader.close)
   /** 面板最上面那一排的收藏，收的是整句。词和语法各有自己的 */
   readonly saveSentence = this.analysis.getByTestId(ids.reader.save).filter({ visible: true }).first()
   /** 念原形的按钮，用原形找 */
   speakWord = (lemma: string) => this.get(ids.reader.speakWord, lemma).filter({ visible: true }).first()
-  /** 语法结构和语法点，平时各露出一句话，点开才看全 */
-  readonly folds = {
-    structure: this.get(ids.reader.toggleStructure),
-    structureLead: this.get(ids.reader.structureLead),
-    structureText: this.get(ids.reader.structure),
-    grammar: this.get(ids.reader.toggleGrammar),
-    grammarLead: this.get(ids.reader.grammarLead),
-    grammarItems: this.get(ids.reader.grammarItem),
+  /** 译文下面能滚的那一块。上下分开时是正看着的那一样 */
+  readonly study = this.analysis.locator('[data-study]')
+  scrolled = () => this.study.evaluate((e) => Math.round(e.scrollTop))
+  scrollTo = (top: number) => this.study.evaluate((e, y) => e.scrollTo(0, y), top)
+  /** 上下分开时的几个标签 */
+  tab = (part: Part) => this.get(ids.reader.studyTab, part)
+  /** 右边一栏里每一段的标题，点一下收起、展开 */
+  readonly folds = { words: this.get(ids.reader.toggleWords), structure: this.get(ids.reader.toggleStructure), grammar: this.get(ids.reader.toggleGrammar), note: this.get(ids.reader.toggleNote) } satisfies Record<Part, Locator>
+  /** 去看其中一样：上下分开时点标签，右边一栏里展开、滚过去 */
+  async see(part: Part) {
+    if (await this.tab(part).isVisible()) {
+      await this.tab(part).click()
+      await expect(this.tab(part)).toHaveAttribute('aria-selected', 'true')
+      return
+    }
+    const fold = this.folds[part]
+    await fold.scrollIntoViewIfNeeded()
+    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
   }
-  readonly listen = this.get(ids.reader.listen)
+  /** 右边一栏里词语排几栏 */
+  columns = (n: 1 | 2) => this.get(ids.reader.wordColumns, String(n))
+  readonly structure = this.get(ids.reader.structure)
+  /** 句子结构里说到的一段，用原文找 */
+  structurePart = (text: string) => this.get(ids.reader.structurePart, text)
+  readonly grammarItems = this.get(ids.reader.grammarItem)
+  /** 语法旁边引的原文 */
+  grammarHere = (text: string) => this.get(ids.reader.grammarHere, text)
+  readonly noteText = this.get(ids.reader.noteText)
+  readonly noteEdit = this.get(ids.reader.noteEdit)
+  /** 正文里标出来的词，按第几个 */
+  marked = (sentence: string) =>
+    this.sentence(sentence)
+      .locator('[data-word][data-on]')
+      .evaluateAll((all) => all.map((e) => Number((e as HTMLElement).dataset.word)))
+  /** 写着的笔记整个看得见 */
+  noteFits = () => expect(this.note).toBeInViewport({ ratio: 0.9 })
+  /** 词表里字和按钮叠在一起、写出格子外面的，写出是哪个词 */
+  crowded = () =>
+    this.analysis.evaluate((panel) => {
+      const rows: string[] = []
+      for (const cell of panel.querySelectorAll<HTMLElement>('[data-vocabulary] li')) {
+        const whole = cell.getBoundingClientRect()
+        const keys = [...cell.querySelectorAll('.sound svg, .acts svg, .kept')].map((e) => e.getBoundingClientRect())
+        for (const e of cell.querySelectorAll('.reading, .lemma, .meaning, .form')) {
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          // 只给读屏软件的字也有位置，只是看不见
+          const hidden = [...e.querySelectorAll('span')]
+            .filter((x) => x.clientWidth === 1)
+            .flatMap((x) => {
+              range.selectNodeContents(x)
+              return [...range.getClientRects()]
+            })
+          range.selectNodeContents(e)
+          for (const r of range.getClientRects()) {
+            if (r.width <= 1 || r.height <= 1 || hidden.some((h) => h.x === r.x && h.y === r.y && h.width === r.width)) continue
+            if (r.left < whole.left - 1 || r.right > whole.right + 1 || r.bottom > whole.bottom + 1) rows.push(`${cell.dataset.id} 超出 ${e.className}`)
+            if (keys.some((k) => r.left < k.right - 1 && r.right > k.left + 1 && r.top < k.bottom - 1 && r.bottom > k.top + 1)) rows.push(`${cell.dataset.id} 压住 ${e.className}`)
+          }
+        }
+      }
+      return rows
+    })
+  /** 从头看起：译文第一行看得见，第一个词就在下面，没有替用户选中哪一个 */
+  async startsAtTop(sentence: string) {
+    await expect(this.analysis).toHaveAttribute('data-id', sentence)
+    await expect(this.translation).toBeInViewport()
+    await expect(this.cells.first()).toBeInViewport({ ratio: 0.9 })
+    await expect(this.picked).toHaveCount(0)
+    expect(await this.scrolled()).toBe(0)
+    expect(await this.translationBox.evaluate((e) => e.scrollTop)).toBe(0)
+  }
   readonly listenOnce = this.get(ids.reader.listenOnce)
   async menu(item: 'Listen' | 'ListenOn' | 'Redo' | 'Explain' | 'Note' | 'Copy' | 'Edit' | 'Merge' | 'Delete') {
     await this.get(ids.reader.more).click()
@@ -369,6 +451,13 @@ export class Reader extends Base {
   async showHeader() {
     if ((await this.root.getAttribute('data-layout')) === 'scroll') await this.scroller.evaluate((el) => el.scrollBy(0, -80))
   }
+  /** 开关后台播放：在“声音”那一块里 */
+  async playInBackground(on = true) {
+    await this.openSound()
+    await this.sound.background.setChecked(on)
+    await this.sound.close.click()
+    await expect(this.sound.panel).toBeHidden()
+  }
   readonly sound = {
     bar: this.get(ids.sound.bar),
     toggle: this.get(ids.sound.toggle),
@@ -376,6 +465,7 @@ export class Reader extends Base {
     open: this.get(ids.sound.source),
     panel: this.get(ids.sound.panel),
     close: this.get(ids.sound.panelClose),
+    background: this.get(ids.sound.backgroundSwitch),
     previous: this.get(ids.sound.previous),
     rail: this.get(ids.sound.rail),
     rate: this.get(ids.sound.rate),

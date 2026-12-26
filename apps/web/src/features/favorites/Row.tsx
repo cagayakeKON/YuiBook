@@ -1,0 +1,188 @@
+import { styled } from '@mui/material/styles'
+import { language } from '@yuibook/languages'
+import { wordClass } from '@yuibook/shared'
+import { type MouseEvent, memo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { type FavoriteView, faceOf, favoriteMatch, markText } from '../../data/index.ts'
+import { ids } from '../../testids.ts'
+import { corner, role } from '../../theme/index.ts'
+import { BookText, Button, holdable, Icon, Marked, type Point, useLongPress } from '../../ui/index.ts'
+import { SpeakButton } from '../player/index.ts'
+import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
+import { clipFor } from './actions.ts'
+import { MiniCover } from './covers.tsx'
+import { rowLook } from './look.ts'
+import { useFavorites } from './store.ts'
+
+/** 一条。都在同一张纸上，条和条之间只有一道细线，不各画各的卡片 */
+const Cell = styled('li')({
+  ...holdable,
+  container: 'favorite / inline-size',
+  position: 'relative',
+  isolation: 'isolate',
+  display: 'grid',
+  // 左右各多出一点，选中的底色比字宽，又不会被裁掉
+  margin: '0 -8px',
+  padding: '0 8px',
+  '&::after': { content: '""', position: 'absolute', inset: '0 8px auto', height: 1, background: 'var(--rule, transparent)' },
+  '&::before': { content: '""', position: 'absolute', zIndex: -1, inset: '3px 0', borderRadius: corner.row },
+  '&[data-lazy]': { contentVisibility: 'auto', containIntrinsicSize: 'auto var(--tall,77px)' },
+  '&[data-on]::before': { background: `color-mix(in srgb, ${role('primary-container')} 46%, ${role('paper')})`, boxShadow: `inset 3px 0 ${role('primary')}` },
+  '@media (hover: hover)': { '&:not([data-on]):hover::before': { background: `color-mix(in srgb, ${role('surface')} 69%, transparent)` } },
+})
+const Body = styled('div')(rowLook)
+/** 选多条时，「详情」的位置上是一个勾 */
+const Ghost = styled('span')({ visibility: 'hidden', display: 'inline-flex', alignItems: 'center', fontWeight: 500, whiteSpace: 'nowrap', '&::after': { content: 'none' }, '& > svg': { width: 16, height: 16, margin: '0 -3px 0 1px' } })
+const Check = styled('i')({
+  gridArea: 'open',
+  justifySelf: 'end',
+  display: 'grid',
+  placeItems: 'center',
+  width: 24,
+  height: 24,
+  margin: 8,
+  marginRight: 0,
+  borderRadius: corner.small,
+  boxShadow: `inset 0 0 0 2px ${role('outline')}`,
+  transition: 'background-color .15s',
+  '& > svg': { strokeWidth: 3, opacity: 0 },
+  '[aria-pressed=true] > &': { background: role('primary'), color: role('on-primary'), boxShadow: 'none', '& > svg': { opacity: 1 } },
+})
+
+/** 找到的几个字标出来 */
+function Found({ text, query }: { text: string; query: string }) {
+  return query ? <Marked parts={markText(text, query)} /> : text
+}
+interface Shown {
+  v: FavoriteView
+  query: string
+  /** 正在选多条：整条是一个按钮，里面不再放按钮，它们的位置照样空着，字就不会动 */
+  picking: boolean
+}
+function Flag({ v }: { v: FavoriteView }) {
+  const { t } = useTranslation('favorites')
+  return v.notesDiffer && <b className="flag">{t('note.twoShort')}</b>
+}
+/** 单词：读音在上，词用词性的颜色，后面是词性、重音和意思 */
+function WordRow({ v, query, picking, origin }: Shown & { origin: boolean }) {
+  const { t } = useTranslation('favorites')
+  const lang = language(v.lang)
+  const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
+  // 收藏时不知道读音的，用词表里的，和阅读时的卡片一样
+  const facts = useWordFacts(v.lang, word)
+  const said = v.reading || facts.reading || ''
+  return (
+    <>
+      <span className="main">
+        <span className="lemma">
+          {said && said !== v.text && (
+            <BookText className="reading" lang={lang}>
+              <Found text={said} query={query} />
+            </BookText>
+          )}
+          <BookText as="b" className="word" lang={lang}>
+            <Found text={v.text} query={query} />
+          </BookText>
+        </span>
+        <span className="meaning">
+          <WordTags lang={v.lang} native={v.record.explainLang} word={word} />
+          <span className="gloss">
+            <Flag v={v} />
+            {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
+          </span>
+        </span>
+      </span>
+      {origin && v.bookTitle && (
+        <span className="origin">
+          {v.book && <MiniCover face={faceOf(v.book)} />}
+          <BookText lang={v.book?.lang ?? v.lang}>{v.bookTitle}</BookText>
+        </span>
+      )}
+      {!picking && (
+        <span className="sound">
+          <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={20} />
+        </span>
+      )}
+    </>
+  )
+}
+/** 句子和语法：原文，下面是译文或意思。mixed 是和单词排在一起，写明是哪一种 */
+function PieceRow({ v, query, picking, mixed }: Shown & { mixed: boolean }) {
+  const { t } = useTranslation('favorites')
+  return (
+    <>
+      <span className="main">
+        <BookText className="text" lang={v.lang}>
+          {mixed && <i>{t(v.kind === 'grammar' ? 'edit.grammar' : 'edit.sentence')}</i>}
+          <Found text={v.text} query={query} />
+        </BookText>
+        <span className="translation">
+          <Flag v={v} />
+          {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
+        </span>
+      </span>
+      {!picking && v.kind === 'sentence' && (
+        <span className="sound">
+          <SpeakButton testId={ids.favorites.itemPlay} clip={clipFor(v)} sentence iconSize={20} />
+        </span>
+      )}
+    </>
+  )
+}
+
+export interface RowProps {
+  v: FavoriteView
+  lazy: boolean
+  /** 几种排在一起看 */
+  mixed: boolean
+  /** 够宽时写出自哪本书 */
+  origin: boolean
+  /** 旁边正在看它 */
+  current: boolean
+  /** 正在选多条时，这一条选中了没有 */
+  picked: boolean | null
+  onOpen(v: FavoriteView, event: MouseEvent): void
+  onMenu(v: FavoriteView, place: Point): void
+}
+/** 一条收藏。平时只有「详情」会打开详情，点别处什么都不发生 */
+export const Row = memo(function Row({ v, lazy, mixed, origin, current, picked, onOpen, onMenu }: RowProps) {
+  const { t } = useTranslation('favorites')
+  const query = useFavorites((s) => s.filter.query.trim())
+  const hold = useLongPress()
+  const picking = picked !== null
+  const shown = { v, query, picking }
+  return (
+    <Cell data-card={v.id} data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(!picking && hold((place) => onMenu(v, place)))}>
+      <Body
+        as={picking ? 'button' : 'div'}
+        data-testid={ids.favorites.item}
+        data-id={v.text}
+        data-key={picking ? v.id : undefined}
+        data-kind={v.kind}
+        data-origin={origin ? '' : undefined}
+        data-match={favoriteMatch(v, query) ?? undefined}
+        data-class={v.kind === 'word' ? wordClass(v.record) : undefined}
+        aria-pressed={picked ?? undefined}
+        aria-current={current || undefined}
+        onClick={picking ? (e) => onOpen(v, e) : undefined}
+      >
+        {v.kind === 'word' ? <WordRow {...shown} origin={origin} /> : <PieceRow {...shown} mixed={mixed} />}
+        {picking ? (
+          <>
+            <Ghost className="open" aria-hidden>
+              {t('details')}
+              <Icon name="chevronRight" />
+            </Ghost>
+            <Check className="check">
+              <Icon name="check" size={16} />
+            </Check>
+          </>
+        ) : (
+          <Button className="open" testId={ids.favorites.details} data-id={v.text} data-key={v.id} iconEnd="chevronRight" aria-label={t('openDetail', { word: v.text })} aria-expanded={current} onClick={(e) => onOpen(v, e)}>
+            {t('details')}
+          </Button>
+        )}
+      </Body>
+    </Cell>
+  )
+})

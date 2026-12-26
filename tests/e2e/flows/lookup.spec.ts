@@ -77,6 +77,9 @@ test('新查询和追问都拦截空白，放大图片不发请求', async ({ ap
   await app.lookup.zoom.click()
   await expect(app.lookup.enlarged).toBeVisible()
   await app.lookup.zoomClose.click()
+  await app.lookup.imageLine.first().click()
+  await expect.poll(() => app.heard()).toEqual(['朗读 本日は都合により'])
+  await expect(app.mini.bar).toBeHidden()
   await app.lookup.question.fill('   ')
   await expect(app.lookup.askMore).toBeDisabled()
   await app.lookup.question.press('Enter')
@@ -131,7 +134,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
     test('阅读时点一个词，退回刚才那一句，解释还开着', async ({ app, page }) => {
       const reader = await app.openBook('yume')
       await reader.seeDetails('c001-0003', 0)
-      await reader.openWord('女')
+      await reader.pickWord('女')
       await reader.wordLink('女').click()
       await expect(app.lookup.result).toHaveAttribute('data-id', '女')
 
@@ -155,7 +158,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
     })
     test('收藏里没有，去查一下，退回收藏，要找的字还在', async ({ app, page }) => {
       await app.start('/favorites')
-      await app.favorites.search.fill('蜻蛉')
+      await app.favorites.find('蜻蛉')
       await app.favorites.lookUp.click()
       await expect(app.lookup.error).toBeVisible()
 
@@ -181,7 +184,7 @@ for (const way of ['箭头', '浏览器的返回'] as const) {
 test('点词看过以后，再自己打开查询，是从首页开始的', async ({ app }) => {
   const reader = await app.openBook('yume')
   await reader.seeDetails('c001-0003', 0)
-  await reader.openWord('女')
+  await reader.pickWord('女')
   await reader.wordLink('女').click()
   await app.lookup.close.click()
   await expect(app.lookup.sheet).toBeHidden()

@@ -5,7 +5,8 @@
  */
 export function fakeSound() {
   const heard: string[] = []
-  Object.assign(window, { heard })
+  // speechMs 是系统朗读念一条要多久。要在念到一半时动手的测试把它放长，机器忙也来得及
+  const page = Object.assign(window, { heard, speechMs: 600 })
   // 网页不许用 fetch 读 blob 地址（应用也不用，录音直接交给播放器），所以记下每个地址是哪个文件
   const files = new Map<string, Blob>()
   const make = URL.createObjectURL.bind(URL)
@@ -83,7 +84,7 @@ export function fakeSound() {
     cancel: () => clearTimeout(timer),
     speak(u: FakeUtterance) {
       heard.push(`朗读 ${u.text}`)
-      timer = setTimeout(() => u.onend?.(), 600)
+      timer = setTimeout(() => u.onend?.(), page.speechMs)
     },
   })
   const replace = (name: string, value: unknown) => Object.defineProperty(window, name, { value, configurable: true, writable: true })
