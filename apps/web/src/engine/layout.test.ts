@@ -47,6 +47,18 @@ describe('哪种排法', () => {
   test('横屏往下滚时打开解析，正文让出右边', () => {
     expect(at(1180, 820, { paged: false, open: true })).toMatchObject({ panel: 590, width: 590 })
   })
+  test('宽屏往下滚：右栏拖到多宽都先用两边的留白，留白用完了一行才变窄', () => {
+    const words = (l: ReturnType<typeof at>) => l.width - l.pad * 2
+    const closed = at(1920, 960, { paged: false })
+    expect(words(closed)).toBe(966)
+    for (let panel = 344; panel <= 762; panel++) expect(words(at(1920, 960, { paged: false, open: true, ratio: panel / 1920 }))).toBe(966)
+    const narrow = at(1920, 960, { paged: false, open: true, ratio: 0.45 })
+    expect(words(narrow)).toBeLessThan(900)
+    expect(narrow.pad).toBeGreaterThanOrEqual(96)
+    // 1440 宽的窗口本来就放不下，照旧变窄；翻页的留白不变
+    expect(words(at(1440, 900, { paged: false, open: true, ratio: 0.36 }))).toBeLessThan(words(at(1440, 900, { paged: false })))
+    for (const width of [1440, 1920]) expect(Number.isInteger(at(width, 960, { open: true, ratio: 0.3333 }).pad)).toBe(true)
+  })
   test('竖屏翻页时，字号和一行的宽度跟往下滚时一样，点开一句才不会重新换行', () => {
     for (const [w, h] of [
       [390, 844],

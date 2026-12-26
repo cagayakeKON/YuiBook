@@ -101,6 +101,7 @@
     "empty": "Write what you want to save first.",
     "required": "Required",
     "more": "Add translation, note or tags",
+    "exampleAndNote": "Example and note",
     "notes": "Add a note or tags",
     "again": "Save & next"
   },
@@ -123,7 +124,13 @@
     "saved": "Tags saved",
     "apply": "Apply to {{count}}",
     "added": "Tag added",
-    "removed": "Tag removed"
+    "removed": "Tag removed",
+    "choose": "Choose tags",
+    "allCount": "All {{count}}",
+    "selectedOnly": "Selected {{count}}",
+    "searchOrNew": "Search or create tag",
+    "create": "Create “{{name}}”",
+    "empty": "None"
   },
   "note": {
     "title": "Note and tags",
@@ -158,6 +165,9 @@
     "label": "Source: {{name}}",
     "all": "All sources",
     "gone": "book removed",
+    "anyTag": "Any",
+    "allTags": "All {{count}}",
+    "searchHint": "Search sources or tags",
     "reset": "Reset",
     "see_one": "Show {{count}} item",
     "see_other": "Show {{count}} items"
@@ -173,7 +183,7 @@
     "oldest": "Oldest first",
     "book": "By book"
   },
-  "display": { "title": "List display", "density": "Spacing", "normal": "Standard", "compact": "Compact", "content": "Entry content", "reading": "Reading", "meaning": "Meaning", "tags": "Word class and accent", "quote": "Sentence excerpt", "done": "Done" },
+  "display": { "settingsTitle": "Favorites settings", "title": "List display", "density": "Spacing", "normal": "Standard", "compact": "Compact", "content": "Entry content", "reading": "Reading", "meaning": "Meaning", "tags": "Word class and accent", "quote": "Sentence excerpt", "done": "Done" },
   "columns": {
     "label": "Columns",
     "1": "One column",

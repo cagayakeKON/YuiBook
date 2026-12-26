@@ -2,8 +2,10 @@ import MuiDialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import Grow from '@mui/material/Grow'
 import { styled } from '@mui/material/styles'
-import { type FormEvent, type ReactNode, useId } from 'react'
+import type { TransitionProps } from '@mui/material/transitions'
+import { type FormEvent, forwardRef, type ReactElement, type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { partOf } from '../testids.ts'
 import { role, typeSize } from '../theme/index.ts'
@@ -105,13 +107,18 @@ interface Common {
   onClose(): void
   /** 有它就是表单，回车或点主要按钮时提交 */
   onSubmit?(): void
-  size?: 'small' | 'medium' | 'form' | 'wide'
+  size?: 'small' | 'medium' | 'form' | 'card' | 'wide'
   /** 左边的次要操作 */
   extra?: ReactNode
   /** 左上角的一块，放封面 */
   aside?: ReactNode
   children: ReactNode
 }
+/** Android Material 3 Emphasized 缩放淡入/淡出转场 */
+const NativeDialogTransition = forwardRef(function NativeDialogTransition(props: TransitionProps & { children: ReactElement }, ref: React.Ref<unknown>) {
+  return <Grow ref={ref} easing={{ enter: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)', exit: 'cubic-bezier(0.3, 0.0, 0.8, 0.15)' }} {...props} />
+})
+
 export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
   const id = useId()
   const { t } = useTranslation()
@@ -123,13 +130,45 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
     onSubmit?.()
   }
   return (
-    <MuiDialog open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} transitionDuration={{ enter: 0, exit: 120 }}>
+    <MuiDialog
+      open={open}
+      onClose={onClose}
+      size={size}
+      aria-labelledby={id}
+      data-testid={testId}
+      transitionDuration={size === 'card' ? { enter: 280, exit: 180 } : { enter: 0, exit: 120 }}
+      slots={size === 'card' ? { transition: NativeDialogTransition } : undefined}
+      slotProps={
+        size === 'card'
+          ? {
+              backdrop: {
+                sx: { transitionDuration: open ? '220ms !important' : '150ms !important' },
+              },
+            }
+          : undefined
+      }
+    >
       <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
         {aside && <div className="aside">{aside}</div>}
         <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>
           {title}
         </DialogTitle>
-        <DialogContent data-testid={partOf.content(testId)} ref={scrollableNotice} role="region" aria-labelledby={id}>
+        <DialogContent
+          data-testid={partOf.content(testId)}
+          ref={scrollableNotice}
+          role="region"
+          aria-labelledby={id}
+          onFocusCapture={
+            size === 'form' || size === 'card'
+              ? (e) => {
+                  const el = e.target as HTMLElement | null
+                  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+                    requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }))
+                  }
+                }
+              : undefined
+          }
+        >
           {description && <Hint>{description}</Hint>}
           {children}
         </DialogContent>

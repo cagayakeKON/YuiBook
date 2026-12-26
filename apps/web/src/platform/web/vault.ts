@@ -10,12 +10,16 @@ interface Stored {
   /** 最后四个字，画面上用来认是哪一把 */
   tail: string
 }
+export interface VaultMirror {
+  save(id: string, secret: string): Promise<void>
+  remove(id: string): Promise<void>
+}
 export interface Vault {
   /** 存了哪几把，只有最后四个字 */
   tails(): Promise<Record<string, string>>
   read(id: string): Promise<string | null>
   save(id: string, secret: string): Promise<void>
-  /** 返回的函数把它放回去，手里拿着的也是加密的那一份 */
+  /** 返回的函数把它放回去，手里拿着的也是加密的那一份；若配置了原生镜像则一并恢复 */
   remove(id: string): Promise<() => Promise<void>>
 }
 
@@ -26,7 +30,7 @@ const settled = <T>(r: IDBRequest<T>): Promise<T> =>
   })
 const LOCK = 'lock'
 
-export function createVault(name: string, { keepTail = true } = {}): Vault {
+export function createVault(name: string, { keepTail = true, mirror }: { keepTail?: boolean; mirror?: VaultMirror } = {}): Vault {
   let opening: Promise<IDBDatabase> | null = null
   const open = () => {
     opening ??= (() => {
@@ -55,6 +59,10 @@ export function createVault(name: string, { keepTail = true } = {}): Vault {
     await settled(locks.put(made, LOCK))
     return made
   }
+  const decrypt = async (stored: Stored): Promise<string> => {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: stored.iv }, await lock(), stored.data)
+    return new TextDecoder().decode(plain)
+  }
   return {
     async tails() {
       const all: Stored[] = await settled((await store('keys', 'readonly')).getAll())
@@ -63,20 +71,22 @@ export function createVault(name: string, { keepTail = true } = {}): Vault {
     async read(id) {
       const found: Stored | undefined = await settled((await store('keys', 'readonly')).get(id))
       if (!found) return null
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: found.iv }, await lock(), found.data)
-      return new TextDecoder().decode(plain)
+      return decrypt(found)
     },
     async save(id, secret) {
       const iv = crypto.getRandomValues(new Uint8Array(12))
       const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(), new TextEncoder().encode(secret))
       await settled((await store('keys', 'readwrite')).put({ id, iv, data, tail: keepTail ? secret.slice(-4) : '' } satisfies Stored))
+      await mirror?.save(id, secret)
     },
     async remove(id) {
-      const keys = await store('keys', 'readwrite')
-      const old: Stored | undefined = await settled(keys.get(id))
-      await settled(keys.delete(id))
+      const old: Stored | undefined = await settled((await store('keys', 'readonly')).get(id))
+      const plain = old ? await decrypt(old).catch(() => null) : null
+      await settled((await store('keys', 'readwrite')).delete(id))
+      await mirror?.remove(id)
       return async () => {
         if (old) await settled((await store('keys', 'readwrite')).put(old))
+        if (plain !== null) await mirror?.save(id, plain)
       }
     },
   }

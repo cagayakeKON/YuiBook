@@ -1,4 +1,4 @@
-import { styled } from '@mui/material/styles'
+import { StyledEngineProvider, styled } from '@mui/material/styles'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
@@ -25,7 +25,7 @@ import { Flow } from './Flow.tsx'
 import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
 import { releaseImages } from './images.ts'
 import { markedWords } from './marked.ts'
-import { Plate } from './Plate.tsx'
+import { Plate, PlateRoom } from './Plate.tsx'
 import { PlayerBar } from './PlayerBar.tsx'
 import { percentShown } from './percent.ts'
 import { ReadingSettings } from './ReadingSettings.tsx'
@@ -91,6 +91,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const openIndex = open ? book.indexOf(open.id) : -1
   const isOpen = openIndex >= 0
   const side = isSide(viewport.width, viewport.height)
+  /** 上一次画的时候解析还关着。转屏幕换过来的不算刚点开 */
+  const shut = useRef(true)
+  useLayoutEffect(() => {
+    shut.current = !isOpen
+  }, [isOpen])
   useKeepFocus(side)
   const keyboard = useKeyboardInset(viewport.height)
   // 夹好书签的提示出来时，封面上“怎么翻页”那一句先让开，不叠在一起
@@ -159,10 +164,10 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     return list
   }, [book, phone])
   const flow = useRuns({ track, book: book.id, lang: book.lang.code, chapter, at: () => book.indexOf(useReader.getState().at), pinnedSentences, paged, plate, layout, style: shape, version })
-  /** 从第几份画起。前面补上或回收以后，往下滚时要重新找位置 */
-  const { from, topSpacer } = flow
+  /** 从第几份画起 */
+  const { from } = flow
   const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow, closeOnMove })
-  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version: `${version}/${from}/${topSpacer}`, flow, closeOnMove })
+  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow, closeOnMove })
   const position: Position = paged ? pages : scroll
   const alignSheet = bottomSheet && (!phone || anchored)
   // 翻页模式中只移动正在看的那页，不改分栏和页码，关掉自动复位。
@@ -425,22 +430,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
         <PageFrame ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
             {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} page={paged ? (flow.platePage ?? 0) : 0} />}
-            <Flow
-              {...shared}
-              {...(withPlate && reserveTip ? { tip } : {})}
-              runs={flow.runs}
-              from={flow.from}
-              to={flow.to}
-              extra={flow.extra}
-              measure={flow.measure}
-              apart={flow.apart}
-              topSpacer={flow.topSpacer}
-              bottomSpacer={flow.bottomSpacer}
-              paged={paged}
-              open={openIndex}
-              word={marks?.[0] ?? null}
-              until={marks?.[1] ?? null}
-            />
+            {plate && !paged && !withPlate && <PlateRoom aria-hidden="true" />}
+            {/* 正文的样式单独放一张表。右栏、菜单第一次打开时才加自己的样式，浏览器会把同一张表里对得上的元素全部重算，不该连正文的每个字也算进去（2026-12-26） */}
+            <StyledEngineProvider injectFirst>
+              <Flow {...shared} {...(withPlate && reserveTip ? { tip } : {})} runs={flow.runs} from={flow.from} to={flow.to} extra={flow.extra} measure={flow.measure} apart={flow.apart} tops={flow.tops} paged={paged} open={openIndex} word={marks?.[0] ?? null} until={marks?.[1] ?? null} />
+            </StyledEngineProvider>
           </Track>
         </PageFrame>
         <div style={uiFont}>
@@ -476,6 +470,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <SideAnalysis
+                entering={!paged && shut.current}
                 ratio={layout.panel / viewport.width}
                 book={book}
                 auto={auto}

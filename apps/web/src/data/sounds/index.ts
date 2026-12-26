@@ -32,7 +32,9 @@ export interface SoundTable {
   /** 存过没有，一个也算 */
   any(): Promise<boolean>
   /** 声音和说明一起存。返回换回原来那一份的函数 */
-  put(row: SoundRow, mp3: Uint8Array<ArrayBuffer>): Promise<() => Promise<void>>
+  put(row: SoundRow, mp3: Uint8Array<ArrayBuffer>, mimeType?: string): Promise<() => Promise<void>>
+  /** 整章音频一次写入单份文件并批量更新句子索引，保留真实 MIME，仅在事务提交后清理孤立旧文件 */
+  putChapter(file: string, mimeType: string, data: Uint8Array<ArrayBuffer> | Blob, rows: readonly SoundRow[]): Promise<void>
   change(key: string, change: (row: SoundRow) => Partial<SoundRow>): Promise<void>
   sound(file: string): Promise<Blob | null>
   /** 没有字的句子也记一行，不存声音，这样数得清一章做完没有 */
@@ -53,7 +55,7 @@ export function createSoundTable(name: string): SoundTable {
   const drop = async (files: Iterable<string>) => {
     for (const file of new Set(files)) if (!(await db.sounds.where('file').equals(file).count())) await db.files.delete(file)
   }
-  const save = (file: string, mp3: Audio) => db.files.put({ path: file, data: mp3 instanceof Blob ? mp3 : mp3.slice().buffer, type: TYPE })
+  const save = (file: string, mp3: Audio, mimeType = TYPE) => db.files.put({ path: file, data: mp3 instanceof Blob ? mp3 : mp3.slice().buffer, type: mimeType })
   return {
     get: (key) => db.sounds.get(key),
     under: (prefix) => db.sounds.where('key').startsWith(prefix).toArray(),
@@ -63,12 +65,12 @@ export function createSoundTable(name: string): SoundTable {
       return unsubscribe
     },
     any: async () => (await db.sounds.limit(1).count()) > 0,
-    put: (row, mp3) =>
+    put: (row, mp3, mimeType = TYPE) =>
       db.transaction('rw', db.files, db.sounds, async () => {
         const old = await db.sounds.get(row.key)
         // 旧的那一份先拿在手上，撤销时还能放回去
         const before = old && (await read(old.file))
-        await save(row.file, mp3)
+        await save(row.file, mp3, mimeType)
         await db.sounds.put(row)
         if (old) await drop([old.file])
         return () =>
@@ -82,17 +84,35 @@ export function createSoundTable(name: string): SoundTable {
             await drop([row.file])
           })
       }),
+    putChapter: (file, mimeType, data, rows) =>
+      db.transaction('rw', db.files, db.sounds, async () => {
+        if (!file || !rows.length) throw new Error('speech.bad')
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i]
+          if (!r || r.file !== file || r.from < 0 || r.to <= r.from) throw new Error('speech.bad')
+          if (i > 0 && r.from < (rows[i - 1]?.from ?? 0)) throw new Error('speech.bad')
+        }
+        const existing = await db.sounds.bulkGet(rows.map((r) => r.key))
+        const oldFiles = existing.flatMap((e) => (e?.file && e.file !== file ? [e.file] : []))
+        await save(file, data, mimeType || TYPE)
+        await db.sounds.bulkPut([...rows])
+        if (oldFiles.length) await drop(oldFiles)
+      }),
     change: (key, change) =>
       db.transaction('rw', db.sounds, async () => {
         const row = await db.sounds.get(key)
         if (row) await db.sounds.put({ ...row, ...change(row) })
       }),
     async sound(file) {
-      const here = await read(file)
+      let row = await db.files.get(file)
       // 别的设备念的，说明先到，声音听的时候才拿
-      if (!here) await cloud.need([file])
-      const data = here ?? (await read(file))
-      return data && new Blob([data], { type: TYPE })
+      if (!row) {
+        await cloud.need([file])
+        row = await db.files.get(file)
+      }
+      if (!row) return null
+      const data = row.data instanceof Blob ? row.data : row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : null
+      return data && new Blob([data], { type: row.type || TYPE })
     },
     async markQuiet(rows) {
       await db.sounds.bulkPut(rows.map((r) => ({ ...r, model: '', file: '', from: 0, to: 0, input: 0, output: 0, cost: 0, uses: 0, madeAt: 0 })))

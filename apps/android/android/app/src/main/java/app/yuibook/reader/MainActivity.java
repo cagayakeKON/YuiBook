@@ -1,0 +1,277 @@
+package app.yuibook.reader;
+
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.WebView;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.activity.EdgeToEdge;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import app.yuibook.reader.audio.AudioPlugin;
+import app.yuibook.reader.notify.NotifyPlugin;
+import app.yuibook.reader.player.PlayerPlugin;
+import app.yuibook.reader.requests.AiQueuePlugin;
+import app.yuibook.reader.transfer.TransferPlugin;
+import app.yuibook.reader.vault.VaultPlugin;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.JSObject;
+import java.util.Locale;
+
+public class MainActivity extends BridgeActivity {
+
+    private static final int MIN_WEBVIEW_MAJOR = 123;
+
+    private volatile int lastSystemTop = 0;
+    private volatile int lastSystemBottom = 0;
+    private volatile int lastSystemLeft = 0;
+    private volatile int lastSystemRight = 0;
+    private volatile int lastImeBottom = 0;
+    private volatile boolean lastImeVisible = false;
+    private volatile Boolean explicitDarkBars = null;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(YuiBookPlugin.class);
+        registerPlugin(VaultPlugin.class);
+        registerPlugin(NotifyPlugin.class);
+        registerPlugin(PlayerPlugin.class);
+        registerPlugin(AudioPlugin.class);
+        registerPlugin(TransferPlugin.class);
+        registerPlugin(AiQueuePlugin.class);
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+
+        int webViewMajor = readWebViewMajorVersion();
+        if (webViewMajor > 0 && webViewMajor < MIN_WEBVIEW_MAJOR) {
+            showWebViewUpgradeNotice(webViewMajor);
+            return;
+        }
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+            boolean systemDark =
+                (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            applySystemBarAppearance(systemDark, null);
+
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(content, (v, windowInsets) -> {
+                    Insets bars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                    boolean imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
+
+                    lastSystemTop = bars.top;
+                    lastSystemBottom = bars.bottom;
+                    lastSystemLeft = bars.left;
+                    lastSystemRight = bars.right;
+                    lastImeBottom = imeVisible ? ime.bottom : 0;
+                    lastImeVisible = imeVisible;
+
+                    // Single-owner IME handling: only android.R.id.content reserves IME bottom space
+                    // (Capacitor SystemBars insetsHandling is disabled in capacitor.config.ts).
+                    // Top/left/right/bottom system bars are NOT padded on content so the WebView
+                    // renders edge-to-edge behind status & nav bars, while CSS safe-area vars keep
+                    // interactive elements clear of cutouts and system bars.
+                    v.setPadding(0, 0, 0, lastImeBottom);
+                    pushSafeAreaToWebView();
+                    return WindowInsetsCompat.CONSUMED;
+                });
+                ViewCompat.requestApplyInsets(content);
+            }
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            ViewCompat.requestApplyInsets(content);
+        }
+        pushSafeAreaToWebView();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (explicitDarkBars == null) {
+            boolean systemDark =
+                (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            applySystemBarAppearance(systemDark, null);
+        }
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            ViewCompat.requestApplyInsets(content);
+        }
+    }
+
+    public void applySystemBarAppearance(boolean dark, String backgroundHex) {
+        if (backgroundHex != null) {
+            explicitDarkBars = dark;
+        }
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(!dark);
+            controller.setAppearanceLightNavigationBars(!dark);
+        }
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            int fallbackColor = Color.parseColor(dark ? "#131316" : "#FCF8FF");
+            if (backgroundHex != null && !backgroundHex.isEmpty()) {
+                try {
+                    fallbackColor = Color.parseColor(backgroundHex);
+                } catch (IllegalArgumentException ignored) {}
+            }
+            content.setBackgroundColor(fallbackColor);
+        }
+    }
+
+    public void pushSafeAreaToWebView() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        WebView webView = getBridge().getWebView();
+        float density = Math.max(1f, getResources().getDisplayMetrics().density);
+        float topCss = lastSystemTop / density;
+        float bottomCss = lastImeVisible ? 0f : (lastSystemBottom / density);
+        float leftCss = lastSystemLeft / density;
+        float rightCss = lastSystemRight / density;
+        String js = String.format(
+            Locale.US,
+            "(function(){var r=document.documentElement;if(!r)return;"
+                + "r.style.setProperty('--safe-top','%.2fpx');"
+                + "r.style.setProperty('--safe-bottom','%.2fpx');"
+                + "r.style.setProperty('--safe-left','%.2fpx');"
+                + "r.style.setProperty('--safe-right','%.2fpx');"
+                + "if(%s){r.dataset.ime='open';}else{delete r.dataset.ime;}"
+                + "window.dispatchEvent(new CustomEvent('native-insets',{detail:{imeVisible:%s,imeHeightCss:%.2f,safeTop:%.2f,safeBottom:%.2f}}));"
+                + "})();",
+            topCss,
+            bottomCss,
+            leftCss,
+            rightCss,
+            lastImeVisible ? "true" : "false",
+            lastImeVisible ? "true" : "false",
+            lastImeBottom / density,
+            topCss,
+            bottomCss
+        );
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    public JSObject collectLayoutMetrics() {
+        float density = Math.max(1f, getResources().getDisplayMetrics().density);
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        View content = findViewById(android.R.id.content);
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+
+        JSObject decorPad = new JSObject();
+        decorPad.put("left", decor != null ? decor.getPaddingLeft() : 0);
+        decorPad.put("top", decor != null ? decor.getPaddingTop() : 0);
+        decorPad.put("right", decor != null ? decor.getPaddingRight() : 0);
+        decorPad.put("bottom", decor != null ? decor.getPaddingBottom() : 0);
+
+        JSObject contentPad = new JSObject();
+        contentPad.put("left", content != null ? content.getPaddingLeft() : 0);
+        contentPad.put("top", content != null ? content.getPaddingTop() : 0);
+        contentPad.put("right", content != null ? content.getPaddingRight() : 0);
+        contentPad.put("bottom", content != null ? content.getPaddingBottom() : 0);
+
+        JSObject systemBars = new JSObject();
+        systemBars.put("left", lastSystemLeft);
+        systemBars.put("top", lastSystemTop);
+        systemBars.put("right", lastSystemRight);
+        systemBars.put("bottom", lastSystemBottom);
+
+        JSObject ret = new JSObject();
+        ret.put("density", density);
+        ret.put("decorPadding", decorPad);
+        ret.put("contentPadding", contentPad);
+        ret.put("systemBars", systemBars);
+        ret.put("imeBottomPx", lastImeBottom);
+        ret.put("imeVisible", lastImeVisible);
+        ret.put("safeTopCss", lastSystemTop / density);
+        ret.put("safeBottomCss", lastImeVisible ? 0f : (lastSystemBottom / density));
+        ret.put("safeLeftCss", lastSystemLeft / density);
+        ret.put("safeRightCss", lastSystemRight / density);
+        ret.put("webViewWidthPx", webView != null ? webView.getWidth() : 0);
+        ret.put("webViewHeightPx", webView != null ? webView.getHeight() : 0);
+        ret.put("webViewHeightCss", webView != null ? (webView.getHeight() / density) : 0);
+        return ret;
+    }
+
+    private int readWebViewMajorVersion() {
+        try {
+            PackageInfo pkg = WebView.getCurrentWebViewPackage();
+            if (pkg == null || pkg.versionName == null) return 0;
+            String first = pkg.versionName.split("\\.")[0];
+            return Integer.parseInt(first);
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private void showWebViewUpgradeNotice(int currentVersion) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setBackgroundColor(Color.parseColor("#FCF8FF"));
+        int pad = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 28, getResources().getDisplayMetrics()));
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("需要更新 Android System WebView\nUpdate Android System WebView");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTextColor(Color.parseColor("#1D1B20"));
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText(
+            "\nYuiBook 需要 Android System WebView " + MIN_WEBVIEW_MAJOR + " 以上版本（当前为 " + currentVersion + "）。\n"
+                + "请先更新系统 WebView 组件后再重新打开。\n\n"
+                + "YuiBook requires Android System WebView " + MIN_WEBVIEW_MAJOR + "+ (detected: " + currentVersion + ").\n"
+                + "Please update Android System WebView and reopen the app."
+        );
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        body.setTextColor(Color.parseColor("#49454F"));
+        body.setGravity(Gravity.CENTER);
+        root.addView(body);
+
+        Button btn = new Button(this);
+        btn.setText("去更新 / Update WebView");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.topMargin = pad;
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")));
+            } catch (Exception e) {
+                startActivity(
+                    new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview"))
+                );
+            }
+        });
+        root.addView(btn);
+
+        setContentView(root);
+    }
+}

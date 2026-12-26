@@ -22,20 +22,19 @@ const Indicator = styled('span')({
   '.Mui-selected > &::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, borderRadius: 16, background: role('secondary-container'), animation: 'indicator .32s cubic-bezier(.2,0,0,1)' },
 })
 
-/** 手机下面的导航 */
+/** 手机下面的仅图标导航 */
 export function Tabs() {
   const { t } = useTranslation()
   const nav = useNav(PHONE_NAV)
   const alert = useSettingsAlert()
   return (
-    <Root role="navigation" showLabels value={nav.current} aria-label={t('nav.label')} data-testid={ids.app.tabs}>
+    <Root role="navigation" value={nav.current} aria-label={t('nav.label')} data-testid={ids.app.tabs} data-phone-tabs="">
       {PHONE_NAV.map((n) => (
         <BottomNavigationAction
           key={n.key}
           value={n.key}
           data-testid={n.testId}
-          label={t(`nav.${n.key}`)}
-          aria-label={n.key === 'settings' && alert ? `${t('nav.settings')} · ${alert}` : undefined}
+          aria-label={n.key === 'settings' && alert ? `${t('nav.settings')} · ${alert}` : t(`nav.${n.key}`)}
           aria-current={nav.current === n.key ? 'page' : undefined}
           onClick={() => nav.open(n.key)}
           icon={

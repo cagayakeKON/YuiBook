@@ -1,6 +1,7 @@
 import { type Book, type Chapter, cloud, dataStore, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
 import { handleFailure } from '../../errors.ts'
-import { stayAwake } from '../../platform/index.ts'
+import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
+import { bookTitleOf, buildNativeExplainRequestItem, currentExplainModelId, handoffNativeAiBatch, type SerializableExplainItem, toSerializableExplainItem } from '../android/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
 import { readPaid, explanationWrites as writes } from '../save.ts'
@@ -112,6 +113,65 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   const left = wanted.filter(isLeft)
   const todo: Batch[] = split([...left.filter((s) => s.index >= near), ...left.filter((s) => s.index < near)])
   if (!wanted.length) return null
+
+  // Android 原生后台队列可用时，将剩余批次按纯可序列化白名单 DTO 交给 WorkManager 执行，失败时上抛不假完成
+  if (hasNativeAiQueue() && todo.length > 0) {
+    let phase: 'idle' | 'done' = 'idle'
+    const sleep = stayAwake()
+    const release = dataStore.pin(bookId, chapter.id)
+    keep()
+    return {
+      async close() {
+        release()
+        sleep()
+      },
+      async step() {
+        if (phase === 'done' || !running()) return null
+        const book = bookNow(bookId)
+        if (!book || book.record.explainLang !== native) return null
+        const model = currentExplainModelId()
+        const nativeItems = []
+        const explainItems: SerializableExplainItem[] = []
+        for (let i = 0; i < todo.length; i++) {
+          const b = todo[i]
+          if (!b?.list.length) continue
+          const draft = jobIn(book, b.list, [])
+          const whole = { ...draft, names: await names.of(book, wholeText(draft)) }
+          const itemId = `batch_${i}`
+          const serializable = toSerializableExplainItem(
+            itemId,
+            whole,
+            b.list.map((s) => keyOf(s)),
+            model,
+            speed,
+          )
+          nativeItems.push(buildNativeExplainRequestItem(serializable))
+          explainItems.push(serializable)
+        }
+        if (!nativeItems.length) {
+          phase = 'done'
+          return null
+        }
+        const outcome = await handoffNativeAiBatch({
+          businessJobId: id,
+          kind: 'explain',
+          bookId,
+          chapterId: chapter.id,
+          title: bookTitleOf(bookId),
+          nativeLang: native,
+          model,
+          concurrency: AT_ONCE,
+          items: nativeItems,
+          explainItems,
+          running,
+        })
+        if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('explain.bad')
+        if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
+        phase = 'done'
+        return null
+      },
+    }
+  }
 
   const tries = new Map<string, number>()
   const mine = new Set<string>()

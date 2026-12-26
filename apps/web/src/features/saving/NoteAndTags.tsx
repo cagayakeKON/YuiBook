@@ -17,7 +17,13 @@ export function NoteAndTags({ draft }: { draft: FavoriteDraft }) {
   return (
     <Root>
       {both?.others?.length ? <TwoNotes id={draft.id} text={both.text} others={both.others} /> : <Field testId={ids.lookup.note} label={t('note.label')} hideLabel look="note" multiline minRows={3} value={text} onChange={setText} placeholder={t('note.hint')} />}
-      <TagChips selected={tags} onChange={(id, on) => toast(t(on ? 'tag.added' : 'tag.removed'), { label: t('common:action.undo'), run: run(tagFavorites({ ids: [draft.id], add: on ? [id] : [], remove: on ? [] : [id] })) })} />
+      <TagChips
+        selected={tags}
+        onChange={(id, on) => {
+          run(tagFavorites({ ids: [draft.id], add: on ? [id] : [], remove: on ? [] : [id] }))
+          toast(t(on ? 'tag.added' : 'tag.removed'))
+        }}
+      />
     </Root>
   )
 }

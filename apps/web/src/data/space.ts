@@ -32,7 +32,13 @@ export interface Spaces {
   /** 同步用哪一台服务器。没有写就是这个网站自己的 */
   server?: string
 }
-const FIRST: Spaces = { now: '', all: [{ key: '', account: null }], next: 1 }
+const defaultServer = (() => {
+  const raw = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_YUIBOOK_SERVER?.trim()
+  if (!raw) return undefined
+  const parsed = readAddress(raw, false)
+  return parsed.origin && parsed.origin === raw.replace(/\/+$/, '') ? parsed.origin : undefined
+})()
+const FIRST: Spaces = { now: '', all: [{ key: '', account: null }], next: 1, ...(defaultServer && { server: defaultServer }) }
 
 /** 这个网站自己的服务器写作空的 */
 const ownerOf = (server: string, id: string) => (server ? `${server}#${id}` : id)

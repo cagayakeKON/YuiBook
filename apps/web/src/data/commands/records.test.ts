@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { openShelf, type TestShelf } from '../../testing/shelf.ts'
+import { openShelf, START, type TestShelf } from '../../testing/shelf.ts'
 import {
   addFavorite,
   allFavorites,
@@ -53,6 +53,20 @@ describe('进度', () => {
     shelf.run(openBook({ bookId: 'oz' }))
     shelf.run(openBook({ bookId: 'neko' }))
     expect(recentBooks(shelf.get()).map((b) => b.id)).toEqual(['neko', 'oz'])
+  })
+  test('后台播放记下原句和事件时间，同一句只接收较新的进度', () => {
+    const book = shelf.book()
+    const sentenceId = 'c001-0003'
+    const input = { bookId: 'yume', sentenceId, on: 'android' }
+    // 后台先读到，随后才在前台写入。同步版本时间由命令层统一赋值。
+    const at = START - 1000
+    shelf.run(setProgress({ ...input, at }))
+    const before = shelf.get().records.progress
+    expect(before.get('yume')).toMatchObject({ sentenceId, anchorText: book.sentences[book.indexOf(sentenceId)]?.text, readAt: at, updatedAt: START + 1000, on: 'android' })
+    shelf.run(setProgress({ ...input, at: at - 1 }))
+    expect(shelf.get().records.progress).toBe(before)
+    shelf.run(setProgress({ ...input, at: at + 1 }))
+    expect(shelf.get().records.progress.get('yume')?.readAt).toBe(at + 1)
   })
   test('同一句不重复写', () => {
     shelf.run(setProgress({ bookId: 'yume', sentenceId: 'c001-0003' }))

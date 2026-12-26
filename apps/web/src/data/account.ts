@@ -5,11 +5,11 @@ import { openDiagnostics, report } from '../diagnostics.ts'
 import { background, handleFailure } from '../errors.ts'
 import { withFiles } from './content/files.ts'
 import { dataStore, ledger } from './index.ts'
-import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, serverHere, spaces, type Who } from './space.ts'
+import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, SPACE, serverHere, spaces, type Who } from './space.ts'
 import { offersSession } from './sync/handshake.ts'
 import { startSync, syncNow } from './sync/index.ts'
 import { askServer, ServerTrouble, type Trouble, thisIs, troubleOf } from './sync/server.ts'
-import { forgetSession, keepSession } from './sync/session.ts'
+import { clearPendingNativeSession, commitPendingNativeSession, forgetSession, hasNativeSessionStore, keepSession, pauseNativeSpace, stagePendingNativeSession } from './sync/session.ts'
 
 interface AccountState {
   /** 这台设备上现在用的是谁的那一套。null 是没有登录 */
@@ -34,6 +34,15 @@ export async function refreshAccount(): Promise<void> {
     // 这一页要重新打开了，不用说连不上
     if (trouble === 'moved') return
     handleFailure(e, { area: 'account', code: trouble, level: 'warning', visible: true })
+    if (trouble === 'signedOut') {
+      void background(
+        async () => {
+          await pauseNativeSpace(SPACE)
+          await forgetSession(serverHere(), { space: SPACE })
+        },
+        { area: 'account', code: 'account.signout', level: 'warning', recovering: true },
+      )
+    }
     // 连不上时，上次看到的设备还留着
     useAccount.setState(trouble === 'signedOut' ? { trouble, account: null } : { trouble })
   }
@@ -76,6 +85,7 @@ const session = z.object({ user: signedIn })
 /** 只在用户主动登录或使用邀请时申请会话。优先使用浏览器的 HttpOnly Cookie。
  * 登录响应里即使有备用值，也只有核实 Cookie 确实未留下、备用值对应本次账号时才写入本机。 */
 async function login(path: '/api/auth/sign-in/email' | '/api/links/use', body: unknown): Promise<Who> {
+  clearPendingNativeSession()
   const server = serverHere()
   if (movedElsewhere()) throw new ServerTrouble('moved')
   const offer = server && (await offersSession(server))
@@ -84,24 +94,34 @@ async function login(path: '/api/auth/sign-in/email' | '/api/links/use', body: u
   const receive = (value: string) => {
     issued = value
   }
-  const { user } = await askServer(session, 'POST', path, body, { anyone: true, session: null, offer: offer ? receive : undefined })
-  if (!server) return user
-  const verify = async (value: string | null) => {
-    if (server !== serverHere() || movedElsewhere()) throw new ServerTrouble('moved')
-    const profile = await askServer(signedIn, 'GET', '/api/account', undefined, { anyone: true, session: value })
-    if (profile.id !== user.id) throw new ServerTrouble('otherAccount')
-  }
   try {
-    await verify(null)
-  } catch (error) {
-    if (troubleOf(error) !== 'signedOut') throw error
-    if (!issued) throw new ServerTrouble('cookies')
-    await verify(issued)
-    await keepSession(server, user.id, issued)
+    const { user } = await askServer(session, 'POST', path, body, { anyone: true, session: null, offer: offer ? receive : undefined })
+    if (!server) return user
+    const verify = async (value: string | null) => {
+      if (server !== serverHere() || movedElsewhere()) throw new ServerTrouble('moved')
+      const profile = await askServer(signedIn, 'GET', '/api/account', undefined, { anyone: true, session: value })
+      if (profile.id !== user.id) throw new ServerTrouble('otherAccount')
+    }
+    try {
+      await verify(null)
+    } catch (error) {
+      if (troubleOf(error) !== 'signedOut') throw error
+      if (!issued) throw new ServerTrouble('cookies')
+      await verify(issued)
+      // 选定最终空间前只暂存原生会话，不提前写入登录前的空间
+      await keepSession(server, user.id, issued, { deferNative: true })
+      return user
+    }
+    await forgetSession(server, { keepNative: true })
+    if (issued && hasNativeSessionStore()) {
+      await verify(issued)
+      stagePendingNativeSession(server, user.id, issued)
+    }
     return user
+  } catch (error) {
+    clearPendingNativeSession()
+    throw error
   }
-  await forgetSession(server)
-  return user
 }
 export const signIn = (email: string, password: string): Promise<Who> => login('/api/auth/sign-in/email', { email, password })
 /** 邀请和重设密码的链接是哪一台发的，就只能在哪一台用。这里现在认哪个网址发的 */
@@ -148,17 +168,33 @@ async function hasStoredContent(): Promise<boolean> {
   })
 }
 async function moveTo(who: Who | null): Promise<'moving'> {
-  // 存完再走。换账号要重新打开页面
+  // 存完再走；切号或退出前先暂停旧空间原生队列并停播落盘，再将新会话绑定到目标空间（失败则回滚，避免两端不一致）
   await dataStore.confirmed()
+  await pauseNativeSpace(SPACE)
+  const targetSpace = enter(spaces(), who).now
+  let mirrored = false
+  if (who) mirrored = await commitPendingNativeSession(targetSpace, who.id)
+  else clearPendingNativeSession()
   report({ area: 'account', code: who ? 'account.change' : 'account.signOut', level: 'info' })
-  await changeSpace((s) => enter(s, who))
+  try {
+    await changeSpace((s) => enter(s, who))
+  } catch (error) {
+    if (mirrored) await forgetSession(serverHere(), { space: targetSpace }).catch(() => undefined)
+    throw error
+  }
   location.assign('/')
   return 'moving'
 }
 /** 把现在这一套归到这个账号，不用复制，也不用重新打开 */
 export async function keepHere(who: Who): Promise<void> {
   await dataStore.confirmed()
-  await changeSpace((s) => claim(s, who))
+  const mirrored = await commitPendingNativeSession(SPACE, who.id)
+  try {
+    await changeSpace((s) => claim(s, who))
+  } catch (error) {
+    if (mirrored) await forgetSession(serverHere(), { space: SPACE }).catch(() => undefined)
+    throw error
+  }
   logHere()
   report({ area: 'account', code: 'account.signIn', level: 'info' })
   useAccount.setState({ here: accountHere() })
@@ -174,6 +210,7 @@ export const startEmpty = (who: Who): Promise<'moving'> => moveTo(who)
 export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
   const here = accountHere()
   if (here?.id === who.id) {
+    await commitPendingNativeSession(SPACE, who.id)
     await refreshAccount()
     return 'done'
   }
@@ -185,16 +222,21 @@ export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
 }
 /** 已退出和本次退出成功的结果相同。at 是从另一台退出，last 是别的请求都断开以后才说的，见 connection.ts */
 export async function leaveSession(how: { anyone?: boolean; at?: string; last?: boolean } = {}): Promise<void> {
+  clearPendingNativeSession()
   const server = how.at ?? serverHere()
+  if (!how.at) await pauseNativeSpace(SPACE)
   try {
     await askServer(null, 'POST', '/api/auth/sign-out', {}, how)
   } catch (e) {
     if (troubleOf(e) !== 'signedOut') throw e
   }
-  await forgetSession(server)
+  await forgetSession(server, { space: SPACE })
 }
 /** 问放不放进去时关掉了：当作没有登录过 */
-export const giveUp = (): Promise<void> => background(leaveSession({ anyone: true }), { area: 'account', code: 'account.signout', level: 'error' })
+export const giveUp = (): Promise<void> => {
+  clearPendingNativeSession()
+  return background(leaveSession({ anyone: true }), { area: 'account', code: 'account.signout', level: 'error' })
+}
 /** 退出登录。这个账号的东西还留在这台设备上，再登录就看得到 */
 export async function signOut(): Promise<'moving'> {
   // 刚改的先交上去。交不了的留在这台设备上，下次登录再交

@@ -11,11 +11,15 @@ const anchor = (c: PlanContext, id: string, sentence: string | null) => {
   const text = book.sentences[book.indexOf(sentence)]?.text
   return text && text.length <= 32000 ? text : null
 }
-const progress = (c: PlanContext, bookId: string, change: { sentenceId: string | null; on?: string | undefined } | { openedAt: number }) => {
+const progress = (c: PlanContext, bookId: string, change: { sentenceId: string | null; on?: string | undefined; at?: number | undefined } | { openedAt: number }) => {
   const { on: before, ...old } = c.records.progress.get(bookId) ?? { sentenceId: null, openedAt: 0 }
-  // 在哪种设备上读到的，跟着位置一起换
-  const { on, ...rest } = 'sentenceId' in change ? { anchorText: anchor(c, bookId, change.sentenceId), readAt: c.now, on: undefined, ...change } : { on: before, ...change }
-  return put('progress', { id: bookId, v: 1, ...old, ...rest, ...(on && { on }), updatedAt: c.now })
+  // 在哪种设备上读到的，跟着位置一起换；支持合并后台进度时保留原事件时间戳
+  if ('sentenceId' in change) {
+    const ts = change.at ?? c.now
+    const { on, at: _at, ...rest } = change
+    return put('progress', { id: bookId, v: 1, ...old, ...rest, anchorText: anchor(c, bookId, change.sentenceId), readAt: ts, ...(on && { on }), updatedAt: ts })
+  }
+  return put('progress', { id: bookId, v: 1, ...old, ...change, ...(before && { on: before }), updatedAt: c.now })
 }
 
 export const openBook = defineCommand({
@@ -27,8 +31,12 @@ export const openBook = defineCommand({
 export const setProgress = defineCommand({
   name: 'progress.set',
   description: '记下读到哪一句',
-  input: z.object({ ...id, sentenceId: z.string(), on: z.string().optional() }),
-  plan: (c, { bookId, ...x }) => (c.records.progress.get(bookId)?.sentenceId === x.sentenceId && c.records.progress.get(bookId)?.anchorText === anchor(c, bookId, x.sentenceId) ? [] : [progress(c, bookId, x)]),
+  input: z.object({ ...id, sentenceId: z.string(), on: z.string().optional(), at: z.number().optional() }),
+  plan: (c, { bookId, ...x }) => {
+    const cur = c.records.progress.get(bookId)
+    if (cur?.sentenceId === x.sentenceId && cur.anchorText === anchor(c, bookId, x.sentenceId) && (x.at === undefined || (cur.readAt ?? cur.updatedAt) >= x.at)) return []
+    return [progress(c, bookId, x)]
+  },
 })
 export const restartBook = defineCommand({
   name: 'book.restart',

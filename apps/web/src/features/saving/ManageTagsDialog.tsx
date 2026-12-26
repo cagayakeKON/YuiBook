@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, getData, run, saveTags } from '../../data/index.ts'
-import { manageTagsDialog, SaveActions, useCloseDraft } from '../../dialogs.tsx'
+import { manageTagsDialog, SaveActions } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { joinedRows, radius, role, typeSize } from '../../theme/index.ts'
 import { Dialog, Icon, IconButton, TextInput, toast } from '../../ui/index.ts'
@@ -38,7 +38,7 @@ function Editor({ open }: { open: boolean }) {
   const [fresh, setFresh] = useState('')
   const list = useRef<HTMLUListElement>(null)
   const changed = fresh.trim() !== '' || rows.length !== start.length || rows.some((r) => r.name !== r.old)
-  const close = useCloseDraft(manageTagsDialog, changed)
+  const close = () => manageTagsDialog.close()
   const save = () => {
     manageTagsDialog.close()
     if (!changed) return
@@ -52,7 +52,8 @@ function Editor({ open }: { open: boolean }) {
       if (same) merged[r.id] = same.id
       else tags.push({ id: r.id, name })
     }
-    toast(t('tag.saved'), { label: t('common:action.undo'), run: run(saveTags({ tags, merged })) })
+    run(saveTags({ tags, merged }))
+    toast(t('tag.saved'))
   }
   const remove = (n: number) => {
     setRows((r) => r.filter((_, i) => i !== n))

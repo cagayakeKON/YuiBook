@@ -441,7 +441,7 @@ test.describe('来源和先后', () => {
     await expect(f.kind('grammar')).toHaveAttribute('aria-pressed', 'true')
     await expect(f.items).toHaveCount(3)
   })
-  test('最近、最早、按书三种先后；关掉再打开还是这样', async ({ app }) => {
+  test('最近、最早、按书三种先后；关掉再打开还是这样', async ({ app, page }) => {
     const f = app.favorites
     for (const words of ['蜻蛉', '硝子戸']) {
       await f.add.click()
@@ -458,10 +458,18 @@ test.describe('来源和先后', () => {
     await expect.poll(async () => (await kindsOf(app))[0]).toBe('word')
     await app.reopen()
     await f.items.first().waitFor()
-    await expect(f.sort).toHaveAccessibleName(text('favorites', 'order.label', { name: text('favorites', 'order.book') }))
-    await f.sort.click()
-    await expect(f.order('book')).toHaveAttribute('aria-checked', 'true')
-    await f.order('recent').click()
+    if (phone(page)) {
+      await expect(f.sort).toBeHidden()
+      await f.display.click()
+      await expect(f.phoneOrder('book')).toHaveAttribute('aria-pressed', 'true')
+      await f.phoneOrder('recent').click()
+      await f.doneDisplay.click()
+    } else {
+      await expect(f.sort).toHaveAccessibleName(text('favorites', 'order.label', { name: text('favorites', 'order.book') }))
+      await f.sort.click()
+      await expect(f.order('book')).toHaveAttribute('aria-checked', 'true')
+      await f.order('recent').click()
+    }
     await expect(f.items.first()).toHaveAttribute('data-id', '硝子戸')
   })
 })
@@ -628,7 +636,7 @@ test.describe('栏数', () => {
     await f.items.first().waitFor()
     expect(await f.widths()).toHaveLength(phone(page) ? 1 : 2)
     await expect(f.display).toHaveText('')
-    await expect(f.display).toHaveAccessibleName(text('favorites', 'display.title'))
+    await expect(f.display).toHaveAccessibleName(text('favorites', phone(page) ? 'display.settingsTitle' : 'display.title'))
     await expect(f.columnButtons).toHaveCount(0)
     const most = phone(page) ? 2 : 3
     await f.columns(most)

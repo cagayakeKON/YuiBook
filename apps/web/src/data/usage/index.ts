@@ -48,7 +48,7 @@ export interface Unsettled extends What {
 }
 export type Real = Pick<Spent, 'input' | 'output' | 'cached' | 'reasoning' | 'cost'>
 export interface Ledger {
-  add(what: What, spent: Partial<Spent>, unsettled?: { id: string; sound: string }): Promise<void>
+  add(what: What, spent: Partial<Spent>, unsettled?: { id: string; sound: string }, dedupKey?: string): Promise<void>
   /** 还没有问到实际数字的 */
   unsettled(): Promise<Unsettled[]>
   /** 问到了，把估的换掉。null 是问不到，留着估的 */
@@ -75,10 +75,12 @@ export class Usage extends Dexie {
   days!: Table<UsageRow, string>
   unsettled!: Table<Unsettled, string>
   unsent!: Table<Unsent, string>
+  applied!: Table<{ id: string; at: number }, string>
   constructor(name: string, { fromServer = false } = {}) {
     super(name)
     this.version(1).stores({ days: 'id, day', unsettled: 'id' })
     this.version(2).stores({ days: 'id, day', unsettled: 'id', unsent: 'id, table' })
+    this.version(3).stores({ days: 'id, day', unsettled: 'id', unsent: 'id, table', applied: 'id' })
     if (!fromServer) rememberUnsent(this, ['days'])
   }
 }
@@ -92,8 +94,12 @@ export function createLedger(name: string, now: () => number = Date.now): Ledger
   }
   const since: Ledger['since'] = (day) => db.days.where('day').aboveOrEqual(day).toArray()
   return {
-    add: (what, spent, later) =>
-      db.transaction('rw', db.days, db.unsettled, async () => {
+    add: (what, spent, later, dedupKey) =>
+      db.transaction('rw', db.days, db.unsettled, db.applied, async () => {
+        if (dedupKey) {
+          if (await db.applied.get(dedupKey)) return
+          await db.applied.put({ id: dedupKey, at: now() })
+        }
         const day = dayOf(now())
         await plus(day, what, spent)
         const { input = 0, output = 0, cost = 0 } = spent

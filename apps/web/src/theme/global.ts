@@ -32,7 +32,11 @@ export const globalStyles: CSSObject = {
   // 设置这类大的弹窗：放在弹窗里面的下边，不压在它的边上
   ':root[data-toast=dialog] [data-toast-room]': { '--toast-base': 'calc((100dvh - min(900px,100dvh - 32px))/2 + 20px)', '--toast-lift': '0px' },
   ':root[data-toast=reader-top] [data-toast-room]': { '--toast-top': '16px', '--toast-bottom': 'auto' },
-  '@media (max-width:599.95px)': { ':root[data-toast=page] [data-toast-room]': { '--toast-base': '84px' }, ':root[data-toast=page-bar] [data-toast-room]': { '--toast-base': '156px' } },
+  '@media (max-width:599.95px)': {
+    ':root[data-toast=page] [data-toast-room]': { '--toast-base': '72px' },
+    ':root[data-toast=page-bar] [data-toast-room]': { '--toast-base': '144px' },
+    ':root[data-keyboard][data-toast=page] [data-toast-room], :root[data-keyboard][data-toast=page-bar] [data-toast-room]': { '--toast-base': '16px' },
+  },
   '@media (max-width:719.95px)': { ':root[data-toast=dialog] [data-toast-room]': { '--toast-base': '20px' } },
   ':root[data-toast-lift] [data-toast-room]': { '--toast-lift': '76px' },
   '*, *::before, *::after': { boxSizing: 'border-box', minWidth: 0 },
@@ -75,7 +79,8 @@ export const globalStyles: CSSObject = {
   '@keyframes pop': { from: { opacity: 0, transform: 'scale(.94)' } },
   '@keyframes lift': { from: { transform: 'translateY(5px)' } },
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
-  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' } },
+  // 位置照旧慢慢停下，字先显出来：点一句以后马上看得见是哪一句的译文
+  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' }, '20%': { opacity: 1 } },
   '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(60px)' } },
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {

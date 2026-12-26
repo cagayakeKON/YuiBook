@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, favoriteView, getData, run, tagFavorites, useData } from '../../data/index.ts'
-import { SaveActions, tagDialog, useCloseDraft } from '../../dialogs.tsx'
+import { SaveActions, tagDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { lineClamp } from '../../theme/index.ts'
 import { BookText, Dialog, FootNote, toast } from '../../ui/index.ts'
@@ -27,10 +27,13 @@ function Editor({ favorites, hidden = 0, open, onSaved }: { favorites: string[];
   })
   const add = selected.filter((id) => !start.includes(id))
   const remove = start.filter((id) => !selected.includes(id))
-  const close = useCloseDraft(tagDialog, add.length + remove.length > 0)
+  const close = () => tagDialog.close()
   const save = () => {
     tagDialog.close()
-    if (add.length + remove.length) toast(selected.length ? t('tag.done') : t('common:message.saved'), { label: t('common:action.undo'), run: run(tagFavorites({ ids: favorites, add, remove })) })
+    if (add.length + remove.length) {
+      run(tagFavorites({ ids: favorites, add, remove }))
+      toast(selected.length ? t('tag.done') : t('common:message.saved'))
+    }
     onSaved?.()
   }
   return (

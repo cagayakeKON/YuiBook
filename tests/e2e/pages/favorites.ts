@@ -4,7 +4,7 @@ import { Base } from './base.ts'
 
 export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
-  /** 手机用整页，宽屏用浮层，栏数和词条内容在一起。 */
+  /** 手机用整页，宽屏用浮层，栏数、排序（手机）和词条内容在一起。 */
   readonly display = this.get(ids.favorites.display)
   readonly displayPage = this.get(ids.favorites.displayPage)
   readonly doneDisplay = this.get(ids.favorites.displayDone)
@@ -24,10 +24,18 @@ export class Favorites extends Base {
   }
   readonly sort = this.get(ids.favorites.sort)
   order = (v: 'recent' | 'oldest' | 'book') => this.get(ids.favorites.order, v)
+  phoneOrder = (v: 'recent' | 'oldest' | 'book') => this.get(ids.favorites.sort, v)
   async sortBy(v: 'recent' | 'oldest' | 'book') {
-    await this.sort.click()
-    await this.order(v).click()
-    await expect(this.order(v)).toBeHidden()
+    if (await this.sort.isVisible()) {
+      await this.sort.click()
+      await this.order(v).click()
+      await expect(this.order(v)).toBeHidden()
+    } else {
+      await this.display.click()
+      await this.phoneOrder(v).click()
+      await this.doneDisplay.click()
+      await expect(this.displayPage).toBeHidden()
+    }
   }
   /** 第一行真的排了几栏，每一栏多宽 */
   widths = () =>

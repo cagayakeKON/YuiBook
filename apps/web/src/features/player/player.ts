@@ -6,8 +6,11 @@ import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
 import { fallback } from '../../errors.ts'
-import { bindMediaSession, createAudio, deviceKind, silence, speak } from '../../platform/index.ts'
+import { bindMediaSession, deviceKind, silence, speak } from '../../platform/index.ts'
+import { createPlatformAudio, syncNativePlaybackOptions, syncPendingNativeProgress } from './nativeAudio.ts'
 import { createRecordingUrls } from './recordings.ts'
+
+export { syncPendingNativeProgress }
 
 /** 录音的地址。从本机取要一点时间，所以打开书时先取好 */
 function activeRecording(): string | undefined {
@@ -55,7 +58,7 @@ export const onPlaybackContext = (listener: () => void): (() => void) => {
   return () => void contextListeners.delete(listener)
 }
 
-const audio = createAudio()
+const audio = createPlatformAudio(() => player.getState().bookId)
 /** 点了按钮、声音还要等一会儿才有的，在点的那一下先叫它，不然 iPad 不让出声 */
 export const holdAudio = (): void => audio.hold()
 /** 还在连续播放这本书，才往后做 */
@@ -77,7 +80,11 @@ export const player = createPlayback({
       load: (i) => loadAround(bookId, book.chapterAt(i)?.index ?? 0),
       ...timelineOf(book),
       from: (i) => playableFrom(book, i),
-      ...(r && url !== null ? { sound: (i: number): Sound | null => (r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false } : null) } : {}),
+      ...(r && url !== null
+        ? {
+            sound: (i: number): Sound | null => (r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false, fileId: r.audio.id, version: r.audio.file } : null),
+          }
+        : {}),
     }
   },
   options: () => useSettings.getState(),
@@ -88,6 +95,9 @@ export const player = createPlayback({
   onSentence(bookId, index) {
     const sentenceId = getData().library.book(bookId)?.ids[index]
     if (sentenceId) run(setProgress({ bookId, sentenceId, on: deviceKind() }))
+  },
+  indexOf(bookId, sentenceId) {
+    return getData().library.book(bookId)?.indexOf(sentenceId) ?? -1
   },
   onError(code, cause) {
     for (const f of errors) f(code, cause)
@@ -182,5 +192,11 @@ export function setRate(rate: number) {
   player.refresh()
 }
 /** 单句循环和跟读只能开一个 */
-export const setLoop = (loop: boolean): void => setSettings(loop ? { loop, gap: false } : { loop })
-export const setGap = (gap: boolean): void => setSettings(gap ? { gap, loop: false } : { gap })
+export const setLoop = (loop: boolean): void => {
+  setSettings(loop ? { loop, gap: false } : { loop })
+  syncNativePlaybackOptions(loop, loop ? false : useSettings.getState().gap)
+}
+export const setGap = (gap: boolean): void => {
+  setSettings(gap ? { gap, loop: false } : { gap })
+  syncNativePlaybackOptions(gap ? false : useSettings.getState().loop, gap)
+}

@@ -2,7 +2,7 @@ import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChapterBlock, Sentence } from '../../data/index.ts'
 import { computeLayout } from '../../engine/layout.ts'
-import { contentHash, covers, estimateRunHeight, grown, lookOf, mergePinned, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
+import { contentHash, covers, grown, lookOf, mergePinned, type Range, rangeAround, rangeOn, runWith, type Start, scrollLookOf, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 
 /** size 是词数。四个字算一个词 */
 const block = (index: number, size = 100, style = 'body', text?: string): ChapterBlock => ({ key: `text-${index}`, type: 'text', style, sentences: [{ index, text: text ?? '雨'.repeat(size * 4), marks: [], words: [] } as unknown as Sentence] }) as ChapterBlock
@@ -181,15 +181,27 @@ describe('长章有界挂载窗口与固定块合并', () => {
     expect(runWith(mixed, 9)).toBe(2)
     expect(runWith(mixed, 99)).toBe(-1)
   })
+})
 
-  test('estimateRunHeight 按词数与字号给出正估算像素高度', () => {
-    const layout = computeLayout({ width: 390, height: 844, open: false, paged: false, zoom: 0, ruby: true, ratio: 0.4 })
-    const firstRun = longRuns[0]
-    expect(firstRun).toBeDefined()
-    if (!firstRun) return
-    const h1 = estimateRunHeight(firstRun, layout)
-    const h2 = estimateRunHeight(firstRun, { ...layout, fontSize: layout.fontSize + 6 })
-    expect(h1).toBeGreaterThan(80)
-    expect(h2).toBeGreaterThan(h1)
+describe('往下滚时换不换排版', () => {
+  const at = (width: number, more: { open?: boolean; ratio?: number; zoom?: number; ruby?: boolean; paged?: boolean } = {}) => computeLayout({ width, height: 960, open: false, paged: false, zoom: 0, ruby: true, ratio: 0.3, ...more })
+  const look = (layout: ReturnType<typeof computeLayout>, style = 'serif/true', content = 'a') => scrollLookOf(layout, style, content)
+  test('两边的留白够让出右栏时，开合解析、右栏宽几像素都还是同一种', () => {
+    const closed = at(1920)
+    // 右栏的宽度是单数、双数都一样
+    for (const ratio of [0.25, 0.2505, 0.28, 0.2917, 0.3, 0.38]) {
+      const open = at(1920, { open: true, ratio })
+      expect(open.width).toBeLessThan(closed.width)
+      expect(textWidth(open)).toBe(textWidth(closed))
+      expect(look(open)).toBe(look(closed))
+    }
+  })
+  test('行宽真的变了、换了字号、字体、注音或改了字，就是另一种', () => {
+    const base = look(at(1440))
+    expect(look(at(1440, { open: true, ratio: 0.36 }))).not.toBe(base)
+    expect(look(at(1440, { zoom: 1 }))).not.toBe(base)
+    expect(look(at(1440), 'sans/true')).not.toBe(base)
+    expect(look(at(1440), 'serif/false')).not.toBe(base)
+    expect(look(at(1440), 'serif/true', 'b')).not.toBe(base)
   })
 })

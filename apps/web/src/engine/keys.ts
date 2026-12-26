@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import { nameHere } from '../data/space.ts'
+import { nameHere, SPACE } from '../data/space.ts'
 import { attempt, fallback } from '../errors.ts'
+import { hasNativeVault, mirrorNativeSecret, removeNativeSecret } from '../platform/index.ts'
 import { createVault, type Vault } from '../platform/web/vault.ts'
 
 export type Service = 'openrouter' | 'deepgram'
@@ -117,7 +118,13 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     secret: async () => (blocked ? null : read()),
   }
 }
-const shared = createVault(nameHere('yuibook-vault'))
+const shared = createVault(nameHere('yuibook-vault'), {
+  keepTail: true,
+  mirror: {
+    save: (service, secret) => (hasNativeVault() ? mirrorNativeSecret(SPACE, service, secret) : Promise.resolve()),
+    remove: (service) => (hasNativeVault() ? removeNativeSecret(SPACE, service) : Promise.resolve()),
+  },
+})
 
 /** 问一句，只看认不认识这把密钥。不带来源，也不带 cookie */
 export async function knock(url: string, init: RequestInit = {}): Promise<Response | KeyProblem> {

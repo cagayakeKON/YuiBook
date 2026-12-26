@@ -14,6 +14,7 @@ import { miniPlayerSpace, rail, role } from '../theme/index.ts'
 import { IconButton, PhoneBar, Ring, toast, toastOpen, useToastPlace, Wordmark } from '../ui/index.ts'
 import { Rail } from './Rail.tsx'
 import { Tabs } from './Tabs.tsx'
+import { useSoftKeyboard } from './useSoftKeyboard.ts'
 
 const Root = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -29,6 +30,12 @@ const Root = styled('div')(({ theme }) => ({
     [theme.breakpoints.up('sm')]: { '--bar-space': miniPlayerSpace.wide },
     '@media (max-height:560px) and (min-width:600px)': { '--bar-space': miniPlayerSpace.short },
   },
+  // 手机软键盘展开时收起底部导航与迷你播放条占位，不中断播放，关闭后自动恢复
+  '&[data-keyboard]': {
+    '--phone-tabs-space': '0px',
+    '--bar-space': '0px',
+    '& [data-phone-tabs], & [data-mini-player-wrap]': { display: 'none' },
+  },
   // 27 寸以上的屏幕坐得远，整体放大一点
   [theme.breakpoints.up('xl')]: { zoom: 1.15, '--zoom': 1.15 },
 }))
@@ -38,14 +45,19 @@ const Main = styled('div')({ position: 'relative', flex: 1, minWidth: 0, height:
 export function Shell() {
   const bar = useMiniPlayer()
   const slim = useSettings((s) => s.slimRail)
+  const keyboard = useSoftKeyboard()
   useToastPlace(bar ? 'page-bar' : 'page')
   return (
-    <Root data-bar={bar ? '' : undefined} data-slim={slim ? '' : undefined}>
+    <Root data-bar={bar ? '' : undefined} data-slim={slim ? '' : undefined} data-keyboard={keyboard ? '' : undefined}>
       <Rail />
       <Main>
         <Outlet />
       </Main>
-      {bar && <MiniPlayer />}
+      {bar && (
+        <div data-mini-player-wrap="">
+          <MiniPlayer />
+        </div>
+      )}
       <Tabs />
     </Root>
   )

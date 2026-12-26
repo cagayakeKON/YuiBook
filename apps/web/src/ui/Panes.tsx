@@ -2,7 +2,7 @@ import MuiDialog from '@mui/material/Dialog'
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
-import { ellipsis, fadeBelow, motion, PHONE_TABS_HEIGHT, radius, role, visuallyHidden } from '../theme/index.ts'
+import { ellipsis, fadeBelow, motion, PHONE_TABS_SPACE, radius, role, SAFE_BOTTOM, SAFE_TOP, visuallyHidden } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
@@ -140,13 +140,13 @@ const Root = styled('div')({
   '&:not([data-page]) > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
   '&[data-page]': {
     // 底栏和播放器不覆盖可滚动区域，键盘聚焦的按钮也要完整可见。
-    height: `calc(100% - ${PHONE_TABS_HEIGHT} - var(--bar-space, 0px))`,
+    height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
     flexDirection: 'column',
     background: role('surface'),
     color: role('on-surface'),
     '& > header': {
-      padding: 'env(safe-area-inset-top,0px) 16px 0',
-      minHeight: 'calc(60px + env(safe-area-inset-top,0px))',
+      padding: `${SAFE_TOP} 16px 0`,
+      minHeight: `calc(60px + ${SAFE_TOP})`,
       '&:has(> button)': { paddingLeft: 8 },
       '&::after': fadeBelow(role('surface')),
     },
@@ -163,7 +163,7 @@ const Root = styled('div')({
     alignItems: 'center',
     gap: 4,
     flex: 'none',
-    padding: 'calc(8px + env(safe-area-inset-top,0px)) 8px 0 24px',
+    padding: `calc(8px + ${SAFE_TOP}) 8px 0 24px`,
     minHeight: 56,
     '&:has(> button:first-of-type:not(:last-of-type))': { paddingLeft: 8 },
     '& > :is(h2,h3)': { flex: 1, fontSize: 20, lineHeight: '28px', fontWeight: 500, ...ellipsis },
@@ -177,8 +177,8 @@ const Body = styled('div')({
   outline: 'none',
   scrollbarWidth: 'thin',
   // 最下面留出提示的位置，盖不住按钮
-  padding: '12px 16px calc(88px + env(safe-area-inset-bottom,0px))',
-  '&[data-toast]': { paddingBottom: 'calc(132px + env(safe-area-inset-bottom,0px))', scrollPaddingBottom: 124 },
+  padding: `12px 16px calc(88px + ${SAFE_BOTTOM})`,
+  '&[data-toast]': { paddingBottom: `calc(132px + ${SAFE_BOTTOM})`, scrollPaddingBottom: 124 },
   container: 'pane / inline-size',
   animation: `enter .24s ${motion.ease}`,
   [`@media ${TWO}`]: { padding: '12px 28px 88px' },

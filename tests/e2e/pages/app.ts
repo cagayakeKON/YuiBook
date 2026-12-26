@@ -25,7 +25,7 @@ export class App extends Base {
     this.jobs = new Jobs(page)
     this.usage = new Usage(page)
   }
-  readonly logDownload = this.get(ids.app.logDownload)
+  readonly logCopy = this.get(ids.app.logCopy)
   readonly critical = this.get(ids.app.critical)
   readonly criticalClose = this.get(ids.app.criticalClose)
   readonly reload = this.get(ids.app.reload)

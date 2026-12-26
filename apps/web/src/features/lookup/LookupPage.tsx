@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { faceOf, useCurrentBook } from '../../data/index.ts'
 import { paths } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { PHONE_TABS_HEIGHT, role } from '../../theme/index.ts'
+import { PHONE_TABS_SPACE, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../../theme/index.ts'
 import { Page, usePageColors } from '../../ui/index.ts'
 import { LookupView, useShownResult } from './LookupView.tsx'
 import { lookupScroll, useLookup } from './store.ts'
@@ -13,11 +13,14 @@ import { ResultPlace } from './useOpenResult.ts'
 const StandaloneFrame = styled('div')(({ theme }) => ({
   height: '100%',
   width: '100%',
+  paddingTop: SAFE_TOP,
+  paddingLeft: SAFE_LEFT,
+  paddingRight: SAFE_RIGHT,
   paddingBottom: 'var(--bar-space, 0px)',
   background: role('surface'),
   color: role('on-surface'),
   [theme.breakpoints.down('sm')]: {
-    height: `calc(100% - ${PHONE_TABS_HEIGHT} - var(--bar-space, 0px))`,
+    height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
     paddingBottom: 0,
   },
 }))

@@ -282,7 +282,7 @@
     "hint": "Built-in example. No AI request."
   },
   "logs": {
-    "scope": "{{count, number}} entries on this device",
+    "scope": "{{count, number}} / {{limit, number}} lines",
     "errors_one": "{{count, number}} error",
     "errors_other": "{{count, number}} errors",
     "newErrors_one": "{{count, number}} new error",
@@ -294,12 +294,10 @@
     "unsaved": "Entries are not being saved",
     "recent": "Latest error",
     "none": "No errors recorded",
-    "refresh": "Refresh summary",
+    "refresh": "Refresh log",
     "temporary": "Local logging is unavailable. New entries may be lost when you close this page.",
-    "retry": "Retry download",
-    "started": "Download started",
     "back": "Go back and check",
-    "help": "If this continues, download the log and contact your administrator.",
+    "help": "If this continues, copy the log and contact your administrator.",
     "save": "Couldn’t save changes",
     "action": "The last action was interrupted",
     "job": "Background task interrupted",
@@ -307,7 +305,14 @@
     "key": "Key update interrupted",
     "import": "Import interrupted",
     "tasks": "Background tasks couldn’t start",
-    "render": "This page couldn’t be displayed"
+    "render": "This page couldn’t be displayed",
+    "live": "Live log",
+    "latest": "Jump to latest",
+    "empty": "No entries yet",
+    "level": "Minimum log level",
+    "info": "Save and show all events",
+    "warning": "Save and show warnings and errors",
+    "error": "Save and show errors only"
   },
   "phone": {
     "previewLabel": "Reading preview",

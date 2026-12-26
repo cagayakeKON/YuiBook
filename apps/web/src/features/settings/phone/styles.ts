@@ -1,11 +1,11 @@
 import { type CSSObject, styled } from '@mui/material/styles'
-import { corner, elevation, ellipsis, fadeBelow, hideScrollbar, hitArea, motion, PHONE_TABS_HEIGHT, role, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
+import { corner, elevation, ellipsis, fadeBelow, hideScrollbar, hitArea, motion, PHONE_TABS_SPACE, role, SAFE_TOP, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
 import { Pressable } from '../../../ui/index.ts'
 
 export const PhoneRoot = styled('div')({
   display: 'flex',
   flexDirection: 'column',
-  height: `calc(100% - ${PHONE_TABS_HEIGHT} - var(--bar-space, 0px))`,
+  height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
   minHeight: 0,
   background: role('surface'),
   color: role('on-surface'),
@@ -21,13 +21,13 @@ export const PhoneHeader = styled('header')({
   display: 'flex',
   alignItems: 'center',
   gap: 6,
-  padding: 'calc(12px + env(safe-area-inset-top, 0px)) 19px 4px',
-  minHeight: 'calc(58px + env(safe-area-inset-top, 0px))',
+  padding: `calc(12px + ${SAFE_TOP}) 19px 4px`,
+  minHeight: `calc(58px + ${SAFE_TOP})`,
   '&::after': { ...fadeBelow(role('surface')), height: 6 },
   '&[data-sub]': {
-    padding: 'calc(6px + env(safe-area-inset-top, 0px)) 12px 2px 4px',
+    padding: `calc(6px + ${SAFE_TOP}) 12px 2px 4px`,
     gap: 3,
-    minHeight: 'calc(54px + env(safe-area-inset-top, 0px))',
+    minHeight: `calc(54px + ${SAFE_TOP})`,
   },
 })
 

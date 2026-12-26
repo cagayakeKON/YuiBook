@@ -58,6 +58,8 @@ const Root = styled('div')({
   },
   '@media (max-height:499px)': { '--author': '86px', '& > h1': { fontSize: typeSize.headingLarge, top: 62 }, '& > p': { ...lineClamp(1) } },
 })
+/** 往下滚到后面、扉页不画了时，照它的高度留着空，正文离开头的距离不变 */
+export const PlateRoom = styled('div')({ height: `calc(8px + max(310px,calc(100svh - ${PLAYER + FOOT + 8}px - ${SAFE_BOTTOM})))` })
 const Guide = styled('span')({
   position: 'absolute',
   zIndex: 1,
