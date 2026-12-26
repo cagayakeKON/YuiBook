@@ -173,7 +173,7 @@
     "oldest": "Oldest first",
     "book": "By book"
   },
-  "display": { "show": "View", "title": "List display", "density": "Spacing", "normal": "Standard", "compact": "Compact", "content": "Entry content", "reading": "Reading", "meaning": "Meaning", "tags": "Word class and accent", "quote": "Sentence excerpt", "done": "Done" },
+  "display": { "title": "List display", "density": "Spacing", "normal": "Standard", "compact": "Compact", "content": "Entry content", "reading": "Reading", "meaning": "Meaning", "tags": "Word class and accent", "quote": "Sentence excerpt", "done": "Done" },
   "columns": {
     "label": "Columns",
     "1": "One column",

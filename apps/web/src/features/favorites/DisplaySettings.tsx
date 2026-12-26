@@ -1,9 +1,9 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteColumns, type FavoriteView, setFavoriteDisplay, useFavoriteDisplay } from '../../data/index.ts'
+import { type FavoriteColumns, type FavoriteLayout, type FavoriteView, favoriteQuoteKey, setFavoriteDisplay, useFavoriteDisplay } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
-import { Button, FullPageDialog, IconButton, Segmented, Switch } from '../../ui/index.ts'
+import { corner, elevation, role, SAFE_BOTTOM, typeSize, wellColor } from '../../theme/index.ts'
+import { Button, FullPageDialog, IconButton, type MenuControl, Popup, Segmented, Switch } from '../../ui/index.ts'
 import { Grid } from './Grid.tsx'
 
 const Page = styled('div')({
@@ -26,29 +26,45 @@ const Block = styled('div')({
   '& .MuiToggleButtonGroup-root': { width: '65%', maxWidth: 196 },
   '& .MuiToggleButton-root': { flex: 1, paddingInline: 4, minHeight: 42, fontSize: typeSize.caption },
 })
+const Panel = styled('div')({
+  '& > h2': { margin: '0 0 8px', fontSize: typeSize.bodyLarge, fontWeight: 600 },
+  '& > h3': { fontSize: typeSize.caption, color: role('primary'), margin: '14px 0 4px' },
+  '& > div': { background: 'none', padding: 0, '& > div': { minHeight: 48, paddingBlock: 2 } },
+  '& small': { display: 'block', color: role('on-surface-variant'), fontSize: typeSize.captionSmall },
+})
+const Columns = styled('div')({
+  display: 'flex',
+  width: '65%',
+  maxWidth: 196,
+  gap: 2,
+  padding: 3,
+  borderRadius: corner.panel,
+  background: wellColor,
+  '& > button': { flex: 1, height: 36, borderRadius: corner.control, '--icon-fg': role('on-surface-variant'), '&::after': { inset: '-4px -1px' } },
+  '& > button[aria-pressed=true]': { '--pressed-fg': role('primary'), backgroundColor: `light-dark(${role('paper')},${role('surface-container-highest')})`, boxShadow: elevation.low },
+  '& > button[data-kept]': { '--icon-fg': role('primary') },
+})
 const noop = () => undefined
-export function DisplaySettings({ list, columns, onColumns, onClose }: { list: FavoriteView[]; columns: FavoriteColumns; onColumns(n: FavoriteColumns): void; onClose(): void }) {
+interface DisplayProps {
+  control: MenuControl
+  layout: FavoriteLayout
+  list: FavoriteView[]
+  chosen: FavoriteColumns
+  columns: FavoriteColumns
+  onColumns(n: FavoriteColumns): void
+}
+export function DisplaySettings({ control, layout, list, chosen, columns, onColumns }: DisplayProps) {
   const { t } = useTranslation(['favorites', 'common'])
-  const display = useFavoriteDisplay()
-  const quote = columns === 1 ? 'quote' : 'pairQuote'
-  const first = list.find((v) => v.kind === 'word')
-  const rows = first ? list.filter((v) => v.kind === 'word' && v.bookTitle === first.bookTitle).slice(0, columns * 2) : list.slice(0, columns)
-  return (
-    <FullPageDialog label={t('display.title')} onClose={onClose} testId={ids.favorites.displayPage}>
-      <Page>
-        <header>
-          <IconButton testId={ids.favorites.displayBack} icon="back" label={t('common:action.back')} onClick={onClose} />
-          <h1>{t('display.title')}</h1>
-          <Button testId={ids.favorites.displayDone} onClick={onClose}>
-            {t('display.done')}
-          </Button>
-        </header>
-        <div inert aria-hidden="true">
-          <Grid mobile={display} list={rows} columns={columns} origin={display[quote]} mixed={false} current={null} picked={null} query="" onOpen={noop} onMenu={noop} onRemove={noop} />
-        </div>
-        <Block>
-          <div>
-            {t('columns.label')}
+  const display = useFavoriteDisplay((state) => state[layout])
+  const quote = favoriteQuoteKey(columns)
+  const phone = layout === 'phone'
+  const kept = chosen !== columns ? t('columns.kept', { name: t(`columns.${chosen}`) }) : ''
+  const controls = (
+    <>
+      <Block>
+        <div>
+          {t('columns.label')}
+          {phone ? (
             <Segmented
               testId={ids.favorites.columns}
               label={t('columns.label')}
@@ -59,37 +75,83 @@ export function DisplaySettings({ list, columns, onColumns, onClose }: { list: F
                 { value: 2, label: t('columns.2') },
               ]}
             />
+          ) : (
+            <Columns role="group" aria-label={t('columns.label')}>
+              {([1, 2, 3] as const).map((n) => (
+                <IconButton
+                  key={n}
+                  testId={ids.favorites.columns}
+                  data-id={n}
+                  data-kept={chosen === n && kept ? '' : undefined}
+                  icon={n === 1 ? 'oneColumn' : n === 2 ? 'twoColumns' : 'threeColumns'}
+                  iconSize={18}
+                  pressed={columns === n}
+                  label={chosen === n && kept ? kept : t(`columns.${n}`)}
+                  onClick={() => onColumns(n)}
+                />
+              ))}
+            </Columns>
+          )}
+        </div>
+        {!phone && kept && <small>{kept}</small>}
+        <div>
+          {t('display.density')}
+          <Segmented
+            testId={ids.favorites.density}
+            label={t('display.density')}
+            value={display.compact ? 'compact' : 'normal'}
+            onChange={(n) => setFavoriteDisplay(layout, { compact: n === 'compact' })}
+            options={[
+              { value: 'normal', label: t('display.normal') },
+              { value: 'compact', label: t('display.compact') },
+            ]}
+          />
+        </div>
+      </Block>
+      {phone ? <h2>{t('display.content')}</h2> : <h3>{t('display.content')}</h3>}
+      <Block>
+        {(
+          [
+            ['reading', ids.favorites.showReading, t('display.reading')],
+            ['meaning', ids.favorites.showMeaning, t('display.meaning')],
+            ['tags', ids.favorites.showTags, t('display.tags')],
+            [quote, ids.favorites.showQuote, t('display.quote')],
+          ] as const
+        ).map(([k, testId, label]) => (
+          <div key={testId}>
+            {label}
+            <Switch testId={testId} label={label} checked={display[k]} onChange={(v) => setFavoriteDisplay(layout, { [k]: v })} />
           </div>
-          <div>
-            {t('display.density')}
-            <Segmented
-              testId={ids.favorites.density}
-              label={t('display.density')}
-              value={display.compact ? 'compact' : 'normal'}
-              onChange={(n) => setFavoriteDisplay({ compact: n === 'compact' })}
-              options={[
-                { value: 'normal', label: t('display.normal') },
-                { value: 'compact', label: t('display.compact') },
-              ]}
-            />
-          </div>
-        </Block>
-        <h2>{t('display.content')}</h2>
-        <Block>
-          {(
-            [
-              ['reading', ids.favorites.showReading, t('display.reading')],
-              ['meaning', ids.favorites.showMeaning, t('display.meaning')],
-              ['tags', ids.favorites.showTags, t('display.tags')],
-              [quote, ids.favorites.showQuote, t('display.quote')],
-            ] as const
-          ).map(([k, testId, label]) => (
-            <div key={k}>
-              {label}
-              <Switch testId={testId} label={label} checked={display[k]} onChange={(v) => setFavoriteDisplay({ [k]: v })} />
-            </div>
-          ))}
-        </Block>
+        ))}
+      </Block>
+    </>
+  )
+  if (!phone)
+    return (
+      <Popup control={control} testId={ids.favorites.displayPage} label={t('display.title')} width={332}>
+        <Panel>
+          <h2>{t('display.title')}</h2>
+          {controls}
+        </Panel>
+      </Popup>
+    )
+  if (!control.place) return null
+  const first = list.find((v) => v.kind === 'word')
+  const rows = first ? list.filter((v) => v.kind === 'word' && v.bookTitle === first.bookTitle).slice(0, columns * 2) : list.slice(0, columns)
+  return (
+    <FullPageDialog label={t('display.title')} onClose={control.close} testId={ids.favorites.displayPage}>
+      <Page>
+        <header>
+          <IconButton testId={ids.favorites.displayBack} icon="back" label={t('common:action.back')} onClick={control.close} />
+          <h1>{t('display.title')}</h1>
+          <Button testId={ids.favorites.displayDone} onClick={control.close}>
+            {t('display.done')}
+          </Button>
+        </header>
+        <div inert aria-hidden="true">
+          <Grid phone display={display} list={rows} columns={columns} mixed={false} current={null} picked={null} query="" onOpen={noop} onMenu={noop} onRemove={noop} />
+        </div>
+        {controls}
       </Page>
     </FullPageDialog>
   )

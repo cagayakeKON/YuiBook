@@ -163,7 +163,7 @@
     "oldest": "最早收藏",
     "book": "按书籍排序"
   },
-  "display": { "show": "显示", "title": "列表显示", "density": "疏密", "normal": "标准", "compact": "紧凑", "content": "词条内容", "reading": "读音", "meaning": "释义", "tags": "词性与重音", "quote": "原句摘要", "done": "完成" },
+  "display": { "title": "列表显示", "density": "疏密", "normal": "标准", "compact": "紧凑", "content": "词条内容", "reading": "读音", "meaning": "释义", "tags": "词性与重音", "quote": "原句摘要", "done": "完成" },
   "columns": {
     "label": "栏数",
     "1": "单列",

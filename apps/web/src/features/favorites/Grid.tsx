@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteColumns, type FavoriteDisplay, type FavoriteView, faceOf, favoriteMatch } from '../../data/index.ts'
+import { type FavoriteColumns, type FavoriteDisplay, type FavoriteView, faceOf, favoriteMatch, favoriteQuoteKey } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, type Point } from '../../ui/index.ts'
@@ -46,19 +46,19 @@ const Hint = styled('p')({ margin: 0, padding: '9px 3px 5px', fontSize: typeSize
 const EAGER_TAIL = 24
 
 interface GridProps {
-  mobile?: FavoriteDisplay | undefined
+  phone: boolean
+  display: FavoriteDisplay
   list: FavoriteView[]
   columns: FavoriteColumns
   query: string
   mixed: boolean
-  origin: boolean
   current: string | null
   picked: ReadonlySet<string> | null
   onOpen(v: FavoriteView, event: MouseEvent): void
   onMenu(v: FavoriteView, place: Point): void
   onRemove(v: FavoriteView): void
 }
-export function Grid({ mobile, list, columns, query, mixed, origin, current, picked, onOpen, onMenu, onRemove }: GridProps) {
+export function Grid({ phone, display, list, columns, query, mixed, current, picked, onOpen, onMenu, onRemove }: GridProps) {
   const { t } = useTranslation('favorites')
   // 只在原句、笔记里才找得到的，一条里看不出为什么找到它，说一声
   const found = query.trim() ? new Set(list.map((v) => favoriteMatch(v, query))) : null
@@ -85,7 +85,7 @@ export function Grid({ mobile, list, columns, query, mixed, origin, current, pic
   const groups: { start: number; items: FavoriteView[]; source: string }[] = []
   for (const [i, v] of list.entries()) {
     const from = v.record.source
-    const source = mobile ? (from.from === 'book' ? from.bookId : '') : ''
+    const source = phone && from.from === 'book' ? from.bookId : ''
     const last = groups.at(-1)
     if (last && last.source === source) last.items.push(v)
     else groups.push({ start: i, source, items: [v] })
@@ -97,13 +97,26 @@ export function Grid({ mobile, list, columns, query, mixed, origin, current, pic
         const first = items[0]
         if (!first) return null
         const grid = (
-          <Rows key={first.id} data-dense={mobile?.compact || undefined} data-columns={columns} style={{ '--columns': columns } as CSSProperties}>
+          <Rows key={first.id} data-dense={display.compact || undefined} data-columns={columns} style={{ '--columns': columns } as CSSProperties}>
             {items.map((v, i) => (
-              <Row key={v.id} mobile={mobile} v={v} lazy={start + i >= 12 && start + i < list.length - EAGER_TAIL} mixed={mixed} origin={origin} current={picked === null && current === v.id} picked={picked ? picked.has(v.id) : null} onOpen={onOpen} onMenu={onMenu} />
+              <Row
+                key={v.id}
+                phone={phone}
+                display={display}
+                v={v}
+                lazy={start + i >= 12 && start + i < list.length - EAGER_TAIL}
+                mixed={mixed}
+                quote={display[favoriteQuoteKey(columns)]}
+                source={!phone && columns === 1}
+                current={picked === null && current === v.id}
+                picked={picked ? picked.has(v.id) : null}
+                onOpen={onOpen}
+                onMenu={onMenu}
+              />
             ))}
           </Rows>
         )
-        if (!mobile) return grid
+        if (!phone) return grid
         return (
           <Section key={first.id}>
             {first.bookTitle && (

@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import type { FavoriteColumns, FavoriteFilter, FavoriteLayout, FavoriteOrder, FavoriteView } from '../../data/index.ts'
 import { editFavoriteDialog, manageTagsDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { corner, elevation, ellipsis, hideScrollbar, role, typeSize, visuallyHidden, wellColor } from '../../theme/index.ts'
-import { ActionMenu, Button, IconButton, type IconName, Pressable, SearchField, useBackLayer, useMenu } from '../../ui/index.ts'
+import { corner, ellipsis, hideScrollbar, role, typeSize, visuallyHidden } from '../../theme/index.ts'
+import { ActionMenu, Button, IconButton, Pressable, SearchField, useBackLayer, useMenu } from '../../ui/index.ts'
 import { useFavoriteActions } from './actions.ts'
 import { DisplaySettings } from './DisplaySettings.tsx'
 import { Source } from './Source.tsx'
@@ -93,21 +93,7 @@ const Kinds = styled('div')(({ theme }) => ({
   },
 }))
 const Sort = styled(Button)({ height: 40, padding: '0 9px', gap: 6, fontSize: typeSize.captionSmall, fontWeight: 400, '--text-fg': role('on-surface-variant'), '& > .MuiButton-startIcon > svg': { width: 18, height: 18 } })
-const Columns = styled('div')({
-  flex: 'none',
-  display: 'flex',
-  gap: 2,
-  padding: 3,
-  marginLeft: 6,
-  borderRadius: corner.panel,
-  background: wellColor,
-  '& > button': { width: 42, height: 34, borderRadius: corner.control, '--icon-fg': role('on-surface-variant'), '&::after': { inset: '-5px -1px' } },
-  '& > button[aria-pressed=true]': { '--pressed-fg': role('primary'), backgroundColor: `light-dark(${role('paper')},${role('surface-container-highest')})`, boxShadow: elevation.low, '& > svg': { strokeWidth: 2.3 } },
-  // 选了它，现在放不下
-  '& > button[data-kept]': { '--icon-fg': role('primary') },
-})
 const Hidden = styled('h1')({ '&&': visuallyHidden })
-const ICONS: Record<FavoriteColumns, IconName> = { 1: 'oneColumn', 2: 'twoColumns', 3: 'threeColumns' }
 const ORDERS: FavoriteOrder[] = ['recent', 'oldest', 'book']
 
 export interface HeaderProps {
@@ -173,7 +159,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
   const openSearch = <IconButton ref={opener} testId={ids.favorites.searchOpen} icon="search" iconSize={22} label={t('search')} onClick={() => setOpened(true)} />
   const source = <Source all={all} filter={filter} count={shown.length} brief={phone && picking !== null} />
   const order = t(`order.${filter.order}`)
-  const [display, setDisplay] = useState(false)
+  const display = useMenu()
   const every = picking?.every
   return (
     <header>
@@ -241,31 +227,11 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
                 {order}
               </Sort>
             )}
-            {phone ? (
-              <Button testId={ids.favorites.display} icon="twoColumns" sx={{ minWidth: 0, paddingInline: 1, height: 44, fontSize: typeSize.caption, whiteSpace: 'nowrap', color: role('on-surface-variant') }} onClick={() => setDisplay(true)}>
-                {t('display.show')}
-              </Button>
-            ) : (
-              <Columns role="group" aria-label={t('columns.label')}>
-                {([1, 2, 3] as const).map((n) => (
-                  <IconButton
-                    key={n}
-                    testId={ids.favorites.columns}
-                    data-id={n}
-                    data-kept={chosen === n && columns !== n ? '' : undefined}
-                    icon={ICONS[n]}
-                    iconSize={18}
-                    pressed={columns === n}
-                    label={chosen === n && columns !== n ? t('columns.kept', { name: t(`columns.${n}`) }) : t(`columns.${n}`)}
-                    onClick={() => onColumns(n)}
-                  />
-                ))}
-              </Columns>
-            )}
+            <IconButton testId={ids.favorites.display} icon="twoColumns" iconSize={20} label={t('display.title')} aria-haspopup="dialog" aria-expanded={display.place !== null} onClick={display.open} />
           </>
         )}
       </Tools>
-      {phone && display && <DisplaySettings list={shown} columns={columns} onColumns={onColumns} onClose={() => setDisplay(false)} />}
+      <DisplaySettings control={display} layout={layout} list={shown} chosen={chosen} columns={columns} onColumns={onColumns} />
       <ActionMenu control={sort} label={t('order.title')} groups={[ORDERS.map((o) => ({ testId: ids.favorites.order, id: o, label: t(`order.${o}`), checked: filter.order === o, onSelect: () => onOrder(o) }))]} />
       <ActionMenu
         control={more}

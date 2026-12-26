@@ -45,14 +45,15 @@ export function setFavoriteColumns(layout: FavoriteLayout, columns: FavoriteColu
   }
 }
 
-/** 手机收藏页的显示偏好。单列、双列的原句开关分开记，和详情、阅读器互不影响。 */
-const defaults = { compact: false, reading: true, meaning: true, tags: false, quote: true, pairQuote: false }
+/** 手机沿用原来的存储，宽屏另记一份。原句开关按列表当前实际排出的栏数记。 */
+const defaults = { compact: false, reading: true, meaning: true, tags: false, quote: true, pairQuote: false, tripleQuote: false }
 export type FavoriteDisplay = typeof defaults
-const displayKey = nameHere('yuibook.favoriteDisplay')
-function readDisplay(): FavoriteDisplay {
-  const value = { ...defaults }
+export const favoriteQuoteKey = (columns: FavoriteColumns) => (columns === 1 ? 'quote' : columns === 2 ? 'pairQuote' : 'tripleQuote')
+const displayKey = { phone: nameHere('yuibook.favoriteDisplay'), wide: nameHere('yuibook.favoriteDisplay.wide') }
+function readDisplay(layout: FavoriteLayout): FavoriteDisplay {
+  const value = { ...defaults, tags: layout === 'wide' }
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(displayKey) ?? '{}')
+    const saved: unknown = JSON.parse(localStorage.getItem(displayKey[layout]) ?? '{}')
     if (saved && typeof saved === 'object') {
       for (const k of Object.keys(defaults) as (keyof FavoriteDisplay)[]) {
         const v = Reflect.get(saved, k)
@@ -64,11 +65,12 @@ function readDisplay(): FavoriteDisplay {
   }
   return value
 }
-export const useFavoriteDisplay = create<FavoriteDisplay>(readDisplay)
-export function setFavoriteDisplay(change: Partial<FavoriteDisplay>) {
-  useFavoriteDisplay.setState(change)
+export const useFavoriteDisplay = create<Record<FavoriteLayout, FavoriteDisplay>>(() => ({ phone: readDisplay('phone'), wide: readDisplay('wide') }))
+export function setFavoriteDisplay(layout: FavoriteLayout, change: Partial<FavoriteDisplay>) {
+  const next = { ...useFavoriteDisplay.getState()[layout], ...change }
+  useFavoriteDisplay.setState({ [layout]: next })
   try {
-    localStorage.setItem(displayKey, JSON.stringify(useFavoriteDisplay.getState()))
+    localStorage.setItem(displayKey[layout], JSON.stringify(next))
   } catch {
     // 仍在当前页面生效。
   }

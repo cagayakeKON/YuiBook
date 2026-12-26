@@ -627,8 +627,9 @@ test.describe('栏数', () => {
     const f = app.favorites
     await f.items.first().waitFor()
     expect(await f.widths()).toHaveLength(phone(page) ? 1 : 2)
-    // 手机只有一个按钮，在一栏和两栏之间换；宽屏三个都在
-    await expect(f.columnButtons).toHaveCount(phone(page) ? 0 : 3)
+    await expect(f.display).toHaveText('')
+    await expect(f.display).toHaveAccessibleName(text('favorites', 'display.title'))
+    await expect(f.columnButtons).toHaveCount(0)
     const most = phone(page) ? 2 : 3
     await f.columns(most)
     expect(await f.widths()).toHaveLength(most)
@@ -745,10 +746,13 @@ test.describe('栏数', () => {
     expect(await f.widths()).toHaveLength(2)
     expect(Math.abs((await top(app, name)) - before)).toBeLessThan(3)
     // 选的还是三栏，看得出来关掉以后会回来
+    await f.display.click()
     await expect(f.column(2)).toHaveAttribute('aria-pressed', 'true')
     await expect(f.column(3)).toHaveAccessibleName(text('favorites', 'columns.kept', { name: text('favorites', 'columns.3') }))
     await f.column(3).click()
     await expect(app.toast).toContainText(text('favorites', 'columns.laterClose', { count: 3 }))
+    await page.keyboard.press('Escape')
+    await expect(f.displayPage).toBeHidden()
     expect(await f.widths()).toHaveLength(2)
     await f.leave()
     expect(await f.widths()).toEqual(three)
@@ -841,6 +845,42 @@ test('没开详情时转过屏幕，眼前的那一条还在眼前；手机和�
     await expect(f.item(name)).toBeInViewport()
     await page.waitForTimeout(300)
   }
+})
+
+test('宽屏显示设置在同一个浮层，改动即时生效，独立记住每种栏数的原句', async ({ app, page }) => {
+  const f = app.favorites
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const row = f.item('瓜実顔')
+  await expect(row.locator('.reading')).toBeVisible()
+  const height = await row.evaluate((el) => el.clientHeight)
+  await f.display.click()
+  await expect(f.columnButtons).toHaveCount(3)
+  await expect(f.doneDisplay).toHaveCount(0)
+  await f.compact.click()
+  await expect.poll(() => row.evaluate((el) => el.clientHeight)).toBeLessThan(height)
+  await f.showReading.click()
+  await f.showMeaning.click()
+  await f.showTags.click()
+  await expect(row.locator('.reading,.meaning')).toHaveCount(0)
+  await f.showQuote.click()
+  await expect(row.locator('.context mark')).toHaveText('瓜実顔')
+  await f.column(3).click()
+  await expect(row.locator('.context')).toHaveCount(0)
+  await f.column(1).click()
+  await expect(row.locator('.context')).toBeVisible()
+  await f.showQuote.click()
+  await expect(row.locator('.context')).toHaveCount(0)
+  await expect(row.locator('.badge')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(f.displayPage).toBeHidden()
+  await app.reopen()
+  await expect(row.locator('.word')).toBeVisible()
+  await expect(row.locator('.reading,.meaning,.context')).toHaveCount(0)
+  await f.columns(2)
+  await expect(row.locator('.context')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(row.locator('.gloss')).toBeVisible()
+  await expect(row.locator('.reading')).toBeVisible()
 })
 
 test('手机显示设置：隐藏释义保留原句与详情，两种栏数独立记住摘要', async ({ app, page }) => {

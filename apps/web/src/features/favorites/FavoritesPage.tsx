@@ -113,8 +113,7 @@ export function FavoritesPage() {
   useBackLayer(reading !== null, close)
 
   const layout = useMediaQuery((theme) => theme.breakpoints.down('sm')) ? 'phone' : 'wide'
-  const display = useFavoriteDisplay()
-  const mobile = layout === 'phone' ? display : undefined
+  const display = useFavoriteDisplay((state) => state[layout])
   const wanted = chosenColumns(
     useFavoriteColumns((s) => s.choice),
     layout,
@@ -256,15 +255,20 @@ export function FavoritesPage() {
       <Body className="body" ref={measure}>
         <Paper inert={full}>
           <div ref={scroller} data-scroller="">
-            <KeepPlace layout={[reading !== null, picking, columns, JSON.stringify(mobile)].join()} anchor={anchor} scroller={scroller} refocus={refocus}>
+            <KeepPlace
+              layout={[reading !== null, picking, layout, columns, JSON.stringify(display)].join()}
+              anchor={anchor}
+              scroller={scroller}
+              refocus={refocus}
+            >
               {shown.length ? (
                 <Grid
                   list={shown}
                   columns={columns}
                   query={filter.query}
                   mixed={filter.kind === 'all'}
-                  mobile={mobile}
-                  origin={mobile ? (columns === 1 ? mobile.quote : mobile.pairQuote) : columns === 1}
+                  phone={layout === 'phone'}
+                  display={display}
                   current={reading?.id ?? null}
                   picked={picked}
                   onOpen={onOpen}

@@ -32,6 +32,19 @@ test('第一次打开，手机一栏，iPad 和电脑两栏，而且不算自己
   expect(await shown()).toEqual([1, 2])
   expect([...local]).toEqual([])
 })
+test('沿用手机原来的显示设置，宽屏默认有词性，三种栏数分别记原句', async () => {
+  const old = '{"meaning":false,"pairQuote":true}'
+  local.set('yuibook.favoriteDisplay', old)
+  const { useFavoriteDisplay, setFavoriteDisplay, favoriteQuoteKey } = await load()
+  expect(useFavoriteDisplay.getState().phone).toMatchObject({ meaning: false, tags: false, pairQuote: true })
+  expect(useFavoriteDisplay.getState().wide).toMatchObject({ meaning: true, tags: true, quote: true, pairQuote: false, tripleQuote: false })
+  setFavoriteDisplay('wide', { compact: true, [favoriteQuoteKey(1)]: false })
+  setFavoriteDisplay('wide', { [favoriteQuoteKey(3)]: true })
+  vi.resetModules()
+  const { wide } = (await load()).useFavoriteDisplay.getState()
+  expect(wide).toMatchObject({ compact: true, quote: false, pairQuote: false, tripleQuote: true })
+  expect(local.get('yuibook.favoriteDisplay')).toBe(old)
+})
 test('手机和宽屏各记各的，重新打开还在', async () => {
   const { setFavoriteColumns } = await load()
   setFavoriteColumns('wide', 3)

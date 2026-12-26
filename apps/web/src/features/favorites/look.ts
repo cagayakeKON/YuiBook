@@ -59,7 +59,9 @@ export const rowLook: CSSObject = {
   '& .gloss': { ...lineClamp(2), minWidth: 0, fontSize: typeSize.bodySmall, lineHeight: '24px' },
   '& .missing': { color: quiet },
   '& .flag': { marginRight: 6, fontSize: typeSize.captionSmall, fontWeight: 500, color: role('error') },
-  '& .origin': { ...hidden, gridArea: 'origin', alignItems: 'center', gap: 9, minWidth: 0, fontSize: typeSize.captionSmall, lineHeight: '20px', color: quiet, '& > span': ellipsis },
+  '& .origin': { display: 'flex', gridColumn: '1 / -1', alignItems: 'center', gap: 8, minWidth: 0, fontSize: typeSize.captionSmall, lineHeight: '20px', color: quiet },
+  '& .context': { ...ellipsis, flex: 1, minWidth: 0 },
+  '& .badge': { ...ellipsis, maxWidth: '8em', background: role('surface'), borderRadius: corner.small, paddingInline: 5 },
   // 看得见的小，点得到的都不小于 44
   '& .sound': { gridArea: 'sound', justifySelf: 'center', '--icon-fg': quiet, '& button': { width: 41, height: 41, '&::after': { inset: '-2px -3px' } }, '& button[data-state=sounding]': { '--icon-fg': `var(--word, ${role('primary')})` } },
   '& .open': { gridArea: 'open', position: 'relative', justifySelf: 'end', minWidth: 44, height: 40, padding: '0 0 0 5px', fontSize: typeSize.captionSmall, lineHeight: '20px', '&::after': { inset: '-2px 0' }, gap: 1, '& > .MuiButton-endIcon': { margin: '0 -3px 0 0', '& > svg': { width: 16, height: 16 } } },
@@ -74,8 +76,7 @@ export const rowLook: CSSObject = {
       '& .meaning': { gridArea: 'meaning', minWidth: 0, flexWrap: 'nowrap', columnGap: 12 },
       '& .gloss': { flex: '1 1 0' },
     },
-    // 一栏的时候才有地方写出自哪本书。不是从书里来的，那一格空着，别的照样对齐
-    '&[data-kind=word][data-origin]': { gridTemplate: '"lemma meaning origin sound open" auto / minmax(180px,28%) minmax(0,1fr) minmax(150px,24%) 44px auto', '& .origin': { display: 'flex' } },
+    '&[data-kind=word][data-origin=source]': { gridTemplate: '"lemma meaning origin sound open" auto / minmax(180px,28%) minmax(0,1fr) 8em 44px 44px', '& .origin': { gridArea: 'origin' } },
   },
   [SNUG]: {
     gridTemplateColumns: 'minmax(0,1fr) 39px auto',
@@ -131,18 +132,22 @@ export const rowLook: CSSObject = {
   },
 
   '& .open.open': { width: 44, height: 44, padding: 0, '& .MuiButton-startIcon': { margin: 0 } },
-  '&[data-origin] .origin.origin': {
-    display: 'flex',
-    gridArea: 'auto',
-    gridColumn: '1 / -1',
-    gap: 8,
-    alignItems: 'center',
-    minWidth: 0,
-    fontSize: typeSize.captionSmall,
-    '& .context': { flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' },
-    '& .badge': { maxWidth: '8em', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', background: role('surface'), borderRadius: corner.small, paddingInline: 5 },
+  '@container favorite (min-width: 760px)': {
+    '&[data-origin=quote][data-kind=word]': {
+      gridTemplate: '"lemma meaning origin sound open" auto / 20% 24% minmax(0,1fr) 44px 44px',
+      '& .origin': { gridArea: 'origin' },
+      '&:not(:has(.meaning))': { gridTemplate: '"lemma origin sound open" auto / 20% minmax(0,1fr) 44px 44px' },
+    },
   },
-  '@container favorite (min-width: 760px)': { '&[data-origin][data-kind=word]': { gridTemplate: '"lemma meaning origin sound open" auto / 20% 24% minmax(0,1fr) 44px 44px', '& .origin.origin': { gridArea: 'origin' } } },
+  '[data-dense] &': {
+    minHeight: 54,
+    paddingBlock: 5,
+    '& .lemma': { gap: 0 },
+    '& .word': { fontSize: typeSize.subtitleLarge, lineHeight: '23px' },
+    '& .reading': { lineHeight: '16px' },
+    '& .gloss, &:not([data-kind=word]) .translation': { lineHeight: '20px' },
+    '&:not([data-kind=word]) .text': { fontSize: typeSize.bodySmall, lineHeight: 1.5 },
+  },
 }
 
 /** 手机单词。词头和意思对齐，操作键与词头同高；读音、原句都不参与定列宽。 */
