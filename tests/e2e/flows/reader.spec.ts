@@ -121,6 +121,52 @@ test.describe('选一段字', () => {
     // 书里没有这个词组，AI 又还没有接上
     await expect(app.lookup.error).toContainText('女は長い')
   })
+  for (const [what, letters, on] of [
+    ['词开头的一个字', '瓜', '瓜'],
+    ['词中间的一个字', '実', '実'],
+    ['词最后的一个字', '顔', '顔'],
+    // 安卓上按在字的右半边，系统选的是后面那个字，或者这个字的注音
+    ['后面的下一个词', 'を', '顔'],
+    ['上面的注音', 'うりざねがお', '顔'],
+  ] as const)
+    test(`长按只选到${what}，自动选上手指按着的整个词`, async ({ app }) => {
+      const reader = await app.openBook('yume')
+      await reader.selectText('c001-0003', letters, { on })
+      await expect.poll(reader.pickedText).toBe('瓜実顔')
+      await expect(reader.selection.words).toHaveCount(1)
+      await expect(reader.selection.words).toHaveAttribute('data-id', '瓜実顔')
+      // 补上以后选区又变了一次，浮层还在，选的还是这个词
+      await app.page.waitForTimeout(600)
+      await expect(reader.selection.note).toBeVisible()
+      expect(await reader.pickedText()).toBe('瓜実顔')
+    })
+  test('选着一个词再长按另一个，换成新的；拖手柄时不会换到手指碰着的词', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.selectText('c001-0003', '郭')
+    await expect(reader.selection.words).toHaveAttribute('data-id', '輪郭')
+    await reader.selectText('c001-0003', '実')
+    await expect(reader.selection.words).toHaveAttribute('data-id', '瓜実顔')
+    await expect.poll(reader.pickedText).toBe('瓜実顔')
+    // 开头没变，只有后面短了：手柄在下一个词那里，手指碰着的是它
+    await reader.selectText('c001-0003', '瓜実', { on: 'を' })
+    await app.page.waitForTimeout(600)
+    expect(await reader.pickedText()).toBe('瓜実顔')
+    await expect(reader.selection.words).toHaveAttribute('data-id', '瓜実顔')
+  })
+  test('自己拖到了几个词，或者用鼠标选，选了哪几个字就是哪几个字', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.selectText('c001-0003', '実顔をその')
+    await expect(reader.selection.note).toBeVisible()
+    await app.page.waitForTimeout(600)
+    expect(await reader.pickedText()).toBe('実顔をその')
+    await app.page.keyboard.press('Escape')
+    await expect(reader.selection.note).toBeHidden()
+
+    await reader.selectText('c001-0003', '実', { by: 'mouse' })
+    await expect(reader.selection.words).toHaveAttribute('data-id', '瓜実顔')
+    await app.page.waitForTimeout(600)
+    expect(await reader.pickedText()).toBe('実')
+  })
   test('正在播放时也能选', async ({ app }) => {
     const reader = await app.openBook('yume')
     await reader.toggleSound()
