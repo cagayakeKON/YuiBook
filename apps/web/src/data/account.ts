@@ -5,9 +5,9 @@ import { openDiagnostics, report } from '../diagnostics.ts'
 import { background, handleFailure } from '../errors.ts'
 import { withFiles } from './content/files.ts'
 import { dataStore, ledger } from './index.ts'
-import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, spaces, type Who } from './space.ts'
+import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, serverHere, spaces, type Who } from './space.ts'
 import { startSync, syncNow } from './sync/index.ts'
-import { askServer, type Trouble, thisIs, troubleOf } from './sync/server.ts'
+import { askServer, ServerTrouble, type Trouble, thisIs, troubleOf } from './sync/server.ts'
 
 interface AccountState {
   /** 这台设备上现在用的是谁的那一套。null 是没有登录 */
@@ -16,8 +16,10 @@ interface AccountState {
   account: Account | null
   /** 上次没有问到的原因。signedOut 是要重新登录 */
   trouble: Trouble | null
+  /** 同步用哪一台服务器。空的是这个网站自己的，见 connection.ts */
+  server: string
 }
-export const useAccount = create<AccountState>(() => ({ here: accountHere(), account: null, trouble: null }))
+export const useAccount = create<AccountState>(() => ({ here: accountHere(), account: null, trouble: null, server: serverHere() }))
 
 /** 看看登录还在不在、有哪些设备。没有登录就不问，也不打扰 */
 export async function refreshAccount(): Promise<void> {
@@ -27,6 +29,8 @@ export async function refreshAccount(): Promise<void> {
     startSync(refreshAccount)
   } catch (e) {
     const trouble = troubleOf(e)
+    // 这一页要重新打开了，不用说连不上
+    if (trouble === 'moved') return
     handleFailure(e, { area: 'account', code: trouble, level: 'warning', visible: true })
     // 连不上时，上次看到的设备还留着
     useAccount.setState(trouble === 'signedOut' ? { trouble, account: null } : { trouble })
@@ -42,26 +46,68 @@ export function watchAccount(device: DeviceKind): void {
   // 没有网络时也开始：连上了自己会接着做
   if (accountHere()) startSync(refreshAccount)
   void refreshAccount()
-  addEventListener('storage', () => {
-    if (!movedElsewhere()) return
+  let leaving = false
+  const look = () => {
+    if (leaving || !movedElsewhere()) return
+    leaving = true
     // 未保存的修改由保存队列提供重试，留在本页。
     void background(
       async () => {
-        await dataStore.confirmed()
+        try {
+          await dataStore.confirmed()
+        } catch (error) {
+          leaving = false
+          throw error
+        }
         location.reload()
       },
       { area: 'account', code: 'app.reload', level: 'error' },
     )
-  })
+  }
+  addEventListener('storage', look)
+  // 睡着的页面收不到别的标签页的消息，从浏览记录里回来的也是。醒来先看一眼
+  addEventListener('pageshow', look)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
 }
 
 const session = z.object({ user: signedIn })
-export const signIn = async (email: string, password: string): Promise<Who> => (await askServer(session, 'POST', '/api/auth/sign-in/email', { email, password }, { anyone: true })).user
-/** 从链接里取出那一串。整个链接贴进来，或者只贴后面那一段都行 */
-export const codeIn = (text: string): string => text.trim().replace(/^.*#/s, '')
+/**
+ * 别的网址上的服务器，登录成了还要看浏览器有没有留下 Cookie：
+ * 两边不是同一个网站，或者浏览器不收，都不会留下。这时不能换成这个账号，不然马上又要重新登录。
+ */
+async function kept(who: Who): Promise<Who> {
+  if (!serverHere()) return who
+  try {
+    if ((await askServer(signedIn, 'GET', '/api/account', undefined, { anyone: true })).id === who.id) return who
+  } catch (error) {
+    if (troubleOf(error) !== 'signedOut') throw error
+  }
+  throw new ServerTrouble('cookies')
+}
+export const signIn = async (email: string, password: string): Promise<Who> => kept((await askServer(session, 'POST', '/api/auth/sign-in/email', { email, password }, { anyone: true })).user)
+/** 邀请和重设密码的链接是哪一台发的，就只能在哪一台用。这里现在认哪个网址发的 */
+export const issuerHere = (): string => serverHere() || location.origin
+/**
+ * 从贴进来的字里取出那一串。from 是链接上写的主机，和现在用的服务器不是同一台时才有，这时不能发出去。
+ * 只贴后面那一段的看不出是谁发的：另选了服务器时要贴整个链接（whole）。
+ */
+export function codeIn(text: string): { code: string; from?: string; whole?: true } {
+  const typed = text.trim()
+  const code = typed.replace(/^.*#/s, '')
+  if (!code) return { code }
+  const before = typed.slice(0, typed.length - code.length).replace(/#$/, '')
+  // 有的浏览器复制时不带 https://
+  const address = /(\S+)$/.exec(before)?.[1] ?? ''
+  const url = /^https?:\/\//i.test(address) ? address : /[.:]/.test(address) ? `${new URL(issuerHere()).protocol}//${address}` : ''
+  if (URL.canParse(url)) {
+    const { origin, host } = new URL(url)
+    return origin === issuerHere() ? { code } : { code, from: host }
+  }
+  return serverHere() ? { code, whole: true } : { code }
+}
 export const checkLink = (code: string): Promise<LinkInfo> => askServer(linkInfo, 'POST', '/api/links/check', { code }, { anyone: true })
 /** 用链接注册，或者重设密码。做好就登录了 */
-export const openLink = async (code: string, password: string, email?: string): Promise<Who> => (await askServer(session, 'POST', '/api/links/use', { code, password, ...(email && { email }) }, { anyone: true })).user
+export const openLink = async (code: string, password: string, email?: string): Promise<Who> => kept((await askServer(session, 'POST', '/api/links/use', { code, password, ...(email && { email }) }, { anyone: true })).user)
 
 /** 没登录时自己放进来的东西，示例不算 */
 export interface Own {
@@ -118,22 +164,22 @@ export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
   await keepHere(who)
   return 'done'
 }
-/** 已退出和本次退出成功的结果相同。 */
-async function leaveSession(anyone: boolean): Promise<void> {
+/** 已退出和本次退出成功的结果相同。at 是从另一台退出，last 是别的请求都断开以后才说的，见 connection.ts */
+export async function leaveSession(how: { anyone?: boolean; at?: string; last?: boolean } = {}): Promise<void> {
   try {
-    await askServer(null, 'POST', '/api/auth/sign-out', {}, { anyone })
+    await askServer(null, 'POST', '/api/auth/sign-out', {}, how)
   } catch (e) {
     if (troubleOf(e) !== 'signedOut') throw e
   }
 }
 /** 问放不放进去时关掉了：当作没有登录过 */
-export const giveUp = (): Promise<void> => background(leaveSession(true), { area: 'account', code: 'account.signout', level: 'error' })
+export const giveUp = (): Promise<void> => background(leaveSession({ anyone: true }), { area: 'account', code: 'account.signout', level: 'error' })
 /** 退出登录。这个账号的东西还留在这台设备上，再登录就看得到 */
 export async function signOut(): Promise<'moving'> {
   // 刚改的先交上去。交不了的留在这台设备上，下次登录再交
   await dataStore.confirmed()
   await syncNow()
-  await leaveSession(false)
+  await leaveSession()
   return moveTo(null)
 }
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {

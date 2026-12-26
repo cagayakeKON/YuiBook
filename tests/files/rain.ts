@@ -1,9 +1,9 @@
 import { drawing, filler, makeEpub } from '@yuibook/importer/testing'
 
-/** 现做的一本小书：彩页、三章、注音、整页的插图 */
-export const rain = (): Uint8Array =>
+/** 现做的一本小书：彩页、三章、注音、整页的插图。书号由文件的内容决定，要两本不同的就换一个书名 */
+export const rain = (title = '雨の本'): Uint8Array =>
   makeEpub({
-    title: '雨の本',
+    title,
     author: '某人',
     nav: [
       ['一　雪の朝', 'p2.xhtml'],

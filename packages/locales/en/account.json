@@ -27,6 +27,7 @@
     "forgot": "Forgot password",
     "forgotLead": "Ask your administrator for a reset link. Paste it here or use the code after #.",
     "field": "Link or code",
+    "whole": "Paste the whole link you got from the administrator of {{host}}.",
     "next": "Next",
     "admin": "Administrator locked out?",
     "adminHelp": "Run the password reset command on the server.",
@@ -152,7 +153,12 @@
     "full": "Your cloud space is full. Delete some books from the cloud and try again.",
     "emailRequired": "Enter your email.",
     "passwordRequired": "Enter your password.",
-    "nowRequired": "Enter your current password."
+    "nowRequired": "Enter your current password.",
+    "foreign": "This link was issued by {{from}}, but your sync server is {{host}}. Switch to {{from}} first, then try again.",
+    "whole": "Paste the whole link. A code alone doesn’t show whether {{host}} issued it.",
+    "moved": "The account or server was changed in another window. This page needs to reopen.",
+    "cookies": "Your password is fine, but the browser didn’t keep the sign-in for {{host}}. Allow cookies and make sure both addresses share a domain.",
+    "sameHost": "{{host}} and {{from}} share a host, so the browser would send the old sign-in along. Switch when the old server is reachable, or give the new one its own domain."
   },
   "full": "Cloud space is full",
   "cloud": {
@@ -179,5 +185,59 @@
     "affected": "Upload paused · {{title}}"
   },
   "copyEmail": "Copy email",
-  "paused": "Session expired. Sync paused."
+  "paused": "Session expired. Sync paused.",
+  "server": {
+    "title": "Sync server",
+    "lead": "Sign-in and sync go to this server. This only changes YuiBook in this browser, and nothing is moved between servers.",
+    "change": "Change sync server",
+    "hereAt": "{{host}} · This website",
+    "customAt": "{{host}} · Custom",
+    "now": "In use",
+    "reset": "Restore default",
+    "here": "This website (default)",
+    "custom": "Custom address",
+    "customHint": "Another YuiBook sync server",
+    "address": "Server address",
+    "test": "Test connection",
+    "done": "Sync server changed to {{host}}",
+    "said": {
+      "checking": "Connecting to {{host}}…",
+      "good": "Ready to use. {{host}} is a compatible YuiBook server.",
+      "empty": "Enter a server address.",
+      "scheme": "Start the address with https://, for example {{example}}.",
+      "more": "Enter only the domain and port, without a path, query or sign-in name.",
+      "host": "That domain doesn’t look right. Check the spelling.",
+      "blocked": "This website isn’t set up to connect to {{host}}. Ask whoever runs it to add the address to YUIBOOK_SYNC_SERVERS and redeploy.",
+      "offline": "This device is offline. Connect and try again.",
+      "unreachable": "Can’t connect to {{host}}. Check the address and your network. The server may be down, too old, or not YuiBook.",
+      "timeout": "{{host}} didn’t respond in time. Try again later.",
+      "redirect": "{{host}} redirects to another address, so it can’t be used. Enter the final server address instead.",
+      "foreign": "{{host}} responded, but it isn’t a YuiBook server.",
+      "version": "{{host}} runs a version that doesn’t work with this one. Update the website and the server to the same version.",
+      "address": "This server’s own address is {{url}}. Enter that instead.",
+      "crossSite": "{{here}} and {{host}} are on different domains, so browsers won’t keep you signed in. Use a pair like books.example.com and sync.example.com.",
+      "untrusted": "{{host}} doesn’t accept connections from here yet. Ask whoever runs it to add {{origin}} to YUIBOOK_TRUSTED_ORIGINS and restart."
+    },
+    "leave": {
+      "title": "Change sync server?",
+      "from": "Now",
+      "to": "New",
+      "lead": "You’ll be signed out first and will need to sign in again on the new server. Current account:",
+      "unsent_one": "{{count, number}} change hasn’t uploaded yet. We’ll try once more first. If it can’t upload, it stays here until you switch back and sign in.",
+      "unsent_other": "{{count, number}} changes haven’t uploaded yet. We’ll try once more first. Anything left stays here until you switch back and sign in.",
+      "kept_one": "{{count, number}} change hasn’t uploaded. It stays on this device until you switch back and sign in.",
+      "kept_other": "{{count, number}} changes haven’t uploaded. They stay on this device until you switch back and sign in.",
+      "sent": "No changes are waiting to upload.",
+      "stays": "This account’s books and favorites stay on this device and aren’t moved to the new server. Switch back and sign in to see them.",
+      "submit": "Sign out and switch"
+    },
+    "stuck": {
+      "title": "Can’t reach the current server",
+      "lead": "We couldn’t sign out of {{host}}, so nothing has changed yet. Try again, or disconnect on this device only.",
+      "slow": "{{host}} is taking too long, so nothing has changed yet. Try again, or disconnect on this device only.",
+      "session": "If you disconnect here only, this sign-in may stay active on {{host}}. You can end it later under Signed-in devices.",
+      "retry": "Try again",
+      "submit": "Disconnect and switch"
+    }
+  }
 }

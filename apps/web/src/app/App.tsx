@@ -1,6 +1,6 @@
 import { createBrowserRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { AccountDialog, LinkPage } from '../features/account/index.ts'
+import { AccountDialog, LinkPage, ServerDialog } from '../features/account/index.ts'
 import { FavoritesPage, useArrivals } from '../features/favorites/index.ts'
 import { closeImport, ImportDialog } from '../features/import/index.ts'
 import { JobsDialog, openJobs } from '../features/jobs/index.ts'
@@ -58,6 +58,7 @@ function Root() {
       <JobsDialog />
       <SettingsDialog onOpenJobs={openJobs} />
       <AccountDialog />
+      <ServerDialog />
       <VoiceDialog />
       <SpeechDialog />
       <Alerts />

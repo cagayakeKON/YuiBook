@@ -3,6 +3,7 @@ import type { Device } from '@yuibook/shared'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
+import { hostOf } from '../../data/connection.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
@@ -10,7 +11,7 @@ import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, dismissNotice, Email, FootNote, Notice, toast } from '../../ui/index.ts'
-import { accountDialog, accountRequest, whyNot } from '../account/index.ts'
+import { accountDialog, accountRequest, serverDialog, whyNot } from '../account/index.ts'
 import { Block, Card, Group, Line, TapLine } from './parts.tsx'
 import { manage } from './store.ts'
 
@@ -51,6 +52,9 @@ export function AccountSettings() {
             </Button>
           </div>
         </Guest>
+        <Card sx={{ mt: 2 }}>
+          <ServerLine />
+        </Card>
         <FootNote sx={{ mt: 2 }}>{t('out.keys')}</FootNote>
       </>
     )
@@ -64,6 +68,7 @@ export function AccountSettings() {
           </Button>
         </Line>
         <SyncLine expired={expired} />
+        <ServerLine />
       </Card>
       <Elsewhere />
       {expired && (
@@ -99,6 +104,12 @@ export function AccountSettings() {
       </Card>
     </>
   )
+}
+/** 登录和同步用哪一台服务器。没有登录也看得到、能改 */
+function ServerLine() {
+  const { t } = useTranslation('account')
+  const server = useAccount((s) => s.server)
+  return <TapLine testId={ids.server.open} title={t('server.title')} hint={t(server ? 'server.customAt' : 'server.hereAt', { host: hostOf(server) })} onClick={() => serverDialog.open({})} />
 }
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {

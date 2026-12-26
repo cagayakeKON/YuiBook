@@ -7,7 +7,7 @@ import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
 import { readLater, syncLater, watchFailed } from '../notices.ts'
 import { nativeLang } from '../settings.ts'
-import { accountHere, nameHere } from '../space.ts'
+import { accountHere, nameHere, serverHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
 import { createCloudTable, type Held } from './cloudTable.ts'
 import { createSync, type Ear, type Remote } from './engine.ts'
@@ -15,7 +15,7 @@ import { createFileSync, type FileSync, type FilesPorts, type FilesRemote, isFor
 import { type Keeper, keepSynced, type SyncState } from './keep.ts'
 import { rowKinds } from './kinds.ts'
 import { createRowSync, type RowSync, type RowsEar, type RowsRemote } from './rows.ts'
-import { askServer, getBytes, ServerTrouble, sendBytes, type Trouble, troubleOf } from './server.ts'
+import { askServer, getBytes, ServerTrouble, sendBytes, serverUrl, type Trouble, troubleOf } from './server.ts'
 import { createSyncTable } from './table.ts'
 
 export type { Transfer } from './files.ts'
@@ -69,7 +69,7 @@ const filesRemote: FilesRemote = {
 export const spaceLeft = (): Promise<CloudSpace> => askServer(cloudSpace, 'GET', '/api/files/space')
 
 function openBell(onRing: (now: Rung) => void, onEnd: () => void): () => void {
-  const source = new EventSource('/api/sync/stream')
+  const source = new EventSource(serverUrl('/api/sync/stream'), { withCredentials: !!serverHere() })
   // 忽略格式错误的推送，后续有效推送或回到前台时再同步。
   const invalid = (error: unknown) => handleFailure(error, { area: 'sync', level: 'warning', code: 'protocol', recovering: true })
   source.onmessage = (e) => {
@@ -118,6 +118,7 @@ let db: Database | null = null
 let ports: SyncPorts | null = null
 let onSignedOut: (() => void) | null = null
 let keeper: Keeper | null = null
+let end: (() => void) | null = null
 let files: FileSync | null = null
 let rows: RowSync | null = null
 /** 正在读的那一本。连上网以后接着把它拿齐 */
@@ -286,7 +287,7 @@ function begin(): void {
     async listen(path) {
       await fileSync.ready()
       const found = fileSync.find(path)
-      return found?.file ? `/api/files/listen/${me.id}/${found.seq}` : null
+      return found?.file && !stopped ? serverUrl(`/api/files/listen/${me.id}/${found.seq}`) : null
     },
   })
   const mine = keepSynced(whole, {
@@ -296,16 +297,24 @@ function begin(): void {
     isVisible: () => document.visibilityState === 'visible',
     onSignedOut: () => {
       if (stopped) return
-      stopped = true
-      records.stop()
-      others.close()
-      connectCloud(null)
-      if (keeper === mine) keeper = files = rows = null
+      close()
       lost()
     },
   })
+  const close = () => {
+    if (stopped) return
+    stopped = true
+    mine.stop()
+    records.stop()
+    others.close()
+    connectCloud(null)
+    if (keeper === mine) keeper = files = rows = end = null
+  }
   keeper = mine
+  end = close
 }
+/** 正要换账号或者服务器：不再听通知，不再重试。没有换成时用 startSync 接着来 */
+export const stopSync = (): void => end?.()
 /** 本机的数据打开了 */
 export function openSync(database: Database, about: SyncPorts): void {
   db = database
@@ -367,7 +376,7 @@ export async function forgetBook(bookId: string, removeRows: () => Promise<void>
 export const transferCode = (e: unknown): string => {
   const trouble: Trouble = troubleOf(e)
   if (!(e instanceof ServerTrouble)) return ''
-  return trouble === 'offline' ? 'offline' : trouble === 'full' ? 'cloud.full' : trouble === 'signedOut' || trouble === 'otherAccount' ? 'cloud.signedOut' : trouble === 'notFound' ? 'cloud.gone' : 'cloud.broken'
+  return trouble === 'offline' || trouble === 'moved' ? 'offline' : trouble === 'full' ? 'cloud.full' : trouble === 'signedOut' || trouble === 'otherAccount' ? 'cloud.signedOut' : trouble === 'notFound' ? 'cloud.gone' : 'cloud.broken'
 }
 
 if (typeof document !== 'undefined') {

@@ -58,10 +58,10 @@ test('浏览器入口连接本机测试服务器，上传、同步和删除均�
   }
   const bells: Bell[] = []
   vi.stubGlobal('EventSource', Bell)
-  vi.stubGlobal('document', { visibilityState: 'visible' })
+  vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: vi.fn() })
   vi.stubGlobal('addEventListener', events.addEventListener.bind(events))
   vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) })
-  vi.stubGlobal('location', { reload, assign })
+  vi.stubGlobal('location', { reload, assign, origin: server.url, host: new URL(server.url).host })
   vi.stubGlobal('fetch', async (path: string, opt: RequestInit) => {
     if (!online) throw new TypeError()
     return client.ask(opt.method ?? 'GET', path, opt.body as string | Uint8Array<ArrayBuffer> | undefined, opt.headers as Record<string, string>)
@@ -70,7 +70,7 @@ test('浏览器入口连接本机测试服务器，上传、同步和删除均�
   try {
     await verifySpace()
     user.watchAccount('ipad')
-    const code = user.codeIn(server.accounts.invite(true).url)
+    const { code } = user.codeIn(server.accounts.invite(true).url)
     expect(await user.checkLink(code)).toEqual({ kind: 'invite' })
     const me = await user.openLink(code, PASSWORD, email)
     expect(await user.settle(me)).toBe('done')
@@ -80,7 +80,7 @@ test('浏览器入口连接本机测试服务器，上传、同步和删除均�
     expect((await user.admin.people()).people).toHaveLength(2)
     await user.admin.removeInvite(invite.id)
     const password = await user.admin.resetLink((await other.account()).id)
-    expect(await user.checkLink(user.codeIn(password.url))).toMatchObject({ kind: 'reset' })
+    expect(await user.checkLink(user.codeIn(password.url).code)).toMatchObject({ kind: 'reset' })
     const second = new Device(server)
     await second.signIn(email)
     await user.refreshAccount()

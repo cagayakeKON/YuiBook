@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { accountOf, claim, enter, readSpaces } from './space.ts'
+import { accountOf, claim, enter, hasSpace, readSpaces, serverOf, switchTo, usedServers } from './space.ts'
 
 const first = readSpaces(null)
 const a = { id: 'a', email: 'a@example.com' }
@@ -37,6 +37,50 @@ describe('一个账号一套存储', () => {
   })
   test('损坏的映射不能当访客打开', () => {
     for (const bad of ['', '{', '{}', '{"now":"s9","all":[{"key":"","account":null}],"next":1}', '{"now":"../x","all":[{"key":"../x","account":null}],"next":1}']) expect(() => readSpaces(bad)).toThrow('space.invalid')
+  })
+})
+
+describe('同步用哪一台服务器', () => {
+  const B = 'https://sync.example.com'
+  test('以前存的不用改；换过去、换回来，写法和原来一样', () => {
+    const mine = claim(first, a)
+    expect(JSON.stringify(mine)).toBe('{"now":"","all":[{"key":"","account":"a","email":"a@example.com"}],"next":1}')
+    expect(serverOf(mine)).toBe('')
+    const back = switchTo(switchTo(mine, B), '')
+    expect(back).toEqual({ now: 's1', all: [...mine.all, { key: 's1', account: null }], next: 2 })
+    expect('server' in back).toBe(false)
+  })
+  test('两台上编号一样的是两个账号，各用各的；没登录时的是同一套', () => {
+    const onB = switchTo(claim(first, a), B)
+    expect([onB.now, onB.server, accountOf(onB), hasSpace(onB, 'a')]).toEqual(['s1', B, null, false])
+    const both = enter(onB, a)
+    expect([both.now, accountOf(both), serverOf(both), hasSpace(both, 'a')]).toEqual(['s2', `${B}#a`, B, true])
+    expect(enter(both, null)).toMatchObject({ now: 's1', server: B })
+    const back = switchTo(both, '')
+    expect([back.now, enter(back, a).now, enter(switchTo(back, B), a).now]).toEqual(['s1', '', 's2'])
+    expect(readSpaces(JSON.stringify(both))).toEqual(both)
+    expect([...usedServers(back)]).toEqual(['', B])
+  })
+  test('归到账号时，写明是哪一台的', () => {
+    const mine = claim(switchTo(first, B), a)
+    expect(mine).toEqual({ now: '', all: [{ key: '', account: `${B}#a`, email: 'a@example.com' }], next: 1, server: B })
+  })
+  test('旧版应用丢掉了单独写的那一项，登录着的还认得是哪一台，也不会当成自己这边的账号', () => {
+    const { server: _, ...old } = enter(switchTo(first, B), a)
+    expect(serverOf(readSpaces(JSON.stringify(old)))).toBe(B)
+    expect(old.all.some((x) => x.account === 'a')).toBe(false)
+    expect(serverOf(enter(old, null))).toBe(B)
+  })
+  test('服务器写得不对的不能打开，不猜', () => {
+    const s = enter(switchTo(first, B), a)
+    for (const bad of [
+      { ...s, server: 'https://sync.example.com/' },
+      { ...s, server: 'https://*.example.com' },
+      { ...s, server: 'http://sync.example.com' },
+      { ...s, server: '' },
+      ...['https://sync.example.com/#a', 'https://sync.example.com#', '#a', 'ftp://sync.example.com#a', `${B}#a#b`].map((account) => ({ ...s, all: [...s.all.slice(0, 1), { key: 's1', account, email: 'a@example.com' }] })),
+    ])
+      expect(() => readSpaces(JSON.stringify(bad)), JSON.stringify(bad)).toThrow('space.invalid')
   })
 })
 

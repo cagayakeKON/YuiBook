@@ -263,6 +263,28 @@ export class App extends Base {
     passwordToggle: this.get(ids.account.displayPassword),
     separate: this.get(ids.account.separate),
   }
+  /** 同步用哪一台服务器：设置里的那一行，登录窗口里写的，和选的窗口 */
+  readonly server = {
+    open: this.get(ids.server.open),
+    target: this.get(ids.server.target),
+    fromLink: this.get(ids.server.fromLink),
+    dialog: this.get(ids.server.dialog),
+    /** data-id 是正在用的地址，here 是这个网站 */
+    now: this.get(ids.server.now),
+    reset: this.get(ids.server.reset),
+    choice: (v: 'here' | 'custom') => this.get(ids.server.choice, v),
+    address: this.get(ids.server.address),
+    test: this.get(ids.server.test),
+    /** data-state 是试得怎么样 */
+    status: this.get(ids.server.status),
+    save: this.get(ids.server.save),
+    cancel: this.get(ids.server.cancel),
+    from: this.get(ids.server.from),
+    to: this.get(ids.server.to),
+    unsent: this.get(ids.server.unsent),
+    retry: this.get(ids.server.retry),
+    confirm: this.get(ids.server.confirm),
+  }
   /** 设置里的“连接的应用”，和手动登记的窗口 */
   readonly apps = {
     open: this.get(ids.apps.open),

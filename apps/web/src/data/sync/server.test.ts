@@ -2,15 +2,22 @@ import { signedIn } from '@yuibook/shared'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { keepSynced, type SyncState } from './keep.ts'
-import { askServer, ServerTrouble, troubleOf, withRestart } from './server.ts'
+import { askServer, ServerTrouble, withRestart } from './server.ts'
 
+const AWAY = 'https://sync.example.com'
 const answer = (status: number, body: string) => {
   const ask = vi.fn(async (_path: string, _init: RequestInit) => new Response(status === 204 ? null : body, { status }))
   vi.stubGlobal('fetch', ask)
   return ask
 }
-const stubSpace = (account: string | null) => vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ now: '', all: [{ key: '', account, email: 'a@example.com' }], next: 1 }) })
-const why = (work: Promise<unknown>) => work.then(() => 'ok', troubleOf)
+const stubSpace = (account: string | null, more = {}) => vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ now: '', all: [{ key: '', account, email: 'a@example.com' }], next: 1, ...more }) })
+/** 像重新打开了一页：用的是哪个账号、哪一台服务器，打开时就定下来 */
+async function page(account: string | null, more = {}) {
+  stubSpace(account, more)
+  vi.resetModules()
+  const server = await import('./server.ts')
+  return { ...server, why: (work: Promise<unknown>) => work.then(() => 'ok', server.troubleOf) }
+}
 afterEach(() => vi.unstubAllGlobals())
 
 test('同步请求遭遇网关错误，状态照常更新且只记一次网络错误', async () => {
@@ -73,7 +80,7 @@ describe('问同步服务', () => {
     expect(headers[1]).toEqual({ 'x-yuibook-device': 'ipad', 'content-type': 'application/json' })
   })
   test('服务器说的原因照着说；网关和响应格式不对分开提示', async () => {
-    stubSpace(null)
+    const { askServer, why } = await page(null)
     answer(401, '{"problem":"signedOut"}')
     expect(await why(askServer(null, 'GET', '/x'))).toBe('signedOut')
     answer(502, 'Bad Gateway')
@@ -87,15 +94,59 @@ describe('问同步服务', () => {
     expect(await why(askServer(signedIn, 'GET', '/x'))).toBe('protocol')
   })
   test('超时和断网分开记录', async () => {
-    stubSpace(null)
+    const { askServer, why } = await page(null)
     vi.stubGlobal('fetch', () => Promise.reject(new DOMException('timeout', 'TimeoutError')))
     expect(await why(askServer(null, 'GET', '/x'))).toBe('timeout')
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
     expect(await why(askServer(null, 'GET', '/x'))).toBe('offline')
   })
   test('什么都不回答的，也算做好了', async () => {
-    stubSpace(null)
+    const { askServer } = await page(null)
     answer(204, '')
     expect(await askServer(null, 'DELETE', '/x')).toBeNull()
+  })
+  test('默认的服务器用相对路径，请求的写法和以前一样', async () => {
+    const { askServer, serverUrl } = await page('me')
+    const ask = answer(204, '')
+    await askServer(null, 'GET', '/api/x')
+    expect(serverUrl('/api/x')).toBe('/api/x')
+    expect(ask.mock.calls[0]?.[0]).toBe('/api/x')
+    expect(Object.keys(ask.mock.calls[0]?.[1] ?? {}).sort()).toEqual(['headers', 'method', 'signal'])
+  })
+  test('另选的服务器：写全网址，带它自己的登录，不跟着跳转，不说从哪一页来', async () => {
+    const { askServer, serverUrl } = await page(`${AWAY}#me`, { server: AWAY })
+    const ask = answer(204, '')
+    await askServer(null, 'POST', '/api/x', {})
+    expect(serverUrl('/api/x')).toBe(`${AWAY}/api/x`)
+    expect(ask.mock.calls[0]).toEqual([`${AWAY}/api/x`, expect.objectContaining({ mode: 'cors', credentials: 'include', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store', headers: expect.objectContaining({ 'x-yuibook-account': 'me' }) })])
+    // 授权的那一页只问自己的网址
+    await askServer(null, 'POST', '/api/apps/answer', {}, { anyone: true, at: '' })
+    expect(ask.mock.calls[1]?.[0]).toBe('/api/apps/answer')
+    expect(ask.mock.calls[1]?.[1].credentials).toBeUndefined()
+  })
+  test('别的标签页换了服务器：这一页不再发请求，已经发出去的，回来也不收', async () => {
+    const { askServer, why } = await page('me')
+    const reply = Promise.withResolvers<Response>()
+    const ask = vi.fn(() => reply.promise)
+    vi.stubGlobal('fetch', ask)
+    const late = why(askServer(signedIn, 'GET', '/api/account'))
+    stubSpace(null, { server: AWAY })
+    reply.resolve(new Response('{"id":"me","email":"a@example.com"}'))
+    expect(await late).toBe('moved')
+    expect(await why(askServer(null, 'POST', '/api/sync/push', {}))).toBe('moved')
+    expect(ask).toHaveBeenCalledOnce()
+  })
+  test('正要换时，手上的断开，只有最后的退出还能说；没有换成就接着用', async () => {
+    const { askServer, hangUp, pickUp, why } = await page('me')
+    vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => new Promise((_done, fail) => signal?.addEventListener('abort', () => fail(signal.reason))))
+    const running = why(askServer(null, 'PUT', '/api/files/parts/x', {}))
+    hangUp()
+    expect(await running).toBe('moved')
+    const ask = answer(204, '')
+    expect(await why(askServer(null, 'GET', '/api/x'))).toBe('moved')
+    expect(ask).not.toHaveBeenCalled()
+    expect(await why(askServer(null, 'POST', '/api/auth/sign-out', {}, { last: true }))).toBe('ok')
+    pickUp()
+    expect(await why(askServer(null, 'GET', '/api/x'))).toBe('ok')
   })
 })

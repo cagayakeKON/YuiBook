@@ -21,7 +21,8 @@ const initial = { section: null, picking: null, tidying: false, pwaOpen: false, 
 export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
 /** 只有主导航的设置会随窗口缩窄转入独立页。保留已选分类和详情。 */
 export const openRailSettings = (): void => useSettingsView.setState({ ...initial, open: 'rail' })
-export const openSettingsPage = (resume: boolean): void => useSettingsView.setState(resume ? { open: 'page' } : { ...initial, open: 'page' })
+/** 换了同步服务器以后，页面从 /settings#account 重新打开，直接到账号，好接着登录 */
+export const openSettingsPage = (resume: boolean): void => useSettingsView.setState(resume ? { open: 'page' } : { ...initial, open: 'page', section: location.hash === '#account' ? 'account' : null })
 /** 页面内的快捷操作沿用当前容器，不再叠加一个设置弹窗。 */
 export const openSettings = (section: Section | null = null): void => useSettingsView.setState((s) => ({ ...initial, open: s.open || 'dialog', section }))
 /** 云端放不下时，直接到能删东西的地方 */

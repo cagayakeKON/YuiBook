@@ -13,6 +13,7 @@ services:
       YUIBOOK_BEHIND_PROXY: "1"
       YUIBOOK_SPACE_GB: ${YUIBOOK_SPACE_GB:-20}
       YUIBOOK_APP_SITES: ${YUIBOOK_APP_SITES:-}
+      YUIBOOK_TRUSTED_ORIGINS: ${YUIBOOK_TRUSTED_ORIGINS:-}
     volumes:
       - server-data:/data
     healthcheck:
@@ -28,6 +29,8 @@ services:
       context: .
       dockerfile: deploy/Dockerfile
       target: caddy
+      args:
+        YUIBOOK_SYNC_SERVERS: ${YUIBOOK_SYNC_SERVERS:-}
     restart: unless-stopped
     environment:
       YUIBOOK_URL: ${YUIBOOK_URL:?请在 .env 中填写应用网址}

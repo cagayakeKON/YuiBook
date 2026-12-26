@@ -19,6 +19,8 @@ const REGISTER = '/api/auth/oauth2/register'
 const REVOKE = '/api/auth/oauth2/revoke'
 /** 外面的应用从它们自己的服务器发来的，不带 Cookie，靠令牌或密码 */
 export const OUTSIDE = ['/mcp', TOKEN, REGISTER, REVOKE]
+/** 用户同意给外面的应用看什么，只能在发令牌的这个网址上做。别的网站上的 YuiBook 也不行 */
+export const ISSUER_ONLY = ['/api/apps/ask', '/api/apps/answer']
 /** 一分钟最多登记几个应用 */
 const PER_MINUTE = 5
 const WAIT = { error: 'temporarily_unavailable', error_description: 'Too many registrations, try again in a minute' }

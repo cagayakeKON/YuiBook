@@ -10,15 +10,15 @@ export const URL_HERE = 'https://yui.test'
 export const PASSWORD = 'correct horse battery'
 
 /** 真的服务器，数据库放在内存里。传过文件的，最后要 close，临时文件夹才会删掉 */
-export async function startServer(fetchApp?: FetchApp, space = 1024 ** 3) {
+export async function startServer(fetchApp?: FetchApp, space = 1024 ** 3, { url = URL_HERE, trustedOrigins = [] as string[] } = {}) {
   const db = openDb(':memory:')
   const data = join(tmpdir(), `yuibook-test-${crypto.randomUUID()}`)
-  const made = await createApp(db, { url: URL_HERE, secret: 's'.repeat(40), data, space, behindProxy: true, appSites: [] }, fetchApp)
+  const made = await createApp(db, { url, secret: 's'.repeat(40), data, space, behindProxy: true, appSites: [], trustedOrigins }, fetchApp)
   const close = () => {
     db.close()
     rmSync(data, { recursive: true, force: true })
   }
-  return { db, data, close, ...made }
+  return { db, data, url, close, ...made }
 }
 export type Server = Awaited<ReturnType<typeof startServer>>
 export const codeOf = (link: { url: string }): string => link.url.split('#')[1] ?? ''
@@ -30,15 +30,18 @@ export class Device {
   readonly ip = `10.0.${++devices >> 8}.${devices & 255}`
   readonly server: Server
   readonly kind: string
-  constructor(server: Server, kind = 'ipad') {
+  /** 应用在哪个网址上打开的 */
+  readonly site: string
+  constructor(server: Server, kind = 'ipad', site = server.url) {
     this.server = server
     this.kind = kind
+    this.site = site
   }
   /** 不解开的回答：下载、听录音用 */
   async ask(method: string, path: string, body?: string | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}): Promise<Response> {
-    const reply = await this.server.app.request(`${URL_HERE}${path}`, {
+    const reply = await this.server.app.request(`${this.server.url}${path}`, {
       method,
-      headers: { origin: URL_HERE, 'x-forwarded-for': this.ip, cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), [HEADERS.device]: this.kind, ...headers },
+      headers: { origin: this.site, 'x-forwarded-for': this.ip, cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), [HEADERS.device]: this.kind, ...headers },
       ...(body !== undefined && { body }),
     })
     for (const line of reply.headers.getSetCookie()) {

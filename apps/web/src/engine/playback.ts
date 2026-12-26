@@ -97,6 +97,8 @@ export interface PlaybackPorts {
 
 const TICK = 60
 const END_MARGIN = 0.03
+/** 边下边听的，在这个网站自己的或者另选的同步服务器上 */
+const FROM_CLOUD = /^(?:https?:\/\/[^/]+)?\/api\//
 /** 没有字的句子停这么久 */
 const QUIET = 700
 /** 两句在同一个文件里挨着，差这么多秒以内就不用停下来 */
@@ -134,7 +136,7 @@ export function createPlayback(ports: PlaybackPorts) {
   ports.audio.onBroken((cause) => onTick && broken(cause))
   /** 放不出来，停下来说一声。浏览器不让出声的，再点一次就行；云端的录音是拿不到 */
   function broken(e?: unknown) {
-    const isAway = playing?.startsWith('/api/') && !(e instanceof DOMException && e.name === 'NotAllowedError')
+    const isAway = !!playing && FROM_CLOUD.test(playing) && !(e instanceof DOMException && e.name === 'NotAllowedError')
     stop()
     ports.onError(isAway ? 'player.away' : 'player.blocked', e)
   }

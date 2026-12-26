@@ -1,3 +1,4 @@
+import { isLoopback, readAddresses } from '@yuibook/shared'
 import { z } from 'zod'
 
 const env = z.object({
@@ -22,6 +23,8 @@ const env = z.object({
         .map((site) => site.trim().toLowerCase())
         .filter(Boolean),
     ),
+  /** 还有哪些网址上的 YuiBook 可以连到这里，例如 https://books.example.com。要一个个写全，不能用通配符 */
+  YUIBOOK_TRUSTED_ORIGINS: z.string().default(''),
 })
 
 export interface Config {
@@ -33,12 +36,18 @@ export interface Config {
   /** 每个账号最多多少字节 */
   space: number
   appSites: string[]
+  /** 自己以外，还收哪些网站上的 YuiBook 发来的 */
+  trustedOrigins: string[]
 }
 
 /** 缺一个或者不对，就说清楚是哪个，不启动。只说名字，不把填的内容打印出来 */
 export function readConfig(from: Record<string, string | undefined>): Config {
   const read = env.safeParse(from)
-  if (!read.success) throw new Error(`环境变量配置有误或缺失：${[...new Set(read.error.issues.map((i) => i.path.join('.')))].join('、')}。请参考 .env.example`)
+  const wrong = (names: string[]) => new Error(`环境变量配置有误或缺失：${[...new Set(names)].join('、')}。请参考 .env.example`)
+  if (!read.success) throw wrong(read.error.issues.map((i) => i.path.join('.')))
   const { YUIBOOK_URL: url, YUIBOOK_SECRET: secret, YUIBOOK_DATA: data, YUIBOOK_PORT: port, YUIBOOK_BEHIND_PROXY: proxy, YUIBOOK_SPACE_GB: gigabytes, YUIBOOK_APP_SITES: appSites } = read.data
-  return { url, secret, data, port, behindProxy: proxy === '1', space: Math.round(gigabytes * 1024 ** 3), appSites }
+  // 自己在本机时，才收别的本机网址
+  const trusted = readAddresses(read.data.YUIBOOK_TRUSTED_ORIGINS, isLoopback(new URL(url).hostname))
+  if (!trusted) throw wrong(['YUIBOOK_TRUSTED_ORIGINS'])
+  return { url, secret, data, port, behindProxy: proxy === '1', space: Math.round(gigabytes * 1024 ** 3), appSites, trustedOrigins: trusted.filter((origin) => origin !== url) }
 }
