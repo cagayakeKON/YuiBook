@@ -79,8 +79,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     await app.start('/')
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true)
 
-    await app.settings.go('look')
-    if (await app.pwa.settingsRow.isVisible()) await app.pwa.settingsRow.click()
+    await app.settings.open.click()
+    await app.pwa.fromSettings()
     await expect(app.pwa.offlineStatus).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
     await app.settings.dismiss()
 
@@ -208,8 +208,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
 
     await app.start('/')
     await expect(app.shelf.root).toBeVisible()
-    await app.settings.go('look')
-    if (await app.pwa.settingsRow.isVisible()) await app.pwa.settingsRow.click()
+    await app.settings.open.click()
+    await app.pwa.fromSettings()
     await expect(app.pwa.offlineStatus).toHaveAttribute('data-state', 'failed', { timeout: 10_000 })
     await expect(app.pwa.offlineRetry).toBeVisible()
 
@@ -285,7 +285,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       // 阅读中的第一个窗口保持原实例与原书，不被强制刷新或接管。
       await expect(firstApp.reader.root).toHaveAttribute('data-id', 'yume')
       expect(await first.evaluate(() => (window as unknown as { __stayAlive?: string }).__stayAlive)).toBe('reader-v1')
-      if (await second.getByTestId(ids.pwa.settingsRow).isVisible()) await second.getByTestId(ids.pwa.settingsRow).click()
+      await new App(second).pwa.fromSettings()
       await expect(second.getByTestId(ids.pwa.updateNotice)).toBeVisible({ timeout: 15_000 })
       const hasWaiting = await second.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting))
       expect(hasWaiting).toBe(true)
@@ -307,7 +307,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
             { timeout: 15_000 },
           )
           .toEqual({ waiting: false, cores: ['yuibook-static-core-e2e-v2'] })
-        if (await fresh.getByTestId(ids.pwa.settingsRow).isVisible()) await fresh.getByTestId(ids.pwa.settingsRow).click()
+        await new App(fresh).pwa.fromSettings()
         await expect(fresh.getByTestId(ids.pwa.updateNotice)).toHaveCount(0)
       } finally {
         await fresh.close()
@@ -322,7 +322,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     test.skip(browserName !== 'chromium', '桌面与安卓 Chrome 安装事件和回退在 Chromium 中验证')
     test.slow()
 
-    // 1. 手机窄屏：保持四项底栏，设置首页在外观与语言下方提供单行入口；支持取消与再次安装。
+    // 1. 手机窄屏：保持四项底栏，安装入口收进已存内容；支持取消与再次安装。
     await app.start('/')
     await expect(page.getByTestId(ids.app.tabs)).toBeVisible()
     await expect(page.getByTestId(ids.app.tabs).locator('button')).toHaveCount(4)
@@ -330,8 +330,9 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     await expect(app.pwa.guideSteps).toHaveCount(0)
 
     await app.settings.open.click()
-    await expect(app.pwa.settingsRow).toBeVisible()
-    await app.pwa.settingsRow.click()
+    await expect(app.settings.section('stored')).toBeVisible()
+    await expect(app.pwa.settingsRow).toHaveCount(0)
+    await app.pwa.fromSettings()
     await expect(app.pwa.guideSteps).toHaveAttribute('data-id', 'android-chrome')
 
     await page.evaluate(() => {
@@ -373,7 +374,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       await desktopApp.page.getByTestId(ids.app.slim).click()
       await expect(buttons).toHaveCount(3)
 
-      await desktopApp.settings.go('look')
+      await desktopApp.settings.open.click()
+      await desktopApp.pwa.fromSettings()
       await desktopApp.pwa.howToButton.click()
       await expect(desktopApp.pwa.guideSteps).toBeVisible()
       await desktopApp.page.keyboard.press('Escape')
@@ -399,7 +401,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     try {
       await firefoxApp.start('/')
       await expect(firefoxApp.pwa.guideSteps).toHaveCount(0)
-      await firefoxApp.settings.go('look')
+      await firefoxApp.settings.open.click()
+      await firefoxApp.pwa.fromSettings()
       await firefoxApp.pwa.howToButton.click()
       await expect(firefoxApp.pwa.guideSteps).toHaveAttribute('data-id', 'shortcut-only')
     } finally {
@@ -418,7 +421,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       await webviewApp.start('/')
       await expect(webviewApp.pwa.guideSteps).toHaveCount(0)
       await webviewApp.settings.open.click()
-      await webviewApp.pwa.settingsRow.click()
+      await webviewApp.pwa.fromSettings()
       await expect(webviewApp.pwa.guideSteps).toHaveAttribute('data-id', 'embedded')
     } finally {
       await webviewCtx.close()
@@ -480,7 +483,8 @@ test.describe('Safari 首次导入引导、账号合并与分开选择及主屏�
     try {
       await homeApp.start('/')
       await expect(homeApp.pwa.standaloneHint).toBeVisible()
-      await homeApp.settings.go('look')
+      await homeApp.settings.open.click()
+      await homeApp.pwa.fromSettings()
       await expect(homeApp.pwa.offlineStatus).toBeVisible()
       await expect(homeApp.pwa.howToButton).toHaveCount(0)
       await homeApp.settings.dismiss()

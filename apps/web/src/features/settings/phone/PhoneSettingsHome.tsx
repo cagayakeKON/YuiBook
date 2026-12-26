@@ -9,7 +9,6 @@ import { useSync } from '../../../data/sync/index.ts'
 import { deepgram } from '../../../engine/deepgram/index.ts'
 import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids, partOf } from '../../../testids.ts'
-import { usePwa } from '../../pwa/index.ts'
 import { useLogStatus } from '../Diagnostics.tsx'
 import { useStored } from '../StoredContent.tsx'
 import type { Section } from '../store.ts'
@@ -30,11 +29,10 @@ interface HomeProps {
   onInlinePicker(next: InlinePicker): void
   onOpenSection(section: Section): void
   onOpenSaved(): void
-  onOpenPwa(): void
 }
 
-export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenSection, onOpenSaved, onOpenPwa }: HomeProps) {
-  const { t } = useTranslation(['settings', 'account', 'common', 'pwa'])
+export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenSection, onOpenSaved }: HomeProps) {
+  const { t } = useTranslation(['settings', 'account', 'common'])
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
   const { activeColor } = useThemeColorDisplay()
@@ -44,7 +42,6 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
   const sync = useSync()
   const alert = useSettingsAlert(true)
   const [stored] = useStored()
-  const pwaState = usePwa()
   const orStatus = useStore(openrouter.connection, keyStatus)
   const dgStatus = useStore(deepgram.connection, keyStatus)
 
@@ -95,9 +92,6 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
 
   // 诊断日志
   const logsStatus = useLogStatus(t('phone.home.noErrors'))
-
-  const pwaRowTitle = pwaState.standalone || pwaState.installed ? t('pwa:phoneRow.offlineTitle') : t('pwa:phoneRow.installTitle')
-  const pwaRowStatus = pwaState.updateReady ? t('pwa:status.updateShort') : pwaState.offlineStatus === 'ready' ? t('pwa:status.readyShort') : pwaState.canPrompt ? t('pwa:action.install') : !pwaState.standalone && !pwaState.installed ? t('pwa:action.howToShort') : ''
 
   const togglePicker = (which: Exclude<InlinePicker, null>) => {
     onInlinePicker(inlinePicker === which ? null : which)
@@ -198,23 +192,6 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
           )}
         </GroupBody>
       </GroupSection>
-
-      {!pwaState.nativeShell && (
-        <GroupSection>
-          <GroupBody>
-            <RowButton data-row="" data-testid={ids.pwa.settingsRow} data-id="pwa" onClick={onOpenPwa}>
-              <span className="row-icon">
-                <PhoneIcon name="install" />
-              </span>
-              <RowName>{pwaRowTitle}</RowName>
-              <RowTail>
-                {pwaRowStatus && <span>{pwaRowStatus}</span>}
-                <PhoneIcon name="right" size={16} />
-              </RowTail>
-            </RowButton>
-          </GroupBody>
-        </GroupSection>
-      )}
 
       <GroupSection>
         <GroupLabel>{t('phone.groups.ai')}</GroupLabel>

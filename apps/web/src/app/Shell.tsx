@@ -1,15 +1,17 @@
 import { styled } from '@mui/material/styles'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { useData, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
-import { useAttention } from '../features/settings/index.ts'
+import { usePwa, usePwaController } from '../features/pwa/index.ts'
+import { openInstallGuide, settingsVisible, useAttention } from '../features/settings/index.ts'
 import { startShelfSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
 import { miniPlayerSpace, rail, role } from '../theme/index.ts'
-import { IconButton, PhoneBar, Ring, useToastPlace, Wordmark } from '../ui/index.ts'
+import { IconButton, PhoneBar, Ring, toast, toastOpen, useToastPlace, Wordmark } from '../ui/index.ts'
 import { Rail } from './Rail.tsx'
 import { Tabs } from './Tabs.tsx'
 
@@ -49,7 +51,41 @@ export function Shell() {
   )
 }
 
+/** 只在书架空闲时提示一次，跳转到阅读页时收起，不挤走撤销、错误或登录提示。 */
+function useInstallHint() {
+  const { t } = useTranslation('pwa')
+  const controller = usePwaController()
+  const { canPrompt, standalone, installed, secureContext, nativeShell } = usePwa()
+  useEffect(() => {
+    if (nativeShell || standalone || installed || !secureContext) return
+    let close: (() => void) | undefined
+    const offer = () => {
+      if (document.hidden || settingsVisible() || toastOpen() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      if (!controller.takeInstallHint()) return
+      const safari = controller.getSnapshot().guide === 'ios-safari'
+      // 和 Safari 的首次导入引导共用一次提醒，仍可从设置里了解独立书架与账号同步。
+      if (safari) controller.dismissImportGuide()
+      close = toast(safari ? t('safariHint') : t('installHint'), {
+        label: canPrompt ? t('action.install') : t('action.howToShort'),
+        passing: true,
+        run: () => {
+          if (controller.getSnapshot().canPrompt) void controller.triggerInstall()
+          else openInstallGuide()
+        },
+      })
+    }
+    const timer = window.setTimeout(offer, 1200)
+    document.addEventListener('visibilitychange', offer)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', offer)
+      close?.()
+    }
+  }, [controller, canPrompt, standalone, installed, secureContext, nativeShell, t])
+}
+
 export function ShelfBar() {
+  useInstallHint()
   const { t } = useTranslation(['common', 'shelf'])
   const hasBooks = useData((s) => s.library.books.length > 0)
   const jobs = useJobsEntry()

@@ -74,6 +74,9 @@ test('宽屏只在设置里安装：侧栏没有邀请，原生事件只用一�
   await gear.click()
   const look = page.getByTestId(ids.settings.section).and(page.locator('[data-id="look"]'))
   await expect(look).toHaveAttribute('aria-current', 'true')
+  await expect(install).toHaveCount(0)
+  await expect(offline).toHaveCount(0)
+  await page.getByTestId(ids.pwa.settingsRow).click()
   await install.click()
   await expect(install).toHaveCount(0)
   await expect(howTo).toBeVisible()
@@ -103,10 +106,12 @@ test('宽屏只在设置里安装：侧栏没有邀请，原生事件只用一�
   await expect(buttons).toHaveCount(3)
 })
 
-test('360px 窄屏设置首页在外观和语言下方显示单行入口，按 Esc 返回并恢复焦点', async ({ page }) => {
+test('360px 窄屏安装入口收进已存内容，按 Esc 返回并恢复焦点', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await run(page, 'mountPwaRailAndSettings', 'phone')
   const row = page.getByTestId(ids.pwa.settingsRow)
+  await expect(row).toHaveCount(0)
+  await page.getByTestId(ids.settings.section).and(page.locator('[data-id="stored"]')).click()
   await expect(row).toBeVisible()
   await row.click()
   await expect(page.getByTestId(ids.pwa.guideSteps)).toBeVisible()

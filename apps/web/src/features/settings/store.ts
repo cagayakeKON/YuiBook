@@ -12,8 +12,8 @@ interface State {
   picking: ModelUse | null
   /** 在用量里，正在整理存下来的内容 */
   tidying: boolean
-  /** 手机设置里，正在看安装与离线子页 */
-  pwaOpen: boolean
+  /** 正在看安装与离线子页，返回时恢复原设置页 */
+  pwaOpen: boolean | 'guide'
   /** 在账号里，正在看连接的应用、云端空间；或者管理员正在看邀请和账号 */
   managing: 'apps' | 'cloud' | 'people' | null
 }
@@ -21,6 +21,8 @@ const initial = { section: null, picking: null, tidying: false, pwaOpen: false, 
 export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
 /** 只有主导航的设置会随窗口缩窄转入独立页。保留已选分类和详情。 */
 export const openRailSettings = (): void => useSettingsView.setState({ ...initial, open: 'rail' })
+/** 从书架首次提示直接进安装说明。与侧栏共用窄屏转入设置页的逻辑。 */
+export const openInstallGuide = (): void => useSettingsView.setState({ ...initial, open: 'rail', section: 'look', pwaOpen: 'guide' })
 /** 换了同步服务器以后，页面从 /settings#account 重新打开，直接到账号，好接着登录 */
 export const openSettingsPage = (resume: boolean): void => useSettingsView.setState(resume ? { open: 'page' } : { ...initial, open: 'page', section: location.hash === '#account' ? 'account' : null })
 /** 页面内的快捷操作沿用当前容器，不再叠加一个设置弹窗。 */

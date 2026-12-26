@@ -24,8 +24,9 @@ import { ModelPicker } from './ModelPicker.tsx'
 import { ModelSettings } from './ModelSettings.tsx'
 import { PeopleSettings } from './PeopleSettings.tsx'
 import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
+import { PwaDetails } from './PwaSettings.tsx'
 import { StoredContent } from './StoredContent.tsx'
-import { closeSettings, manage, NAMES, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
+import { closeSettings, manage, NAMES, openPwaSettings, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
 import { useThemeColorLabel } from './ThemeColorPicker.tsx'
 import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
@@ -97,8 +98,8 @@ export function SettingsPage({ desktop, onOpenJobs }: { desktop: ReactNode; onOp
 }
 
 function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onClose(): void; onOpenJobs?(): void }) {
-  const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
-  const { section, picking, tidying, managing } = useSettingsView()
+  const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common', 'pwa'])
+  const { section, picking, tidying, pwaOpen, managing } = useSettingsView()
   const here = useAccount((s) => s.here)
   const narrow = useNarrowSettings()
   // 侧栏的红点只说有事，原因写在账号这一行
@@ -161,6 +162,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
     },
   ]
   const subpage = () => {
+    if (pwaOpen) return { title: t('pwa:group'), onBack: () => openPwaSettings(false), body: <PwaDetails showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} /> }
     if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} /> }
     if (tidying) return { title: t('usage.stored.title'), onBack: () => tidyStored(false), body: <StoredContent /> }
     if (!managing) return undefined
@@ -171,7 +173,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
   const inner = subpage()
   const pages = {
     account: <AccountSettings />,
-    look: <LookSettings narrow={narrow} onOpenJobs={onOpenJobs} />,
+    look: <LookSettings narrow={narrow} />,
     models: <ModelSettings />,
     keys: <KeySettings />,
     usage: <UsageSettings usage={usage} />,
@@ -184,7 +186,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       open={open}
       title={t('title')}
       panes={panes}
-      pane={section}
+      pane={pwaOpen ? 'look' : section}
       onPane={showSection}
       onClose={onClose}
       inner={inner}

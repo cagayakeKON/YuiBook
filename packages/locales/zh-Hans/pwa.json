@@ -1,5 +1,7 @@
 {
   "group": "安装与离线",
+  "installHint": "把 YuiBook 添加到这台设备，打开书架更方便。",
+  "safariHint": "可将 YuiBook 添加到主屏幕，书架与 Safari 分开保存。",
   "phoneRow": {
     "installTitle": "安装与离线",
     "offlineTitle": "离线阅读与更新"

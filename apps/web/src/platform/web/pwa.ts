@@ -8,6 +8,7 @@ declare const __YUIBOOK_SW__: boolean | undefined
 
 export const DISMISS_IMPORT_GUIDE_KEY = 'yuibook.pwa.dismissedImportGuide'
 export const DISMISS_STANDALONE_HINT_KEY = 'yuibook.pwa.dismissedStandaloneHint'
+const INSTALL_HINT_KEY = 'yuibook.pwa.installHintSeen'
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -161,6 +162,7 @@ export interface PwaController {
   startOffline(options?: { repair?: boolean }): Promise<void>
   retryOffline(): Promise<void>
   triggerInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'>
+  takeInstallHint(): boolean
   dismissImportGuide(): void
   dismissStandaloneHint(): void
   dispose(): void
@@ -217,6 +219,7 @@ export function createPwaController(deps: PwaDeps): PwaController {
   }
 
   const onAppInstalled = () => {
+    writeFlag(deps.storage, INSTALL_HINT_KEY)
     deferredPrompt = null
     set({ installed: true, canPrompt: false, prompting: false, promptOutcome: 'accepted' })
   }
@@ -224,7 +227,10 @@ export function createPwaController(deps: PwaDeps): PwaController {
   const onStandaloneChange = (event: { matches: boolean }) => {
     if (snapshot.nativeShell) return
     const standalone = event.matches
-    if (standalone) deferredPrompt = null
+    if (standalone) {
+      deferredPrompt = null
+      writeFlag(deps.storage, INSTALL_HINT_KEY)
+    }
     set({ standalone, ...(standalone ? { canPrompt: false } : {}) })
   }
 
@@ -238,6 +244,7 @@ export function createPwaController(deps: PwaDeps): PwaController {
   const startEarly = () => {
     if (earlyStarted) return
     earlyStarted = true
+    if (snapshot.standalone) writeFlag(deps.storage, INSTALL_HINT_KEY)
     if (deps.target) {
       deps.target.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
       deps.target.addEventListener('appinstalled', onAppInstalled)
@@ -257,6 +264,7 @@ export function createPwaController(deps: PwaDeps): PwaController {
   const triggerInstall = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
     const event = deferredPrompt
     if (!event || snapshot.prompting || snapshot.standalone || snapshot.installed || snapshot.nativeShell) return 'unavailable'
+    writeFlag(deps.storage, INSTALL_HINT_KEY)
     // 每个 beforeinstallprompt 事件只能消费一次，在弹窗前先清空引用。
     deferredPrompt = null
     set({ canPrompt: false, prompting: true })
@@ -432,6 +440,16 @@ export function createPwaController(deps: PwaDeps): PwaController {
     startOffline,
     retryOffline: () => startOffline({ repair: true }),
     triggerInstall,
+    takeInstallHint() {
+      if (!canShowInstallInvite(snapshot) || !snapshot.secureContext || snapshot.prompting || snapshot.promptOutcome || snapshot.dismissedImportGuide) return false
+      // Chromium 只在浏览器给出安装事件时邀请。Safari 需要按步骤手动添加。
+      const manual = snapshot.guide === 'ios-safari' || snapshot.guide === 'ios-other' || snapshot.guide === 'mac-safari'
+      if (!manual && !snapshot.canPrompt) return false
+      if (readFlag(deps.storage, INSTALL_HINT_KEY)) return false
+      writeFlag(deps.storage, INSTALL_HINT_KEY)
+      // 无法持久化时不主动显示，避免每次启动都打扰。
+      return readFlag(deps.storage, INSTALL_HINT_KEY)
+    },
     dismissImportGuide() {
       writeFlag(deps.storage, DISMISS_IMPORT_GUIDE_KEY)
       set({ dismissedImportGuide: true })

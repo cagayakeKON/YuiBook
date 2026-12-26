@@ -1,5 +1,7 @@
 {
   "group": "Install & offline",
+  "installHint": "Add YuiBook to this device for quick access to your shelf.",
+  "safariHint": "Add YuiBook to your Home Screen with a shelf separate from Safari.",
   "phoneRow": {
     "installTitle": "Install & offline",
     "offlineTitle": "Offline reading & updates"

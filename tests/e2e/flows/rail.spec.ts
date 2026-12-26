@@ -57,13 +57,13 @@ test('宽屏的“界面”先是主题与外观：预览只有一份，深浅�
   await app.settings.go('look')
   const { preview } = app.settings
   await expect(app.settings.dialog.getByTestId(ids.settings.preview)).toHaveCount(1)
-  const groups = [text('settings', 'section.look'), ...['appearance', 'app', 'explain'].map((key) => text('settings', `scope.${key}`)), text('pwa', 'group')]
+  const groups = [text('settings', 'section.look'), ...['appearance', 'app', 'explain'].map((key) => text('settings', `scope.${key}`))]
   await expect(app.settings.dialog.getByRole('heading', { level: 3 })).toHaveText(groups)
 
   // 从上到下：预览、深浅、主题色、界面语言、解释语言、安装与离线
   await expect(app.settings.themeColor('book')).toBeHidden()
   await app.settings.colors.click()
-  const order = [preview, app.settings.theme('system'), app.settings.themeColor('book'), app.settings.language, app.settings.native, app.pwa.offlineStatus]
+  const order = [preview, app.settings.theme('system'), app.settings.themeColor('book'), app.settings.language, app.settings.native, app.pwa.settingsRow]
   const rows = await Promise.all(order.map(box))
   for (const [i, row] of rows.entries()) if (i) expect(row.y).toBeGreaterThanOrEqual(rows[i - 1]?.bottom ?? 0)
 

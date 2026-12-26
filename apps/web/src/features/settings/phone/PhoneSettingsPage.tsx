@@ -6,7 +6,6 @@ import { USES } from '../../../engine/models.ts'
 import { openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
 import { toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
-import { PwaSettingsPanel } from '../../pwa/index.ts'
 import { AccountSettings } from '../AccountSettings.tsx'
 import { AppSettings } from '../AppSettings.tsx'
 import { CloudSettings } from '../CloudSettings.tsx'
@@ -14,6 +13,7 @@ import { Diagnostics } from '../Diagnostics.tsx'
 import { KeySettings } from '../KeySettings.tsx'
 import { ModelPicker } from '../ModelPicker.tsx'
 import { PeopleSettings } from '../PeopleSettings.tsx'
+import { PwaDetails, PwaLink } from '../PwaSettings.tsx'
 import { StoredContent } from '../StoredContent.tsx'
 import { manage, openPwaSettings, pickModel, type Section, showSection, tidyStored, useSettingsView } from '../store.ts'
 import { UsageSettings } from '../UsageSettings.tsx'
@@ -85,8 +85,8 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     if (keySheet) return closeKeySheet
     if (hearSheetOpen) return closeHearSheet
     if (fullPicking) return () => pickModel(null)
-    if (tidying) return () => tidyStored(false)
     if (pwaOpen) return () => openPwaSettings(false)
+    if (tidying) return () => tidyStored(false)
     if (managing) return () => manage(null)
     if (effectiveSection === 'keys' || effectiveSection === 'usage') {
       return () => {
@@ -109,7 +109,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   useBackLayers(layerCount, () => onBack?.())
 
   // 视图层级标识（不包括覆盖在 AI 设置上的轻浮层，保持 AI 设置本身不卸载）
-  const viewKey = fullPicking ? `pick:${fullPicking}` : tidying ? `stored:${effectiveSection ?? 'home'}` : pwaOpen ? 'pwa' : managing ? `manage:${managing}` : (effectiveSection ?? 'home')
+  const viewKey = fullPicking ? `pick:${fullPicking}` : pwaOpen ? 'pwa' : tidying ? `stored:${effectiveSection ?? 'home'}` : managing ? `manage:${managing}` : (effectiveSection ?? 'home')
   const prevViewRef = useRef(viewKey)
 
   useLayoutEffect(() => {
@@ -122,6 +122,10 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     if (viewKey === 'models' && (prev.startsWith('pick:') || prev === 'keys' || prev === 'usage')) {
       scroller.scrollTop = aiScrollRef.current
       if (!restoreFocusTo('data-return', aiFocusRef.current)) backRef.current?.focus({ preventScroll: true })
+      return
+    }
+    if (prev === 'pwa' && viewKey.startsWith('stored:') && restoreFocusTo('data-id', 'pwa')) {
+      document.activeElement?.scrollIntoView({ block: 'nearest' })
       return
     }
     if (viewKey === 'home') {
@@ -159,14 +163,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     tidyStored(true)
   }
 
-  const openPwaFromHome = () => {
-    homeScrollRef.current = mainRef.current?.scrollTop ?? 0
-    homeFocusRef.current = 'pwa'
-    setInlinePicker(null)
-    setFromAi(false)
-    openPwaSettings(true)
-  }
-
   const pickModelFromAi = (use: ModelUse, returnKey: string) => {
     aiScrollRef.current = mainRef.current?.scrollTop ?? 0
     aiFocusRef.current = returnKey
@@ -202,8 +198,8 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
 
   const subTitle = (() => {
     if (fullPicking) return t(`models.${fullPicking}.name`)
-    if (tidying) return effectiveSection === null ? t('phone.home.savedTitle') : t('usage.stored.title')
     if (pwaOpen) return t('pwa:group')
+    if (tidying) return effectiveSection === null ? t('phone.home.savedTitle') : t('usage.stored.title')
     if (managing) return managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
     if (effectiveSection === 'models') return t('phone.ai.title')
     if (effectiveSection === 'keys') return t('phone.keys.serviceKeys')
@@ -224,27 +220,19 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
         </SubpageBody>
       )
     }
+    if (pwaOpen) {
+      return (
+        <SubpageBody>
+          <PwaDetails phone onOpenJobs={onOpenJobs} />
+        </SubpageBody>
+      )
+    }
     if (tidying) {
       return (
         <SubpageBody>
           <SyncImpactNote>{t('phone.saved.syncNotice')}</SyncImpactNote>
           <StoredContent />
-        </SubpageBody>
-      )
-    }
-    if (pwaOpen) {
-      return (
-        <SubpageBody>
-          <PwaSettingsPanel
-            defaultShowSteps
-            heading="h3"
-            onOpenAccount={() => showSection('account')}
-            onOpenCloud={() => {
-              showSection('account')
-              manage('cloud')
-            }}
-            onOpenJobs={onOpenJobs}
-          />
+          <PwaLink />
         </SubpageBody>
       )
     }
@@ -279,7 +267,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
           <Diagnostics />
         </SubpageBody>
       )
-    return <PhoneSettingsHome usage={usage} inlinePicker={inlinePicker} onInlinePicker={setInlinePicker} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} onOpenPwa={openPwaFromHome} />
+    return <PhoneSettingsHome usage={usage} inlinePicker={inlinePicker} onInlinePicker={setInlinePicker} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
   })()
 
   return (

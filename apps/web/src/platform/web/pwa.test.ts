@@ -88,6 +88,24 @@ function createDeps(overrides: Partial<PwaDeps> = {}) {
   return { deps, target, storage, standaloneQuery }
 }
 
+test('安装提示只在首次具备条件时展示，重开、切换窗口或已安装均不重复，提示本身不拉起系统安装', () => {
+  const { deps, target } = createDeps()
+  const controller = createPwaController(deps)
+  controller.startEarly()
+  expect(controller.takeInstallHint()).toBe(false)
+  const { event, prompt } = fakePrompt('dismissed')
+  target.dispatchEvent(event)
+  expect(controller.takeInstallHint()).toBe(true)
+  expect(prompt).not.toHaveBeenCalled()
+  expect(controller.takeInstallHint()).toBe(false)
+  controller.dispose()
+  const safari = { ...deps, env: { ...deps.env, guide: 'ios-safari' as const } }
+  expect(createPwaController(safari).takeInstallHint()).toBe(false)
+  expect(createPwaController({ ...safari, storage: memoryStorage() }).takeInstallHint()).toBe(true)
+  expect(createPwaController({ ...safari, storage: null }).takeInstallHint()).toBe(false)
+  expect(createPwaController({ ...safari, storage: memoryStorage(), env: { ...safari.env, standalone: true } }).takeInstallHint()).toBe(false)
+})
+
 describe('浏览器和设备安装能力识别', () => {
   test('复用 iPad 桌面 UA 识别，准确区分 Safari、内置浏览器、快捷方式浏览器与非安全上下文', () => {
     const check = (userAgent: string, maxTouchPoints = 0, extra: Partial<Parameters<typeof detectInstallEnvironment>[0]> = {}) =>

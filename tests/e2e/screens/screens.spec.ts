@@ -422,14 +422,11 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await app.settings.open.click()
-      await expect(app.pwa.settingsRow.or(app.settings.section('look'))).toBeVisible()
-      if (await app.pwa.settingsRow.isVisible()) await app.pwa.settingsRow.click()
-      else {
-        await app.settings.section('look').click()
-        await app.pwa.howToButton.click()
-        await app.pwa.guideSteps.scrollIntoViewIfNeeded()
-      }
+      await app.pwa.fromSettings()
+      await expect(app.pwa.howToButton.or(app.pwa.guideSteps)).toBeVisible()
+      if (await app.pwa.howToButton.isVisible()) await app.pwa.howToButton.click()
       await expect(app.pwa.guideSteps).toBeVisible()
+      await app.pwa.guideSteps.scrollIntoViewIfNeeded()
     },
   },
   accountOut: { path: '/', go: (app) => app.settings.go('account') },

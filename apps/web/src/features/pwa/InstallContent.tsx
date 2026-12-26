@@ -152,7 +152,7 @@ export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, headi
   )
 }
 
-/** 设置的“界面”页和手机设置子页共用的安装与离线内容 */
+/** 桌面和手机共用的安装与离线子页 */
 export function PwaSettingsPanel({ onOpenAccount, onOpenCloud, onOpenJobs, defaultShowSteps = false, heading = 'h4' }: PwaPanelActions) {
   const { t } = useTranslation('pwa')
   const state = usePwa()

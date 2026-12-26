@@ -56,6 +56,12 @@ export class App extends Base {
     retryFile: this.get(ids.import.retryFile),
   }
   readonly pwa = {
+    fromSettings: async () => {
+      await expect(this.settings.root).toBeVisible()
+      if (await this.settings.page.isVisible()) await this.settings.section('stored').click()
+      else await this.settings.section('look').click()
+      await this.pwa.settingsRow.click()
+    },
     installButton: this.get(ids.pwa.installButton),
     howToButton: this.get(ids.pwa.howToButton),
     settingsRow: this.get(ids.pwa.settingsRow),

@@ -6,10 +6,9 @@ import { type Settings, setSettings, useNativeLang, useSettings } from '../../da
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, NativePick, Pick, Segmented } from '../../ui/index.ts'
-import { PwaSettingsPanel, usePwa } from '../pwa/index.ts'
 import { AppearancePreview } from './AppearancePreview.tsx'
 import { Card, Group, Line } from './parts.tsx'
-import { manage, showSection } from './store.ts'
+import { PwaLink } from './PwaSettings.tsx'
 import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from './ThemeColorPicker.tsx'
 
 const SYSTEM = 'system'
@@ -26,11 +25,10 @@ const Preview = styled('div')({
   '& > small': { display: 'block', marginTop: 2, fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
 /** 界面的语言和外观，解释用的语言。各管哪里，分开写。narrow 是手机上的快捷弹窗，保持原来的排法 */
-export function LookSettings({ narrow, onOpenJobs }: { narrow: boolean; onOpenJobs?(): void }) {
-  const { t } = useTranslation(['settings', 'pwa'])
+export function LookSettings({ narrow }: { narrow: boolean }) {
+  const { t } = useTranslation('settings')
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
-  const { nativeShell } = usePwa()
   const { activeColor, isFollow } = useThemeColorDisplay()
   const activeLabel = useThemeColorLabel(activeColor)
   const colorStatus = isFollow ? t('themeColor.followBookHint') : activeLabel
@@ -104,21 +102,7 @@ export function LookSettings({ narrow, onOpenJobs }: { narrow: boolean; onOpenJo
         </Line>
         <Line title={t('bookLanguage')} hint={t('bookLanguageHint')} />
       </Card>
-      {/* 安装和离线在宽屏上只有这一处入口。安卓 APK 里没有这回事 */}
-      {(narrow || !nativeShell) && (
-        <>
-          <Group>{t('pwa:group')}</Group>
-          <PwaSettingsPanel
-            heading="h4"
-            onOpenAccount={() => showSection('account')}
-            onOpenCloud={() => {
-              showSection('account')
-              manage('cloud')
-            }}
-            onOpenJobs={onOpenJobs}
-          />
-        </>
-      )}
+      <PwaLink />
     </>
   )
 }
