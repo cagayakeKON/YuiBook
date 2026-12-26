@@ -274,7 +274,7 @@ describe('出了别的事', () => {
     server.db.exec("UPDATE facts SET value = 'restored' WHERE name = 'epoch'")
     const { createApp } = await import('../../apps/server/src/app.ts')
     const { URL_HERE } = await import('../../apps/server/src/testing/device.ts')
-    Object.assign(server, await createApp(server.db, { url: URL_HERE, secret: 's'.repeat(40), data: server.data, space: 1e9, behindProxy: true, appSites: [] }))
+    Object.assign(server, await createApp(server.db, { url: URL_HERE, secret: 's'.repeat(40), data: server.data, space: 1e9, behindProxy: true, appSites: [], trustedOrigins: [] }))
     await phone.meet()
     await ipad.meet()
     await phone.meet()

@@ -1,16 +1,16 @@
 import type { Browser } from '@playwright/test'
 import { serverLink, someone } from '../fakes/links.ts'
 import { fakeSound } from '../fakes/sound.ts'
-import { file } from '../files/rain.ts'
+import { file, rain } from '../files/rain.ts'
 import { App } from './pages/app.ts'
 import { elsewhere, expect } from './test.ts'
 
 /** 登录、注册、再开一台设备：账号和同步的测试都要用 */
 export const PASSWORD = 'correct horse battery'
 
-export async function addBook(app: App) {
+export async function addBook(app: App, title?: string) {
   await app.openImport.click()
-  await app.importing.file.setInputFiles(file())
+  await app.importing.file.setInputFiles(file(rain(title)))
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
   // 刷新后书架可能先摊开示例书，按实际导入的书号定位。

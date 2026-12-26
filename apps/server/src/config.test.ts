@@ -8,12 +8,18 @@ import { openDb } from './db/index.ts'
 const right = { YUIBOOK_URL: 'https://yui.test/some/path', YUIBOOK_SECRET: 'k'.repeat(32), YUIBOOK_DATA: '/data' }
 
 test('网址只留前面那一段，没写的用默认的', () => {
-  expect(readConfig(right)).toEqual({ url: 'https://yui.test', secret: 'k'.repeat(32), data: '/data', port: 5182, behindProxy: false, space: 20 * 1024 ** 3, appSites: [] })
+  expect(readConfig(right)).toEqual({ url: 'https://yui.test', secret: 'k'.repeat(32), data: '/data', port: 5182, behindProxy: false, space: 20 * 1024 ** 3, appSites: [], trustedOrigins: [] })
 })
 test('缺了、不对的，说出是哪几个，不说填了什么', () => {
   const start = () => readConfig({ ...right, YUIBOOK_SECRET: 'tooshort', YUIBOOK_URL: 'ftp://yui.test' })
   expect(start).toThrow(/YUIBOOK_URL、YUIBOOK_SECRET/)
   expect(start).not.toThrow(/tooshort/)
+})
+test('别的网站要一个个写全；通配符、路径、不加密的都不启动', () => {
+  const trusted = (text: string, url = right.YUIBOOK_URL) => readConfig({ ...right, YUIBOOK_URL: url, YUIBOOK_TRUSTED_ORIGINS: text }).trustedOrigins
+  expect(trusted('https://books.example.com/, https://yui.test https://read.example.com:8443')).toEqual(['https://books.example.com', 'https://read.example.com:8443'])
+  for (const bad of ['*', 'https://*.example.com', 'https://books.example.com/app', 'http://books.example.com', 'http://localhost:5181', 'null']) expect(() => trusted(bad), bad).toThrow(/YUIBOOK_TRUSTED_ORIGINS/)
+  expect(trusted('http://localhost:5181', 'http://localhost:5190')).toEqual(['http://localhost:5181'])
 })
 test('数据库关了再打开，东西还在；比程序还新的不动它', () => {
   const folder = mkdtempSync(join(tmpdir(), 'yuibook-'))

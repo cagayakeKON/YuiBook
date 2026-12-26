@@ -243,8 +243,7 @@ describe('有录音', () => {
     expect(errors).toEqual(['player.blocked'])
     expect(player.getState().playing).toBe(false)
   })
-  test('录音还在云端、拿不到：说的是拿不到，不是“再点一次”；放到一半断了也停下来说', async () => {
-    const url = '/api/files/listen/me/3'
+  test.each(['/api/files/listen/me/3', 'https://sync.example.com/api/files/listen/me/3'])('录音还在云端、拿不到：说的是拿不到，不是“再点一次”；放到一半断了也停下来说（%s）', async (url) => {
     const { player, audio, errors } = setup(
       withSounds([
         [0, 2, url],

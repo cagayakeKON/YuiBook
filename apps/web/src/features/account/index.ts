@@ -1,4 +1,5 @@
 export { AccountDialog } from './AccountDialog.tsx'
 export { LinkPage } from './LinkPage.tsx'
-export { accountDialog } from './store.ts'
+export { ServerDialog } from './ServerDialog.tsx'
+export { accountDialog, serverDialog } from './store.ts'
 export { accountRequest, whyNot } from './words.ts'

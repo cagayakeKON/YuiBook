@@ -28,7 +28,13 @@ export function createAudio(): AudioPlayer {
     },
     async play(url, from, rate) {
       turn++
-      if (el.src !== new URL(url, location.href).href) el.src = url
+      const { href, origin, protocol } = new URL(url, location.href)
+      if (el.src !== href) {
+        // 另一个网址上的同步服务器要带着登录去听。本机的和这个网站自己的不用
+        const away = /^https?:$/.test(protocol) && origin !== location.origin ? 'use-credentials' : null
+        if (el.crossOrigin !== away) el.crossOrigin = away
+        el.src = url
+      }
       el.playbackRate = rate
       if (el.readyState >= 1) el.currentTime = from
       else

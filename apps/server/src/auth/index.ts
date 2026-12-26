@@ -14,6 +14,19 @@ export const IP_HEADER = 'x-yuibook-ip'
 const DAY = 24 * 3600
 /** 外面的 AI 用的地址。令牌只能用在这里 */
 export const mcpAddress = (url: string): string => `${url}/mcp`
+/**
+ * Cookie 只分主机，不分端口：同一台机器上开两个服务，名字一样就会互相盖掉。
+ * 网址里写明了端口的，名字也带上端口。一般的 https 网址还叫原来的，登录过的不受影响。
+ */
+export const cookiePrefix = (url: string): string => {
+  const { port } = new URL(url)
+  return port ? `yuibook-${port}` : 'yuibook'
+}
+/** 改名以前登录的还认：没有新名字的，把旧名字的当作自己的。别的服务签的过不了签名检查 */
+export function ownCookies(cookies: string, prefix: string): string {
+  if (prefix === 'yuibook' || cookies.includes(`${prefix}.session_token=`)) return cookies
+  return cookies.replace(/(^|;\s*)(__Secure-)?yuibook\.session_token=/, `$1$2${prefix}.session_token=`)
+}
 /** 登录和授权在这一页，不打开本机的书 */
 export const ACCOUNT_PAGE = '/account.html'
 /** 令牌在数据库里只存指纹 */
@@ -25,14 +38,14 @@ const kindOf = (text: string | null | undefined) => deviceKinds.find((k) => k ==
 export type FetchApp = typeof fetchClientMetadataResource
 
 /** 账号、登录和授权都用 Better Auth。注册关着，只能经过我们自己的链接，见 accounts.ts */
-export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret'>, fetchApp: FetchApp = fetchClientMetadataResource) {
+export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret' | 'trustedOrigins'>, fetchApp: FetchApp = fetchClientMetadataResource) {
   const auth = betterAuth({
     appName: 'YuiBook',
     baseURL: config.url,
     basePath: '/api/auth',
     secret: config.secret,
     database: db,
-    trustedOrigins: [config.url],
+    trustedOrigins: [config.url, ...config.trustedOrigins],
     telemetry: { enabled: false },
     logger: { level: 'error' },
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: PASSWORD_MIN, maxPasswordLength: 128 },
@@ -73,7 +86,7 @@ export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret'>,
       }),
       cimd({ fetchClientMetadataResource: fetchApp, metadataProfile: 'mcp-2026-07-28' }),
     ],
-    advanced: { cookiePrefix: 'yuibook', ipAddress: { ipAddressHeaders: [IP_HEADER] } },
+    advanced: { cookiePrefix: cookiePrefix(config.url), ipAddress: { ipAddressHeaders: [IP_HEADER] } },
   })
   await (await getMigrations(auth.options)).runMigrations()
   // 邀请、重设密码命令执行后就会关闭数据库，先等 OAuth 插件完成初始化。

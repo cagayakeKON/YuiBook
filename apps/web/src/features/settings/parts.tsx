@@ -60,7 +60,7 @@ const Tap = styled(Pressable)({
   fontWeight: 500,
   '&[data-bad]': { color: role('error') },
   '& > span:first-of-type': { flex: 1, minWidth: 0 },
-  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant') },
+  '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), overflowWrap: 'anywhere' },
 })
 /** 点了去别处的一行 */
 export const TapLine = ({ testId, title, hint, bad, onClick }: { testId: string; title: string; hint?: string; bad?: boolean; onClick(): void }) => (

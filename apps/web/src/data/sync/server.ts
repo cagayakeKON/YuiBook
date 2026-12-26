@@ -1,10 +1,11 @@
 import { type DeviceKind, HEADERS, type Problem, problemReply } from '@yuibook/shared'
 import type { z } from 'zod'
 import { handleFailure } from '../../errors.ts'
-import { accountHere } from '../space.ts'
+import { accountHere, movedElsewhere, serverHere } from '../space.ts'
 
 export type NetworkTrouble = 'offline' | 'timeout' | 'proxy' | 'protocol'
-export type Trouble = Problem | NetworkTrouble
+/** moved：另一个标签页换了账号或服务器，这一页要重新打开。cookies：登录成了，浏览器却没有留下。sameHost：同一台主机上另一个端口的登录还没有退出 */
+export type Trouble = Problem | NetworkTrouble | 'moved' | 'cookies' | 'sameHost'
 export const isNetwork = (code: Trouble): code is NetworkTrouble => code === 'offline' || code === 'timeout' || code === 'proxy' || code === 'protocol'
 function network(code: NetworkTrouble): ServerTrouble {
   const failure = new ServerTrouble(code)
@@ -40,26 +41,57 @@ export const thisIs = (kind: DeviceKind): void => {
 /** 等这么久还没有回答，就当作连不上 */
 const PATIENCE = 20_000
 
+/** 同步服务器上的地址。这个网站自己的用相对的路径，和以前一样 */
+export const serverUrl = (path: string): string => `${serverHere()}${path}`
+/** 别的网址上的：带上那边自己的登录；不跟着它跳去别处，不告诉它这里是哪一页，不留缓存 */
+const AWAY = { mode: 'cors', credentials: 'include', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' } as const satisfies RequestInit
+
+/** 正要换服务器或者账号：手上的请求都断开，新的也不发 */
+let line = new AbortController()
+export const hangUp = (): void => line.abort()
+/** 没有换成，接着用原来的 */
+export const pickUp = (): void => {
+  line = new AbortController()
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 interface How {
   anyone?: boolean
   patience?: number
+  /** 不问同步用的那一台，问写明的这一台。空的是这个网站自己的 */
+  at?: string
+  /** 断开以后还要说的最后一句：退出登录 */
+  last?: boolean
 }
 /** 每次都说明这一页是哪个账号：另一个标签页换了账号时，服务器不会把别人的给这一页 */
-async function reach<T>(method: Method, path: string, body: { type: string; data: string | Uint8Array<ArrayBuffer> } | null, read: (reply: Response) => Promise<T>, { anyone = false, patience = PATIENCE }: How): Promise<T> {
+async function reach<T>(method: Method, path: string, body: { type: string; data: string | Uint8Array<ArrayBuffer> } | null, read: (reply: Response) => Promise<T>, { anyone = false, patience = PATIENCE, at, last = false }: How): Promise<T> {
   const me = anyone ? null : accountHere()
+  const server = at ?? serverHere()
+  const cut = last || at !== undefined ? null : line.signal
+  // 发之前和拿到以后都看：这一页还算不算数。过时的结果不能存进来
+  const current = () => {
+    if (at === undefined && (cut?.aborted || movedElsewhere())) throw new ServerTrouble('moved')
+  }
+  current()
   let reply: Response | undefined
   let said: unknown
   try {
-    reply = await fetch(path, {
+    reply = await fetch(`${server}${path}`, {
+      ...(server && AWAY),
       method,
       headers: { [HEADERS.device]: device, ...(me && { [HEADERS.account]: me.id }), ...(body && { 'content-type': body.type }) },
       ...(body && { body: body.data }),
-      signal: AbortSignal.timeout(patience),
+      signal: AbortSignal.any([AbortSignal.timeout(patience), ...(cut ? [cut] : [])]),
     })
-    if (reply.ok) return await read(reply)
+    if (reply.ok) {
+      const found = await read(reply)
+      current()
+      return found
+    }
     said = JSON.parse(await reply.text())
   } catch (error) {
+    if (error instanceof ServerTrouble) throw error
+    current()
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw network('timeout')
     if (error instanceof SyntaxError) throw network(reply?.ok ? 'protocol' : 'proxy')
     throw network('offline')

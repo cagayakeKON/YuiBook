@@ -12,7 +12,8 @@ export const connected = {
   register: (name: string, redirect: string): Promise<AppKeys> => askServer(appKeys, 'POST', '/api/apps/manual', { name, redirect }),
 }
 
-const anyone = { anyone: true }
+/** 同意给外面的应用看什么，只能对着发令牌的这个网址说，和同步用哪一台没有关系 */
+const anyone = { anyone: true, at: '' }
 /** 授权画面用的。那一页只看浏览器里登录着谁，不碰这台设备上的书 */
 export const consent = {
   ask: (query: string): Promise<AppAsked> => askServer(appAsked, 'POST', '/api/apps/ask', { query }, anyone),

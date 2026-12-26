@@ -112,6 +112,11 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
         listen()
       } catch (e) {
         const trouble = troubleOf(e)
+        if (trouble === 'moved') {
+          // 这一页要重新打开了。没有交的留在本机，不再试
+          stop()
+          break
+        }
         handleFailure(e, { area: 'sync', level: 'warning', code: trouble === 'offline' ? 'sync.offline' : 'sync.failed', visible: true })
         wantsPull = true
         more = false
