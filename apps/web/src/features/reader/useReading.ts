@@ -137,7 +137,7 @@ export function useFollow(book: Book, side: boolean, position: Position, playing
     // 解析开合以后再找位置，那时才量得准
     requestAnimationFrame(() => show.current(index))
   }, [following, index, book, side])
-  return { on: playing && !aside ? index : -1, aside: playing && aside, reading: index }
+  return { on: (playing || player.pausedIndex(book.id) >= 0) && !aside ? index : -1, aside: playing && aside, reading: index }
 }
 
 interface Input {

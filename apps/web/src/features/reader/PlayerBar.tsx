@@ -121,13 +121,13 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
   const source = usesRecording(book) ? t('recording') : ai ? t('ai') : t('system')
   useEffect(() => {
     const draw = () => {
-      if (now.current) now.current.textContent = clock(Math.max(0, (playing ? player.time() : (time.starts[at] ?? 0)) - start))
+      if (now.current) now.current.textContent = clock(Math.max(0, (playing || player.pausedIndex(book.id) === at ? player.time() : (time.starts[at] ?? 0)) - start))
     }
     draw()
     if (!playing) return
     const id = setInterval(draw, 200)
     return () => clearInterval(id)
-  }, [playing, at, time, start])
+  }, [playing, at, time, start, book.id])
   const step = (delta: number) => player.playBeside(book.id, at, delta)
   const speed = barHasRate(layout) && (
     <Button className="rate" testId={ids.sound.rate} aria-label={`${t('rate')} ${t('rateValue', { rate })}`} title={t('rate')} onClick={() => setRate(nextRate(rate))}>

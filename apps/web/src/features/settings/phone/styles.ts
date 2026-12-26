@@ -1,5 +1,5 @@
 import { type CSSObject, styled } from '@mui/material/styles'
-import { elevation, ellipsis, fadeBelow, hideScrollbar, hitArea, motion, PHONE_TABS_HEIGHT, role, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
+import { corner, elevation, ellipsis, fadeBelow, hideScrollbar, hitArea, motion, PHONE_TABS_HEIGHT, role, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
 import { Pressable } from '../../../ui/index.ts'
 
 export const PhoneRoot = styled('div')({
@@ -33,7 +33,7 @@ export const PhoneHeader = styled('header')({
 
 export const HomeTitle = styled('h1')({
   flex: 1,
-  fontSize: 27,
+  fontSize: typeSize.pageTitle,
   lineHeight: '36px',
   fontWeight: 650,
   letterSpacing: '.01em',
@@ -42,7 +42,7 @@ export const HomeTitle = styled('h1')({
 
 export const SubTitle = styled('h2')({
   flex: 1,
-  fontSize: 20,
+  fontSize: typeSize.titleSmall,
   lineHeight: '28px',
   fontWeight: 600,
   ...ellipsis,
@@ -55,7 +55,7 @@ export const HeaderBack = styled(Pressable)({
     display: 'grid',
     placeItems: 'center',
     flex: 'none',
-    borderRadius: 23,
+    borderRadius: corner.phoneButton,
     color: role('on-surface'),
   },
 })
@@ -69,9 +69,9 @@ export const HeaderAction = styled(Pressable)({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: corner.row,
     color: role('primary'),
-    fontSize: 13,
+    fontSize: typeSize.captionSmall,
     lineHeight: '20px',
     fontWeight: 500,
     whiteSpace: 'nowrap',
@@ -112,7 +112,7 @@ export const GroupSection = styled('section')({
 })
 
 const groupLabelStyle: CSSObject = {
-  fontSize: 13,
+  fontSize: typeSize.captionSmall,
   lineHeight: '20px',
   fontWeight: 600,
   letterSpacing: '.015em',
@@ -125,7 +125,7 @@ export const SubGroupLabel = styled('h3')(groupLabelStyle)
 export const GroupBody = styled('div')({
   overflow: 'hidden',
   background: role('paper'),
-  borderRadius: 19,
+  borderRadius: corner.compactPanel,
 })
 
 const insetRule = `color-mix(in srgb, ${role('outline-variant')} 60%, transparent)`
@@ -194,7 +194,7 @@ export const RowName = styled('span')({
   display: 'block',
   minWidth: 0,
   flex: '1 1 110px',
-  fontSize: 15,
+  fontSize: typeSize.bodySmall,
   fontWeight: 500,
   lineHeight: '21px',
   textWrap: 'pretty',
@@ -202,7 +202,7 @@ export const RowName = styled('span')({
   '& > small': {
     display: 'block',
     color: role('on-surface-variant'),
-    fontSize: 13,
+    fontSize: typeSize.captionSmall,
     fontWeight: 400,
     lineHeight: '19px',
     marginTop: 2,
@@ -220,7 +220,7 @@ export const RowTail = styled('span')({
   justifyContent: 'flex-end',
   gap: 5,
   color: role('on-surface-variant'),
-  fontSize: 13,
+  fontSize: typeSize.captionSmall,
   lineHeight: '19px',
   minWidth: 0,
   maxWidth: '52%',
@@ -244,7 +244,7 @@ export const SegGroup = styled('div')({
   alignItems: 'center',
   flexWrap: 'wrap',
   background: wellColor,
-  borderRadius: 22,
+  borderRadius: corner.pill,
   padding: 3,
   maxWidth: '100%',
   '&[data-full]': {
@@ -259,12 +259,12 @@ export const SegButton = styled(Pressable)({
     minWidth: 44,
     minHeight: 36,
     padding: '4px 10px',
-    borderRadius: 19,
+    borderRadius: corner.compactPanel,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     textAlign: 'center',
-    fontSize: 13,
+    fontSize: typeSize.captionSmall,
     lineHeight: '18px',
     fontWeight: 400,
     color: role('on-surface-variant'),
@@ -308,7 +308,7 @@ export const InlinePickerBox = styled('div')({
 export const PhoneNote = styled('p')({
   display: 'block',
   color: role('on-surface-variant'),
-  fontSize: 13,
+  fontSize: typeSize.captionSmall,
   lineHeight: '20px',
   margin: '9px 5px 0',
   textWrap: 'pretty',
@@ -317,7 +317,7 @@ export const PhoneNote = styled('p')({
 export const InlineNote = styled('p')({
   display: 'block',
   color: role('on-surface-variant'),
-  fontSize: 12,
+  fontSize: typeSize.labelSmall,
   lineHeight: '18px',
   margin: '8px 4px 0',
   textWrap: 'pretty',
@@ -327,7 +327,7 @@ export const InlineNote = styled('p')({
 export const AiCard = styled('div')({
   overflow: 'hidden',
   background: role('paper'),
-  borderRadius: 19,
+  borderRadius: corner.compactPanel,
   marginBottom: 14,
 })
 
@@ -349,7 +349,7 @@ export const AiHeaderRow = styled(Pressable)({
 
 export const AiInnerBox = styled('div')({
   margin: '0 11px 11px',
-  borderRadius: 13,
+  borderRadius: corner.compactControl,
   padding: '2px 4px',
   background: `light-dark(color-mix(in srgb, ${role('surface')} 82%, ${role('paper')}), color-mix(in srgb, ${role('surface')} 54%, ${role('paper')}))`,
   border: `1px solid light-dark(transparent, color-mix(in srgb, ${role('outline-variant')} 28%, transparent))`,
@@ -367,7 +367,7 @@ export const AiInnerRow = styled(Pressable)({
     gap: 8,
     minHeight: 50,
     padding: '9px 10px',
-    borderRadius: 10,
+    borderRadius: corner.chip,
     textAlign: 'left',
   },
   '& + &::before': {
@@ -389,7 +389,7 @@ export const AiInnerName = styled('span')({
   display: 'block',
   minWidth: 0,
   flex: '1 1 100px',
-  fontSize: 14,
+  fontSize: typeSize.caption,
   fontWeight: 500,
   lineHeight: '20px',
   color: role('on-surface'),
@@ -397,7 +397,7 @@ export const AiInnerName = styled('span')({
   '& > small': {
     display: 'block',
     color: role('on-surface-variant'),
-    fontSize: 12,
+    fontSize: typeSize.labelSmall,
     fontWeight: 400,
     lineHeight: '17px',
     marginTop: 2,
@@ -415,7 +415,7 @@ export const AiInnerTail = styled('span')({
   gap: 4,
   minWidth: 0,
   maxWidth: '62%',
-  fontSize: 13,
+  fontSize: typeSize.captionSmall,
   lineHeight: '19px',
   fontWeight: 500,
   color: role('primary'),
@@ -439,7 +439,7 @@ export const AiVoiceSwitch = styled('div')({
 
 export const AiDeviceHint = styled('p')({
   padding: '10px 10px 14px',
-  fontSize: 14,
+  fontSize: typeSize.caption,
   lineHeight: '21px',
   color: role('on-surface-variant'),
   textWrap: 'pretty',
@@ -449,7 +449,7 @@ export const AiDeviceHint = styled('p')({
 export const SyncImpactNote = styled('p')({
   marginBottom: 14,
   padding: '12px 14px',
-  borderRadius: 14,
+  borderRadius: corner.control,
   background: `light-dark(color-mix(in srgb, ${role('primary-container')} 55%, ${role('paper')}), ${role('surface-container')})`,
   color: role('on-surface'),
   fontSize: typeSize.captionSmall,

@@ -28,6 +28,7 @@ export function write(asked: Asked): string {
   const text = wordsOf(asked)
   const kind = asked.response_format?.json_schema.name
   const system = asked.messages.flatMap((m) => (m.role === 'system' ? (typeof m.content === 'string' ? [m.content] : m.content.flatMap((c) => c.text ?? [])) : [])).join('\n')
+  if (system.includes('self-contained literary quotation')) return '1'
   const target = system.match(/(?:native language is |list of names for a )(Simplified Chinese|English|Japanese)/)?.[1]
   const say = (zh: string, en: string, ja: string) => (target === 'English' ? en : target === 'Japanese' ? ja : zh)
   const gloss = (name: string) => say(`${name}的意思`, `Meaning of ${name}`, `${name}の意味`)

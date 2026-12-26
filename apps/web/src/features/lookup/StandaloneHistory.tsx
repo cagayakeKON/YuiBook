@@ -119,7 +119,7 @@ const RowButton = styled(Pressable, { shouldForwardProp: (p) => p !== 'rail' })<
     ...ellipsis,
   },
   '& .reading': {
-    fontSize: 12,
+    fontSize: typeSize.labelSmall,
     lineHeight: '18px',
     color: role('on-surface-variant'),
     '[aria-current=true] &': { color: 'inherit', opacity: 0.85 },
@@ -135,7 +135,7 @@ const RowButton = styled(Pressable, { shouldForwardProp: (p) => p !== 'rail' })<
   },
 }))
 const DateHeading = styled('h3')({
-  fontSize: 12,
+  fontSize: typeSize.labelSmall,
   lineHeight: '18px',
   fontWeight: 600,
   color: role('primary'),

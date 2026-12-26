@@ -58,6 +58,7 @@ const SENTENCES = shape({
       words: listOf(shape({ n: number, m: text })),
       fixes: listOf(shape({ n: number, why: choice(Object.values(WHY)), l: text, r: text, p: choice(posCodes) })),
       phrases: listOf(shape({ from: number, to: number, m: text })),
+      syntax: listOf(shape({ text, role: text, target: number })),
       structure: text,
       grammar: listOf(shape({ title: text, m: text })),
     }),
@@ -89,6 +90,7 @@ Return one item for every numbered sentence, in the same order:
 - words: for every word marked with *, m is a short gloss for this very sentence: one meaning, no alternatives, no notes. For a name, m is how the translation writes it. Give a word without * only when it is used in an unusual way that changes the meaning.
 - fixes: a program cut the words and guessed their dictionary forms, written after "=" (without "=", the word is its own dictionary form). List a word marked with * only when that guess is certainly a different word from the one in this sentence, or its reading is wrong. why is "wrong" when the program took it for another word; "spoken" when the text is slurred, childish, dialectal or deliberately misspelled speech for l; "none" when the marked letters are not a word at all, because the text was cut in the wrong place. l is the right dictionary form, in the same script as the text, r its reading ${book.reading}, p its part of speech; for "none", l and r are empty and p is X. Never list a word for its ending, its spelling or a nuance. Almost always empty.
 - phrases: only idioms and fixed expressions whose meaning is more than the sum of their words. from and to are the numbers of the first and the last word. Mostly empty.
+- syntax: split the original sentence into consecutive phrases. Copy exact text including punctuation and spaces so joining text reproduces the original. For each give its brief syntactic role in the explanation language (never part of speech), and target (1-based phrase number modified, 0 if none). Return [] if uncertain or only filling words.
 - structure: at most two short sentences on how the sentence is put together. Empty when it is obvious.
 - grammar: at most three patterns worth noticing. title is the usual name of the pattern, m is what it does here, in one short line. Mostly empty.
 ${book.notes}`

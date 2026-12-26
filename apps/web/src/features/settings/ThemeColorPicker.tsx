@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useRef } from 'react'
+import { type CSSProperties, type KeyboardEvent, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setSettings, useCurrentBook, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -167,7 +167,7 @@ export function useThemeColorDisplay(): { activeColor: string | null; isFollow: 
 }
 
 /** 紧凑主题色选择：跟随当前书、八组命名色板与自定义取色，实时预览并立即保存 */
-export function ThemeColorPicker({ split = false }: { split?: boolean }) {
+export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; onDone?(): void }) {
   const { t } = useTranslation('settings')
   const { activeColor, isFollow } = useThemeColorDisplay()
   const currentBook = useCurrentBook()
@@ -177,72 +177,29 @@ export function ThemeColorPicker({ split = false }: { split?: boolean }) {
 
   const swatchRefs = useRef<(HTMLButtonElement | null)[]>([])
   const customInputRef = useRef<HTMLInputElement>(null)
-  const pendingRef = useRef<string | null>(null)
-  const timerRef = useRef<number | null>(null)
-
-  const cancelPending = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    pendingRef.current = null
-  }, [])
-
-  const selectPreset = useCallback(
-    (next: string | null) => {
-      cancelPending()
-      setThemeColorPreview(null)
-      setSettings({ themeColor: next })
-    },
-    [cancelPending],
-  )
-
-  const commitCustom = useCallback(
-    (raw: string) => {
-      const hex = parseThemeColor(raw)
-      cancelPending()
-      setThemeColorPreview(null)
-      if (hex) setSettings({ themeColor: hex })
-    },
-    [cancelPending],
-  )
-
-  const onCustomInput = (raw: string) => {
-    const hex = parseThemeColor(raw)
-    if (!hex) return
-    pendingRef.current = hex
-    setThemeColorPreview(hex)
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null
-      const value = pendingRef.current
-      pendingRef.current = null
-      if (value) {
-        setThemeColorPreview(null)
-        setSettings({ themeColor: value })
-      }
-    }, 120)
+  const selectPreset = (next: string | null) => {
+    setThemeColorPreview(null)
+    setSettings({ themeColor: next })
   }
-
-  // 原生取色器关闭或测试 fill() 会触发 DOM change，立刻落盘保存
+  // 只有原生取色器确认的 change 落盘，拖动只更新预览。收起和取消不写入。
   useEffect(() => {
     const input = customInputRef.current
     if (!input) return
-    const onChange = () => commitCustom(input.value)
-    input.addEventListener('change', onChange)
-    return () => input.removeEventListener('change', onChange)
-  }, [commitCustom])
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      const value = pendingRef.current
-      pendingRef.current = null
+    const commit = () => {
+      const hex = parseThemeColor(input.value)
       setThemeColorPreview(null)
-      if (value) setSettings({ themeColor: value })
-    },
-    [],
-  )
+      if (hex) setSettings({ themeColor: hex })
+      onDone?.()
+    }
+    const cancel = () => setThemeColorPreview(null)
+    input.addEventListener('change', commit)
+    input.addEventListener('cancel', cancel)
+    return () => {
+      input.removeEventListener('change', commit)
+      input.removeEventListener('cancel', cancel)
+      cancel()
+    }
+  }, [onDone])
 
   const onSwatchKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -274,12 +231,32 @@ export function ThemeColorPicker({ split = false }: { split?: boolean }) {
 
   const actions = (
     <TopActions>
-      <FollowButton type="button" data-testid={ids.settings.themeColor} data-id="book" aria-pressed={isFollow} data-active={isFollow ? '' : undefined} onClick={() => selectPreset(null)}>
+      <FollowButton
+        type="button"
+        data-testid={ids.settings.themeColor}
+        data-id="book"
+        aria-pressed={isFollow}
+        data-active={isFollow ? '' : undefined}
+        onClick={() => {
+          selectPreset(null)
+          onDone?.()
+        }}
+      >
         {isFollow && <Icon name="check" size={16} />}
         <span>{t('themeColor.followBook')}</span>
       </FollowButton>
       <CustomLabel data-active={isCustom ? '' : undefined} title={customLabel}>
-        <CustomInput ref={customInputRef} type="color" data-testid={ids.settings.themeColorCustom} data-state={isCustom ? 'selected' : 'idle'} aria-label={customLabel} value={customInputValue} onChange={(e) => onCustomInput(e.target.value)} />
+        <CustomInput
+          ref={customInputRef}
+          type="color"
+          data-testid={ids.settings.themeColorCustom}
+          data-state={isCustom ? 'selected' : 'idle'}
+          aria-label={customLabel}
+          value={customInputValue}
+          onChange={(e) => {
+            if (e.nativeEvent.type === 'input') setThemeColorPreview(parseThemeColor(e.currentTarget.value))
+          }}
+        />
         <CustomDot aria-hidden="true" data-custom={isCustom ? '' : undefined} style={customDotStyle}>
           {isCustom && <Icon name="check" size={13} />}
         </CustomDot>
@@ -317,7 +294,10 @@ export function ThemeColorPicker({ split = false }: { split?: boolean }) {
                   '--on-swatch': `light-dark(${scheme['on-primary'][0]},${scheme['on-primary'][1]})`,
                 } as CSSProperties
               }
-              onClick={() => selectPreset(swatch.seed[0])}
+              onClick={() => {
+                selectPreset(swatch.seed[0])
+                onDone?.()
+              }}
             >
               <span aria-hidden="true">{selected && <Icon name="check" size={18} />}</span>
             </SwatchButton>

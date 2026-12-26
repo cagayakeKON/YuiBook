@@ -83,14 +83,15 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
   useEffect(() => {
     const el = rail.current?.children[here] as HTMLElement | undefined
     const bar = bars[here]
-    if (!playing || !el || !bar) return
+    if (!el || !bar || (!playing && player.pausedIndex(book.id) !== at)) return
     const from = time.starts[bar.from] ?? 0
     const span = endOf(time, bar.to - 1) - from
     const draw = () => el.style.setProperty('--part', `${Math.max(4, ((player.time() - from) / Math.max(0.01, span)) * 100)}%`)
     draw()
+    if (!playing) return
     const id = setInterval(draw, 90)
     return () => clearInterval(id)
-  }, [here, bars, playing, time])
+  }, [here, bars, playing, time, at, book.id])
   // 提示不能伸到播放条外面
   useEffect(() => {
     const el = tip.current
@@ -133,7 +134,7 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
         aria-valuetext={t('common:sentenceNumber', { n: at + 1 })}
         data-testid={ids.sound.rail}
         data-many={bars.length * 7 > width ? '' : undefined}
-        data-playing={playing ? '' : undefined}
+        data-playing={playing || player.pausedIndex(book.id) === at ? '' : undefined}
         data-held={held ? '' : undefined}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)

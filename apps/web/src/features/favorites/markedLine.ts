@@ -15,3 +15,18 @@ export function markedLine(v: FavoriteView): Segment[] {
   const again = now?.text === v.sentence ? markWord(now, v.text, v.reading) : []
   return again.some((s) => s.mark) ? again : markText(v.sentence, v.text)
 }
+
+export function summaryLine(v: FavoriteView): Segment[] {
+  const parts = markedLine(v)
+  const i = parts.findIndex((p) => p.mark)
+  if (i < 0 || Array.from(v.sentence).length <= 14) return parts
+  const before = Array.from(
+    parts
+      .slice(0, i)
+      .map((p) => p.text)
+      .join(''),
+  )
+  // 保留命中之后各段的标记，避免同一个词第二次出现时丢失高亮。
+  const leading = before.length > 5 ? [{ text: `…${before.slice(-5).join('')}` }] : parts.slice(0, i)
+  return [...leading, ...parts.slice(i)]
+}

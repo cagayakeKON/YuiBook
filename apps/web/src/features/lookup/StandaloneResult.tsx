@@ -345,7 +345,7 @@ const TokenButton = styled(Pressable)({
   alignItems: 'flex-start',
   gap: 3,
   '&[data-on]': { background: `var(--word-container, ${role('secondary-container')})` },
-  '& .read': { fontSize: 12, lineHeight: '16px', minHeight: 16, color: role('on-surface-variant') },
+  '& .read': { fontSize: typeSize.labelSmall, lineHeight: '16px', minHeight: 16, color: role('on-surface-variant') },
   '& .main': { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 7px', minWidth: 0 },
   '& .word': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600, color: `var(--word, ${role('on-surface')})`, overflowWrap: 'anywhere' },
   '& .gloss': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface') },
@@ -357,7 +357,7 @@ const BareToken = styled('div')({
   flexDirection: 'column',
   alignItems: 'flex-start',
   gap: 3,
-  '& .read': { fontSize: 12, lineHeight: '16px', minHeight: 16, color: role('on-surface-variant') },
+  '& .read': { fontSize: typeSize.labelSmall, lineHeight: '16px', minHeight: 16, color: role('on-surface-variant') },
   '& .word': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600, color: role('on-surface') },
 })
 
@@ -900,7 +900,7 @@ const RelatedRow = styled(Pressable)({
   '& > .body': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 },
   '& .top': { display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
   '& b': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600 },
-  '& small': { fontSize: 12, color: role('on-surface-variant') },
+  '& small': { fontSize: typeSize.labelSmall, color: role('on-surface-variant') },
   '& .meaning': { fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant') },
   '& > svg': { flex: 'none', color: role('on-surface-variant') },
 })
@@ -971,7 +971,7 @@ const SuggestionBtn = styled(Pressable)({
   lineHeight: '22px',
   color: role('primary'),
   '& > .text': { flex: 1, minWidth: 0 },
-  '& > small': { fontSize: 12, color: role('on-surface-variant'), flex: 'none' },
+  '& > small': { fontSize: typeSize.labelSmall, color: role('on-surface-variant'), flex: 'none' },
   '& > svg': { flex: 'none', color: role('on-surface-variant') },
 })
 

@@ -46,7 +46,7 @@ const ChoiceRow = styled(Pressable)({
     minWidth: 0,
     '& > b': {
       display: 'block',
-      fontSize: 15,
+      fontSize: typeSize.bodySmall,
       lineHeight: '22px',
       fontWeight: 550,
       color: role('on-surface'),
@@ -54,7 +54,7 @@ const ChoiceRow = styled(Pressable)({
     },
     '& > small': {
       display: 'block',
-      fontSize: 13,
+      fontSize: typeSize.captionSmall,
       lineHeight: '19px',
       color: role('on-surface-variant'),
       marginTop: 2,
@@ -128,7 +128,7 @@ const KeyCard = styled('div')({
     display: 'flex',
     alignItems: 'center',
     gap: 8,
-    fontSize: 15,
+    fontSize: typeSize.bodySmall,
     lineHeight: '22px',
     fontWeight: 550,
     fontVariantNumeric: 'tabular-nums',

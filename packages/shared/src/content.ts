@@ -174,11 +174,23 @@ export const grammarPoint = z.object({
 export const explainWord = z.object({ at: range, meaning: z.string(), note: z.string().optional() })
 /** AI 说原形错了的词：对的原形、读音、词性。lemma 空着，是说书里这几个字不是一个词 */
 export const wordFix = z.object({ at: range, lemma: z.string(), reading: z.string().optional(), pos: grammarTag.pos })
+const syntax = z
+  .array(z.object({ text: z.string().min(1), role: z.string().trim().min(1).max(64), target: z.number().int().nonnegative().default(0) }))
+  .min(1)
+  .max(128)
+export function syntaxOf(text: string, value: unknown) {
+  const result = syntax.safeParse(value)
+  if (!result.success) return
+  const parts = result.data
+  if (parts.map((p) => p.text).join('') !== text || parts.some((p, i) => !p.text.trim() || p.target > parts.length || p.target === i + 1)) return
+  return parts
+}
 export const explainSentence = z.object({
   id: z.string(),
   textVersion: z.number(),
   state: z.enum(['waiting', 'done', 'failed']),
   translation: z.string().default(''),
+  syntax: syntax.optional().catch(undefined),
   structure: z.string().default(''),
   words: z.array(explainWord),
   /** 拆开看意思就不对的几个词，例如 気が利く、give up */
@@ -188,7 +200,7 @@ export const explainSentence = z.object({
   fixes: z.array(wordFix).optional(),
 })
 /** 一句的解释：译文、每个词在这一句里的意思、词组、结构、语法、认错的词 */
-export const explained = explainSentence.pick({ translation: true, structure: true, words: true, phrases: true, grammar: true, fixes: true })
+export const explained = explainSentence.pick({ translation: true, structure: true, syntax: true, words: true, phrases: true, grammar: true, fixes: true })
 export const explainPack = z.object({ version: z.number(), chapter: z.string(), sentences: z.array(explainSentence) })
 
 export const timingPack = z.object({
@@ -225,6 +237,7 @@ export const piece = z.object({
   id: z.string(),
   text: z.string(),
   translation: z.string(),
+  syntax: syntax.optional().catch(undefined),
   structure: z.string(),
   words: z.array(word),
   phrases: z.array(explainWord).optional(),

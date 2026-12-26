@@ -8,6 +8,7 @@ import { ids } from '../../testids.ts'
 import { corner, elevation, ellipsis, hideScrollbar, role, typeSize, visuallyHidden, wellColor } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, type IconName, Pressable, SearchField, useBackLayer, useMenu } from '../../ui/index.ts'
 import { useFavoriteActions } from './actions.ts'
+import { DisplaySettings } from './DisplaySettings.tsx'
 import { Source } from './Source.tsx'
 import { favorites, useFavorites } from './store.ts'
 
@@ -172,7 +173,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
   const openSearch = <IconButton ref={opener} testId={ids.favorites.searchOpen} icon="search" iconSize={22} label={t('search')} onClick={() => setOpened(true)} />
   const source = <Source all={all} filter={filter} count={shown.length} brief={phone && picking !== null} />
   const order = t(`order.${filter.order}`)
-  const other: FavoriteColumns = columns === 1 ? 2 : 1
+  const [display, setDisplay] = useState(false)
   const every = picking?.every
   return (
     <header>
@@ -241,7 +242,9 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
               </Sort>
             )}
             {phone ? (
-              <IconButton testId={ids.favorites.columns} data-id={other} icon={ICONS[other]} iconSize={20} label={t(`columns.to${other}`)} onClick={() => onColumns(other)} />
+              <Button testId={ids.favorites.display} icon="twoColumns" sx={{ minWidth: 0, paddingInline: 1, height: 44, fontSize: typeSize.caption, whiteSpace: 'nowrap', color: role('on-surface-variant') }} onClick={() => setDisplay(true)}>
+                {t('display.show')}
+              </Button>
             ) : (
               <Columns role="group" aria-label={t('columns.label')}>
                 {([1, 2, 3] as const).map((n) => (
@@ -262,6 +265,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
           </>
         )}
       </Tools>
+      {phone && display && <DisplaySettings list={shown} columns={columns} onColumns={onColumns} onClose={() => setDisplay(false)} />}
       <ActionMenu control={sort} label={t('order.title')} groups={[ORDERS.map((o) => ({ testId: ids.favorites.order, id: o, label: t(`order.${o}`), checked: filter.order === o, onSelect: () => onOrder(o) }))]} />
       <ActionMenu
         control={more}

@@ -44,3 +44,32 @@ export function setFavoriteColumns(layout: FavoriteLayout, columns: FavoriteColu
     // 存不下就只管这一次，下次打开又是平时的栏数
   }
 }
+
+/** 手机收藏页的显示偏好。单列、双列的原句开关分开记，和详情、阅读器互不影响。 */
+const defaults = { compact: false, reading: true, meaning: true, tags: false, quote: true, pairQuote: false }
+export type FavoriteDisplay = typeof defaults
+const displayKey = nameHere('yuibook.favoriteDisplay')
+function readDisplay(): FavoriteDisplay {
+  const value = { ...defaults }
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(displayKey) ?? '{}')
+    if (saved && typeof saved === 'object') {
+      for (const k of Object.keys(defaults) as (keyof FavoriteDisplay)[]) {
+        const v = Reflect.get(saved, k)
+        if (typeof v === 'boolean') value[k] = v
+      }
+    }
+  } catch {
+    // 设备拒绝读取时使用默认排法。
+  }
+  return value
+}
+export const useFavoriteDisplay = create<FavoriteDisplay>(readDisplay)
+export function setFavoriteDisplay(change: Partial<FavoriteDisplay>) {
+  useFavoriteDisplay.setState(change)
+  try {
+    localStorage.setItem(displayKey, JSON.stringify(useFavoriteDisplay.getState()))
+  } catch {
+    // 仍在当前页面生效。
+  }
+}

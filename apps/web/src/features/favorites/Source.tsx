@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, type FavoriteFilter, type FavoriteView, faceOf, filterFavorites, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -8,6 +8,7 @@ import { Button, Icon, IconButton, Popup, Pressable, ToggleChip, useMenu } from 
 import { MiniCover, Stack } from './covers.tsx'
 import { favorites } from './store.ts'
 
+const matches = (label: string, q: string) => label.toLowerCase().includes(q.trim().toLowerCase())
 const Picker = styled(Pressable)(({ theme }) => ({
   position: 'relative',
   display: 'flex',
@@ -47,16 +48,17 @@ const Item = styled(Pressable)({
   '&[aria-pressed=true]': { fontWeight: 600, color: role('primary'), background: `color-mix(in srgb, ${role('primary-container')} 55%, transparent)`, '& > svg': { color: 'inherit' } },
 })
 const Title = styled('h2')({ margin: 0, fontSize: typeSize.body, lineHeight: '24px', fontWeight: 600 })
+const Panel = styled('div')({ '& input': { font: 'inherit', color: 'inherit', background: role('surface'), borderRadius: corner.control, padding: '8px 12px', minHeight: 44, border: 'none', width: '100%' } })
 const Tags = styled('div')({
-  marginTop: 8,
-  paddingTop: 12,
+  marginTop: 0,
+  paddingTop: 4,
   borderTop: `1px solid ${role('outline-variant')}`,
   '& > h3': { margin: '0 0 8px', fontSize: typeSize.captionSmall, lineHeight: '18px', fontWeight: 400, color: role('on-surface-variant') },
   '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8 },
-  '& .MuiChip-root': { maxWidth: '100%' },
+  '& .MuiChip-root, & button': { maxWidth: '100%', height: 'auto', minHeight: 36, whiteSpace: 'normal', overflowWrap: 'anywhere', '& span': { whiteSpace: 'normal', overflowWrap: 'anywhere' } },
 })
 /** 书多的时候只有上面滚，这一行一直在 */
-const Foot = styled('div')({ position: 'sticky', bottom: -20, display: 'flex', justifyContent: 'space-between', gap: 8, margin: '12px -20px -20px', padding: '10px 20px 16px 12px', background: 'inherit', borderTop: `1px solid ${role('outline-variant')}` })
+const Foot = styled('div')({ flexShrink: 0, display: 'flex', justifyContent: 'space-between', gap: 8, margin: '0 -20px -20px', padding: '6px 20px 10px 12px', background: 'inherit', borderTop: `1px solid ${role('outline-variant')}` })
 
 /** 从哪里来的：哪本书、自己加的、查询里存的、谁存的。一次只看一种 */
 interface Origin {
@@ -81,58 +83,110 @@ function useOrigins(all: FavoriteView[]): Origin[] {
   }, [all, t])
 }
 
-/** 标题旁边的来源，点开能选书和标签。点了马上生效 */
+/** 标题旁边的来源，点开能选书和标签。确认后生效 */
 export function Source({ all, filter, count, brief }: { all: FavoriteView[]; filter: FavoriteFilter; count: number /** 只放得下一个图标 */; brief: boolean }) {
   const { t } = useTranslation('favorites')
   const menu = useMenu()
+  const [draft, change] = useState(filter)
+  const [sourceQuery, searchSource] = useState('')
+  const [tagQuery, searchTag] = useState('')
+  const active = menu.place ? draft : filter
   const records = useData((s) => s.records)
   const origins = useOrigins(all)
   const tags = allTags(records)
-  const now = origins.find((o) => same(o.part, filter)) ?? (origins[0] as Origin)
-  const countOf = (part: Origin['part']) => filterFavorites(all, { ...filter, ...part }).length
+  const now = origins.find((o) => same(o.part, active)) ?? (origins[0] as Origin)
+  const countOf = (part: Origin['part']) => filterFavorites(all, { ...active, ...part }).length
   const covers = [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()].slice(0, 3)
-  const narrowed = now.id !== 'all' || !!filter.tagId
+  const narrowed = now.id !== 'all' || !!active.tagId
   return (
     <>
       {brief ? (
-        <IconButton testId={ids.favorites.filter} icon="filter" tone={narrowed ? 'tonal' : undefined} label={t('source.label', { name: now.label })} aria-haspopup="dialog" aria-expanded={menu.place !== null} onClick={menu.open} />
+        <IconButton
+          testId={ids.favorites.filter}
+          icon="filter"
+          tone={narrowed ? 'tonal' : undefined}
+          label={t('source.label', { name: now.label })}
+          aria-haspopup="dialog"
+          aria-expanded={menu.place !== null}
+          onClick={(e) => {
+            change(filter)
+            searchSource('')
+            searchTag('')
+            menu.open(e)
+          }}
+        />
       ) : (
-        <Picker data-testid={ids.favorites.filter} data-on={now.id === 'all' ? undefined : ''} aria-label={t('source.label', { name: now.label })} aria-haspopup="dialog" aria-expanded={menu.place !== null} onClick={menu.open}>
+        <Picker
+          data-testid={ids.favorites.filter}
+          data-on={now.id === 'all' ? undefined : ''}
+          aria-label={t('source.label', { name: now.label })}
+          aria-haspopup="dialog"
+          aria-expanded={menu.place !== null}
+          onClick={(e) => {
+            change(filter)
+            searchSource('')
+            searchTag('')
+            menu.open(e)
+          }}
+        >
           {now.id !== 'all' ? now.mark : <Stack>{covers.map((b) => <MiniCover key={b.id} face={faceOf(b)} />).reverse()}</Stack>}
           <span className="name">{now.label}</span>
           <Icon name="chevronDown" />
         </Picker>
       )}
-      <Popup control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={320}>
-        <Title>{t('source.title')}</Title>
-        <List>
-          {origins.map((o) => (
-            <Item key={o.id} data-testid={ids.favorites.filterOption} data-id={o.id} aria-pressed={o === now} onClick={() => favorites.filter(o.part)}>
-              {o.mark}
-              <span className="name">{o.label}</span>
-              {o.id !== 'all' && <small>{countOf(o.part)}</small>}
-              {o === now && <Icon name="check" />}
-            </Item>
-          ))}
-        </List>
-        {tags.length > 0 && (
-          <Tags>
-            <h3>{t('tags')}</h3>
-            <div>
-              {tags.map((tag) => (
-                <ToggleChip key={tag.id} testId={ids.favorites.filterOption} id={`tag:${tag.id}`} label={tag.name} pressed={filter.tagId === tag.id} onClick={() => favorites.filter({ tagId: filter.tagId === tag.id ? '' : tag.id })} />
+      <Popup phoneSheet control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={320}>
+        <Panel style={{ display: 'flex', flexDirection: 'column', maxHeight: 'min(620px, var(--popup-height, 72dvh))', gap: 8 }}>
+          <Title>{t('source.title')}</Title>
+          <div style={{ overflowWrap: 'anywhere', maxHeight: 46, overflow: 'auto', flexShrink: 0 }}>
+            {now.label} {tags.find((x) => x.id === active.tagId)?.name}
+          </div>
+          <input type="search" data-testid={ids.favorites.searchSource} aria-label={t('source.title')} placeholder={t('source.title')} value={sourceQuery} onChange={(e) => searchSource(e.target.value)} />
+          <List style={{ overflowY: 'auto', minHeight: 44, overscrollBehavior: 'contain' }}>
+            {origins
+              .filter((o) => matches(o.label, sourceQuery))
+              .sort((a, b) => Number(b === now) - Number(a === now))
+              .map((o) => (
+                <Item key={o.id} data-testid={ids.favorites.filterOption} data-id={o.id} aria-pressed={o === now} onClick={() => change({ ...active, ...o.part })}>
+                  {o.mark}
+                  <span className="name">{o.label}</span>
+                  {o.id !== 'all' && <small>{countOf(o.part)}</small>}
+                  {o === now && <Icon name="check" />}
+                </Item>
               ))}
-            </div>
-          </Tags>
-        )}
-        <Foot>
-          <Button testId={ids.favorites.filterReset} disabled={!narrowed} onClick={() => favorites.filter({ ...NOWHERE, tagId: '' })}>
-            {t('source.reset')}
-          </Button>
-          <Button testId={ids.favorites.filterDone} variant="filled" onClick={menu.close}>
-            {t('source.see', { count })}
-          </Button>
-        </Foot>
+            {!origins.some((o) => matches(o.label, sourceQuery)) && t('source.none')}
+          </List>
+          {tags.length > 0 && (
+            <>
+              <input type="search" data-testid={ids.favorites.searchTag} aria-label={t('tags')} placeholder={t('tags')} value={tagQuery} onChange={(e) => searchTag(e.target.value)} />
+              <Tags style={{ overflowY: 'auto', minHeight: 52, overscrollBehavior: 'contain' }}>
+                <div>
+                  {tags
+                    .filter((x) => matches(x.name, tagQuery))
+                    .sort((a, b) => Number(b.id === active.tagId) - Number(a.id === active.tagId))
+                    .map((tag) => (
+                      <ToggleChip key={tag.id} testId={ids.favorites.filterOption} id={`tag:${tag.id}`} label={tag.name} pressed={active.tagId === tag.id} onClick={() => change({ ...active, tagId: active.tagId === tag.id ? '' : tag.id })} />
+                    ))}
+                  {!tags.some((x) => matches(x.name, tagQuery)) && t('source.none')}
+                </div>
+              </Tags>
+            </>
+          )}
+          <Foot>
+            <Button testId={ids.favorites.filterReset} disabled={!narrowed} onClick={() => change({ ...active, ...NOWHERE, tagId: '' })}>
+              {t('source.reset')}
+            </Button>
+            <Button
+              testId={ids.favorites.filterDone}
+              variant="filled"
+              onClick={() => {
+                favorites.filter(active)
+                menu.close()
+              }}
+            >
+              {t('source.see', { count: menu.place ? filterFavorites(all, active).length : count })}
+            </Button>
+          </Foot>
+        </Panel>
       </Popup>
     </>
   )

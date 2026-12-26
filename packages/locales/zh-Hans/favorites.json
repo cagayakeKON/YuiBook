@@ -143,6 +143,7 @@
   "toBook": "回到书中",
   "others": "全部里有 {{count}} 条",
   "source": {
+    "none": "没有匹配项",
     "title": "筛选收藏",
     "label": "来源：{{name}}",
     "all": "全部来源",
@@ -161,13 +162,12 @@
     "oldest": "最早收藏",
     "book": "按书籍排序"
   },
+  "display": { "show": "显示", "title": "列表显示", "density": "疏密", "normal": "标准", "compact": "紧凑", "content": "词条内容", "reading": "读音", "meaning": "释义", "tags": "词性与重音", "quote": "原句摘要", "done": "完成" },
   "columns": {
     "label": "栏数",
     "1": "单列",
     "2": "双列",
     "3": "三列",
-    "to1": "切换为单列",
-    "to2": "切换为双列",
     "kept": "{{name}}，放得下时恢复",
     "laterClose": "已记住{{count}}列，关闭详情后恢复",
     "laterWide": "已记住{{count}}列，窗口够宽时恢复"

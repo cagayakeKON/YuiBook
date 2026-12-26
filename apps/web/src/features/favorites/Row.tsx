@@ -3,15 +3,15 @@ import { language } from '@yuibook/languages'
 import { wordClass } from '@yuibook/shared'
 import { type MouseEvent, memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteView, faceOf, favoriteMatch, markText } from '../../data/index.ts'
+import { type FavoriteDisplay, type FavoriteView, favoriteMatch, markText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, role } from '../../theme/index.ts'
 import { BookText, Button, holdable, Icon, Marked, type Point, useLongPress } from '../../ui/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
-import { MiniCover } from './covers.tsx'
-import { rowLook } from './look.ts'
+import { phoneWordLook, rowLook } from './look.ts'
+import { summaryLine } from './markedLine.ts'
 import { useFavorites } from './store.ts'
 
 /** 一条。都在同一张纸上，条和条之间只有一道细线，不各画各的卡片 */
@@ -31,6 +31,7 @@ const Cell = styled('li')({
   '@media (hover: hover)': { '&:not([data-on]):hover::before': { background: `color-mix(in srgb, ${role('surface')} 69%, transparent)` } },
 })
 const Body = styled('div')(rowLook)
+const MobileWord = styled('div')(phoneWordLook)
 /** 选多条时，「详情」的位置上是一个勾 */
 const Ghost = styled('span')({ visibility: 'hidden', display: 'inline-flex', alignItems: 'center', fontWeight: 500, whiteSpace: 'nowrap', '&::after': { content: 'none' }, '& > svg': { width: 16, height: 16, margin: '0 -3px 0 1px' } })
 const Check = styled('i')({
@@ -54,6 +55,7 @@ function Found({ text, query }: { text: string; query: string }) {
   return query ? <Marked parts={markText(text, query)} /> : text
 }
 interface Shown {
+  mobile?: FavoriteDisplay | undefined
   v: FavoriteView
   query: string
   /** 正在选多条：整条是一个按钮，里面不再放按钮，它们的位置照样空着，字就不会动 */
@@ -64,7 +66,7 @@ function Flag({ v }: { v: FavoriteView }) {
   return v.notesDiffer && <b className="flag">{t('note.twoShort')}</b>
 }
 /** 单词：读音在上，词用词性的颜色，后面是词性、重音和意思 */
-function WordRow({ v, query, picking, origin }: Shown & { origin: boolean }) {
+function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolean }) {
   const { t } = useTranslation('favorites')
   const lang = language(v.lang)
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
@@ -75,7 +77,7 @@ function WordRow({ v, query, picking, origin }: Shown & { origin: boolean }) {
     <>
       <span className="main">
         <span className="lemma">
-          {said && said !== v.text && (
+          {mobile?.reading !== false && said && said !== v.text && (
             <BookText className="reading" lang={lang}>
               <Found text={said} query={query} />
             </BookText>
@@ -84,18 +86,30 @@ function WordRow({ v, query, picking, origin }: Shown & { origin: boolean }) {
             <Found text={v.text} query={query} />
           </BookText>
         </span>
-        <span className="meaning">
-          <WordTags lang={v.lang} native={v.record.explainLang} word={word} />
-          <span className="gloss">
-            <Flag v={v} />
-            {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
+        {(!mobile || mobile.meaning || mobile.tags) && (
+          <span className="meaning">
+            {(!mobile || mobile.tags) && <WordTags lang={v.lang} native={v.record.explainLang} word={word} />}
+            {mobile?.meaning !== false && (
+              <span className="gloss">
+                <Flag v={v} />
+                {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
+              </span>
+            )}
           </span>
-        </span>
+        )}
       </span>
-      {origin && v.bookTitle && (
+      {origin && ((!mobile && v.bookTitle) || v.sentence) && (
         <span className="origin">
-          {v.book && <MiniCover face={faceOf(v.book)} />}
-          <BookText lang={v.book?.lang ?? v.lang}>{v.bookTitle}</BookText>
+          {v.sentence && (
+            <BookText className="context" lang={v.lang}>
+              <Marked parts={summaryLine(v)} />
+            </BookText>
+          )}
+          {!mobile && v.bookTitle && (
+            <BookText className="badge" lang={v.book?.lang ?? v.lang}>
+              {v.bookTitle}
+            </BookText>
+          )}
         </span>
       )}
       {!picking && (
@@ -107,7 +121,7 @@ function WordRow({ v, query, picking, origin }: Shown & { origin: boolean }) {
   )
 }
 /** 句子和语法：原文，下面是译文或意思。mixed 是和单词排在一起，写明是哪一种 */
-function PieceRow({ v, query, picking, mixed }: Shown & { mixed: boolean }) {
+function PieceRow({ v, query, picking, mixed, mobile }: Shown & { mixed: boolean }) {
   const { t } = useTranslation('favorites')
   return (
     <>
@@ -116,10 +130,12 @@ function PieceRow({ v, query, picking, mixed }: Shown & { mixed: boolean }) {
           {mixed && <i>{t(v.kind === 'grammar' ? 'edit.grammar' : 'edit.sentence')}</i>}
           <Found text={v.text} query={query} />
         </BookText>
-        <span className="translation">
-          <Flag v={v} />
-          {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
-        </span>
+        {mobile?.meaning !== false && (
+          <span className="translation">
+            <Flag v={v} />
+            {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
+          </span>
+        )}
       </span>
       {!picking && v.kind === 'sentence' && (
         <span className="sound">
@@ -131,6 +147,7 @@ function PieceRow({ v, query, picking, mixed }: Shown & { mixed: boolean }) {
 }
 
 export interface RowProps {
+  mobile?: FavoriteDisplay | undefined
   v: FavoriteView
   lazy: boolean
   /** 几种排在一起看 */
@@ -145,15 +162,16 @@ export interface RowProps {
   onMenu(v: FavoriteView, place: Point): void
 }
 /** 一条收藏。平时只有「详情」会打开详情，点别处什么都不发生 */
-export const Row = memo(function Row({ v, lazy, mixed, origin, current, picked, onOpen, onMenu }: RowProps) {
+export const Row = memo(function Row({ v, mobile, lazy, mixed, origin, current, picked, onOpen, onMenu }: RowProps) {
   const { t } = useTranslation('favorites')
   const query = useFavorites((s) => s.filter.query.trim())
   const hold = useLongPress()
   const picking = picked !== null
-  const shown = { v, query, picking }
+  const shown = { v, query, picking, mobile }
+  const Content = mobile && v.kind === 'word' ? MobileWord : Body
   return (
     <Cell data-card={v.id} data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(!picking && hold((place) => onMenu(v, place)))}>
-      <Body
+      <Content
         as={picking ? 'button' : 'div'}
         data-testid={ids.favorites.item}
         data-id={v.text}
@@ -170,7 +188,6 @@ export const Row = memo(function Row({ v, lazy, mixed, origin, current, picked, 
         {picking ? (
           <>
             <Ghost className="open" aria-hidden>
-              {t('details')}
               <Icon name="chevronRight" />
             </Ghost>
             <Check className="check">
@@ -178,11 +195,11 @@ export const Row = memo(function Row({ v, lazy, mixed, origin, current, picked, 
             </Check>
           </>
         ) : (
-          <Button className="open" testId={ids.favorites.details} data-id={v.text} data-key={v.id} iconEnd="chevronRight" aria-label={t('openDetail', { word: v.text })} aria-expanded={current} onClick={(e) => onOpen(v, e)}>
-            {t('details')}
+          <Button className="open" testId={ids.favorites.details} data-id={v.text} data-key={v.id} aria-label={t('openDetail', { word: v.text })} aria-expanded={current} onClick={(e) => onOpen(v, e)}>
+            <Icon name="chevronRight" />
           </Button>
         )}
-      </Body>
+      </Content>
     </Cell>
   )
 })

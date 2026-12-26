@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
-import { elevation, motion, role, SAFE_BOTTOM } from '../../../theme/index.ts'
+import { corner, elevation, motion, role, SAFE_BOTTOM, typeSize } from '../../../theme/index.ts'
 import { Pressable, useToastPlace } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
@@ -50,7 +50,7 @@ const SheetHead = styled('div')({
 })
 
 const SheetTitle = styled('h2')({
-  fontSize: 19,
+  fontSize: typeSize.subtitleLarge,
   lineHeight: '26px',
   fontWeight: 600,
   flex: 1,
@@ -65,7 +65,7 @@ const CloseBtn = styled(Pressable)({
     display: 'grid',
     placeItems: 'center',
     flex: 'none',
-    borderRadius: 22,
+    borderRadius: corner.pill,
     color: role('on-surface'),
   },
 })

@@ -10,6 +10,7 @@ import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, toast } from '../../ui/index.ts'
 import { Block, Card, Group, Lead } from './parts.tsx'
+import { QuoteSwitch } from './QuoteSwitch.tsx'
 import { NAMES, pickModel, showSection } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
@@ -84,6 +85,7 @@ export function ModelSettings() {
     <>
       <Lead>{t('models.lead')}</Lead>
       <Card>
+        <QuoteSwitch />
         <UseRow use="text" />
         <UseRow use="speech" />
       </Card>

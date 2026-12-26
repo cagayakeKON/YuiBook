@@ -470,6 +470,7 @@ export class Reader extends Base {
     background: this.get(ids.sound.backgroundSwitch),
     previous: this.get(ids.sound.previous),
     rail: this.get(ids.sound.rail),
+    clock: this.get(ids.sound.time),
     rate: this.get(ids.sound.rate),
     rateOption: (rate: number) => this.get(ids.sound.rateOption, String(rate)),
     voice: (v: 'recording' | 'ai') => this.get(ids.sound.voice, v),

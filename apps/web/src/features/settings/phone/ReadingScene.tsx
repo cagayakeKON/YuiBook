@@ -3,7 +3,7 @@ import { language, type NativeCode, readingPreview } from '@yuibook/languages'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
-import { role } from '../../../theme/index.ts'
+import { role, typeSize } from '../../../theme/index.ts'
 import { BookText } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
@@ -56,7 +56,7 @@ const Eyebrow = styled('div')({
   alignItems: 'center',
   gap: 6,
   marginBottom: 7,
-  fontSize: 12,
+  fontSize: typeSize.labelSmall,
   lineHeight: '16px',
   fontWeight: 550,
   letterSpacing: '.04em',
@@ -65,7 +65,7 @@ const Eyebrow = styled('div')({
 
 const OriginalWrap = styled('div')({
   '& > p': {
-    fontSize: 22,
+    fontSize: typeSize.title,
     lineHeight: 1.45,
     fontWeight: 500,
     letterSpacing: '.02em',
@@ -75,7 +75,7 @@ const OriginalWrap = styled('div')({
 })
 
 const Meaning = styled('p')({
-  fontSize: 14,
+  fontSize: typeSize.caption,
   lineHeight: '21px',
   fontWeight: 400,
   marginTop: 3,

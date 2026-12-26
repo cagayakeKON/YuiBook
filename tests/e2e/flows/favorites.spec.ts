@@ -318,12 +318,12 @@ test.describe('找', () => {
     await expect(f.none).toBeVisible()
     await expect(f.none.getByTestId(ids.favorites.others)).toHaveCount(0)
   })
-  test('原句里的字也找得到，列表里不写原句，说明在详情里看', async ({ app }) => {
+  test('原句里的字也找得到，详情保留整句', async ({ app }) => {
     const f = app.favorites
     // 这几个字只在原句里
     await f.find('横たえて')
     await expect(f.item('瓜実顔')).toBeVisible()
-    await expect(f.item('瓜実顔')).not.toContainText('横たえて')
+    await expect(f.item('瓜実顔')).toHaveAttribute('data-match', 'sentence')
     await expect(f.hint).toHaveText(text('favorites', 'hint.sentence'))
     await f.open('瓜実顔')
     await expect(f.detail.source).toContainText('横たえて')
@@ -384,6 +384,21 @@ test.describe('找', () => {
 })
 
 test.describe('来源和先后', () => {
+  test('来源和标签分别查找，清空输入后仍按选中的书和标签筛选', async ({ app }) => {
+    const f = app.favorites
+    await f.kind('all').click()
+    const filter = f.filter
+    await filter.button.click()
+    await filter.searchSource.fill('十夜')
+    await filter.option('夢十夜').click()
+    await filter.searchTag.fill('动作')
+    await filter.option('动作').click()
+    await filter.searchTag.clear()
+    await filter.searchSource.clear()
+    await expect(filter.done).toBeInViewport({ ratio: 1 })
+    await filter.done.click()
+    await expect(f.items).toHaveCount(4)
+  })
   test('书和标签一起用，标题旁边写着哪本书；一样样去掉，或者一次清掉', async ({ app }) => {
     const f = app.favorites
     await f.kind('all').click()
@@ -404,8 +419,10 @@ test.describe('来源和先后', () => {
     await expect(f.items).toHaveCount(inBook)
     await f.filter.button.click()
     await f.filter.reset.click()
-    await expect(f.items).toHaveCount(25)
     await expect(f.filter.reset).toBeDisabled()
+    await expect(f.items).toHaveCount(inBook)
+    await f.filter.done.click()
+    await expect(f.items).toHaveCount(25)
   })
   test('按着筛选看，看完详情回来，筛的还在；筛到一条都没有时能清掉', async ({ app }) => {
     const f = app.favorites
@@ -611,7 +628,7 @@ test.describe('栏数', () => {
     await f.items.first().waitFor()
     expect(await f.widths()).toHaveLength(phone(page) ? 1 : 2)
     // 手机只有一个按钮，在一栏和两栏之间换；宽屏三个都在
-    await expect(f.columnButtons).toHaveCount(phone(page) ? 1 : 3)
+    await expect(f.columnButtons).toHaveCount(phone(page) ? 0 : 3)
     const most = phone(page) ? 2 : 3
     await f.columns(most)
     expect(await f.widths()).toHaveLength(most)
@@ -626,7 +643,7 @@ test.describe('栏数', () => {
     expect(await f.widths()).toHaveLength(1)
   })
 
-  test('二十个词接着排成一片：两栏十行，三栏七行，不按句子、书、日子分段，也不写原句', async ({ app, page }) => {
+  test('手机按相邻来源分册，宽屏多列保持连续网格', async ({ app, page }) => {
     const f = app.favorites
     await f.add.click()
     await f.edit.text.fill('蜻蛉')
@@ -642,9 +659,17 @@ test.describe('栏数', () => {
           [3, 7],
         ] as const)) {
       await f.columns(columns)
-      await expect.poll(f.rows).toBe(rows)
+      if (phone(page) && columns === 2) {
+        const count = await f.root.locator('ul[data-columns]').evaluateAll((groups) => groups.reduce((n, g) => n + Math.ceil(g.children.length / 2), 0))
+        await expect.poll(f.rows).toBe(count)
+      } else await expect.poll(f.rows).toBe(rows)
     }
     const list = f.root.locator('[data-scroller]')
+    if (phone(page)) {
+      await expect(list.locator('h2').filter({ hasText: '夢十夜' }).first()).toBeVisible()
+      await expect(f.item('瓜実顔').locator('.context')).toHaveCount(0)
+      return
+    }
     await expect(list.locator('ul[data-columns]')).toHaveCount(1)
     await expect(list.locator('h2,h3,header')).toHaveCount(0)
     await expect(f.item('瓜実顔')).not.toContainText('輪郭')
@@ -816,4 +841,32 @@ test('没开详情时转过屏幕，眼前的那一条还在眼前；手机和�
     await expect(f.item(name)).toBeInViewport()
     await page.waitForTimeout(300)
   }
+})
+
+test('手机显示设置：隐藏释义保留原句与详情，两种栏数独立记住摘要', async ({ app, page }) => {
+  test.skip(!phone(page), '手机收藏')
+  const f = app.favorites
+  await page.setViewportSize({ width: 360, height: 800 })
+  const row = f.item('瓜実顔')
+  await expect(row.locator('.context mark')).toHaveText('瓜実顔')
+  await f.display.click()
+  await f.showMeaning.click()
+  await f.compact.click()
+  await f.doneDisplay.click()
+  await expect(row.locator('.gloss')).toHaveCount(0)
+  await expect(row.locator('.context')).toBeVisible()
+  await f.open('瓜実顔')
+  await expect(f.detail.source).toContainText('横たえて')
+  await f.leave()
+  await f.columns(2)
+  await expect(row.locator('.context')).toHaveCount(0)
+  await f.display.click()
+  await f.showQuote.click()
+  await f.doneDisplay.click()
+  await expect(row.locator('.context')).toBeVisible()
+  await app.reopen()
+  await expect(row.locator('.gloss')).toHaveCount(0)
+  await expect(row.locator('.context')).toBeVisible()
+  await f.columns(1)
+  await expect(row.locator('.context')).toBeVisible()
 })

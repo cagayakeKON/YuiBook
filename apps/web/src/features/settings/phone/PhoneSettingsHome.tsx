@@ -1,6 +1,6 @@
 import { isNativeLang, nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
-import { useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { useAccount } from '../../../data/account.ts'
@@ -20,7 +20,7 @@ import { PhoneIcon } from './icons.tsx'
 import { ReadingScene } from './ReadingScene.tsx'
 import { GroupBody, GroupLabel, GroupSection, InlineNote, InlinePickerBox, RowButton, RowName, RowStatic, RowTail, SegButton, SegGroup } from './styles.ts'
 
-export type InlinePicker = 'ui' | 'explain' | null
+export type InlinePicker = 'ui' | 'explain' | 'colors' | null
 
 const SYSTEM = 'system'
 
@@ -38,6 +38,7 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
   const { activeColor } = useThemeColorDisplay()
+  const closeColors = useCallback(() => onInlinePicker(null), [onInlinePicker])
   const colorLabel = useThemeColorLabel(activeColor)
   const here = useAccount((s) => s.here)
   const sync = useSync()
@@ -133,16 +134,22 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
             </SegGroup>
           </RowStatic>
 
-          <RowStatic data-row="">
+          <RowButton data-row="" data-testid={ids.settings.colors} aria-expanded={inlinePicker === 'colors'} onClick={() => togglePicker('colors')}>
             <span className="row-icon">
               <PhoneIcon name="palette" />
             </span>
             <RowName>{t('themeColor.label')}</RowName>
             <RowTail>
+              <span aria-hidden="true" style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: 'var(--primary)' }} />
               <span data-testid={ids.settings.themeColorValue}>{colorLabel}</span>
+              <PhoneIcon name={inlinePicker === 'colors' ? 'up' : 'down'} size={16} />
             </RowTail>
-            <ThemeColorPicker />
-          </RowStatic>
+          </RowButton>
+          {inlinePicker === 'colors' && (
+            <InlinePickerBox data-inline="">
+              <ThemeColorPicker onDone={closeColors} />
+            </InlinePickerBox>
+          )}
 
           <RowButton ref={uiTrigger} data-row="" data-testid={ids.settings.language} aria-expanded={inlinePicker === 'ui'} onClick={() => togglePicker('ui')}>
             <span className="row-icon">

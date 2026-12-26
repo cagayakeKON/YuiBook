@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, bodyOf, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useBackgroundPlayback, useData, useDataShallow, usesRecording } from '../../data/index.ts'
+import { type Book, bodyOf, excerpt, faceOf, firstChapter, percentOf, positionOf, savedSentences, stripLengths, timelineOf, useBackgroundPlayback, useData, useDataShallow, useSettings, usesRecording } from '../../data/index.ts'
 import { loadPosition } from '../../data/start.ts'
 import { clock } from '../../engine/time.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -85,14 +85,13 @@ const Track = styled('div')(({ theme }) => ({
 // 读和听一直在一行。字太长时在按钮里换行，两个一起变高，不切掉字
 const ReadingActions = styled('div')({
   display: 'grid',
-  gridTemplateColumns: 'minmax(0,1.08fr) minmax(0,1fr)',
+  gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
   gap: 12,
-  maxWidth: 360,
+  width: '100%',
   '& > button': { width: '100%', minWidth: 0, height: 'auto', minHeight: 50, padding: '6px 12px', lineHeight: '20px', whiteSpace: 'normal', wordBreak: 'keep-all' },
   '& > button:last-of-type': { fontSize: typeSize.bodySmall, backgroundColor: `color-mix(in srgb, ${role('primary')} 10%, ${role('paper')})`, color: role('primary') },
   '& .short': { display: 'none', fontVariantNumeric: 'tabular-nums' },
   '@container reading-actions (max-width: 299px)': {
-    gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr)',
     gap: 10,
     '& > button': { minHeight: 48, paddingInline: 6 },
     '& > button:last-of-type': { gap: 4, '& > .full': { display: 'none' }, '& > .short': { display: 'inline' } },
@@ -169,8 +168,9 @@ export function OpenBook({ book }: { book: Book }) {
   }
   const hold = useLongPress()
   const time = timelineOf(book)
-  const left = clock(at < 0 ? time.duration : Math.max(0, time.duration - (time.starts[at] ?? 0)))
-  const length = usesRecording(book) ? t(at < 0 ? 'playTotal' : 'playLeft', { time: left }) : t('listenAloud')
+  const rate = useSettings((s) => s.rate)
+  const left = clock((at < 0 ? time.duration : Math.max(0, time.duration - (time.starts[at] ?? 0))) / rate)
+  const length = usesRecording(book) ? t(at < 0 ? 'playTotal' : 'playLeft', { time: left }) : `${t('listenAloud')} ≈ ${left}`
   const progress = t('progressHint', { n: Math.max(0, at + 1), total, saved: saved.length })
   return (
     <Spread data-testid={ids.shelf.openBook} data-id={book.id}>
@@ -224,7 +224,7 @@ export function OpenBook({ book }: { book: Book }) {
             </Button>
             <Button testId={ids.shelf.play} variant="tonal" size="large" icon={playing ? 'pause' : 'play'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={play}>
               <span className="full">{playing ? t('pause') : length}</span>
-              <span className="short">{playing ? t('pause') : usesRecording(book) ? left : t('listenAloud')}</span>
+              <span className="short">{playing ? t('pause') : usesRecording(book) ? left : `≈ ${left}`}</span>
             </Button>
           </ReadingActions>
         </Controls>

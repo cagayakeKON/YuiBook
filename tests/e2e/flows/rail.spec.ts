@@ -61,6 +61,8 @@ test('宽屏的“界面”先是主题与外观：预览只有一份，深浅�
   await expect(app.settings.dialog.getByRole('heading', { level: 3 })).toHaveText(groups)
 
   // 从上到下：预览、深浅、主题色、界面语言、解释语言、安装与离线
+  await expect(app.settings.themeColor('book')).toBeHidden()
+  await app.settings.colors.click()
   const order = [preview, app.settings.theme('system'), app.settings.themeColor('book'), app.settings.language, app.settings.native, app.pwa.offlineStatus]
   const rows = await Promise.all(order.map(box))
   for (const [i, row] of rows.entries()) if (i) expect(row.y).toBeGreaterThanOrEqual(rows[i - 1]?.bottom ?? 0)

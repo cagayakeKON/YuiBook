@@ -150,6 +150,12 @@ function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boole
   )
   return (
     <>
+      {lang.readingAbove && (
+        <Line>
+          {t('ruby')}
+          <Switch testId={ids.reader.ruby} label={t('ruby')} checked={ruby} onChange={(on) => setSettings({ ruby: on })} />
+        </Line>
+      )}
       <Group>
         <Line>
           <span>
@@ -209,12 +215,6 @@ function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boole
           ]}
         />
       </Group>
-      {lang.readingAbove && (
-        <Line>
-          {t('ruby')}
-          <Switch testId={ids.reader.ruby} label={t('ruby')} checked={ruby} onChange={(on) => setSettings({ ruby: on })} />
-        </Line>
-      )}
       <Group>
         <h3>{direction}</h3>
         <Tiles<Turning>

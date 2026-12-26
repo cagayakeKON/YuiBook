@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { FavoriteView } from '../../data/index.ts'
-import { markedLine } from './markedLine.ts'
+import { markedLine, summaryLine } from './markedLine.ts'
 
 const view = (v: Partial<FavoriteView>) => ({ kind: 'word', text: '', reading: '', sentence: '', line: [], place: null, ...v }) as unknown as FavoriteView
 const marked = (v: Partial<FavoriteView>) => markedLine(view(v)).flatMap((s) => (s.mark ? [s.text] : []))
@@ -25,4 +25,11 @@ test('语法标出句子里写出来的那几个字，句子整句不标', () =>
   expect(marked({ kind: 'grammar', text: '〜ている', sentence: text })).toEqual(['ている'])
   expect(marked({ kind: 'grammar', text: '〜れる／られる', sentence: text })).toEqual([])
   expect(markedLine(view({ kind: 'sentence', sentence: text }))).toEqual([{ text }])
+})
+
+test('摘要略去句首时不拆开字符，保留两个命中和后文', () => {
+  const sentence = '彼女の小さな庭には🌿花と花がある。'
+  const parts = summaryLine(view({ text: '花', sentence, line: [{ text: '彼女の小さな庭には🌿' }, { text: '花', mark: true }, { text: 'と' }, { text: '花', mark: true }, { text: 'がある。' }] }))
+  expect(parts.map((p) => p.text).join('')).toBe('…な庭には🌿花と花がある。')
+  expect(parts.filter((p) => p.mark)).toHaveLength(2)
 })

@@ -6,6 +6,7 @@ import { type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore,
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
+import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leaveCover, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
@@ -13,7 +14,7 @@ import { bookFont, fonts, motion, role, SAFE_BOTTOM, visuallyHidden } from '../.
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
-import { player, useIsPlaying } from '../player/index.ts'
+import { player, useIsPlaying, usePlayer } from '../player/index.ts'
 import { PrepareLink } from '../prepare/index.ts'
 import { Correction, SoundPanel, useCorrectionRequest } from '../sound/index.ts'
 import { Bookmarks } from './Bookmarks.tsx'
@@ -211,7 +212,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   useEffect(() => {
     if (aside) toast(t('sound:aside'))
   }, [aside, t])
+  const paused = usePlayer(() => player.pausedIndex(book.id))
   const now = playing ? reading : at < 0 ? chapter.from : at
+  const audioIndex = paused >= 0 ? paused : now
   useEffect(() => dataStore.pin(book.id, chapter.id), [book.id, chapter.id])
   // 这一章做好了就读进来，前后各准备一章
   // 还在云端、这次没有拿到的，连上以后再拿
@@ -244,7 +247,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     if (useReader.getState().bookId === book.id) reader.confirm(book.id, session)
   }, [confirmed, session, flow.ready, flow.blank, chapter.blocks, book.id])
 
-  const toggle = () => (playing ? player.stop() : player.playBook(book.id, position.visible()))
+  const toggle = () => (playing ? player.stop() : paused >= 0 ? player.resume() : player.playBook(book.id, position.visible()))
   const overCover = plate && !flow.blank && (paged ? pages.page === 0 : scroll.atTop && !from)
   const onPlate = overCover && at < 0 && !playing
   const progress = percentShown(book, now, { onPlate, ended })
@@ -276,7 +279,47 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   /** 停在后面时，扉页仅在首页或第 0 块挂载时显示 */
   const withPlate = plate && (paged ? !flow.blank && (pages.page === 0 || flow.from === 0) : !from)
   const atEnd = pages.pages !== null && pages.page === pages.pages - 1 && !next
+  const enabled = useQuotes((s) => s.on)
+  // 只在停稳后量完整可见的句子。退出路径不做布局读取，也不等模型。
+  const stable = useRef<{ index: number; text: string }[]>([])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 翻页、重排、定位均使旧快照过期
+  useEffect(() => {
+    stable.current = []
+    const node = track.current
+    const viewport = frame.current
+    if (!enabled || !confirmed || !flow.ready || flow.blank || onPlate || bottomSheet || !node || !viewport) return
+    function capture() {
+      if (!node || !viewport || document.visibilityState !== 'visible') return
+      const bounds = viewport.getBoundingClientRect()
+      const lines = []
+      for (const el of node.querySelectorAll<HTMLElement>('[data-sentence]')) {
+        const index = Number(el.dataset.sentence)
+        const chapterHere = book.chapterAt(index)
+        if (chapterHere?.kind !== 'body' || el.closest('[data-style=heading]') || !latest.current.inView(index)) continue
+        const s = book.sentences[index]
+        if (!s || s.text === chapterHere.title) continue
+        const rects = Array.from(el.getClientRects())
+        if (rects.length && rects.every((b) => b.width && b.height && b.left >= bounds.left && b.right <= bounds.right && b.top >= bounds.top && b.bottom <= bounds.bottom)) lines.push({ index, text: s.text })
+      }
+      stable.current = lines
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const reset = () => {
+      clearTimeout(timer)
+      stable.current = []
+      if (document.visibilityState === 'visible') timer = setTimeout(capture, 1800)
+    }
+    reset()
+    node.addEventListener('scroll', reset)
+    document.addEventListener('visibilitychange', reset)
+    return () => {
+      clearTimeout(timer)
+      node.removeEventListener('scroll', reset)
+      document.removeEventListener('visibilitychange', reset)
+    }
+  }, [enabled, confirmed, flow.ready, flow.blank, layout, pages.page, chapter.id, at, book, onPlate, bottomSheet])
   const back = () => {
+    if (enabled && document.visibilityState === 'visible') onExit(book, stable.current)
     cancelNeighborLoads()
     flushLastPages()
     flow.fold()
@@ -413,7 +456,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           />
           {paged && !bottomSheet && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
           {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
-          {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={chapter} layout={layout} at={now} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
+          {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <SideAnalysis

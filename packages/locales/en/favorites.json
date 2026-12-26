@@ -152,6 +152,7 @@
   "toBook": "Back to the book",
   "others": "{{count}} in All",
   "source": {
+    "none": "No matches",
     "title": "Filter favorites",
     "label": "Source: {{name}}",
     "all": "All sources",
@@ -171,13 +172,12 @@
     "oldest": "Oldest first",
     "book": "By book"
   },
+  "display": { "show": "View", "title": "List display", "density": "Spacing", "normal": "Standard", "compact": "Compact", "content": "Entry content", "reading": "Reading", "meaning": "Meaning", "tags": "Word class and accent", "quote": "Sentence excerpt", "done": "Done" },
   "columns": {
     "label": "Columns",
     "1": "One column",
     "2": "Two columns",
     "3": "Three columns",
-    "to1": "Switch to one column",
-    "to2": "Switch to two columns",
     "kept": "{{name}}, back when there is room",
     "laterClose_one": "{{count}} column saved. It returns when you close the details.",
     "laterClose_other": "{{count}} columns saved. They return when you close the details.",

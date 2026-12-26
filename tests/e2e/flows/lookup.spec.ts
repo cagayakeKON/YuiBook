@@ -1,3 +1,5 @@
+import { GOOD } from '../../fakes/services.ts'
+import { wordsOf } from '../../fakes/writer.ts'
 import { expect, test, text } from '../test.ts'
 
 test.describe('查书里有的', () => {
@@ -198,19 +200,48 @@ test('点词看过以后，再自己打开查询，是从首页开始的', async
 test.describe('桌面独立查询扉页', () => {
   test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', isMobile: false, hasTouch: false })
 
-  test('扉页随书切换，缩窄保留草稿，查看示例时收起', async ({ app, page, services }) => {
+  test('精选书摘只在主动退出停稳的正文后选一次，查询不发请求', async ({ app, services, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
+    await app.settings.go('models')
+    await app.settings.quotes.click()
+    await app.settings.dismiss()
+    const reader = await app.openBook('yume')
+    await expect(reader.text).toBeVisible()
+    // 新书先显示扉页。真正翻到正文停稳才是一次有效的阅读。
+    await reader.nextPage.first().click()
+    await expect.poll(() => reader.firstInView()).toBeTruthy()
+    await page.waitForTimeout(2500)
+    expect(services.chats).toHaveLength(0)
+    await reader.showHeader()
+    await reader.back.click()
+    await expect(app.shelf.root).toBeVisible()
+    await expect.poll(() => services.chats.length).toBe(1)
+    const first = services.chats.at(0)
+    if (!first) throw Error('missing request')
+    const candidates: string[] = JSON.parse(wordsOf(first))
+    expect(candidates.length).toBeGreaterThan(0)
+    expect(candidates.length).toBeLessThanOrEqual(6)
+    expect(Array.from(candidates.join('')).length).toBeLessThanOrEqual(600)
+    await app.nav.lookup.click()
+    await expect(app.lookup.home).toBeVisible()
+    await expect(app.lookup.quote).toContainText(candidates[0] ?? '')
+    await app.reopen()
+    await expect(app.lookup.quote).toContainText(candidates[0] ?? '')
+    expect(services.chats).toHaveLength(1)
+  })
+  test('默认不发起书摘请求，切换书籍，缩窄保留草稿，查看示例时收起', async ({ app, page, services }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await app.start('/lookup')
     const { quote, input } = app.lookup
-    await expect(quote).toHaveAttribute('lang', 'ja')
-    await expect(quote).toContainText('こんな夢を見た。')
-    await expect(quote).toContainText('夢十夜 · 第一夜')
+    await expect(quote).toBeHidden()
     await input.fill('名残')
     await page.setViewportSize({ width: 1239, height: 820 })
     await expect(quote).toBeHidden()
     await expect(input).toHaveValue('名残')
     await page.setViewportSize({ width: 1240, height: 820 })
-    await expect(quote).toBeVisible()
+    await expect(quote).toBeHidden()
     await expect(input).toHaveValue('名残')
     await input.clear()
 
@@ -218,14 +249,12 @@ test.describe('桌面独立查询扉页', () => {
     await app.shelf.spine('alice').click()
     await expect(app.shelf.openBook).toHaveAttribute('data-id', 'alice')
     await app.nav.lookup.click()
-    await expect(quote).toHaveAttribute('lang', 'en')
-    await expect(quote).toContainText('Alice was beginning')
-    await expect(quote).toContainText('Alice’s Adventures in Wonderland')
+    await expect(quote).toBeHidden()
     await app.lookup.example('word').click()
     await expect(app.lookup.result).toHaveAttribute('data-kind', 'word')
     await expect(quote).toBeHidden()
     await app.lookup.back.click()
-    await expect(quote).toBeVisible()
+    await expect(quote).toBeHidden()
     expect(services.chats).toHaveLength(0)
   })
 })

@@ -153,6 +153,8 @@ export class App extends Base {
     nativeOption: (code: string) => this.get(partOf.option(ids.settings.nativeLanguage), code),
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
+    quotes: this.get(ids.settings.quotes),
+    colors: this.get(ids.settings.colors),
     themeColor: (id: string) => this.get(ids.settings.themeColor, id),
     themeColorCustom: this.get(ids.settings.themeColorCustom),
     themeColorValue: this.get(ids.settings.themeColorValue),
