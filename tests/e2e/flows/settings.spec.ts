@@ -13,6 +13,7 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
     await expect(app.settings.page).toBeHidden()
     await app.settings.close.click()
     await expect(app.nav.shelf).toHaveAttribute('aria-current', 'page')
+    await expect(app.settings.open).toBeFocused()
     return
   }
 

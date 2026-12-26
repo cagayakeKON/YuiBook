@@ -149,7 +149,7 @@ test('云端余量低只提醒，离线显示未知，恢复后可核实', async
   await close()
 })
 
-test('云端放不下了：红字点了直接到云端空间，任务里也说原因，书签照常同步', async ({ app, browser }) => {
+test('云端放不下了：手机点红字直接到云端空间，宽屏顺着齿轮的红点走到，任务里也说原因，书签照常同步', async ({ app, browser }) => {
   const { other, close } = await two(app, browser)
   const id = await importBook(app)
   await expect(other.shelf.book(id)).toBeVisible(SOON)
@@ -166,8 +166,15 @@ test('云端放不下了：红字点了直接到云端空间，任务里也说�
   await expect(app.reader.bookmarks.toggle).toHaveAttribute('aria-pressed', 'true')
   // 按应用内的返回键。整页重载会中断尚未写入本机数据库的书签。
   await app.reader.back.click()
-  await expect(app.account.full).toBeVisible(SOON)
-  await app.account.full.click()
+  await expect(app.account.full.or(app.settings.alerted)).toBeVisible(SOON)
+  if (await app.account.full.isVisible()) await app.account.full.click()
+  else {
+    await expect(app.settings.open).toHaveAccessibleName(`${text('common', 'nav.settings')} · ${text('account', 'full')}`)
+    await app.settings.open.click()
+    await expect(app.settings.section('account')).toContainText(text('account', 'full'))
+    await app.settings.section('account').click()
+    await app.account.cloud.click()
+  }
   await expect(app.account.notice).toContainText(text('account', 'full'))
   await app.settings.close.click()
   await app.jobs.entry.click()

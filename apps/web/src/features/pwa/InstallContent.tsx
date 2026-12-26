@@ -13,9 +13,7 @@ export interface PwaPanelActions {
   onOpenAccount?(): void
   onOpenCloud?(): void
   onOpenJobs?(): void
-  onDismissDialog?(): void
   defaultShowSteps?: boolean
-  defaultShowSync?: boolean
   heading?: 'h3' | 'h4'
 }
 
@@ -88,17 +86,12 @@ export function BrowserGuideSteps({ guide, heading = 'h4' }: { guide: ReturnType
   )
 }
 
-export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, onDismissDialog, heading = 'h4' }: Pick<PwaPanelActions, 'onOpenAccount' | 'onOpenCloud' | 'onOpenJobs' | 'onDismissDialog' | 'heading'>) {
+export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, heading = 'h4' }: Pick<PwaPanelActions, 'onOpenAccount' | 'onOpenCloud' | 'onOpenJobs' | 'heading'>) {
   const { t } = useTranslation('pwa')
   const { readiness, email } = useSyncReadiness()
   const recordsBad = readiness.records === 'expired' || readiness.records === 'failed'
   const uploadsBad = readiness.uploads === 'expired' || readiness.uploads === 'full' || readiness.uploads === 'failed'
   const Heading = heading
-
-  const openAndLeave = (action?: () => void) => {
-    onDismissDialog?.()
-    action?.()
-  }
 
   return (
     <Box data-testid={ids.pwa.syncPanel} data-state={readiness.confirmedComplete ? 'ready' : readiness.records}>
@@ -108,14 +101,9 @@ export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, onDis
           <p>{t('safariSync.guestBody')}</p>
           <p style={{ marginTop: 8 }}>{t('safariSync.mergeNote')}</p>
           <ActionBar>
-            <Button testId={ids.pwa.syncSignIn} variant="tonal" onClick={() => openAndLeave(() => accountDialog.open({ at: 'signIn' }))}>
+            <Button testId={ids.pwa.syncSignIn} variant="tonal" onClick={() => accountDialog.open({ at: 'signIn' })}>
               {t('action.signIn')}
             </Button>
-            {onDismissDialog && (
-              <Button testId={ids.pwa.importContinue} onClick={onDismissDialog}>
-                {t('action.continueSafari')}
-              </Button>
-            )}
           </ActionBar>
         </>
       ) : (
@@ -134,7 +122,7 @@ export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, onDis
           <p style={{ marginTop: 10 }}>{readiness.confirmedComplete ? t('safariSync.readyHint') : t('safariSync.checkHint')}</p>
           <ActionBar>
             {readiness.records === 'expired' ? (
-              <Button testId={ids.pwa.syncSignIn} variant="filled" onClick={() => openAndLeave(() => accountDialog.open({ at: 'signIn', email }))}>
+              <Button testId={ids.pwa.syncSignIn} variant="filled" onClick={() => accountDialog.open({ at: 'signIn', email })}>
                 {t('action.signInAgain')}
               </Button>
             ) : (
@@ -143,17 +131,17 @@ export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, onDis
               </Button>
             )}
             {onOpenAccount && (
-              <Button testId={ids.pwa.syncAccount} onClick={() => openAndLeave(onOpenAccount)}>
+              <Button testId={ids.pwa.syncAccount} onClick={onOpenAccount}>
                 {t('action.checkSync')}
               </Button>
             )}
             {onOpenCloud && readiness.showCloudAction && (
-              <Button testId={ids.pwa.syncCloud} onClick={() => openAndLeave(onOpenCloud)}>
+              <Button testId={ids.pwa.syncCloud} onClick={onOpenCloud}>
                 {t('action.openCloud')}
               </Button>
             )}
             {onOpenJobs && readiness.showJobsAction && (
-              <Button testId={ids.pwa.syncJobs} onClick={() => openAndLeave(onOpenJobs)}>
+              <Button testId={ids.pwa.syncJobs} onClick={onOpenJobs}>
                 {t('action.openJobs')}
               </Button>
             )}
@@ -164,14 +152,14 @@ export function SafariSyncReview({ onOpenAccount, onOpenCloud, onOpenJobs, onDis
   )
 }
 
-/** 设置的“界面”页、手机设置子页和安装弹窗共用的安装与离线内容 */
-export function PwaSettingsPanel({ onOpenAccount, onOpenCloud, onOpenJobs, onDismissDialog, defaultShowSteps = false, defaultShowSync = false, heading = 'h4' }: PwaPanelActions) {
+/** 设置的“界面”页和手机设置子页共用的安装与离线内容 */
+export function PwaSettingsPanel({ onOpenAccount, onOpenCloud, onOpenJobs, defaultShowSteps = false, heading = 'h4' }: PwaPanelActions) {
   const { t } = useTranslation('pwa')
   const state = usePwa()
   const controller = usePwaController()
   const { hasPersonal, email } = useSyncReadiness()
   const [stepsOpen, setStepsOpen] = useState(defaultShowSteps)
-  const [syncOpen, setSyncOpen] = useState(defaultShowSync)
+  const [syncOpen, setSyncOpen] = useState(false)
   const stepsTrigger = useRef<HTMLButtonElement>(null)
   const showInvite = canShowInstallInvite(state)
   const isSafariContext = (state.guide === 'ios-safari' || state.guide === 'ios-other' || state.guide === 'mac-safari') && !state.standalone
@@ -238,14 +226,14 @@ export function PwaSettingsPanel({ onOpenAccount, onOpenCloud, onOpenJobs, onDis
 
       {isSafariContext &&
         (hasPersonal || email || syncOpen) &&
-        (!syncOpen && !defaultShowSync ? (
+        (!syncOpen ? (
           <ActionBar style={{ marginTop: 0 }}>
             <Button testId={ids.pwa.importSyncToggle} variant="tonal" aria-expanded={false} onClick={() => setSyncOpen(true)}>
               {email ? t('action.checkSync') : t('action.viewSync')}
             </Button>
           </ActionBar>
         ) : (
-          <SafariSyncReview heading={heading} onOpenAccount={onOpenAccount} onOpenCloud={onOpenCloud} onOpenJobs={onOpenJobs} onDismissDialog={onDismissDialog} />
+          <SafariSyncReview heading={heading} onOpenAccount={onOpenAccount} onOpenCloud={onOpenCloud} onOpenJobs={onOpenJobs} />
         ))}
 
       <FootNote>{t('status.offlinePrepTip')}</FootNote>

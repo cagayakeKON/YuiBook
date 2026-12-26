@@ -327,7 +327,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     await expect(page.getByTestId(ids.app.tabs)).toBeVisible()
     await expect(page.getByTestId(ids.app.tabs).locator('button')).toHaveCount(4)
     await expect(page.getByTestId(ids.app.tabs).locator('[data-alert]')).toHaveCount(0)
-    await expect(app.pwa.dialog).toHaveCount(0)
+    await expect(app.pwa.guideSteps).toHaveCount(0)
 
     await app.settings.open.click()
     await expect(app.pwa.settingsRow).toBeVisible()
@@ -361,24 +361,28 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     await expect(app.pwa.installButton).toHaveCount(0)
     await expect(app.pwa.offlineStatus).toBeVisible()
 
-    // 2. 桌面宽屏：侧栏底部低强调入口、收窄侧栏提示与无障碍名称、弹窗键盘恢复与 appinstalled 隐藏。
+    // 2. 桌面宽屏：侧栏里没有安装邀请，展开和收窄都一样；从设置的“界面”看步骤，Esc 先收步骤，appinstalled 后隐藏。
     const desktopCtx = await browser.newContext({ baseURL, extraHTTPHeaders: elsewhere(), viewport: { width: 1440, height: 900 } })
     await desktopCtx.addInitScript(fakeSound)
     const desktopApp = new App(await desktopCtx.newPage())
     try {
       await desktopApp.start('/')
-      await expect(desktopApp.pwa.railInstall).toBeVisible()
+      // 收窄、设置、导入。没有读过书，也没有任务
+      const buttons = desktopApp.rail.getByRole('button')
+      await expect(buttons).toHaveCount(3)
       await desktopApp.page.getByTestId(ids.app.slim).click()
-      await expect(desktopApp.pwa.railInstall).toHaveAttribute('title', /.+/)
-      await expect(desktopApp.pwa.railInstall).toHaveAccessibleName(/.+/)
+      await expect(buttons).toHaveCount(3)
 
-      await desktopApp.pwa.railInstall.click()
-      await expect(desktopApp.pwa.dialog).toBeVisible()
+      await desktopApp.settings.go('look')
+      await desktopApp.pwa.howToButton.click()
+      await expect(desktopApp.pwa.guideSteps).toBeVisible()
       await desktopApp.page.keyboard.press('Escape')
-      await expect(desktopApp.pwa.dialog).toHaveCount(0)
+      await expect(desktopApp.pwa.guideSteps).toHaveCount(0)
+      await expect(desktopApp.pwa.howToButton).toBeFocused()
 
       await desktopApp.page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
-      await expect(desktopApp.pwa.railInstall).toHaveCount(0)
+      await expect(desktopApp.pwa.howToButton).toHaveCount(0)
+      await expect(desktopApp.pwa.offlineStatus).toBeVisible()
     } finally {
       await desktopCtx.close()
     }
@@ -394,8 +398,9 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     const firefoxApp = new App(await firefoxCtx.newPage())
     try {
       await firefoxApp.start('/')
-      await expect(firefoxApp.pwa.dialog).toHaveCount(0)
-      await firefoxApp.pwa.railInstall.click()
+      await expect(firefoxApp.pwa.guideSteps).toHaveCount(0)
+      await firefoxApp.settings.go('look')
+      await firefoxApp.pwa.howToButton.click()
       await expect(firefoxApp.pwa.guideSteps).toHaveAttribute('data-id', 'shortcut-only')
     } finally {
       await firefoxCtx.close()
@@ -411,7 +416,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     const webviewApp = new App(await webviewCtx.newPage())
     try {
       await webviewApp.start('/')
-      await expect(webviewApp.pwa.dialog).toHaveCount(0)
+      await expect(webviewApp.pwa.guideSteps).toHaveCount(0)
       await webviewApp.settings.open.click()
       await webviewApp.pwa.settingsRow.click()
       await expect(webviewApp.pwa.guideSteps).toHaveAttribute('data-id', 'embedded')
@@ -474,8 +479,11 @@ test.describe('Safari 首次导入引导、账号合并与分开选择及主屏�
     const homeApp = new App(await standaloneContext.newPage())
     try {
       await homeApp.start('/')
-      await expect(homeApp.pwa.railInstall).toHaveCount(0)
       await expect(homeApp.pwa.standaloneHint).toBeVisible()
+      await homeApp.settings.go('look')
+      await expect(homeApp.pwa.offlineStatus).toBeVisible()
+      await expect(homeApp.pwa.howToButton).toHaveCount(0)
+      await homeApp.settings.dismiss()
       await homeApp.pwa.standaloneSignIn.click()
       await homeApp.account.emailInput.fill(me)
       await homeApp.account.password.fill(PASSWORD)

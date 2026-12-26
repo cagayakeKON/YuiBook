@@ -7,6 +7,7 @@
     "usage": "Usage"
   },
   "scope": {
+    "appearance": "Theme and appearance",
     "app": "Whole app",
     "explain": "Explanations"
   },

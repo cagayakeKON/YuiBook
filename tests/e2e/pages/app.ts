@@ -34,7 +34,7 @@ export class App extends Base {
   readonly undo = this.get(partOf.action(ids.app.toast))
   readonly tabs = this.get(ids.app.tabs)
   readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.tabs.getByTestId(ids.app.settings) }
-  readonly theme = this.get(ids.app.theme)
+  readonly rail = this.get(ids.app.rail)
   readonly openImport = this.get(ids.app.import)
   readonly importing = {
     dialog: this.get(ids.import.dialog),
@@ -56,9 +56,6 @@ export class App extends Base {
     retryFile: this.get(ids.import.retryFile),
   }
   readonly pwa = {
-    railInstall: this.get(ids.pwa.railInstall),
-    dialog: this.get(ids.pwa.dialog),
-    dialogClose: this.get(ids.pwa.dialogClose),
     installButton: this.get(ids.pwa.installButton),
     howToButton: this.get(ids.pwa.howToButton),
     settingsRow: this.get(ids.pwa.settingsRow),
@@ -139,6 +136,8 @@ export class App extends Base {
   }
   readonly settings = {
     open: this.get(ids.app.settings),
+    /** 宽屏侧栏的齿轮，正带着红点 */
+    alerted: this.get(ids.app.settings).and(this.page.locator('[data-alert]')),
     dialog: this.get(ids.settings.dialog),
     page: this.get(ids.settings.page),
     root: this.get(ids.settings.dialog).or(this.get(ids.settings.page)),
@@ -231,7 +230,7 @@ export class App extends Base {
     sync: this.get(ids.account.sync),
     syncNow: this.get(ids.account.syncNow),
     elsewhere: this.get(ids.account.elsewhere),
-    /** 侧边栏、手机顶上“要重新登录”的入口 */
+    /** 手机书架顶上“要重新登录”“云端放不下了”的入口。宽屏上是齿轮的红点，见 settings.alerted */
     expired: this.get(ids.account.expired),
     full: this.get(ids.account.full),
     /** 云端空间：每本书占多少，移除了的能彻底删掉 */

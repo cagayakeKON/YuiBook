@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   cacheDir: 'node_modules/.vite-browser',
-  optimizeDeps: { entries: ['src/testing/browser.tsx'], exclude: ['lindera-wasm'] },
+  // 每个测试画面都先扫一遍。漏了的话，第一次跑时中途发现新的包会刷新页面，刚放上去的画面就没了
+  optimizeDeps: { entries: ['src/testing/browser.tsx', 'src/testing/*Browser.tsx'], exclude: ['lindera-wasm'] },
   server: { hmr: false },
 })

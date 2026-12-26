@@ -341,11 +341,12 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   accountExpired: {
     path: '/',
     go: async (app) => {
-      if (await app.account.expired.isVisible()) return
+      const alerted = app.account.expired.or(app.settings.alerted)
+      if (await alerted.isVisible()) return
       await openAccount(app)
       await app.page.context().clearCookies()
       await app.start()
-      await expect(app.account.expired).toBeVisible()
+      await expect(alerted).toBeVisible()
     },
   },
   accountAgain: {
@@ -408,14 +409,15 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   pwaInstall: {
     path: '/',
     go: async (app) => {
-      if (await app.pwa.railInstall.isVisible()) {
-        await app.pwa.railInstall.click()
-        await expect(app.pwa.dialog).toBeVisible()
-      } else {
-        await app.settings.open.click()
-        await app.pwa.settingsRow.click()
-        await expect(app.pwa.guideSteps).toBeVisible()
+      await app.settings.open.click()
+      await expect(app.pwa.settingsRow.or(app.settings.section('look'))).toBeVisible()
+      if (await app.pwa.settingsRow.isVisible()) await app.pwa.settingsRow.click()
+      else {
+        await app.settings.section('look').click()
+        await app.pwa.howToButton.click()
+        await app.pwa.guideSteps.scrollIntoViewIfNeeded()
       }
+      await expect(app.pwa.guideSteps).toBeVisible()
     },
   },
   accountOut: { path: '/', go: (app) => app.settings.go('account') },

@@ -5,19 +5,25 @@ import { useTranslation } from 'react-i18next'
 import { allFavorites, faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
-import { installDialog, usePwa, usePwaController } from '../features/pwa/index.ts'
-import { openRailSettings, setDark, useAttention, useDark } from '../features/settings/index.ts'
+import { openRailSettings, useSettingsAlert } from '../features/settings/index.ts'
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
-import { canShowInstallInvite } from '../platform/index.ts'
 import { ids } from '../testids.ts'
-import { ellipsis, hideScrollbar, hitArea, rail, role } from '../theme/index.ts'
+import { ellipsis, hideScrollbar, rail, role, stateLayer } from '../theme/index.ts'
 import { BookText, holdable, Icon, IconButton, Ring, Seal, useLongPress, Wordmark } from '../ui/index.ts'
 import { NAV } from './navigation.ts'
 import { useNav } from './useNav.ts'
 
 /** 展开的样子只在宽屏上有，用 data-wide 标出来；窄的样子是默认的 */
 const wide = (theme: Theme, style: CSSObject): CSSObject => ({ '[data-wide] &': { [theme.breakpoints.up('lg')]: style } })
+/** 侧栏左右的空。展开时每一行的图标中线离左边 40，字从 66 开始 */
+const SIDE = 12
+const ICON_CENTER = 40
+const TEXT_START = 66
+/** 展开时的一行：图标、印记、进度圈大小不同，也都在同两条竖线上 */
+const onGrid = (iconSize: number): CSSObject => ({ justifyContent: 'flex-start', gap: TEXT_START - ICON_CENTER - iconSize / 2, padding: `0 16px 0 ${ICON_CENTER - SIDE - iconSize / 2}px` })
+/** 矮的窗口：只留导航、任务和导入 */
+const SHORT = '@media (max-height:560px)'
 
 const Root = styled('nav')(({ theme }) => ({
   ...hideScrollbar,
@@ -25,13 +31,13 @@ const Root = styled('nav')(({ theme }) => ({
   flex: 'none',
   flexDirection: 'column',
   // 没有标志那一行时，第一个图标和旁边画面的上边对齐
-  padding: '24px 12px 12px',
+  padding: `24px ${SIDE}px 12px`,
   overflow: 'hidden auto',
   color: role('on-surface-variant'),
   background: role('surface'),
   [theme.breakpoints.up('sm')]: { display: 'flex', width: rail.narrow },
   [theme.breakpoints.up('lg')]: { width: rail.slim, paddingTop: 20, '&[data-wide]': { width: rail.wide } },
-  '@media (max-height:560px)': { paddingTop: 10 },
+  [SHORT]: { paddingTop: 10 },
 }))
 /** 标志和收窄的按钮。只有宽屏上有，别的时候整行都不占地方 */
 const Head = styled('div')(({ theme }) => ({
@@ -43,10 +49,11 @@ const Head = styled('div')(({ theme }) => ({
   marginBottom: 24,
   '& > [role=img]': { display: 'none' },
   [theme.breakpoints.up('lg')]: { display: 'flex' },
-  '@media (max-height:560px)': { display: 'none' },
+  [SHORT]: { display: 'none' },
   ...wide(theme, { justifyContent: 'space-between', paddingLeft: 14, marginBottom: 28, '& > [role=img]': { display: 'revert' } }),
 }))
-const Links = styled('div')(({ theme }) => ({ display: 'flex', flexDirection: 'column', gap: 8, ...wide(theme, { gap: 2 }) }))
+const Links = styled('div')(({ theme }) => ({ flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, [SHORT]: { gap: 4 }, ...wide(theme, { gap: 2 }) }))
+/** 书架、收藏、查询、设置都用它。前三个是链接，设置打开弹窗，样子和手感一样 */
 const LinkItem = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.caption,
   lineHeight: '16px',
@@ -58,18 +65,18 @@ const LinkItem = styled(ButtonBase)(({ theme }) => ({
   '&[aria-current]': { color: role('on-surface'), '& svg': { strokeWidth: 2.1 } },
   ...wide(theme, {
     ...theme.typography.subtitle1,
+    ...onGrid(24),
     lineHeight: '20px',
     flexDirection: 'row',
-    gap: 14,
     height: 48,
-    padding: '0 16px',
     borderRadius: 24,
+    backgroundImage: stateLayer.backgroundImage,
     '& > .label': { flex: 1, textAlign: 'left' },
     '& > small': { display: 'inline', fontSize: 13, fontVariantNumeric: 'tabular-nums', opacity: 0.9 },
     '&[aria-current]': { backgroundColor: role('secondary-container'), color: role('on-secondary-container') },
   }),
 }))
-/** 图标后面的一块底色，换画面时横着长开 */
+/** 图标后面的一块底色，换画面时横着长开。窄的时候，指着和按下的颜色也只在这一块上 */
 const Indicator = styled('span')(({ theme }) => ({
   position: 'relative',
   isolation: 'isolate',
@@ -77,22 +84,42 @@ const Indicator = styled('span')(({ theme }) => ({
   placeItems: 'center',
   width: 56,
   height: 32,
+  borderRadius: 16,
+  backgroundImage: stateLayer.backgroundImage,
   '[aria-current] > &': { color: role('on-secondary-container') },
   '[aria-current] > &::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, borderRadius: 16, background: role('secondary-container'), animation: 'indicator .32s cubic-bezier(.2,0,0,1)' },
-  ...wide(theme, { width: 24, '&&&::before': { display: 'none' } }),
+  // 账号或同步有事要用户处理：图标右上角一个小红点
+  '[data-alert] > &::after': { content: '""', position: 'absolute', top: 3, right: 'calc(50% - 15px)', width: 8, height: 8, borderRadius: '50%', background: role('error'), boxShadow: `0 0 0 2px ${role('surface')}` },
+  ...wide(theme, { width: 24, backgroundImage: 'none', '&&&::before': { display: 'none' } }),
 }))
+/** 最近在读。窗口不够高时先缩这一段，自己滚，下面的导入一直看得见 */
 const Recent = styled('div')(({ theme }) => ({
+  flex: '0 1 auto',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  marginTop: 12,
+  '&::before': { content: '""', flex: 'none', height: 1, margin: '0 16px', background: role('outline-variant') },
+  '& > h3': { ...theme.typography.caption, display: 'none', flex: 'none', padding: '14px 16px 0' },
+  [SHORT]: { display: 'none' },
+  ...wide(theme, { marginTop: 14, '& > h3': { display: 'block' } }),
+}))
+const RecentList = styled('div')(({ theme }) => ({
+  ...hideScrollbar,
+  minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
   gap: 8,
-  marginTop: 28,
-  '& > h3': { ...theme.typography.caption, display: 'none', padding: '0 14px 6px' },
-  '@media (max-height:560px)': { display: 'none' },
-  ...wide(theme, { alignItems: 'stretch', marginTop: 32, gap: 2, '& > h3': { display: 'block' } }),
+  // 占满侧栏的宽度，键盘停在一行上时，外面那一圈不被切掉
+  margin: `0 -${SIDE}px`,
+  padding: `12px ${SIDE}px`,
+  overflow: 'hidden auto',
+  ...wide(theme, { alignItems: 'stretch', gap: 2, paddingTop: 6 }),
 }))
 const RecentItem = styled(ButtonBase)(({ theme }) => ({
   ...holdable,
+  flex: 'none',
   gap: 12,
   width: 48,
   minHeight: 48,
@@ -101,81 +128,59 @@ const RecentItem = styled(ButtonBase)(({ theme }) => ({
   '& > span': { display: 'none', alignItems: 'baseline', gap: 8, flex: 1, textAlign: 'left' },
   '& b': { fontWeight: 600, fontSize: 15, lineHeight: '22px', color: role('on-surface'), flex: 1, ...ellipsis },
   '& small': { ...theme.typography.caption, fontVariantNumeric: 'tabular-nums' },
-  ...wide(theme, { width: 'auto', padding: '0 16px 0 14px', justifyContent: 'flex-start', '--seal': '28px', '& > span': { display: 'flex' } }),
+  ...wide(theme, { ...onGrid(28), width: 'auto', '--seal': '28px', '& > span': { display: 'flex' } }),
 }))
-const Foot = styled('div')(({ theme }) => ({ marginTop: 'auto', paddingTop: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, ...wide(theme, { flexFlow: 'row wrap', gap: 0 }) }))
-/** 有任务、要重新登录时才出现。窄的时候只有一圈 */
-const StateButton = styled(ButtonBase)(({ theme }) => ({
+/** 一直在最下面：有任务时是进度，然后是导入 */
+const Foot = styled('div')(({ theme }) => ({
+  position: 'relative',
+  flex: 'none',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 8,
+  marginTop: 'auto',
+  paddingTop: 12,
+  // 最近在读放不下时，在这里慢慢变淡，不把一行切成两半
+  '&::before': { content: '""', position: 'absolute', inset: 'auto 0 100%', height: 16, pointerEvents: 'none', background: `linear-gradient(transparent,${role('surface')})`, [SHORT]: { display: 'none' } },
+  ...wide(theme, { alignItems: 'stretch', gap: 4 }),
+}))
+/** 有任务时才出现。窄的时候只有一圈 */
+const JobsButton = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.subtitle1,
   lineHeight: '20px',
-  gap: 10,
   width: 48,
   height: 48,
   borderRadius: 24,
-  // 下面这几行的图标和字，和上面的导航在同两条竖线上
   '& > .text': { display: 'none' },
   '& small': { fontSize: 13, fontVariantNumeric: 'tabular-nums' },
-  '&[data-state=stopped] small, &[data-state=expired], &[data-state=full]': { color: role('error') },
-  ...wide(theme, { width: '100%', padding: '0 16px 0 12px', marginBottom: 4, '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
+  '&[data-state=stopped] small': { color: role('error') },
+  ...wide(theme, { ...onGrid(32), width: 'auto', '& > .text': { display: 'flex', flex: 1, justifyContent: 'space-between', alignItems: 'baseline' } }),
 }))
-/** 窄的时候和上面的导航一样，字写在图标下面。宽的时候只是一个图标 */
-const SettingsButton = styled(ButtonBase)(({ theme }) => ({
-  ...theme.typography.caption,
-  lineHeight: '16px',
-  flexDirection: 'column',
-  gap: 4,
-  width: 56,
-  height: 56,
-  borderRadius: 16,
-  // 只有图标时和旁边的图标按钮一样大，点击范围也一样
-  '@media (max-height:560px)': { height: 40, ...hitArea(4, 0), '& > .short': { display: 'none' } },
-  ...wide(theme, { width: 40, height: 40, borderRadius: 20, ...hitArea(4), '& > .short': { display: 'none' } }),
-}))
-/** 窄的时候和上面的导航一样，字写在图标下面 */
+/** 侧栏里唯一有底色的操作，颜色比选中的栏目淡。窄的时候和上面的导航一样，字写在图标下面 */
 const ImportButton = styled(ButtonBase)(({ theme }) => ({
   ...theme.typography.caption,
   lineHeight: '16px',
   flexDirection: 'column',
   gap: 4,
-  width: 56,
+  width: '100%',
   height: 56,
   borderRadius: 16,
+  color: role('on-primary-container'),
+  backgroundColor: `color-mix(in srgb, ${role('primary')} 10%, ${role('surface')})`,
+  '& > svg': { color: role('primary') },
   '& > .long': { display: 'none' },
-  '@media (max-height:560px)': { display: 'none' },
-  ...wide(theme, { ...theme.typography.subtitle1, lineHeight: '20px', flexDirection: 'row', gap: 15, width: 'auto', height: 48, borderRadius: 24, padding: '0 18px 0 17px', marginRight: 'auto', '& > .long': { display: 'inline' }, '& > .short': { display: 'none' } }),
-}))
-
-/** 低强调的安装入口：展开时在底栏上方占满一行，收窄时保留带提示和无障碍名称的 48×48 图标 */
-const InstallButton = styled(ButtonBase)(({ theme }) => ({
-  ...theme.typography.subtitle1,
-  lineHeight: '20px',
-  gap: 12,
-  width: 48,
-  height: 48,
-  borderRadius: 24,
-  color: role('on-surface-variant'),
-  '& > .text': { display: 'none', ...ellipsis },
-  '@media (max-height:560px)': { display: 'none' },
-  ...wide(theme, { width: '100%', minHeight: 44, height: 'auto', padding: '10px 16px 10px 14px', marginBottom: 4, justifyContent: 'flex-start', '& > .text': { display: 'block', flex: 1, textAlign: 'left' } }),
+  ...wide(theme, { ...theme.typography.subtitle1, ...onGrid(24), lineHeight: '20px', flexDirection: 'row', height: 48, borderRadius: 24, '& > .long': { display: 'inline' }, '& > .short': { display: 'none' } }),
 }))
 
 /** iPad 和电脑左边的导航栏 */
 export function Rail() {
-  const { t } = useTranslation(['common', 'pwa'])
+  const { t } = useTranslation()
   const go = useGo()
   const nav = useNav()
   const slim = useSettings((s) => s.slimRail)
-  const isDark = useDark()
   const jobs = useJobsEntry()
-  const attention = useAttention()
-  const pwaState = usePwa()
-  const pwaController = usePwaController()
-  const showInstall = canShowInstallInvite(pwaState)
-  const installLabel = pwaState.canPrompt ? t('pwa:rail.install') : t('pwa:rail.howTo')
-  const onInstallClick = () => {
-    if (pwaState.canPrompt) void pwaController.triggerInstall()
-    else installDialog.open(null)
-  }
+  const alert = useSettingsAlert()
+  const settingsLabel = alert ? `${t('nav.settings')} · ${alert}` : undefined
   const saved = useData((s) => allFavorites(s).length)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow((s) =>
@@ -210,55 +215,46 @@ export function Rail() {
             {n.key === 'favorites' && saved > 0 && <small>{saved}</small>}
           </LinkItem>
         ))}
+        <LinkItem data-testid={ids.app.settings} data-alert={alert ? '' : undefined} aria-haspopup="dialog" aria-label={settingsLabel} title={settingsLabel} onClick={openRailSettings}>
+          <Indicator>
+            <Icon name="gear" />
+          </Indicator>
+          <span className="label">{t('nav.settings')}</span>
+        </LinkItem>
       </Links>
       {recent.length > 0 && (
         <Recent>
           <h3>{t('nav.recent')}</h3>
-          {recent.map((b, i) => (
-            <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
-              <Seal face={faceOf(b)} size="var(--seal)" />
-              <span>
-                <BookText as="b" lang={b.lang}>
-                  {b.title}
-                </BookText>{' '}
-                <small>{percent[i]}%</small>
-              </span>
-            </RecentItem>
-          ))}
+          <RecentList>
+            {recent.map((b, i) => (
+              <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
+                <Seal face={faceOf(b)} size="var(--seal)" />
+                <span>
+                  <BookText as="b" lang={b.lang}>
+                    {b.title}
+                  </BookText>{' '}
+                  <small>{percent[i]}%</small>
+                </span>
+              </RecentItem>
+            ))}
+          </RecentList>
         </Recent>
       )}
       <Foot>
-        {attention && (
-          <StateButton data-testid={attention.testId} data-state={attention.state} title={attention.label} aria-label={attention.label} onClick={attention.open}>
-            <Ring percent={100} icon={attention.icon} bad />
-            <span className="text">{attention.label}</span>
-          </StateButton>
-        )}
         {jobs && (
-          <StateButton data-testid={ids.jobs.open} data-state={jobs.state} aria-label={jobs.label} title={jobs.label} onClick={openJobs}>
+          <JobsButton data-testid={ids.jobs.open} data-state={jobs.state} aria-label={jobs.label} title={jobs.label} onClick={openJobs}>
             <Ring {...jobs.ring} />
             <span className="text">
               {jobs.title}
               <small>{jobs.short}</small>
             </span>
-          </StateButton>
-        )}
-        {showInstall && (
-          <InstallButton data-testid={ids.pwa.railInstall} data-state={pwaState.canPrompt ? 'prompt' : 'guide'} title={installLabel} aria-label={installLabel} onClick={onInstallClick}>
-            <Icon name="install" size={22} />
-            <span className="text">{installLabel}</span>
-          </InstallButton>
+          </JobsButton>
         )}
         <ImportButton data-testid={ids.app.import} aria-label={t('nav.import')} onClick={() => openImport()}>
           <Icon name="plus" />
           <span className="short">{t('nav.importShort')}</span>
           <span className="long">{t('nav.import')}</span>
         </ImportButton>
-        <SettingsButton data-testid={ids.app.settings} aria-label={t('nav.settings')} title={t('nav.settings')} onClick={openRailSettings}>
-          <Icon name="settings" />
-          <span className="short">{t('nav.settings')}</span>
-        </SettingsButton>
-        <IconButton testId={ids.app.theme} icon={isDark ? 'sun' : 'moon'} label={isDark ? t('nav.toLight') : t('nav.toDark')} onClick={() => setDark(!isDark)} />
       </Foot>
     </Root>
   )

@@ -13,7 +13,7 @@ export interface Attention {
   label: string
   open(): void
 }
-/** 导航栏和手机书架上的红字：要重新登录，云端放不下了。点了直接去做。都好好的就是 null，不出现 */
+/** 手机书架上的红字：要重新登录，云端放不下了。点了直接去做。都好好的就是 null，不出现 */
 export function useAttention(): Attention | null {
   const { t } = useTranslation('account')
   const { here, trouble } = useAccount()
@@ -23,13 +23,16 @@ export function useAttention(): Attention | null {
   return full ? { testId: ids.account.full, state: 'full', icon: 'upload', label: t('full'), open: openCloudSpace } : null
 }
 
-/** 底栏红点和设置里的账号摘要共用原因。正常离线、等待上传和正在重试时不打扰。 */
-export function useSettingsAlert(phoneTab = true): string | undefined {
+/**
+ * 底栏、侧栏的红点和设置里的账号摘要共用原因。正常离线、等待上传和正在重试时不打扰。
+ * 手机上的快捷弹窗没有红点带路，all 写 false，只说要重新登录。
+ */
+export function useSettingsAlert(all = true): string | undefined {
   const { t } = useTranslation('account')
   const attention = useAttention()
   const signedIn = useAccount((s) => !!s.here)
   const failed = useSync((s) => !s.working && !!s.trouble && s.trouble !== 'offline')
   if (attention?.state === 'expired') return attention.label
-  if (!phoneTab) return undefined
+  if (!all) return undefined
   return attention?.label ?? (signedIn && failed ? t('sync.failedShort') : undefined)
 }
