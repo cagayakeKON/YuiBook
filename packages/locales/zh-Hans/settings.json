@@ -271,7 +271,7 @@
     "hint": "预置示例，不调用 AI"
   },
   "logs": {
-    "scope": "本机共 {{count, number}} 条记录",
+    "scope": "{{count, number}} / {{limit, number}} 行",
     "errors": "有 {{count, number}} 次错误",
     "newErrors": "{{count, number}} 条新错误",
     "noNew": "暂无新错误",
@@ -281,12 +281,10 @@
     "unsaved": "记录没有保存",
     "recent": "最近一次错误",
     "none": "暂无错误记录",
-    "refresh": "刷新摘要",
+    "refresh": "刷新日志",
     "temporary": "无法写入本机日志，当前页面关闭后新记录可能丢失。",
-    "retry": "重新下载",
-    "started": "已发起下载",
     "back": "返回检查",
-    "help": "如果问题持续，请下载日志，联系管理员。",
+    "help": "如果问题持续，请复制日志并联系管理员。",
     "save": "未能保存更改",
     "action": "刚才的操作未完成",
     "job": "后台任务中断",
@@ -294,7 +292,14 @@
     "key": "密钥操作中断",
     "import": "导入中断",
     "tasks": "未能启动后台任务",
-    "render": "当前页面无法显示"
+    "render": "当前页面无法显示",
+    "live": "实时日志",
+    "latest": "回到最新",
+    "empty": "暂无日志",
+    "level": "最低记录级别",
+    "info": "保存并显示所有日志",
+    "warning": "保存并显示警告和错误",
+    "error": "只保存并显示错误"
   },
   "phone": {
     "previewLabel": "阅读预览",
