@@ -136,7 +136,7 @@ const Root = styled('div')({
   display: 'flex',
   flex: 1,
   minHeight: 0,
-  '& > aside': { width: 272, flex: 'none', padding: '28px 12px 16px', background: role('surface-container'), overflow: 'hidden auto', '& > h2': { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '0 16px 20px' } },
+  '& > aside': { width: 'clamp(232px, 26%, 280px)', flex: 'none', padding: '28px 12px 16px', background: role('surface-container'), overflow: 'hidden auto', '& > h2': { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '0 16px 20px' } },
   '&:not([data-page]) > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
   '&[data-page]': {
     // 底栏和播放器不覆盖可滚动区域，键盘聚焦的按钮也要完整可见。

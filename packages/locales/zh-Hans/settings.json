@@ -271,6 +271,8 @@
   "logs": {
     "scope": "本机共 {{count, number}} 条记录",
     "errors": "有 {{count, number}} 次错误",
+    "newErrors": "{{count, number}} 条新错误",
+    "noNew": "暂无新错误",
     "span": "记录的时间",
     "profile": "账号",
     "guest": "访客",

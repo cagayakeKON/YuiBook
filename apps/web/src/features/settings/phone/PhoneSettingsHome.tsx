@@ -6,11 +6,11 @@ import { useStore } from 'zustand'
 import { useAccount } from '../../../data/account.ts'
 import { setSettings, useNativeLang, useSettings } from '../../../data/index.ts'
 import { useSync } from '../../../data/sync/index.ts'
-import { diagnostics } from '../../../diagnostics.ts'
 import { deepgram } from '../../../engine/deepgram/index.ts'
 import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids, partOf } from '../../../testids.ts'
 import { usePwa } from '../../pwa/index.ts'
+import { useLogStatus } from '../Diagnostics.tsx'
 import { useStored } from '../StoredContent.tsx'
 import type { Section } from '../store.ts'
 import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from '../ThemeColorPicker.tsx'
@@ -93,8 +93,7 @@ export function PhoneSettingsHome({ usage, inlinePicker, onInlinePicker, onOpenS
     stored === 'failed' ? { text: t('phone.home.loadFailed'), bad: true } : stored === null ? { text: '', bad: false } : stored.length === 0 ? { text: t('phone.home.savedEmpty'), bad: false } : { text: savedBytes > 0 ? t('usage.stored.size', { size: savedBytes }) : t('phone.home.savedItems'), bad: false }
 
   // 诊断日志
-  const errors = diagnostics.summary().errors
-  const logsStatus = errors > 0 ? { text: t('logs.errors', { count: errors }), bad: true } : { text: t('phone.home.noErrors'), bad: false }
+  const logsStatus = useLogStatus(t('phone.home.noErrors'))
 
   const pwaRowTitle = pwaState.standalone || pwaState.installed ? t('pwa:phoneRow.offlineTitle') : t('pwa:phoneRow.installTitle')
   const pwaRowStatus = pwaState.updateReady ? t('pwa:status.updateShort') : pwaState.offlineStatus === 'ready' ? t('pwa:status.readyShort') : pwaState.canPrompt ? t('pwa:action.install') : !pwaState.standalone && !pwaState.installed ? t('pwa:action.howToShort') : ''

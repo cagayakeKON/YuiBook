@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAccount } from '../../data/account.ts'
 import { diagnostics } from '../../diagnostics.ts'
@@ -9,7 +9,15 @@ import { Button, Icon } from '../../ui/index.ts'
 import { useLogDownload } from '../../ui/LogDownload.tsx'
 import { Card, Lead, Line } from './parts.tsx'
 
-/** 最上面先说好不好、有多少条。高度不变，下面的下载按钮就不会跑 */
+/** 设置入口只提醒尚未查看的错误，查看历史不改变日志本身。 */
+export function useLogStatus(empty: string, open = true) {
+  const { t } = useTranslation('settings')
+  const unread = useSyncExternalStore(diagnostics.subscribe, () => (open ? diagnostics.unreadErrors() : null))
+  if (unread) return { text: t('logs.newErrors', { count: unread }), bad: true }
+  return { text: unread === null ? empty : t('logs.noNew'), bad: false }
+}
+
+/** 历史摘要的高度不变，下面的下载按钮就不会跑 */
 const Status = styled('div')({
   display: 'grid',
   gridTemplateColumns: '44px minmax(0,1fr)',
@@ -20,7 +28,6 @@ const Status = styled('div')({
   borderRadius: radius.field,
   background: role('paper'),
   '& > i': { display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: corner.pill, background: role('secondary-container'), color: role('on-secondary-container') },
-  '&[data-bad] > i': { background: `color-mix(in srgb, ${role('error')} 14%, transparent)`, color: role('error') },
   '& b': { display: 'block', fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500 },
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
@@ -33,6 +40,7 @@ export function Diagnostics() {
   const { t, i18n } = useTranslation(['settings', 'common', 'account'])
   const here = useAccount((s) => s.here)
   const [scope, setScope] = useState(diagnostics.summary)
+  useEffect(() => scope.markSeen(), [scope])
   const refresh = () => setScope(diagnostics.summary())
   const { status, save } = useLogDownload(refresh)
   const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
@@ -40,9 +48,9 @@ export function Diagnostics() {
   return (
     <>
       <div data-testid={ids.settings.logSummary} data-count={count} aria-live="polite">
-        <Status data-bad={errors ? '' : undefined}>
+        <Status>
           <i>
-            <Icon name={errors ? 'warning' : 'check'} size={22} />
+            <Icon name={errors ? 'clock' : 'check'} size={22} />
           </i>
           <div>
             <b>{errors ? t('logs.errors', { count: errors }) : t('logs.none')}</b>

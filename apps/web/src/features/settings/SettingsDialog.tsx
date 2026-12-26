@@ -8,7 +8,6 @@ import { useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
 import { useNativeLang, useSettings } from '../../data/index.ts'
 import { needsSignIn } from '../../data/sync/index.ts'
-import { diagnostics } from '../../diagnostics.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { chosenModel, modelName, USES } from '../../engine/models.ts'
 import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
@@ -18,7 +17,7 @@ import { type Pane, PaneDialog, toast } from '../../ui/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { AppSettings } from './AppSettings.tsx'
 import { CloudSettings } from './CloudSettings.tsx'
-import { Diagnostics } from './Diagnostics.tsx'
+import { Diagnostics, useLogStatus } from './Diagnostics.tsx'
 import { KeySettings } from './KeySettings.tsx'
 import { LookSettings } from './LookSettings.tsx'
 import { ModelPicker } from './ModelPicker.tsx'
@@ -116,7 +115,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
   }, [open])
 
   const changed = USES.filter((u) => models[u]).length
-  const errors = open ? diagnostics.summary().errors : 0
+  const logsStatus = useLogStatus(t('logs.none'), open)
   const panes: Pane<Section>[] = [
     {
       id: 'look',
@@ -158,7 +157,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       id: 'diagnostics',
       icon: 'save',
       title: t('common:diagnostics.title'),
-      summary: [errors ? { text: t('logs.errors', { count: errors }), bad: true } : { text: t('logs.none') }],
+      summary: [logsStatus],
     },
   ]
   const subpage = () => {

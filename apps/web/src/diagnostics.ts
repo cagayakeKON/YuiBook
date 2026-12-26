@@ -149,6 +149,8 @@ export interface Notice {
   operation?: number
 }
 type Local = Pick<Storage, 'getItem' | 'setItem'>
+type Viewed = { time: number; count: number }
+const newer = (a: Viewed, b: Viewed) => a.time > b.time || (a.time === b.time && a.count > b.count)
 const WEEK = 7 * 86400000
 const isError = (entry: Entry) => entry.level === 'error' || entry.level === 'critical'
 /** 提示信息和调用栈分开处理，界面传来的额外字段不写入日志。 */
@@ -167,6 +169,32 @@ export function createDiagnostics(now = Date.now) {
   let local: Local | undefined
   let name = ''
   let last: string | null = null
+  let viewed: Viewed = { time: -1, count: 0 }
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  // 只保存已显示的最后一个错误的时间和同毫秒内的错误数，独立于可下载的日志。
+  const refreshViewed = () => {
+    try {
+      const saved = JSON.parse(local?.getItem(name + '/viewed') ?? 'null')
+      if (Number.isSafeInteger(saved?.time) && Number.isSafeInteger(saved?.count) && saved.count > 0 && saved.count <= 1000 && newer(saved, viewed)) viewed = saved
+    } catch {
+      // 标记损坏或无法读取时沿用本页进度，不影响日志。
+    }
+  }
+  const markSeen = (key: string, snapshot: Viewed) => {
+    if (key !== name) return
+    refreshViewed()
+    if (!newer(snapshot, viewed)) return
+    viewed = snapshot
+    try {
+      local?.setItem(name + '/viewed', JSON.stringify(viewed))
+    } catch {
+      // 无法写入时仍在本页消除提醒。
+    }
+    notify()
+  }
   const refresh = () => {
     if (!local) return
     try {
@@ -198,12 +226,15 @@ export function createDiagnostics(now = Date.now) {
   const open = (key: string, target?: Local) => {
     name = key
     events = []
+    viewed = { time: -1, count: 0 }
     notices.setState([], true)
     seen = new WeakMap()
     local = target
     last = null
     refresh()
+    refreshViewed()
     persist()
+    notify()
   }
   const report = (event: Notice, cause?: unknown, componentStack?: string | null) => {
     const entry = clean({ ...event, time: now() })
@@ -220,6 +251,7 @@ export function createDiagnostics(now = Date.now) {
       current.entry = recorded
       if (key) seen.set(key, current)
       persist()
+      notify()
     }
     if (entry.level === 'info' || event.visible || (event.recovering && entry.level !== 'critical')) return
     // 已消费的普通提示不因较晚结束的上层请求重现。再次主动补存仍能取回严重提示。
@@ -249,6 +281,28 @@ export function createDiagnostics(now = Date.now) {
     open,
     report,
     notices,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === name || event.key === name + '/viewed') listener()
+      }
+      if (typeof window !== 'undefined') window.addEventListener('storage', onStorage)
+      return () => {
+        listeners.delete(listener)
+        if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage)
+      }
+    },
+    /** null 表示没有错误记录，0 表示有历史记录且都已查看。 */
+    unreadErrors() {
+      refresh()
+      trim()
+      refreshViewed()
+      const errors = events.filter(isError)
+      if (!errors.length) return null
+      const later = errors.filter((e) => e.time > viewed.time).length
+      const same = errors.filter((e) => e.time === viewed.time).length
+      return later + Math.max(0, same - viewed.count)
+    },
     /** 将本页已经记录过的原因关联到一次状态更新，原始异常不会进入状态、数据库或跨页消息。 */
     relate(cause: unknown, state: object) {
       if (!cause || typeof cause !== 'object') return
@@ -265,7 +319,18 @@ export function createDiagnostics(now = Date.now) {
       trim()
       const sorted = [...events].sort((a, b) => a.time - b.time)
       const lastError = sorted.findLast(isError)
-      return { ...counts(), first: sorted[0]?.time, last: sorted.at(-1)?.time, lastError: lastError && clean(lastError), temporary: !local }
+      const key = name
+      const snapshot = lastError && { time: lastError.time, count: sorted.filter((e) => e.time === lastError.time && isError(e)).length }
+      return {
+        ...counts(),
+        first: sorted[0]?.time,
+        last: sorted.at(-1)?.time,
+        lastError: lastError && clean(lastError),
+        temporary: !local,
+        markSeen() {
+          if (snapshot) markSeen(key, snapshot)
+        },
+      }
     },
     export() {
       refresh()

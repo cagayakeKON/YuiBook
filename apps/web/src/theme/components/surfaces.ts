@@ -32,9 +32,12 @@ export const surfaces: Components<Theme> = {
             props: { size: 'panes' },
             style: {
               overflow: 'hidden',
-              width: 'min(960px, calc(100vw - 48px))',
-              height: 'min(900px, calc(100dvh - 32px))',
-              [theme.breakpoints.down(720)]: { width: '100%', height: '100%', maxHeight: 'none', margin: 0, borderRadius: 0 },
+              // 桌面按宽度定高，竖屏平板给分类留足高度，矮窗口上下各留 24px。
+              width: 'min(clamp(960px, 72vw, 1080px), calc(100vw - 48px))',
+              aspectRatio: '3 / 2',
+              minHeight: 'min(640px, calc(100dvh - 48px))',
+              maxHeight: 'calc(100dvh - 48px)',
+              [theme.breakpoints.down(720)]: { width: '100%', height: '100%', aspectRatio: 'auto', minHeight: 0, maxHeight: 'none', margin: 0, borderRadius: 0 },
             },
           },
         ],

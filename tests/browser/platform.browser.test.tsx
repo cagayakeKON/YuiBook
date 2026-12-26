@@ -166,6 +166,38 @@ test('补存弹窗只去重同一异常，另一个任务空间不足仍需排�
   expect(await run(page, 'log')).not.toContain('private path')
 })
 
+test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立使用', async ({ page }) => {
+  await page.setViewportSize({ width: 2548, height: 1269 })
+  await run(page, 'mountSettings')
+  const sections = page.getByTestId(ids.settings.section)
+  const size = () =>
+    sections.first().evaluate((button) => {
+      const dialog = button.closest('[role="dialog"]')
+      const rail = button.closest('aside')
+      if (!dialog || !rail) throw Error('设置未分栏')
+      return { width: dialog.clientWidth, height: dialog.clientHeight, rail: rail.clientWidth }
+    })
+  const wide = await size()
+  expect(wide.width / wide.height).toBeCloseTo(1.5, 1)
+  expect(wide.rail / wide.width).toBeCloseTo(0.26, 2)
+  await sections.last().click()
+  expect(await size()).toEqual(wide)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const desktop = await size()
+  expect(desktop.width).toBeLessThan(wide.width)
+  expect(desktop.width / desktop.height).toBeCloseTo(1.5, 1)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const portrait = await size()
+  expect(portrait.width).toBeLessThanOrEqual(820 - 48)
+  expect(portrait.rail).toBeLessThan(portrait.width / 3)
+  await page.setViewportSize({ width: 1024, height: 576 })
+  expect((await size()).height).toBeLessThanOrEqual(576 - 48)
+  await sections.first().click()
+  await sections.last().click()
+  await expect(page.getByTestId(ids.app.logDownload)).toBeInViewport()
+  await expect(page.getByTestId(ids.settings.close)).toBeInViewport()
+})
+
 test('设置里换一类，内容滑进来的时候，弹窗外框不会多出滚动条', async ({ page }) => {
   await run(page, 'mountSettings')
   const sections = page.getByTestId(ids.settings.section)
