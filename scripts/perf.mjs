@@ -5,9 +5,10 @@
  *   node scripts/perf.mjs --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --baseline <基线dist> --dist apps/web/dist --device ipad-landscape --book paired-long --trials 30
  *   node scripts/perf.mjs --dist apps/web/dist --device desktop --book paired-long --scenarios diagnose
- *   node scripts/perf.mjs --builds "A=<dist-a>,B=<dist-b>@main,C=<dist-b>@worker" --device ipad-landscape --book paired-long --trials 30 --only cold-launch-cover-miss
+ *   node scripts/perf.mjs --builds "A=<dist>,B=<dist>@novt,C=<dist>@norise" --device ipad-landscape --book paired-long --trials 3 --only exit-back
  *
- * 每个版本写成 名字=打包目录，后面可以加 @main、@worker、@off，只在这次隔离的资料里打开候选的估算方式。
+ * 每个版本写成 名字=打包目录，后面可以加：@novt 去掉浏览器自带的过场，@norise 去掉书脊和摊开的书进场的动画，@novt-norise 两样都去掉。
+ * 同一份打包只差这一样，用来分清时间是谁花的，不是产品的开关。
  * 计时从输入事件算起，分开记：首个反馈、正确的正文、能点到正文、过场结束、后台补排结束；
  * 停顿分成过场里的和过场以后的两段。探针在输入之前就装好，不会漏掉最早的几帧。
  *
@@ -107,7 +108,7 @@ function parseArgs(argv) {
       i++
     } else if (k === '--builds' && v) {
       args.builds = v.split(',').map((one) => {
-        const [, label, path, variant] = /^([^=]+)=(.+?)(?:@(off|main|worker))?$/.exec(one.trim()) ?? []
+        const [, label, path, variant] = /^([^=]+)=(.+?)(?:@(novt|norise|novt-norise))?$/.exec(one.trim()) ?? []
         if (!label || !path) throw new Error(`Bad --builds entry: ${one}`)
         return { label, dist: resolve(path), variant: variant ?? null }
       })
@@ -239,9 +240,17 @@ async function launchIsolated(devCfg, userDataDir, motion, origin, variant = nul
     (url) => /^(https?|wss?):$/.test(url.protocol) && url.origin !== origin,
     (route) => route.abort(),
   )
+  await ctx.addInitScript((v) => {
+    if (v?.includes('novt')) delete Document.prototype.startViewTransition
+    if (v?.includes('norise'))
+      document.addEventListener('DOMContentLoaded', () => {
+        const css = document.createElement('style')
+        css.textContent = '[data-testid="shelf-page"] *, [data-testid="shelf-page"] *::before { animation: none !important }'
+        document.head.append(css)
+      })
+  }, variant)
+  // 要排在后面：探针会包住自带的过场，先装探针就去不掉了
   await ctx.addInitScript(PROBE_SCRIPT, PROBE_IDS)
-  // 只在这份隔离的资料里打开候选，和用户的资料无关
-  await ctx.addInitScript((v) => (v ? localStorage.setItem('yuibook.reader.estimate', v) : localStorage.removeItem('yuibook.reader.estimate')), variant)
   const page = ctx.pages()[0] ?? (await ctx.newPage())
   return { ctx, page }
 }
@@ -575,6 +584,8 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
 
 /** 先装好探针再点，最早的几帧也算得进去 */
 async function measureOpenAction(page, targetId, triggerFn, { timeoutMs = 15_000 } = {}) {
+  // 上一次合上的书在过场以后一份一份拆，拆完了再量下一次
+  await page.waitForFunction(() => !document.querySelector('[data-closed]'), null, { timeout: 5000 })
   await page.evaluate((opts) => void window.__perf.arm('open', opts), { targetId, timeout: timeoutMs })
   await triggerFn()
   return page.evaluate(() => window.__perf.result())
@@ -611,6 +622,11 @@ const COLD = {
   // 字一出来马上往回翻、往后翻
   'cold-turn-back-miss': { entry: 'cover', miss: true, idle: 500, turn: 'ArrowLeft' },
   'cold-turn-next-miss': { entry: 'cover', miss: true, idle: 500, turn: 'ArrowRight' },
+  // 整章还在后面排的时候就返回；等整章排完再返回
+  'exit-during-pagination': { entry: 'cover', miss: true, idle: 500, exit: 'early' },
+  'exit-after-pagination': { entry: 'cover', miss: true, idle: 500, exit: 'settled' },
+  // 整章排到一半就合上，再点开同一本
+  'reopen-unfinished': { entry: 'cover', miss: true, idle: 500, exit: 'early', again: true },
 }
 const CORE_COLD = new Set(['cold-launch-cover-hit', 'cold-launch-cover-miss', 'first-open-miss', 'reopen-restarted-hit'])
 const coldScenarios = (args, meta, devCfg) =>
@@ -622,7 +638,7 @@ const coldScenarios = (args, meta, devCfg) =>
   })
 
 async function runColdLaunchTrial(devCfg, motion, origin, build, meta, name) {
-  const { entry, miss, idle, turn } = COLD[name]
+  const { entry, miss, idle, turn, exit, again } = COLD[name]
   const trialDir = mkdtempSync(join(tmpdir(), 'yb-trial-'))
   cpSync(build.seed, trialDir, { recursive: true })
   const cacheState = meta.actualLayout === 'scroll' ? 'scroll-cold-restarted' : miss ? 'paged-cache-miss' : 'restarted-lastPage-hit'
@@ -643,6 +659,19 @@ async function runColdLaunchTrial(devCfg, motion, origin, build, meta, name) {
       await from.click()
       await page.waitForFunction((id) => window.__perf.sentenceVisibleInViewport(id).ok, meta.targets.midVisible, { timeout: 15_000 })
       return { ...(await measureTurn(page, turn)), buildId, cacheState }
+    }
+    if (exit) {
+      await from.click()
+      await page.waitForFunction((id) => window.__perf.sentenceVisibleInViewport(id).ok, meta.targets.midVisible, { timeout: 15_000 })
+      // 过场放完、点得到返回
+      if (exit === 'settled') await page.waitForFunction((rp) => document.querySelector(`[data-testid="${rp}"]`)?.getAttribute('data-state') === 'ready', ids.reader.page, { timeout: 30_000 })
+      await page.waitForTimeout(450)
+      const stateAtExit = await page.getByTestId(ids.reader.page).getAttribute('data-state')
+      const back = page.getByTestId(ids.reader.back)
+      const left = await measureExitAction(page, () => back.click())
+      if (!again) return { ...left, buildId, cacheState, stateAtExit }
+      await page.waitForTimeout(300)
+      return { ...(await measureOpenAction(page, meta.targets.midVisible, () => from.click())), buildId, cacheState: 'unfinished', stateAtExit }
     }
     const openRes = await measureOpenAction(page, meta.targets.midVisible, () => from.click())
     return { ...openRes, bootToClickableMs, buildId, cacheState }
@@ -1141,7 +1170,32 @@ async function runDiagnose(origin, seedDir, meta) {
   }
 }
 
-const FIELDS = ['feedbackMs', 'textMs', 'interactiveMs', 'animEndMs', 'backfillEndMs', 'usableMs', 'animStallMs', 'animPctUnder20ms', 'laterStallMs', 'longestStallMs', 'longTaskMaxMs', 'pctUnder20ms', 'bootToClickableMs', 'measuredBlocks', 'mountedBlocks', 'peakNodes', 'peakHeapMB']
+const PHASES = ['navMs', 'snapStartMs', 'snapDoneMs', 'commitMs', 'frameMs', 'snapReadyMs', 'moveMs', 'snapEndMs']
+const FIELDS = [
+  'feedbackMs',
+  'textMs',
+  'clearMs',
+  'interactiveMs',
+  'animEndMs',
+  'backfillEndMs',
+  'usableMs',
+  'animStallMs',
+  'animPctUnder20ms',
+  'laterStallMs',
+  'longestStallMs',
+  'longTaskMaxMs',
+  'pctUnder20ms',
+  'bootToClickableMs',
+  'measuredBlocks',
+  'reusedBlocks',
+  'waitMs',
+  'costMs',
+  'batches',
+  'worstBatchMs',
+  'mountedBlocks',
+  'peakNodes',
+  'peakHeapMB',
+]
 function aggregateGroup(rows) {
   const failures = rows.filter((r) => !r.ok)
   const okRows = rows.filter((r) => r.ok)
@@ -1167,7 +1221,15 @@ function aggregateGroup(rows) {
     const v = summarize(okRows.map((r) => r[f]))
     if (v.n) out[f] = v
   }
-  const stalls = okRows.map((r) => r.stalls50ms).filter((x) => typeof x === 'number')
+  for (const f of PHASES) {
+    const v = summarize(okRows.map((r) => r.phases?.[f]))
+    if (v.n) out.phases = { ...out.phases, [f]: v }
+  }
+  for (const f of ['scrollDeltaPx', 'anchorFirstPx', 'anchorShiftPx']) {
+    const v = summarize(okRows.map((r) => (typeof r[f] === 'number' ? Math.abs(r[f]) : null)))
+    if (v.n) out[f] = v
+  }
+  const stalls = okRows.map((r) => r.stalls50ms ?? r.gaps?.length).filter((x) => typeof x === 'number')
   if (stalls.length) out.stalls50msTotal = stalls.reduce((n, x) => n + x, 0)
   for (const [name, pick] of [
     ['initialMountedRuns', (r) => r.initialDom?.runs],

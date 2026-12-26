@@ -87,7 +87,7 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
   const { place } = v
   const from = v.bookTitle || (v.record.source.from === 'own' ? t('fromOwn') : t('fromLookup'))
   return (
-    <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} style={!fixedColor && v.book ? faceStyle(faceOf(v.book)) : undefined}>
+    <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} data-anchor="saved" style={!fixedColor && v.book ? faceStyle(faceOf(v.book)) : undefined}>
       <Top>
         {v.book && <Seal face={faceOf(v.book)} size={32} />}
         <span>

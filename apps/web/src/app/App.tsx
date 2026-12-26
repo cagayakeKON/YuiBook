@@ -1,4 +1,4 @@
-import { createBrowserRouter, Outlet } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AccountDialog, LinkPage, ServerDialog } from '../features/account/index.ts'
 import { FavoritesPage, useArrivals } from '../features/favorites/index.ts'
@@ -18,6 +18,7 @@ import { placeChanged, Toaster } from '../ui/index.ts'
 import { Alerts } from './Alerts.tsx'
 import { Problem, reportRenderError } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
+import { Screens } from './Screens.tsx'
 import { ShelfBar, Shell } from './Shell.tsx'
 import { useAppearance } from './useAppearance.ts'
 import { useGlobalInput } from './useGlobalInput.ts'
@@ -29,7 +30,7 @@ function Root() {
   useArrivals()
   return (
     <>
-      <Outlet />
+      <Screens />
       <BookMenu />
       <EditBookDialog />
       <RemoveBookDialog />

@@ -76,7 +76,7 @@ function BookItem({ book }: { book: Book }) {
   const fixedColor = seedForThemeColor(previewColor ?? themeColor) !== null
   const hold = useLongPress()
   return (
-    <Item data-testid={ids.shelf.book} data-id={book.id} style={fixedColor ? undefined : faceStyle(face)} {...hold(bookActions.at(book.id))}>
+    <Item data-testid={ids.shelf.book} data-id={book.id} data-anchor={book.id} style={fixedColor ? undefined : faceStyle(face)} {...hold(bookActions.at(book.id))}>
       <Front>
         <CoverButton data-testid={ids.shelf.bookCover} data-id={book.id} aria-label={t('open', { title: book.title })} onClick={(e) => go(paths.read(book.id), { book: book.id, from: e.currentTarget.querySelector('span') })}>
           <Cover face={face} morph={book.id} />
@@ -138,8 +138,13 @@ export function Library() {
   const input = useRef<HTMLInputElement>(null)
   const seeking = searching || query.trim() !== ''
   const wasSearching = useRef(false)
+  const handled = useRef('')
   useBackLayer(searching, endShelfSearch)
   useEffect(() => {
+    // 去看了一会儿书再回来，不是又点开一次：还停在原来的地方，也不弹出键盘
+    const step = `${seeking}/${searching}`
+    if (handled.current === step) return
+    handled.current = step
     if (searching) input.current?.focus({ preventScroll: true })
     if (seeking) section.current?.scrollIntoView({ block: 'start', behavior: searching || prefersReducedMotion() ? 'auto' : 'smooth' })
     else if (wasSearching.current) section.current?.closest('main')?.scrollTo({ top: beforeSearch })
@@ -192,7 +197,7 @@ export function Library() {
               {rows.map((s) => {
                 const { book, index } = s
                 return (
-                  <li key={`${book.id}/${s.id}`}>
+                  <li key={`${book.id}/${s.id}`} data-anchor={`${book.id}/${s.id}`}>
                     <IndexRow look="found" data-testid={ids.shelf.foundItem} data-id={`${book.id}/${s.id}`} onClick={() => go(paths.read(book.id), { state: { sentenceId: s.id, source: 'search' } })}>
                       <Seal face={faceOf(book)} size={32} />
                       <BookText as="b" lang={book.lang}>
