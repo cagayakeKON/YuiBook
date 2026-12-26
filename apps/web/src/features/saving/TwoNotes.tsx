@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
-import { chooseNote, run } from '../../data/index.ts'
+import { chooseNote, run, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, toast } from '../../ui/index.ts'
@@ -23,6 +23,11 @@ const Note = styled('article')({
 /** 两台设备没有连上时各写了一份：并排放着，选一份，或者接在一起 */
 export function TwoNotes({ id, text, others }: { id: string; text: string; others: readonly string[] }) {
   const { t } = useTranslation(['favorites', 'common'])
+  const current = useData((s) => s.records.notes.get(id))
+  const author = (note: string) => {
+    const a = note === current?.text ? current : current?.otherAuthors?.find((o) => o.text === note)
+    return a?.by ? ' · ' + t('note.author', { by: a.by }) + (a.appId ? ' · ' + a.appId.slice(-8) : '') : ''
+  }
   const versions = [...others, text]
   const choose = (chosen: string) => toast(t('common:message.saved'), { label: t('common:action.undo'), run: run(chooseNote({ id, text: chosen })) })
   return (
@@ -31,7 +36,10 @@ export function TwoNotes({ id, text, others }: { id: string; text: string; other
       <Pair>
         {versions.map((note, i) => (
           <Note key={note} data-testid={ids.lookup.oneNote} data-id={i === others.length ? 'late' : i === 0 ? 'early' : String(i)}>
-            <small>{t('note.version', { n: i + 1 })}</small>
+            <small style={{ overflowWrap: 'anywhere' }}>
+              {t('note.version', { n: i + 1 })}
+              {author(note)}
+            </small>
             <p>{note}</p>
             <Button testId={ids.lookup.useNote} data-id={i === others.length ? 'late' : i === 0 ? 'early' : String(i)} variant="tonal" onClick={() => choose(note)}>
               {t('note.use')}

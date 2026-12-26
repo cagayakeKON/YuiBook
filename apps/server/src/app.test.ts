@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createApp } from './app.ts'
+import { epochOf, openDb } from './db/index.ts'
 import { codeOf, Device, joined, PASSWORD, type Server, startServer, URL_HERE } from './testing/device.ts'
+import { CLAUDE, Outside } from './testing/outside.ts'
 
 const DAY = 24 * 3600 * 1000
 let server: Server
@@ -17,6 +20,62 @@ afterEach(() => {
 })
 const invite = () => codeOf(server.accounts.invite())
 const users = () => (server.db.prepare('SELECT count(*) AS n FROM user').get() as { n: number }).n
+
+test('退出失败不返回成功，账号不符时改密和退出都被拒绝', async () => {
+  const d = await joined(server, 'session@example.com')
+  for (const path of ['sign-out', 'change-password']) {
+    const result = await d.send('POST', `/api/auth/${path}`, { currentPassword: PASSWORD, newPassword: 'new long password' }, { 'x-yuibook-account': 'wrong' })
+    expect(result.body).toEqual({ problem: 'otherAccount' })
+  }
+  server.db.exec("CREATE TRIGGER keep_session BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT,'private-address'); END")
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect((await d.send('POST', '/api/auth/sign-out', {})).status).toBe(500)
+  expect(JSON.stringify(log.mock.calls)).not.toContain('private-address')
+  expect((await d.account()).email).toBe('session@example.com')
+})
+test('隔离磁盘备份恢复演练，普通维护不碰进行中的授权，恢复后要核验管理员身份', async () => {
+  const admin = await joined(server, 'admin@example.com', { admin: true })
+  const app = new Outside(server, 'Claude', CLAUDE)
+  await app.connect(admin)
+  const oldEpoch = epochOf(server.db)
+  const oldLink = invite()
+  const data = server.data
+  mkdirSync(data)
+  const file = join(data, 'yuibook.db')
+  await server.db.backup(file)
+  expect((await new Device(server).useLink(oldLink, 'user@example.com')).status).toBe(200)
+  expect((await admin.send('DELETE', `/api/apps/${app.known?.client_id}`)).status).toBe(200)
+  expect((await admin.send('POST', '/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'another long one' })).status).toBe(200)
+  await admin.send('POST', '/api/auth/sign-out', {})
+  const secret = 's'.repeat(40)
+  const env = { ...process.env, YUIBOOK_DATA: data, YUIBOOK_URL: URL_HERE, YUIBOOK_SECRET: secret }
+  const cli = (...args: string[]) => promisify(execFile)(process.execPath, [fileURLToPath(new URL('./cli.ts', import.meta.url)), ...args], { env })
+  const copy = openDb(file)
+  try {
+    copy.exec("INSERT INTO app_approvals(account,app,request) VALUES('pending','a','query')")
+    const status = JSON.parse((await cli('storage')).stdout)
+    expect(status.available).toBeGreaterThan(0)
+    expect(status.database).toBeGreaterThan(0)
+    expect(copy.prepare('SELECT 1 FROM app_approvals').get()).toBeTruthy()
+    expect(epochOf(copy)).toBe(oldEpoch)
+  } finally {
+    copy.close()
+  }
+  await cli('prepare-restored-copy', '--invalidate-credentials')
+  const db = openDb(file)
+  try {
+    const made = await createApp(db, { url: URL_HERE, secret, data, space: 1024 ** 3, behindProxy: true, appSites: [], trustedOrigins: [] })
+    const fresh = new Device({ ...server, db, ...made })
+    expect(epochOf(db)).not.toBe(oldEpoch)
+    for (const table of ['app_tickets', 'oauthConsent', 'app_approvals', 'session', 'links']) expect(db.prepare('SELECT 1 FROM ' + table).get()).toBeUndefined()
+    expect((await fresh.signIn('admin@example.com')).status).not.toBe(200)
+    expect((await fresh.useLink(oldLink, 'user@example.com')).status).toBe(410)
+    expect((await fresh.useLink(codeOf(made.accounts.resetLink({ email: 'admin@example.com' })), undefined, 'a safe new password')).status).toBe(200)
+    expect((await fresh.account()).admin).toBe(true)
+  } finally {
+    db.close()
+  }
+}, 45000)
 
 describe('用邀请链接注册', () => {
   test('命令行在已有数据库上生成管理员邀请，退出时没有授权初始化错误', async () => {

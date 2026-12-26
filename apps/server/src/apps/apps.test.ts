@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { FetchApp } from '../auth/index.ts'
+import { prepareRestoredCopy } from '../db/restore.ts'
 import { codeOf, Device, joined, PASSWORD, type Server, startServer, URL_HERE } from '../testing/device.ts'
 import { CHATGPT, CLAUDE, GEMINI, Outside } from '../testing/outside.ts'
 
@@ -37,6 +38,20 @@ async function asked(app: Outside, device = yui, change: (q: URLSearchParams) =>
   return { to, query: to.search.slice(1) }
 }
 
+test('在恢复副本停用备份中的密码、会话、一次性链接和令牌，管理员可以重设', async () => {
+  const app = new Outside(server, 'Claude', CLAUDE)
+  await app.connect(yui)
+  const old = codeOf(server.accounts.invite())
+  const before = (await yui.send('GET', '/api/files?after=0')).body.epoch
+  prepareRestoredCopy(server.db)
+  expect((await yui.send('GET', '/api/account')).status).toBe(401)
+  expect((await yui.signIn(EMAIL)).status).not.toBe(200)
+  expect((await yui.useLink(old, 'x@example.com')).status).toBe(410)
+  expect((await refresh(app)).status).toBe(400)
+  expect((await call(app.saved?.access_token ?? '')).status).toBe(401)
+  expect((await yui.useLink(codeOf(server.accounts.resetLink({ email: EMAIL })), undefined, 'a different password')).status).toBe(200)
+  expect((await yui.send('GET', '/api/files?after=0')).body.epoch).not.toBe(before)
+})
 test('模拟客户端只接受跳转授权，登记之前的网络错误原样报告', async () => {
   const app = new Outside(server, 'Claude', CLAUDE)
   vi.spyOn(app, 'fetch').mockRejectedValue(new Error('network unavailable'))
@@ -128,6 +143,8 @@ describe('不让连的', () => {
     expect((await register(['http://127.0.0.1:9/cb'])).status).toBe(201)
     expect((await register([CLAUDE])).status).toBe(201)
     expect((await register([CLAUDE])).status).toBe(429)
+    const other = await server.app.request(`${URL_HERE}/api/auth/oauth2/register`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.2.0.2' }, body: JSON.stringify({ client_name: 'Normal', redirect_uris: [CHATGPT], token_endpoint_auth_method: 'none' }) })
+    expect(other.status).toBe(201)
   })
   test('登记时夹带的别的东西不要：退出时要通知的地址会让服务器去连别人写的网址', async () => {
     await server.app.request(`${URL_HERE}/api/auth/oauth2/register`, {
@@ -255,6 +272,70 @@ describe('令牌', () => {
     expect((await call(token)).status).toBe(401)
     expect((await refresh(app)).status).toBe(400)
   })
+  test('断开后同一个客户端立即重连，旧令牌和刷新请求都失效', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui)
+    const old = app.saved
+    expect((await yui.send('DELETE', `/api/apps/${app.known?.client_id}`)).status).toBe(200)
+    app.saved = undefined
+    await app.connect(yui)
+    expect((await call(old?.access_token ?? '')).status).toBe(401)
+    expect((await refresh(app, old?.refresh_token)).status).toBe(400)
+    expect((await call(app.tokens()?.access_token ?? '')).status).toBe(200)
+  })
+  test('授权码还未换令牌就断开，再次授权也用不了旧码', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    const first = await app.begin(yui)
+    const back = await app.allowedOn(yui, ['records:edit'])
+    expect((await yui.send('DELETE', `/api/apps/${app.known?.client_id}`)).status).toBe(200)
+    const second = new Outside(server, 'Claude', CLAUDE)
+    second.known = app.known
+    await second.connect(yui, ['records:add'])
+    await expect(first.finishAuth(back.searchParams)).rejects.toThrow()
+    expect((await call(second.saved?.access_token ?? '')).status).toBe(200)
+  })
+  test('授权发现只列可用端点，应用主动撤销刷新令牌会使本轮访问一起失效', async () => {
+    const meta = (await (await server.app.request(URL_HERE + '/.well-known/oauth-authorization-server')).json()) as Record<string, unknown>
+    expect(meta.revocation_endpoint).toBe(URL_HERE + '/api/auth/oauth2/revoke')
+    for (const k of ['introspection_endpoint', 'userinfo_endpoint', 'end_session_endpoint']) expect(meta[k]).toBeUndefined()
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui)
+    const reply = await app.fetch(String(meta.revocation_endpoint), { method: 'POST', body: new URLSearchParams({ client_id: app.known?.client_id ?? '', token: app.saved?.refresh_token ?? '', token_type_hint: 'refresh_token' }) })
+    expect(reply.ok).toBe(true)
+    expect((await call(app.saved?.access_token ?? '')).status).toBe(401)
+    expect((await refresh(app)).status).toBe(400)
+  })
+  test('刷新丢响应允许短时间重试，窗口不随重试延长', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui)
+    const now = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    const fresh = await refresh(app)
+    expect(fresh.status).toBe(200)
+    vi.setSystemTime(now + 20000)
+    const retry = await refresh(app)
+    expect(retry.status).toBe(200)
+    expect(retry.body.refresh_token).toBe(fresh.body.refresh_token)
+    vi.setSystemTime(now + 31000)
+    expect((await refresh(app)).status).toBe(400)
+    expect((await refresh(app, fresh.body.refresh_token)).status).toBe(200)
+  })
+  test('暂停中刷新不延长有效期，过期后重开无效', async () => {
+    const app = new Outside(server, 'Claude', CLAUDE)
+    await app.connect(yui)
+    const day = 86400000
+    const now = Date.now()
+    await yui.send('POST', '/api/apps/open', { open: false })
+    vi.useFakeTimers({ toFake: ['Date'], now: now + 89 * day })
+    const renewed = await refresh(app)
+    expect(renewed.status).toBe(200)
+    expect((await call(renewed.body.access_token)).status).toBe(401)
+    vi.setSystemTime(now + 91 * day)
+    await yui.signIn(EMAIL)
+    await yui.send('POST', '/api/apps/open', { open: true })
+    expect((await refresh(app, renewed.body.refresh_token)).status).toBe(400)
+    expect((await view()).apps).toHaveLength(0)
+  })
   test('重新连一次、少给一样：原来的令牌也跟着变少', async () => {
     const app = new Outside(server, 'Claude', CLAUDE)
     await app.connect(yui, ['records:read', 'records:add', 'records:edit'])
@@ -265,7 +346,7 @@ describe('令牌', () => {
     await app.connect(yui, ['records:read'])
     expect(await names()).toBe(4)
   })
-  test('Claude 每次换一把新的刷新令牌；Gemini 要一直用同一把，期限照样延长', async () => {
+  test('动态登记即使使用 Google 回调也必须轮换，期限照样延长', async () => {
     const claude = new Outside(server, 'Claude', CLAUDE)
     await claude.connect(yui)
     const first = await refresh(claude)
@@ -279,7 +360,8 @@ describe('令牌', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 3600_000 })
     for (let i = 0; i < 3; i++) {
       const again = await refresh(gemini)
-      expect(again.body.refresh_token).toBe(gemini.saved?.refresh_token)
+      expect(again.body.refresh_token).not.toBe(gemini.saved?.refresh_token)
+      if (gemini.saved) gemini.saved.refresh_token = again.body.refresh_token
       expect((await call(again.body.access_token)).status).toBe(200)
       vi.setSystemTime(Date.now() + 24 * 3600_000)
     }

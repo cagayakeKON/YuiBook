@@ -46,7 +46,7 @@ async function open(who: Device, name = `content${++count}`, ports: Partial<File
   const remote: FilesRemote = {
     pull: async (epoch, after) => filesPulled.parse(await json('GET', `/api/files?${from(epoch, { after })}`)),
     save: async (file) => fileSaved.parse(await json('POST', '/api/files/save', file)),
-    drop: async (epoch, files) => filesDropped.parse(await json('POST', '/api/files/drop', { epoch, files })),
+    drop: async (epoch, files) => filesDropped.parse(await json('POST', '/api/files/drop', { protocol: 2, epoch, files })),
     putPart: (hash, bytes) => {
       moved.up++
       return reach('PUT', `/api/files/parts/${hash}`, bytes, 'application/octet-stream')
@@ -84,6 +84,7 @@ async function open(who: Device, name = `content${++count}`, ports: Partial<File
     moved,
     remote,
     arrived,
+    table,
     rows,
     files,
     explains: createExplainTable(name),
@@ -93,8 +94,10 @@ async function open(who: Device, name = `content${++count}`, ports: Partial<File
       online = !off
     },
     async meet(pull = true) {
-      await rows.run(pull)
       await files.run(pull)
+      const sounds = new Set(await content.sounds.orderBy('file').uniqueKeys())
+      if (sounds.size) await files.pushSmall((path) => sounds.has(path))
+      await rows.run(pull)
       await files.pushSmall()
     },
     waiting: async () => [...(await app.unsent.toArray()), ...(await usage.unsent.toArray())].map((u) => u.id).sort(),
@@ -305,7 +308,11 @@ describe('解释、问答、朗读、用量', () => {
     const [ipad, phone] = await two()
     await ipad.sounds.put(sound(1, { to: 530 }), mp3(1, 530))
     await ipad.meet()
+    await phone.meet()
+    await phone.rows.watch(BOOK)
+    expect(await phone.sounds.under('')).toHaveLength(0)
     await finish(ipad.files.upload(BOOK))
+    await ipad.meet()
     await phone.meet()
     await phone.rows.watch(BOOK)
     await finish(phone.files.download(BOOK))
@@ -322,6 +329,33 @@ describe('解释、问答、朗读、用量', () => {
     const joined = await phone.sounds.sound('joined.mp3')
     expect(joined?.size).toBe(size + 8000)
     expect(new Uint8Array((await joined?.slice(size - 1, size + 1).arrayBuffer()) as ArrayBuffer)).toEqual(new Uint8Array([1, 2]))
+  })
+  test('恢复旧问答后，已确认删除不复活', async () => {
+    const [ipad] = await two()
+    await ipad.explains.putAnswers([answer('a')])
+    await ipad.meet()
+    const old = server.db.prepare("SELECT * FROM rows WHERE shelf='answers'").get() as object
+    await ipad.explains.removeAnswers()
+    await ipad.meet()
+    server.db.prepare('INSERT OR REPLACE INTO rows(account,shelf,key,seq,body) VALUES (@account,@shelf,@key,@seq,@body)').run(old)
+    server.db.exec("UPDATE facts SET value='again' WHERE name='epoch'")
+    await ipad.meet()
+    expect(await ipad.explains.answer('a')).toBeFalsy()
+    expect(server.db.prepare("SELECT body FROM rows WHERE shelf='answers'").get()).toEqual({ body: null })
+  })
+  test('超出请求上限的问答保留标记，其他内容可继续上传', async () => {
+    const [ipad] = await two()
+    await ipad.explains.putAnswers([answer('huge', { model: '文'.repeat(2100000) }), answer('ok')])
+    await ipad.meet()
+    expect(ipad.rows.held()).toBe(1)
+    expect(await ipad.waiting()).toHaveLength(1)
+    const again = await open(ipad.who, ipad.name)
+    await again.meet()
+    expect(again.rows.held()).toBe(1)
+    await again.explains.putAnswers([answer('huge', { madeAt: 99 })])
+    await again.meet()
+    expect(again.rows.held()).toBe(0)
+    expect(await ipad.waiting()).toHaveLength(0)
   })
   test('服务器从旧的备份恢复：后来做的不丢', async () => {
     const [ipad, phone] = await two()
@@ -738,6 +772,60 @@ describe('文件', () => {
     expect(await ipad.read(path)).toEqual(outline())
     await ipad.meet()
     expect(await ipad.read(path)).toEqual(outline({ version: 2 }))
+  })
+  test('离线删除旧文件不能借拉取来的序号删除另一台的新文件', async () => {
+    const [a, b] = await two()
+    const path = at('timing/x')
+    await a.app.files.put({ path, data: { n: 1 } })
+    await a.meet()
+    await b.meet()
+    await b.files.need([path])
+    await a.app.files.delete(path)
+    await b.app.files.put({ path, data: { n: 2 } })
+    await b.meet()
+    await a.meet()
+    await a.files.need([path])
+    expect(await a.read(path)).toEqual({ n: 2 })
+    expect(await a.waiting()).toHaveLength(0)
+  })
+  test('恢复到无法判定的文件时保留两份，重启后还能选择', async () => {
+    const [a, b] = await two()
+    const path = at('timing/x')
+    await a.app.files.put({ path, data: { n: 1 } })
+    await a.meet()
+    await b.meet()
+    await b.files.need([path])
+    await b.app.files.put({ path, data: { n: 2 } })
+    await b.meet()
+    await a.app.files.put({ path, data: { n: 3 } })
+    server.db.exec("UPDATE facts SET value='again' WHERE name='epoch'")
+    await a.meet()
+    const again = await open(a.who, a.name)
+    await again.meet()
+    const [conflict] = await again.table.conflicts.toArray()
+    expect(conflict).toMatchObject({ mine: { data: { n: 3 } }, theirs: { data: { n: 2 } } })
+    if (!conflict) throw new Error('缺少待选版本')
+    await again.app.files.put({ path, data: { n: 4 } })
+    await again.meet()
+    await expect(again.files.choose(conflict.id, conflict.seq, false, conflict)).rejects.toThrow()
+    expect((await again.table.conflicts.get(conflict.id))?.mine).toMatchObject({ data: { n: 4 } })
+    await again.files.choose(conflict.id, conflict.seq, true)
+    await again.meet()
+    expect(await again.table.conflicts.count()).toBe(0)
+    expect(await again.read(path)).toEqual({ n: 4 })
+  })
+  test('恢复空库时，本机更新的同路径文件不去读取已经消失的旧段', async () => {
+    const [a, b] = await two()
+    const path = at('timing/changed')
+    await a.app.files.put({ path, data: { n: 1 } })
+    await a.meet()
+    await a.app.files.put({ path, data: { n: 2 } })
+    server.db.exec("DELETE FROM file_parts; DELETE FROM parts; DELETE FROM files; UPDATE facts SET value='empty' WHERE name='epoch'")
+    await a.meet()
+    await b.meet()
+    await b.files.need([path])
+    expect(await b.read(path)).toEqual({ n: 2 })
+    expect(await a.table.conflicts.count()).toBe(0)
   })
   test('服务器从旧的备份恢复，文件丢了一些：手上有的补回去', async () => {
     const [ipad] = await two()

@@ -51,12 +51,16 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, 
     }
   }
   const example = { meaning: '', text: form.example.trim(), translation: form.translation.trim() }
+  // 编辑已有收藏只替换表单可见字段。不要通过空查询结果重建 AI 释义、句子结构或词性。
+  if (base && !base.result && text === base.text && form.kind === base.kind && reading === (base.own?.reading ?? base.reading ?? '')) {
+    return { ...base, meaning, ...(form.kind === 'grammar' && { detail: form.detail.trim() }), ...(form.kind !== 'sentence' && { sentence: example.text ? { text: example.text, translation: example.translation } : null }) }
+  }
   const old = base?.result ?? null
   const senses = old?.senses ?? []
   const result = lookupResult.parse({
     ...(old ?? { kind: form.kind }),
     explainLang: base ? (base.explainLang ?? NATIVE) : native,
-    lang: detectLanguage(text).code,
+    lang: base?.text === text ? base.lang : detectLanguage(text).code,
     query: text,
     reading,
     meaning,
@@ -65,5 +69,5 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, 
     senses: form.kind === 'sentence' || !example.text || senses[0]?.text === example.text ? senses : [example, ...senses].slice(0, 3),
   })
   const draft = resultDraft(result, base?.source.from === 'lookup' ? 'lookup' : 'own')
-  return { ...draft, sentence: form.kind === 'sentence' || !example.text ? null : { text: example.text, translation: example.translation } }
+  return { ...base, ...draft, ...(base?.type && { type: base.type }), ...(base?.pos && { pos: base.pos }), ...(base?.detail && form.kind !== 'grammar' && { detail: base.detail }), sentence: form.kind === 'sentence' || !example.text ? null : { text: example.text, translation: example.translation } }
 }

@@ -47,7 +47,7 @@ export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret' |
     database: db,
     trustedOrigins: [config.url, ...config.trustedOrigins],
     telemetry: { enabled: false },
-    logger: { level: 'error' },
+    logger: { level: 'error', log: () => console.error('auth', 'request failed') },
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: PASSWORD_MIN, maxPasswordLength: 128 },
     user: { additionalFields: { admin: { type: 'boolean', defaultValue: false, input: false } } },
     session: {
@@ -74,6 +74,7 @@ export async function createAuth(db: Db, config: Pick<Config, 'url' | 'secret' |
         grantTypes: ['authorization_code', 'refresh_token'],
         // 90 天没有用过才要重新连，和登录一样。在用就一直延长
         refreshTokenExpiresIn: 90 * DAY,
+        refreshTokenReuseInterval: 30,
         storeTokens: { hash: async (token) => tokenHash(token) },
         // 谁都能来登记，所以在 apps/routes.ts 里先挡一道
         // 仅服务端内部用其验证授权页签名，不在路由开放 public-client-prelogin。

@@ -13,6 +13,7 @@ const base = {
   updatedAt: z.number(),
   /** 谁加的，例如 Claude。没有这一项就是用户自己 */
   by: z.string().optional(),
+  appId: z.string().optional(),
 }
 
 export const shapes = ['sunny', 'arch', 'star', 'round', 'gem', 'clover', 'flower', 'penta', 'squircle', 'pebble'] as const
@@ -61,7 +62,7 @@ export const bookRecord = z.looseObject({
 })
 
 /** readAt 是位置什么时候变的，on 是在哪种设备上读到的。只是打开一下，位置不算新的 */
-export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nullable(), openedAt: z.number(), readAt: z.number().optional(), on: z.string().optional() })
+export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nullable(), anchorText: z.string().nullable().optional(), openedAt: z.number(), readAt: z.number().optional(), on: z.string().optional() })
 
 /** 书签：读到哪一句时夹的。text 是那时的原文，那一章没有读进来时也认得出是哪里 */
 export const bookmarkRecord = z.looseObject({ ...base, bookId: z.string(), sentenceId: z.string(), text: z.string().default(''), createdAt: z.number() })
@@ -94,7 +95,7 @@ export const favoriteRecord = z.looseObject({
 })
 
 /** 笔记，编号和它写在哪条收藏上相同。others 是别的设备上同时写的，等用户选 */
-export const noteRecord = z.looseObject({ ...base, text: z.string(), others: z.array(z.string()).optional() })
+export const noteRecord = z.looseObject({ ...base, text: z.string(), others: z.array(z.string()).optional(), otherAuthors: z.array(z.object({ text: z.string(), by: z.string(), appId: z.string().optional() })).optional() })
 export const tagRecord = z.looseObject({ ...base, name: z.string(), order: z.number() })
 
 /** 一个结果是从哪里来的。书里的词和句子只记位置，打开时重新取 */

@@ -13,6 +13,11 @@ async function sameBook(app: App, other: App): Promise<string> {
     await on.openImport.click()
     await on.importing.file.setInputFiles(file())
     await on.importing.submit.click()
+    // 第二台选文件期间，第一台的书可能已经同步过来。遇到重复提示时打开已有的，仍核对两端书号。
+    if (on === app) {
+      await expect(on.reader.root.or(on.importing.openExisting)).toBeVisible()
+      if (await on.importing.openExisting.isVisible()) await on.importing.openExisting.click()
+    }
     await expect(on.reader.root).toHaveAttribute('data-state', 'ready')
   }
   const path = new URL(app.page.url()).pathname
@@ -42,7 +47,7 @@ test('默认母语单独同步，切换一本书会刷新另一台正在看的�
     await app.settings.native.click()
     await app.settings.nativeOption('ja').click()
     await app.settings.dismiss()
-    await expect(other.settings.native).toHaveText('日本語', { timeout: 15_000 })
+    await expect(other.settings.native).toContainText('日本語', { timeout: 15_000 })
     await other.settings.dismiss()
     await other.shelf.menu('yume', 'Open')
     await other.reader.seeDetails('c001-0001', 0)
@@ -239,6 +244,7 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     const rashoColor = await other.color()
 
     await app.settings.go('look')
+    await app.settings.colors.click()
     await app.settings.themeColor('crimson').click()
     const crimsonColor = await app.color()
     await app.settings.dismiss()
@@ -249,6 +255,7 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     expect(await other.color()).toBe(crimsonColor)
 
     await app.settings.go('look')
+    await app.settings.colors.click()
     await app.settings.themeColor('book').click()
     await app.settings.dismiss()
 

@@ -2,6 +2,7 @@ import { bytesOf, type CollectionName, chapterId, editId, favoriteId, partHashOf
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Device, joined, type Server, startServer } from '../testing/device.ts'
 import { CHATGPT, CLAUDE, Outside } from '../testing/outside.ts'
+import { postMcp } from '../testing/proxy.ts'
 
 let server: Server
 let yui: Device
@@ -52,7 +53,7 @@ describe('存进收藏', () => {
   test('设备拉得到，写着是谁存的；读音写成书里的样子，和在书里收藏的是同一条', async () => {
     const { said } = await claude.use('favorites_add', { items: [word('蜻蛉', { reading: 'トンボ', partOfSpeech: 'NOUN', example: { text: '蜻蛉が飛ぶ。', translation: '蜻蜓在飞。' } })], tags: ['昆虫'] })
     const id = favoriteId('word', 'ja', '蜻蛉', 'とんぼ')
-    expect(said).toEqual({ saved: [{ id, text: '蜻蛉' }] })
+    expect(said).toMatchObject({ saved: [{ id, text: '蜻蛉' }], results: [{ index: 0, status: 'saved', id }] })
     const [tag] = await kept('tags')
     expect(tag).toMatchObject({ name: '昆虫' })
     // 刚存的，两个时间一样，应用靠它知道要说一声
@@ -66,7 +67,7 @@ describe('存进收藏', () => {
     const { said } = await claude.use('favorites_add', { items: [word('蜻蛉'), word('秋')], tags: ['新的'] })
     expect(said).toMatchObject({ saved: [{ text: '秋' }], alreadySaved: ['蜻蛉'] })
     expect((await kept('favorites')).find((f) => f.id === mine.id)).toEqual(mine)
-    expect((await claude.use('favorites_add', { items: [word('秋')], tags: ['又一个'] })).said).toEqual({ alreadySaved: ['秋'] })
+    expect((await claude.use('favorites_add', { items: [word('秋')], tags: ['又一个'] })).said).toMatchObject({ alreadySaved: ['秋'], results: [{ status: 'already_saved', updated: false }] })
     expect((await kept('tags')).map((t) => ('name' in t ? t.name : ''))).toEqual(['新的'])
   })
   test('碰到新版收藏不覆盖，其他单词照常存，只记实际写入的数量', async () => {
@@ -83,20 +84,61 @@ describe('存进收藏', () => {
   test('有一个不对，只有那一个没存；格式不对的整个退回去，说哪里不对', async () => {
     expect((await claude.use('favorites_add', { items: [word('秋'), word('冬', { meaning: ' ' })] })).said).toMatchObject({ saved: [{ text: '秋' }], notSaved: [{ text: '冬', reason: 'meaning is empty' }] })
     const wrong = await claude.use('favorites_add', { items: [{ language: 'fr', text: 'a', meaning: 'b' }] })
-    expect(wrong.wrong).toBe(true)
-    expect(String(wrong.said)).toContain('language')
+    expect(wrong.said.results).toMatchObject([{ status: 'invalid', field: 'language' }])
     expect(await kept('favorites')).toHaveLength(1)
   })
   test('句子和语法也能存', async () => {
     await claude.use('favorites_add', { items: [word('蜻蛉が飛ぶ。', { kind: 'sentence' }), word('〜ている', { kind: 'grammar' })] })
     expect((await kept('favorites')).map((f) => f.id).sort()).toEqual([favoriteId('grammar', 'ja', '〜ている'), favoriteId('sentence', 'ja', '蜻蛉が飛ぶ。')].sort())
   })
-  test('一小时最多 500 条，多了说要等，一条都不存', async () => {
-    const many = (n: number) => Array.from({ length: 50 }, (_, i) => word(`語${n}-${i}`))
-    for (let n = 0; n < 10; n++) await claude.use('favorites_add', { items: many(n) })
-    const { said, wrong } = await claude.use('favorites_add', { items: many(10) })
-    expect([wrong, said]).toEqual([true, expect.stringContaining('Too many')])
-    expect(server.db.prepare("SELECT count(*) AS n FROM records WHERE collection = 'favorites'").get()).toEqual({ n: 500 })
+  test('每批一百条，超过六百条仍能写笔记和标签，空批和超量零写入', async () => {
+    const many = (n: number) => Array.from({ length: 100 }, (_, i) => word(`語${n}-${i}`))
+    for (const items of [[], [...many(1), word('多')]]) expect((await claude.use('favorites_add', { items })).wrong).toBe(true)
+    for (let n = 0; n < 7; n++) expect((await claude.use('favorites_add', { items: many(n) })).said.savedCount).toBe(100)
+    const id = favoriteId('word', 'ja', '語0-0')
+    expect((await claude.use('note_set', { id, text: 'abc' })).said).toBe('saved')
+    expect((await claude.use('favorite_tag', { ids: [id], add: ['词'] })).said.changed).toBe(1)
+    expect(server.db.prepare("SELECT count(*) AS n FROM records WHERE collection = 'favorites'").get()).toEqual({ n: 700 })
+  })
+  test('100 条最长转义文本通过两层请求上限，一批撤销，重试不重复', async () => {
+    const items = Array.from({ length: 100 }, (_, i) =>
+      word(String(i).padStart(2, '0') + '字'.repeat(998), {
+        meaning: '意'.repeat(2000),
+        reading: 'あ'.repeat(200),
+        detail: '详'.repeat(4000),
+        example: { text: '文'.repeat(1000), translation: '译'.repeat(1000) },
+      }),
+    )
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'favorites_add', arguments: { items } } }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+    expect(body.length).toBeGreaterThan(5_500_000)
+    const reply = await postMcp(server, { method: 'POST', headers: { authorization: `Bearer ${claude.saved?.access_token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body })
+    expect(reply.status).toBe(200)
+    expect(await reply.text()).toContain('"savedCount":100')
+    expect((await claude.use('favorites_add', { items })).said.savedCount).toBe(0)
+    const batches = await changes()
+    expect(batches).toHaveLength(1)
+    expect((await yui.send('POST', `/api/apps/changes/${batches[0].id}/undo`)).body).toEqual({ kept: 0 })
+    expect(await kept('favorites')).toHaveLength(0)
+  })
+  test('100 条中三项错误，按输入顺序保留 97 条并指出错误字段', async () => {
+    const items = Array.from({ length: 100 }, (_, i) => (i === 6 ? { language: 'ja' } : i === 51 ? word(' ', {}) : word('語' + i, i === 99 ? { example: { text: 'x' } } : {})))
+    const { said } = await claude.use('favorites_add', { items })
+    expect(said.savedCount).toBe(97)
+    expect(said.results.filter((r: { status: string }) => r.status === 'invalid')).toMatchObject([
+      { index: 6, field: 'text' },
+      { index: 51, field: 'text' },
+      { index: 99, field: 'example.translation' },
+    ])
+    expect(await kept('favorites')).toHaveLength(97)
+  })
+  test('同形异读先分组，示例变个人收藏，逐项校验词性、语言与成对例句', async () => {
+    await put('favorites', favorite('雨', { sample: true }))
+    const items = [word('明日'), word('明日', { reading: 'あした' }), word('明日', { reading: 'あす' }), word('雨'), word('雨'), word('気が利く', { kind: 'phrase' }), word('春', { partOfSpeech: '名词' }), word('秋', { expectedExplainLang: 'en' }), word('冬', { example: { text: '雪', translation: ' ' } })]
+    const { said } = await claude.use('favorites_add', { items })
+    expect(said.results.map((r: { status: string }) => r.status)).toEqual(['needs_reading', 'saved', 'saved', 'saved', 'duplicate_in_batch', 'saved', 'invalid', 'invalid', 'invalid'])
+    expect((await kept('favorites')).find((f) => f.id === favoriteId('word', 'ja', '雨'))).toMatchObject({ sample: false })
+    expect((await kept('favorites')).some((f) => f.type === 'phrase')).toBe(true)
+    expect((await claude.use('favorites_add', { items: [...items].reverse() })).said.savedCount).toBe(0)
   })
 })
 
@@ -137,6 +179,16 @@ describe('看记录', () => {
       { text: '秋', times: 1 },
     ])
     expect((await claude.use('words_list', { since: '2999-01-01' })).said).toEqual([])
+  })
+  test('结构化分页保持文本兼容，数据变化后不继续使用旧位置', async () => {
+    await claude.use('favorites_add', { items: [word('一'), word('二'), word('三')] })
+    const a = await claude.use('favorites_search', { limit: 1 })
+    expect(a.structuredContent).toMatchObject({ total: 3, nextOffset: 1, snapshot: expect.any(String) })
+    const query = { limit: 1, offset: 1, snapshot: a.structuredContent?.snapshot }
+    const b = await claude.use('favorites_search', query)
+    expect(b.said.items[0].id).not.toEqual(a.said.items[0].id)
+    await claude.use('favorites_add', { items: [word('四')] })
+    expect((await claude.use('favorites_search', query)).wrong).toBe(true)
   })
   test('没有给的权限，工具看不到，硬要用也不行', async () => {
     const reader = new Outside(server, 'ChatGPT', CHATGPT)
@@ -179,8 +231,8 @@ describe('改已有的', () => {
   test('加标签、去掉标签', async () => {
     const a = favorite('蜻蛉')
     await put('favorites', a)
-    expect((await claude.use('favorite_tag', { ids: [a.id, 'word:ja:没有'], add: ['昆虫', '秋天'] })).said).toEqual({ changed: 1, unknownIds: ['word:ja:没有'] })
-    expect((await claude.use('favorite_tag', { ids: [a.id], add: ['昆虫'], remove: ['秋天'] })).said).toEqual({ changed: 1 })
+    expect((await claude.use('favorite_tag', { ids: [a.id, 'word:ja:没有'], add: ['昆虫', '秋天'] })).said).toMatchObject({ changed: 1, unknownIds: ['word:ja:没有'] })
+    expect((await claude.use('favorite_tag', { ids: [a.id], add: ['昆虫'], remove: ['秋天'] })).said).toMatchObject({ changed: 1 })
     const [tag] = (await kept('tags')).filter((t) => 'name' in t && t.name === '昆虫')
     expect(await kept('favorites')).toMatchObject([{ tags: [tag?.id] }])
   })
@@ -192,7 +244,7 @@ describe('撤销', () => {
     await claude.use('favorites_add', { items: [word('風')], tags: ['天气', '风'] })
     const [first] = await changes()
     await claude.use('favorites_add', { items: [word('雨')], tags: ['天气'] })
-    expect((await undo(first.id)).body).toEqual({ kept: 1 })
+    expect((await undo(first.id)).body).toEqual({ kept: 0 })
     const tags = await kept('tags')
     expect(tags).toMatchObject([{ name: '天气' }])
     expect(await kept('favorites')).toMatchObject([{ text: '雨', tags: [tags[0]?.id] }])
@@ -202,7 +254,7 @@ describe('撤销', () => {
     const { epoch, changes: rows } = await pull()
     const f = rows.find((row) => row.collection === 'favorites')
     await yui.send('POST', '/api/sync/push', { epoch, changes: [{ ...f, at: now + 5000, record: { ...f?.record, updatedAt: now + 5000, own: { meaning: '风' } } }] })
-    expect((await undo((await changes())[0].id)).body).toEqual({ kept: 2 })
+    expect((await undo((await changes())[0].id)).body).toEqual({ kept: 1 })
     expect(await kept('tags')).toMatchObject([{ name: '天气' }])
   })
   test('存的一次一起撤销，新建的标签也去掉；设置里写着存了几条', async () => {
@@ -214,6 +266,21 @@ describe('撤销', () => {
     expect((await undo(change.id)).body).toEqual({ kept: 0 })
     expect([await kept('favorites'), await kept('tags'), await changes()]).toEqual([[], [], []])
     expect((await undo(change.id)).status).toBe(404)
+  })
+  test('一百条中人工改两条，另一应用改一条，撤销只处理其余九十七条', async () => {
+    await claude.use('favorites_add', { items: Array.from({ length: 100 }, (_, i) => word('語' + i)) })
+    const [batch] = await changes()
+    const page = await pull()
+    const list = page.changes.filter((c) => c.collection === 'favorites')
+    const at = now + 5000
+    expect((await yui.send('POST', '/api/sync/push', { epoch: page.epoch, changes: list.slice(0, 2).map((c) => ({ ...c, at, record: { ...c.record, updatedAt: at, own: { meaning: '人工修改' } } })) })).status).toBe(200)
+    const other = new Outside(server, 'other', CHATGPT)
+    await other.connect(yui, ['records:edit'])
+    await other.use('note_set', { id: list[2]?.id, text: '另一份' })
+    expect((await undo(batch.id)).body).toEqual({ kept: 3 })
+    expect((await undo(batch.id)).status).toBe(404)
+    expect(await kept('favorites')).toHaveLength(3)
+    expect(await kept('notes')).toMatchObject([{ text: '另一份', by: 'other' }])
   })
   test('用户后来改过的那一条不动，告诉用户有几条', async () => {
     await claude.use('favorites_add', { items: [word('蜻蛉'), word('秋')] })
@@ -236,6 +303,32 @@ describe('撤销', () => {
     expect((await other.send('POST', `/api/apps/changes/${last.id}/undo`)).status).toBe(404)
     await undo(last.id)
     expect(await kept('notes')).toMatchObject([{ text: '一', by: 'Claude' }])
+  })
+  test('跨应用笔记连续倒序撤销恢复作者，标签重叠不写入', async () => {
+    const other = new Outside(server, 'Claude', CHATGPT)
+    await other.connect(yui, ['records:edit'])
+    const a = favorite('雨')
+    await put('favorites', a)
+    const id = a.id
+    await claude.use('note_set', { id, text: 'first' })
+    await other.use('note_set', { id, text: 'second' })
+    expect((await other.use('favorite_tag', { ids: [id], add: ['ABC'], remove: ['abc'] })).wrong).toBe(true)
+    const [second, first] = await changes()
+    expect(second.app).not.toBe(first.app)
+    expect((await undo(second.id)).body.kept).toBe(0)
+    expect(await kept('notes')).toMatchObject([{ text: 'first', appId: first.app }])
+    expect((await undo(first.id)).body.kept).toBe(0)
+    expect(await kept('notes')).toEqual([])
+  })
+  test('跨过 20 批继续查看，最后一页和指定批次均可用', async () => {
+    for (let i = 0; i < 21; i++) await claude.use('favorites_add', { items: [word('词' + i)] })
+    const page = (await yui.send('GET', '/api/apps')).body
+    expect(page.changes).toHaveLength(20)
+    expect(page.hasOlder).toBe(true)
+    const rest = (await yui.send('GET', '/api/apps?before=' + page.changes[19].id)).body
+    expect(rest.changes).toHaveLength(1)
+    expect(rest.hasOlder).toBe(false)
+    expect((await yui.send('GET', '/api/apps?only=' + rest.changes[0].id)).body.changes).toEqual(rest.changes)
   })
   test('九十天以前的不再列出来', async () => {
     await claude.use('favorites_add', { items: [word('秋')] })
@@ -276,7 +369,7 @@ describe('看正文', () => {
     await expect(claude.use('book_read')).rejects.toThrow()
   })
   test('什么都不写，就是最近打开的那本、刚读过的几句；一段一行', async () => {
-    expect((await reader.use('book_read')).said).toEqual({ book: '雨の本', language: 'ja', chapter: { number: 2, title: '第2章' }, sentences: { from: 1, to: 3, readSoFar: 3 }, text: '2章1句。2章2句。\n2章3句。' })
+    expect((await reader.use('book_read')).said).toMatchObject({ bookId: 'rain', book: '雨の本', language: 'ja', chapter: { number: 2, title: '第2章' }, sentences: { from: 1, to: 3, readSoFar: 3 }, text: '2章1句。2章2句。\n2章3句。' })
     expect((await reader.use('book_read', { limit: 1 })).said).toMatchObject({ sentences: { from: 3, to: 3 }, text: '2章3句。' })
   })
   test('只到读过的地方：后面的句子、后面的章节都不给，搜也搜不到', async () => {
@@ -316,6 +409,43 @@ describe('看正文', () => {
     ]) {
       const { said, wrong } = await reader.use('book_read', { book: id })
       expect([id, wrong, said]).toEqual([id, true, expect.stringContaining(why as string)])
+    }
+  })
+  test('同号合并句未经新进度确认，搜索和读取都不会越过旧边界', async () => {
+    const id = 'c002-0003'
+    await put('edits', recordSchemas.edits.parse({ ...base, id: editId('rain', id), bookId: 'rain', sentenceId: id, covers: [id, 'c002-0004'], pieces: [{ id, text: '后文秘密', translation: '', structure: '', words: [], grammar: [] }] }))
+    expect((await reader.use('book_read')).said.sentences.to).toBe(2)
+    expect((await reader.use('book_search', { query: '秘密' })).said.total).toBe(0)
+  })
+  test('按位置续搜并核对引文；回退进度后旧位置与出处均失效', async () => {
+    const editor = new Outside(server, 'Claude', CLAUDE)
+    await editor.connect(yui, ['text:read', 'records:add'])
+    const first = (await editor.use('book_search', { book: 'rain', query: '章', limit: 5 })).said
+    expect(first.next).toEqual({ book: 'rain', chapter: 2, start: 1 })
+    expect((await editor.use('book_search', { ...first.next, query: '章' })).said.items).toHaveLength(3)
+    const quote = word('章', { source: { book: 'rain', sentenceId: 'c002-0001' }, example: { text: '2章1句。', translation: '第2章第1句' } })
+    expect((await editor.use('favorites_add', { items: [quote] })).said.savedCount).toBe(1)
+    expect(await kept('favorites')).toMatchObject([{ source: { from: 'book', bookId: 'rain', sentenceId: 'c002-0001' } }])
+    const page = await pull()
+    const current = page.changes.find((c) => c.collection === 'progress' && c.id === 'rain')
+    await yui.send('POST', '/api/sync/push', { epoch: page.epoch, changes: [{ ...current, at: now + 1, record: progress('rain', 'c001-0003') }] })
+    expect((await editor.use('book_read', first.next)).wrong).toBe(true)
+    expect((await editor.use('book_search', { ...first.next, query: '章' })).said.items).toEqual([])
+    expect((await editor.use('favorites_add', { items: [quote] })).said.results[0].field).toBe('source')
+  })
+  test('搜索到一半撤销授权，不向应用交出已读结果', async () => {
+    const whole = server.files.whole
+    const spy = vi.spyOn(server.files, 'whole').mockImplementationOnce(async (...args) => {
+      const value = await whole(...args)
+      await yui.send('POST', '/api/apps/open', { open: false })
+      return value
+    })
+    try {
+      const result = await reader.use('book_search', { book: 'rain', query: '章' })
+      expect(result.wrong).toBe(true)
+      expect(JSON.stringify(result)).not.toContain('1章1句')
+    } finally {
+      spy.mockRestore()
     }
   })
   test('一次最多 40 句', async () => {

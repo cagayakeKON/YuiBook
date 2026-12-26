@@ -4,6 +4,7 @@ import { askServer } from './sync/server.ts'
 
 /** 设置里的“连接的应用” */
 export const connected = {
+  page: (key: 'before' | 'only', id: string): Promise<AppsView> => askServer(appsView, 'GET', `/api/apps?${key}=${encodeURIComponent(id)}`),
   view: (): Promise<AppsView> => askServer(appsView, 'GET', '/api/apps'),
   open: (open: boolean): Promise<AppsView> => askServer(appsView, 'POST', '/api/apps/open', { open }),
   disconnect: (id: string): Promise<AppsView> => askServer(appsView, 'DELETE', `/api/apps/${encodeURIComponent(id)}`),

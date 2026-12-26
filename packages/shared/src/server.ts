@@ -44,7 +44,7 @@ export function readAddresses(text: string, local: boolean): string[] | null {
 }
 
 /** 应用和服务器说话的方式。改了、旧的应用不能再用时才加一 */
-export const SYNC_PROTOCOL = 1
+export const SYNC_PROTOCOL = 2
 /** 不用登录就能问的：这是不是 YuiBook，合不合用 */
 export const SERVER_PATH = '/api/server'
 export const serverInfo = z.object({

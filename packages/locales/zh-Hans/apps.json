@@ -4,7 +4,7 @@
   "door": {
     "title": "允许外部 AI 连接",
     "hint": "Claude、ChatGPT、Gemini 能存单词、查收藏",
-    "off": "关着的时候，连过的也用不了。"
+    "off": "关闭会暂停全部访问，原到期时间不变。重新开启时已过期的应用需重新授权。"
   },
   "address": {
     "title": "要填的地址",
@@ -13,12 +13,12 @@
     "how": "在 Claude、ChatGPT 或 Gemini 里添加自定义连接器（MCP 服务器），把这个地址填进去，它会打开一个画面问你允许什么。"
   },
   "app": {
-    "line": "{{used}}，{{saved}}",
+    "line": "{{used}}，近 90 天{{saved}}",
     "now": "刚刚用过",
     "at": "最近使用 {{at, datetime(dateStyle: short; timeStyle: short)}}",
     "never": "还没有用过",
     "waiting": "已创建，尚未连接",
-    "none": "还没有存过",
+    "none": "没有未撤销的新增收藏",
     "words": "存了 {{count, number}} 个单词",
     "add": "存了 {{count, number}} 条",
     "disconnect": "断开",
@@ -35,7 +35,7 @@
     "at": "{{at, datetime(dateStyle: short; timeStyle: medium)}}",
     "undo": "撤销",
     "undone": "已撤销",
-    "kept": "已撤销。有 {{count, number}} 条你后来改过，没有动",
+    "kept": "已撤销 {{undone, number}} 条，保留后来改过的 {{count, number}} 条",
     "older": "看更早的",
     "details": "查看详情",
     "unavailable": "已被修改或无法查看",
@@ -74,14 +74,14 @@
     "read": "看记录",
     "readHint": "书架、进度、收藏、笔记、查过的",
     "add": "添加收藏",
-    "addHint": "添加单词、句子或语法。单独授予此项不能查看笔记或修改已有收藏。",
+    "addHint": "每批可添加 1–100 个单词、词组、句子或语法。单独授予此项不能查看笔记或修改已有收藏。",
     "edit": "改已有的",
-    "editHint": "写笔记、改标签",
+    "editHint": "可以修改其他 AI 写的笔记和收藏标签，不能覆盖你的笔记",
     "text": "看正文",
-    "textHint": "只到你读过的地方",
+    "textHint": "可读到当前已同步的进度，包括跳过的章节",
     "sent": "它看到的内容会发给 {{company}}。",
     "leaves": "它看到的内容会传出 YuiBook（发往外部应用）。",
-    "safe": "应用无法获取你的密码。可在“连接的应用”中断开。拒绝或关闭本页不会开启连接。",
+    "safe": "允许后可持续连接，连续 90 天未续期将过期。应用无法获取你的密码。可在“连接的应用”中断开。拒绝或关闭本页不会开启连接。",
     "local": "点击允许后将跳转到本机的某个程序。如果不是你刚刚在该程序中发起的连接，请勿允许。",
     "no": "不允许",
     "yes": "允许",

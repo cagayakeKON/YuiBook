@@ -142,7 +142,7 @@ test('必填与邮箱错误分开，密码可见性可切换，找回后邮箱�
   await expect(app.account.emailInput).toHaveValue(me)
   await expect(app.account.password).toHaveAttribute('type', 'password')
 })
-test('填得不对：说出哪里不对，填好的还在', async ({ app }) => {
+test('填得不对：说出哪里不对，填好的还在', async ({ app, baseURL }) => {
   const me = someone()
   await app.start()
   await signIn(app, 'not an email')
@@ -154,7 +154,7 @@ test('填得不对：说出哪里不对，填好的还在', async ({ app }) => {
   await app.account.cancel.click()
 
   await app.account.haveCode.click()
-  await app.account.code.fill('http://localhost:5181/link#nothing')
+  await app.account.code.fill(new URL('/link#nothing', baseURL).href)
   await app.account.submit.click()
   await expect(app.account.status).toHaveAttribute('data-state', 'link')
   // 整个链接贴进来就行

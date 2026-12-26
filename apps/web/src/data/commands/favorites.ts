@@ -16,7 +16,7 @@ function withNote(c: PlanContext, favorite: FavoriteRecord, text: string): Write
 const newest = (c: PlanContext, draft: z.output<typeof favoriteDraft>): FavoriteRecord => {
   const old = c.records.favorites.get(draft.id)
   // 谁加的、笔记什么时候改的，草稿里没有，接着用原来的
-  const kept = { ...(old?.by && { by: old.by }), ...(old?.notedAt && { notedAt: old.notedAt }) }
+  const kept = { ...(old?.by && { by: old.by, appId: old.appId }), ...(old?.notedAt && { notedAt: old.notedAt }) }
   return { ...draft, ...kept, v: 1, updatedAt: c.now, createdAt: old?.createdAt ?? c.now, sample: false } as FavoriteRecord
 }
 
@@ -59,9 +59,10 @@ export const chooseNote = defineCommand({
   plan(c, { id, text }) {
     const old = c.records.notes.get(id)
     if (!old) return []
-    const { others: _, by, ...note } = old
-    // 选了另一份，就不再是 AI 写的那一份了
-    return [put('notes', { ...note, ...(by && text === old.text && { by }), text, updatedAt: c.now }), ...patch(c, 'favorites', id, { notedAt: c.now, sample: false })]
+    const { others: _, otherAuthors, by, appId, ...note } = old
+    const author = text === old.text ? { by, appId } : otherAuthors?.find((o) => o.text === text)
+    // 合并两份或改写文字按用户编辑保护，选回某个原稿时保留作者。
+    return [put('notes', { ...note, ...(author?.by && { by: author.by, appId: author.appId }), text, updatedAt: c.now }), ...patch(c, 'favorites', id, { notedAt: c.now, sample: false })]
   },
 })
 export const fillFavorites = defineCommand({

@@ -22,7 +22,7 @@ const bad = () => new Refused('badRequest')
 const DAY = 24 * 60 * 60 * 1000
 
 /** 不能把异步 OAuth 调用包在同步 SQLite 事务里。准备与提交各自持锁，中间保留可恢复的旧值。 */
-export function approvalsIn(db: Db) {
+export function approvalsIn(db: Db, recover: boolean) {
   const pending = db.prepare<[string], Pending>('SELECT * FROM app_approvals WHERE account = ?')
   const completed = db.prepare<[string, string], { allowed: number }>('SELECT allowed FROM app_receipts WHERE account = ? AND request = ?')
   const current = db.prepare<[string, string], Consent>('SELECT id, scopes, resources, requestedUserInfoClaims, updatedAt FROM oauthConsent WHERE userId = ? AND clientId = ?')
@@ -49,7 +49,7 @@ export function approvalsIn(db: Db) {
     finish.run(account, request)
   }).immediate
   // 单实例同步服务重启时，尚未完成的答复一律按未提交处理。
-  for (const row of db.prepare<[], Pending>('SELECT * FROM app_approvals').all()) restore(row)
+  if (recover) for (const row of db.prepare<[], Pending>('SELECT * FROM app_approvals').all()) restore(row)
 
   function status(account: string, query: string): AppAsked['status'] {
     const done = completed.get(account, tokenHash(query))
@@ -69,13 +69,16 @@ export function approvalsIn(db: Db) {
     return { account, app, request, expected }
   }).immediate
 
-  const commit = db.transaction(({ account, request, app, expected }: ReturnType<typeof start>, input: AppAnswer, ask: () => AppAsked) => {
+  const commit = db.transaction(({ account, request, app, expected }: ReturnType<typeof start>, input: AppAnswer, ask: () => AppAsked, code: string | null) => {
     const row = pending.get(account)
     const now = ask()
     if (!row || row.cancelled || row.request !== request || expected.open !== now.open || expected.email !== now.email || expected.name !== now.name || JSON.stringify(now.existing) !== JSON.stringify(expected.existing)) throw bad()
     if (input.allow) {
       if (now.previous.length !== input.scopes.length || now.previous.some((s) => !input.scopes.includes(s))) throw bad()
       if (input.enable) db.prepare('INSERT INTO app_doors(account) VALUES (?)').run(account)
+      if (!code) throw bad()
+      const hash = tokenHash(code)
+      db.prepare("INSERT INTO app_tickets VALUES (?,?,?,'code',?,?)").run(hash, account, app, Date.now() + 600000, hash)
       advance.run(account)
     } else if ((JSON.stringify(current.get(account, app)) ?? null) !== row.previous) throw bad()
     const at = Date.now()
@@ -97,7 +100,7 @@ export function approvalsIn(db: Db) {
         const redirect = new URL(new URLSearchParams(input.query).get('redirect_uri') ?? '')
         // 登录跳转、错误页或缺少授权码都不是允许成功。
         if (redirect.origin !== back.origin || redirect.pathname !== back.pathname || (input.allow ? !back.searchParams.get('code') || back.searchParams.has('error') : back.searchParams.get('error') !== 'access_denied')) throw bad()
-        commit(started, input, ask)
+        commit(started, input, ask, back.searchParams.get('code'))
         return url
       } catch (error) {
         restore(started)

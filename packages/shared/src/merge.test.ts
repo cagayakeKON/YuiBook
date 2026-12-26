@@ -274,3 +274,9 @@ describe('随机：几台设备', () => {
     )
   })
 })
+test('同名应用同时编辑，两份笔记分开记作者；与人工编辑同文时保留人工保护', () => {
+  const a = { ...note('一', 2), by: 'AI', appId: 'first' }
+  const b = { ...note('二', 3), by: 'AI', appId: 'second' }
+  expect(merge('notes', null, at(a), at(b)).record).toMatchObject({ appId: 'second', others: ['一'], otherAuthors: [{ text: '一', by: 'AI', appId: 'first' }] })
+  expect(merge('notes', null, at(note('二', 2)), at(b)).record?.by).toBeUndefined()
+})

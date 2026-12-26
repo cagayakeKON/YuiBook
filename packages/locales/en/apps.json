@@ -4,7 +4,7 @@
   "door": {
     "title": "Let outside AI connect",
     "hint": "Claude, ChatGPT and Gemini can save words and look up favorites",
-    "off": "While this is off, apps you connected before can't get in either."
+    "off": "Access is paused without extending expiry. Expired apps must reconnect."
   },
   "address": {
     "title": "Address to enter",
@@ -13,12 +13,12 @@
     "how": "In Claude, ChatGPT or Gemini, add a custom connector (MCP server) and enter this address. It opens a page that asks what to allow."
   },
   "app": {
-    "line": "{{used}}, {{saved}}",
+    "line": "{{used}}, {{saved}} in the last 90 days",
     "now": "Used just now",
     "at": "Last used {{at, datetime(dateStyle: short; timeStyle: short)}}",
     "never": "Not used yet",
     "waiting": "Registered, not connected yet",
-    "none": "nothing saved yet",
+    "none": "no remaining additions",
     "words_one": "saved {{count, number}} word",
     "words_other": "saved {{count, number}} words",
     "add_one": "saved {{count, number}} item",
@@ -40,8 +40,8 @@
     "at": "{{at, datetime(dateStyle: short; timeStyle: medium)}}",
     "undo": "Undo",
     "undone": "Undone",
-    "kept_one": "Undone. {{count, number}} item you changed later was left alone",
-    "kept_other": "Undone. {{count, number}} items you changed later were left alone",
+    "kept_one": "Undid {{undone, number}} and kept {{count, number}} later edit",
+    "kept_other": "Undid {{undone, number}} and kept {{count, number}} later edits",
     "older": "Show earlier",
     "details": "Details",
     "unavailable": "Changed or unavailable",
@@ -82,14 +82,14 @@
     "read": "See your records",
     "readHint": "Shelf, progress, favorites, notes and lookups",
     "add": "Add favorites",
-    "addHint": "Save words, sentences or grammar. This alone does not allow reading notes or editing existing favorites.",
+    "addHint": "Save 1–100 words, phrases, sentences or grammar points per batch. This alone does not allow reading notes or editing existing favorites.",
     "edit": "Change what's there",
-    "editHint": "Write notes and change tags",
+    "editHint": "Edit AI notes across apps and change tags. Your own notes are protected.",
     "text": "Read your books",
-    "textHint": "Only as far as you’ve read",
+    "textHint": "Through your synced position, including skipped chapters",
     "sent": "What it sees is sent to {{company}}.",
     "leaves": "What it sees leaves YuiBook.",
-    "safe": "The app cannot access your password. Disconnect it in Connected apps. Declining or leaving before approval will not enable connections.",
+    "safe": "This connection can renew while active and expires after 90 days of inactivity. The app cannot access your password. Disconnect it in Connected apps. Declining or leaving before approval will not enable connections.",
     "local": "If you allow this, a program on this device opens next. Don't allow it unless you just pressed connect in that program yourself.",
     "no": "Don't allow",
     "yes": "Allow",

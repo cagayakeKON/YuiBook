@@ -9,13 +9,12 @@ import { scheduleSweeps } from './sync/files.ts'
 const config = readConfig(process.env)
 mkdirSync(config.data, { recursive: true })
 const db = openDb(join(config.data, 'yuibook.db'))
-const { app, files } = await createApp(db, config)
-files.sweep()
-const stopSweeps = scheduleSweeps(files.sweep)
+const { app, files, apps, changes } = await createApp(db, config)
+const sweeps = [changes.sweep, apps.sweep, files.sweep].map((sweep) => scheduleSweeps(sweep, true))
 const server = serve({ fetch: app.fetch, port: config.port }, () => console.log(`同步服务已启动，监听端口 ${config.port}，应用地址：${config.url}`))
 
 const stop = () => {
-  stopSweeps()
+  for (const stopSweep of sweeps) stopSweep()
   server.close(() => {
     db.close()
     process.exit(0)

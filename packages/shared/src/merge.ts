@@ -45,7 +45,7 @@ const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
   books: [{ fields: ['cover', 'look'] }],
   progress: [
     // 只是打开过，不算读过。所以看位置是什么时候变的，不看记录是什么时候改的
-    { fields: ['sentenceId', 'readAt', 'on'], both: (a, b) => (number(a.readAt, 0) > number(b.readAt, 0) ? a : b) },
+    { fields: ['sentenceId', 'readAt', 'on', 'anchorText'], both: (a, b) => (number(a.readAt, 0) > number(b.readAt, 0) ? a : b) },
     largest('openedAt'),
   ],
   bookmarks: [smallest('createdAt')],
@@ -65,10 +65,19 @@ const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
   notes: [
     {
       // 两边写的不一样，两份都留着，让用户选
-      fields: ['text', 'others'],
+      fields: ['text', 'others', 'otherAuthors', 'by', 'appId'],
       both(a, b, base) {
         const others = [...new Set([...bothLists(a.others, b.others, base.others), ...texts([a.text])])].filter((t) => t && t !== b.text)
-        return { text: b.text, others: others.length ? others : undefined }
+        const versions = [a, b] as Partial<RecordOf['notes']>[]
+        const otherAuthors = others.flatMap((text) => {
+          const matches = versions.flatMap((v) => (v.text === text ? [v] : v.others?.includes(text) ? [v.otherAuthors?.find((o) => o.text === text)] : []))
+          const author = matches[0]
+          if (!author?.by || matches.some((m) => m?.by !== author.by || m?.appId !== author.appId)) return []
+          return [{ text, by: author.by, appId: author.appId }]
+        })
+        // 两边写下同样文字但一边为人工编辑时，继续按用户笔记保护。
+        const user = a.text === b.text && (!a.by || !b.by)
+        return { text: b.text, by: user ? undefined : b.by, appId: user ? undefined : b.appId, others: others.length ? others : undefined, otherAuthors: otherAuthors.length ? otherAuthors : undefined }
       },
     },
   ],

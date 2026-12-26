@@ -7,6 +7,7 @@ interface Row {
   id: string
   seq: number
   at: number
+  restored_seq?: number | null
   body: string | null
 }
 /** 服务器自己要写的一条。只有外面的 AI 存东西时才有 */
@@ -24,6 +25,7 @@ export class RecordTooLarge extends Refused {
 export interface Written {
   collection: string
   id: string
+  prior?: number
   before: string | null
   seq: number
 }
@@ -31,7 +33,7 @@ export interface Written {
 const PAGE = 200
 const PAGE_SIZE = 2_000_000
 
-const changeOf = ({ body, ...row }: Row): RecordChange => ({ ...row, record: body === null ? null : (JSON.parse(body) as Record<string, unknown>) })
+const changeOf = ({ body, restored_seq: _, ...row }: Row): RecordChange => ({ ...row, record: body === null ? null : (JSON.parse(body) as Record<string, unknown>) })
 /** 单条和整批有各自的上限。按最后入库的 UTF-8 字节数检查，超限时回滚这一批。 */
 function bodyOf(collection: string, record: { id: string; updatedAt: number }): string {
   const body = JSON.stringify(record)
@@ -43,8 +45,8 @@ function bodyOf(collection: string, record: { id: string; updatedAt: number }): 
 export function recordsIn(db: Db) {
   const last = db.prepare<[string], { seq: number | null }>('SELECT max(seq) AS seq FROM records WHERE account = ?')
   const after = db.prepare<[string, number, number], Row>('SELECT collection, id, seq, at, body FROM records WHERE account = ? AND seq > ? ORDER BY seq LIMIT ?')
-  const one = db.prepare<[string, string, string], Row>('SELECT collection, id, seq, at, body FROM records WHERE account = ? AND collection = ? AND id = ?')
-  const put = db.prepare('INSERT INTO records (account, collection, id, seq, at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account, collection, id) DO UPDATE SET seq = excluded.seq, at = excluded.at, body = excluded.body')
+  const one = db.prepare<[string, string, string], Row>('SELECT collection, id, seq, at, body,restored_seq FROM records WHERE account = ? AND collection = ? AND id = ?')
+  const put = db.prepare('INSERT INTO records (account, collection, id, seq, at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account, collection, id) DO UPDATE SET seq = excluded.seq, at = excluded.at, body = excluded.body,restored_seq=NULL')
 
   const lastOf = (account: string): number => last.get(account)?.seq ?? 0
   /** 设备认得的是另一份数据库，或者比我们知道的还多：从备份恢复过，要从头比一遍 */
@@ -61,10 +63,80 @@ export function recordsIn(db: Db) {
 
   return {
     lastOf,
+    get<K extends CollectionName>(account: string, collection: K, id: string): RecordOf[K] | undefined {
+      const row = one.get(account, collection, id)
+      if (!row?.body) return
+      const parsed = readRecord(collection, JSON.parse(row.body))
+      if (parsed?.id !== id) throw new UnknownRecord()
+      return parsed
+    },
+    // 查询只反序列化所需的页。排序字段是固定枚举，账号、语言与日期全部绑定。
+    recent<K extends 'words' | 'lookups'>(account: string, kind: K, ask: { language?: string | undefined; since?: string | undefined; limit: number; offset: number; order?: string | undefined }): RecordOf[K][] {
+      const time = kind === 'lookups' ? "coalesce(json_extract(body,'$.lookedAt'),json_extract(body,'$.updatedAt'))" : "json_extract(body,'$.updatedAt')"
+      const order = ask.order === 'count' ? "json_extract(body,'$.count') DESC," : ''
+      const rows = db.prepare<{ account: string; kind: string; lang: string | null; since: number; limit: number; offset: number }, { body: string }>(`
+        SELECT body FROM records WHERE account=@account AND collection=@kind AND body IS NOT NULL
+        AND coalesce(json_extract(body,'$.v'),1)=1 AND (@lang IS NULL OR json_extract(body,'$.lang')=@lang)
+        AND ${time}>=@since ORDER BY ${order}${time} DESC,id LIMIT @limit OFFSET @offset`)
+      return rows.all({ account, kind, lang: ask.language ?? null, since: ask.since ? Date.parse(ask.since) : 0, limit: ask.limit + 1, offset: ask.offset }).flatMap(({ body }) => readRecord(kind, JSON.parse(body)) ?? [])
+    },
+    shelves(account: string, limit: number, offset: number) {
+      const rows = db.prepare<[string, number, number], { body: string }>(`
+        SELECT b.body FROM records b LEFT JOIN records p ON p.account=b.account AND p.collection='progress' AND p.id=b.id
+        WHERE b.account=? AND b.collection='books' AND b.body IS NOT NULL AND json_extract(b.body,'$.removedAt') IS NULL
+        ORDER BY coalesce(json_extract(p.body,'$.openedAt'),0) DESC,b.id LIMIT ? OFFSET ?`)
+      return rows.all(account, limit, offset).flatMap(({ body }) => readRecord('books', JSON.parse(body)) ?? [])
+    },
+    edits(account: string, book: string) {
+      const rows = db.prepare<[string, string], { body: string }>("SELECT body FROM records WHERE account=? AND collection='edits' AND body IS NOT NULL AND json_extract(body,'$.bookId')=?")
+      return rows.all(account, book).map(({ body }) => {
+        const edit = readRecord('edits', JSON.parse(body))
+        if (!edit) throw new UnknownRecord()
+        return edit
+      })
+    },
+    favorites(account: string, ask: { kind?: string | undefined; language?: string | undefined; book?: string | undefined; since?: string | undefined; query?: string | undefined; offset: number; limit: number }, tagIds: string[] | null) {
+      type Params = { account: string; kind: string | null; lang: string | null; book: string | null; since: number; tags: string | null }
+      const params = { account, kind: ask.kind ?? null, lang: ask.language ?? null, book: ask.book ?? null, since: ask.since ? Date.parse(ask.since) : 0, tags: tagIds && JSON.stringify(tagIds) }
+      const where = `FROM records WHERE account=@account AND collection='favorites' AND body IS NOT NULL
+        AND coalesce(json_extract(body,'$.v'),1)=1 AND NOT coalesce(json_extract(body,'$.sample'),0)
+        AND json_extract(body,'$.createdAt')>=@since
+        AND (@kind IS NULL OR json_extract(body,'$.kind')=@kind)
+        AND (@lang IS NULL OR json_extract(body,'$.lang')=@lang)
+        AND (@book IS NULL OR json_extract(body,'$.source.bookId')=@book)
+        AND (@tags IS NULL OR EXISTS(SELECT 1 FROM json_each(body,'$.tags') WHERE value IN(SELECT value FROM json_each(@tags))))`
+      const select = `SELECT body ${where} ORDER BY json_extract(body,'$.createdAt') DESC,id`
+      if (!ask.query) {
+        const total = db.prepare<Params, { n: number }>(`SELECT count(*) n ${where}`).get(params)?.n ?? 0
+        const rows = db.prepare<Params & { limit: number; offset: number }, { body: string }>(`${select} LIMIT @limit OFFSET @offset`)
+        const items = rows.all({ ...params, limit: ask.limit, offset: ask.offset }).flatMap(({ body }) => readRecord('favorites', JSON.parse(body)) ?? [])
+        return { items, total }
+      }
+      // 子串采用与客户端相同的大小写规则，不把长释义和笔记全部留在内存中。
+      const items: RecordOf['favorites'][] = []
+      const q = ask.query.toLowerCase()
+      let total = 0
+      for (const { body } of db.prepare<Params, { body: string }>(select).iterate(params)) {
+        const f = readRecord('favorites', JSON.parse(body))
+        if (!f) continue
+        if (![f.text, f.own.reading ?? f.reading, f.own.meaning ?? f.meaning, f.detail, f.sentence?.text, f.sentence?.translation].some((v) => v?.toLowerCase().includes(q)) && !this.get(account, 'notes', f.id)?.text.toLowerCase().includes(q)) continue
+        if (total++ >= ask.offset && items.length < ask.limit) items.push(f)
+      }
+      return { items, total }
+    },
+    matching(account: string, texts: string[]) {
+      const found: RecordOf['favorites'][] = []
+      const rows = db.prepare<[string, string], { body: string }>(`SELECT body FROM records WHERE account=? AND collection='favorites' AND body IS NOT NULL AND json_extract(body,'$.text') IN (SELECT value FROM json_each(?))`)
+      for (const { body } of rows.iterate(account, JSON.stringify(texts))) {
+        const item = readRecord('favorites', JSON.parse(body))
+        if (item) found.push(item)
+      }
+      return found
+    },
     /** 只允许用同一账号、同一版本的收藏标题生成变更摘要。 */
     favoriteSummary(account: string, written: Written): string | null {
       const row = one.get(account, 'favorites', written.id)
-      if (!row?.body || row.seq !== written.seq || written.collection !== 'favorites') return null
+      if (!row?.body || (row.restored_seq ?? row.seq) !== written.seq || written.collection !== 'favorites') return null
       const favorite = readRecord('favorites', JSON.parse(row.body))
       if (!favorite || favorite.id !== written.id) return null
       const text = [...favorite.text.replace(/[\p{C}\s]+/gu, ' ').trim()]
@@ -90,26 +162,31 @@ export function recordsIn(db: Db) {
         const at = later(before, now)
         const seq = lastOf(account) + 1
         put.run(account, collection, record.id, seq, at, bodyOf(collection, { ...record, updatedAt: at }))
-        return { collection, id: record.id, before: before?.body ?? null, seq }
+        return { collection, id: record.id, prior: before?.restored_seq ?? before?.seq ?? 0, before: before?.body ?? null, seq }
       })
     },
     /** 放回写之前的样子。后来又改过的不动，返回有几条 */
     putBack(account: string, written: readonly Written[], now: number): number {
-      let kept = 0
+      const kept = new Set<string>()
+      // 笔记与收藏是一项。任一部分被后来改过，就整项保留。
+      for (const w of written) {
+        const row = one.get(account, w.collection, w.id)
+        if (w.collection !== 'tags' && (row?.restored_seq ?? row?.seq) !== w.seq) kept.add(w.id)
+      }
       let used: Set<string> | undefined
       // 先还原收藏，再查仍被引用的标签，也包括后来改过的收藏和其他批次。
       const isTag = (w: Written) => w.collection === 'tags'
-      for (const { collection, id, before, seq } of [...written.filter((w) => !isTag(w)), ...written.filter(isTag)]) {
+      for (const { collection, id, before, seq, prior } of [...written.filter((w) => !isTag(w)), ...written.filter(isTag)]) {
         const current = one.get(account, collection, id)
         if (collection === 'tags' && !before) used ??= new Set(tagIds.all(account).map((row) => row.id))
-        if (current?.seq !== seq || (collection === 'tags' && !before && used?.has(id))) {
-          kept++
+        if (kept.has(id) || (current?.restored_seq ?? current?.seq) !== seq || (collection === 'tags' && !before && used?.has(id))) {
           continue
         }
         const at = later(current, now)
         put.run(account, collection, id, lastOf(account) + 1, at, before && bodyOf(collection, { ...JSON.parse(before), updatedAt: at }))
+        if (prior) db.prepare('UPDATE records SET restored_seq=? WHERE account=? AND collection=? AND id=?').run(prior, account, collection, id)
       }
-      return kept
+      return kept.size
     },
     pull(account: string, from: number, known?: string): Pulled {
       check(account, known, from)
@@ -117,7 +194,7 @@ export function recordsIn(db: Db) {
       let size = 0
       let more = false
       for (const row of after.iterate(account, from, PAGE + 1)) {
-        size += row.body?.length ?? 0
+        size += Buffer.byteLength(JSON.stringify(changeOf(row))) + 1
         if (changes.length === PAGE || (changes.length && size > PAGE_SIZE)) {
           more = true
           break
@@ -133,6 +210,7 @@ export function recordsIn(db: Db) {
       let to = from
       const saved: Pushed['saved'] = []
       const back: RecordChange[] = []
+      let bytes = 0
       for (const c of changes) {
         const { collection, id } = c
         const found = one.get(account, collection, id)
@@ -142,7 +220,11 @@ export function recordsIn(db: Db) {
           if (there && sameContent(there.record, c.record)) saved.push({ collection, id, seq: there.seq })
           // 设备见过，我们却没有：丢过数据，要从头比
           else if (!there) throw new Refused('restart')
-          else back.push(there)
+          else {
+            bytes += Buffer.byteLength(JSON.stringify(there)) + 1
+            if (back.length && bytes > PAGE_SIZE) break
+            back.push(there)
+          }
           continue
         }
         const at = notAhead(c.at, now)

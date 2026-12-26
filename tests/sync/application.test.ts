@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { shapes } from '@yuibook/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Device, joined, PASSWORD, startServer } from '../../apps/server/src/testing/device.ts'
 import * as user from '../../apps/web/src/data/account.ts'
@@ -134,6 +135,8 @@ test('浏览器入口连接本机测试服务器，上传、同步和删除均�
     await expect(sync.forgetBook('b1', clear)).rejects.toThrow('broken')
     expect(clear).not.toHaveBeenCalled()
     live = false
+    db.edit('books', 'b1', () => ({ v: 1, title: 'book', lang: 'ja', explainLang: 'zh-Hans', chapters: ['one'], look: { seed: ['#445566', null, null], shape: shapes[0] }, cover: { kind: 'art' }, addedAt: 1, removedAt: 2 }), 2)
+    await sync.syncNow()
     await sync.forgetBook('b1', clear)
     await sync.syncNow()
     expect(clear).toHaveBeenCalledOnce()

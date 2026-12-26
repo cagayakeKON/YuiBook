@@ -3,6 +3,10 @@ import Dexie, { type Table } from 'dexie'
 
 /** 云端的一个文件，和手上有没有 */
 export interface Held extends CloudFile {
+  previous?: CloudFile['file']
+  restoring?: boolean
+  // 基准是备份恢复前最后确认过的清单。
+  baseline?: CloudFile['file']
   /** 手上的是云端的第几号。0 是手上没有，-1 是手上有、还没有和云端对过 */
   mine: number
 }
@@ -13,14 +17,18 @@ interface Place {
   /** 服务器那份数据库的编号。一格的不用写 */
   epoch: string | null
 }
+type Stamp = { id: string; seq: number; full?: string; digest?: string; previous?: string; restoring?: boolean }
+export type Conflict = { id: string; key: string; kind: string; seq: number; mine: unknown; theirs: unknown; mark?: number }
 class Cloud extends Dexie {
+  conflicts!: Table<Conflict, string>
   places!: Table<Place, string>
   /** 服务器上的每一行，我们看到的是第几号 */
-  seqs!: Table<{ id: string; seq: number; full?: string }, string>
+  seqs!: Table<Stamp, string>
   files!: Table<Held, string>
   constructor(name: string) {
     super(name)
     this.version(1).stores({ places: 'id', seqs: 'id', files: 'path' })
+    this.version(2).stores({ conflicts: 'id,kind' })
   }
 }
 const DEVICE = 'device'
@@ -29,6 +37,9 @@ export function createCloudTable(name: string) {
   const db = new Cloud(name)
   const idOf = (shelf: string, key: string) => `${shelf} ${key}`
   return {
+    conflicts: db.conflicts,
+    stamps: (shelf: string, keys: readonly string[]) => db.seqs.bulkGet(keys.map((k) => idOf(shelf, k))),
+    deleted: () => db.seqs.filter((s) => s.restoring === true && s.digest === 'deleted').toArray(),
     async place(id: string): Promise<{ seq: number; epoch: string | null }> {
       return (await db.places.get(id)) ?? { seq: 0, epoch: null }
     },
@@ -42,10 +53,22 @@ export function createCloudTable(name: string) {
     async fullKey(shelf: string, key: string): Promise<string | undefined> {
       return (await db.seqs.get(idOf(shelf, key)))?.full
     },
-    async setSeqs(shelf: string, list: readonly { key: string; seq: number }[], full?: ReadonlyMap<string, string>): Promise<void> {
-      await db.seqs.bulkPut(list.map(({ key, seq }) => ({ id: idOf(shelf, key), seq, ...(full?.has(key) && { full: full.get(key) }) })))
+    async setSeqs(shelf: string, list: readonly { key: string; seq: number }[], full?: ReadonlyMap<string, string>, digests?: ReadonlyMap<string, string>): Promise<void> {
+      await db.transaction('rw', db.seqs, async () => {
+        const bases = await db.seqs.bulkGet(list.map((r) => idOf(shelf, r.key)))
+        await db.seqs.bulkPut(
+          list.map(({ key, seq }, i) => {
+            const base = bases[i]
+            const digest = digests?.get(key)
+            const previous = base?.digest === digest ? base?.previous : base?.digest
+            const name = full?.get(key) ?? base?.full
+            return { id: idOf(shelf, key), seq, ...(digest && { digest }), ...(previous && { previous }), ...(name && { full: name }) }
+          }),
+        )
+      })
     },
     files: () => db.files.toArray(),
+    removeFiles: (paths: string[]) => db.files.bulkDelete(paths),
     async putFiles(list: readonly Held[]): Promise<void> {
       await db.files.bulkPut([...list])
     },
@@ -53,12 +76,19 @@ export function createCloudTable(name: string) {
     clearRows: () =>
       db.transaction('rw', db.places, db.seqs, async () => {
         await db.places.where('id').noneOf(['files', DEVICE]).delete()
-        await db.seqs.clear()
+        await db.seqs.toCollection().modify((s) => {
+          s.seq = 0
+          s.restoring = true
+        })
       }),
     clearFiles: () =>
       db.transaction('rw', db.places, db.files, async () => {
         await db.places.delete('files')
-        await db.files.clear()
+        await db.files.toCollection().modify((f) => {
+          f.seq = 0
+          f.restoring = true
+          f.baseline = f.file
+        })
       }),
     /** 这台设备自己的号，第一次用时做一个。用量按设备分开记 */
     device: () =>

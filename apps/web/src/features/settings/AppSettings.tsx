@@ -54,22 +54,36 @@ export function AppSettings() {
     if (busy) return
     setBusy(true)
     await doing(async () => {
-      const current = await connected.view()
+      const current = await connected.page('only', id)
       const item = current.changes.find((change) => change.id === id)
       if (item) select(item)
       else toast(t('change.gone'))
-      return current
+      return view
     })
     setBusy(false)
   }
-  const undo = async ({ id }: AppChange) => {
+  const undo = async ({ id, count }: AppChange) => {
     if (busy) return
     setBusy(true)
     await doing(async () => {
       const kept = await connected.undo(id)
       select(null)
-      toast(kept ? t('change.kept', { count: kept }) : t('change.undone'))
+      toast(kept ? t('change.kept', { count: kept, undone: count - kept }) : t('change.undone'))
       return connected.view()
+    })
+    setBusy(false)
+  }
+  const [tail] = view.changes.slice(-1)
+  const older = async () => {
+    if (!all) {
+      setAll(true)
+      return
+    }
+    if (!tail || busy) return
+    setBusy(true)
+    await doing(async () => {
+      const next = await connected.page('before', tail.id)
+      return { ...next, changes: [...view.changes, ...next.changes] }
     })
     setBusy(false)
   }
@@ -119,15 +133,15 @@ export function AppSettings() {
         <Block>
           <Card>
             {view.changes.slice(0, all ? undefined : FIRST).map((change) => (
-              <Line key={change.id} data-testid={ids.apps.change} data-id={change.kind} title={t(`change.${change.kind}`, { by: change.by, count: change.count })} hint={`${change.items[0] ?? t('change.unavailable')} · ${t('change.at', { at: change.at })}`}>
+              <Line key={change.id} data-testid={ids.apps.change} data-id={change.kind} title={t(`change.${change.kind}`, { by: change.by, count: change.count })} hint={`${change.app ? `${change.app.slice(-8)} · ` : ''}${change.items[0] ?? t('change.unavailable')} · ${t('change.at', { at: change.at })}`}>
                 <Button testId={ids.apps.undo} variant="tonal" disabled={busy} onClick={() => void details(change.id)}>
                   {t('change.details')}
                 </Button>
               </Line>
             ))}
           </Card>
-          {!all && view.changes.length > FIRST && (
-            <Button testId={ids.apps.older} edge="start" sx={{ mt: 1 }} onClick={() => setAll(true)}>
+          {((!all && view.changes.length > FIRST) || (all && view.hasOlder)) && (
+            <Button testId={ids.apps.older} edge="start" sx={{ mt: 1 }} onClick={() => void older()}>
               {t('change.older')}
             </Button>
           )}

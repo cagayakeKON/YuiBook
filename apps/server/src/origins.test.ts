@@ -24,7 +24,7 @@ describe('这是不是 YuiBook', () => {
       const reply = await server.app.request(`${server.url}${SERVER_PATH}`, { headers })
       return { headers: reply.headers, body: serverInfo.parse(await reply.json()) }
     }
-    expect((await ask({})).body).toEqual({ app: 'yuibook', protocols: [1], url: URL_HERE, trusted: true, site: null })
+    expect((await ask({})).body).toEqual({ app: 'yuibook', protocols: [2], url: URL_HERE, trusted: true, site: null })
     const mine = await ask({ origin: BOOKS, 'sec-fetch-site': 'same-site' })
     expect(mine.body).toMatchObject({ trusted: true, site: 'same-site' })
     expect(cors(mine.headers)).toEqual([BOOKS, 'true'])

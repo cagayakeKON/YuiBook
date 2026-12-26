@@ -7,6 +7,7 @@ export class Favorites extends Base {
   /** 换几栏。手机上只有一个按钮，写的是换成几栏，已经是了就没有 */
   readonly display = this.get(ids.favorites.display)
   readonly doneDisplay = this.get(ids.favorites.displayDone)
+  readonly showTags = this.get(ids.favorites.showTags)
   readonly showMeaning = this.get(ids.favorites.showMeaning)
   readonly showQuote = this.get(ids.favorites.showQuote)
   readonly compact = this.get(ids.favorites.density, 'compact')

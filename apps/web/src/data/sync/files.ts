@@ -110,10 +110,40 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     if (!news.length) return
     const paths = news.map((f) => f.path)
     const [here, marks] = await Promise.all([db.files.where('path').anyOf(paths).primaryKeys(), db.unsent.bulkGet(paths.map((p) => unsentId('files', p)))])
+    const pendingHere = await table.conflicts.bulkGet(paths.map((p) => unsentId('files', p)))
     const have = new Set(here)
     const gone: string[] = []
     const stale: string[] = []
+    // 在替换清单前处理删除标记，不能把后拉到的版本号借给离线删除。
+    const protectedPaths = new Set<string>()
+    for (const [i, f] of news.entries()) {
+      const old = entries.get(f.path)
+      const mark = marks[i]
+      const id = unsentId('files', f.path)
+      const pending = pendingHere[i]
+      if (old?.restoring || pending) {
+        const base = old?.baseline
+        if (!pending && old?.restoring && (same(base, f.file) || same(old.previous, f.file))) {
+          if (mark) protectedPaths.add(f.path)
+          continue
+        }
+        if (mark || pending || base === null) {
+          const local = await read(f.path)
+          if (!local ? !f.file : !!f.file && isSame(f.file, local, await partsOf(local.blob))) {
+            if (pending) await table.conflicts.delete(id)
+            if (mark) protectedPaths.add(f.path)
+          } else {
+            const theirs = f.file ? await decode(f.path, f.file.type, await whole(f.file.parts)) : null
+            await table.conflicts.put({ kind: 'files', key: f.path, id, seq: f.seq, mine: local?.row ?? null, theirs, mark: mark?.mark })
+            protectedPaths.add(f.path)
+          }
+        }
+      } else if (mark && !have.has(f.path)) {
+        await clear(mark)
+      }
+    }
     const next = news.map((f, i): Held => {
+      if (protectedPaths.has(f.path)) return { ...f, mine: f.seq }
       if (!have.has(f.path)) return { ...f, mine: 0 }
       if (marks[i]) return { ...f, mine: -1 }
       if (f.file) stale.push(f.path)
@@ -147,10 +177,20 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     for (let more = true; more; ) {
       const got = await remote.pull(epoch, seq)
       // 第一次同步这个账号：手上的全部算没有交过，再和云端的一个个对
-      if (!epoch) await stage(await db.files.toCollection().primaryKeys())
+      if (!epoch) {
+        const paths = await db.files.toCollection().primaryKeys()
+        await stage([...paths, ...[...entries.values()].filter((f) => f.restoring && f.baseline === null && !paths.includes(f.path)).map((f) => f.path)])
+      }
       await take(got.files)
       await move(got.seq, got.epoch)
       more = got.more
+    }
+    // 旧库里曾列过、本机没下载、恢复库也没有的文件，不再当作云端可下载的内容。
+    const absent = [...entries.values()].filter((e) => e.restoring && e.seq === 0 && e.file && e.mine === 0).map((e) => e.path)
+    if (absent.length) {
+      await table.removeFiles(absent)
+      for (const path of absent) entries.delete(path)
+      onChange([])
     }
   }
 
@@ -190,7 +230,8 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     const got = await remote.save({ epoch: epoch ?? '', path, seq: entries.get(path)?.seq ?? 0, ...file })
     if (got.state === 'missing') return got.parts.map((hash) => parts.indexOf(hash))
     if (got.state === 'saved') {
-      await set([{ path, seq: got.seq, file, mine: got.seq }])
+      const prior = entries.get(path)
+      await set([{ path, seq: got.seq, file, mine: got.seq, previous: same(prior?.file, file) ? prior?.previous : prior?.file }])
       if (seq === got.from) await move(got.seq, epoch ?? '')
       await clear(u)
       return null
@@ -211,6 +252,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
   /** 云端已经有一样的，或者用云端的那一份：不用传了 */
   async function settled(u: Unsent, found: Found, parts: string[]): Promise<boolean> {
     const known = entries.get(u.key)
+    if (known?.restoring && known.seq === 0) return false
     if (!known?.file || known.mine === known.seq) return !doubted && !!known?.file && isSame(known.file, found, parts) && (await keep(u, known))
     if (!isSame(known.file, found, parts)) return yields(u, found.row, known)
     return !doubted && keep(u, known)
@@ -324,7 +366,8 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
 
   /** 现在能交的小文件全部交上去。大的记下来，由后台任务传 */
   async function pushSmall(only?: (path: string) => boolean): Promise<void> {
-    const list = (await waiting()).filter((u) => !only || only(u.key))
+    const conflicts = new Set(await table.conflicts.toCollection().primaryKeys())
+    const list = (await waiting()).filter((u) => !conflicts.has(u.id) && (!only || only(u.key)))
     const live = list.filter(({ key }) => isLive(bookOf(key) ?? '') || bookOf(key) === null)
     const gone: Unsent[] = []
     const seenBig = new Map<string, Map<string, number>>()
@@ -360,7 +403,10 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     onChange([])
   }
   async function dropped(list: readonly Unsent[]): Promise<void> {
-    const there = list.filter((u) => entries.get(u.key)?.file)
+    const there = list.filter((u) => {
+      const known = entries.get(u.key)
+      return (known?.restoring && known.seq === 0) || (!!known?.file && known.mine === known.seq)
+    })
     for (const u of list) if (!there.includes(u)) await clear(u)
     for (let i = 0; i < there.length; i += FILES_COUNT) {
       const some = there.slice(i, i + FILES_COUNT)
@@ -368,10 +414,10 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
         epoch ?? '',
         some.map((u) => ({ path: u.key, seq: entries.get(u.key)?.seq ?? 0 })),
       )
-      await set(got.dropped.map((d) => ({ ...d, file: null, mine: 0 })))
+      await set(got.dropped.map((d) => ({ ...d, file: null, mine: 0, previous: entries.get(d.path)?.file })))
       if (seq === got.from) await move(got.to, epoch ?? '')
       // 别的设备后来又换过的，留着它的
-      for (const u of some) await clear(u)
+      for (const u of some) if (!got.inUse?.includes(u.key)) await clear(u)
     }
   }
 
@@ -390,7 +436,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
   function upload(bookId: string): Transfer {
     type Sending = { u: Unsent; found: Found; parts: string[]; left: number[] }
     let now: Sending | null = null
-    const current = async ({ u }: Sending) => isLive(bookId) && (await db.unsent.get(u.id))?.mark === u.mark
+    const current = async ({ u }: Sending) => isLive(bookId) && !(await table.conflicts.get(u.id)) && (await db.unsent.get(u.id))?.mark === u.mark
     const submit = (item: Sending) =>
       manifest(bookId, async () => {
         if (!(await current(item))) return false
@@ -408,7 +454,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
         if (!now) {
           const [path] = [...(big.get(bookId)?.keys() ?? [])].sort((a, b) => orderOf(a) - orderOf(b))
           const u = path && isLive(bookId) && (await db.unsent.get(unsentId('files', path)))
-          const found = u && (await read(path))
+          const found = u && !(await table.conflicts.get(u.id)) && (await read(path))
           if (!path || !u || !found) {
             if (path) big.get(bookId)?.delete(path)
             if (path && isLive(bookId)) return { done, total: Math.max(1, total()) }
@@ -471,6 +517,10 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
         async () => {
           await open()
           if (withPull || !epoch) await pull()
+          for (const c of await table.conflicts.where('kind').equals('files').toArray()) {
+            const mark = (await db.unsent.get(c.id))?.mark
+            if (c.mark !== mark) await table.conflicts.update(c.id, { mark, mine: (await db.files.get(c.key)) ?? null })
+          }
           await mend()
         },
         async () => {
@@ -483,6 +533,21 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
       )
     },
     pushSmall,
+    async choose(id: string, seq: number, local: boolean, expected?: { mark?: number }) {
+      const c = await table.conflicts.get(id)
+      if (c?.kind !== 'files' || (expected && expected.mark !== c.mark) || c.seq !== seq || entries.get(c.key)?.seq !== seq) throw new ServerTrouble('restart')
+      const value = (local ? c.mine : c.theirs) as StoredFile | null
+      await db.transaction('rw', db.files, db.unsent, db.pieces, async () => {
+        const current = await db.unsent.get(id)
+        if (current?.mark !== c.mark) throw new ServerTrouble('restart')
+        if (value) await db.files.put(value)
+        else await db.files.delete(c.key)
+        await db.pieces.where('path').equals(c.key).delete()
+        await db.unsent.put(unsentOf('files', c.key))
+      })
+      await table.conflicts.delete(id)
+      onArrive([c.key])
+    },
     async waiting(): Promise<number> {
       const list = await waiting()
       const kept = list.filter(({ key }) => {
@@ -537,6 +602,7 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
         big.delete(bookId)
         onChange([])
       }),
+    epoch: () => epoch,
     seen: () => seq,
     /** 别的标签页里变了的 */
     heard(list: readonly Held[]): void {
