@@ -35,7 +35,7 @@ export * from './explains/index.ts'
 export * from './favoriteColumns.ts'
 export { type Found, findSentences } from './find.ts'
 export type { Job, JobKind, JobState, JobTable } from './jobs/index.ts'
-export { keepLastPage, type LastPage, lastPageOf } from './lastPage.ts'
+export { flushLastPages, keepLastPage, type LastPage, lastPageOf } from './lastPage.ts'
 export type { Book, Chapter, ChapterBlock, DictionaryEntry, Library, Place, Recording, Sentence, Timeline } from './library.ts'
 export { timingOf, wordKey, wordText } from './library.ts'
 export * from './queries/bookmarks.ts'
@@ -79,12 +79,30 @@ explainTable.onChange(explains.add)
 export const showExplains = explains.now
 /** 把几章的正文读进来 */
 export const loadChapters = (bookId: string, chapters: readonly string[]): Promise<void> => dataStore.loadChapters(contentStore, bookId, chapters)
-/** 读这一章，前后各准备一章，翻过去时不用等 */
-export async function loadAround(bookId: string, index: number): Promise<void> {
+let neighborTimer: ReturnType<typeof setTimeout> | undefined
+let neighborSerial = 0
+/** 取消尚未开始的邻章预取（返回书架、切换章节或开始高优先交互时让位） */
+export function cancelNeighborLoads(): void {
+  neighborSerial++
+  clearTimeout(neighborTimer)
+  neighborTimer = undefined
+}
+/** 读这一章，前后各准备一章，翻过去时不用等；邻章延迟预取，避免抢占首屏或立即交互 */
+export async function loadAround(bookId: string, index: number, { immediateNeighbors = false } = {}): Promise<void> {
   const { chapters } = getData().library.book(bookId) ?? { chapters: [] }
   const idsOf = (list: (Chapter | undefined)[]) => list.flatMap((c) => (c ? [c.id] : []))
+  const neighbors = idsOf([chapters[index + 1], chapters[index - 1]])
+  const mine = ++neighborSerial
+  clearTimeout(neighborTimer)
+  neighborTimer = undefined
   await loadChapters(bookId, idsOf([chapters[index]]))
-  void background(loadChapters(bookId, idsOf([chapters[index + 1], chapters[index - 1]])), readLater)
+  if (!neighbors.length || mine !== neighborSerial) return
+  const runNeighbors = () => {
+    if (mine !== neighborSerial) return
+    void background(loadChapters(bookId, neighbors), readLater)
+  }
+  if (immediateNeighbors) runNeighbors()
+  else neighborTimer = setTimeout(runNeighbors, 380)
 }
 
 /** 从本机数据里取要用的那一部分，变了才重画 */

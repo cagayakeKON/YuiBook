@@ -74,7 +74,7 @@ export function useGo() {
     (to: string, { book, from, play = false, state }: Going = {}) => {
       const now = performance.now()
       if (book && !state && (window.location.pathname === to || (last.to === to && now - last.at < TWICE))) return
-      last = { to, at: now }
+      last = to === paths.shelf ? { to: '', at: Number.NEGATIVE_INFINITY } : { to, at: now }
       asked = play && book ? { bookId: book, until: now + ENTERING } : null
       const move = !!book && animated()
       mark(!move ? null : from === undefined ? coversOf(book).find(inSight) : from && inSight(from) ? from : null)
@@ -92,6 +92,7 @@ export function takePlay(bookId: string): boolean {
 /** 离开书的那一下叫一次：眼前是扉页时写上是哪一本，不是就写 null。用浏览器的后退离开的也一样 */
 export function leaveCover(bookId: string | null): void {
   returning = bookId
+  if (bookId !== null || window.location.pathname === paths.shelf) last = { to: '', at: Number.NEGATIVE_INFINITY }
 }
 /** 书架画好、滚到原来的位置以后叫一次：这本书的封面还在眼前，扉页就收回到那里 */
 export function arriveAtCover(): void {

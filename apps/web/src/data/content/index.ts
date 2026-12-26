@@ -1,5 +1,5 @@
 import type { BookLook, ExplainPack, FindPack, Outline, TextPack, TimingPack } from '@yuibook/shared'
-import { bookOf, explainPack, findPack, outline, textPack, timingPack } from '@yuibook/shared'
+import { bookOf, explainPack, findPack, parseOutlineFast, parseTextPackFast, timingPack } from '@yuibook/shared'
 import { attempt, fallback } from '../../errors.ts'
 import { type ExplainRow, explainPrefix } from '../explains/row.ts'
 import { readLater } from '../notices.ts'
@@ -138,7 +138,7 @@ export function createContentStore(name: string, readSample: (path: string) => P
     if (failed) result.explanationState = 'failed'
     return result
   }
-  const loadText: ContentStore['loadText'] = (book, chapters) => Promise.all(chapters.map(async (c) => textPack.parse(await read(book, `text/${c}.json`))))
+  const loadText: ContentStore['loadText'] = (book, chapters) => Promise.all(chapters.map(async (c) => parseTextPackFast(await read(book, `text/${c}.json`))))
   const loadChapters: ContentStore['loadChapters'] = async (book, chapters) => {
     const [text, explanations] = await Promise.all([loadText(book, chapters), loadExplanations(book, chapters, true)])
     return { text, ...explanations }
@@ -147,7 +147,7 @@ export function createContentStore(name: string, readSample: (path: string) => P
     samples: () => readSample('index.json') as Promise<SampleIndex>,
     examples: (lang) => readSample(`lookup.${lang}.json`),
     async load(book) {
-      const [list, timing] = await Promise.all([book.sample ? null : parsed(read(book, 'outline.json', true), (v) => outline.parse(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
+      const [list, timing] = await Promise.all([book.sample ? null : parsed(read(book, 'outline.json', true), (v) => parseOutlineFast(v)), book.audio ? timingOf(book, book.audio.id, true) : []])
       if (!book.sample && !list) throw new Error('content.missing')
       const chapters = list ? { text: [], explain: [], rows: {}, explainLang: book.explainLang } : await loadChapters(book, book.chapters)
       return { outline: list, ...chapters, timing: book.audio ? { [book.audio.id]: timing } : {} }

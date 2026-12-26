@@ -104,7 +104,11 @@ export function colorVars(seed: Seed, roles: Role[] = ALL): Record<`--${string}`
   const scheme = schemeOf(seed)
   return Object.fromEntries(roles.map((r) => [`--${r}`, `light-dark(${scheme[r][0]},${scheme[r][1]})`]))
 }
+const worn = new WeakMap<HTMLElement, string>()
 export function wearColors(el: HTMLElement, seed: Seed): void {
+  const key = [seed[0], seed[1], seed[2]].join(',')
+  if (worn.get(el) === key) return
+  worn.set(el, key)
   for (const [k, v] of Object.entries(colorVars(seed))) el.style.setProperty(k, v)
 }
 /** 还没有打开书时，界面用的颜色 */

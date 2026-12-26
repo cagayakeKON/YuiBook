@@ -29,7 +29,8 @@ export function useAppearance(): void {
   useLayoutEffect(() => {
     const root = document.documentElement
     wearColors(root, effectiveSeed)
-    root.style.setProperty('--shape', shapeVar(effectiveShape))
+    const shape = shapeVar(effectiveShape)
+    if (root.style.getPropertyValue('--shape') !== shape) root.style.setProperty('--shape', shape)
   }, [effectiveSeed, effectiveShape])
 
   useLayoutEffect(() => {

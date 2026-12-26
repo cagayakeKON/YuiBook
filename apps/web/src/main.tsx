@@ -54,8 +54,12 @@ async function start() {
   report({ area: 'app', code: 'app.ready', level: 'info' })
   void startOfflineReady()
   resumeImports()
-  // 书架上用得到的词表先取好：打开书的动画里少一件事，之后断了网，重音和音标也还在
-  for (const lang of new Set(getData().library.books.map((b) => b.lang.code))) void loadWordTable(lang)
+  // 书架上用得到的词表延迟到空闲时预取：避免刚启动就点封面时抢占主线程；断网前照常缓存重音和音标
+  const preloadTables = () => {
+    for (const lang of new Set(getData().library.books.map((b) => b.lang.code))) void loadWordTable(lang)
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(preloadTables, { timeout: 1500 })
+  else setTimeout(preloadTables, 500)
   startCloudWork()
   void background(() => cleanRecordings(), { area: 'storage', level: 'warning', code: 'storage.cleanup', recovering: true })
 }

@@ -61,11 +61,21 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
   useLayoutEffect(() => {
     const node = rail.current
     if (!node) return
-    const measure = () => setWidth(node.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
+    if (typeof ResizeObserver !== 'function') {
+      setWidth(node.clientWidth)
+      return
+    }
+    let frame = 0
+    const observer = new ResizeObserver((entries) => {
+      const next = Math.round(entries[0]?.contentRect.width ?? node.clientWidth)
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => setWidth((old) => (old === next ? old : next)))
+    })
     observer.observe(node)
-    return () => observer.disconnect()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [])
   const bars = useMemo(() => barsOf(time, first, count, width), [time, first, count, width])
   const here = bars.findIndex((b) => at >= b.from && at < b.to)

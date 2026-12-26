@@ -120,7 +120,7 @@ export function Library() {
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow(recentBooks)
   const removed = useData(removedSamples)
-  const [grid, width] = useWidth()
+  const [grid, width] = useWidth('shelf-library')
   const listed = useMemo(() => {
     const rank = (b: Book) => (recent.includes(b) ? recent.indexOf(b) : recent.length)
     return books
