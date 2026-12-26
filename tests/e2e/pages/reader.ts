@@ -4,6 +4,10 @@ import { Base } from './base.ts'
 
 /** 解释里的四样 */
 type Part = 'words' | 'structure' | 'grammar' | 'note'
+interface Opening extends Drawn {
+  coverLeaves: boolean
+  coverGrows: boolean
+}
 interface Drawn {
   state: string | undefined
   /** 一共画了几个词 */
@@ -74,21 +78,29 @@ export class Reader extends Base {
         }
         const seen = { look, openings: [] as unknown[] }
         Object.assign(window, { seen })
-        // 过场的底开始揭开，就是第一次看见正文
-        new MutationObserver((list) => {
-          if (!location.pathname.startsWith('/read/') || !list.some(({ target }) => target instanceof HTMLElement && target.matches('[data-passage-sheet][data-passing=""]'))) return
-          const leaves = document.getAnimations().some(({ effect }) => effect instanceof KeyframeEffect && effect.target?.matches('[data-passage-ghost]') && effect.getKeyframes().at(-1)?.opacity === '0')
-          seen.openings.push({ ...look(), coverLeaves: leaves })
-        }).observe(document, { subtree: true, attributeFilter: ['data-passing'] })
+        const start = document.startViewTransition.bind(document)
+        document.startViewTransition = (update) => {
+          const move = start(update)
+          void move.ready.then(
+            () => {
+              if (!location.pathname.startsWith('/read/')) return
+              const moving = document.getAnimations().map((a) => (a.effect instanceof KeyframeEffect ? a.effect.pseudoElement : null))
+              const coverGrows = moving.includes('::view-transition-group(book)') && moving.includes('::view-transition-new(book)')
+              seen.openings.push({ ...look(), coverGrows, coverLeaves: moving.includes('::view-transition-old(book)') })
+            },
+            () => {},
+          )
+          return move
+        }
       },
       { root: ids.reader.page, word: ids.reader.word, sentence: ids.reader.sentence },
     )
   }
   /** 刚才打开时画了什么，和现在画着什么 */
-  async opened(): Promise<{ first: Drawn & { coverLeaves: boolean }; now: Drawn }> {
+  async opened(): Promise<{ first: Opening; now: Drawn }> {
     await expect(this.root).toHaveAttribute('data-state', 'ready')
     return this.page.evaluate(() => {
-      const { look, openings } = (window as unknown as { seen: { look(): Drawn; openings: (Drawn & { coverLeaves: boolean })[] } }).seen
+      const { look, openings } = (window as unknown as { seen: { look(): Drawn; openings: Opening[] } }).seen
       const first = openings.at(-1)
       if (!first) throw new Error('没有动画')
       return { first, now: look() }

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { background, handleFailure } from './errors.ts'
-import { afterFrame, coverOf, depart, inSight, usePassage } from './passage.ts'
+import { afterFrame, coverOf, depart, inSight, prepareOpening, usePassage } from './passage.ts'
 import { prefersReducedMotion } from './platform/index.ts'
 
 export const paths = { shelf: '/', favorites: '/favorites', lookup: '/lookup', settings: '/settings', link: '/link', read: (bookId: string) => `/read/${bookId}` } as const
@@ -36,6 +36,7 @@ const walked = new Set<string>()
 /** 过场的第一帧还没有画出来，先不换地址 */
 let held: (() => void) | null = null
 const release = (): boolean => {
+  latest.get('opening')?.skipTransition()
   const was = held
   was?.()
   held = null
@@ -71,13 +72,31 @@ export function useGo() {
       asked = play && book ? { bookId: book, until: now + ENTERING } : null
       const waiting = release()
       const scene = sceneOf(to)
-      const enter = () => {
+      const enter = (flushSync = false) => {
         held = null
         if (book) walked.add(`${here}>${to}`)
         here = to
-        void navigate(to, { state })
+        void navigate(to, { state, flushSync })
       }
-      const moves = book ? depart(scene, scene === 'shell' ? null : from === undefined ? coverOf(book) : from && inSight(from) ? from : null) : waiting && depart(scene)
+      if (book && scene === 'read') {
+        prepareOpening()
+        if (!animated()) return enter()
+        const cover = from === undefined ? coverOf(book) : from && inSight(from) ? from : null
+        // 旧快照只标记点中的封面。书架会保留，拍新快照前必须移除同名标记。
+        if (cover) cover.style.viewTransitionName = 'book'
+        const unmark = () => {
+          if (cover) cover.style.viewTransitionName = ''
+        }
+        held = unmark
+        // 只给开书启动原生过场，避免路由在浏览器后退时又放一遍反向动画。
+        transition('opening', () => {
+          if (held !== unmark) return
+          unmark()
+          enter(true)
+        })
+        return
+      }
+      const moves = (book || waiting) && depart(scene)
       // 换画面要占住主线程一会儿。先让屏幕动起来，点下去马上就有反应
       if (moves && book) held = afterFrame(enter, 100)
       else enter()
@@ -94,30 +113,42 @@ export function takePlay(bookId: string): boolean {
 /** 离开书的那一下叫一次：刚才点的那一本可以马上再点开 */
 export const leftBook = forget
 /** 进出这个画面的动画还在放。点下去就开始了，所以新画面第一次画的时候就是 true */
-export const useMoving = (): boolean => usePassage((s) => s.on)
+export const useMoving = (): boolean => usePassage((s) => s.on || s.opening)
 
-const latest = new Map<'fade' | 'swap', ViewTransition>()
+type TransitionKind = 'fade' | 'swap' | 'opening'
+const latest = new Map<TransitionKind, ViewTransition>()
 const unavailable = { area: 'app', code: 'app.transition', level: 'warning', recovering: true } as const
-function transition(kind: 'fade' | 'swap', update: () => void) {
+function transition(kind: TransitionKind, update: () => void) {
   if (!animated()) return update()
   const root = document.documentElement
   root.dataset[kind] = ''
+  if (kind === 'opening') usePassage.setState({ opening: true })
+  const clear = () => {
+    latest.delete(kind)
+    delete root.dataset[kind]
+    if (kind === 'opening') usePassage.setState({ opening: false })
+  }
   let mine: ViewTransition
   try {
     mine = document.startViewTransition(kind === 'swap' ? () => flushSync(update) : update)
   } catch (error) {
     // 浏览器在接收更新回调前就拒绝了动画，仍要完成这次更新。
     handleFailure(error, unavailable)
-    delete root.dataset[kind]
-    latest.delete(kind)
+    clear()
     update()
     return
   }
   latest.set(kind, mine)
+  // 在新画面就绪前后退，skipTransition 会拒绝 ready，即使 finished 正常完成。
+  // 取消不算故障。快照本身失败仍记录，更新回调的异常由 finished 处理。
+  void mine.ready.catch((error: unknown) => {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) handleFailure(error, unavailable)
+  })
+  // 过场若被暂停，不能让整章排版一直等待。
+  const timeout = kind === 'opening' ? setTimeout(() => mine.skipTransition(), 5000) : undefined
   void background(mine.finished, unavailable).then(() => {
-    if (latest.get(kind) !== mine) return
-    latest.delete(kind)
-    delete root.dataset[kind]
+    clearTimeout(timeout)
+    if (latest.get(kind) === mine) clear()
   })
 }
 /** 整个画面淡过去，换深浅色用 */

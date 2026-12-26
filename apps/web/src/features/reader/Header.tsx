@@ -24,6 +24,7 @@ const Root = styled('header')({
   color: role('on-surface-variant'),
   pointerEvents: 'none',
   transition: 'opacity .2s',
+  'html[data-opening] &:not([data-closed] *)': { viewTransitionName: 'reader-head' },
   '--button-bg': 'transparent',
   '& > div': { display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'auto' },
   '& > .start': { minWidth: 0, marginRight: 10 },

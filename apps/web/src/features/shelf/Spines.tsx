@@ -13,7 +13,7 @@ export const SpineRow = styled('div')(({ theme }) => ({
   display: 'flex',
   gap: 6,
   // 360 到 379 宽扣掉左右边距，一排放得下六个 44px 的书脊，第七个不放
-  '@media (max-width:379px)': { '& > button:nth-child(n+7)': { display: 'none' } },
+  '@media (max-width:379px)': { '& > button:nth-of-type(n+7)': { display: 'none' } },
   minWidth: 0,
   overflowX: 'auto',
   paddingTop: 8,

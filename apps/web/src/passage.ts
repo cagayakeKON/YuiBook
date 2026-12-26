@@ -2,14 +2,8 @@ import { create } from 'zustand'
 import { prefersReducedMotion } from './platform/index.ts'
 
 /**
- * 进出书的过场。一张和纸一样颜色的底先盖上旧画面，封面浮起来；底下换好以后底再揭开，露出新画面，
- * 封面飞过去长成扉页，回来时扉页收回到封面。
- * 动的只有底和封面，两个画面自己都不动：整个画面一起淡，要先把它另外画成一层，
- * WebKit 上书架每一帧要 50 毫秒，第一帧 100 毫秒；盖一张底，每帧 14 毫秒（2026-12-26 实测，见阅读器性能优化）。
- *
- * 只动 opacity 和 transform，这两样由合成线程放，主线程在画正文时照样动。
- * 不用浏览器自带的 View Transitions：它从拍下旧画面到新画面画好，中间整个屏幕都不更新；
- * 放的时候每一帧又要把新画面重新拍一遍，正文字多时一帧要 80 毫秒。
+ * 返回书架时用纸色的底盖住换画面的过程，扉页缩回封面。浏览器前进时也可以单独用底淡入。
+ * 从书架点开书走 navigation.ts 的原生过场，不先盖底，也不另外复制封面。
  */
 export type Scene = 'shell' | 'read'
 interface Box {
@@ -33,7 +27,7 @@ interface Passage {
   /** 底正在揭开 */
   open: boolean
   /** 飞着的那一张 */
-  ghost: { el: HTMLElement; copy: Copy } | null
+  ghost: HTMLElement | null
   /** 出来时眼前的扉页 */
   plate: { el: HTMLElement; book: string } | null
   moves: Animation[]
@@ -52,7 +46,6 @@ const FADE = 240
 /** 第一帧就盖上这么多：接着主线程可能要忙一会儿，先让人看出点到了 */
 const HINT = 0.2
 const FLY = 380
-const LIFT = 160
 const GONE = 140
 const ARRIVE = 120
 /** 这么久还没有换到新画面、换好以后还没有放完，就直接收起来。后台排整章在等它，不能一直占着 */
@@ -62,7 +55,7 @@ const SOON = 'cubic-bezier(.2,0,0,1)'
 const STEPS = 24
 
 /** 过场还在放。阅读画面用它把后台的事先停下 */
-export const usePassage = create<{ on: boolean }>(() => ({ on: false }))
+export const usePassage = create(() => ({ on: false, opening: false }))
 const scenes: Partial<Record<Scene | 'sheet', HTMLElement>> = {}
 let shown: Scene | null = null
 let current: Passage | null = null
@@ -125,14 +118,13 @@ export function flight(from: Box, to: Box, frame: Box, copies: readonly { width:
   }
 }
 
-function play(p: Passage, el: HTMLElement, frames: Keyframe[] | PropertyIndexedKeyframes, duration: number, easing: string, next?: () => void): void {
+function play(p: Passage, el: HTMLElement, frames: Keyframe[] | PropertyIndexedKeyframes, duration: number, easing: string): void {
   const it = el.animate(frames, { duration, easing, fill: 'both' })
   p.moves.push(it)
   p.left++
   const done = () => {
     p.left--
     if (current !== p) return
-    next?.()
     if (p.open && !p.left) stop()
   }
   it.finished.then(done, done)
@@ -164,7 +156,7 @@ function fit({ layer, width, height }: Copy, box: Box) {
   const by = Math.max(box.width / width, box.height / height)
   Object.assign(layer.style, { left: `${(box.width - width) / 2}px`, top: `${(box.height - height) / 2}px`, transform: `scale(${by})` })
 }
-/** 飞着的那一张停下以前，原来的不画。返回的函数把它画回来 */
+/** 飞着的那一张停下以前，原来的不画。收起过场时把它画回来 */
 const hide = (p: Passage, el: HTMLElement) => {
   const was = el.style.opacity
   const show = () => {
@@ -172,17 +164,16 @@ const hide = (p: Passage, el: HTMLElement) => {
   }
   el.style.opacity = '0'
   p.after.push(show)
-  return show
 }
-function fly(p: Passage, from: Box, to: Box, frame: Box, under: Copy, over: Copy, landed?: () => void) {
-  const el = p.ghost?.el
+function fly(p: Passage, from: Box, to: Box, frame: Box, under: Copy, over: Copy) {
+  const el = p.ghost
   if (!el) return
   el.dataset.flying = ''
   frameTo(el, frame)
   el.append(over.room)
   for (const copy of [under, over]) fit(copy, frame)
   const path = flight(from, to, frame, [under, over])
-  play(p, el, { transform: path.frame }, FLY, 'linear', landed)
+  play(p, el, { transform: path.frame }, FLY, 'linear')
   play(p, under.layer, { transform: path.copies[0] ?? [] }, FLY, 'linear')
   play(p, over.layer, { transform: path.copies[1] ?? [] }, FLY, 'linear')
   // 两张画取景不一样，慢慢叠着换会有两个影子：旧的不变淡，新的很快盖上去
@@ -211,28 +202,34 @@ function stop(): void {
   delete document.documentElement.dataset.passage
   for (const a of p.moves) a.cancel()
   if (scenes.sheet) delete scenes.sheet.dataset.passing
-  p.ghost?.el.remove()
+  // 从正文返回、封面不在屏幕内或中途取消时，没有飞动的封面。
+  p.ghost?.remove()
   for (const work of [...p.hidden, ...p.after]) work()
   raise(shown)
   usePassage.setState({ on: false })
 }
 
-/**
- * 要走了，在换地址以前叫。scene 是要去的画面，cover 是从哪张封面开始。
- * 上一次的还没有放完，就从底停着的样子接着放。返回 false 是没有过场，马上换就行。
- */
-export function depart(scene: Scene, cover: HTMLElement | null = null): boolean {
-  const { [scene === 'read' ? 'shell' : 'read']: leaving, sheet } = scenes
-  const before = current && sheet ? Number(getComputedStyle(sheet).opacity) : 0
-  // 趁什么都没有变过，先放开焦点。等画面开始换了再放，浏览器要先把整章的样式重算一遍；
-  // 藏着的书架里按钮失去焦点会重画，也会把留着的版丢掉
+// 切换前先放开焦点，以免隐藏书架时重新排版。回来时恢复到原来点过的按钮。
+function blurLeaving(scene: Scene) {
   const on = document.activeElement
+  const leaving = scene === 'read' ? scenes.shell : scenes.read
   if (on instanceof HTMLElement && leaving?.contains(on)) {
     if (scene === 'read') focused = on
     on.blur()
   }
-  const from = cover && copyOf(cover)
-  const box = cover?.getBoundingClientRect()
+}
+
+/** 刚合上就再点开时，先还原封面，再让浏览器拍下书架。 */
+export function prepareOpening(): void {
+  stop()
+  blurLeaving('read')
+}
+
+/** 上一次还没有放完，就从底停着的样子接着放。返回 false 是没有过场，马上换就行。 */
+export function depart(scene: Scene): boolean {
+  const { [scene === 'read' ? 'shell' : 'read']: leaving, sheet } = scenes
+  const before = current && sheet ? Number(getComputedStyle(sheet).opacity) : 0
+  blurLeaving(scene)
   stop()
   if (!animated() || !sheet || (shown === scene ? before <= 0 : !leaving)) return false
   const p: Passage = { way: scene === 'read' ? 'in' : 'out', at: performance.now(), arrived: false, open: false, ghost: null, plate: null, moves: [], left: 0, hidden: [], after: [] }
@@ -249,11 +246,6 @@ export function depart(scene: Scene, cover: HTMLElement | null = null): boolean 
   }
   sheet.dataset.passing = 'cover'
   p.lost = setTimeout(stop, LOST)
-  if (p.way === 'in' && from && box) {
-    p.ghost = { el: ghostAt(box, from), copy: from }
-    document.body.append(p.ghost.el)
-    play(p, p.ghost.el, { transform: ['none', 'translate(-1.5%,-1.5%) scale(1.03)'] }, LIFT, SOON)
-  }
   if (p.way === 'out') {
     const plate = leaving.querySelector<HTMLElement>('[data-shown]')
     const book = plate?.closest<HTMLElement>('[data-reader-stage]')?.dataset.id
@@ -320,29 +312,9 @@ export function arrive(scene: Scene): void {
   p.arrived = true
   clearTimeout(p.lost)
   p.lost = setTimeout(stop, LOST)
-  if (p.way === 'in') enter(p, next)
-  else leave(p)
+  if (p.way === 'out') leave(p)
   if (covered(p)) unveil(p, 1, FADE)
   else setTimeout(() => current === p && unveil(p, 1, FADE), COVER - (performance.now() - p.at))
-}
-function enter(p: Passage, next: HTMLElement): void {
-  if (!p.ghost) return
-  const plate = next.querySelector<HTMLElement>('[data-shown]')
-  if (!plate || !inSight(plate)) {
-    play(p, p.ghost.el, { opacity: [1, 0] }, GONE, 'ease')
-    return
-  }
-  const from = p.ghost.el.getBoundingClientRect()
-  const to = plate.getBoundingClientRect()
-  const over = copyOf(plate)
-  for (const a of p.ghost.el.getAnimations()) a.cancel()
-  const show = hide(p, plate)
-  const { el } = p.ghost
-  // 扉页上面还有返回和章节的按钮，飞着的那一张把它们盖住了。落下以后化开，底下是一模一样的扉页，按钮慢慢显出来
-  fly(p, from, to, to, p.ghost.copy, over, () => {
-    show()
-    play(p, el, { opacity: [1, 0] }, GONE, 'ease')
-  })
 }
 function leave(p: Passage): void {
   const cover = p.plate && coverOf(p.plate.book)
@@ -350,7 +322,7 @@ function leave(p: Passage): void {
   const from = p.plate.el.getBoundingClientRect()
   const under = copyOf(p.plate.el)
   const el = ghostAt(from, under)
-  p.ghost = { el, copy: under }
+  p.ghost = el
   document.body.append(el)
   hide(p, p.plate.el)
   hide(p, cover)

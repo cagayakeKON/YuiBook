@@ -16,7 +16,7 @@ export const globalStyles: CSSObject = {
   ':root[data-theme=light]': { colorScheme: 'light' },
   ':root[data-theme=dark]': { colorScheme: 'dark' },
   // 刚打开页面时不渐变，免得深色模式下先闪一下白
-  // 进出书时也不渐变：渐变的每一帧，整章的字都要重算一遍样式，过场就卡了
+  // 合书时也不渐变：渐变的每一帧，整章的字都要重算一遍样式，过场就卡了
   ':root[data-ready]:not([data-passage])': { transition: FADING.map((r) => `--${r} .5s`).join(',') },
   // 提示浮在导航、播放条或选择栏的上面。只写在用得到的几样东西（data-toast-room）上：
   // 写在 :root 上会往下传，换一次位置，一整章的字都要重算样式、重新排版（WebKit 上 50 到 150 毫秒）
@@ -47,16 +47,23 @@ export const globalStyles: CSSObject = {
   ':focus-visible': { outline: `2px solid ${role('primary')}`, outlineOffset: 3 },
   '::selection': { background: `color-mix(in srgb, ${role('accent')} 45%, transparent)` },
   rt: { userSelect: 'none', WebkitUserSelect: 'none' },
-  // 同一个画面里换东西时，从旧位置长到新位置
+  // 换画面时，同一样东西从旧位置长到新位置
   '::view-transition-group(*)': { animationDuration: '.38s', animationTimingFunction: 'cubic-bezier(.3,0,.1,1)' },
   '::view-transition-old(*), ::view-transition-new(*)': { height: '100%', objectFit: 'cover', overflow: 'clip', animationDuration: '.24s' },
-  '::view-transition-group(book-page)': { zIndex: 2 },
-  // 换摊开的书：书脊和封面取景不同，慢慢叠着换会有两个影子。旧的留在下面不变淡，新的很快盖上去。
+  '::view-transition-group(book), ::view-transition-group(book-page)': { zIndex: 2 },
+  // 封面和扉页的画取景不一样，慢慢叠着换会有两个影子。旧的留在下面不变淡，新的很快盖上去。
   // 浏览器自带的动画会把两张加亮叠在一起，所以换成自己的 arrive
+  '::view-transition-old(book)': { animation: 'none', mixBlendMode: 'normal' },
+  '::view-transition-new(book)': { animation: 'arrive .12s both', mixBlendMode: 'normal' },
+  // 停在正文中间打开时没有扉页可长，封面自己淡掉，不能一直盖在字上
+  '::view-transition-old(book):only-child': { animation: 'gone .14s both' },
+  // 换摊开的书也一样：书脊和封面取景不同，新的很快盖上去，不叠出两个影子
   ':root[data-swap]::view-transition-old(*)': { animation: 'none', mixBlendMode: 'normal' },
   ':root[data-swap]::view-transition-new(*)': { animation: 'arrive .14s both', mixBlendMode: 'normal' },
   ':root[data-swap]::view-transition-old(*):only-child': { animation: 'gone .14s both' },
-  // 进出书时飞着的封面（passage.ts）。里面是照原样画的一份，按原来那个画面的宽度排
+  // 播放条和书眉一直在封面上面，不会先被盖住再跳出来
+  '::view-transition-group(reader-bar), ::view-transition-group(reader-head)': { zIndex: 3 },
+  // 合书时飞着的封面（passage.ts）。里面是照原样画的一份，按原来那个画面的宽度排
   '[data-passage-ghost]': { position: 'fixed', zIndex: 2, pointerEvents: 'none', transformOrigin: '0 0', contain: 'layout style', '&[data-flying]': { overflow: 'hidden', borderRadius: radius.outer } },
   '[data-passage-ghost] > *': { position: 'absolute', top: 0, left: 0, container: 'page / inline-size' },
   ':root[data-fade]::view-transition-group(*), :root[data-fade]::view-transition-old(*), :root[data-fade]::view-transition-new(*)': { animationDuration: '.2s' },

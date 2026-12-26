@@ -16,7 +16,9 @@ const entrances = (app: App) =>
 /** 过场收拾干净了：没有剩下的封面、标记，两个画面都点得到 */
 const settled = (app: App) =>
   expect
-    .poll(() => app.page.evaluate(() => ({ passing: document.documentElement.hasAttribute('data-passage'), ghosts: document.querySelectorAll('[data-passage-ghost]').length, sheet: document.querySelectorAll('[data-passage-sheet][data-passing]').length, closed: document.querySelectorAll('[data-closed]').length })))
+    .poll(() =>
+      app.page.evaluate(() => ({ passing: document.documentElement.matches('[data-passage], [data-opening]'), ghosts: document.querySelectorAll('[data-passage-ghost]').length, sheet: document.querySelectorAll('[data-passage-sheet][data-passing]').length, closed: document.querySelectorAll('[data-closed]').length })),
+    )
     .toEqual({ passing: false, ghosts: 0, sheet: 0, closed: 0 })
 const scroller = (app: App) => app.shelf.root.evaluate((e) => (e.closest('main') ?? e).scrollTop)
 
@@ -98,8 +100,8 @@ test('点开、没放完就后退、再点开、再返回：每次都接着放�
   await page.waitForTimeout(60)
   await expect(app.shelf.root).toBeVisible()
   await cover.click({ force: true })
-  await page.waitForTimeout(150)
-  await app.reader.back.click({ force: true })
+  // 原生过场播放时浏览器会拦截指针事件。让真实点击等到按钮可用。
+  await app.reader.back.click()
   await expect(app.shelf.root).toBeVisible()
   await settled(app)
   await expect(app.reader.root).toHaveCount(0)
@@ -152,9 +154,40 @@ test('不要动画的人：马上换过去，书架一样停在原处', async ({
   await expect(app.shelf.root).toBeVisible()
   expect(Math.abs(((await cover.boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(1)
 })
+test('浏览器在拍完快照前取消开书动画：仍能进书、退出，页面没有未处理的异常', async ({ app, page }) => {
+  await app.start()
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (update) => {
+      const move = start(update)
+      move.skipTransition()
+      return move
+    }
+  })
+  await app.shelf.cover('rasho').click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await settled(app)
+  await expect(app.critical).toBeHidden()
+  await app.reader.back.click()
+  await expect(app.shelf.root).toBeVisible()
+  await settled(app)
+})
 test('动画一直不报放完：过几秒自己收起来，整章照样排好', async ({ app, page }) => {
   await app.start()
   await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (update) => {
+      const move = start(update)
+      void move.ready.then(
+        () => {
+          for (const a of document.getAnimations()) {
+            if (a.effect instanceof KeyframeEffect && a.effect.pseudoElement?.startsWith('::view-transition')) a.pause()
+          }
+        },
+        () => {},
+      )
+      return move
+    }
     const animate = Element.prototype.animate
     Element.prototype.animate = function (...args) {
       const it = animate.apply(this, args)
@@ -164,5 +197,9 @@ test('动画一直不报放完：过几秒自己收起来，整章照样排好',
   })
   await app.shelf.cover('rasho').click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
+  await settled(app)
+  await app.reader.back.click()
+  await expect(app.shelf.root).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('html[data-passage]')).toHaveCount(0, { timeout: 10_000 })
   await settled(app)
 })

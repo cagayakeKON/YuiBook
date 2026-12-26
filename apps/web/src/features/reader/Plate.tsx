@@ -20,6 +20,8 @@ const Root = styled('div')({
   borderRadius: radius.outer,
   background: `78% 50%/cover no-repeat ${role('surface-container-high')}`,
   color: '#fff',
+  // 只给正在打开的扉页命名，合上后还没拆完的那一本不参与。
+  'html[data-opening] &[data-shown]:not([data-closed] *)': { viewTransitionName: 'book' },
   '&::after': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(90deg,#0006,transparent 45%)' },
   '& > h1, & > p': { position: 'absolute', zIndex: 1, margin: 0 },
   '& > h1': { left: '9%', top: 'max(74px,13%)', right: '9%', fontWeight: 600, fontSize: 'clamp(30px,min(13cqw,8cqh),80px)', lineHeight: 1.15, letterSpacing: '.08em', textShadow: TEXT_SHADOW, maxHeight: 'calc(100% - max(74px,13%) - var(--author) - 74px)', overflowWrap: 'anywhere' },

@@ -8,6 +8,15 @@ import { expect, test } from '../test.ts'
 test.beforeEach(() => test.slow())
 test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 
+test('点封面打开扉页时，封面放大到扉页，不能只有旧封面淡出', async ({ app }) => {
+  await app.reader.watchOpening()
+  await app.start()
+  await app.shelf.cover('rasho').click()
+  const { first } = await app.reader.opened()
+  expect(first.coverGrows).toBe(true)
+  expect(first.coverLeaves).toBe(false)
+})
+
 /** 导入一本只有一章、很长的书，停在中间，回到书架 */
 async function leaveInMiddle(app: App) {
   await app.reader.watchOpening()
@@ -47,6 +56,11 @@ test('停在一章的中间打开书：动画里只画眼前的几段，补上�
   }
   // 这里看不到扉页，封面自己淡掉，不能一直盖在字上
   expect(first.coverLeaves).toBe(true)
+  expect(first.coverGrows).toBe(false)
+  await app.reader.showHeader()
+  await app.reader.back.click()
+  await expect(app.shelf.root).toBeVisible()
+  await expect(app.reader.root).toHaveCount(0)
 })
 test('动画还没放完就翻页，补上整章以后翻过去，不会丢', async ({ app, page }) => {
   const { id, paged } = await leaveInMiddle(app)
