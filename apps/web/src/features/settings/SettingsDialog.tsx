@@ -101,7 +101,9 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common'])
   const { section, picking, tidying, managing } = useSettingsView()
   const here = useAccount((s) => s.here)
-  const alert = useSettingsAlert(false)
+  const narrow = useNarrowSettings()
+  // 侧栏的红点只说有事，原因写在账号这一行
+  const alert = useSettingsAlert(!narrow)
   const usage = useUsage(open)
   const cost = usage.failed ? t('usage.readFailed') : usage.spent === null ? (usage.rows ? t('summary.unused') : '') : t('summary.month', { cost: usage.spent })
   const native = useNativeLang()
@@ -170,7 +172,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
   const inner = subpage()
   const pages = {
     account: <AccountSettings />,
-    look: <LookSettings onOpenJobs={onOpenJobs} />,
+    look: <LookSettings narrow={narrow} onOpenJobs={onOpenJobs} />,
     models: <ModelSettings />,
     keys: <KeySettings />,
     usage: <UsageSettings usage={usage} />,

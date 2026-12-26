@@ -53,33 +53,54 @@ test('Safari 已有本机资料且已登录但云端已满时，分别显示记�
   await expect(page.getByTestId(ids.pwa.syncUploads)).toHaveAttribute('data-state', 'full')
 })
 
-test('桌面侧栏安装按钮支持收起态提示、一次消费原生事件、取消后回退与 appinstalled 隐藏，离线状态保持独立', async ({ page }) => {
+test('宽屏只在设置里安装：侧栏没有邀请，原生事件只用一次，取消后回到步骤还能再装，appinstalled 后隐藏，离线状态保持独立', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })
   await run(page, 'mountPwaRailAndSettings', 'desktop')
-  const railInstall = page.getByTestId(ids.pwa.railInstall)
-  await expect(railInstall).toBeVisible()
-  await expect(railInstall).toHaveAttribute('data-state', 'guide')
+  const rail = page.getByTestId(ids.app.rail)
+  const gear = page.getByTestId(ids.app.settings)
+  const install = page.getByTestId(ids.pwa.installButton)
+  const howTo = page.getByTestId(ids.pwa.howToButton)
+  const offline = page.getByTestId(ids.pwa.offlineStatus)
 
-  await run(page, 'collapseRail')
-  await expect(railInstall).toHaveAttribute('title', /.+/)
-  await expect(railInstall).toHaveAccessibleName(/.+/)
-
+  // 能直接安装时，展开和收窄的侧栏里也都只有导航和导入。
   await run(page, 'fireInstallPrompt', 'dismissed')
-  await expect(railInstall).toHaveAttribute('data-state', 'prompt')
-  await railInstall.click()
-  await expect(railInstall).toHaveAttribute('data-state', 'guide')
+  const buttons = rail.getByRole('button')
+  await expect(gear).toBeVisible()
+  await expect(buttons).toHaveCount(3)
+  for (const id of [ids.app.slim, ids.app.settings, ids.app.import]) await expect(rail.getByTestId(id)).toBeVisible()
+  await run(page, 'collapseRail')
+  await expect(buttons).toHaveCount(3)
 
-  // 打开安装帮助窗口验证离线准备失败重试和更新提示。
-  await railInstall.click()
-  await expect(page.getByTestId(ids.pwa.dialog)).toBeVisible()
-  await expect(page.getByTestId(ids.pwa.offlineStatus)).toHaveAttribute('data-state', 'failed')
+  await gear.click()
+  const look = page.getByTestId(ids.settings.section).and(page.locator('[data-id="look"]'))
+  await expect(look).toHaveAttribute('aria-current', 'true')
+  await install.click()
+  await expect(install).toHaveCount(0)
+  await expect(howTo).toBeVisible()
+  await howTo.click()
+  await expect(page.getByTestId(ids.pwa.guideSteps)).toBeVisible()
+
+  // 按 Esc 先收起步骤，焦点留在按钮上，设置不关。
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId(ids.pwa.guideSteps)).toHaveCount(0)
+  await expect(howTo).toBeFocused()
+
+  await expect(offline).toHaveAttribute('data-state', 'failed')
   await expect(page.getByTestId(ids.pwa.updateNotice)).toBeVisible()
   await page.getByTestId(ids.pwa.offlineRetry).click()
-  await expect(page.getByTestId(ids.pwa.offlineStatus)).toHaveAttribute('data-state', 'ready')
-  await page.getByTestId(ids.pwa.dialogClose).click()
+  await expect(offline).toHaveAttribute('data-state', 'ready')
 
+  // 浏览器再给一次机会，还能装；装好以后两个按钮都收起来，离线状态还在。
+  await run(page, 'fireInstallPrompt', 'accepted')
+  await install.click()
   await run(page, 'fireAppInstalled')
-  await expect(railInstall).toHaveCount(0)
+  await expect(install).toHaveCount(0)
+  await expect(howTo).toHaveCount(0)
+  await expect(offline).toHaveAttribute('data-state', 'ready')
+
+  await page.getByTestId(ids.settings.close).click()
+  await expect(gear).toBeFocused()
+  await expect(buttons).toHaveCount(3)
 })
 
 test('360px 窄屏设置首页在外观和语言下方显示单行入口，按 Esc 返回并恢复焦点', async ({ page }) => {

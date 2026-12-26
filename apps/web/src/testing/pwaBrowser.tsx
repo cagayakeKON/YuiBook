@@ -10,7 +10,7 @@ import { dataStore, setSettings } from '../data/index.ts'
 import { useCloud, useSync } from '../data/sync/index.ts'
 import { AccountDialog } from '../features/account/index.ts'
 import { ImportDialog, openImport } from '../features/import/index.ts'
-import { InstallDialog, PwaProvider, StandaloneHint } from '../features/pwa/index.ts'
+import { PwaProvider, StandaloneHint } from '../features/pwa/index.ts'
 import { SettingsDialog } from '../features/settings/index.ts'
 import { PhoneSettingsPage } from '../features/settings/phone/PhoneSettingsPage.tsx'
 import { startI18n } from '../i18n/index.ts'
@@ -134,7 +134,6 @@ export async function mountPwaRailAndSettings(mode: 'desktop' | 'phone') {
           {mode === 'desktop' ? (
             <>
               <Rail />
-              <InstallDialog />
               <SettingsDialog />
             </>
           ) : (

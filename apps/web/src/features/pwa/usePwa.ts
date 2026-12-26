@@ -5,7 +5,6 @@ import { useData } from '../../data/index.ts'
 import { needsSignIn, useCloud, useSync } from '../../data/sync/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { type PwaController, type PwaSnapshot, pwa } from '../../platform/index.ts'
-import { createDialogStore } from '../../ui/index.ts'
 import { assessSyncReadiness, hasPersonalLocalData, isOnlySampleShelf, type SyncReadiness } from './syncReadiness.ts'
 
 const PwaContext = createContext<PwaController>(pwa)
@@ -62,5 +61,3 @@ export function useSyncReadiness(): { readiness: SyncReadiness; hasPersonal: boo
     email: here?.email ?? null,
   }
 }
-
-export const installDialog = createDialogStore<{ focusSync?: boolean } | null>()

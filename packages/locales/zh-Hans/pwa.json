@@ -1,10 +1,5 @@
 {
   "group": "安装与离线",
-  "title": "安装 YuiBook",
-  "rail": {
-    "install": "安装 YuiBook",
-    "howTo": "如何安装"
-  },
   "phoneRow": {
     "installTitle": "安装与离线",
     "offlineTitle": "离线阅读与更新"

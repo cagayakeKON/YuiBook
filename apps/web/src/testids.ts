@@ -21,7 +21,6 @@ export const ids = {
     recent: 'app-recent-item',
     slim: 'app-rail-toggle',
     import: 'app-import-button',
-    theme: 'app-theme-button',
     settings: 'app-settings-button',
   },
   account: {
@@ -691,9 +690,6 @@ export const ids = {
     retryFile: 'import-retry-file',
   },
   pwa: {
-    railInstall: 'pwa-rail-install',
-    dialog: 'pwa-install-dialog',
-    dialogClose: 'pwa-install-close',
     installButton: 'pwa-install-button',
     howToButton: 'pwa-howto-button',
     settingsRow: 'pwa-settings-row',

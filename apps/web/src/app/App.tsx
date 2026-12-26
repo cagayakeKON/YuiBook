@@ -7,7 +7,6 @@ import { JobsDialog, openJobs } from '../features/jobs/index.ts'
 import { LookupPage } from '../features/lookup/index.ts'
 import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
 import { PrepareDialog } from '../features/prepare/index.ts'
-import { InstallDialog } from '../features/pwa/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
 import { EditFavoriteDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
 import { openCloudSpace, openSettings, SettingsDialog, SettingsPage } from '../features/settings/index.ts'
@@ -58,7 +57,6 @@ function Root() {
       <PrepareDialog />
       <JobsDialog />
       <SettingsDialog onOpenJobs={openJobs} />
-      <InstallDialog onOpenAccount={() => openSettings('account')} onOpenCloud={openCloudSpace} onOpenJobs={openJobs} />
       <AccountDialog />
       <VoiceDialog />
       <SpeechDialog />
