@@ -6,7 +6,7 @@ import { around, type Book, faceOf, findBooks, markText, positionOf, recentBooks
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { elevation, lineClamp, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
+import { elevation, lineClamp, radius, role, SAFE_TOP, seedForThemeColor, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useBackLayer, useLongPress, useThemeColorPreview, useWidth } from '../../ui/index.ts'
 import { CloudBadge, CloudText } from '../cloud/index.ts'
 import { Incomplete, useFound } from '../finding/index.ts'
@@ -148,7 +148,7 @@ export function Library() {
   const setQuery = (q: string) => setShelf({ query: q, limit: 8 })
   const visible = books.filter((b) => !hideSamples || !b.record.sample)
   return (
-    <Section ref={section} style={seeking ? { minHeight: '100dvh', scrollMarginTop: 12 } : undefined}>
+    <Section ref={section} style={seeking ? { minHeight: '100dvh', scrollMarginTop: `calc(12px + ${SAFE_TOP})` } : undefined}>
       <Head>
         <h2>{t('all')}</h2>
         <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f, limit: 8 })} options={filters.map((f) => ({ ...f, count: visible.filter(matches(f.value)).length }))} />

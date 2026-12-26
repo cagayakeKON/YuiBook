@@ -55,7 +55,7 @@ function Found({ text, query }: { text: string; query: string }) {
   return query ? <Marked parts={markText(text, query)} /> : text
 }
 interface Shown {
-  mobile?: FavoriteDisplay | undefined
+  display: FavoriteDisplay
   v: FavoriteView
   query: string
   /** 正在选多条：整条是一个按钮，里面不再放按钮，它们的位置照样空着，字就不会动 */
@@ -66,7 +66,7 @@ function Flag({ v }: { v: FavoriteView }) {
   return v.notesDiffer && <b className="flag">{t('note.twoShort')}</b>
 }
 /** 单词：读音在上，词用词性的颜色，后面是词性、重音和意思 */
-function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolean }) {
+function WordRow({ v, query, picking, quote, source, display }: Shown & { quote: boolean; source: boolean }) {
   const { t } = useTranslation('favorites')
   const lang = language(v.lang)
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
@@ -77,7 +77,7 @@ function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolea
     <>
       <span className="main">
         <span className="lemma">
-          {mobile?.reading !== false && said && said !== v.text && (
+          {display.reading && said && said !== v.text && (
             <BookText className="reading" lang={lang}>
               <Found text={said} query={query} />
             </BookText>
@@ -86,10 +86,10 @@ function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolea
             <Found text={v.text} query={query} />
           </BookText>
         </span>
-        {(!mobile || mobile.meaning || mobile.tags) && (
+        {(display.meaning || display.tags) && (
           <span className="meaning">
-            {(!mobile || mobile.tags) && <WordTags lang={v.lang} native={v.record.explainLang} word={word} />}
-            {mobile?.meaning !== false && (
+            {display.tags && <WordTags lang={v.lang} native={v.record.explainLang} word={word} />}
+            {display.meaning && (
               <span className="gloss">
                 <Flag v={v} />
                 {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
@@ -98,14 +98,14 @@ function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolea
           </span>
         )}
       </span>
-      {origin && ((!mobile && v.bookTitle) || v.sentence) && (
+      {((source && v.bookTitle) || (quote && v.sentence)) && (
         <span className="origin">
-          {v.sentence && (
+          {quote && v.sentence && (
             <BookText className="context" lang={v.lang}>
               <Marked parts={summaryLine(v)} />
             </BookText>
           )}
-          {!mobile && v.bookTitle && (
+          {source && v.bookTitle && (
             <BookText className="badge" lang={v.book?.lang ?? v.lang}>
               {v.bookTitle}
             </BookText>
@@ -121,7 +121,7 @@ function WordRow({ v, query, picking, origin, mobile }: Shown & { origin: boolea
   )
 }
 /** 句子和语法：原文，下面是译文或意思。mixed 是和单词排在一起，写明是哪一种 */
-function PieceRow({ v, query, picking, mixed, mobile }: Shown & { mixed: boolean }) {
+function PieceRow({ v, query, picking, mixed, display }: Shown & { mixed: boolean }) {
   const { t } = useTranslation('favorites')
   return (
     <>
@@ -130,7 +130,7 @@ function PieceRow({ v, query, picking, mixed, mobile }: Shown & { mixed: boolean
           {mixed && <i>{t(v.kind === 'grammar' ? 'edit.grammar' : 'edit.sentence')}</i>}
           <Found text={v.text} query={query} />
         </BookText>
-        {mobile?.meaning !== false && (
+        {display.meaning && (
           <span className="translation">
             <Flag v={v} />
             {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
@@ -147,13 +147,14 @@ function PieceRow({ v, query, picking, mixed, mobile }: Shown & { mixed: boolean
 }
 
 export interface RowProps {
-  mobile?: FavoriteDisplay | undefined
+  phone: boolean
+  display: FavoriteDisplay
   v: FavoriteView
   lazy: boolean
   /** 几种排在一起看 */
   mixed: boolean
-  /** 够宽时写出自哪本书 */
-  origin: boolean
+  quote: boolean
+  source: boolean
   /** 旁边正在看它 */
   current: boolean
   /** 正在选多条时，这一条选中了没有 */
@@ -162,13 +163,13 @@ export interface RowProps {
   onMenu(v: FavoriteView, place: Point): void
 }
 /** 一条收藏。平时只有「详情」会打开详情，点别处什么都不发生 */
-export const Row = memo(function Row({ v, mobile, lazy, mixed, origin, current, picked, onOpen, onMenu }: RowProps) {
+export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, source, current, picked, onOpen, onMenu }: RowProps) {
   const { t } = useTranslation('favorites')
   const query = useFavorites((s) => s.filter.query.trim())
   const hold = useLongPress()
   const picking = picked !== null
-  const shown = { v, query, picking, mobile }
-  const Content = mobile && v.kind === 'word' ? MobileWord : Body
+  const shown = { v, query, picking, display }
+  const Content = phone && v.kind === 'word' ? MobileWord : Body
   return (
     <Cell data-card={v.id} data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(!picking && hold((place) => onMenu(v, place)))}>
       <Content
@@ -177,14 +178,14 @@ export const Row = memo(function Row({ v, mobile, lazy, mixed, origin, current, 
         data-id={v.text}
         data-key={picking ? v.id : undefined}
         data-kind={v.kind}
-        data-origin={origin ? '' : undefined}
+        data-origin={quote ? 'quote' : source ? 'source' : undefined}
         data-match={favoriteMatch(v, query) ?? undefined}
         data-class={v.kind === 'word' ? wordClass(v.record) : undefined}
         aria-pressed={picked ?? undefined}
         aria-current={current || undefined}
         onClick={picking ? (e) => onOpen(v, e) : undefined}
       >
-        {v.kind === 'word' ? <WordRow {...shown} origin={origin} /> : <PieceRow {...shown} mixed={mixed} />}
+        {v.kind === 'word' ? <WordRow {...shown} quote={quote} source={source} /> : <PieceRow {...shown} mixed={mixed} />}
         {picking ? (
           <>
             <Ghost className="open" aria-hidden>

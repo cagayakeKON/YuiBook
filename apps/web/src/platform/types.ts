@@ -1,3 +1,27 @@
+export interface AudioPlayMeta {
+  category?: 'recording' | 'ai' | 'chapter'
+  fileId?: string
+  version?: string | number
+  playOnly?: boolean
+  isClip?: boolean
+  sentenceIndex?: number
+  sentenceId?: string
+  endAt?: number
+}
+
+export interface NativePlaybackSyncState {
+  bookId: string | null
+  sentenceIndex: number
+  sentenceId: string | null
+  position: number
+  playing: boolean
+  buffering?: boolean
+  waitingGap: boolean
+  ended: boolean
+  error?: string
+  pauseReason?: string
+}
+
 /** 放录音。网页用 <audio>，以后的 APK 用原生播放器 */
 export interface AudioPlayer {
   /**
@@ -5,7 +29,7 @@ export interface AudioPlayer {
    * 已经放过声音的不用再占。
    */
   hold(): void
-  play(url: string, from: number, rate: number): Promise<void>
+  play(url: string, from: number, rate: number, meta?: AudioPlayMeta): Promise<void>
   resume(): void
   pause(): void
   seek(at: number): void
@@ -16,6 +40,10 @@ export interface AudioPlayer {
   onTime(listener: () => void): void
   /** 放到一半断了：边下边听的录音，后面的拿不到 */
   onBroken(listener: (cause?: unknown) => void): void
+  /** Android 原生 Media3 接管时间线与句间切换时为 true，避免 JS 定时器竞争 */
+  readonly isNativeTimeline?: boolean
+  /** 订阅原生播放器状态快照（锁屏暂停、蓝牙切句、跟读停顿、自然结束、前台恢复） */
+  onNativeSync?(listener: (state: NativePlaybackSyncState) => void): () => void
 }
 
 /** 系统朗读出错信息 */

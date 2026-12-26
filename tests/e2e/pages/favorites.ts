@@ -4,30 +4,37 @@ import { Base } from './base.ts'
 
 export class Favorites extends Base {
   readonly root = this.get(ids.favorites.page)
-  /** 换几栏。手机上只有一个按钮，写的是换成几栏，已经是了就没有 */
+  /** 手机用整页，宽屏用浮层，栏数、排序（手机）和词条内容在一起。 */
   readonly display = this.get(ids.favorites.display)
+  readonly displayPage = this.get(ids.favorites.displayPage)
   readonly doneDisplay = this.get(ids.favorites.displayDone)
+  readonly showReading = this.get(ids.favorites.showReading)
+  readonly showTags = this.get(ids.favorites.showTags)
   readonly showMeaning = this.get(ids.favorites.showMeaning)
   readonly showQuote = this.get(ids.favorites.showQuote)
   readonly compact = this.get(ids.favorites.density, 'compact')
   readonly columnButtons = this.get(ids.favorites.columns)
   column = (n: number) => this.get(ids.favorites.columns, String(n))
   async columns(n: number) {
-    const mobile = await this.display.isVisible()
-    if (mobile) await this.display.click()
-    await this.columnButtons.first().waitFor()
+    await this.display.click()
     await this.column(n).click()
-    if (mobile) {
-      await this.doneDisplay.click()
-      await expect(this.doneDisplay).toBeHidden()
-    }
+    if (await this.doneDisplay.isVisible()) await this.doneDisplay.click()
+    else await this.page.keyboard.press('Escape')
+    await expect(this.displayPage).toBeHidden()
   }
   readonly sort = this.get(ids.favorites.sort)
   order = (v: 'recent' | 'oldest' | 'book') => this.get(ids.favorites.order, v)
   async sortBy(v: 'recent' | 'oldest' | 'book') {
-    await this.sort.click()
-    await this.order(v).click()
-    await expect(this.order(v)).toBeHidden()
+    if (await this.sort.isVisible()) {
+      await this.sort.click()
+      await this.order(v).click()
+      await expect(this.order(v)).toBeHidden()
+    } else {
+      await this.display.click()
+      await this.get(ids.favorites.sort, v).click()
+      await this.doneDisplay.click()
+      await expect(this.displayPage).toBeHidden()
+    }
   }
   /** 第一行真的排了几栏，每一栏多宽 */
   widths = () =>

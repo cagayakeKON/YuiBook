@@ -1,14 +1,17 @@
 import { styled } from '@mui/material/styles'
-import { type ReactNode, useMemo, useState } from 'react'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { type ReactNode, type PointerEvent as ReactPointerEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, type FavoriteFilter, type FavoriteView, faceOf, filterFavorites, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, hitArea, role, typeSize } from '../../theme/index.ts'
-import { Button, Icon, IconButton, Popup, Pressable, ToggleChip, useMenu } from '../../ui/index.ts'
+import { Button, Icon, IconButton, Popup, Pressable, SearchField, ToggleChip, useBackLayer, useMenu } from '../../ui/index.ts'
 import { MiniCover, Stack } from './covers.tsx'
 import { favorites } from './store.ts'
 
 const matches = (label: string, q: string) => label.toLowerCase().includes(q.trim().toLowerCase())
+const QUICK_TAG_LIMIT = 4
+
 const Picker = styled(Pressable)(({ theme }) => ({
   position: 'relative',
   display: 'flex',
@@ -24,20 +27,61 @@ const Picker = styled(Pressable)(({ theme }) => ({
   lineHeight: '20px',
   color: role('on-surface-variant'),
   '& > .name': ellipsis,
-  '& > svg:last-of-type': { width: 16, height: 16 },
+  '& > svg:last-of-type': { width: 16, height: 16, transition: 'transform .22s cubic-bezier(.2,0,0,1)' },
+  '&[aria-expanded=true] > svg:last-of-type': { transform: 'rotate(180deg)' },
   '&[data-on]': { color: role('primary'), background: role('primary-container') },
   '&::after': hitArea(4, 0)['&::after'],
   [theme.breakpoints.down('sm')]: { maxWidth: '40%', gap: 4, padding: '0 4px', fontSize: typeSize.captionSmall, '& > :not(.name):not(svg:last-of-type)': { display: 'none' }, '&[data-on]': { paddingInline: 8 } },
 }))
-const List = styled('div')({ margin: '8px -9px 0' })
+
+const SheetWrap = styled('div')({
+  display: 'flex',
+  flexDirection: 'column',
+  flex: '1 1 auto',
+  minHeight: 0,
+  maxHeight: 'min(620px, var(--popup-height, 78dvh))',
+  willChange: 'transform',
+})
+const HandleArea = styled('div')({
+  flex: 'none',
+  display: 'flex',
+  justifyContent: 'center',
+  padding: '10px 0 4px',
+  touchAction: 'none',
+  cursor: 'grab',
+  '& > span': { width: 36, height: 4, borderRadius: 99, background: role('outline-variant') },
+})
+const SheetHead = styled('div')({
+  flex: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  minHeight: 44,
+  marginBottom: 4,
+  '& > h2': { flex: 1, minWidth: 0, margin: 0, fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 600, ...ellipsis },
+  '& > .back': { marginLeft: -8 },
+  '& > .close': { marginRight: -8 },
+})
+const SearchBox = styled('div')({
+  flex: 'none',
+  marginBottom: 8,
+})
+const ScrollArea = styled('div')({
+  flex: '1 1 auto',
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  scrollbarWidth: 'thin',
+})
+const List = styled('div')({ margin: '0 -6px' })
 const Item = styled(Pressable)({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'flex-start',
-  gap: 9,
+  gap: 10,
   width: '100%',
   minHeight: 44,
-  padding: '6px 9px',
+  padding: '8px 10px',
   borderRadius: corner.control,
   fontSize: typeSize.caption,
   lineHeight: '20px',
@@ -47,18 +91,54 @@ const Item = styled(Pressable)({
   '& > small': { flex: 'none', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '&[aria-pressed=true]': { fontWeight: 600, color: role('primary'), background: `color-mix(in srgb, ${role('primary-container')} 55%, transparent)`, '& > svg': { color: 'inherit' } },
 })
-const Title = styled('h2')({ margin: 0, fontSize: typeSize.body, lineHeight: '24px', fontWeight: 600 })
-const Panel = styled('div')({ '& input': { font: 'inherit', color: 'inherit', background: role('surface'), borderRadius: corner.control, padding: '8px 12px', minHeight: 44, border: 'none', width: '100%' } })
-const Tags = styled('div')({
-  marginTop: 0,
-  paddingTop: 4,
+const TagSection = styled('div')({
+  marginTop: 8,
+  paddingTop: 10,
   borderTop: `1px solid ${role('outline-variant')}`,
-  '& > h3': { margin: '0 0 8px', fontSize: typeSize.captionSmall, lineHeight: '18px', fontWeight: 400, color: role('on-surface-variant') },
-  '& > div': { display: 'flex', flexWrap: 'wrap', gap: 8 },
-  '& .MuiChip-root, & button': { maxWidth: '100%', height: 'auto', minHeight: 36, whiteSpace: 'normal', overflowWrap: 'anywhere', '& span': { whiteSpace: 'normal', overflowWrap: 'anywhere' } },
+  '& > .tag-head': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    '& > h3': { margin: 0, fontSize: typeSize.captionSmall, lineHeight: '18px', fontWeight: 600, color: role('on-surface-variant') },
+  },
+  '& > .chips': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 8,
+    '& .MuiChip-root, & button': { maxWidth: '100%' },
+  },
+})
+const AllTagsBtn = styled(Pressable)({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 2,
+  minHeight: 36,
+  padding: '0 8px',
+  borderRadius: corner.panel,
+  fontSize: typeSize.captionSmall,
+  fontWeight: 500,
+  color: role('primary'),
+  '& > svg': { width: 16, height: 16 },
+})
+const EmptyText = styled('p')({
+  margin: '16px 6px',
+  textAlign: 'center',
+  fontSize: typeSize.caption,
+  color: role('on-surface-variant'),
 })
 /** 书多的时候只有上面滚，这一行一直在 */
-const Foot = styled('div')({ flexShrink: 0, display: 'flex', justifyContent: 'space-between', gap: 8, margin: '0 -20px -20px', padding: '6px 20px 10px 12px', background: 'inherit', borderTop: `1px solid ${role('outline-variant')}` })
+const Foot = styled('div')({
+  flexShrink: 0,
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 8,
+  marginTop: 8,
+  paddingTop: 10,
+  background: 'inherit',
+  borderTop: `1px solid ${role('outline-variant')}`,
+})
 
 /** 从哪里来的：哪本书、自己加的、查询里存的、谁存的。一次只看一种 */
 interface Origin {
@@ -83,110 +163,249 @@ function useOrigins(all: FavoriteView[]): Origin[] {
   }, [all, t])
 }
 
-/** 标题旁边的来源，点开能选书和标签。确认后生效 */
+/** 标题旁边的来源，点开能选书和标签。手机端原生风格底部面板，确认后生效 */
 export function Source({ all, filter, count, brief }: { all: FavoriteView[]; filter: FavoriteFilter; count: number /** 只放得下一个图标 */; brief: boolean }) {
-  const { t } = useTranslation('favorites')
+  const { t } = useTranslation(['favorites', 'common'])
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const menu = useMenu()
   const [draft, change] = useState(filter)
-  const [sourceQuery, searchSource] = useState('')
-  const [tagQuery, searchTag] = useState('')
-  const active = menu.place ? draft : filter
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [subpage, setSubpage] = useState<'main' | 'tags'>('main')
+  const [tagQuery, setTagQuery] = useState('')
+  const [dragY, setDragY] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const dragRef = useRef<{ id: number; startY: number; startT: number } | null>(null)
+
+  const open = menu.place !== null
+  useBackLayer(open && subpage === 'tags', () => setSubpage('main'))
+
+  const active = open ? draft : filter
   const records = useData((s) => s.records)
   const origins = useOrigins(all)
   const tags = allTags(records)
   const now = origins.find((o) => same(o.part, active)) ?? (origins[0] as Origin)
   const countOf = (part: Origin['part']) => filterFavorites(all, { ...active, ...part }).length
+  const tagCountOf = (tagId: string) => filterFavorites(all, { ...active, tagId }).length
   const covers = [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()].slice(0, 3)
   const narrowed = now.id !== 'all' || !!active.tagId
+
+  const openPanel = (e: Parameters<typeof menu.open>[0]) => {
+    change(filter)
+    setSearchOpen(false)
+    setQuery('')
+    setSubpage('main')
+    setTagQuery('')
+    setDragY(0)
+    setDragging(false)
+    menu.open(e)
+  }
+
+  const resetOnExit = () => {
+    setSearchOpen(false)
+    setQuery('')
+    setSubpage('main')
+    setTagQuery('')
+    setDragY(0)
+    setDragging(false)
+  }
+
+  // 拖柄下拉关闭（不干扰下方列表滚动）
+  const onHandleDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!phone) return
+    dragRef.current = { id: e.pointerId, startY: e.clientY, startT: performance.now() }
+    setDragging(true)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+  }
+  const onHandleMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current
+    if (!d || d.id !== e.pointerId) return
+    setDragY(Math.max(0, e.clientY - d.startY))
+  }
+  const onHandleEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current
+    if (!d || d.id !== e.pointerId) return
+    dragRef.current = null
+    setDragging(false)
+    const dy = Math.max(0, e.clientY - d.startY)
+    const dt = Math.max(1, performance.now() - d.startT)
+    if (dy > 72 || (dy > 32 && dy / dt > 0.45)) {
+      setDragY(0)
+      menu.close()
+    } else {
+      setDragY(0)
+    }
+  }
+
+  const trimmedQuery = query.trim()
+  const visibleOrigins = trimmedQuery ? origins.filter((o) => matches(o.label, trimmedQuery)) : origins
+  const matchingTags = trimmedQuery ? tags.filter((x) => matches(x.name, trimmedQuery)) : tags
+  const manyTags = tags.length > QUICK_TAG_LIMIT && !trimmedQuery
+  const quickTags = useMemo(() => {
+    if (!manyTags) return matchingTags
+    const picked = tags.find((x) => x.id === active.tagId)
+    const rest = tags.filter((x) => x.id !== active.tagId)
+    return picked ? [picked, ...rest.slice(0, 1)] : rest.slice(0, 2)
+  }, [manyTags, matchingTags, tags, active.tagId])
+
+  const subpageTags = useMemo(() => {
+    const filtered = tagQuery.trim() ? tags.filter((x) => matches(x.name, tagQuery)) : tags
+    return [...filtered].sort((a, b) => Number(b.id === active.tagId) - Number(a.id === active.tagId))
+  }, [tags, tagQuery, active.tagId])
+
+  const totalMatches = open ? filterFavorites(all, active).length : count
+
   return (
     <>
       {brief ? (
-        <IconButton
-          testId={ids.favorites.filter}
-          icon="filter"
-          tone={narrowed ? 'tonal' : undefined}
-          label={t('source.label', { name: now.label })}
-          aria-haspopup="dialog"
-          aria-expanded={menu.place !== null}
-          onClick={(e) => {
-            change(filter)
-            searchSource('')
-            searchTag('')
-            menu.open(e)
-          }}
-        />
+        <IconButton testId={ids.favorites.filter} icon="filter" tone={narrowed ? 'tonal' : undefined} label={t('source.label', { name: now.label })} aria-haspopup="dialog" aria-expanded={open} onClick={openPanel} />
       ) : (
-        <Picker
-          data-testid={ids.favorites.filter}
-          data-on={now.id === 'all' ? undefined : ''}
-          aria-label={t('source.label', { name: now.label })}
-          aria-haspopup="dialog"
-          aria-expanded={menu.place !== null}
-          onClick={(e) => {
-            change(filter)
-            searchSource('')
-            searchTag('')
-            menu.open(e)
-          }}
-        >
+        <Picker data-testid={ids.favorites.filter} data-on={narrowed ? '' : undefined} aria-label={t('source.label', { name: now.label })} aria-haspopup="dialog" aria-expanded={open} onClick={openPanel}>
           {now.id !== 'all' ? now.mark : <Stack>{covers.map((b) => <MiniCover key={b.id} face={faceOf(b)} />).reverse()}</Stack>}
           <span className="name">{now.label}</span>
           <Icon name="chevronDown" />
         </Picker>
       )}
-      <Popup phoneSheet control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={320}>
-        <Panel style={{ display: 'flex', flexDirection: 'column', maxHeight: 'min(620px, var(--popup-height, 72dvh))', gap: 8 }}>
-          <Title>{t('source.title')}</Title>
-          <div style={{ overflowWrap: 'anywhere', maxHeight: 46, overflow: 'auto', flexShrink: 0 }}>
-            {now.label} {tags.find((x) => x.id === active.tagId)?.name}
-          </div>
-          <input type="search" data-testid={ids.favorites.searchSource} aria-label={t('source.title')} placeholder={t('source.title')} value={sourceQuery} onChange={(e) => searchSource(e.target.value)} />
-          <List style={{ overflowY: 'auto', minHeight: 44, overscrollBehavior: 'contain' }}>
-            {origins
-              .filter((o) => matches(o.label, sourceQuery))
-              .sort((a, b) => Number(b === now) - Number(a === now))
-              .map((o) => (
-                <Item key={o.id} data-testid={ids.favorites.filterOption} data-id={o.id} aria-pressed={o === now} onClick={() => change({ ...active, ...o.part })}>
-                  {o.mark}
-                  <span className="name">{o.label}</span>
-                  {o.id !== 'all' && <small>{countOf(o.part)}</small>}
-                  {o === now && <Icon name="check" />}
-                </Item>
-              ))}
-            {!origins.some((o) => matches(o.label, sourceQuery)) && t('source.none')}
-          </List>
-          {tags.length > 0 && (
+      <Popup phoneSheet control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={340} onExited={resetOnExit}>
+        <SheetWrap style={phone && (dragY > 0 || dragging) ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: dragging ? 'none' : 'transform 220ms cubic-bezier(.22,1,.36,1)' } : undefined}>
+          {phone && (
+            <HandleArea onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleEnd} onPointerCancel={onHandleEnd}>
+              <span />
+            </HandleArea>
+          )}
+          {subpage === 'tags' ? (
             <>
-              <input type="search" data-testid={ids.favorites.searchTag} aria-label={t('tags')} placeholder={t('tags')} value={tagQuery} onChange={(e) => searchTag(e.target.value)} />
-              <Tags style={{ overflowY: 'auto', minHeight: 52, overscrollBehavior: 'contain' }}>
-                <div>
-                  {tags
-                    .filter((x) => matches(x.name, tagQuery))
-                    .sort((a, b) => Number(b.id === active.tagId) - Number(a.id === active.tagId))
-                    .map((tag) => (
-                      <ToggleChip key={tag.id} testId={ids.favorites.filterOption} id={`tag:${tag.id}`} label={tag.name} pressed={active.tagId === tag.id} onClick={() => change({ ...active, tagId: active.tagId === tag.id ? '' : tag.id })} />
-                    ))}
-                  {!tags.some((x) => matches(x.name, tagQuery)) && t('source.none')}
-                </div>
-              </Tags>
+              <SheetHead>
+                <IconButton className="back" testId={ids.favorites.filterTagBack} icon="back" label={t('common:action.back')} onClick={() => setSubpage('main')} />
+                <h2>{`${t('tags')} (${tags.length})`}</h2>
+                <IconButton className="close" testId={ids.favorites.filterClose} icon="close" label={t('common:action.close')} onClick={menu.close} />
+              </SheetHead>
+              <SearchBox>
+                <SearchField testId={ids.favorites.searchTag} size="small" label={t('tags')} placeholder={t('tags')} clearLabel={t('common:action.clear')} value={tagQuery} onChange={setTagQuery} />
+              </SearchBox>
+              <ScrollArea>
+                <List>
+                  {!tagQuery.trim() && (
+                    <Item
+                      data-testid={ids.favorites.filterOption}
+                      data-id="tag:any"
+                      aria-pressed={!active.tagId}
+                      onClick={() => {
+                        change({ ...active, tagId: '' })
+                        setSubpage('main')
+                      }}
+                    >
+                      <Icon name="tag" />
+                      <span className="name">{t('source.anyTag')}</span>
+                      <small>{filterFavorites(all, { ...active, tagId: '' }).length}</small>
+                      {!active.tagId && <Icon name="check" />}
+                    </Item>
+                  )}
+                  {subpageTags.map((tag) => (
+                    <Item
+                      key={tag.id}
+                      data-testid={ids.favorites.filterOption}
+                      data-id={`tag:${tag.id}`}
+                      aria-pressed={active.tagId === tag.id}
+                      onClick={() => {
+                        change({ ...active, tagId: active.tagId === tag.id ? '' : tag.id })
+                        setSubpage('main')
+                      }}
+                    >
+                      <Icon name="tag" />
+                      <span className="name">{tag.name}</span>
+                      <small>{tagCountOf(tag.id)}</small>
+                      {active.tagId === tag.id && <Icon name="check" />}
+                    </Item>
+                  ))}
+                  {subpageTags.length === 0 && <EmptyText>{t('source.none')}</EmptyText>}
+                </List>
+              </ScrollArea>
+            </>
+          ) : (
+            <>
+              <SheetHead>
+                <h2>{t('source.title')}</h2>
+                <IconButton
+                  testId={ids.favorites.filterSearchToggle}
+                  icon="search"
+                  iconSize={20}
+                  pressed={searchOpen}
+                  label={t('source.searchHint')}
+                  onClick={() => {
+                    setSearchOpen((v) => {
+                      if (v) setQuery('')
+                      return !v
+                    })
+                  }}
+                />
+                <IconButton className="close" testId={ids.favorites.filterClose} icon="close" label={t('common:action.close')} onClick={menu.close} />
+              </SheetHead>
+              {searchOpen && (
+                <SearchBox>
+                  <SearchField testId={ids.favorites.searchSource} size="small" label={t('source.searchHint')} placeholder={t('source.searchHint')} clearLabel={t('common:action.clear')} value={query} onChange={setQuery} />
+                </SearchBox>
+              )}
+              <ScrollArea>
+                <List>
+                  {visibleOrigins.map((o) => (
+                    <Item key={o.id} data-testid={ids.favorites.filterOption} data-id={o.id} aria-pressed={o === now} onClick={() => change({ ...active, ...o.part })}>
+                      {o.mark}
+                      <span className="name">{o.label}</span>
+                      <small>{countOf(o.part)}</small>
+                      {o === now && <Icon name="check" />}
+                    </Item>
+                  ))}
+                </List>
+                {tags.length > 0 && (trimmedQuery ? matchingTags.length > 0 : true) && (
+                  <TagSection>
+                    <div className="tag-head">
+                      <h3>{t('tags')}</h3>
+                      {manyTags && (
+                        <AllTagsBtn
+                          data-testid={ids.favorites.filterTagAll}
+                          onClick={() => {
+                            setTagQuery('')
+                            setSubpage('tags')
+                          }}
+                        >
+                          {t('source.allTags', { count: tags.length })}
+                          <Icon name="chevronRight" />
+                        </AllTagsBtn>
+                      )}
+                    </div>
+                    <div className="chips">
+                      {!trimmedQuery && <ToggleChip testId={ids.favorites.filterOption} id="tag:any" label={t('source.anyTag')} pressed={!active.tagId} onClick={() => change({ ...active, tagId: '' })} />}
+                      {quickTags.map((tag) => (
+                        <ToggleChip key={tag.id} testId={ids.favorites.filterOption} id={`tag:${tag.id}`} label={`${tag.name} (${tagCountOf(tag.id)})`} pressed={active.tagId === tag.id} onClick={() => change({ ...active, tagId: active.tagId === tag.id ? '' : tag.id })} />
+                      ))}
+                    </div>
+                  </TagSection>
+                )}
+                {trimmedQuery && visibleOrigins.length === 0 && matchingTags.length === 0 && <EmptyText>{t('source.none')}</EmptyText>}
+              </ScrollArea>
+              <Foot>
+                <Button testId={ids.favorites.filterReset} disabled={!narrowed} onClick={() => change({ ...active, ...NOWHERE, tagId: '' })}>
+                  {t('source.reset')}
+                </Button>
+                <Button
+                  testId={ids.favorites.filterDone}
+                  variant="filled"
+                  onClick={() => {
+                    favorites.filter(active)
+                    menu.close()
+                  }}
+                >
+                  {t('source.see', { count: totalMatches })}
+                </Button>
+              </Foot>
             </>
           )}
-          <Foot>
-            <Button testId={ids.favorites.filterReset} disabled={!narrowed} onClick={() => change({ ...active, ...NOWHERE, tagId: '' })}>
-              {t('source.reset')}
-            </Button>
-            <Button
-              testId={ids.favorites.filterDone}
-              variant="filled"
-              onClick={() => {
-                favorites.filter(active)
-                menu.close()
-              }}
-            >
-              {t('source.see', { count: menu.place ? filterFavorites(all, active).length : count })}
-            </Button>
-          </Foot>
-        </Panel>
+        </SheetWrap>
       </Popup>
     </>
   )

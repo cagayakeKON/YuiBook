@@ -13,6 +13,7 @@ const LOCAL: Record<string, string> = {
   pieces: '下载到一半的几段，下完就删',
   cleanup: '本机待清理的任务。清理结果随用户数据同步。',
   unsettled: '等着问这次花了多少钱，问到了就记进 days',
+  applied: '本机用量入账幂等去重凭据，防崩溃重放重复计费，用量本身随 days 同步',
 }
 test('本机的每一张表，不是在同步，就是写明了为什么不用', () => {
   const [files, usage] = [new Files('complete-files'), new Usage('complete-usage')]

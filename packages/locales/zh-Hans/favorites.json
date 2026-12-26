@@ -95,6 +95,7 @@
     "empty": "先写下要收藏的内容。",
     "required": "必填",
     "more": "添加译文、笔记或标签",
+    "exampleAndNote": "例句与笔记",
     "notes": "添加笔记或标签",
     "again": "保存，再加一条"
   },
@@ -114,7 +115,13 @@
     "saved": "已保存标签",
     "apply": "应用到 {{count}} 条",
     "added": "已加上标签",
-    "removed": "已移除标签"
+    "removed": "已移除标签",
+    "choose": "选择标签",
+    "allCount": "全部 {{count}}",
+    "selectedOnly": "已选 {{count}}",
+    "searchOrNew": "搜索或新建标签",
+    "create": "创建「{{name}}」",
+    "empty": "未选择"
   },
   "note": {
     "title": "笔记和标签",
@@ -148,6 +155,9 @@
     "label": "来源：{{name}}",
     "all": "全部来源",
     "gone": "书已移除",
+    "anyTag": "不限",
+    "allTags": "全部 {{count}}",
+    "searchHint": "搜索来源或标签",
     "reset": "重置",
     "see": "查看 {{count}} 条"
   },
@@ -162,7 +172,7 @@
     "oldest": "最早收藏",
     "book": "按书籍排序"
   },
-  "display": { "show": "显示", "title": "列表显示", "density": "疏密", "normal": "标准", "compact": "紧凑", "content": "词条内容", "reading": "读音", "meaning": "释义", "tags": "词性与重音", "quote": "原句摘要", "done": "完成" },
+  "display": { "settingsTitle": "收藏设置", "title": "列表显示", "density": "疏密", "normal": "标准", "compact": "紧凑", "content": "词条内容", "reading": "读音", "meaning": "释义", "tags": "词性与重音", "quote": "原句摘要", "done": "完成" },
   "columns": {
     "label": "栏数",
     "1": "单列",

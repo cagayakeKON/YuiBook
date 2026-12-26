@@ -1,8 +1,9 @@
 import { askedPack, type HeardPack, heardPack, type TimingPack, timingPack } from '@yuibook/shared'
-import { type Book, cloud, contentStore, dataStore, getData, ledger, run, type Spent, setAudio, timingOf } from '../../data/index.ts'
+import { type Book, cloud, contentStore, dataStore, getData, ledger, run, SPACE, type Spent, setAudio, timingOf } from '../../data/index.ts'
 import { outlineOf } from '../../data/library.ts'
 import { fallback } from '../../errors.ts'
-import { soundWave, stayAwake } from '../../platform/index.ts'
+import { hasNativeAiQueue, nativeAiQueue, soundWave, stayAwake } from '../../platform/index.ts'
+import { bookTitleOf, digestStrings, handoffNativeAiBatch, type SerializableAlignItem } from '../android/index.ts'
 import { type Recognized, recognize } from '../deepgram/index.ts'
 import { costOf, modelFor } from '../models.ts'
 import { type Answer, decide, type Question } from '../openrouter/decide.ts'
@@ -344,6 +345,70 @@ async function openAlign(bookId: string, tools: Tools, running: () => boolean, a
     }
     // 连着的一串只要比一遍
     for (let i = 0; i < pieces.length; i++) if (heard[i] && !heard[i + 1]) await place(i)
+
+    // Android 原生后台队列可用时，逐片切割并以有界分块写入本空间原生暂存文件（绝不整批 Base64 堆内存），
+    // 队列只传受限句柄；若原生阶段失败或暂停则中止，不回落前端 fill() 重复付费。
+    if (hasNativeAiQueue()) {
+      const missingIndices = pieces.map((_, i) => i).filter((i) => !heard[i])
+      if (missingIndices.length > 0 && still()) {
+        const model = modelFor('hear').id
+        const query = `model=${encodeURIComponent(model)}&language=${encodeURIComponent(hearing.code)}&punctuate=true&smart_format=true`
+        const nativeItems = []
+        const alignItems: SerializableAlignItem[] = []
+        for (const i of missingIndices) {
+          if (!still()) break
+          const p = pieces[i]
+          if (!p) continue
+          const [a, b] = [Math.max(0, p.from - EXTRA), p.to + EXTRA]
+          const { sound, at } = await cutter.cut(a, b)
+          const itemId = `piece_${i}`
+          const handle = `align_${bookId}_${audio.id}_${i}`
+          const staged = await nativeAiQueue.stageBodyBlob(SPACE, handle, sound, () => !still())
+          if (!staged) break
+          nativeItems.push({
+            itemId,
+            service: 'deepgram' as const,
+            operation: 'listen' as const,
+            query,
+            contentType: sound.type || 'audio/mp4',
+            stagedBodyHandle: staged.handle,
+            isBinary: false,
+            inputDigest: digestStrings([audio.id, String(i), String(p.from), String(p.to), model]),
+          })
+          alignItems.push({ itemId, index: i, from: p.from, to: p.to, at, folder: heardAt, path: pathOf(heardAt, i), model, stagedHandle: staged.handle })
+        }
+        if (nativeItems.length > 0 && still()) {
+          const outcome = await handoffNativeAiBatch({
+            businessJobId: alignJob(bookId),
+            kind: 'align',
+            bookId,
+            title: bookTitleOf(bookId),
+            model,
+            concurrency: Math.min(3, tools.parallel),
+            items: nativeItems,
+            alignItems,
+            running: still,
+          })
+          if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('align.failed')
+          if (outcome.status === 'paused_user' || outcome.status === 'cancelled') {
+            close()
+            return null
+          }
+          for (const i of missingIndices) {
+            const p = pieces[i]
+            if (!p) continue
+            const saved = await readPaid(async () => {
+              const data = await contentStore.read(pathOf(heardAt, i))
+              return data == null ? null : heardPack.parse(data)
+            })
+            if (!saved || saved.from !== p.from || saved.to !== p.to) continue
+            await ear.hear(i, saved)
+            heard[i] = true
+          }
+          for (let i = 0; i < pieces.length; i++) if (heard[i] && !heard[i + 1]) await place(i)
+        }
+      }
+    }
   } catch (error) {
     close()
     throw error

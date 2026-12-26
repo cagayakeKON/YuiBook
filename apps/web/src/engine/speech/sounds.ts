@@ -88,7 +88,7 @@ export function createSounds(tools: SoundTools) {
   }
   const pieceOf = (row: SoundRow): Piece | null => {
     const url = urlOf(row.file)
-    return url ? { url, from: row.from, to: row.to } : null
+    return url ? { url, from: row.from, to: row.to, fileId: row.file, version: row.madeAt } : null
   }
   /** 拿到手上。文件不见了就是 null */
   const take = async (row: SoundRow): Promise<Piece | null> => {

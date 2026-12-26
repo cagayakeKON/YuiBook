@@ -2,7 +2,7 @@ import Drawer from '@mui/material/Drawer'
 import Skeleton from '@mui/material/Skeleton'
 import { type CSSObject, styled, type Theme } from '@mui/material/styles'
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
-import { hideScrollbar, role, SAFE_BOTTOM } from '../theme/index.ts'
+import { hideScrollbar, PHONE_TABS_SPACE, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../theme/index.ts'
 import { useBackLayer } from './useBackLayer.ts'
 
 /** 会滚动的一整块。里面的排版按它自己的宽度变，不看屏幕宽度，所以同样的内容在画面和侧边面板里都能用 */
@@ -28,9 +28,9 @@ const Root = styled('main')(({ theme }) => ({
 /** --bar-space 由外壳给：下面有播放条时多留一点空 */
 const Inner = styled('div')(({ theme }) => ({
   minHeight: '100%',
-  padding: `0 var(--gutter) calc(108px + ${SAFE_BOTTOM} + var(--bar-space, 0px))`,
-  [theme.breakpoints.up('sm')]: { padding: '24px var(--gutter) calc(64px + var(--bar-space, 0px))' },
-  [theme.breakpoints.up('lg')]: { padding: '28px 40px calc(72px + var(--bar-space, 0px)) 8px' },
+  padding: `${SAFE_TOP} calc(var(--gutter) + ${SAFE_RIGHT}) calc(24px + ${PHONE_TABS_SPACE} + var(--bar-space, 0px)) calc(var(--gutter) + ${SAFE_LEFT})`,
+  [theme.breakpoints.up('sm')]: { padding: `calc(24px + ${SAFE_TOP}) calc(var(--gutter) + ${SAFE_RIGHT}) calc(64px + var(--bar-space, 0px)) calc(var(--gutter) + ${SAFE_LEFT})` },
+  [theme.breakpoints.up('lg')]: { padding: `calc(28px + ${SAFE_TOP}) calc(40px + ${SAFE_RIGHT}) calc(72px + var(--bar-space, 0px)) 8px` },
 }))
 interface PageProps extends HTMLAttributes<HTMLElement> {
   testId: string

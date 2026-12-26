@@ -2,11 +2,11 @@ import { type AddressTrouble, isLoopback, readAddress } from '@yuibook/shared'
 import { report } from '../diagnostics.ts'
 import { leaveSession, refreshAccount, useAccount } from './account.ts'
 import { dataStore } from './index.ts'
-import { accountHere, changeSpace, serverHere, spaces, switchTo, usedServers } from './space.ts'
+import { accountHere, changeSpace, SPACE, serverHere, spaces, switchTo, usedServers } from './space.ts'
 import { isChecked } from './sync/handshake.ts'
 import { startSync, stopSync, syncNow, useSync } from './sync/index.ts'
 import { hangUp, isNetwork, pickUp, ServerTrouble } from './sync/server.ts'
-import { forgetSession } from './sync/session.ts'
+import { clearPendingNativeSession, forgetSession, pauseNativeSpace } from './sync/session.ts'
 
 /**
  * 同步用哪一台服务器。选了哪一台记在 space.ts，请求怎么发在 sync/server.ts。
@@ -65,7 +65,9 @@ async function clearSameHost(server: string, left: string | null): Promise<void>
 export async function switchServer(server: string, { local = false } = {}): Promise<'done' | 'moving'> {
   if (server === serverHere()) return 'done'
   if (!isChecked(server)) throw new ServerTrouble('protocol')
+  clearPendingNativeSession()
   await dataStore.confirmed()
+  await pauseNativeSpace(SPACE)
   const signedIn = accountHere() !== null
   if (signedIn && !local) await handIn()
   if (signedIn) {
@@ -74,7 +76,7 @@ export async function switchServer(server: string, { local = false } = {}): Prom
   }
   try {
     if (signedIn && !local) await leaveSession({ last: true })
-    else await forgetSession(serverHere())
+    else await forgetSession(serverHere(), { space: SPACE })
     await clearSameHost(server, signedIn && !local ? serverHere() : null)
     // 交的时候又改了的，也存好再走
     await dataStore.confirmed()

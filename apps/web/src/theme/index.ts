@@ -71,7 +71,7 @@ declare module '@mui/material/InputBase' {
 }
 declare module '@mui/material/Dialog' {
   interface DialogProps {
-    size?: 'small' | 'medium' | 'form' | 'wide' | 'panes' | undefined
+    size?: 'small' | 'medium' | 'form' | 'card' | 'wide' | 'panes' | undefined
   }
 }
 

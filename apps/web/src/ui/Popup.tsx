@@ -1,56 +1,105 @@
+import Drawer from '@mui/material/Drawer'
 import Popover from '@mui/material/Popover'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useState } from 'react'
-import { elevation, radius, SAFE_BOTTOM } from '../theme/index.ts'
+import { elevation, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
 import type { MenuControl } from './Menu.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
-/** 从按钮下面打开的一小块，里面是能反复调的几样。改了不关，点外面、按返回或 Esc 才关 */
-export function Popup({ control, testId, label, align = 'right', width = 296, phoneSheet = false, children }: { control: MenuControl; testId: string; label: string /** 和按钮的哪一边对齐 */; align?: 'left' | 'right'; width?: number; phoneSheet?: boolean; children: ReactNode }) {
-  useBackLayer(control.place !== null, control.close)
-  const [view, setView] = useState({ height: window.innerHeight, bottom: 0 })
+/** 从按钮下面打开的一小块，里面是能反复调的几样。phoneSheet 在手机端使用原生风格底部抽屉沿 Y 轴滑入滑出。 */
+export function Popup({
+  control,
+  testId,
+  label,
+  align = 'right',
+  width = 296,
+  phoneSheet = false,
+  onExited,
+  children,
+}: {
+  control: MenuControl
+  testId: string
+  label: string
+  /** 和按钮的哪一边对齐 */
+  align?: 'left' | 'right'
+  width?: number
+  phoneSheet?: boolean
+  onExited?: () => void
+  children: ReactNode
+}) {
   const open = control.place !== null
+  useBackLayer(open, control.close)
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  const [viewHeight, setViewHeight] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 760))
   useEffect(() => {
-    const screen = window.visualViewport
-    if (!screen || !open || !phoneSheet) return
-    const fit = () => setView({ height: screen.height, bottom: Math.max(0, window.innerHeight - screen.height - screen.offsetTop) })
+    if (!open || !phoneSheet || !phone) return
+    const fit = () => setViewHeight(window.visualViewport?.height ?? window.innerHeight)
     fit()
-    screen.addEventListener('resize', fit)
-    screen.addEventListener('scroll', fit)
+    window.addEventListener('resize', fit)
+    window.visualViewport?.addEventListener('resize', fit)
     return () => {
-      screen.removeEventListener('resize', fit)
-      screen.removeEventListener('scroll', fit)
+      window.removeEventListener('resize', fit)
+      window.visualViewport?.removeEventListener('resize', fit)
     }
-  }, [open, phoneSheet])
+  }, [open, phoneSheet, phone])
+
+  if (phoneSheet && phone) {
+    return (
+      <Drawer
+        anchor="bottom"
+        open={open}
+        onClose={control.close}
+        transitionDuration={{ enter: 350, exit: 220 }}
+        SlideProps={{
+          easing: { enter: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)', exit: 'cubic-bezier(0.3, 0.0, 0.8, 0.15)' },
+          onExited,
+        }}
+        ModalProps={{ keepMounted: false }}
+        slotProps={{
+          backdrop: {
+            sx: {
+              transitionDuration: open ? '255ms !important' : '200ms !important',
+            },
+          },
+          paper: {
+            role: 'dialog',
+            'aria-label': label,
+            'data-testid': testId,
+            sx: {
+              inset: 'auto 0 0 0',
+              width: '100%',
+              maxWidth: '100%',
+              maxHeight: `${Math.max(240, Math.round(viewHeight * 0.88))}px`,
+              '--popup-height': `${Math.max(200, Math.round(viewHeight * 0.88) - 24)}px`,
+              borderRadius: '25px 25px 0 0',
+              backgroundColor: role('paper'),
+              color: role('on-surface'),
+              boxShadow: elevation.float,
+              padding: `0 18px calc(12px + ${SAFE_BOTTOM})`,
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          } as object,
+        }}
+        sx={(theme) => ({ zIndex: theme.zIndex.snackbar + 1 })}
+      >
+        {children}
+      </Drawer>
+    )
+  }
+
   const el = control.place && 'el' in control.place ? control.place.el : null
   return (
     <Popover
-      open={control.place !== null}
+      open={open}
       onClose={control.close}
       anchorEl={el}
       anchorOrigin={{ vertical: 'bottom', horizontal: align }}
       transformOrigin={{ vertical: 'top', horizontal: align }}
       transitionDuration={150}
-      sx={(theme) => ({
-        zIndex: theme.zIndex.snackbar + 1,
-        ...(phoneSheet && {
-          [theme.breakpoints.down('sm')]: {
-            '& .MuiPopover-paper': {
-              top: 'auto !important',
-              left: '0 !important',
-              bottom: view.bottom,
-              margin: 0,
-              maxWidth: '100%',
-              width: '100%',
-              maxHeight: view.height,
-              '--popup-height': `${Math.max(0, view.height - 40)}px`,
-              borderRadius: `${radius.outer}px ${radius.outer}px 0 0`,
-              paddingBottom: `calc(20px + ${SAFE_BOTTOM})`,
-              transformOrigin: 'bottom center !important',
-            },
-          },
-        }),
-      })}
       slotProps={{
+        transition: { onExited },
         paper: {
           role: 'dialog',
           'aria-label': label,
@@ -58,6 +107,7 @@ export function Popup({ control, testId, label, align = 'right', width = 296, ph
           sx: { mt: 0.5, p: '16px 20px 20px', width, maxWidth: 'calc(100vw - 24px)', borderRadius: radius.field, boxShadow: elevation.float },
         } as object,
       }}
+      sx={(theme) => ({ zIndex: theme.zIndex.snackbar + 1 })}
     >
       {children}
     </Popover>

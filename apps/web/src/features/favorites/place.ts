@@ -29,10 +29,11 @@ export function anchors(rows: readonly HeldRow[], height: number, prefer: string
 /** 转过屏幕以后，原来的高度可能已经在画面外面，收回到看得见的地方。还看得见的一点都不动 */
 export const within = (top: number, size: number, height: number): number => (top <= height - LEAST ? top : Math.max(0, height - size - 24))
 
-const cards = () => [...document.querySelectorAll<HTMLElement>('main [data-card]')]
-export const cardOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`main [data-card="${CSS.escape(id)}"]`)
+const activeRoot = (scroller?: HTMLElement | null): ParentNode => scroller ?? document.querySelector<HTMLElement>('main [data-scroller]:not([data-preview])') ?? document
+const cards = (scroller?: HTMLElement | null) => [...activeRoot(scroller).querySelectorAll<HTMLElement>('[data-card]')]
+export const cardOf = (id: string, scroller?: HTMLElement | null): HTMLElement | null => activeRoot(scroller).querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)
 /** 一条里接住焦点的：平时是「详情」，选多条时是这一条自己 */
-export const focusOf = (id: string): HTMLElement | null => cardOf(id)?.querySelector<HTMLElement>('[data-key]') ?? null
+export const focusOf = (id: string, scroller?: HTMLElement | null): HTMLElement | null => cardOf(id, scroller)?.querySelector<HTMLElement>('[data-key]') ?? null
 /**
  * 停下来时眼前有哪几条，那时滚到了哪里、列表多宽。
  * 转过屏幕时，等轮到我们量，宽度已经变了、字已经重新折过行，这时量的不算，用变以前记下的。
@@ -43,10 +44,10 @@ let held: { scroller: HTMLElement; rows: HeldRow[]; at: number; width: number; p
 /** 眼前有哪几条，各在什么高度 */
 export function look(scroller: HTMLElement | null, prefer: string | null): HeldRow[] {
   if (!scroller) return []
-  if (held?.scroller === scroller && (!prefer || prefer === held.rows[0]?.id) && held.rows.some((r) => cardOf(r.id))) if (held.width !== scroller.clientWidth || (held.placed && Math.abs(scroller.scrollTop - held.at) <= 1)) return held.rows
+  if (held?.scroller === scroller && (!prefer || prefer === held.rows[0]?.id) && held.rows.some((r) => cardOf(r.id, scroller))) if (held.width !== scroller.clientWidth || (held.placed && Math.abs(scroller.scrollTop - held.at) <= 1)) return held.rows
   const { top, height } = scroller.getBoundingClientRect()
   return anchors(
-    cards().map((c) => ({ id: c.dataset.card ?? '', top: c.getBoundingClientRect().top - top })),
+    cards(scroller).map((c) => ({ id: c.dataset.card ?? '', top: c.getBoundingClientRect().top - top })),
     height,
     prefer,
   )
@@ -67,10 +68,10 @@ let stop = () => {}
  */
 export function putBack(scroller: HTMLElement | null, rows: HeldRow[], slack = 0): HeldRow | null {
   stop()
-  const row = rows.find((r) => cardOf(r.id))
+  const row = rows.find((r) => cardOf(r.id, scroller))
   if (!row || !scroller) return null
   if (slack && scroller.scrollTop <= 1) {
-    const now = (cardOf(row.id)?.getBoundingClientRect().top ?? 0) - scroller.getBoundingClientRect().top
+    const now = (cardOf(row.id, scroller)?.getBoundingClientRect().top ?? 0) - scroller.getBoundingClientRect().top
     if (Math.abs(now - row.top) <= slack) return row
   }
   const until = performance.now() + SETTLE
@@ -82,7 +83,7 @@ export function putBack(scroller: HTMLElement | null, rows: HeldRow[], slack = 0
   }
   const settle = () => {
     if (!live) return
-    const box = cardOf(row.id)?.getBoundingClientRect()
+    const box = cardOf(row.id, scroller)?.getBoundingClientRect()
     if (!box || !scroller.isConnected) return off()
     const area = scroller.getBoundingClientRect()
     const gap = box.top - area.top - within(row.top, box.height, area.height)
@@ -108,7 +109,7 @@ export function backTo(scroller: HTMLElement | null, spot: HeldRow[]): void {
 }
 /** 不在眼前的翻到眼前，已经看得见的不动 */
 export function reveal(scroller: HTMLElement | null, id: string): void {
-  const card = cardOf(id)
+  const card = cardOf(id, scroller)
   if (!card || !scroller) return
   stop()
   held = null

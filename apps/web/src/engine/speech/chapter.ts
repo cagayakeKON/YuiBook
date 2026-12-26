@@ -1,5 +1,6 @@
 import { type Book, type Chapter, cloud, getData, loadAround, type SoundTable } from '../../data/index.ts'
-import { stayAwake } from '../../platform/index.ts'
+import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
+import { bookTitleOf, buildNativeSpeechRequestItem, currentSpeechModelId, handoffNativeAiBatch, type SerializableSpeechItem, speechResponseFormatOf, speechStyleOf } from '../android/index.ts'
 import { costOf, type Price } from '../models.ts'
 import { type Progress, queue, type Runner } from '../queue/index.ts'
 import { codeOf } from '../send.ts'
@@ -68,7 +69,7 @@ export interface ChapterTools {
   stayAwake(): () => void
 }
 /** 从还没有的那几句接着做 */
-export async function openChapter(id: string, { sounds, table, stayAwake }: ChapterTools): Promise<Runner | null> {
+export async function openChapter(id: string, { sounds, table, stayAwake }: ChapterTools, running: () => boolean = () => true): Promise<Runner | null> {
   const aim = readSpeechJob(id)
   const found = aim && (await linesOf(aim.bookId, aim.chapterId, aim.voice))
   if (!aim || !found?.lines.length) return null
@@ -77,6 +78,54 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
   const have = await Promise.all(all.map((w) => sounds.has(w, since)))
   const todo = all.filter((_, i) => !have[i])
   let done = all.length - todo.length
+
+  // Android 原生后台队列可用时，将待生成的句子交给 WorkManager 批次生成，失败上抛不假完成
+  if (hasNativeAiQueue() && todo.length > 0) {
+    let phase: 'idle' | 'done' = 'idle'
+    const sleep = stayAwake()
+    return {
+      async close() {
+        sleep()
+      },
+      async step() {
+        if (phase === 'done' || !running()) return null
+        const model = currentSpeechModelId()
+        const responseFormat = speechResponseFormatOf(model)
+        const nativeItems = todo.map((w, i) => buildNativeSpeechRequestItem(`s_${i}`, { model, voice, text: w.text, lang: w.lang }))
+        const speechItems: SerializableSpeechItem[] = todo.map((w, i) => ({
+          itemId: `s_${i}`,
+          key: w.key,
+          lang: w.lang,
+          sentenceId: w.key.split('/').at(-1) ?? `s_${i}`,
+          text: w.text,
+          voice,
+          style: speechStyleOf(w.lang),
+          model,
+          seconds: found.lines.find((l) => l.wanted.key === w.key)?.seconds ?? 1,
+          responseFormat,
+        }))
+        const outcome = await handoffNativeAiBatch({
+          businessJobId: id,
+          kind: 'speech',
+          bookId,
+          chapterId,
+          title: bookTitleOf(bookId),
+          voice,
+          model,
+          concurrency: AT_ONCE,
+          items: nativeItems,
+          speechItems,
+          running,
+        })
+        if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('speech.bad')
+        if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
+        await table.markQuiet(found.quiet)
+        sounds.forget(sentencePrefix(bookId, voice))
+        phase = 'done'
+        return null
+      },
+    }
+  }
   /** 念不了的几句。播放时用系统的声音，不因为它们停下 */
   let refused = ''
   let made = done
@@ -133,7 +182,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
 
 /** 登记“生成一章”怎么做。要在 queue.start() 以前 */
 export function registerSpeech(tools: Omit<ChapterTools, 'stayAwake'> & Partial<ChapterTools>): void {
-  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }) => openChapter(id, { stayAwake, ...tools }) })
+  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }, running) => openChapter(id, { stayAwake, ...tools }, running) })
 }
 export const startSpeech = (aim: Aim, plan: Pick<SpeechPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: speechJob(aim), kind: 'speech', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 

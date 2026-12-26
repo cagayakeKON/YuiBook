@@ -1,16 +1,17 @@
 import { styled } from '@mui/material/styles'
 import { favoriteKinds } from '@yuibook/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FavoriteColumns, FavoriteFilter, FavoriteLayout, FavoriteOrder, FavoriteView } from '../../data/index.ts'
 import { editFavoriteDialog, manageTagsDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { corner, elevation, ellipsis, hideScrollbar, role, typeSize, visuallyHidden, wellColor } from '../../theme/index.ts'
-import { ActionMenu, Button, IconButton, type IconName, Pressable, SearchField, useBackLayer, useMenu } from '../../ui/index.ts'
+import { corner, ellipsis, hideScrollbar, role, typeSize, visuallyHidden } from '../../theme/index.ts'
+import { ActionMenu, Button, IconButton, Pressable, SearchField, useBackLayer, useMenu } from '../../ui/index.ts'
 import { useFavoriteActions } from './actions.ts'
 import { DisplaySettings } from './DisplaySettings.tsx'
 import { Source } from './Source.tsx'
 import { favorites, useFavorites } from './store.ts'
+import type { PagerState } from './usePager.ts'
 
 const Top = styled('div')(({ theme }) => ({
   flex: 'none',
@@ -51,9 +52,10 @@ const Tools = styled('div')(({ theme }) => ({
   '& > i': { flex: 1 },
   [theme.breakpoints.down('sm')]: { gap: 0, margin: '1px -4px 7px 6px' },
 }))
-/** 四种内容各是一个词，选中的下面有一道线 */
+/** 四种内容各是一个词，选中的下面有一道线；手机端由同步插值的滑块指示线接管 */
 const Kinds = styled('div')(({ theme }) => ({
   ...hideScrollbar,
+  position: 'relative',
   display: 'flex',
   gap: 26,
   minWidth: 0,
@@ -80,34 +82,31 @@ const Kinds = styled('div')(({ theme }) => ({
   '& > button:first-of-type::after': { left: -4 },
   '& > button:last-of-type::after': { right: 0 },
   '& > button[aria-pressed=true]': { color: role('primary'), fontWeight: 650, '& > small': { fontWeight: 550 }, '&::before': { content: '""', position: 'absolute', inset: 'auto 2px 1px', height: 3, borderRadius: corner.joint, background: 'currentColor' } },
+  '&[data-slider] > button[aria-pressed=true]::before': { display: 'none' },
   [theme.breakpoints.down('sm')]: {
     gap: 17,
     marginLeft: -10,
     padding: '0 0 0 10px',
     '& > button': { gap: 3, fontSize: typeSize.caption, '&::after': { inset: '0 -8px' } },
     '& > button:first-of-type::after': { left: -10 },
-    // 字母写的名字长，四个词和旁边两个图标要放在一行里
+    // 字母写的名字长，四个词和旁边齿轮图标要放在一行里
     '&:not(:lang(zh))': { gap: 10, '& > button': { minWidth: 29 }, '& > button:not(:first-of-type)::after': { left: -5 }, '& > button:not(:last-of-type)::after': { right: -5 } },
     // 有几条也只写选中的那一种
     '&:not(:lang(zh)) > button[aria-pressed=false] > small': { width: 1, marginLeft: -4, overflow: 'hidden', opacity: 0 },
   },
 }))
-const Sort = styled(Button)({ height: 40, padding: '0 9px', gap: 6, fontSize: typeSize.captionSmall, fontWeight: 400, '--text-fg': role('on-surface-variant'), '& > .MuiButton-startIcon > svg': { width: 18, height: 18 } })
-const Columns = styled('div')({
-  flex: 'none',
-  display: 'flex',
-  gap: 2,
-  padding: 3,
-  marginLeft: 6,
-  borderRadius: corner.panel,
-  background: wellColor,
-  '& > button': { width: 42, height: 34, borderRadius: corner.control, '--icon-fg': role('on-surface-variant'), '&::after': { inset: '-5px -1px' } },
-  '& > button[aria-pressed=true]': { '--pressed-fg': role('primary'), backgroundColor: `light-dark(${role('paper')},${role('surface-container-highest')})`, boxShadow: elevation.low, '& > svg': { strokeWidth: 2.3 } },
-  // 选了它，现在放不下
-  '& > button[data-kept]': { '--icon-fg': role('primary') },
+const TabIndicator = styled('span')({
+  position: 'absolute',
+  bottom: 1,
+  left: 0,
+  height: 3,
+  borderRadius: corner.joint,
+  background: role('primary'),
+  pointerEvents: 'none',
+  willChange: 'transform, width',
 })
+const Sort = styled(Button)({ height: 40, padding: '0 9px', gap: 6, fontSize: typeSize.captionSmall, fontWeight: 400, '--text-fg': role('on-surface-variant'), '& > .MuiButton-startIcon > svg': { width: 18, height: 18 } })
 const Hidden = styled('h1')({ '&&': visuallyHidden })
-const ICONS: Record<FavoriteColumns, IconName> = { 1: 'oneColumn', 2: 'twoColumns', 3: 'threeColumns' }
 const ORDERS: FavoriteOrder[] = ['recent', 'oldest', 'book']
 
 export interface HeaderProps {
@@ -124,10 +123,11 @@ export interface HeaderProps {
   onColumns(n: FavoriteColumns): void
   onKind(kind: FavoriteFilter['kind']): void
   onOrder(order: FavoriteOrder): void
+  pager?: PagerState
   /** 正在选多条时，选了几条、其中几条现在看不见 */
   picking: { count: number; hidden: number; every: boolean; onAll(): void; onExit(): void } | null
 }
-export function Header({ all, found, shown, filter, samples, layout, chosen, columns, onColumns, onKind, onOrder, picking }: HeaderProps) {
+export function Header({ all, found, shown, filter, samples, layout, chosen, columns, onColumns, onKind, onOrder, pager, picking }: HeaderProps) {
   const { t } = useTranslation(['favorites', 'common'])
   const more = useMenu()
   const sort = useMenu()
@@ -173,8 +173,35 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
   const openSearch = <IconButton ref={opener} testId={ids.favorites.searchOpen} icon="search" iconSize={22} label={t('search')} onClick={() => setOpened(true)} />
   const source = <Source all={all} filter={filter} count={shown.length} brief={phone && picking !== null} />
   const order = t(`order.${filter.order}`)
-  const [display, setDisplay] = useState(false)
+  const display = useMenu()
   const every = picking?.every
+  const kindsRef = useRef<HTMLDivElement>(null)
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null)
+  const measureBar = () => {
+    const root = kindsRef.current
+    if (!phone || !root) {
+      setBar(null)
+      return
+    }
+    const curBtn = root.querySelector<HTMLElement>(`[data-id="${filter.kind}"]`)
+    if (!curBtn) return
+    const curLeft = curBtn.offsetLeft + 2
+    const curWidth = Math.max(12, curBtn.offsetWidth - 4)
+    const targetKind = pager?.neighbor
+    const t = Math.min(1, Math.abs(pager?.progress ?? 0))
+    if (targetKind && t > 0) {
+      const nextBtn = root.querySelector<HTMLElement>(`[data-id="${targetKind}"]`)
+      if (nextBtn) {
+        const nextLeft = nextBtn.offsetLeft + 2
+        const nextWidth = Math.max(12, nextBtn.offsetWidth - 4)
+        setBar({ left: curLeft + (nextLeft - curLeft) * t, width: curWidth + (nextWidth - curWidth) * t })
+        return
+      }
+    }
+    setBar({ left: curLeft, width: curWidth })
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 随分类、条数与跟手进度同步插值指示线
+  useLayoutEffect(measureBar, [phone, filter.kind, found.length, pager?.neighbor, pager?.progress])
   return (
     <header>
       <Top {...(picking ? { role: 'toolbar', 'aria-label': t('pick.label'), 'data-testid': ids.favorites.pickBar } : {})}>
@@ -207,7 +234,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
             {phone ? openSearch : field}
             <IconButton testId={ids.favorites.more} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
             {phone ? (
-              <IconButton testId={ids.favorites.add} icon="plus" tone="tonal" label={t('add')} onClick={add} />
+              <IconButton testId={ids.favorites.add} icon="plus" label={t('add')} onClick={add} />
             ) : (
               <Button testId={ids.favorites.add} variant="filled" icon="plus" aria-label={t('add')} onClick={add}>
                 {t('addShort')}
@@ -223,50 +250,42 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
         </SearchRow>
       )}
       <Tools>
-        <Kinds data-testid={ids.favorites.kinds} role="group" aria-label={t('kinds')}>
-          {(['all', ...favoriteKinds] as const).map((kind) => (
-            <Pressable key={kind} data-testid={ids.favorites.kind} data-id={kind} aria-pressed={filter.kind === kind} onClick={() => onKind(kind)}>
-              {t(`common:kind.${kind}`)}
-              <small>{kind === 'all' ? found.length : found.filter((v) => v.kind === kind).length}</small>
-            </Pressable>
-          ))}
+        <Kinds ref={kindsRef} data-slider={phone && bar ? '' : undefined} data-testid={ids.favorites.kinds} role="group" aria-label={t('kinds')}>
+          {(['all', ...favoriteKinds] as const).map((kind) => {
+            const p = Math.min(1, Math.abs(pager?.progress ?? 0))
+            const blend = phone && pager?.neighbor && p > 0 ? (kind === filter.kind ? Math.round((1 - p) * 100) : kind === pager.neighbor ? Math.round(p * 100) : null) : null
+            return (
+              <Pressable key={kind} data-testid={ids.favorites.kind} data-id={kind} aria-pressed={filter.kind === kind} style={blend !== null ? { color: `color-mix(in srgb, ${role('primary')} ${blend}%, ${role('on-surface-variant')})` } : undefined} onClick={() => onKind(kind)}>
+                {t(`common:kind.${kind}`)}
+                <small>{kind === 'all' ? found.length : found.filter((v) => v.kind === kind).length}</small>
+              </Pressable>
+            )
+          })}
+          {phone && bar && (
+            <TabIndicator
+              data-testid={ids.favorites.tabIndicator}
+              style={{
+                width: `${bar.width}px`,
+                transform: `translate3d(${bar.left}px, 0, 0)`,
+                transition: pager?.dragging || !pager?.durationMs ? 'none' : `transform ${pager.durationMs}ms cubic-bezier(.22,1,.36,1), width ${pager.durationMs}ms cubic-bezier(.22,1,.36,1)`,
+              }}
+            />
+          )}
         </Kinds>
         <i />
         {!picking && (
           <>
-            {phone ? (
-              <IconButton testId={ids.favorites.sort} icon="sort" iconSize={20} label={t('order.label', { name: order })} aria-haspopup="menu" onClick={sort.open} />
-            ) : (
+            {!phone && (
               <Sort testId={ids.favorites.sort} icon="sort" aria-label={t('order.label', { name: order })} aria-haspopup="menu" onClick={sort.open}>
                 {order}
               </Sort>
             )}
-            {phone ? (
-              <Button testId={ids.favorites.display} icon="twoColumns" sx={{ minWidth: 0, paddingInline: 1, height: 44, fontSize: typeSize.caption, whiteSpace: 'nowrap', color: role('on-surface-variant') }} onClick={() => setDisplay(true)}>
-                {t('display.show')}
-              </Button>
-            ) : (
-              <Columns role="group" aria-label={t('columns.label')}>
-                {([1, 2, 3] as const).map((n) => (
-                  <IconButton
-                    key={n}
-                    testId={ids.favorites.columns}
-                    data-id={n}
-                    data-kept={chosen === n && columns !== n ? '' : undefined}
-                    icon={ICONS[n]}
-                    iconSize={18}
-                    pressed={columns === n}
-                    label={chosen === n && columns !== n ? t('columns.kept', { name: t(`columns.${n}`) }) : t(`columns.${n}`)}
-                    onClick={() => onColumns(n)}
-                  />
-                ))}
-              </Columns>
-            )}
+            <IconButton testId={ids.favorites.display} icon={phone ? 'gear' : 'twoColumns'} iconSize={20} label={t(phone ? 'display.settingsTitle' : 'display.title')} aria-haspopup="dialog" aria-expanded={display.place !== null} onClick={display.open} />
           </>
         )}
       </Tools>
-      {phone && display && <DisplaySettings list={shown} columns={columns} onColumns={onColumns} onClose={() => setDisplay(false)} />}
-      <ActionMenu control={sort} label={t('order.title')} groups={[ORDERS.map((o) => ({ testId: ids.favorites.order, id: o, label: t(`order.${o}`), checked: filter.order === o, onSelect: () => onOrder(o) }))]} />
+      <DisplaySettings control={display} layout={layout} list={shown} chosen={chosen} columns={columns} order={filter.order} onColumns={onColumns} onOrder={onOrder} />
+      {!phone && <ActionMenu control={sort} label={t('order.title')} groups={[ORDERS.map((o) => ({ testId: ids.favorites.order, id: o, label: t(`order.${o}`), checked: filter.order === o, onSelect: () => onOrder(o) }))]} />}
       <ActionMenu
         control={more}
         label={t('common:action.more')}

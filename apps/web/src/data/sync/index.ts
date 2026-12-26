@@ -7,7 +7,7 @@ import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
 import { readLater, syncLater, watchFailed } from '../notices.ts'
 import { nativeLang } from '../settings.ts'
-import { accountHere, movedElsewhere, nameHere, serverHere } from '../space.ts'
+import { accountHere, movedElsewhere, nameHere, SPACE, serverHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
 import { createCloudTable, type Held } from './cloudTable.ts'
 import { createSync, type Ear, type Remote } from './engine.ts'
@@ -16,7 +16,7 @@ import { type Keeper, keepSynced, type SyncState } from './keep.ts'
 import { rowKinds } from './kinds.ts'
 import { createRowSync, type RowSync, type RowsEar, type RowsRemote } from './rows.ts'
 import { askServer, getBytes, ServerTrouble, sendBytes, serverUrl, type Trouble, troubleOf } from './server.ts'
-import { sessionFor } from './session.ts'
+import { hasNativeSessionFor, sessionFor } from './session.ts'
 import { openBell } from './sessionBell.ts'
 import { createSyncTable } from './table.ts'
 
@@ -270,8 +270,12 @@ function begin(): void {
     async listen(path) {
       const server = serverHere()
       await fileSync.ready()
-      // 已下载的录音在 audioUrl 直接用本机文件。播放器不能加请求头，不把会话放进网址。
-      if (server && (await sessionFor(server).catch(() => true))) return null
+      // 已下载的录音在 audioUrl 直接用本机文件。Web 播放器不能加请求头，不把会话放进网址；
+      // Android 原生只有在确认当前空间和服务器存在有效原生凭据时，才放行受信任的录音地址由 Media3 鉴权读取。
+      if (server && (await sessionFor(server).catch(() => true))) {
+        const nativeReady = await hasNativeSessionFor(server, SPACE).catch(() => false)
+        if (!nativeReady) return null
+      }
       if (stopped || server !== serverHere() || movedElsewhere()) return null
       const found = fileSync.find(path)
       return found?.file ? serverUrl(`/api/files/listen/${me.id}/${found.seq}`) : null
@@ -345,6 +349,11 @@ export function uploadBook(bookId: string): Transfer {
   return { close, step: () => upload(step, bookId) }
 }
 export const downloadBook = (bookId: string): Transfer => mustSync().download(bookId)
+export const nextNativeDownload = (bookId: string) => files?.nextBigDownload(bookId) ?? null
+export const nextNativeUpload = (bookId: string) => files?.nextBigUpload(bookId) ?? Promise.resolve(null)
+export const commitNativeDownload = (path: string, opts: { expectedSeq: number; expectedEpoch?: string; expectedParts?: readonly string[]; blob: Blob }): Promise<boolean> => files?.commitNativeDownload(path, opts) ?? Promise.resolve(false)
+export const commitNativeUpload = (path: string, opts: { seq: number; from: number; epoch: string; expectedUnsentId?: string; expectedUnsentMark?: number; expectedParts?: readonly string[]; expectedType?: string }): Promise<boolean> => files?.commitNativeUpload(path, opts) ?? Promise.resolve(false)
+export const commitNativeUploadConflict = (path: string, otherJson: string): Promise<boolean> => files?.commitNativeUploadConflict(path, otherJson) ?? Promise.resolve(false)
 /** 从云端和本机彻底删掉一本书的文件 */
 export async function forgetBook(bookId: string, removeRows: () => Promise<void>): Promise<void> {
   await alone(async () => {

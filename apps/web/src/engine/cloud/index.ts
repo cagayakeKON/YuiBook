@@ -1,8 +1,9 @@
-import { type Book, clearPieces } from '../../data/index.ts'
-import { type BookInCloud, downloadBook, onSynced, type Transfer, transferCode, uploadBook, useCloud, useSync } from '../../data/sync/index.ts'
+import { type Book, clearPieces, getData } from '../../data/index.ts'
+import { type BookInCloud, downloadBook, nextNativeDownload, nextNativeUpload, onSynced, type Transfer, transferCode, uploadBook, useCloud, useSync } from '../../data/sync/index.ts'
 import { background } from '../../errors.ts'
-import { stayAwake } from '../../platform/index.ts'
+import { hasNativeTransfer, stayAwake } from '../../platform/index.ts'
 import { cleanCloud, cleanRecordings } from '../align/recording.ts'
+import { handoffNativeTransfer, waitNativeTransfer } from '../android/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
 
 export const uploadJob = (bookId: string): string => `upload/${bookId}`
@@ -28,12 +29,74 @@ export function awayOf(book: Pick<Book, 'id' | 'record'>, cloud: BookInCloud | u
   return spoken > WORTH ? { kind: 'speech', bytes } : null
 }
 
-/** 传文件时的错换成任务认得的代码 */
-function runnerOf(transfer: Transfer): Runner {
+/** 传文件时的错换成任务认得的代码；Android 原生可用时大文件交给原生 UIDT/WorkManager 队列 */
+function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean): Runner {
   const sleep = stayAwake()
+  const businessJobId = direction === 'download' ? downloadJob(bookId) : uploadJob(bookId)
   return {
     async step() {
       try {
+        if (hasNativeTransfer()) {
+          const title = getData().library.book(bookId)?.record.title || 'YuiBook'
+          if (direction === 'download') {
+            const spec = nextNativeDownload(bookId)
+            if (spec) {
+              const handed = await handoffNativeTransfer({
+                direction: 'download',
+                businessJobId,
+                bookId,
+                title,
+                remotePath: spec.path,
+                mimeType: spec.type,
+                totalBytes: spec.size,
+                parts: spec.parts,
+                epoch: spec.epoch,
+                seq: spec.seq,
+              })
+              if (handed.state === 'failed') throw new Error('cloud.broken')
+              if (handed.state === 'paused') return null
+              if (handed.state === 'waiting' && handed.nativeJobId) {
+                const done = await waitNativeTransfer(handed.nativeJobId, running)
+                if (done.status === 'paused') return null
+                if (done.status === 'lost') throw new Error('cloud.broken')
+                if (done.status === 'cancelled') return null
+                if (done.status === 'failed') throw new Error(done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
+              }
+              return { done: spec.size, total: Math.max(1, spec.size) }
+            }
+          } else {
+            const spec = await nextNativeUpload(bookId)
+            if (spec) {
+              const handed = await handoffNativeTransfer({
+                direction: 'upload',
+                businessJobId,
+                bookId,
+                title,
+                remotePath: spec.path,
+                mimeType: spec.type,
+                totalBytes: spec.size,
+                parts: spec.parts,
+                epoch: spec.epoch,
+                seq: spec.seq,
+                unsentId: spec.unsentId,
+                unsentMark: spec.unsentMark,
+                blob: spec.blob,
+              })
+              if (handed.state === 'failed') throw new Error('cloud.broken')
+              if (handed.state === 'paused') return null
+              if (handed.state === 'waiting' && handed.nativeJobId) {
+                const done = await waitNativeTransfer(handed.nativeJobId, running)
+                if (done.status === 'paused') return null
+                if (done.status === 'lost') throw new Error('cloud.broken')
+                if (done.status === 'cancelled') return null
+                if (done.status === 'failed' && done.errorCode !== 'other') {
+                  throw new Error(done.errorCode === 'full' ? 'cloud.full' : done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
+                }
+              }
+              return { done: spec.size, total: Math.max(1, spec.size) }
+            }
+          }
+        }
         return await transfer.step()
       } catch (e) {
         const code = transferCode(e)
@@ -47,9 +110,9 @@ function runnerOf(transfer: Transfer): Runner {
   }
 }
 /** 没有登录时没有东西可以传，等登录了再说 */
-const opened = async (open: () => Transfer): Promise<Runner> => {
+const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean): Promise<Runner> => {
   try {
-    return runnerOf(open())
+    return runnerOf(direction, bookId, open(), running)
   } catch (e) {
     throw new Error(transferCode(e) || 'unknown')
   }
@@ -67,8 +130,8 @@ function enqueue(big: ReadonlyMap<string, number>): void {
 /** 登记“上传”“下载”怎么做。要在 queue.start() 以前 */
 export function registerCloud(): void {
   const hopeless = (code: string) => code === 'cloud.gone'
-  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId }) => opened(() => uploadBook(bookId)) })
-  queue.register('download', { lane: 'net', hopeless, open: ({ bookId }) => opened(() => downloadBook(bookId)) })
+  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId }, running) => opened('upload', bookId, () => uploadBook(bookId), running) })
+  queue.register('download', { lane: 'net', hopeless, open: ({ bookId }, running) => opened('download', bookId, () => downloadBook(bookId), running) })
 }
 /** 要在 queue.start() 以后 */
 export function startCloudWork(): void {

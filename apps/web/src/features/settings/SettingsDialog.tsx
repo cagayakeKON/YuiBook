@@ -23,10 +23,22 @@ import { LookSettings } from './LookSettings.tsx'
 import { ModelPicker } from './ModelPicker.tsx'
 import { ModelSettings } from './ModelSettings.tsx'
 import { PeopleSettings } from './PeopleSettings.tsx'
-import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 import { PwaDetails } from './PwaSettings.tsx'
+import { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 import { StoredContent } from './StoredContent.tsx'
-import { closeSettings, manage, NAMES, openPwaSettings, openSettings, openSettingsPage, pickModel, type Section, showSection, tidyStored, useSettingsView } from './store.ts'
+import {
+  closeSettings,
+  manage,
+  NAMES,
+  openPwaSettings,
+  openSettings,
+  openSettingsPage,
+  pickModel,
+  type Section,
+  showSection,
+  tidyStored,
+  useSettingsView,
+} from './store.ts'
 import { useThemeColorLabel } from './ThemeColorPicker.tsx'
 import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
@@ -162,7 +174,8 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
     },
   ]
   const subpage = () => {
-    if (pwaOpen) return { title: t('pwa:group'), onBack: () => openPwaSettings(false), body: <PwaDetails showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} /> }
+    if (pwaOpen)
+      return { title: t('pwa:group'), onBack: () => openPwaSettings(false), body: <PwaDetails showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} /> }
     if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} /> }
     if (tidying) return { title: t('usage.stored.title'), onBack: () => tidyStored(false), body: <StoredContent /> }
     if (!managing) return undefined
