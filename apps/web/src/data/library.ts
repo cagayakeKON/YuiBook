@@ -99,10 +99,10 @@ export interface DictionaryEntry {
 export interface Library {
   books: Book[]
   book(id: string | null | undefined): Book | undefined
-  words: ReadonlyMap<string, DictionaryEntry>
+  words: Pick<ReadonlyMap<string, DictionaryEntry>, 'get' | 'has'>
   /** 文中的写法 → 词条 */
   find(lang: string | null, text: string): DictionaryEntry | undefined
-  grammar: ReadonlyMap<string, { point: GrammarPoint; places: Place[] }>
+  grammar: Pick<ReadonlyMap<string, { point: GrammarPoint; places: Place[] }>, 'get'>
 }
 export const wordKey = (lang: string, lemma: string): string => `${lang}:${lemma}`
 
@@ -382,7 +382,9 @@ export function createLibraryBuilder() {
   }
 }
 
-interface Index extends Pick<Library, 'words' | 'grammar'> {
+interface Index {
+  words: ReadonlyMap<string, DictionaryEntry>
+  grammar: ReadonlyMap<string, { point: GrammarPoint; places: Place[] }>
   forms: ReadonlyMap<string, DictionaryEntry>
 }
 function indexWords(books: Book[]): Index {
@@ -413,27 +415,34 @@ function indexWords(books: Book[]): Index {
   return { words, forms, grammar }
 }
 export function indexLibrary(books: Book[]): Library {
-  // 做一章解释时，书一会儿变一次，用到时才重新算
-  let made: Index | null = null
-  const index = () => {
-    made ??= indexWords(books)
-    return made
-  }
+  // 做一章解释时，书一会儿变一次，用到时才重新算。一种语言一份：看英语的收藏，不用把刚读过的日语长篇数一遍
+  const made = new Map<string, Index>()
   const langs = [...new Set(books.map((b) => b.lang.code))]
   const byId = new Map(books.map((b) => [b.id, b]))
+  const index = (lang: string): Index | undefined => {
+    if (!langs.includes(lang)) return undefined
+    const known = made.get(lang) ?? indexWords(books.filter((b) => b.lang.code === lang))
+    made.set(lang, known)
+    return known
+  }
+  const word = (key: string) => index(key.slice(0, key.indexOf(':')))?.words.get(key)
   return {
     books,
     book: (id) => (id ? byId.get(id) : undefined),
-    get words() {
-      return index().words
-    },
-    get grammar() {
-      return index().grammar
+    words: { get: word, has: (key) => word(key) !== undefined },
+    grammar: {
+      get(id) {
+        for (const l of langs) {
+          const found = index(l)?.grammar.get(id)
+          if (found) return found
+        }
+        return undefined
+      },
     },
     find(lang, text) {
-      const { words, forms } = index()
       for (const l of lang ? [lang] : langs) {
-        const found = words.get(wordKey(l, text)) ?? words.get(wordKey(l, text.toLowerCase())) ?? forms.get(wordKey(l, text.toLowerCase()))
+        const { words, forms } = index(l) ?? {}
+        const found = words?.get(wordKey(l, text)) ?? words?.get(wordKey(l, text.toLowerCase())) ?? forms?.get(wordKey(l, text.toLowerCase()))
         if (found) return found
       }
       return undefined

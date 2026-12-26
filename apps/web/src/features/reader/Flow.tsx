@@ -201,6 +201,8 @@ interface FlowProps {
   extra?: readonly number[]
   /** 翻页离屏分批测算区（最多几块，与可见正文隔离） */
   measure?: Range | null
+  /** 正在画着的几份摆的位置和整章的不一样，测算时要另外画一次 */
+  apart?: boolean
   /** 滚动模式回收远端块后的上下已测占位高度 */
   topSpacer?: number
   bottomSpacer?: number
@@ -264,7 +266,7 @@ const Part = memo(function Part({ bookId, lang, run, runIndex, blocks, paged, ru
             {b.sentences.map(sentence)}
           </div>
         ) : b.type === 'image' ? (
-          <Figure key={b.key} bookId={bookId} image={b} measuring={measuring} />
+          <Figure key={b.key} block={b.key} bookId={bookId} image={b} measuring={measuring} />
         ) : (
           <hr key={b.key} />
         ),
@@ -275,7 +277,7 @@ const Part = memo(function Part({ bookId, lang, run, runIndex, blocks, paged, ru
 /** 不在这一份里的，都当作没有，这一份就不用重画 */
 const within = (run: Run, sentence: number): number => (sentence >= run.first && sentence <= run.last ? sentence : -1)
 
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, extra, measure, topSpacer = 0, bottomSpacer = 0, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
+export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, extra, measure, apart = false, topSpacer = 0, bottomSpacer = 0, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
   const { t } = useTranslation('reader')
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
@@ -319,7 +321,7 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   if (blocks && paged && measure && measure.to > measure.from) {
     for (let i = Math.max(0, measure.from); i < Math.min(runs.length, measure.to); i++) {
       // 已经作为可见正文挂载的块无需在测算区重复渲染
-      if (i >= from && i < to) continue
+      if (!apart && i >= from && i < to) continue
       measureIndices.push(i)
     }
   }

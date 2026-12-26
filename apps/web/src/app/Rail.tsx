@@ -2,7 +2,7 @@ import ButtonBase from '@mui/material/ButtonBase'
 import { type CSSObject, styled, type Theme } from '@mui/material/styles'
 import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allFavorites, faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
+import { faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { installDialog, usePwa, usePwaController } from '../features/pwa/index.ts'
@@ -176,7 +176,7 @@ export function Rail() {
     if (pwaState.canPrompt) void pwaController.triggerInstall()
     else installDialog.open(null)
   }
-  const saved = useData((s) => allFavorites(s).length)
+  const saved = useData((s) => s.records.favorites.size)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow((s) =>
     recentBooks(s)

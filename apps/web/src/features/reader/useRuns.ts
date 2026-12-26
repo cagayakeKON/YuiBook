@@ -3,10 +3,12 @@ import { flushSync } from 'react-dom'
 import { type Chapter, type ChapterBlock, lastPageOf, SPACE } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { useMoving } from '../../navigation.ts'
-import { lastRect } from './dom.ts'
-import { imageOf, measureImage } from './images.ts'
-import { contentHash, covers, estimateRunHeight, grown, lookOf, MEASURE_BATCH, mergePinned, type Range, type Run, rangeAround, rangeOn, runWith, type Start, splitRuns, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
+import { fontsReady, loadFontsForRange, loadImagesForRange } from './assets.ts'
+import { firstRect, lastRect } from './dom.ts'
+import { agreement, fitBefore, forget, type Local, newLocal, pageOfColumn, roughRows, setEnd, showing } from './local.ts'
+import { contentHash, covers, estimateRunHeight, grown, lookOf, MEASURE_BATCH, mergePinned, type Range, type Run, rangeAround, rangeOn, runWith, type Start, splitRuns, textWidth, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 import { useReader } from './store.ts'
+import { trace } from './trace.ts'
 
 /** 整章都排好以后，每一份在哪里、一共几页 */
 interface Placed {
@@ -26,93 +28,21 @@ export function clearPlacedCache(): void {
   placed.clear()
 }
 
-/** 字符去重（避免对整章数万字做 flatMap + join + Array 扩散） */
-function uniqueTextInRange(blocks: readonly ChapterBlock[], fromBlock: number, toBlock: number, headingOnly: boolean): string {
-  const seen = new Set<string>()
-  let out = ''
-  const end = Math.min(blocks.length, toBlock)
-  for (let i = Math.max(0, fromBlock); i < end; i++) {
-    const b = blocks[i]
-    if (b?.type !== 'text' || (headingOnly && b.style !== 'heading')) continue
-    for (let j = 0; j < b.sentences.length; j++) {
-      const text = b.sentences[j]?.text
-      if (!text) continue
-      for (const ch of text) {
-        if (!seen.has(ch)) {
-          seen.add(ch)
-          out += ch
-        }
-      }
-    }
-  }
-  return out || ' '
-}
-
-const loadedFontChars = new Map<string, Set<string>>()
-const fontFamilyByStyle = new Map<string, string>()
-
-function missingFontText(fontKey: string, text: string): string {
-  const seen = loadedFontChars.get(fontKey)
-  if (!seen) return text
-  let out = ''
-  for (const ch of text) if (!seen.has(ch)) out += ch
-  return out
-}
-
-function recordLoadedFont(fontKey: string, text: string): void {
-  let seen = loadedFontChars.get(fontKey)
-  if (!seen) {
-    seen = new Set()
-    loadedFontChars.set(fontKey, seen)
-  }
-  for (const ch of text) seen.add(ch)
-}
-
-/** 先取当前可见范围用到的字形，避免首屏等待整章数万字去重；会话内已载入的字形与字体名直接跳过 */
-async function loadFontsForRange(article: Element, styleKey: string, blocks: readonly ChapterBlock[], fromBlock: number, toBlock: number): Promise<void> {
-  let family = fontFamilyByStyle.get(styleKey)
-  if (!family) {
-    family = getComputedStyle(article).fontFamily.split(',')[0] ?? ''
-    if (family) fontFamilyByStyle.set(styleKey, family)
-  }
-  if (!family) return
-  const bodyKey = `500:${family}`
-  const headKey = `700:${family}`
-  const bodyMissing = missingFontText(bodyKey, uniqueTextInRange(blocks, fromBlock, toBlock, false))
-  const headMissing = missingFontText(headKey, uniqueTextInRange(blocks, fromBlock, toBlock, true))
-  if (!bodyMissing && !headMissing) return
-  const tasks: Promise<unknown>[] = []
-  if (bodyMissing) tasks.push(document.fonts.load(`500 20px ${family}`, bodyMissing).then(() => recordLoadedFont(bodyKey, bodyMissing)))
-  if (headMissing) tasks.push(document.fonts.load(`700 20px ${family}`, headMissing).then(() => recordLoadedFont(headKey, headMissing)))
-  await Promise.all(tasks)
-}
-
-async function loadImagesForRange(bookId: string, blocks: readonly ChapterBlock[], fromBlock: number, toBlock: number): Promise<void> {
-  const figures: string[] = []
-  const letters = new Set<string>()
-  const end = Math.min(blocks.length, toBlock)
-  for (let i = Math.max(0, fromBlock); i < end; i++) {
-    const b = blocks[i]
-    if (!b) continue
-    if (b.type === 'image') figures.push(b.file)
-    else if (b.type === 'text') {
-      for (const s of b.sentences) {
-        for (const m of s.marks) if (m.type === 'image' && m.value) letters.add(m.value)
-      }
-    }
-  }
-  if (!figures.length && !letters.size) return
-  await Promise.allSettled([
-    ...figures.map((file) => imageOf(bookId, file)),
-    ...[...letters].map(async (file) => {
-      const url = await imageOf(bookId, file)
-      if (url) await measureImage(url)
-    }),
-  ])
+/** 一章拆成哪几份、内容的指纹。正文没有换过就不用再算：回到看过的一章、关上再打开同一本书都用得上 */
+const splits = new WeakMap<readonly ChapterBlock[], Run[]>()
+const prints = new WeakMap<readonly ChapterBlock[], string>()
+const printOf = (blocks: readonly ChapterBlock[]): string => {
+  const known = prints.get(blocks) ?? contentHash(blocks)
+  prints.set(blocks, known)
+  return known
 }
 
 /** 图和字体备不齐，最多等这么久 */
 const PATIENCE = 1500
+/** 从中间打开时，眼前几份的字体最多等这么久。再久就先用别的字体画出来，取到以后再对一次位置 */
+const NEARBY = 500
+/** 换过几次排版以后，再换回来还能停在原来的那一页。只留最近几种 */
+const LOCALS = 4
 /** 图和字体到了以后，过这么久再看一遍可见块位置 */
 const SETTLE = 200
 /** 要去的地方就在后面几份里，就马上画；再远的分批测算 */
@@ -151,6 +81,48 @@ function endOf(article: Element, run: Element, pitch: number): Start | undefined
   const box = article.getBoundingClientRect()
   return end && { column: Math.floor((end.left - box.left + 4) / pitch), top: Math.round((end.bottom - box.top) * 100) / 100 }
 }
+
+/** 一份正文，或者离屏测算用的一份 */
+interface Piece {
+  n: number
+  el: HTMLElement
+  measuring: boolean
+}
+function piecesIn(article: Element, total: number): Piece[] {
+  const out: Piece[] = []
+  for (const el of article.querySelectorAll<HTMLElement>(':scope > [data-run], :scope > [data-measure-run]')) {
+    const measuring = el.hasAttribute('data-measure-run')
+    const n = Number(measuring ? el.dataset.measureIndex : el.dataset.runIndex)
+    if (Number.isInteger(n) && n >= 0 && n < total) out.push({ n, el, measuring })
+  }
+  return out.sort((a, b) => a.n - b.n)
+}
+
+/** 每一份现在实际画在哪里。同样的第几栏、多高，版心一变像素就不一样，所以记的是像素，每次都重新算 */
+const drawn = new WeakMap<Element, Start & { left: number }>()
+/** 把一份放到第几栏、多高的地方。返回它是不是从别处挪过来的 */
+function put(el: HTMLElement, { column, top }: Start, pitch: number): 'new' | 'moved' | 'same' {
+  const was = drawn.get(el)
+  const left = column * pitch
+  const stays = !!was && was.column === column && Math.abs(was.top - top) <= 0.5
+  if (stays && Math.abs(was.left - left) < 0.01) return 'same'
+  el.style.left = `${left}px`
+  if (!stays) (el.firstElementChild as HTMLElement).style.height = `${top}px`
+  drawn.set(el, { column, top, left })
+  return !was ? 'new' : stays ? 'same' : 'moved'
+}
+/** 画出来的和记着的对不上的第一份。都对得上是 -1 */
+function staleRun(article: Element, seen: readonly Piece[], sp: Spots, total: number, pitch: number, columns: number): number {
+  for (const { n, el } of seen) {
+    const real = endOf(article, el, pitch)
+    if (!real) continue
+    const expected = n + 1 < total ? sp.starts[n + 1] : sp.ends[n]
+    if (expected ? expected.column !== real.column || Math.abs(expected.top - real.top) > VERIFY_EPS : n === total - 1 && sp.cachedPages !== null && pagesTo(real, columns) !== sp.cachedPages) return n
+  }
+  return -1
+}
+/** 不知道该放在哪里的一份（选着字的远处一份，字体变了以后要重新排）：放到看不见的地方，不能盖在眼前的字上 */
+const PARKED = -9999
 
 /** 停在这里的一章有几页 */
 const pagesTo = (end: Start | undefined, columns: number) => (end ? Math.floor(end.column / columns) + 1 : 1)
@@ -206,7 +178,18 @@ interface View extends Range {
   bottomSpacer: number
   /** 当前排版/缓冲已稳定 */
   settled: boolean
+  /** 从第几份排起，栏从它数起（local.ts）。null 是按整章从头排的位置摆 */
+  local: number | null
+  /** 从 local 换到整章的位置上一次加一，眼前的字不动，页码差 shift 页 */
+  epoch: number
+  shift: number
 }
+/** 这一章的头尾在第几页。还不知道是 null */
+export interface Bounds {
+  first: number | null
+  last: number | null
+}
+const UNKNOWN: Bounds = { first: null, last: null }
 
 export interface Runs {
   runs: readonly Run[]
@@ -225,12 +208,23 @@ export interface Runs {
   windowed: boolean
   /** 已经画着的字挪了位置，要重新找正在读的那一句 */
   moves: number
-  /** 一共几页。还不知道就是 null */
+  /** 离屏测算时，正在画着的几份也要另外画一次：它们摆的位置和整章的不一样 */
+  apart: boolean
+  /** 一共几页。还不知道，或者眼前的页是从中间排起的，就是 null */
   pages: number | null
-  /** 刚刚量出来的页数。换了一章、换了排版，画面还没有跟上时，pages 要晚一步 */
-  count(): number | null
-  /** 整章测量完成后，每一份在哪里 */
-  starts: () => Start[] | null
+  /** 这一章的头尾在第几页，扉页也算。从中间排起时可以是负数 */
+  bounds: Bounds
+  /** 扉页在第几页。还不知道是 null */
+  platePage: number | null
+  /** 刚刚量出来的头尾。换了一章、换了排版，画面还没有跟上时，bounds 要晚一步 */
+  edges(): Bounds
+  /** 整章测量完成后，每一份在哪里、一共几页。眼前是从中间排起的也给 */
+  exact(): Placed | null
+  /** 从中间排起的换成了整章的位置：每换一次 epoch 加一，页码加 shift */
+  epoch: number
+  shift: number
+  /** 手指正拖着这一页，后台的事先停下 */
+  hold(on: boolean): void
   /** 指定页码（0 起）对应的已测块区间，供 O(可见页) 扫描使用 */
   runsOnPage(page: number): Range | null
   /** 缓存命中且无精确词级锚点时直接返回已知页码，避免首屏同步触发布局 */
@@ -254,6 +248,8 @@ interface Input {
   track: RefObject<HTMLElement | null>
   book: string
   chapter: Chapter
+  /** 书的语言，字体跟着它走 */
+  lang: string
   /** 停在全书的第几句。还在扉页时小于 0 */
   at(): number
   /** 当前需要固定保留的句号（如展开、高亮、朗读中的句子） */
@@ -276,29 +272,31 @@ interface Spots {
   fromCache: boolean
   verified: boolean
   cachedPages: number | null
-  set: WeakMap<Element, Start>
 }
+const emptySpots = (memory: string): Spots => ({ memory, starts: [], ends: [], heights: [], measuredTo: 0, fromCache: false, verified: false, cachedPages: null })
 
 /**
  * 打开书、换章时只画眼前的几份，其余的在不忙的时候分批测量与准备。
  * 长章（超过 WINDOW_THRESHOLD 块）启用有界挂载窗口：
  * - 翻页模式保留位置元数据，DOM 常驻当前页前后各 2 页，后台用离屏小批次测出精确总页数与持久化缓存；
+ *   没有存着的排版、又停在中间时，先从那一句所在的一份排起（local.ts），马上能读能翻；整章在后面另外排好；
  * - 滚动模式保留上下已测高度占位，随滚动平移窗口并配合锚点补偿，避免整章常驻。
  */
-export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plate, layout, style, version }: Input): Runs {
+export function useRuns({ track, book, lang, chapter, at, pinnedSentences, paged, plate, layout, style, version }: Input): Runs {
   const { id, blocks } = chapter
   const columns = layout.two ? 2 : 1
   const cuts = useRef<{ id: string; keys: ReadonlySet<string> } | null>(null)
   const runs = useMemo(() => {
     if (!blocks) return []
     const kept = cuts.current?.id === `${book}/${id}` ? cuts.current.keys : undefined
-    const next = splitRuns(blocks, kept)
+    const next = splits.get(blocks) ?? splitRuns(blocks, kept)
+    splits.set(blocks, next)
     cuts.current = { id: `${book}/${id}`, keys: new Set(next.map((r) => r.key)) }
     return next
   }, [book, id, blocks])
   const total = runs.length
   const windowed = total > WINDOW_THRESHOLD
-  const contentSig = useMemo(() => (blocks ? contentHash(blocks) : ''), [blocks])
+  const contentSig = useMemo(() => (blocks ? printOf(blocks) : ''), [blocks])
   const look = useMemo(() => (paged ? `${lookOf(layout, style, runs, { space: SPACE, content: contentSig })}/${plate}` : `scroll/${layout.width}/${layout.fontSize}/${layout.lineHeight}/${style}/${contentSig}`), [paged, layout, style, runs, plate, contentSig])
   const key = `${book}/${id}/${total > 0}`
   const memory = `${book}/${id}/${look}`
@@ -306,17 +304,44 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     const found = paged ? lastPageOf(book) : null
     return found && found.chapter === id && found.look === look && found.starts.length === total ? found : null
   }, [paged, book, id, look, total])
-  const known: Placed | null = paged ? (placed.get(memory) ?? last) : null
+  /** 存着的和画出来的对不上，这一次就不再用它 */
+  const rejected = useRef('')
+  const known: Placed | null = paged ? (placed.get(memory) ?? (rejected.current === memory ? null : last)) : null
 
   /** 每一份的位置、末端与滚动实测高度（回收 DOM 后仍然保留） */
-  const spots = useRef<Spots>({ memory: '', starts: [], ends: [], heights: [], measuredTo: 0, fromCache: false, verified: false, cachedPages: null, set: new WeakMap() })
+  const spots = useRef<Spots>(emptySpots(''))
+  /** 从中间排起的几份在哪里。换一种排版就是另一套 */
+  const locals = useRef(new Map<string, Local>())
+  const fontKey = `${lang}/${style}`
+  const line = layout.fontSize * layout.lineHeight
   const currentPageRef = useRef(0)
+  /** 刚翻过页、手指还拖着：后台的事等一等，不和动画抢 */
+  const busyUntil = useRef(0)
+  const held = useRef(false)
   const foldedRef = useRef(false)
   const recycleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  /** 从中间排起：先画那一句所在的一份和后面够一页的几份。排过、位置还留着的，照原来的摆 */
+  const beginLocal = (here: number, sentence: number): Pick<View, 'from' | 'to' | 'local' | 'blank' | 'settled' | 'measure' | 'extra'> => {
+    const base = { measure: null, extra: [], settled: false }
+    const old = locals.current.get(memory)
+    const [start, end] = [old?.starts[here], old?.ends[here]]
+    if (old && start && end) {
+      const page = pageOfColumn(start.column, columns)
+      currentPageRef.current = page
+      return { ...base, ...rangeOn(old.starts, page * columns, end.column, old.lo), local: old.origin, blank: false }
+    }
+    currentPageRef.current = 0
+    const rowsOf = roughRows(runs, blocks ?? [], { em: textWidth(layout) / layout.fontSize, rows: Math.max(1, Math.floor(layout.height / line)) })
+    const to = showing(rowsOf, here, sentence, total, Math.max(1, Math.floor(layout.height / line)) * columns)
+    return { ...base, from: here, to, local: here, blank: !fontsReady(fontKey, blocks ?? [], runs[here]?.from ?? 0, runs[to - 1]?.to ?? 0) }
+  }
+  /** 翻回上一章的末尾：最后一份只有一两段时，连前一份一起，眼前不会只有几行字 */
+  const tail = () => Math.max(0, total - ((runs[total - 1]?.size ?? 0) < 150 ? 2 : 1))
+
   const begin = (): View => {
     foldedRef.current = false
-    const base = { key, look, measure: null as Range | null, extra: [] as number[], topSpacer: 0, bottomSpacer: 0 }
+    const base = { key, look, measure: null as Range | null, extra: [] as number[], topSpacer: 0, bottomSpacer: 0, local: null, epoch: 0, shift: 0 }
     if (!total) return { ...base, from: 0, to: 0, blank: false, settled: false }
     const now = at()
     const { edge } = useReader.getState()
@@ -334,19 +359,26 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       return { ...base, ...r, blank: false, settled: r.from === 0 && r.to >= total }
     }
     if (known) {
-      const seen = last && now >= last.first && now <= last.last ? last.page : null
+      const seen = last && last.look === look && now >= last.first && now <= last.last ? last.page : null
       const pageOf = (s: Start | undefined, or: number) => (s ? Math.floor(s.column / columns) : or)
       const [a, b] = seen !== null ? [seen, seen] : edge === 'end' ? [known.pages - 1, known.pages - 1] : now < 0 ? [0, 0] : [pageOf(known.starts[here], 0), pageOf(known.starts[here + 1], known.pages - 1)]
       currentPageRef.current = a
       const r = rangeOn(known.starts, a * columns, b * columns + columns - 1)
+      trace('path', known === last ? 'exact-persisted' : 'exact-session')
       return { ...base, ...r, blank: false, settled: r.from === 0 && r.to >= total }
     }
     const near = here < 2
     if (near) {
       const to = Math.min(total, here + 2)
+      trace('path', 'near')
       return { ...base, from: 0, to, blank: false, settled: to >= total }
     }
-    // 远处目标无缓存：首帧先让出绘制（保证点击反馈与解析面板立刻出字），随后按小批次离屏分栏测算
+    if (windowed) {
+      trace('path', 'local')
+      return { ...base, ...beginLocal(now < 0 && edge === 'end' ? tail() : here, now) }
+    }
+    // 不太长的一章，中间没有缓存：首帧先让出绘制（保证点击反馈与解析面板立刻出字），随后按小批次离屏分栏测算
+    trace('path', 'blank')
     return { ...base, from: 0, to: 0, blank: true, measure: null, settled: false }
   }
 
@@ -362,11 +394,14 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
         view = begin()
       } else {
         const here = Math.max(0, runWith(runs, at()))
+        const base = { key, look, measure: null, extra: [], topSpacer: 0, bottomSpacer: 0, local: null, epoch: 0, shift: 0 }
         if (here < CLOSE) {
           const to = Math.min(total, Math.max(here + 2, 2))
-          view = { key, look, from: 0, to, blank: false, measure: null, extra: [], topSpacer: 0, bottomSpacer: 0, settled: to >= total }
+          view = { ...base, from: 0, to, blank: false, settled: to >= total }
+        } else if (windowed) {
+          view = { ...base, ...beginLocal(here, at()) }
         } else {
-          view = { key, look, from: 0, to: 0, blank: true, measure: null, extra: [], topSpacer: 0, bottomSpacer: 0, settled: false }
+          view = { ...base, from: 0, to: 0, blank: true, settled: false }
         }
       }
     } else {
@@ -375,18 +410,21 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
         const r = rangeAround(runs, here, 160, 420)
         const spacers = sumSpacers(runs, [], r.from, r.to, layout)
         const steady = rangeAround(runs, here, 450, 900)
-        view = { key, look, ...r, ...spacers, blank: false, measure: null, extra: [], settled: r.from <= steady.from && r.to >= steady.to }
+        view = { key, look, ...r, ...spacers, blank: false, measure: null, extra: [], settled: r.from <= steady.from && r.to >= steady.to, local: null, epoch: 0, shift: 0 }
       } else {
-        view = { ...view, look, to: Math.min(total, view.to), topSpacer: 0, bottomSpacer: 0 }
+        view = { ...view, look, to: Math.min(total, view.to), topSpacer: 0, bottomSpacer: 0, local: null }
       }
     }
     setState(view)
   }
 
-  const { from, to, blank, measure, extra, topSpacer, bottomSpacer, settled } = view
+  const { from, to, blank, measure, extra, topSpacer, bottomSpacer, settled, local, epoch, shift } = view
   const [moves, setMoves] = useState(0)
+  /** 上一次摆的时候是第几次换位置：换的这一次每一份都挪了，可是眼前的字没有动 */
+  const epochSeen = useRef(0)
   const [counted, setCounted] = useState({ memory: '', pages: 0 })
-  const pages = counted.memory === memory ? counted.pages : (known?.pages ?? null)
+  const pages = local !== null ? null : counted.memory === memory ? counted.pages : (known?.pages ?? null)
+  const [ends, setEnds] = useState<Bounds>(UNKNOWN)
   const stamp = useRef<unknown[]>([])
   const [again, setAgain] = useState(0)
   const first = useMemo<Start>(() => ({ column: plate ? 1 : 0, top: 0 }), [plate])
@@ -407,6 +445,32 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
   /** 过场还在放，眼前又已经有字了：什么都先不做 */
   const waits = moving && !blank
   const prepared = readyKey === `${book}/${id}/${style}`
+  /** 整章的字体都取到了。从中间排起时，离屏测算要等它：用别的字体量出来的页码是错的 */
+  const [wholeFonts, setWholeFonts] = useState('')
+  const loadingWhole = useRef('')
+
+  /** 现在用的那一套位置：整章的，或者从中间排起的 */
+  const placesOf = useCallback(
+    (v: Pick<View, 'local'>): { starts: (Start | undefined)[]; ends: (Start | undefined)[]; lo: number } | null => {
+      if (v.local === null) return spots.current.memory === memory ? { ...spots.current, lo: 0 } : null
+      const mine = locals.current.get(memory)
+      return mine?.origin === v.local ? mine : null
+    },
+    [memory],
+  )
+  /** 画着的这几份盖不盖得住第 page 页；盖不住的话，往前补还是往后补 */
+  const lacks = useCallback(
+    (v: View, page: number): -1 | 0 | 1 => {
+      const places = placesOf(v)
+      if (!places || v.to <= v.from) return 1
+      const [firstCol, lastCol] = [page * columns, page * columns + columns - 1]
+      const [start, end] = [places.starts[v.from], places.ends[v.to - 1]]
+      if (v.to < total && !(end && end.column > lastCol)) return 1
+      return v.from === 0 || (start && (start.column < firstCol || (start.column === firstCol && start.top === 0))) ? 0 : -1
+    },
+    [placesOf, total, columns],
+  )
+  const wider = useCallback((v: View, way: -1 | 1): View => (way < 0 ? (v.from > 0 ? { ...v, from: v.from - 1 } : v) : v.to < total ? { ...v, to: v.to + 1 } : v), [total])
 
   // 排好当前挂载的每一份与离屏测算批次。赶在 usePages 定位之前执行
   // biome-ignore lint/correctness/useExhaustiveDependencies: 任何影响排版与挂载范围的参数变化都要重新校准
@@ -416,7 +480,7 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     if (!paged) {
       // 滚动模式：在同版式下持续记录当前挂载块的真实高度，供回收时精确占位
       if (spots.current.memory !== memory) {
-        spots.current = { memory, starts: [], ends: [], heights: [], measuredTo: 0, fromCache: false, verified: true, cachedPages: null, set: new WeakMap() }
+        spots.current = { ...emptySpots(memory), verified: true }
       }
       for (const el of article.querySelectorAll<HTMLElement>(':scope > [data-run]')) {
         const idx = Number(el.dataset.runIndex)
@@ -428,7 +492,8 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       return
     }
 
-    const now = [memory, blocks, version, again]
+    const pitch = layout.width / columns
+    const now = [memory, blocks, version, again, pitch]
     const fresh = now.some((x, i) => x !== stamp.current[i])
     const relaid = stamp.current[0] !== memory
     stamp.current = now
@@ -438,86 +503,147 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
         const s = known.starts.slice()
         const e: (Start | undefined)[] = new Array(total)
         for (let i = 0; i < total - 1; i++) e[i] = s[i + 1]
-        spots.current = { memory, starts: s, ends: e, heights: [], measuredTo: total, fromCache: true, verified: false, cachedPages: known.pages, set: new WeakMap() }
+        spots.current = { ...emptySpots(memory), starts: s, ends: e, measuredTo: total, fromCache: true, cachedPages: known.pages }
       } else {
-        spots.current = { memory, starts: [], ends: [], heights: [], measuredTo: 0, fromCache: false, verified: false, cachedPages: null, set: new WeakMap() }
-      }
-    } else if (fresh) {
-      // 字体加载或二次核对触发：先检查可见块是否真的位移，未位移则零开销跳过，位移则从最早失效处重算
-      const pitch = layout.width / columns
-      const visEls = [...article.querySelectorAll<HTMLElement>(':scope > [data-run]')]
-      let bad = -1
-      for (const el of visEls) {
-        const n = Number(el.dataset.runIndex)
-        const expected = n + 1 < total ? spots.current.starts[n + 1] : spots.current.ends[n]
-        const real = endOf(article, el, pitch)
-        const mismatch = expected ? !!real && (expected.column !== real.column || Math.abs(expected.top - real.top) > VERIFY_EPS) : n === total - 1 && spots.current.cachedPages !== null && !!real && pagesTo(real, columns) !== spots.current.cachedPages
-        if (mismatch) bad = bad < 0 ? n : Math.min(bad, n)
-      }
-      if (bad >= 0) {
-        const wasCache = spots.current.fromCache
-        placed.delete(memory)
-        spots.current.fromCache = false
-        spots.current.verified = false
-        spots.current.cachedPages = null
-        const resetFrom = wasCache ? 0 : bad
-        spots.current.measuredTo = Math.min(spots.current.measuredTo, resetFrom)
-        setCounted({ memory: '', pages: 0 })
-        for (let i = resetFrom; i < total; i++) {
-          spots.current.ends[i] = undefined
-          if (i > resetFrom) spots.current.starts[i] = undefined
-        }
-        spots.current.set = new WeakMap()
-        if (resetFrom === 0 && from > 0) {
-          setState((v) => ({ ...v, from: 0, to: 0, blank: true, measure: null, extra: [], settled: false }))
-          return
-        }
+        spots.current = emptySpots(memory)
       }
     }
-
+    // 从中间排起、字体还没有到：字先画在看不见的地方，到了再量
+    if (blank && local !== null) return
     // 无缓存远跳时先完成 spots.current 重置，再等待字形就绪后开始测量分栏，保证与全量排版严格一致
     if (blank && !prepared) return
 
     const sp = spots.current
-    const pitch = layout.width / columns
-    const els: { n: number; el: HTMLElement; measuring: boolean }[] = []
-    for (const el of article.querySelectorAll<HTMLElement>(':scope > [data-run], :scope > [data-measure-run]')) {
-      const measuring = el.hasAttribute('data-measure-run')
-      const n = Number(measuring ? el.dataset.measureIndex : el.dataset.runIndex)
-      if (Number.isInteger(n) && n >= 0 && n < total) els.push({ n, el, measuring })
-    }
-    els.sort((a, b) => a.n - b.n)
-
+    const pieces = piecesIn(article, total)
+    const seen = pieces.filter((x) => !x.measuring)
     let moved = false
-    for (const { n, el, measuring } of els) {
-      const next = n === 0 ? first : (sp.starts[n] ?? sp.ends[n - 1])
-      if (!next) continue
-      const was = sp.set.get(el)
-      if (!was || was.column !== next.column || Math.abs(was.top - next.top) > 0.5) {
-        if (was && !measuring) moved = true
-        el.style.left = `${next.column * pitch}px`
-        ;(el.firstElementChild as HTMLElement).style.height = `${next.top}px`
-        sp.set.set(el, next)
-        sp.starts[n] = next
-        if (!sp.fromCache) sp.ends[n] = undefined
-      }
 
-      if (!sp.fromCache) {
-        if (sp.ends[n] === undefined) {
-          const measured = endOf(article, el, pitch)
-          if (measured) {
-            sp.ends[n] = measured
-            if (n + 1 < total) {
-              const prevStart = sp.starts[n + 1]
-              if (!prevStart || prevStart.column !== measured.column || Math.abs(prevStart.top - measured.top) > 0.5) {
-                sp.starts[n + 1] = measured
-                sp.ends[n + 1] = undefined
-              }
-            }
-          }
+    /** 照整章的位置摆，没有量过的顺便量出停在哪里 */
+    const placeExact = (list: readonly Piece[]) => {
+      for (const { n, el, measuring } of list) {
+        const next = n === 0 ? first : (sp.starts[n] ?? sp.ends[n - 1])
+        if (!next) continue
+        if (measuring) trace('measured', n)
+        const done = put(el, next, pitch)
+        if (done === 'moved' && !measuring && epochSeen.current === epoch) moved = true
+        if (done !== 'same') {
+          sp.starts[n] = next
+          if (!sp.fromCache) sp.ends[n] = undefined
+        }
+        if (sp.fromCache || sp.ends[n] !== undefined) continue
+        const measured = endOf(article, el, pitch)
+        if (!measured) continue
+        sp.ends[n] = measured
+        if (n + 1 >= total) continue
+        const prevStart = sp.starts[n + 1]
+        if (!prevStart || prevStart.column !== measured.column || Math.abs(prevStart.top - measured.top) > 0.5) {
+          sp.starts[n + 1] = measured
+          sp.ends[n + 1] = undefined
         }
       }
     }
+    /** 从中间排起：眼前的第一份不动，后面的接着排，前面的倒着对 */
+    const placeLocal = (mine: Local, list: readonly Piece[]) => {
+      const page = currentPageRef.current
+      const on = rangeOn(mine.starts, page * columns, page * columns + columns - 1, mine.lo).from
+      const at = list.some((x) => x.n === on) ? on : (list.find((x) => mine.starts[x.n])?.n ?? mine.origin)
+      const height = article.clientHeight
+      const place = (el: HTMLElement, start: Start) => {
+        if (put(el, start, pitch) === 'moved') moved = true
+      }
+      for (const { n, el } of list) {
+        if (n < at) continue
+        const start = mine.starts[n]
+        if (!start) {
+          put(el, { column: PARKED, top: 0 }, pitch)
+          continue
+        }
+        place(el, start)
+        if (mine.ends[n]) continue
+        trace('measured', n)
+        const end = endOf(article, el, pitch)
+        if (end) setEnd(mine, n, end)
+      }
+      for (const { n, el } of list.toReversed()) {
+        if (n >= at) continue
+        const next = mine.starts[n + 1]
+        const fresh = !mine.starts[n]
+        if (fresh && next) {
+          trace('measured', n)
+          const fit = fitBefore(next, line, height, (top) => {
+            put(el, { column: 0, top }, pitch)
+            return endOf(article, el, pitch)
+          })
+          if (fit) {
+            mine.starts[n] = fit.start
+            mine.ends[n] = fit.end
+            mine.lo = Math.min(mine.lo, n)
+          }
+        }
+        const start = mine.starts[n]
+        // 刚才为了量它挪来挪去的，不算眼前的字动了
+        if (!start) put(el, { column: PARKED, top: 0 }, pitch)
+        else if (fresh) put(el, start, pitch)
+        else place(el, start)
+      }
+      return at
+    }
+
+    let mine: Local | null = null
+    if (local !== null) {
+      const kept = locals.current.get(memory)
+      mine = kept?.origin === local ? kept : newLocal(local)
+      // 最近用过的放在最后，多出来的从最前面丢掉
+      locals.current.delete(memory)
+      locals.current.set(memory, mine)
+      for (const old of locals.current.keys()) if (locals.current.size > LOCALS) locals.current.delete(old)
+      const at = placeLocal(mine, seen)
+      if (fresh) {
+        // 字体到了、改了字：画着的几份和记下来的对一遍，不一样就从那里往外重新排
+        const bad = seen.filter(({ n, el }) => {
+          const [end, real] = [mine?.ends[n], endOf(article, el, pitch)]
+          return end && real && (end.column !== real.column || Math.abs(end.top - real.top) > VERIFY_EPS)
+        })
+        const [before, after] = [bad.filter((x) => x.n < at).at(-1), bad.find((x) => x.n >= at)]
+        if (after) forget(mine, after.n, at)
+        if (before) forget(mine, before.n, at)
+        if (after || before) {
+          moved = true
+          placeLocal(mine, seen)
+        }
+      }
+      placeExact(pieces.filter((x) => x.measuring))
+    } else {
+      placeExact(pieces)
+      // 字体到了、版心变了、又用上了以前排过的：先核对画出来的和记着的是不是一样，一样就接着用，不一样就重新排。
+      // 字体还没有取到时量出来的不算数，等取到以后（arrived）再核对
+      const sure = !relaid || (!!known && !!blocks && fontsReady(fontKey, blocks, runs[from]?.from ?? 0, runs[to - 1]?.to ?? 0))
+      const bad = fresh && sure ? staleRun(article, seen, sp, total, pitch, columns) : -1
+      if (bad >= 0) {
+        const resetFrom = sp.fromCache ? 0 : bad
+        placed.delete(memory)
+        rejected.current = memory
+        Object.assign(sp, { fromCache: false, verified: false, cachedPages: null, measuredTo: Math.min(sp.measuredTo, resetFrom) })
+        setCounted({ memory: '', pages: 0 })
+        for (let i = resetFrom; i < total; i++) {
+          sp.ends[i] = undefined
+          if (i > resetFrom) sp.starts[i] = undefined
+        }
+        trace('path', 'mismatch')
+        if (resetFrom === 0 && from > 0) {
+          // 眼前的字先从这里排起，整章在后面重新量，不用空着等
+          const here = Math.max(0, runWith(runs, where.current()))
+          if (windowed) setState((v) => ({ ...v, ...beginLocal(here, where.current()), blank: false }))
+          else setState((v) => ({ ...v, from: 0, to: 0, blank: true, measure: null, extra: [], settled: false }))
+          setMoves((n) => n + 1)
+          return
+        }
+        for (const { el } of seen) drawn.delete(el)
+        moved = true
+        placeExact(pieces)
+      }
+    }
+    epochSeen.current = epoch
 
     if (!sp.fromCache) {
       let m = sp.measuredTo
@@ -530,6 +656,13 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       setCounted((c) => (c.memory === memory && c.pages === count ? c : { memory, pages: count }))
       if (sp.starts[0]) keepPlaced(memory, { starts: sp.starts.slice(0, total) as Start[], pages: count })
     }
+    if (mine) {
+      // 眼前的一页一定要画全了才让人看见：少一份就再补一份，都在这一帧里
+      const lack = lacks(range.current, currentPageRef.current)
+      if (lack && mine.ends[to - 1]) setState((v) => (v.key === key && v.look === look && v.local === local ? wider(v, lack) : v))
+    }
+    const edge = edgesRef.current()
+    setEnds((old) => (old.first === edge.first && old.last === edge.last ? old : edge))
 
     // 处于 blank 远跳扫描时，只要已测覆盖目标句所在整页，立刻切入目标页并清除 blank
     if (blank) {
@@ -557,35 +690,60 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     }
 
     if (moved) setMoves((n) => n + 1)
-  }, [track, paged, total, memory, blocks, version, again, from, to, extraKey, measureFrom, measureTo, blank, prepared])
+  }, [track, paged, total, memory, blocks, version, again, from, to, extraKey, measureFrom, measureTo, blank, prepared, local, epoch, layout.width, columns])
 
   const covered = useCallback(
     (page: number) => {
       const { from: f, to: t } = range.current
-      const { starts, ends } = spots.current
-      return covers({ from: f, to: t }, total, starts[f], ends[t - 1], page * columns, page * columns + columns - 1)
+      const places = placesOf(range.current)
+      return !!places && covers({ from: f, to: t }, total, places.starts[f], places.ends[t - 1], page * columns, page * columns + columns - 1)
     },
-    [total, columns],
+    [placesOf, total, columns],
   )
+
+  /** 这一章的头尾在第几页。扉页占正文前面的一栏，两栏时它总在左边 */
+  const edges = (): Bounds => {
+    if (local === null) {
+      const sp = spots.current
+      const last = total && sp.memory === memory && sp.measuredTo >= total ? (sp.fromCache && sp.cachedPages !== null ? sp.cachedPages : pagesTo(sp.ends[total - 1], columns)) : (known?.pages ?? null)
+      return { first: 0, last: last === null ? null : last - 1 }
+    }
+    const mine = locals.current.get(memory)
+    if (mine?.origin !== local) return UNKNOWN
+    const end = mine.ends[total - 1]
+    // 开头的标题可能放不下，挪到了下一栏：看字真正在哪一栏
+    const article = mine.starts[0] && track.current?.querySelector('article')
+    const text = article && firstRect(article.querySelector(':scope > [data-run-index="0"] > :not(.lead)'))
+    const column = article && text ? Math.floor((text.left - article.getBoundingClientRect().left + 4) / (layout.width / columns)) : mine.starts[0]?.column
+    return { first: column === undefined ? null : pageOfColumn(column - (plate ? 1 : 0), columns), last: end ? pageOfColumn(end.column, columns) : null }
+  }
+  const edgesRef = useRef(edges)
+  edgesRef.current = edges
+  const edgesNow = useCallback(() => edgesRef.current(), [])
 
   // 优先为当前挂载的可见范围加载字形与插图；无缓存远跳时先加载整章字形以保证精确分栏
   useEffect(() => {
     const article = track.current?.querySelector('article')
     if (!blocks || !article || waits) return
     let live = true
-    const done = () => live && setReadyKey(`${book}/${id}/${style}`)
-    const startBlock = blank ? 0 : (runs[Math.max(0, from)]?.from ?? 0)
-    const endBlock = blank ? blocks.length : (runs[Math.min(runs.length - 1, Math.max(from, to - 1))]?.to ?? blocks.length)
-    void Promise.allSettled([loadFontsForRange(article, style, blocks, startBlock, endBlock), loadImagesForRange(book, blocks, startBlock, endBlock)]).then(() => {
+    const done = () => {
+      if (!live) return
+      setReadyKey(`${book}/${id}/${style}`)
+      if (local !== null) setState((v) => (v.key === key && v.look === look && v.local === local && v.blank ? { ...v, blank: false } : v))
+    }
+    const scanning = blank && local === null
+    const startBlock = scanning ? 0 : (runs[Math.max(0, from)]?.from ?? 0)
+    const endBlock = scanning ? blocks.length : (runs[Math.min(runs.length - 1, Math.max(from, to - 1))]?.to ?? blocks.length)
+    void Promise.allSettled([loadFontsForRange(article, fontKey, blocks, startBlock, endBlock), loadImagesForRange(book, blocks, startBlock, endBlock)]).then(() => {
       done()
       if (live) setArrived((n) => n + 1)
     })
-    const timer = setTimeout(done, PATIENCE)
+    const timer = setTimeout(done, blank && local !== null ? NEARBY : PATIENCE)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [track, book, id, blocks, waits, blank, style, runs, from, to])
+  }, [track, book, id, blocks, waits, blank, style, fontKey, runs, from, to, local, key, look])
 
   // 字体/图到达后复核当前可见块（只扫已挂载的几块，不扫 76 块）
   // biome-ignore lint/correctness/useExhaustiveDependencies: 字体或布局变更后复查一次可见块
@@ -594,23 +752,49 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     const timer = setTimeout(() => {
       const article = track.current?.querySelector('article')
       if (!article) return
-      const { ends, starts } = spots.current
       const pitch = layout.width / columns
-      const stale = [...article.querySelectorAll<HTMLElement>(':scope > [data-run]')].some((el) => {
-        const n = Number(el.dataset.runIndex)
-        const expected = n + 1 < total ? starts[n + 1] : ends[n]
-        const end = endOf(article, el, pitch)
-        if (!end) return false
-        if (expected) return expected.column !== end.column || Math.abs(expected.top - end.top) > VERIFY_EPS
-        return n === total - 1 && spots.current.cachedPages !== null && pagesTo(end, columns) !== spots.current.cachedPages
-      })
+      const seen = piecesIn(article, total).filter((x) => !x.measuring)
+      const mine = placesOf(range.current)
+      const stale =
+        range.current.local === null
+          ? staleRun(article, seen, spots.current, total, pitch, columns) >= 0
+          : seen.some(({ n, el }) => {
+              const [end, real] = [mine?.ends[n], endOf(article, el, pitch)]
+              return !!end && !!real && (end.column !== real.column || Math.abs(end.top - real.top) > VERIFY_EPS)
+            })
       if (stale) setAgain((n) => n + 1)
     }, SETTLE)
     return () => clearTimeout(timer)
-  }, [track, paged, blank, memory, arrived, version, settled, layout.width, columns, total])
+  }, [track, paged, blank, memory, arrived, version, settled, layout.width, columns, total, placesOf])
 
   // 后台分批测量与缓冲调度
   const turns = useRef(0)
+  /** 不忙的时候再做，手指拖着、刚翻过去的动画还没有放完时也等一等 */
+  const whenQuiet = (work: () => void): (() => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const step = () => {
+      const rest = held.current ? RECYCLE_DELAY : busyUntil.current - performance.now()
+      if (rest > 0) timer = setTimeout(step, rest)
+      else work()
+    }
+    const cancel = whenIdle(step)
+    return () => {
+      cancel()
+      clearTimeout(timer)
+    }
+  }
+  /** 整章排好了，眼前的字在两种排法里又正好一样：换到整章的位置上，页码差几页记在 shift 里。对不上就接着用原来的 */
+  const rejoin = (): Partial<View> => {
+    const cur = range.current
+    const mine = locals.current.get(memory)
+    const sp = spots.current
+    if (cur.local === null || mine?.origin !== cur.local || sp.memory !== memory || sp.measuredTo < total) return {}
+    const height = track.current?.querySelector('article')?.clientHeight ?? layout.height
+    const by = agreement(mine, sp.starts, currentPageRef.current, columns, height - line + 0.5)
+    return by === null ? {} : { local: null, epoch: cur.epoch + 1, shift: by }
+  }
+  const rejoinRef = useRef(rejoin)
+  rejoinRef.current = rejoin
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次测完一批后推进下一批
   useEffect(() => {
     if (!total || foldedRef.current) return
@@ -640,9 +824,49 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
         return () => clearTimeout(timer)
       }
       if (waits || settled) return
+      if (local !== null) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const same = (v: View) => v.key === key && v.look === look && v.local === local && !v.blank
+        const step = () => {
+          if (foldedRef.current) return
+          const rest = held.current ? RECYCLE_DELAY : busyUntil.current - performance.now()
+          if (rest > 0) {
+            timer = setTimeout(step, rest)
+            return
+          }
+          // 先补紧挨着的两页，再远一页，往后的先补
+          const page = currentPageRef.current
+          for (const by of [1, -1, 2, -2]) {
+            const way = lacks(range.current, page + by)
+            // 往后翻的那一页只看后面够不够，往前的只看前面
+            if (!way || way !== Math.sign(by)) continue
+            setState((v) => (same(v) ? wider({ ...v, measure: null }, way) : v))
+            return
+          }
+          // 眼前几页都有了，再从头排整章。要等整章的字体，不然量出来的页码不对
+          if (wholeFonts !== `${id}/${fontKey}`) {
+            const article = track.current?.querySelector('article')
+            if (!blocks || !article || loadingWhole.current === `${id}/${fontKey}`) return
+            loadingWhole.current = `${id}/${fontKey}`
+            void Promise.allSettled([loadFontsForRange(article, fontKey, blocks, 0, blocks.length), loadImagesForRange(book, blocks, 0, blocks.length, { inline: true })]).then(() => {
+              loadingWhole.current = ''
+              setWholeFonts(`${id}/${fontKey}`)
+            })
+            return
+          }
+          const done = spots.current.memory === memory ? spots.current.measuredTo : 0
+          if (done < total) setState((v) => (same(v) ? { ...v, measure: { from: done, to: Math.min(total, done + batch) } } : v))
+          else setState((v) => (same(v) ? { ...v, ...rejoin(), measure: null, settled: true } : v))
+        }
+        const cancel = whenIdle(step)
+        return () => {
+          cancel()
+          clearTimeout(timer)
+        }
+      }
       // 2. 缓存或全章起点已完整：长章每次空闲只多挂 1 块直至覆盖 ±2 页窗口，避免单帧连挂 4 块造成停顿尖峰
       if (sp.measuredTo >= total) {
-        const cancel = whenIdle(() => {
+        const cancel = whenQuiet(() => {
           if (foldedRef.current) return
           const article = track.current?.querySelector('article') ?? null
           const pinRuns = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
@@ -678,7 +902,7 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       }
       // 3. 仍有未测块：等待首屏字体/图就绪后，长章用离屏小批次推进总页数，短章按需补齐
       if (!prepared) return
-      const cancel = whenIdle(() => {
+      const cancel = whenQuiet(() => {
         if (foldedRef.current) return
         if (windowed) {
           const nextFrom = spots.current.measuredTo
@@ -744,7 +968,7 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       clearTimeout(timer)
       root?.removeEventListener('scroll', mark)
     }
-  }, [track, paged, windowed, blank, waits, settled, prepared, total, from, to, measureFrom, measureTo, counted.memory, key, look, runs, columns, memory, layout])
+  }, [track, paged, windowed, blank, waits, settled, prepared, total, from, to, measureFrom, measureTo, counted.memory, key, look, runs, columns, memory, layout, local, epoch, wholeFonts, fontKey, lacks, wider])
 
   useEffect(() => () => clearTimeout(recycleTimer.current), [])
 
@@ -752,43 +976,63 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
   const syncPage = useCallback(
     (page: number, expand = true) => {
       currentPageRef.current = page
-      if (!expand || !paged || !windowed || foldedRef.current) return
-      const sp = spots.current
-      if (sp.memory !== memory || sp.measuredTo === 0) return
-      const article = track.current?.querySelector('article') ?? null
-      const pinRuns = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
-      if (page <= 2) pinRuns.push(0)
-      const allPins = collectPinnedRuns(article, runs, pinRuns)
-      const desired = windowForPage(sp.starts, total, page, columns, 2)
-      const merged = mergePinned(desired, allPins, total)
+      if (!paged || !windowed || foldedRef.current) return
+      if (expand) busyUntil.current = performance.now() + RECYCLE_DELAY
+      const places = placesOf(range.current)
+      if (!places?.starts.length) return
+      const inLocal = range.current.local !== null
+      if (!expand) {
+        // 刚定好停在哪一页：从中间排起的，这一页还缺一截就马上补上
+        const lack = inLocal ? lacks(range.current, page) : 0
+        if (lack) setState((v) => (v.key === key && v.look === look && !v.blank ? wider(v, lack) : v))
+        return
+      }
+      /** 这一页前后各两页，加上不能收走的几份。位置还不知道的一份没有地方放，不算 */
+      const wanted = () => {
+        const now = placesOf(range.current)
+        if (!now) return null
+        const article = track.current?.querySelector('article') ?? null
+        const pins = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
+        if (range.current.local === null && currentPageRef.current <= 2) pins.push(0)
+        return mergePinned(
+          windowForPage(now.starts, total, currentPageRef.current, columns, 2, now.lo),
+          collectPinnedRuns(article, runs, pins).filter((n) => now.starts[n]),
+          total,
+        )
+      }
+      const merged = wanted()
+      if (!merged) return
       const cur = range.current
       // 1. 如当前窗口尚未覆盖即将到达的前后页，立刻向外扩展（不回收旧页，保证动画连贯）
-      const needExpand = merged.range.from < cur.from || merged.range.to > cur.to
-      if (needExpand) {
+      if (merged.range.from < cur.from || merged.range.to > cur.to) {
         const unionFrom = Math.min(cur.from, merged.range.from)
         const unionTo = Math.max(cur.to, merged.range.to)
         setState((v) => (v.key === key && v.look === look && !v.blank ? { ...v, from: unionFrom, to: unionTo, extra: merged.extra } : v))
       }
+      // 从中间排起的，前后还没有排到的地方要接着补
+      if (inLocal && [1, -1, 2, -2].some((by) => lacks(cur, page + by) === Math.sign(by))) setState((v) => (v.key === key && v.look === look && v.local !== null && v.settled ? { ...v, settled: false } : v))
       // 2. 翻页动画完成后再回收远离当前页的块，保证 DOM 挂载量保持有界
       clearTimeout(recycleTimer.current)
-      recycleTimer.current = setTimeout(() => {
+      const recycle = () => {
         if (foldedRef.current) return
-        const latestSp = spots.current
-        if (latestSp.memory !== memory) return
-        const latestArticle = track.current?.querySelector('article') ?? null
-        const latestPins = (pinsRef.current?.() ?? []).map((s) => runWith(runs, s)).filter((r) => r >= 0)
-        if (currentPageRef.current <= 2) latestPins.push(0)
-        const activePins = collectPinnedRuns(latestArticle, runs, latestPins)
-        const target = windowForPage(latestSp.starts, total, currentPageRef.current, columns, 2)
-        const finalWin = mergePinned(target, activePins, total)
+        if (held.current) {
+          recycleTimer.current = setTimeout(recycle, RECYCLE_DELAY)
+          return
+        }
+        const final = wanted()
+        if (!final) return
+        const joined = rejoinRef.current()
         setState((v) => {
           if (v.key !== key || v.look !== look || v.blank) return v
-          if (v.from === finalWin.range.from && v.to === finalWin.range.to && v.extra.join(',') === finalWin.extra.join(',')) return v
-          return { ...v, ...finalWin.range, extra: finalWin.extra }
+          // 换位置和回收分两次做：换的那一次，画着的几份一份都不动
+          if (joined.epoch !== undefined && v.local !== null) return { ...v, ...joined, measure: null, settled: false }
+          if (v.from === final.range.from && v.to === final.range.to && v.extra.join(',') === final.extra.join(',')) return v
+          return { ...v, ...final.range, extra: final.extra }
         })
-      }, RECYCLE_DELAY)
+      }
+      recycleTimer.current = setTimeout(recycle, RECYCLE_DELAY)
     },
-    [paged, windowed, memory, track, runs, total, columns, key, look],
+    [paged, windowed, placesOf, lacks, wider, track, runs, total, columns, key, look],
   )
 
   /** 滚动模式有界窗口平移：接近已挂载边界时采样当前块高并平滑换窗，保留锚点 */
@@ -852,13 +1096,14 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     [paged, windowed, track, memory, total, runs, layout, key, look],
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: beginLocal 每次画都新做，它用到的（字体、正文）也列在这里
   const need = useCallback(
     (sentence: number) => {
       const here = runWith(runs, sentence)
       const cur = range.current
       if (here < 0 || (here >= cur.from && here < cur.to && !cur.blank)) return
       // 已经在当前排版的 blank 扫描中时，不打断正在推进的测算批次
-      if (paged && cur.blank && cur.key === key && cur.look === look) return
+      if (paged && cur.blank && cur.local === null && cur.key === key && cur.look === look) return
       if (!paged) {
         const next = rangeAround(runs, here, windowed ? 450 : 160, windowed ? 900 : 600)
         const spacers = windowed ? sumSpacers(runs, spots.current.memory === memory ? spots.current.heights : [], next.from, next.to, layout) : { topSpacer: 0, bottomSpacer: 0 }
@@ -868,38 +1113,53 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       const sp = spots.current
       const starts = sp.memory === memory && sp.starts[here] ? sp.starts : (placed.get(memory)?.starts ?? last?.starts)
       const pageOf = (s: Start | undefined, or: number) => (s ? Math.floor(s.column / columns) : or)
+      const near = cur.local !== null && !cur.blank ? placesOf(cur) : null
+      if (near?.starts[here] && here >= cur.from - 1 && here <= cur.to) {
+        // 就在画着的几份旁边（连续朗读往下走）：接着用眼前的这一套，前后不错开
+        const next = rangeOn(near.starts, pageOf(near.starts[here], 0) * columns, pageOf(near.ends[here] ?? near.starts[here], 0) * columns + columns - 1, near.lo)
+        flushSync(() => setState((v) => ({ ...v, from: Math.min(v.from, next.from), to: Math.max(v.to, next.to), settled: false })))
+        return
+      }
       if (starts?.[here]) {
         const p = pageOf(starts[here], 0)
         currentPageRef.current = p
         const next = rangeOn(starts, p * columns, pageOf(starts[here + 1], p) * columns + columns - 1)
-        flushSync(() => setState((v) => ({ ...v, ...next, blank: false, measure: null, settled: false })))
+        flushSync(() => setState((v) => ({ ...v, ...next, blank: false, measure: null, settled: false, local: null })))
         return
       }
       const startFrom = sp.memory === memory ? sp.measuredTo : 0
       const far = here > startFrom + CLOSE
-      if (far) {
-        flushSync(() => setState((v) => ({ ...v, from: 0, to: 0, blank: true, measure: null, extra: [], settled: false })))
+      if (far && windowed) {
+        flushSync(() => setState((v) => ({ ...v, ...beginLocal(here, sentence) })))
+      } else if (far) {
+        flushSync(() => setState((v) => ({ ...v, from: 0, to: 0, blank: true, measure: null, extra: [], settled: false, local: null })))
       } else {
-        flushSync(() => setState((v) => ({ ...v, from: 0, to: Math.min(total, here + 2), blank: false, measure: null })))
+        flushSync(() => setState((v) => ({ ...v, from: 0, to: Math.min(total, here + 2), blank: false, measure: null, local: null })))
       }
     },
-    [runs, paged, windowed, memory, last, columns, total, layout, key, look],
+    [runs, paged, windowed, memory, last, columns, total, layout, key, look, placesOf, fontKey, blocks],
   )
 
   const runsOnPage = useCallback(
     (page: number): Range | null => {
-      const sp = spots.current
-      if (!paged || sp.memory !== memory || !sp.starts.length) return null
-      const r = rangeOn(sp.starts, page * columns, page * columns + columns - 1)
+      const places = paged ? placesOf(range.current) : null
+      if (!places?.starts.length) return null
+      const r = rangeOn(places.starts, page * columns, page * columns + columns - 1, places.lo)
       return r.to > r.from ? r : null
     },
-    [paged, memory, columns],
+    [paged, placesOf, columns],
   )
 
   const reach = useCallback(
     (delta: number) => {
       const cur = range.current
       if (cur.key !== key || cur.blank) return
+      if (cur.local !== null) {
+        // 从中间排起的：缺哪一边就补哪一边，一次一份，补到那一页画全为止
+        const lack = lacks(cur, currentPageRef.current + delta)
+        if (lack) setState((v) => (v.key === key && !v.blank ? wider({ ...v, measure: null }, lack) : v))
+        return
+      }
       const sp = spots.current
       // 如果翻过去那一页已有已测起点，只立即挂载目标页必需块（零多余重排），缓冲页由空闲队列逐块补齐
       if (paged && sp.memory === memory && sp.measuredTo > 0) {
@@ -917,13 +1177,13 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       }
       setState((v) => (v.key === key && !v.blank ? { ...v, ...grown(v, total, 0, delta) } : v))
     },
-    [key, paged, memory, total, columns],
+    [key, paged, memory, total, columns, lacks, wider],
   )
 
   const knownPage = useCallback(
     (sentence: number): number | null => {
-      if (!paged || !total) return null
-      if (last && sentence >= last.first && sentence <= last.last) return last.page
+      if (!paged || !total || range.current.local !== null) return null
+      if (last && rejected.current !== memory && sentence >= last.first && sentence <= last.last) return last.page
       const sp = spots.current
       if (sp.memory !== memory || !sp.fromCache) return null
       const here = runWith(runs, sentence)
@@ -940,6 +1200,7 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
   )
 
   const allMeasured = !paged || counted.memory === memory
+  const bounds = local !== null ? ends : { first: 0, last: pages === null ? null : pages - 1 }
   const ready = !!blocks && !blank && (total === 0 || to > from)
   const whole = !!blocks && !blank && (total === 0 || (settled && allMeasured))
 
@@ -956,9 +1217,21 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
     whole,
     windowed,
     moves,
+    apart: local !== null,
     pages: total ? pages : null,
-    count: () => (total && spots.current.memory === memory && spots.current.measuredTo >= total ? (spots.current.fromCache && spots.current.cachedPages !== null ? spots.current.cachedPages : pagesTo(spots.current.ends[total - 1], columns)) : (known?.pages ?? null)),
-    starts: () => (spots.current.memory === memory && spots.current.measuredTo >= total ? (spots.current.starts.slice(0, total) as Start[]) : null),
+    bounds,
+    platePage: !plate ? null : local === null ? 0 : bounds.first,
+    edges: edgesNow,
+    exact: () => {
+      const sp = spots.current
+      if (sp.memory !== memory || sp.measuredTo < total || !sp.starts[0]) return null
+      return { starts: sp.starts.slice(0, total) as Start[], pages: sp.fromCache && sp.cachedPages !== null ? sp.cachedPages : pagesTo(sp.ends[total - 1], columns) }
+    },
+    epoch,
+    shift,
+    hold: (on) => {
+      held.current = on
+    },
     runsOnPage,
     knownPage,
     look,
@@ -976,8 +1249,8 @@ export function useRuns({ track, book, chapter, at, pinnedSentences, paged, plat
       const away = [...root.querySelectorAll<HTMLElement>('article > [data-run]')].flatMap((el) => {
         const idx = Number(el.dataset.runIndex)
         const box = el.getBoundingClientRect()
-        const { starts, ends } = spots.current
-        const [start, end] = [starts[idx], ends[idx]]
+        const places = placesOf(range.current)
+        const [start, end] = [places?.starts[idx], places?.ends[idx]]
         const pitch = layout.width / columns
         const left = paged && start ? viewBox.left + start.column * pitch : box.left
         const right = paged && end ? viewBox.left + (end.column + 1) * pitch : box.right

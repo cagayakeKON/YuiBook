@@ -100,6 +100,73 @@ export function pairedBooks(): { shortChapters: Uint8Array; longChapters: Uint8A
   }
 }
 
+/** 英语的句子：长短、标点、连字符、缩写都有 */
+const ENGLISH_LINES = [
+  'The rain had been falling since early morning, tapping softly against the tall windows of the reading room.',
+  'She set the half-finished letter aside and listened.',
+  '“We shall finish this chapter tonight,” he said, “even if the lamp burns out before we do.”',
+  'Somewhere beyond the old station a train whistled twice, then slipped quietly into the well-worn valley.',
+  'Nobody answered.',
+  'He turned the page, found the pressed flower she had left there years ago, and could not remember a single word of what he had just read.',
+  'The keeper of the library, a careful and rather absent-minded man, counted the returned volumes for the third time.',
+  'It wasn’t the storm that kept them awake; it was the silence that followed it.',
+] as const
+/** 把一句里的词隔一个标上注音。数字和标点不标 */
+const annotated = (text: string, reading: (word: string) => string) => text.replace(/[A-Za-z’]{4,}/g, (w, at: number) => (at % 2 ? w : `<ruby>${w}<rt>${reading(w)}</rt></ruby>`))
+/**
+ * 两章，每章 1,500 句（标题算一句），中间各有一张图。
+ * ruby 是密集注音：几乎每个词都标；不要注音时，把样句里原有的也去掉，正文的字一样。
+ */
+export function denseBook({ lang, ruby }: { lang: 'ja' | 'en'; ruby: boolean }): Uint8Array {
+  const plain = (html: string) => html.replace(/<rt>.*?<\/rt>/g, '').replace(/<\/?ruby>/g, '')
+  const kana = (html: string) => plain(html).replace(/[\u4e00-\u9fff]{1,2}/g, (w) => `<ruby>${w}<rt>${'かなよみ'.slice(0, w.length + 1)}</rt></ruby>`)
+  const sentence = (n: number): string => {
+    if (lang === 'en') {
+      const line = `${(ENGLISH_LINES[(n * 5 + (n >> 3)) % ENGLISH_LINES.length] as string).replace(/([.”;]+)$/, ` (note ${n})$1`)} `
+      return ruby ? annotated(line, (w) => w.slice(0, 3).toLowerCase()) : line
+    }
+    const line = (CORPUS_LINES[(n * 3 + (n >> 3)) % CORPUS_LINES.length] as string).replace('。', `（記録${n}）。`)
+    return ruby ? kana(line) : plain(line)
+  }
+  const page = (chapter: number): string => {
+    const parts = [`<h2>${lang === 'en' ? `Chapter ${chapter + 1}` : `第${chapter + 1}章`}</h2>`]
+    for (let done = 0, p = 0; done < 1499; p++) {
+      if (p === 150) parts.push('<div><img src="art.svg" alt="art"/></div>')
+      const take = Math.min(1499 - done, (p % 5) + 1)
+      parts.push(`<p>${lang === 'ja' ? '\u3000' : ''}${Array.from({ length: take }, (_, k) => sentence(chapter * 1499 + done + k + 1)).join('')}</p>`)
+      done += take
+    }
+    return parts.join('')
+  }
+  const names = [0, 1].map((n) => (lang === 'en' ? `Chapter ${n + 1}` : `第${n + 1}章`))
+  return makeEpub({ title: lang === 'en' ? 'The Long Rain' : '長い雨の記録', author: '検証著者', images: { 'art.svg': drawing(800, 1200, '#4a6b5c') }, nav: names.map((name, n): [string, string] => [name, `p${n + 1}.xhtml`]), pages: [page(0), page(1)] })
+}
+
+/**
+ * 三章：头尾两章很短，中间一章很长（六十多份），用来从中间打开、往前往后一直翻。
+ * 中间一章里有整页的图、小图、密集注音、对话，还有一段占好几页的长段落，和一句自己就占一页多的长句。每句都有编号。
+ */
+export function resumeBook(): Uint8Array {
+  let n = 0
+  const line = (): string => (CORPUS_LINES[(n * 7) % CORPUS_LINES.length] as string).replace('。', `（記録${++n}）。`)
+  const paragraph = (count: number): string => `<p>\u3000${Array.from({ length: count }, line).join('')}</p>`
+  const some = (count: number): string => Array.from({ length: count }, (_, i) => paragraph((i % 4) + 1)).join('')
+  const picture = (file: string) => `<div><img src="${file}" alt="挿絵"/></div>`
+  const endless = `<p>\u3000${'雨の音を聞きながら、古い手帳の頁をめくり、'.repeat(70)}やがて夜が明けた（長文）。</p>`
+  const middle = [some(60), picture('art.svg'), some(60), paragraph(60), some(40), endless, some(40), picture('small.svg'), some(40), picture('art.svg'), picture('art.svg'), some(60)].join('')
+  return makeEpub({
+    title: '雨の長編',
+    author: '某人',
+    images: { 'art.svg': drawing(800, 1200, '#a64'), 'small.svg': drawing(300, 200, '#46a') },
+    nav: [
+      ['一　はじまり', 'p1.xhtml'],
+      ['二　長い雨', 'p2.xhtml'],
+      ['三　おわり', 'p3.xhtml'],
+    ],
+    pages: [`<h2>一　はじまり</h2>${filler(12)}`, `<h2>二　長い雨</h2>${middle}`, `<h2>三　おわり</h2>${filler(12)}`],
+  })
+}
+
 /** 1,501 句拆章边界样本：验证正式导入 1,500 句上限拆章前后的翻页、进度与书签 */
 export function splitBoundaryBook(): Uint8Array {
   const chunks: string[] = ['<h2>境界の一章</h2>']

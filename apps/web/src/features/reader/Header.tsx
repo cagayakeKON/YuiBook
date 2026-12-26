@@ -91,9 +91,9 @@ interface HeaderProps {
   /** 刚打开时还不知道一共几页 */
   pages: number | null
   percent: number
-  /** 翻过头还有没有别的章 */
-  hasPrevious: boolean
-  hasNext: boolean
+  /** 已经是全书的第一页、最后一页，再翻也没有了 */
+  first: boolean
+  last: boolean
   /** 眼前有几条书签。这里没有句子，夹不了书签时是 null */
   marked: number | null
   onBack(): void
@@ -104,7 +104,7 @@ interface HeaderProps {
   onMark(): void
   onTurn(delta: number): void
 }
-export function Header({ bar, playing, onBar, onPause, book, chapter, layout, onPlate, calm, page, pages, percent, hasPrevious, hasNext, marked, onBack, onMark, onTurn }: HeaderProps) {
+export function Header({ bar, playing, onBar, onPause, book, chapter, layout, onPlate, calm, page, pages, percent, first, last, marked, onBack, onMark, onTurn }: HeaderProps) {
   const { t } = useTranslation(['reader', 'common'])
   const titleOf = useChapterTitle()
   const progressOf = useBookProgress()
@@ -139,7 +139,7 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
         {!hasFoot(layout) && (
           // 很窄的手机上留地方给章名。读到哪里，目录和播放条里都有
           <Folio data-testid={ids.reader.folio} title={paged ? t('layoutPages') : summary} data-percent={paged ? undefined : ''}>
-            {arrows && <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={page === 0 && !hasPrevious} onClick={() => onTurn(-1)} />}
+            {arrows && <IconButton testId={ids.reader.previousPage} size="medium" icon="chevronLeft" label={t('previousPage')} disabled={first} onClick={() => onTurn(-1)} />}
             {paged && pages !== null && !(arrows && layout.width < NO_COUNT) && (
               <span data-narrow={arrows || undefined}>
                 {pageText(t, page, pages)}
@@ -147,7 +147,7 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
               </span>
             )}
             {!paged && t('percent', { n: percent })}
-            {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={pages !== null && page === pages - 1 && !hasNext} onClick={() => onTurn(1)} />}
+            {arrows && <IconButton testId={ids.reader.nextPage} size="medium" icon="chevronRight" label={t('nextPage')} disabled={last} onClick={() => onTurn(1)} />}
           </Folio>
         )}
         {!bar && playing && <IconButton testId={ids.reader.quickPause} size="medium" icon="pause" label={t('bar.pause')} onClick={onPause} />}

@@ -77,7 +77,7 @@ const Guide = styled('span')({
 })
 
 /** 扉页：这本书的画，书名和作者 */
-export function Plate({ book, layout, guide = false, shown }: { book: Book; layout: ReaderLayout; guide?: boolean; shown: boolean }) {
+export function Plate({ book, layout, guide = false, shown, page = 0 }: { book: Book; layout: ReaderLayout; guide?: boolean; shown: boolean /** 在第几页。从中间排起的一章，它在负的页上 */; page?: number }) {
   const { t, i18n } = useTranslation('reader')
   const face = faceOf(book)
   const title = book.section || book.title
@@ -96,7 +96,7 @@ export function Plate({ book, layout, guide = false, shown }: { book: Book; layo
       data-image={face.cover === 'image' ? '' : undefined}
       data-vertical={vertical ? '' : undefined}
       data-long={title.length > (book.lang.verticalTitle ? 5 : 30) ? '' : undefined}
-      style={{ ...faceStyle(face), fontFamily: bookFont(book.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}) } as CSSProperties}
+      style={{ ...faceStyle(face), ...(page ? { marginLeft: page * layout.width } : {}), fontFamily: bookFont(book.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}) } as CSSProperties}
     >
       {face.cover === 'image' && <Cover face={face} style={{ width: 'min(100cqw,calc(100cqh*2/3))' }} />}
       <h1 data-testid={ids.reader.plateTitle}>{title}</h1>

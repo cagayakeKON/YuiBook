@@ -152,7 +152,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     }
     return list
   }, [book])
-  const flow = useRuns({ track, book: book.id, chapter, at: () => book.indexOf(useReader.getState().at), pinnedSentences, paged, plate, layout, style: shape, version })
+  const flow = useRuns({ track, book: book.id, lang: book.lang.code, chapter, at: () => book.indexOf(useReader.getState().at), pinnedSentences, paged, plate, layout, style: shape, version })
   /** 从第几份画起。前面补上或回收以后，往下滚时要重新找位置 */
   const { from, topSpacer } = flow
   const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow })
@@ -245,7 +245,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }, [confirmed, session, flow.ready, flow.blank, chapter.blocks, book.id])
 
   const toggle = () => (playing ? player.stop() : player.playBook(book.id, position.visible()))
-  const overCover = plate && !flow.blank && (paged ? pages.page === 0 : scroll.atTop && !from)
+  const overCover = plate && !flow.blank && (paged ? pages.page === flow.platePage : scroll.atTop && !from)
   const onPlate = overCover && at < 0 && !playing
   const progress = percentShown(book, now, { onPlate, ended })
   const calm = scroll.calm && !playing && !keyboard && !actions && !pop && !bottomSheet
@@ -274,8 +274,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }
   useElsewhere(book, chapter, inView, goTo)
   /** 停在后面时，扉页仅在首页或第 0 块挂载时显示 */
-  const withPlate = plate && (paged ? !flow.blank && (pages.page === 0 || flow.from === 0) : !from)
-  const atEnd = pages.pages !== null && pages.page === pages.pages - 1 && !next
+  const withPlate = plate && (paged ? !flow.blank && flow.platePage !== null && (pages.page === flow.platePage || flow.from === 0) : !from)
+  const [atStart, atEnd] = [pages.atStart && !previous, pages.atEnd && !next]
   const back = () => {
     cancelNeighborLoads()
     flushLastPages()
@@ -380,8 +380,23 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       <Stage ref={stageRef} data-reader-stage="" data-playback={playing ? 'playing' : 'paused'} data-no-tap={sentenceAction === 'none' || undefined} data-testid={ids.reader.page} data-id={book.id} data-state={flow.whole ? 'ready' : 'opening'} data-layout={paged ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
         <PageFrame ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
-            {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} />}
-            <Flow {...shared} {...(withPlate && reserveTip ? { tip } : {})} runs={flow.runs} from={flow.from} to={flow.to} extra={flow.extra} measure={flow.measure} topSpacer={flow.topSpacer} bottomSpacer={flow.bottomSpacer} paged={paged} open={openIndex} word={marks?.[0] ?? null} until={marks?.[1] ?? null} />
+            {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} page={paged ? (flow.platePage ?? 0) : 0} />}
+            <Flow
+              {...shared}
+              {...(withPlate && reserveTip ? { tip } : {})}
+              runs={flow.runs}
+              from={flow.from}
+              to={flow.to}
+              extra={flow.extra}
+              measure={flow.measure}
+              apart={flow.apart}
+              topSpacer={flow.topSpacer}
+              bottomSpacer={flow.bottomSpacer}
+              paged={paged}
+              open={openIndex}
+              word={marks?.[0] ?? null}
+              until={marks?.[1] ?? null}
+            />
           </Track>
         </PageFrame>
         <div style={uiFont}>
@@ -404,15 +419,15 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             page={pages.page}
             pages={pages.pages}
             percent={progress}
-            hasPrevious={!!previous}
-            hasNext={!!next}
+            first={atStart}
+            last={atEnd}
             marked={canMark ? marked.length : null}
             onBack={back}
             onMark={mark}
             onTurn={position.turn}
           />
-          {paged && !bottomSheet && !layout.tight && <PageEdges first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
-          {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={pages.page === 0 && !previous} last={atEnd} onTurn={pages.turn} />}
+          {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
+          {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
           {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={chapter} layout={layout} at={now} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (

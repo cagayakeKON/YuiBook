@@ -92,13 +92,13 @@ export function rangeAround(runs: readonly Run[], at: number, before = 160, afte
   return { from, to }
 }
 
-/** 翻页时，第几栏到第几栏（含）上有哪几份。支持前缀部分已测的 starts 数组 */
-export function rangeOn(starts: readonly (Start | undefined)[], first: number, last: number): Range {
-  let from = 0
-  let to = 0
+/** 翻页时，第几栏到第几栏（含）上有哪几份。支持只知道一段的 starts 数组：从第 lo 份起，到第一个不知道的为止 */
+export function rangeOn(starts: readonly (Start | undefined)[], first: number, last: number, lo = 0): Range {
+  let from = lo
+  let to = lo
   while (to < starts.length && starts[to] !== undefined) to++
   const limit = to
-  for (let i = 1; i < limit; i++) {
+  for (let i = lo + 1; i < limit; i++) {
     const s = starts[i] as Start
     // 正好从这一栏的顶上开始，前一份就不在这一栏里
     if (s.column < first || (s.column === first && s.top === 0)) from = i
@@ -111,12 +111,12 @@ export function rangeOn(starts: readonly (Start | undefined)[], first: number, l
 }
 
 /** 按当前页与前后缓冲页数计算翻页有界窗口（按完整块边界对齐，保证当前页前后各 marginPages 页均常驻） */
-export function windowForPage(starts: readonly (Start | undefined)[], total: number, page: number, columns: number, marginPages = 2): Range {
+export function windowForPage(starts: readonly (Start | undefined)[], total: number, page: number, columns: number, marginPages = 2, lo = 0): Range {
   if (!total) return { from: 0, to: 0 }
-  const firstCol = Math.max(0, (page - marginPages) * columns)
+  const firstCol = (page - marginPages) * columns
   const lastCol = (page + marginPages) * columns + columns - 1
-  const base = rangeOn(starts, firstCol, lastCol)
-  if (base.to <= base.from) return { from: 0, to: Math.min(total, 1) }
+  const base = rangeOn(starts, firstCol, lastCol, lo)
+  if (base.to <= base.from) return { from: lo, to: Math.min(total, lo + 1) }
   return { from: Math.max(0, base.from), to: Math.min(total, base.to) }
 }
 
@@ -201,6 +201,13 @@ export const estimateRunHeight = (run: Run, layout: ReaderLayout): number => {
   return Math.round(lines * layout.fontSize * layout.lineHeight)
 }
 
-/** 排版和正文的样子（r2）。含资料空间、版心、字体设置、内容与插图尺寸指纹；纯配色变化不触发重排 */
+/** 一栏里的字有多宽。左右留白不一样、一栏的字一样宽时，断行就一样 */
+export const textWidth = (layout: ReaderLayout): number => layout.width / (layout.two ? 2 : 1) - layout.pad * 2
+
+/**
+ * 排版和正文的样子（r3）。写的是会改变断行、分栏的每一样：资料空间、一栏的字有多宽多高、字号、行距、几栏、字体和注音、正文和插图、在哪里断开。
+ * 版心左右的留白、离上边多远、一屏有多宽都不写：它们只改变画在哪里，不改变第几栏、多高。所以解析的宽度变了、一栏的字没有变宽，还能接着用。
+ * 换算成像素的事每次都重新做，用之前还要和画出来的核对。纯配色变化不触发重排
+ */
 export const lookOf = (layout: ReaderLayout, style: string, runs: readonly Run[], extra?: { space?: string; content?: string }): string =>
-  ['r2', extra?.space ?? '', layout.width, layout.height, layout.top, layout.pad, layout.fontSize, layout.lineHeight, layout.two ? 2 : 1, style, extra?.content ?? '', runs.map((r) => `${r.to}:${Math.round(r.size)}`).join()].join('/')
+  ['r3', extra?.space ?? '', textWidth(layout), layout.height, layout.side ? 'side' : 'tall', layout.fontSize, layout.lineHeight, layout.two ? 2 : 1, style, extra?.content ?? '', runs.map((r) => `${r.to}:${Math.round(r.size)}`).join()].join('/')
