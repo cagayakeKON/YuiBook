@@ -1,6 +1,6 @@
 import { createStore } from 'zustand/vanilla'
 import { ASIDE } from '../data/queries/shelf.ts'
-import type { AudioPlayer } from '../platform/index.ts'
+import type { AudioPlayer, SpeechError, SpeechEvents } from '../platform/index.ts'
 import type { ShortText } from './speech/key.ts'
 
 /** 一句的声音在哪个文件的哪一段 */
@@ -74,11 +74,13 @@ export interface PlaybackOptions {
 export type PlaybackError = 'player.blocked' | 'player.noVoice' | 'player.away'
 export interface PlaybackPorts {
   audio: AudioPlayer
-  /** 开始读就返回 true；这台设备没有这种语言的声音，返回 false */
-  speak(text: string, lang: string, rate: number, onEnd: () => void): boolean
+  /** 开始读就返回 true；这台设备没有这种语言的声音，返回 false。实际开始出声时触发 onStart */
+  speak(text: string, lang: string, rate: number, callbacks: SpeechEvents): boolean
   silence(): void
   track(bookId: string): Track | null
   options(): PlaybackOptions
+  /** 是否允许在阅读画面之外继续或启动整书播放（后台播放策略） */
+  allowOutside?: () => boolean
   /** 一句话估计要读多久，没有声音可用时照着这个时间往下走 */
   seconds(text: string, lang: string): number
   /** 念一句。已经在手上的马上给，要等的给 Promise。alone：只听这一句，不是一句接一句 */
@@ -87,8 +89,10 @@ export interface PlaybackPorts {
   ahead(bookId: string, index: number): void
   onSentence(bookId: string, index: number): void
   onError(code: PlaybackError, cause?: unknown): void
-  /** 连续播放时，这一句念不了，停下来了 */
-  onStuck(bookId: string, index: number, code: string): void
+  /** 连续播放时，这一句念不了，停下来了。goOn 仅在当前上下文仍有效且符合后台播放策略时生效 */
+  onStuck(bookId: string, index: number, code: string, goOn: () => void): void
+  /** 离开书、切书或关闭后台播放条时通知，用于作废过期的继续提示 */
+  onContextChange?: () => void
 }
 
 const TICK = 60
@@ -106,6 +110,8 @@ export function createPlayback(ports: PlaybackPorts) {
   const { getState: get, setState: set } = store
   /** 每次开始都换一个号，旧的回调看到号不对就什么也不做 */
   let turn = 0
+  /** 每次离书、切书或关闭后台条递增，用来作废旧上下文的继续播放回调 */
+  let context = 0
   let ticker: ReturnType<typeof setInterval> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let onTick: (() => void) | null = null
@@ -118,6 +124,11 @@ export function createPlayback(ports: PlaybackPorts) {
   let bySystem = false
   /** 正开着哪一本书的阅读画面 */
   let reading: string | null = null
+  const canPlay = (bookId: string): boolean => reading === bookId || (ports.allowOutside?.() ?? true)
+  const invalidate = () => {
+    context++
+    ports.onContextChange?.()
+  }
   ports.audio.onTime(() => onTick?.())
   // 没有在放时出的错（例如换文件时），放的那一步自己会说
   ports.audio.onBroken((cause) => onTick && broken(cause))
@@ -126,6 +137,13 @@ export function createPlayback(ports: PlaybackPorts) {
     const isAway = playing?.startsWith('/api/') && !(e instanceof DOMException && e.name === 'NotAllowedError')
     stop()
     ports.onError(isAway ? 'player.away' : 'player.blocked', e)
+  }
+  /** 系统朗读失败或被外部打断：退出出声状态；主动/外部取消不误报弹窗 */
+  function speechFailed(error?: SpeechError) {
+    const reason = error?.reason
+    stop()
+    if (reason === 'canceled' || reason === 'interrupted') return
+    ports.onError(reason === 'voice-unavailable' || reason === 'language-unavailable' ? 'player.noVoice' : 'player.blocked', error?.cause)
   }
 
   /** 有没有出声变了才说一声，不然念每一句都要多通知几次 */
@@ -162,6 +180,7 @@ export function createPlayback(ports: PlaybackPorts) {
   }
 
   function playBook(bookId: string, at: number, { one = false, system = false } = {}) {
+    if (!canPlay(bookId)) return
     const me = ++turn
     hush()
     bySystem = system
@@ -195,8 +214,14 @@ export function createPlayback(ports: PlaybackPorts) {
       system: () => read(t, index, me),
       quiet: () => finished(me),
       stuck(code) {
+        const origin = context
         stop()
-        if (code) ports.onStuck(bookId, index, code)
+        const stuckTurn = turn
+        if (code)
+          ports.onStuck(bookId, index, code, () => {
+            if (origin !== context || stuckTurn !== turn || !canPlay(bookId)) return
+            playBook(bookId, index, { system: true })
+          })
       },
     })
   }
@@ -291,14 +316,25 @@ export function createPlayback(ports: PlaybackPorts) {
     const expected = (ports.seconds(text, t.lang) * 1000) / ports.options().rate
     spokenAt = Date.now()
     const done = () => me === turn && finished(me)
-    // 有的浏览器会马上说“读完了”，这时按估计的时间等一等
-    const spoken = ports.speak(text, t.lang, ports.options().rate, () => {
-      if (me !== turn) return
-      const took = Date.now() - spokenAt
-      timer = setTimeout(done, took < expected * 0.4 ? expected - took : 120)
+    // 有的浏览器会马上说“读完了”，这时按估计的时间等一等；仅在真正开始出声时标成 sounding
+    const spoken = ports.speak(text, t.lang, ports.options().rate, {
+      onStart() {
+        if (me !== turn) return
+        spokenAt = Date.now()
+        audible(true)
+      },
+      onEnd() {
+        if (me !== turn) return
+        audible(false)
+        const took = Date.now() - spokenAt
+        timer = setTimeout(done, took < expected * 0.4 ? expected - took : 120)
+      },
+      onError(error) {
+        if (me !== turn) return
+        speechFailed(error)
+      },
     })
-    if (spoken) audible(true)
-    else timer = setTimeout(done, expected)
+    if (!spoken) timer = setTimeout(done, expected)
   }
   function arrive(index: number) {
     const { bookId, index: old } = get()
@@ -366,9 +402,21 @@ export function createPlayback(ports: PlaybackPorts) {
       say(c, true, me, {
         piece: play,
         system() {
-          if (ports.speak(c.text, c.lang, ports.options().rate, end)) return audible(true)
-          stop()
-          ports.onError('player.noVoice')
+          const spoken = ports.speak(c.text, c.lang, ports.options().rate, {
+            onStart() {
+              if (me !== turn) return
+              audible(true)
+            },
+            onEnd: end,
+            onError(error) {
+              if (me !== turn) return
+              speechFailed(error)
+            },
+          })
+          if (!spoken) {
+            stop()
+            ports.onError('player.noVoice')
+          }
         },
         quiet: end,
         stuck: stop,
@@ -414,7 +462,9 @@ export function createPlayback(ports: PlaybackPorts) {
     },
     /** 停在哪一句，由阅读画面告诉它。换了一本书，原来那本就听到这里 */
     place(bookId: string, index: number) {
+      const switched = reading !== bookId
       reading = bookId
+      if (switched) invalidate()
       if (!get().playing) set((s) => ({ ...s, bookId, index, bar: s.bar && s.bookId === bookId }))
     },
     /** 换了速度、换了声音：放文件的直接变，系统的声音要从这一句重新开始 */
@@ -443,10 +493,21 @@ export function createPlayback(ports: PlaybackPorts) {
     dismiss() {
       stop()
       forget()
+      invalidate()
+    },
+    /** 后台播放开关关闭时，立即停止阅读外的整书播放并收起播放条 */
+    enforceBackground() {
+      const s = get()
+      if (s.bookId && reading !== s.bookId && !(ports.allowOutside?.() ?? true)) {
+        stop()
+        forget()
+        invalidate()
+      }
     },
     /** 离开这本书的画面。keep 是开着后台播放：正在连续听的接着听，停着的也还能从播放条继续 */
     leave(bookId: string, keep: boolean) {
       if (reading === bookId) reading = null
+      invalidate()
       const s = get()
       const mine = s.bookId === bookId
       const goesOn = mine && keep && s.bar

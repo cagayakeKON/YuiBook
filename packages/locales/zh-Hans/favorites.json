@@ -47,11 +47,14 @@
     "remove": "取消收藏"
   },
   "copied": "已复制 {{count}} 条，可以粘贴到表格里",
+  "copiedHidden": "已复制 {{count}} 条（含 {{hidden}} 条已隐藏），可以粘贴到表格里",
   "pick": {
     "label": "选择多条",
     "exit": "退出选择",
     "count": "已选 {{count}} 条",
     "hidden": "其中 {{count}} 条已隐藏",
+    "allHidden": "已选的 {{count}} 条当前已隐藏，显示后再操作",
+    "withHidden": "将作用于全部 {{count}} 条（含 {{hidden}} 条已隐藏）",
     "none": "点一条选中",
     "all": "全选当前结果",
     "nothing": "全不选",
@@ -59,6 +62,7 @@
     "copy": "复制",
     "remove": "取消收藏",
     "removed": "已取消 {{count}} 条收藏",
+    "removedHidden": "已取消 {{count}} 条收藏（含 {{hidden}} 条已隐藏）",
     "actions": "对选中的收藏",
     "allShort": "全选"
   },
@@ -98,6 +102,7 @@
     "new": "新标签",
     "name": "标签名",
     "for": "给 {{count}} 条加标签",
+    "hiddenNote": "包含 {{count}} 条当前已隐藏的收藏",
     "one": "标签",
     "hint": "点一下加上，再点一下去掉。",
     "hintEmpty": "写一个名字，按回车。比如“常忘”“第一章”。",

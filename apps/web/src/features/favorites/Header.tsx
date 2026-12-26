@@ -33,6 +33,13 @@ const Search = styled(SearchField)(({ theme }) => ({
   isolation: 'isolate',
   [theme.breakpoints.down('sm')]: { '&&': { flex: 1, maxWidth: 'none', minHeight: 44, height: 44, fontSize: typeSize.body } },
 }))
+const SearchRow = styled('div')({
+  flex: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  padding: '4px 0 2px 6px',
+})
 const Tools = styled('div')(({ theme }) => ({
   flex: 'none',
   display: 'flex',
@@ -125,9 +132,11 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
   const sort = useMenu()
   const { copyTable, clearSamples } = useFavoriteActions()
   const phone = layout === 'phone'
-  // 手机上平时只是一个图标，点开以后占住标题那一行
+  // 手机上平时只是一个图标，点开以后占住标题那一行；从宽屏带搜索词切到手机时保持可见并可直接清空
   const [opened, setOpened] = useState(filter.query !== '')
-  const searching = phone && opened
+  if (phone && filter.query !== '' && !opened) setOpened(true)
+  if (!phone && opened) setOpened(false)
+  const searching = phone && (opened || filter.query !== '')
   const input = useRef<HTMLInputElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const closing = useRef(false)
@@ -172,26 +181,22 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
           <>
             {hiddenTitle}
             <IconButton ref={exit} testId={ids.favorites.pickExit} icon="close" label={t('pick.exit')} onClick={picking.onExit} />
-            {!searching && (
-              <p className="count" aria-live="polite" aria-atomic="true" data-testid={ids.favorites.pickCount}>
-                {t(picking.count ? 'pick.count' : 'pick.none', { count: picking.count })}
-                {picking.hidden > 0 && <small>{t('pick.hidden', { count: picking.hidden })}</small>}
-              </p>
-            )}
-            {!searching && <i />}
-            {phone && !searching ? openSearch : field}
-            {searching ? <IconButton testId={ids.favorites.searchClose} icon="close" label={t('searchEnd')} onClick={endSearch} /> : source}
-            {!searching && (
-              <Button testId={ids.favorites.pickAll} aria-label={t(every ? 'pick.nothing' : 'pick.all')} disabled={!shown.length} onClick={picking.onAll}>
-                {t(every ? 'pick.nothing' : phone ? 'pick.allShort' : 'pick.all')}
-              </Button>
-            )}
+            <p className="count" aria-live="polite" aria-atomic="true" data-testid={ids.favorites.pickCount}>
+              {t(picking.count ? 'pick.count' : 'pick.none', { count: picking.count })}
+              {picking.hidden > 0 && <small>{t('pick.hidden', { count: picking.hidden })}</small>}
+            </p>
+            <i />
+            {phone ? !searching && openSearch : field}
+            {source}
+            <Button testId={ids.favorites.pickAll} aria-label={t(every ? 'pick.nothing' : 'pick.all')} disabled={!shown.length} onClick={picking.onAll}>
+              {t(every ? 'pick.nothing' : phone ? 'pick.allShort' : 'pick.all')}
+            </Button>
           </>
         ) : searching ? (
           <>
             {hiddenTitle}
+            <IconButton testId={ids.favorites.searchClose} icon="back" label={t('searchEnd')} onClick={endSearch} />
             {field}
-            <IconButton testId={ids.favorites.searchClose} icon="close" label={t('searchEnd')} onClick={endSearch} />
           </>
         ) : (
           <>
@@ -210,6 +215,12 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
           </>
         )}
       </Top>
+      {picking && searching && (
+        <SearchRow>
+          <IconButton testId={ids.favorites.searchClose} icon="back" label={t('searchEnd')} onClick={endSearch} />
+          {field}
+        </SearchRow>
+      )}
       <Tools>
         <Kinds data-testid={ids.favorites.kinds} role="group" aria-label={t('kinds')}>
           {(['all', ...favoriteKinds] as const).map((kind) => (

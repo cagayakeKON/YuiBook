@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { SpeechError, SpeechEvents } from '../platform/index.ts'
 import { type Aloud, type Clip, createPlayback, type PlaybackOptions, type Sound, type Track } from './playback.ts'
 
 /** 假的播放器：时间由测试推着走 */
@@ -53,7 +54,7 @@ const recorded = withSounds([
   [5, 9],
 ])
 
-function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => Aloud | Promise<Aloud> = () => 'system') {
+function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => Aloud | Promise<Aloud> = () => 'system', config: { allowOutside?: () => boolean; autoStart?: boolean } = {}) {
   const audio = fakeAudio()
   const options: PlaybackOptions = { rate: 1, loop: false, gap: false }
   const spoken: string[] = []
@@ -61,18 +62,40 @@ function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => A
   const errors: string[] = []
   const causes: unknown[] = []
   const ahead: number[] = []
-  const voice: { on: boolean; end(): void } = { on: true, end: () => undefined }
+  const stuckActions: (() => void)[] = []
+  let contextChanges = 0
+  let silenced = 0
+  const voice: {
+    on: boolean
+    autoStart: boolean
+    start(): void
+    end(): void
+    error(err?: SpeechError): void
+    latest: SpeechEvents | null
+  } = {
+    on: true,
+    autoStart: config.autoStart ?? true,
+    start: () => undefined,
+    end: () => undefined,
+    error: () => undefined,
+    latest: null,
+  }
   const player = createPlayback({
     audio,
-    speak(text, _lang, _rate, onEnd) {
+    speak(text, _lang, _rate, callbacks) {
       if (!voice.on) return false
       spoken.push(text)
-      voice.end = onEnd
+      voice.latest = callbacks
+      voice.start = () => callbacks.onStart?.()
+      voice.end = () => callbacks.onEnd()
+      voice.error = (err) => callbacks.onError?.(err)
+      if (voice.autoStart) callbacks.onStart?.()
       return true
     },
-    silence: () => undefined,
+    silence: () => void silenced++,
     track: (id) => (id === 'book' ? track : null),
     options: () => options,
+    ...(config.allowOutside ? { allowOutside: config.allowOutside } : {}),
     seconds: () => 1,
     aloud,
     ahead: (_, i) => void ahead.push(i),
@@ -81,14 +104,18 @@ function setup(track: Track = recorded, aloud: (clip: Clip, alone: boolean) => A
       errors.push(code)
       causes.push(cause)
     },
-    onStuck: (_, i, code) => errors.push(`${i} ${code}`),
+    onStuck: (_, i, code, goOn) => {
+      errors.push(`${i} ${code}`)
+      stuckActions.push(goOn)
+    },
+    onContextChange: () => void contextChanges++,
   })
   /** 录音走到第几秒 */
   const reach = async (at: number) => {
     audio.s.at = at
     await vi.advanceTimersByTimeAsync(100)
   }
-  return { player, audio, options, spoken, heard, errors, voice, reach, ahead, causes }
+  return { player, audio, options, spoken, heard, errors, voice, reach, ahead, causes, stuckActions, contextChanges: () => contextChanges, silenced: () => silenced }
 }
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -813,15 +840,112 @@ describe('真的在出声', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(player.getState()).toMatchObject({ sounding: false, clip: null })
   })
-  test('用系统的声音念时也看得出来；换了一个词，原来那个的回调不算数', () => {
-    const { player, voice } = setup(silent)
+  test('用系统的声音念时，仅在真实开始出声后才进入 sounding；换词、出错、取消与过时回调均正确处理', () => {
+    const { player, voice, errors } = setup(silent, () => 'system', { autoStart: false })
     player.playClip({ text: '蜻蛉', lang: 'ja' })
+    // 刚接受朗读但尚未真正开始出声，不能先亮起五条竖线
+    expect(player.getState()).toMatchObject({ sounding: false, clip: { text: '蜻蛉', lang: 'ja' } })
+    voice.start()
     expect(player.getState().sounding).toBe(true)
-    const old = voice.end
+
+    const old = voice.latest
     player.playClip({ text: '雨', lang: 'ja' })
-    old()
-    expect(player.getState()).toMatchObject({ sounding: true, clip: { text: '雨', lang: 'ja' } })
+    expect(player.getState()).toMatchObject({ sounding: false, clip: { text: '雨', lang: 'ja' } })
+    old?.onStart?.()
+    old?.onEnd()
+    old?.onError?.({ reason: 'synthesis-failed' })
+    expect(player.getState()).toMatchObject({ sounding: false, clip: { text: '雨', lang: 'ja' } })
+    expect(errors).toEqual([])
+
+    voice.start()
+    expect(player.getState().sounding).toBe(true)
     voice.end()
     expect(player.getState()).toMatchObject({ sounding: false, clip: null })
+  })
+
+  test('系统朗读接受后只收到 error（无 start/end）时，绝不进入 sounding 且退出播放状态', () => {
+    const { player, voice, errors } = setup(silent, () => 'system', { autoStart: false })
+    player.playClip({ text: '蜻蛉', lang: 'ja' })
+    expect(player.getState().sounding).toBe(false)
+    voice.error({ reason: 'synthesis-failed', cause: 'fail' })
+    expect(player.getState()).toMatchObject({ sounding: false, clip: null, playing: false })
+    expect(errors).toEqual(['player.blocked'])
+
+    // 缺少语音报 noVoice，外部取消不误报错误弹窗
+    player.playClip({ text: '雨', lang: 'ja' })
+    voice.error({ reason: 'voice-unavailable' })
+    expect(errors).toEqual(['player.blocked', 'player.noVoice'])
+
+    player.playClip({ text: '雪', lang: 'ja' })
+    voice.start()
+    expect(player.getState().sounding).toBe(true)
+    voice.error({ reason: 'canceled' })
+    expect(player.getState()).toMatchObject({ sounding: false, clip: null })
+    expect(errors).toEqual(['player.blocked', 'player.noVoice'])
+  })
+
+  test('整书系统朗读仅在真实 start 后标为 sounding，读完或出错都退出 sounding', async () => {
+    const { player, voice, errors } = setup(silent, () => 'system', { autoStart: false })
+    player.playBook('book', 0)
+    expect(player.getState()).toMatchObject({ playing: true, sounding: false })
+    voice.start()
+    expect(player.getState().sounding).toBe(true)
+    voice.end()
+    expect(player.getState().sounding).toBe(false)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(player.getState()).toMatchObject({ playing: true, index: 1, sounding: false })
+    voice.error({ reason: 'not-allowed' })
+    expect(player.getState()).toMatchObject({ playing: false, sounding: false })
+    expect(errors).toEqual(['player.blocked'])
+  })
+})
+
+describe('后台播放策略与过时继续回调', () => {
+  test('后台播放关闭时，离开书或切书立即作废停顿继续回调，且书架上不能启动整书播放', () => {
+    let background = false
+    const { player, stuckActions, spoken, contextChanges } = setup(silent, () => ({ error: 'offline' }), { allowOutside: () => background })
+    player.place('book', 0)
+    player.playBook('book', 0)
+    expect(stuckActions).toHaveLength(1)
+
+    // 离开阅读画面：回调作废且不能在书架播放
+    player.leave('book', false)
+    expect(contextChanges()).toBeGreaterThan(0)
+    stuckActions[0]?.()
+    expect(player.getState()).toMatchObject({ playing: false, bar: false, bookId: null })
+    expect(spoken).toEqual([])
+
+    // 直接在阅读外调用 playBook 也会被后台策略拦截，但单独念词仍可用
+    player.playBook('book', 0, { system: true })
+    expect(player.getState()).toMatchObject({ playing: false, bar: false, bookId: null })
+    expect(spoken).toEqual([])
+    const wordClip = setup(silent, () => 'system', { allowOutside: () => false })
+    wordClip.player.playClip({ text: '雨', lang: 'ja' })
+    expect(wordClip.spoken).toEqual(['雨'])
+
+    // 留在书里点击继续，可以正常切到系统朗读
+    player.place('book', 0)
+    player.playBook('book', 0)
+    expect(stuckActions).toHaveLength(2)
+    stuckActions[1]?.()
+    expect(player.getState()).toMatchObject({ playing: true, bookId: 'book' })
+    expect(spoken).toEqual(['一'])
+
+    // 切到另一本书后，原书的继续回调也失效
+    player.place('book', 1)
+    player.playBook('book', 1)
+    const stale = stuckActions.at(-1)
+    player.place('other', 0)
+    stale?.()
+    expect(player.getState()).toMatchObject({ playing: false, bookId: 'other' })
+
+    // 开启后台播放并在书架上运行后，若策略变为关闭，enforceBackground 立即停止并收起播放条
+    background = true
+    player.leave('other', false)
+    player.playBook('book', 0, { system: true })
+    expect(player.getState()).toMatchObject({ playing: true, bar: true, bookId: 'book' })
+    background = false
+    player.enforceBackground()
+    expect(player.getState()).toMatchObject({ playing: false, bar: false, bookId: null })
   })
 })

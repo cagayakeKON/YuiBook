@@ -1,7 +1,7 @@
 import { language } from '@yuibook/languages'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
+import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
 import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
@@ -42,11 +42,17 @@ export interface Stuck {
   bookId: string
   index: number
   code: string
+  goOn(): void
 }
 const stuck = new Set<(it: Stuck) => void>()
 export const onStuck = (listener: (it: Stuck) => void): (() => void) => {
   stuck.add(listener)
   return () => void stuck.delete(listener)
+}
+const contextListeners = new Set<() => void>()
+export const onPlaybackContext = (listener: () => void): (() => void) => {
+  contextListeners.add(listener)
+  return () => void contextListeners.delete(listener)
 }
 
 const audio = createAudio()
@@ -75,6 +81,7 @@ export const player = createPlayback({
     }
   },
   options: () => useSettings.getState(),
+  allowOutside: () => useBackgroundPlayback.getState().on,
   seconds: (text, lang) => language(lang).seconds(text),
   aloud,
   ahead,
@@ -85,9 +92,15 @@ export const player = createPlayback({
   onError(code, cause) {
     for (const f of errors) f(code, cause)
   },
-  onStuck(bookId, index, code) {
-    for (const f of stuck) f({ bookId, index, code })
+  onStuck(bookId, index, code, goOn) {
+    for (const f of stuck) f({ bookId, index, code, goOn })
   },
+  onContextChange() {
+    for (const f of contextListeners) f()
+  },
+})
+useBackgroundPlayback.subscribe((now, old) => {
+  if (old.on && !now.on) player.enforceBackground()
 })
 let release = pinAudio(player.getState())
 player.subscribe((now, old) => {
@@ -117,12 +130,13 @@ export const isPlaying = (bookId: string): boolean => {
   return s.playing && s.bookId === bookId
 }
 
-/** 从停下来的地方接着听；正在听就停下 */
+/** 从停下来的地方接着听；正在听就停下。后台播放关闭时不允许在阅读画面外启动整书播放 */
 export function listen(book: Book, position: number): void {
   if (isPlaying(book.id)) {
     player.stop()
     return
   }
+  if (!useBackgroundPlayback.getState().on) return
   run(openBook({ bookId: book.id }))
   player.playBook(book.id, position < 0 ? bodyOf(book).from : position)
 }

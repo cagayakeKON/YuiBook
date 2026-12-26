@@ -79,7 +79,7 @@ const Paper = styled('div')(({ theme }) => ({
 
 export function FavoritesPage() {
   const { t } = useTranslation('favorites')
-  const { all, filter, found, shown, keys, picked, chosen, samples } = useList()
+  const { all, filter, found, shown, keys, picked, chosen, pick, samples } = useList()
   const book = useCurrentBook()
   usePageColors(book && faceOf(book).look)
 
@@ -222,8 +222,6 @@ export function FavoritesPage() {
         <EmptyFavorites book={book} />
       </Page>
     )
-  const seenPicked = picked ? keys.filter((id) => picked.has(id)).length : 0
-  const every = shown.length > 0 && seenPicked === shown.length
   return (
     <Root data-testid={ids.favorites.page} data-state="ready" data-picking={picking ? '' : undefined}>
       <div inert={full}>
@@ -241,7 +239,7 @@ export function FavoritesPage() {
           onOrder={onOrder}
           picking={
             picking
-              ? { count: chosen.length, hidden: chosen.length - seenPicked, every, onAll: () => favorites.pickAll(keys, !every), onExit: stopPicking }
+              ? { count: pick.count, hidden: pick.hidden, every: pick.every, onAll: () => favorites.pickAll(keys, !pick.every), onExit: stopPicking }
               : null
           }
         />
@@ -272,7 +270,7 @@ export function FavoritesPage() {
         </Paper>
         {reading && <Detail v={reading} at={at} total={keys.length} full={full} onClose={close} onStep={onStep} />}
       </Body>
-      {picking && <PickBar chosen={chosen} onExit={stopPicking} />}
+      {picking && <PickBar chosen={chosen} hidden={pick.hidden} onExit={stopPicking} />}
       <RowMenu v={target} control={menu} onOpen={onOpen} onSelect={startPicking} />
     </Root>
   )

@@ -18,6 +18,7 @@ import { PrepareLink } from '../prepare/index.ts'
 import { Correction, SoundPanel, useCorrectionRequest } from '../sound/index.ts'
 import { Bookmarks } from './Bookmarks.tsx'
 import { Contents, Preparing } from './Contents.tsx'
+import { sentenceOf, wordOf } from './dom.ts'
 import { FindInBook } from './FindInBook.tsx'
 import { Flow } from './Flow.tsx'
 import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
@@ -31,7 +32,7 @@ import { clearSelection, closeSelection, SelectionNote, SentenceActions } from '
 import { SentenceMenu } from './SentenceMenu.tsx'
 import { SideAnalysis } from './SideAnalysis.tsx'
 import { SplitAnalysis } from './SplitAnalysis.tsx'
-import { reader, useReader } from './store.ts'
+import { anchorWord, reader, useReader } from './store.ts'
 import { useBookmarks, useMarked } from './useBookmarks.ts'
 import { useElsewhere } from './useElsewhere.ts'
 import { useKeepFocus } from './useKeepFocus.ts'
@@ -40,6 +41,7 @@ import { useEnded, useFollow, useProgress, useReadingInput } from './useReading.
 import { useRuns } from './useRuns.ts'
 import { useScroll } from './useScroll.ts'
 import { useFontsVersion, useKeyboardInset, useViewport } from './useViewport.ts'
+import { elementBounds, revealOffset } from './visible.ts'
 
 /** 翻页时一章的字排成很宽的一条。用 clip 而不是 hidden：hidden 只是看不见，选字、按 Tab 时浏览器还是会把整个画面往左滚 */
 const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface') })
@@ -105,24 +107,30 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   }
   useEffect(() => {
     if (playing) {
-      setLinger(true)
+      if (!bottomSheet) setLinger(true)
       return
     }
-    if (!linger) return
+    if (!linger || bottomSheet) return
     const id = setTimeout(() => {
       setLinger(false)
       if (playerBar === 'auto') setOverride(null)
     }, 2500)
     return () => clearTimeout(id)
-  }, [playing, linger, playerBar])
+  }, [playing, linger, playerBar, bottomSheet])
   const visible = override ?? (playerBar === 'always' || (playerBar === 'auto' && (playing || linger)))
-  const bar = !bottomSheet && (visible || pop === 'sound')
+  const wantsBar = visible || pop === 'sound'
+  const bar = !bottomSheet && wantsBar
   const toggleBar = () => {
     if (bottomSheet) reader.close()
     else reader.quiet()
     setOverride(!bar)
   }
-  const reservePlayer = side || playerBar === 'always' || (paged && bar)
+  // 竖屏翻页打开详解时隐藏底部播放条，但保持打开前的预留高度，避免正文高度跳变重分页
+  const baseReserve = side || playerBar === 'always' || (paged && wantsBar)
+  const [heldReserve, setHeldReserve] = useState<boolean | null>(null)
+  if (bottomSheet && heldReserve === null) setHeldReserve(baseReserve)
+  if (!bottomSheet && heldReserve !== null) setHeldReserve(null)
+  const reservePlayer = bottomSheet ? (heldReserve ?? baseReserve) : side || playerBar === 'always' || (paged && bar)
   const ratio = dragged === null ? sideRatio(panelRatio, viewport.width) : clampRatio(dragged, viewport.width)
   const layout = useMemo(() => computeLayout({ ...viewport, open: beside, reservePlayer, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio }), [viewport, beside, reservePlayer, paged, zoom, ruby, ratio, book.lang])
   const track = useRef<HTMLDivElement>(null)
@@ -141,16 +149,20 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version: `${version}/${from}`, flow })
   const position: Position = paged ? pages : scroll
   // 翻页模式中只移动正在看的那页，不改分栏和页码，关掉自动复位。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 同句换词点开时 turn 会递增，需要按新锚点词重新避让
   useLayoutEffect(() => {
     const page = frame.current
     const root = track.current
     if (!page || !root || !paged || !bottomSheet) return
     const reveal = () => {
       page.style.translate = ''
-      const rect = root.querySelector(`[data-sentence="${openIndex}"]`)?.getBoundingClientRect()
       const sheet = page.parentElement?.querySelector('[data-analysis-sheet]')
-      if (!rect || !sheet) return
-      const by = Math.min(rect.top - layout.top, rect.bottom - sheet.getBoundingClientRect().top + 16)
+      if (!sheet) return
+      const within = { left: 0, right: layout.width }
+      const line = elementBounds(sentenceOf(root, openIndex), within)
+      if (!line) return
+      const word = elementBounds(wordOf(root, openIndex, anchorWord(useReader.getState())), within)
+      const by = Math.max(0, revealOffset({ top: layout.top, bottom: sheet.getBoundingClientRect().top }, line, word, { top: 0, bottom: 20 }))
       if (by > 0) page.style.translate = `0 -${by}px`
     }
     reveal()
@@ -161,14 +173,20 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       watch.disconnect()
       page.style.translate = ''
     }
-  }, [bottomSheet, paged, openIndex, layout.top])
+  }, [bottomSheet, paged, openIndex, turn, layout.top, layout.width])
   // 往下滚时也一样：拖高了、解释写出来以后变高了，原句还要看得见
   const keep = useRef(scroll.reveal)
   keep.current = scroll.reveal
   useEffect(() => {
     const sheet = bottomSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
     if (!sheet) return
-    const watch = new ResizeObserver(() => keep.current())
+    let last = sheet.getBoundingClientRect().height
+    const watch = new ResizeObserver(() => {
+      const now = sheet.getBoundingClientRect().height
+      if (Math.abs(now - last) < 0.5) return
+      last = now
+      keep.current(true)
+    })
     watch.observe(sheet)
     return () => watch.disconnect()
   }, [bottomSheet, paged])

@@ -369,6 +369,58 @@ test.describe('上下分开', () => {
       expect(b?.height).toBeGreaterThanOrEqual(43.9)
     }
   })
+  test('360x800 竖屏滚动模式轻点长句末词打开详解，原文该词完整可见且不被面板遮住，拖动分界线仍保持可见', async ({ app, page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const reader = await app.openBook('yume')
+    await reader.tapTo('quiet')
+    const id = 'c001-0014'
+    const lastWord = reader.sentence(id).getByTestId(ids.reader.word).last()
+    await lastWord.scrollIntoViewIfNeeded()
+    await lastWord.click()
+
+    // 解释面板仍从译文和第一个词看起，不替用户选中所点末词
+    await reader.startsAtTop(id)
+
+    const checkVisible = async () => {
+      const box = await lastWord.evaluate((el) => {
+        const stage = el.closest('[data-reader-stage]')
+        const head = stage?.querySelector('[data-reader-header]')?.getBoundingClientRect()
+        const sheet = stage?.querySelector('[data-analysis-sheet]')?.getBoundingClientRect()
+        const rects = [...el.getClientRects(), ...[...el.querySelectorAll('rt')].flatMap((rt) => [...rt.getClientRects()])].filter((r) => r.width > 0 && r.height > 0)
+        return {
+          headBottom: head?.bottom ?? 0,
+          sheetTop: sheet?.top ?? 0,
+          wordTop: Math.min(...rects.map((r) => r.top)),
+          wordBottom: Math.max(...rects.map((r) => r.bottom)),
+        }
+      })
+      expect(box.wordTop).toBeGreaterThanOrEqual(box.headBottom)
+      expect(box.wordBottom).toBeLessThanOrEqual(box.sheetTop - 4)
+      return box
+    }
+
+    await expect
+      .poll(async () => {
+        const box = await checkVisible()
+        return box.wordBottom <= box.sheetTop - 4
+      })
+      .toBe(true)
+
+    // 拖高分界线与点按切换分界线后，所点末词仍完整露在原文可视区域内
+    await reader.handle.focus()
+    for (let i = 0; i < 3; i++) await reader.handle.press('ArrowUp')
+    await checkVisible()
+    await reader.handle.click()
+    await checkVisible()
+    await reader.handle.press('Home')
+    await checkVisible()
+    await expect(reader.picked).toHaveCount(0)
+    await expect(reader.translation).toBeVisible()
+    expect(await reader.scrolled()).toBe(0)
+    await reader.handle.press('End')
+    await checkVisible()
+    await reader.startsAtTop(id)
+  })
 })
 
 test.describe('右边一栏', () => {

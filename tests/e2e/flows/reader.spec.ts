@@ -652,3 +652,74 @@ test('阅读设置分成两页，每种点按只写一句说明，样子随字�
   await expect(reader.settings.action('actions')).not.toContainText(text('reader', 'sentenceAction.actionsHint'))
   await expect(reader.settings.panel).toBeInViewport({ ratio: 1 })
 })
+
+test('360x800 竖屏翻页展开临时播放条后点词看详解，保持版心高度、分页边界、页码与页边缘词位置', async ({ app, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const reader = await app.openBook('yume')
+  await reader.turnBy('pages')
+  await reader.tapTo('quiet')
+  await reader.barToggle.click()
+  await expect(reader.sound.bar).toBeVisible()
+  await reader.turnTo('c001-0003')
+
+  const snapshot = () =>
+    reader.root.evaluate((root) => {
+      const article = root.querySelector('article')
+      const words = [...root.querySelectorAll<HTMLElement>('[data-word]')].flatMap((el) => {
+        const rect = el.getClientRects()[0]
+        if (!rect || rect.right <= 1 || rect.left >= innerWidth - 1) return []
+        const sid = el.closest<HTMLElement>('[data-sentence]')?.dataset.id ?? ''
+        return [{ key: `${sid}/${el.dataset.id}`, sid, n: Number(el.dataset.id), left: Math.round(rect.left), top: Math.round(rect.top), bottom: Math.round(rect.bottom) }]
+      })
+      return {
+        height: Math.round(article?.getBoundingClientRect().height ?? 0),
+        keys: words.map((w) => w.key),
+        first: words[0] ?? null,
+        last: words.at(-1) ?? null,
+      }
+    })
+
+  const folioBefore = (await reader.folio.textContent()) ?? ''
+  const before = await snapshot()
+  expect(before.height).toBe(578)
+  expect(before.keys.length).toBeGreaterThan(10)
+
+  // 点 c001-0003 首词打开详解：版心高度仍为 578，当前页词集合与分页边界不变
+  await reader.word('c001-0003', 0).click()
+  await reader.startsAtTop('c001-0003')
+  await expect(reader.sound.bar).toBeHidden()
+  const opened = await snapshot()
+  expect(opened.height).toBe(578)
+  expect(opened.keys).toEqual(before.keys)
+
+  // 关闭详解：临时播放条恢复，页码、分页内容和首末词位置完全复原
+  await reader.close.click()
+  await expect(reader.analysis).toBeHidden()
+  await expect(reader.sound.bar).toBeVisible()
+  await expect(reader.folio).toHaveText(folioBefore)
+  const after = await snapshot()
+  expect(after.height).toBe(578)
+  expect(after.keys).toEqual(before.keys)
+  expect(after.first).toEqual(before.first)
+  expect(after.last).toEqual(before.last)
+
+  // 再点本页边缘最后一个词看详解：仍保持 578 高度和分页边界，且页边缘词不被面板遮挡
+  if (!before.last) throw new Error('未找到页末词')
+  await reader.word(before.last.sid, before.last.n).click()
+  await reader.startsAtTop(before.last.sid)
+  const edgeOpen = await snapshot()
+  expect(edgeOpen.height).toBe(578)
+  expect(edgeOpen.keys).toEqual(before.keys)
+  const edgeWord = await reader.word(before.last.sid, before.last.n).evaluate((el) => {
+    const sheet = el.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')?.getBoundingClientRect()
+    const head = el.closest('[data-reader-stage]')?.querySelector('[data-reader-header]')?.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom, headBottom: head?.bottom ?? 0, sheetTop: sheet?.top ?? 0 }
+  })
+  expect(edgeWord.top).toBeGreaterThanOrEqual(edgeWord.headBottom - 2)
+  expect(edgeWord.bottom).toBeLessThanOrEqual(edgeWord.sheetTop)
+
+  await reader.close.click()
+  await expect(reader.folio).toHaveText(folioBefore)
+  expect(await snapshot()).toEqual(before)
+})

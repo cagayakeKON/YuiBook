@@ -67,6 +67,13 @@ const START: ReaderState = { at: null, chapter: null, edge: null, actions: null,
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
+/** 正文定位要守住的词：优先用已选中的词，否则用轻点打开时记下的锚点词（不改变解释面板是否选中） */
+export const anchorWord = (s: Pick<ReaderState, 'open' | 'anchor'>): number | null => {
+  if (!s.open) return null
+  if (s.open.word !== null) return s.open.word
+  return s.anchor?.id === s.open.id ? s.anchor.word : null
+}
+
 const QUIET = { pop: null, selection: null, actions: null } as const
 export const reader = {
   enter: (at: string | null) => set({ ...START, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null }),

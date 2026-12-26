@@ -169,6 +169,112 @@ test.describe('选几条一起做', () => {
     await f.open(name)
     await expect(f.detail.tag('考试')).toBeVisible()
   })
+  test('360x800 多选后搜不到结果仍看得到已选和隐藏数，区分退出与清空，并防止误删隐藏项；跨筛选标签与复制也明确提示', async ({ app, page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const f = app.favorites
+    await f.menu('Select')
+    await f.item('瓜実顔').click()
+    await expect(f.pick.count).toContainText('1')
+    await expect(f.pick.remove).toBeEnabled()
+
+    // 点开搜索后，已选与已隐藏计数仍留在顶栏，退出多选、关闭搜索、清空词三个按钮彼此分开
+    await f.searchOpen.click()
+    await expect(f.pick.count).toBeVisible()
+    await f.search.fill('nomatch-zz9')
+    await expect(f.none).toBeVisible()
+    await expect(f.items).toHaveCount(0)
+    await expect(f.pick.count).toBeVisible()
+    await expect(f.pick.count).toContainText('1')
+    await expect(f.pick.count).toContainText(text('favorites', 'pick.hidden', { count: 1 }))
+
+    // 验证退出选择、关闭搜索、清空输入三者可见且位于独立位置，互不重叠
+    const [exitBox, closeBox, clearBox, countBox] = await Promise.all([f.pick.exit.boundingBox(), f.searchClose.boundingBox(), f.searchClear.boundingBox(), f.pick.count.boundingBox()])
+    if (!exitBox || !closeBox || !clearBox || !countBox) throw new Error('多选搜索按钮缺失')
+    expect(closeBox.y).toBeGreaterThanOrEqual(exitBox.y + exitBox.height - 2)
+    expect(clearBox.x).toBeGreaterThan(closeBox.x + closeBox.width)
+    expect(countBox.x).toBeGreaterThanOrEqual(exitBox.x + exitBox.width - 2)
+
+    // 零结果且仅有隐藏项被选中时，明确说明并禁用删除、标签、复制与全选，避免误删隐藏项
+    await expect(f.pick.notice).toHaveAttribute('data-state', 'blocked')
+    await expect(f.pick.remove).toBeDisabled()
+    await expect(f.pick.tag).toBeDisabled()
+    await expect(f.pick.copy).toBeDisabled()
+    await expect(f.pick.all).toBeDisabled()
+
+    // 点输入框内清空只清搜索词，保持搜索框打开，已选条目重新可见且操作恢复可用
+    await f.searchClear.click()
+    await expect(f.search).toBeVisible()
+    await expect(f.search).toHaveValue('')
+    await expect(f.item('瓜実顔')).toHaveAttribute('aria-pressed', 'true')
+    await expect(f.pick.notice).toHaveCount(0)
+    await expect(f.pick.remove).toBeEnabled()
+
+    // 点关闭搜索退出搜索但保留多选与已选项
+    await f.search.fill('nomatch-zz9')
+    await expect(f.pick.remove).toBeDisabled()
+    await f.searchClose.click()
+    await expect(f.search).toHaveCount(0)
+    await expect(f.pick.bar).toBeVisible()
+    await expect(f.item('瓜実顔')).toHaveAttribute('aria-pressed', 'true')
+
+    // 切到语法且未选语法时，仍保护隐藏项；再选一条语法后，标签、复制和删除明确涵盖隐藏项并支持撤销
+    await f.kind('grammar').click()
+    await expect(f.pick.notice).toHaveAttribute('data-state', 'blocked')
+    await expect(f.pick.remove).toBeDisabled()
+    await expect(f.pick.tag).toBeDisabled()
+    await expect(f.pick.copy).toBeDisabled()
+
+    await f.item('〜たまま').click()
+    await expect(f.pick.notice).toHaveAttribute('data-state', 'mixed')
+    await expect(f.pick.tag).toBeEnabled()
+    await expect(f.pick.copy).toBeEnabled()
+    await expect(f.pick.remove).toBeEnabled()
+
+    // 跨筛选添加标签：弹窗标明包含隐藏项，保存后可见与隐藏项都加上标签
+    await f.pick.tag.click()
+    await expect(f.tag.dialog).toContainText(text('favorites', 'tag.hiddenNote', { count: 1 }))
+    await f.tag.input.fill('跨筛选')
+    await f.tag.input.press('Enter')
+    await f.tag.save.click()
+    await expect(f.pick.bar).toHaveCount(0)
+    await f.open('〜たまま')
+    await expect(f.detail.tag('跨筛选')).toBeVisible()
+    await f.leave()
+    await f.kind('word').click()
+    await f.open('瓜実顔')
+    await expect(f.detail.tag('跨筛选')).toBeVisible()
+    await f.leave()
+
+    // 跨筛选复制与删除：提示明确写出含隐藏项，复制内容包含隐藏项，删除后撤销全部恢复
+    await page.evaluate(() => {
+      const copied: string[] = []
+      ;(window as unknown as { __copied?: string[] }).__copied = copied
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (value: string) => {
+            copied.push(value)
+          },
+        },
+      })
+    })
+    await f.menu('Select')
+    await f.item('瓜実顔').click()
+    await f.kind('grammar').click()
+    await f.item('〜たまま').click()
+    await f.pick.copy.click()
+    await expect(app.toast).toContainText(text('favorites', 'copiedHidden', { count: 2, hidden: 1 }))
+    const copied = await page.evaluate(() => (window as unknown as { __copied?: string[] }).__copied ?? [])
+    expect(copied.at(-1)).toContain('瓜実顔')
+    expect(copied.at(-1)).toContain('〜たまま')
+    await f.pick.remove.click()
+    await expect(f.pick.bar).toHaveCount(0)
+    await expect(app.toast).toContainText(text('favorites', 'pick.removedHidden', { count: 2, hidden: 1 }))
+    await f.kind('all').click()
+    await expect(f.items).toHaveCount(23)
+    await app.undo.click()
+    await expect(f.items).toHaveCount(25)
+  })
 })
 
 test('标签改名、删除，收藏都还在；能撤销', async ({ app }) => {
@@ -242,6 +348,38 @@ test.describe('找', () => {
     await expect(f.search).toHaveCount(0)
     await expect(f.items).toHaveCount(19)
     await expect(f.searchOpen).toBeFocused()
+  })
+  test('宽屏搜索 prairie 后缩窄到 390px 仍显示搜索词并可直接清空，拉回宽屏也同步', async ({ app, page }) => {
+    const f = app.favorites
+    await page.setViewportSize({ width: 1180, height: 820 })
+    await f.find('prairie')
+    await expect(f.search).toHaveValue('prairie')
+    const matched = await f.items.count()
+    expect(matched).toBeGreaterThan(0)
+    expect(matched).toBeLessThan(19)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(f.search).toBeVisible()
+    await expect(f.search).toHaveValue('prairie')
+    await expect(f.searchClear).toBeVisible()
+    await expect(f.items).toHaveCount(matched)
+
+    // 直接在窄屏清空搜索词，筛选立即解除
+    await f.searchClear.click()
+    await expect(f.search).toHaveValue('')
+    await expect(f.items).toHaveCount(19)
+
+    // 再次输入后在宽屏与窄屏间切换，宽屏清空后再缩窄回正常标题栏
+    await f.search.fill('prairie')
+    await expect(f.items).toHaveCount(matched)
+    await page.setViewportSize({ width: 1180, height: 820 })
+    await expect(f.search).toBeVisible()
+    await expect(f.search).toHaveValue('prairie')
+    await f.searchClear.click()
+    await expect(f.items).toHaveCount(19)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(f.search).toHaveCount(0)
+    await expect(f.searchOpen).toBeVisible()
   })
 })
 

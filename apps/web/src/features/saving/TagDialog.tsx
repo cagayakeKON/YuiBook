@@ -10,7 +10,7 @@ import { TagChips } from './Tags.tsx'
 
 const About = styled('span')({ ...lineClamp(3) })
 
-function Editor({ favorites, open, onSaved }: { favorites: string[]; open: boolean; onSaved: (() => void) | undefined }) {
+function Editor({ favorites, hidden = 0, open, onSaved }: { favorites: string[]; hidden?: number; open: boolean; onSaved: (() => void) | undefined }) {
   const { t } = useTranslation(['favorites', 'common'])
   const known = useData((s) => allTags(s.records).length > 0)
   // 每一条都有的，一开始就是按下的
@@ -40,11 +40,13 @@ function Editor({ favorites, open, onSaved }: { favorites: string[]; open: boole
       size="small"
       title={only ? t('tag.one') : t('tag.for', { count: favorites.length })}
       description={
-        only && (
+        only ? (
           <About>
             <BookText lang={only.lang}>{only.text}</BookText>
           </About>
-        )
+        ) : hidden > 0 ? (
+          t('tag.hiddenNote', { count: hidden })
+        ) : undefined
       }
       onClose={close}
       onSubmit={save}
@@ -59,5 +61,5 @@ function Editor({ favorites, open, onSaved }: { favorites: string[]; open: boole
 }
 export function TagDialog() {
   const { open, value, session } = tagDialog.use()
-  return value ? <Editor key={session} open={open} favorites={value.ids} onSaved={value.onSaved} /> : null
+  return value ? <Editor key={session} open={open} favorites={value.ids} {...(value.hidden ? { hidden: value.hidden } : {})} onSaved={value.onSaved} /> : null
 }
