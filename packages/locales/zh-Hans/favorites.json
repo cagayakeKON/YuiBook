@@ -126,6 +126,7 @@
     "join": "按顺序合并两份",
     "joinAll": "按顺序合并全部",
     "version": "版本 {{n}}",
+    "author": "{{by, before}}的笔记",
     "mine": "我的笔记",
     "write": "写笔记",
     "edit": "改笔记"

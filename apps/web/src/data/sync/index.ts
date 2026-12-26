@@ -9,7 +9,7 @@ import { readLater, syncLater, watchFailed } from '../notices.ts'
 import { nativeLang } from '../settings.ts'
 import { accountHere, movedElsewhere, nameHere, serverHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
-import { createCloudTable, type Held } from './cloudTable.ts'
+import { type Conflict, createCloudTable, type Held } from './cloudTable.ts'
 import { createSync, type Ear, type Remote } from './engine.ts'
 import { createFileSync, type FileSync, type FilesPorts, type FilesRemote, isForReading, orderOf, type Transfer } from './files.ts'
 import { type Keeper, keepSynced, type SyncState } from './keep.ts'
@@ -43,6 +43,7 @@ interface CloudState {
 export const useCloud = create<CloudState>(() => ({ books: new Map(), big: new Map(), full: false }))
 
 /** 有大图片的，慢的网络上要传一会儿 */
+export const useConflicts = create<{ items: Conflict[]; choose: (item: Conflict, local: boolean) => Promise<void> }>(() => ({ items: [], choose: async () => {} }))
 const PATIENCE = 60_000
 /** 一段 4 MB，慢的网络上要传几分钟 */
 const PART_PATIENCE = 300_000
@@ -64,7 +65,7 @@ const partAt = (hash: string) => `/api/files/parts/${hash}`
 const filesRemote: FilesRemote = {
   pull: (epoch, after) => askServer(filesPulled, 'GET', `/api/files?${query(epoch, { after })}`, undefined, slowly),
   save: (file) => askServer(fileSaved, 'POST', '/api/files/save', file, slowly),
-  drop: (epoch, files) => askServer(filesDropped, 'POST', '/api/files/drop', { epoch, files }, slowly),
+  drop: (epoch, files) => askServer(filesDropped, 'POST', '/api/files/drop', { protocol: 2, epoch, files }, slowly),
   putPart: async (hash, bytes, zip) => (zip ? sendBytes(partAt(hash), 'application/gzip', await zipped(bytes), PART_PATIENCE) : sendBytes(partAt(hash), 'application/octet-stream', bytes, PART_PATIENCE)),
   getPart: (hash) => getBytes(partAt(hash), PART_PATIENCE),
 }
@@ -198,18 +199,48 @@ function begin(): void {
   const text = (path: string) => /^books\/[^/]+\/(text|outline)/.test(path)
   /** 换了页面、退出以后就不用再管 */
   let stopped = false
+  const conflicts = liveQuery(() => cloudTable.conflicts.toArray()).subscribe({
+    next: (items) => useConflicts.setState({ items }),
+    error: watchFailed,
+  })
+  useConflicts.setState({
+    choose: async (item, local) => {
+      await alone(async () => {
+        if (!rows || stopped) throw new ServerTrouble('offline')
+        if (item.kind === 'files') {
+          await fileSync.run()
+          await fileSync.choose(item.id, item.seq, local, item)
+        } else {
+          await rows.run()
+          await rows.choose(item.id, item.seq, local, item)
+        }
+      })
+      await syncNow()
+    },
+  })
+  let unpublished = new Set<string>()
   const whole = {
     async run(pull = true) {
       device ||= await cloudTable.device()
-      rows ??= createRowSync(rowKinds(content, usage, device), cloudTable, rowsRemote, about.onRows)
+      rows ??= createRowSync(rowKinds(content, usage, device), cloudTable, rowsRemote, about.onRows, (path) => !!fileSync.find(path)?.file && !unpublished.has(path))
       // 第一次放进这个账号：两边都有的书，先把正文对成一样，句子的编号才对得上
       if (!(await table.progress()).epoch) {
         await fileSync.run()
         await upload(() => fileSync.pushSmall((path) => text(path) && !!fileSync.find(path)?.file))
       }
       await records.run(pull)
-      await rows.run(pull)
       await fileSync.run(pull)
+      // 新声音成功提交后才发布说明。旧声音等说明切换完再删除。
+      const dirty = await content.unsent.where('table').equals('files').toArray()
+      const pending = new Set(
+        await content.files
+          .where('path')
+          .anyOf(dirty.map((u) => u.key))
+          .primaryKeys(),
+      )
+      await upload(() => fileSync.pushSmall((path) => pending.has(path) && !text(path)))
+      unpublished = new Set((await content.unsent.where('table').equals('files').toArray()).map((u) => u.key))
+      await rows.run(pull)
       about.onDone()
       for (const f of [...ends]) f()
       if (reading) void fill(reading)
@@ -219,10 +250,11 @@ function begin(): void {
     },
     async waiting() {
       const counts = await Promise.all([records.waiting(), fileSync.waiting(), content.unsent.where('table').notEqual('files').count(), usage.unsent.count()])
-      return counts.reduce((n, x) => n + x, 0)
+      return Math.max(0, counts.reduce((n, x) => n + x, 0) - (rows?.held() ?? 0))
     },
+    conflicts: () => cloudTable.conflicts.count(),
     complete: (syncedAt: number) => table.advance({ syncedAt }),
-    held: () => records.held(),
+    held: () => records.held() + (rows?.held() ?? 0),
     isBehind: (now: Rung) => now.records !== records.seen() || now.rows !== rows?.seen() || now.files !== fileSync.seen(),
     onChange(listener: (often: boolean) => void) {
       const offs = [
@@ -291,6 +323,8 @@ function begin(): void {
   const close = () => {
     if (stopped) return
     stopped = true
+    conflicts.unsubscribe()
+    useConflicts.setState({ items: [] })
     mine.stop()
     records.stop()
     others.close()
@@ -351,6 +385,10 @@ export async function forgetBook(bookId: string, removeRows: () => Promise<void>
     const current = mustSync()
     const made = rows
     if (!made || ports?.isLive(bookId)) throw new ServerTrouble('broken')
+    const epoch = current.epoch()
+    const pending = useConflicts.getState().items.some((c) => bookOf(c.key) === bookId || c.key.startsWith(`${bookId}/`) || c.key.startsWith(`s/${bookId}/`))
+    if (!epoch || pending) throw new ServerTrouble('broken')
+    await askServer(null, 'POST', '/api/files/erase-book', { epoch, book: bookId, files: current.seen(), rows: made.seen() }, slowly)
     await made.watch(bookId)
     await removeRows()
     await made.run()

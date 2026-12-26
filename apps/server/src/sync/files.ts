@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { gunzip } from 'node:zlib'
-import { type CloudFile, type CloudSpace, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, same } from '@yuibook/shared'
+import { gunzip, gunzipSync } from 'node:zlib'
+import { bookOf, type CloudFile, type CloudSpace, explainsOf, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, same, soundsOf } from '@yuibook/shared'
 import { Refused } from '../auth/accounts.ts'
 import { type Db, epochOf } from '../db/index.ts'
 import { report } from '../errors.ts'
@@ -27,7 +27,7 @@ const KEEP = 7 * 24 * 3600_000
 const HOUR = 3600_000
 
 /** 服务启动时先检查一次。运行中的清理失败只影响下一次重试，服务继续工作。 */
-export function scheduleSweeps(sweep: () => void): () => void {
+export function scheduleSweeps(sweep: () => void, startup = false): () => void {
   const next = (hours: number) => setTimeout(run, hours * HOUR).unref()
   const run = () => {
     try {
@@ -38,7 +38,7 @@ export function scheduleSweeps(sweep: () => void): () => void {
       timer = next(1)
     }
   }
-  let timer = next(24)
+  let timer = next(startup ? 0 : 24)
   return () => clearTimeout(timer)
 }
 const unpack = promisify(gunzip)
@@ -67,8 +67,8 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
   const linked = db.prepare('SELECT 1 FROM file_parts WHERE account = ? AND hash = ? LIMIT 1')
   const used = db.prepare<[string], { bytes: number | null }>('SELECT sum(packed) AS bytes FROM parts WHERE account = ?')
   const inUse = db.prepare<[string], { bytes: number | null }>('SELECT sum(packed) AS bytes FROM parts WHERE account = ? AND free_since IS NULL')
-  const freeOf = db.prepare<[string], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE account = ? AND free_since IS NOT NULL')
-  const freeBefore = db.prepare<[number], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE free_since < ?')
+  const freeOf = db.prepare<[string, number], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE account = ? AND free_since IS NOT NULL AND reserved_until<=?')
+  const freeBefore = db.prepare<[number, number], { account: string; hash: string }>('SELECT account, hash FROM parts WHERE free_since < ? AND reserved_until<=?')
   const link = db.prepare('INSERT OR IGNORE INTO file_parts (account, hash, path) VALUES (?, ?, ?)')
   const unlink = db.prepare('DELETE FROM file_parts WHERE account = ? AND path = ?')
   const taken = db.prepare('UPDATE parts SET free_since = NULL WHERE account = ? AND hash = ? AND free_since IS NOT NULL')
@@ -79,7 +79,31 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     if ((known !== undefined && known !== epochOf(db)) || seq > topOf(account)) throw new Refused('restart')
   }
   const placeOf = (account: string, hash: string): string => join(folder, account, hash.slice(0, 2), hash)
-  const has = (account: string, hash: string): boolean => part.get(account, hash) !== undefined && existsSync(placeOf(account, hash))
+  // 只缓存已核对过的这一版文件。旧库、等长替换、截短及压缩数据损坏都会重新核验。
+  const checked = new Map<string, string>()
+  const valid = (bytes: Uint8Array, hash: string, size: number) => bytes.byteLength === size && createHash('sha256').update(bytes).digest('hex') === hash
+  const has = (account: string, hash: string) => {
+    const row = part.get(account, hash)
+    if (!row) return false
+    const path = placeOf(account, hash)
+    const stat = lstatSync(path, { throwIfNoEntry: false, bigint: true })
+    if (stat?.isDirectory()) throw Object.assign(new Error('Expected a regular file'), { code: 'EISDIR' })
+    if (!stat?.isFile() || row.packed > PART || row.size > PART || stat.size !== BigInt(row.packed)) return false
+    const key = [stat.ino, stat.ctimeNs, stat.mtimeNs, row.size, row.packed].join('/')
+    if (checked.get(path) === key) return true
+    const data = readFileSync(path)
+    let raw: Buffer
+    try {
+      raw = row.packed < row.size ? gunzipSync(data, { maxOutputLength: PART }) : data
+    } catch {
+      return false
+    }
+    if (!valid(raw, hash, row.size)) return false
+    if (checked.size >= 4096) checked.clear()
+    checked.set(path, key)
+    return true
+  }
+  const reserve = db.prepare('UPDATE parts SET reserved_until=? WHERE account=? AND hash=? AND free_since IS NOT NULL')
   /** 每一段单独核对、提交。某一段失败，其他段已经删掉的文件不能跟着数据库一起回滚。 */
   const remove = db.transaction((account: string, hash: string) => {
     if (linked.get(account, hash)) taken.run(account, hash)
@@ -99,7 +123,7 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
   /** 放不放得下。不够时先删没有文件在用的 */
   const makeRoom = (account: string, more: number, keep: readonly string[] = []) => {
     if ((used.get(account)?.bytes ?? 0) + more <= limit) return
-    const free = freeOf.all(account).filter((p) => !keep.includes(p.hash))
+    const free = freeOf.all(account, now()).filter((p) => !keep.includes(p.hash))
     const back = free.reduce((sum, p) => sum + (part.get(account, p.hash)?.packed ?? 0), 0)
     if ((used.get(account)?.bytes ?? 0) - back + more > limit) throw new Refused('full')
     clear(free)
@@ -110,6 +134,7 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     const more = packed - (part.get(account, hash)?.packed ?? 0)
     if ((used.get(account)?.bytes ?? 0) + more > limit) throw new Refused('full')
     addPart.run({ account, hash, size, packed, now: now() })
+    reserve.run(now() + HOUR, account, hash)
     renameSync(half, placeOf(account, hash))
     return true
   }).immediate
@@ -117,6 +142,7 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     for (const hash of new Set(parts)) {
       link.run(account, hash, path)
       taken.run(account, hash)
+      db.prepare('UPDATE parts SET reserved_until=0 WHERE account=? AND hash=?').run(account, hash)
     }
   }
   /** 换成这几段。原来的段没有别的文件用了，就开始算它空着 */
@@ -130,18 +156,19 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
 
   async function readPart(account: string, hash: string): Promise<{ bytes: Buffer<ArrayBuffer>; packed: boolean }> {
     const found = part.get(account, hash)
-    if (!found) throw new Refused('notFound')
+    if (!found || !has(account, hash)) throw new Refused('notFound')
     const bytes = await readFile(placeOf(account, hash)).catch((e: NodeJS.ErrnoException) => {
       if (e.code === 'ENOENT') throw new Refused('notFound')
       throw e
     })
+    if (!has(account, hash)) throw new Refused('notFound')
     return { bytes, packed: found.packed < found.size }
   }
   /** 一段里的一截。只要两个字节时不用读整段 */
   async function slice(account: string, hash: string, from: number, to: number): Promise<Uint8Array<ArrayBuffer>> {
     const found = part.get(account, hash)
     if (!found) throw new Refused('notFound')
-    if (found.packed < found.size) return new Uint8Array(await unpack((await readPart(account, hash)).bytes)).slice(from, to)
+    if (found.packed < found.size) return new Uint8Array(await unpack((await readPart(account, hash)).bytes, { maxOutputLength: PART })).slice(from, to)
     const file = await open(placeOf(account, hash))
     try {
       const { buffer, bytesRead } = await file.read(new Uint8Array(to - from), 0, to - from, from)
@@ -153,6 +180,8 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
 
   const prepare = db.transaction((account: string, { epoch: known, path, seq, size, type, parts }: FileSave): FileSaved => {
     check(account, known, 0)
+    const book = bookOf(path)
+    if (book && db.prepare('SELECT 1 FROM erased_books WHERE account=? AND book=?').get(account, book)) throw new Refused('notFound')
     if (parts.length !== Math.ceil(size / PART)) throw new Refused('badRequest')
     const found = one.get(account, path)
     const there = found && fileOf(found)
@@ -162,7 +191,11 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       if (!there) throw new Refused('restart')
       return { state: 'other', file: there }
     }
-    const missing = [...new Set(parts)].filter((hash) => !has(account, hash))
+    const missing = [...new Set(parts)].filter((hash) => {
+      if (!has(account, hash)) return true
+      reserve.run(now() + HOUR, account, hash)
+      return false
+    })
     if (missing.length) return { state: 'missing', parts: missing }
     const from = topOf(account)
     if (parts.some((hash, n) => part.get(account, hash)?.size !== sizeOf(size, n))) throw new Refused('badRequest')
@@ -180,9 +213,19 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
     space: (account: string): CloudSpace => ({ used: inUse.get(account)?.bytes ?? 0, limit }),
     pull(account: string, from: number, known?: string): FilesPulled {
       check(account, known, from)
-      const rows = after.all(account, from, PAGE + 1)
-      const files = rows.slice(0, PAGE).map(fileOf)
-      return { epoch: epochOf(db), files, seq: files.at(-1)?.seq ?? from, more: rows.length > PAGE }
+      const files: CloudFile[] = []
+      let size = 0,
+        more = false
+      for (const row of after.iterate(account, from, PAGE + 1)) {
+        const file = fileOf(row)
+        size += Buffer.byteLength(JSON.stringify(file)) + 1
+        if (files.length === PAGE || (files.length && size > 2_000_000)) {
+          more = true
+          break
+        }
+        files.push(file)
+      }
+      return { epoch: epochOf(db), files, seq: files.at(-1)?.seq ?? from, more }
     },
     one: (account: string, path: string): CloudFile | null => {
       const found = one.get(account, path)
@@ -194,35 +237,66 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       if (result.state === 'missing') {
         // 清理硬盘放在清单事务之外。已有记录但硬盘上丢了的，补传时按实际差额检查。
         const more = result.parts.reduce((sum, hash) => sum + (part.get(account, hash) ? 0 : sizeOf(file.size, file.parts.indexOf(hash))), 0)
-        makeRoom(account, more, file.parts)
+        // 可以压缩的段只有收到后才知道实际大小。提交时统一按实际存储字节收费。
+        if (!file.type.startsWith('text/') && !file.type.startsWith('application/json')) makeRoom(account, more, file.parts)
+        else if (more + (used.get(account)?.bytes ?? 0) > limit) clear(freeOf.all(account, now()).filter((p) => !file.parts.includes(p.hash)))
       }
       return result
     },
+    // 同时清掉行和清单，离线设备再交旧内容时由 erased_books 挡住，直到重新上架。
+    erase: db.transaction((account: string, known: string, book: string, seenFiles: number, seenRows: number) => {
+      check(account, known, 0)
+      const removed = db.prepare("SELECT 1 FROM records WHERE account=? AND collection='books' AND id=? AND json_extract(body,'$.removedAt') IS NOT NULL")
+      if (!removed.get(account, book)) throw new Refused('badRequest')
+      const prefix = `books/${book}/`
+      const manifest = db.prepare<[string, string, string], { path: string; seq: number }>('SELECT path,seq FROM files WHERE account=? AND substr(path,1,length(?))=? AND parts IS NOT NULL').all(account, prefix, prefix)
+      const links = db.prepare<[string, string, string], { shelf: string; key: string; seq: number }>('SELECT shelf,key,seq FROM rows WHERE account=? AND shelf IN (?,?) AND body IS NOT NULL').all(account, explainsOf(book), soundsOf(book))
+      if (manifest.some((f) => f.seq > seenFiles) || links.some((r) => r.seq > seenRows)) throw new Refused('restart')
+      let seq = topOf(account)
+      for (const f of manifest) replace(account, f.path, ++seq, null)
+      let row = db.prepare<[string], { n: number }>('SELECT coalesce(max(seq),0) n FROM rows WHERE account=?').get(account)?.n ?? 0
+      const clear = db.prepare('UPDATE rows SET body=NULL,seq=? WHERE account=? AND shelf=? AND key=?')
+      for (const link of links) clear.run(++row, account, link.shelf, link.key)
+      db.prepare('INSERT OR IGNORE INTO erased_books VALUES(?,?)').run(account, book)
+    }).immediate,
     /** 删掉。后来别的设备又换过的不删 */
     drop: db.transaction((account: string, known: string, files: readonly { path: string; seq: number }[]): FilesDropped => {
       check(account, known, 0)
       const from = topOf(account)
       let to = from
       const dropped: FilesDropped['dropped'] = []
+      const inUse: string[] = []
+      const referenced = db.prepare("SELECT 1 FROM rows WHERE account=? AND body IS NOT NULL AND json_extract(body,'$.file')=? AND (shelf='words' OR shelf GLOB 'sounds/*') LIMIT 1")
       for (const { path, seq } of files) {
         const there = one.get(account, path)
-        if (!there || there.parts === null) dropped.push({ path, seq: there?.seq ?? 0 })
+        if (!there && seq === 0) {
+          replace(account, path, ++to, null)
+          dropped.push({ path, seq: to })
+        } else if (!there || there.parts === null) dropped.push({ path, seq: there?.seq ?? 0 })
         else if (there.seq === seq) {
+          if (referenced.get(account, path)) {
+            inUse.push(path)
+            continue
+          }
           replace(account, path, ++to, null)
           dropped.push({ path, seq: to })
         }
       }
-      return { dropped, from, to }
+      return { dropped, from, to, ...(inUse.length && { inUse }) }
     }).immediate as (account: string, known: string, files: readonly { path: string; seq: number }[]) => FilesDropped,
     /** 收一段。内容和指纹对不上的不要 */
     async putPart(account: string, hash: string, bytes: Uint8Array<ArrayBuffer>, packed: boolean): Promise<void> {
-      if (has(account, hash)) return
+      if (has(account, hash)) {
+        reserve.run(now() + HOUR, account, hash)
+        return
+      }
       const raw = packed ? await unpack(bytes, { maxOutputLength: PART }).catch(invalidPart) : bytes
       if (!raw.byteLength || raw.byteLength > PART || createHash('sha256').update(raw).digest('hex') !== hash) throw new Refused('badRequest')
       // 压了反而更大的，存原来的
       const kept = bytes.byteLength < raw.byteLength ? bytes : raw
       const place = placeOf(account, hash)
       mkdirSync(join(place, '..'), { recursive: true })
+      makeRoom(account, kept.byteLength - (part.get(account, hash)?.packed ?? 0), [hash])
       const half = `${place}.${randomUUID()}`
       let saved = false
       try {
@@ -241,7 +315,7 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       const parts: Buffer[] = []
       for (const hash of file.parts) {
         const { bytes, packed } = await readPart(account, hash)
-        parts.push(packed ? await unpack(bytes) : bytes)
+        parts.push(packed ? await unpack(bytes, { maxOutputLength: PART }) : bytes)
       }
       return Buffer.concat(parts)
     },
@@ -276,7 +350,26 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       }
     },
     /** 真的删掉空了很久的段。开着时每天做一次 */
-    sweep: (): void => clear(freeBefore.all(now() - KEEP)),
+    sweep(): void {
+      clear(freeBefore.all(now() - KEEP, now()))
+      checked.clear()
+      if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return
+      // 仅删除文件目录中可确认由上传生成、超过保留期且没有引用的孤儿文件。
+      for (const owner of readdirSync(folder, { withFileTypes: true })) {
+        if (!owner.isDirectory()) continue
+        const dir = join(folder, owner.name)
+        for (const bucket of readdirSync(dir, { withFileTypes: true })) {
+          if (!bucket.isDirectory() || !/^[a-f0-9]{2}$/.test(bucket.name)) continue
+          const parent = join(dir, bucket.name)
+          for (const f of readdirSync(parent, { withFileTypes: true })) {
+            if (!f.isFile() || !f.name.startsWith(bucket.name) || !/^[a-f0-9]{64}(?:\.[a-f0-9-]{36})?$/.test(f.name)) continue
+            if (f.name.length === 64 && (part.get(owner.name, f.name) || linked.get(owner.name, f.name))) continue
+            const path = join(parent, f.name)
+            if ((lstatSync(path, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < now() - KEEP) rmSync(path, { force: true })
+          }
+        }
+      }
+    },
   }
 }
 export type Files = ReturnType<typeof filesIn>

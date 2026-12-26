@@ -4,7 +4,7 @@ import { checkServer, hostOf, isChecked, readServer, sampleServer } from './conn
 const HERE = 'https://books.example.com'
 const SYNC = 'https://sync.example.com'
 const place = (origin: string) => vi.stubGlobal('location', { origin, host: new URL(origin).host, hostname: new URL(origin).hostname })
-const good = { app: 'yuibook', protocols: [1], url: SYNC, trusted: true, site: 'same-site' }
+const good = { app: 'yuibook', protocols: [2], url: SYNC, trusted: true, site: 'same-site' }
 const answer = (body: unknown, init: ResponseInit = {}) => {
   const ask = vi.fn(async (_url: string, _init: RequestInit) => new Response(typeof body === 'string' ? body : JSON.stringify(body), init))
   vi.stubGlobal('fetch', ask)
@@ -72,7 +72,7 @@ describe('测试连接', () => {
       ['<!doctype html>', 'foreign'],
       ['null', 'foreign'],
       [{ ...good, app: 'other' }, 'foreign'],
-      [{ ...good, protocols: [2] }, 'version'],
+      [{ ...good, protocols: [3] }, 'version'],
       [{ app: 'yuibook', speaks: 'new' }, 'version'],
       [{ ...good, site: 'cross-site', trusted: false }, 'untrusted'],
       [{ ...good, trusted: false }, 'untrusted'],

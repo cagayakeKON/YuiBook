@@ -35,8 +35,6 @@
     "manualHint": "View the steps available for your browser.",
     "promptCancelled": "Installation was cancelled. You can keep reading; direct install will reappear if your browser offers it again.",
     "offlineTitle": "Offline launch",
-    "readyShort": "Offline ready",
-    "updateShort": "Update ready",
     "updateReady": "A new version is ready and will apply next time you open YuiBook after closing older windows. Reading, playback, imports and sync are never interrupted.",
     "offline": {
       "ready": "Ready for offline launch. Downloaded books, saved explanations, notes and favorites keep working offline and resume sync once reconnected.",

@@ -421,7 +421,7 @@ test('同一台主机上的另一个端口：先从旧的退出，退不了就�
 test('原来通过检查的服务器不再信任本站时，停止登录，不发送密码和邀请链接', async () => {
   const page = await open()
   await switchTo(page, SYNC)
-  const ask = vi.fn(async (_input: string, _init: RequestInit) => Response.json({ app: 'yuibook', protocols: [1], url: SYNC, trusted: false, site: 'cross-site' }))
+  const ask = vi.fn(async (_input: string, _init: RequestInit) => Response.json({ app: 'yuibook', protocols: [2], url: SYNC, trusted: false, site: 'cross-site' }))
   vi.stubGlobal('fetch', ask)
   expect(await page.checkServer(SYNC, new AbortController().signal)).toEqual({ trouble: 'untrusted' })
   expect(page.isChecked(SYNC)).toBe(false)

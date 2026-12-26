@@ -73,7 +73,8 @@ test.describe('收藏里一次只念一条', () => {
     // 列表以外能按的，一样样都认得
     const head = new Set(await named(f.root.locator('header')))
     const { kind, filter, sort, columns, searchOpen, more, add } = ids.favorites
-    expect([...head].filter((id) => id !== searchOpen).sort()).toEqual([kind, filter, sort, columns, more, add].sort())
+    const layout = head.has(ids.favorites.display) ? ids.favorites.display : columns
+    expect([...head].filter((id) => id !== searchOpen).sort()).toEqual([kind, filter, sort, layout, more, add].sort())
     await page.getByTestId(more).click()
     await expect(page.getByTestId(menuSelect)).toBeVisible()
     expect(await named(page.getByRole('menu'))).toEqual([menuSelect, menuCopyAll, menuTags, mine, clearSamples])

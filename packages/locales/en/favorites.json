@@ -135,6 +135,7 @@
     "join": "Combine both in order",
     "joinAll": "Combine all in order",
     "version": "Version {{n}}",
+    "author": "Note by {{by}}",
     "mine": "My note",
     "write": "Write a note",
     "edit": "Edit note"

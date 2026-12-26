@@ -138,7 +138,7 @@ for (const lang of ['en', 'ja'] as const) {
   for (const id of ['yume', 'rasho', 'neko', 'ginga', 'oz', 'alice']) {
     test(`断网切换示例书 ${id} 到 ${lang}，只读预置解释`, async ({ app, services }) => {
       await app.start()
-      await app.goOffline()
+      await app.goOffline(true)
       await change(app, id, lang)
       await app.shelf.menu(id, 'Open')
       await expect(app.reader.root).toHaveAttribute('data-id', id)
@@ -150,7 +150,7 @@ for (const lang of ['en', 'ja'] as const) {
   }
   test(`断网切换到 ${lang}，四种示例和追问不请求 AI`, async ({ app, services }) => {
     await app.start()
-    await app.goOffline()
+    await app.goOffline(true)
     await native(app, lang)
     await app.nav.lookup.click()
     for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {

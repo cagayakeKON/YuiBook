@@ -1,9 +1,14 @@
-import { isLoopback, readAddresses } from '@yuibook/shared'
+import { isLoopback, readAddress, readAddresses } from '@yuibook/shared'
 import { z } from 'zod'
 
 const env = z.object({
   /** 应用的网址，例如 https://yuibook.example.com。链接用它拼，别的网站发来的请求按它拒绝 */
-  YUIBOOK_URL: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin),
+  YUIBOOK_URL: z.string().transform((url, ctx) => {
+    const parsed = readAddress(url, true)
+    if (parsed.origin) return parsed.origin
+    ctx.addIssue({ code: 'custom', message: '服务地址必须是 HTTPS 根地址或本机地址' })
+    return z.NEVER
+  }),
   /** 给登录签名用的，至少 32 个字符。换掉以后，所有设备都要重新登录 */
   YUIBOOK_SECRET: z.string().min(32),
   /** 数据库和文件放在哪个文件夹 */

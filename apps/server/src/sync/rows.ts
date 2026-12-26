@@ -18,8 +18,8 @@ export function rowsIn(db: Db) {
   const last = db.prepare<[string, string], { seq: number | null }>('SELECT max(seq) AS seq FROM rows WHERE account = ? AND shelf = ?')
   const after = db.prepare<[string, string, number, number], Row>('SELECT key, seq, body FROM rows WHERE account = ? AND shelf = ? AND seq > ? ORDER BY seq LIMIT ?')
   const one = db.prepare<[string, string, string], Row>('SELECT key, seq, body FROM rows WHERE account = ? AND shelf = ? AND key = ?')
+  const published = db.prepare('SELECT 1 FROM files WHERE account=? AND path=? AND parts IS NOT NULL')
   const changed = db.prepare<[string, number], { shelf: string }>('SELECT DISTINCT shelf FROM rows WHERE account = ? AND seq > ?')
-  const all = db.prepare<[string, string], { key: string }>('SELECT key FROM rows WHERE account = ? AND shelf = ? AND body IS NOT NULL')
   const put = db.prepare('INSERT INTO rows (account, shelf, key, seq, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, shelf, key) DO UPDATE SET seq = excluded.seq, body = excluded.body')
 
   const topOf = (account: string): number => top.get(account)?.seq ?? 0
@@ -39,7 +39,7 @@ export function rowsIn(db: Db) {
       let size = 0
       let more = false
       for (const row of after.iterate(account, shelf, from, PAGE + 1)) {
-        size += row.body?.length ?? 0
+        size += Buffer.byteLength(JSON.stringify(rowOf(row))) + 1
         if (rows.length === PAGE || (rows.length && size > PAGE_SIZE)) {
           more = true
           break
@@ -54,28 +54,35 @@ export function rowsIn(db: Db) {
       const from = topOf(account)
       const before = lastOf(account, shelf)
       let to = from
-      if (clear) for (const { key } of all.all(account, shelf)) put.run(account, shelf, key, ++to, null)
+      const book = /^(?:explains|sounds)\/(.+)$/.exec(shelf)?.[1]
+      if (book && rows.some((r) => r.body) && db.prepare('SELECT 1 FROM erased_books WHERE account=? AND book=?').get(account, book)) throw new Refused('notFound')
+      if (clear) throw new Refused('badRequest')
+      const deferred: string[] = []
       const saved: RowsPushed['saved'] = []
       const back: CloudRow[] = []
+      let bytes = 0
       for (const { key, seq, body } of rows) {
         const found = one.get(account, shelf, key)
         const there = found && rowOf(found)
-        // 刚在这一次里清掉的，不算别人改的
-        if (there && there.seq !== seq && !(clear && there.seq > from)) {
+        if (there && there.seq !== seq) {
           if (same(there.body, body)) saved.push({ key, seq: there.seq })
-          else back.push(there)
+          else {
+            bytes += Buffer.byteLength(JSON.stringify(there)) + 1
+            if (back.length && bytes > PAGE_SIZE) break
+            back.push(there)
+          }
           continue
         }
         if (!there && seq > 0) throw new Refused('restart')
-        // 本来就没有的，不用留一个“删掉了”
-        if (!there && body === null) {
-          saved.push({ key, seq: 0 })
+        if ((shelf === 'words' || shelf.startsWith('sounds/')) && typeof body?.file === 'string' && body.file && !published.get(account, body.file)) {
+          deferred.push(key)
           continue
         }
+        // 恢复空库时也保留删除凭据，避免后到的离线设备重新上传。
         put.run(account, shelf, key, ++to, body && JSON.stringify(body))
         saved.push({ key, seq: to })
       }
-      return { epoch: epochOf(db), saved, rows: back, last: before, from, to }
+      return { epoch: epochOf(db), saved, ...(deferred.length && { deferred }), rows: back, last: before, from, to }
     }).immediate as (account: string, known: string, shelf: string, clear: boolean, rows: CloudRow[]) => RowsPushed,
   }
 }

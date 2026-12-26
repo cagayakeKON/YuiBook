@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { routePath } from 'hono/route'
 import { secureHeaders } from 'hono/secure-headers'
 import { appsIn } from './apps/apps.ts'
-import { appRoutes, ISSUER_ONLY, OUTSIDE } from './apps/routes.ts'
+import { appRoutes, ISSUER_ONLY, MCP_BYTES, OUTSIDE } from './apps/routes.ts'
 import { accountsIn, Refused } from './auth/accounts.ts'
 import { cookiePrefix, createAuth, type FetchApp, IP_HEADER, ownCookies } from './auth/index.ts'
 import { linksIn } from './auth/links.ts'
@@ -54,7 +54,7 @@ function partitionLogin(headers: Headers, names: ReadonlySet<string>, issue?: st
   }
 }
 
-export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?: FetchApp) {
+export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?: FetchApp, recover = true) {
   const auth = await createAuth(db, config, fetchApp)
   const { sessionToken, sessionData, dontRememberToken } = (await auth.$context).authCookies
   const loginCookies = new Set([sessionToken.name, sessionData.name, dontRememberToken.name])
@@ -64,12 +64,12 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
   const rows = rowsIn(db)
   const files = filesIn(db, join(config.data, 'files'), config.space)
   const changes = changesIn(db, records, bell)
-  const apps = appsIn(db, config.url, changes)
+  const apps = appsIn(db, config.url, changes, recover)
   const accounts = accountsIn(db, auth, links, bell, apps)
   const mine = signedInOnly(auth, accounts)
   const atMost = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => refuse(c, 'badRequest') })
   const [small, middle, big, part] = [64 * 1024, 1024 * 1024, PUSH_MAX, PART + 1024].map(atMost) as [Limit, Limit, Limit, Limit]
-  const sizes: Record<string, Limit> = { '/mcp': middle, '/api/sync/push': big, '/api/rows/push': big, '/api/files/save': middle, '/api/files/drop': middle }
+  const sizes: Record<string, Limit> = { '/mcp': atMost(MCP_BYTES), '/api/sync/push': big, '/api/rows/push': big, '/api/files/save': middle, '/api/files/drop': middle }
 
   const prefix = cookiePrefix(config.url)
   const app = new Hono<Env>()
@@ -159,5 +159,5 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
     report(`${c.req.method} ${routePath(c)}`, e)
     return refuse(c, 'broken')
   })
-  return { app, accounts, files }
+  return { app, accounts, files, apps, changes }
 }

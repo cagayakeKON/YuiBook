@@ -47,7 +47,7 @@ test('词表里写原形，读音在上，词性和重音是短标签；书里�
 
 test('应用开着时断了网，再打开书，词性、重音和音标还在', async ({ app }) => {
   await app.start()
-  await app.goOffline()
+  await app.goOffline(true)
   await app.shelf.menu('yume', 'Open')
   await expect(tagsOf(await open(app, '敷いて')).locator('[data-id]')).toHaveText(['五段', '0'])
 })
@@ -68,6 +68,11 @@ test('标签用书的解释语言写，不跟着界面走', async ({ app }) => {
 
 test('以前收藏的单词也有标签和朗读按钮；查不到重音就不写', async ({ app }) => {
   await app.start('/favorites')
+  if ((app.page.viewportSize()?.width ?? 0) < 600) {
+    await app.favorites.display.click()
+    await app.favorites.showTags.click()
+    await app.favorites.doneDisplay.click()
+  }
   const tags = (text: string) => app.favorites.row(text).getByTestId(ids.word.tags).locator('[data-id]')
   await expect(tags('瓜実顔')).toHaveText(['名', '0·4'])
   await expect(tags('判然')).toHaveText(['副'])

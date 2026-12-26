@@ -25,5 +25,3 @@ export const companyOf = (redirect: string, clientId: string): string | null => 
   const site = isLocalAddress(redirect) ? siteOf(clientId) : siteOf(redirect)
   return site && (COMPANY[site] ?? site)
 }
-/** Google 要求一直用同一把刷新令牌，换了新的它不收 */
-export const keepsToken = (redirects: readonly string[]): boolean => redirects.some((r) => GOOGLE.includes(siteOf(r) ?? ''))

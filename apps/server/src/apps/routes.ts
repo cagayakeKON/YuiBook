@@ -4,7 +4,7 @@ import { appAnswer, appAsk, appManual, appScopes, appsOpen, isLocalAddress } fro
 import { isAPIError } from 'better-auth/api'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { Refused } from '../auth/accounts.ts'
-import { ACCOUNT_PAGE, type Auth, mcpAddress } from '../auth/index.ts'
+import { ACCOUNT_PAGE, type Auth, IP_HEADER, mcpAddress, tokenHash } from '../auth/index.ts'
 import { type Env, read, requestJson } from '../auth/routes.ts'
 import { report } from '../errors.ts'
 import type { Changes } from '../mcp/changes.ts'
@@ -14,6 +14,7 @@ import type { Records } from '../sync/records.ts'
 import type { Apps, Caller } from './apps.ts'
 import { mayAsk, mayRegister, siteOf } from './sites.ts'
 
+export const MCP_BYTES = 6_000_000
 const TOKEN = '/api/auth/oauth2/token'
 const REGISTER = '/api/auth/oauth2/register'
 const REVOKE = '/api/auth/oauth2/revoke'
@@ -40,7 +41,14 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
   const app = new Hono<Env>()
 
   // 说明文件：谁管授权、有哪些地址。Better Auth 做，网址在最上层
-  for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/api/auth/jwks']) app.get(path, (c) => auth.handler(c.req.raw))
+  for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/api/auth/jwks'])
+    app.get(path, async (c) => {
+      const reply = await auth.handler(c.req.raw)
+      if (!reply.ok || !path.endsWith('authorization-server')) return reply
+      const meta = (await reply.json()) as Record<string, unknown>
+      for (const key of ['introspection_endpoint', 'introspection_endpoint_auth_methods_supported', 'introspection_endpoint_auth_signing_alg_values_supported', 'userinfo_endpoint', 'end_session_endpoint']) delete meta[key]
+      return c.json(meta)
+    })
 
   app.get('/api/auth/oauth2/authorize', (c) => {
     const to = new URL(c.req.url)
@@ -50,7 +58,8 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
       return c.redirect(`${ACCOUNT_PAGE}?error=unknown_app`)
     }
     // 每次都让用户看一眼。没有写明给谁用的，就是给 /mcp；没有要“一直连着”的也给，不然过一小时就断
-    if (ask.get('prompt') !== 'none') ask.set('prompt', [...new Set([...(ask.get('prompt') ?? '').split(' ').filter(Boolean), 'consent'])].join(' '))
+    if (ask.get('prompt')?.split(' ').includes('none')) return c.json({ error: 'consent_required' }, 400)
+    ask.set('prompt', [...new Set([...(ask.get('prompt') ?? '').split(' ').filter(Boolean), 'consent'])].join(' '))
     if (!ask.has('resource')) ask.set('resource', mcpAddress(url))
     const wanted = (ask.get('scope') ?? '').split(' ').filter(Boolean)
     ask.set('scope', [...new Set([...(wanted.length ? wanted : appScopes), 'offline_access'])].join(' '))
@@ -59,23 +68,33 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
 
   app.post(TOKEN, async (c) => {
     const body = await c.req.text()
-    const given = new URLSearchParams(body).get('refresh_token')
+    const params = new URLSearchParams(body)
+    const refresh = params.get('grant_type') === 'refresh_token'
+    const given = params.getAll(refresh ? 'refresh_token' : 'code')
+    const parent = given.length === 1 && apps.exchange(tokenHash(given[0] ?? ''), refresh ? 'refresh' : 'code')
+    if (!parent) return c.json({ error: 'invalid_grant' }, 400)
     const reply = await auth.handler(again(c.req.raw, { body }))
-    if (!given || !reply.ok) return reply
-    const made = (await reply.clone().json()) as { refresh_token?: string }
-    if (!made.refresh_token || !apps.keepToken(given, made.refresh_token)) return reply
-    const headers = new Headers(reply.headers)
-    headers.delete('content-length')
-    return new Response(JSON.stringify({ ...made, refresh_token: given }), { status: reply.status, headers })
+    if (!reply.ok) return reply
+    const made = (await reply.clone().json()) as { access_token: string; refresh_token?: string; expires_in?: number }
+    if (!made.access_token || !apps.issued(parent, made)) return c.json({ error: 'invalid_grant' }, 400)
+    return reply
   })
-  app.post(REVOKE, (c) => auth.handler(c.req.raw))
+  app.post(REVOKE, async (c) => {
+    const body = await c.req.text()
+    const params = new URLSearchParams(body)
+    const reply = await auth.handler(again(c.req.raw, { body }))
+    const token = params.get('token')
+    if (reply.ok && token) apps.revoke(tokenHash(token), params.get('client_id'))
+    return reply
+  })
 
-  let lately: number[] = []
+  let lately: { ip: string; at: number }[] = []
   app.post(REGISTER, async (c) => {
     const now = Date.now()
-    lately = lately.filter((at) => at > now - 60_000)
-    if (lately.length >= PER_MINUTE) return c.json(WAIT, 429, { 'retry-after': '60' })
-    lately.push(now)
+    lately = lately.filter(({ at }) => at > now - 60_000)
+    const ip = c.req.header(IP_HEADER) ?? ''
+    if (lately.length >= 30 || lately.filter((r) => r.ip === ip).length >= PER_MINUTE) return c.json(WAIT, 429, { 'retry-after': '60' })
+    lately.push({ at: now, ip })
     apps.sweep(now)
     const asked = (await requestJson(c)) as Record<string, unknown> | null
     const redirects = Array.isArray(asked?.redirect_uris) ? asked.redirect_uris.map(String) : []
@@ -89,12 +108,12 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
     return auth.handler(again(c.req.raw, { body: JSON.stringify(Object.fromEntries(kept.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k]]])))) }))
   })
 
-  const handler = createMcpHandler((ctx) => mcpServer(ctx.authInfo?.extra?.who as Caller, { records, files, changes }), { onerror: (e) => report('/mcp', e) })
+  const handler = createMcpHandler((ctx) => mcpServer(ctx.authInfo?.extra?.who as Caller, { records, files, changes }), { maxRequestBodySize: MCP_BYTES, onerror: (e) => report('/mcp', e) })
   const guarded = requireMcpAuth(
     auth,
     async (request, claims) => {
       const app = String(claims.azp ?? '')
-      const who = apps.caller(String(claims.sub ?? ''), app, String(claims.scope ?? '').split(' '))
+      const who = apps.caller(String(claims.sub ?? ''), app, String(claims.scope ?? '').split(' '), tokenHash(request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''))
       // 断开了，或者总开关关了
       if (!who)
         return new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'This connection has been turned off in YuiBook' }, id: null }), {
@@ -136,7 +155,7 @@ export function appRoutes({ auth, apps, records, files, changes, mine, url, appS
     return c.json({ url })
   })
   const view = (c: Context<Env>) => c.json(apps.view(c.get('me').id))
-  app.get('/api/apps', mine, view)
+  app.get('/api/apps', mine, (c) => c.json(apps.view(c.get('me').id, c.req.query('before'), c.req.query('only'))))
   app.post('/api/apps/open', mine, async (c) => {
     apps.setOpen(c.get('me').id, (await read(c, appsOpen)).open)
     return view(c)

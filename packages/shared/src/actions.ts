@@ -55,11 +55,11 @@ export function addNew(favorites: Iterable<FavoriteRecord>, items: readonly NewI
 
 /** 在一条收藏上写笔记，空的就是去掉。by 是谁写的，用户自己写的不带；改过 AI 写的，就算用户的 */
 export function noteOn(favorite: FavoriteRecord, old: NoteRecord | undefined, text: string, now: number, by?: string): { favorite: FavoriteRecord; note: NoteRecord | null } {
-  const { by: _, ...kept } = old ?? {}
+  const { by: _, appId: __, ...kept } = old ?? {}
   const wrote = text.trim() !== '' && text !== old?.text
   return {
     favorite: { ...favorite, sample: false, updatedAt: now, ...(wrote && { notedAt: now }) },
-    note: text.trim() ? { ...kept, id: favorite.id, v: 1, updatedAt: now, text, ...(by && { by }) } : null,
+    note: text.trim() ? { ...kept, id: favorite.id, v: 1, updatedAt: now, text, ...(by ? { by } : !wrote && old?.by ? { by: old.by, appId: old.appId } : {}) } : null,
   }
 }
 /** 用户自己写过的、还有两份没有选的，AI 不能盖掉 */

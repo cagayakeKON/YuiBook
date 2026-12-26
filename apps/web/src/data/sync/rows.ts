@@ -15,6 +15,8 @@ export type RowsEar = (name: RowKind['name'], put: Body[], gone: string[]) => vo
 
 /** 一次请求大约这么大 */
 const PART = 1_000_000
+const digest = async (body: CloudRow['body']) => (body ? fingerprint(JSON.stringify(body)) : 'deleted')
+const hashes = async (rows: readonly CloudRow[]) => new Map(await Promise.all(rows.map(async (r) => [r.key, await digest(r.body)] as const)))
 /** 别的设备一直抢先，最多再合并这么多次，下一轮再说 */
 const TURNS = 20
 /** 这几格一直跟着。一本书的，打开过那本书才跟 */
@@ -27,9 +29,12 @@ const wireKey = async (key: string) => (key.startsWith(SHORT) || !cloudRow.shape
  * 解释、问答、朗读的说明、用量：一行一行地同步。
  * 本机改过的在 unsent 里有一行，和内容在同一次写入里，所以不用每次全部比一遍。
  */
-export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remote: RowsRemote, tell: RowsEar) {
+export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remote: RowsRemote, tell: RowsEar, published: (path: string) => boolean = () => true) {
   const watched = new Set(ALWAYS)
   let seen = 0
+  const held = new Set<string>()
+  const deferred = new Set<string>()
+  const conflictIds = new Set<string>()
   const kindOf = (shelf: string): RowKind => {
     const name = shelf.startsWith('explains/') ? 'explains' : shelf === SHELVES.answers ? 'answers' : shelf === SHELVES.usage ? 'days' : 'sounds'
     return kinds.find((k) => k.name === name) as RowKind
@@ -54,6 +59,13 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
       full.set(key, original)
     }
     const keys = rows.map((r) => kind.toHere(full.get(r.key) ?? r.key))
+    const stamps = await table.stamps(
+      shelf,
+      rows.map((r) => r.key),
+    )
+    const values = await hashes(rows)
+    const resolved: string[] = []
+    const conflicts: import('./cloudTable.ts').Conflict[] = []
     const unsent = kind.db.unsent
     const put: Body[] = []
     const gone: string[] = []
@@ -65,6 +77,26 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
         const key = keys[i] as string
         const here = mine[i]
         const theirs = body && { ...body, [kind.id]: key }
+        const stamp = stamps[i]
+        const row = rows[i] as CloudRow
+        const id = idOf(kind, key)
+        if (conflictIds.has(id) || stamp?.restoring) {
+          const digest = values.get(row.key)
+          if (same(here ?? null, theirs)) {
+            if (conflictIds.delete(id)) resolved.push(id)
+            sent.push(id)
+            return
+          }
+          // 恢复出的内容是上次确认版或它的直接前身。本机修改或确认过的删除应重新提交。
+          if (!conflictIds.has(id) && stamp?.digest && (digest === stamp.previous || digest === stamp.digest)) {
+            return
+          }
+          if (kind.name !== 'days' && !(kind.name === 'answers' && here && theirs && same(here.result, theirs.result))) {
+            conflicts.push({ id, key, kind: kind.name, seq: row.seq, mine: here ?? null, theirs, mark: marks[i]?.mark })
+            conflictIds.add(id)
+            return
+          }
+        }
         // 一边删了、一边改了，留下改过的：都是花钱做的，也可能是用户问的
         const now = marks[i] ? (here && theirs ? kind.merge(here, theirs) : (here ?? theirs)) : theirs
         if (marks[i] && same(now ?? null, theirs)) sent.push(idOf(kind, key))
@@ -78,7 +110,9 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
       await unsent.bulkDelete(sent)
       await kind.after?.(old)
     })
-    await table.setSeqs(shelf, rows, full)
+    if (resolved.length) await table.conflicts.bulkDelete(resolved)
+    if (conflicts.length) await table.conflicts.bulkPut(conflicts)
+    await table.setSeqs(shelf, rows, full, values)
     if (put.length || gone.length) tell(kind.name, put, gone)
   }
   async function pull(shelf: string, epoch: string): Promise<void> {
@@ -94,7 +128,7 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
   async function push(epoch: string): Promise<void> {
     for (const kind of kinds) {
       for (let turn = 0; ; turn++) {
-        const list = await kind.db.unsent.where('table').equals(kind.name).toArray()
+        const list = (await kind.db.unsent.where('table').equals(kind.name).toArray()).filter((u) => !held.has(u.id) && !deferred.has(u.id) && !conflictIds.has(u.id))
         if (!list.length) break
         if (turn === TURNS) throw new ServerTrouble('broken')
         for (const shelf of new Set(list.map((u) => kind.shelfOf(u.key)))) {
@@ -118,6 +152,11 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
       const name = names[i] as string
       if (name !== key) full.set(key, name)
       const body = found ? (name === key ? rest : { ...rest, [kind.id]: name }) : null
+      if (kind.name === 'sounds' && found && typeof found.file === 'string' && found.file && !published(found.file)) {
+        if (i) break
+        deferred.add((list[0] as Unsent).id)
+        return 1
+      }
       const mine = bytesOf(JSON.stringify(body))
       if (i && size + mine > PART) break
       size += mine
@@ -125,11 +164,12 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
     }
     // 大得交不上去的，只留在这台设备上
     if (size > PUSH_MAX - 10_000) {
-      await clear(kind, list.slice(0, rows.length))
+      for (const row of list.slice(0, rows.length)) held.add(row.id)
       return rows.length
     }
     const got = await remote.push(epoch, shelf, rows)
-    await table.setSeqs(shelf, got.saved, full)
+    if (got.deferred?.length) for (const [i, u] of list.entries()) if (got.deferred.includes(keys[i] as string)) deferred.add(u.id)
+    await table.setSeqs(shelf, got.saved, full, await hashes(rows))
     const saved = new Set(got.saved.map((s) => s.key))
     await clear(
       kind,
@@ -158,13 +198,45 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
   async function all(): Promise<void> {
     for (const kind of kinds) {
       const keys = await kind.table.toCollection().primaryKeys()
+      for (const entry of await table.deleted()) {
+        const cut = entry.id.indexOf(' ')
+        const shelf = entry.id.slice(0, cut)
+        if (kindOf(shelf).name === kind.name) keys.push(kind.toHere(entry.full ?? entry.id.slice(cut + 1)))
+      }
       await kind.db.unsent.bulkPut(keys.map((key) => unsentOf(kind.name, key)))
     }
   }
 
   return {
+    held: () => held.size,
+    async choose(id: string, seq: number, local: boolean, expected?: { mark?: number }) {
+      const c = await table.conflicts.get(id)
+      const kind = kinds.find((k) => k.name === c?.kind)
+      if (!c || !kind || (expected && expected.mark !== c.mark) || c.seq !== seq) throw new ServerTrouble('restart')
+      const value = (local ? c.mine : c.theirs) as Body | null
+      await kind.db.transaction('rw', kind.db.tables, async () => {
+        if (!same((await kind.table.get(c.key)) ?? null, c.mine)) throw new ServerTrouble('restart')
+        if (value) await kind.table.put(value)
+        else await kind.table.delete(c.key)
+        await kind.db.unsent.put(unsentOf(kind.name, c.key))
+      })
+      await table.conflicts.delete(id)
+      conflictIds.delete(id)
+      tell(kind.name, value ? [value] : [], value ? [] : [c.key])
+    },
     run(withPull = true): Promise<void> {
       return withRestart(async () => {
+        held.clear()
+        deferred.clear()
+        conflictIds.clear()
+        for (const c of await table.conflicts.where('kind').notEqual('files').toArray()) {
+          const kind = kinds.find((k) => k.name === c.kind)
+          if (!kind) continue
+          watched.add(kind.shelfOf(c.key))
+          conflictIds.add(c.id)
+          const mark = (await kind.db.unsent.get(c.id))?.mark
+          if (c.mark !== mark) await table.conflicts.update(c.id, { mark, mine: (await kind.table.get(c.key)) ?? null })
+        }
         const now = await table.place('rows')
         seen = now.seq
         let { epoch } = now

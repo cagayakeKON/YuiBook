@@ -6,11 +6,14 @@ export const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
 export const CHATGPT = 'https://chatgpt.com/connector_platform_oauth_redirect'
 export const GEMINI = 'https://oauth-redirect.googleusercontent.com/r/user_provided_mcp'
 
+// 认证库的内存限流跨测试实例共享，每个模拟客户端使用独立地址。
+let connections = 0
 /** 外面的一个应用（Claude、ChatGPT、Gemini），用官方的客户端走完整的授权 */
 export class Outside implements OAuthClientProvider {
   known: StoredOAuthClientInformation | undefined
   saved: OAuthTokens | undefined
   asking: URL | null = null
+  private readonly ip = `10.1.${++connections >> 8}.${connections & 255}`
   private verifier = ''
   private found: OAuthDiscoveryState | undefined
   readonly redirectUrl: string
@@ -48,7 +51,11 @@ export class Outside implements OAuthClientProvider {
   discoveryState = () => this.found
 
   /** 外面的应用从自己的服务器发来，没有 Cookie，也没有 Origin */
-  fetch = async (url: string | URL, init?: RequestInit): Promise<Response> => this.server.app.request(String(url), init)
+  fetch = async (url: string | URL, init?: RequestInit): Promise<Response> => {
+    const headers = new Headers(init?.headers)
+    headers.set('x-forwarded-for', this.ip)
+    return this.server.app.request(String(url), { ...init, headers })
+  }
   private transport = () => new StreamableHTTPClientTransport(new URL(`${URL_HERE}/mcp`), { authProvider: this, fetch: this.fetch })
 
   /** 用户在这台设备上点允许。返回跳回去的网址 */
@@ -88,11 +95,11 @@ export class Outside implements OAuthClientProvider {
   /** 用一个工具，拿回它说的 */
   async use(name: string, input: Record<string, unknown> = {}) {
     if (!this.client) throw new Error('还没有连上')
-    const { content, isError } = (await this.client.callTool({ name, arguments: input })) as { content: { text: string }[]; isError?: boolean }
+    const { content, isError, structuredContent } = (await this.client.callTool({ name, arguments: input })) as { content: { text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> }
     const text = content[0]?.text ?? ''
     // biome-ignore lint/suspicious/noExplicitAny: 测试里直接看它回答了什么
     const said: any = /^[[{]/.test(text) ? JSON.parse(text) : text
-    return { said, wrong: isError === true }
+    return { said, wrong: isError === true, structuredContent }
   }
   tools = async () => (await this.client?.listTools())?.tools ?? []
 }

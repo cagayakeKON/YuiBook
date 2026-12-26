@@ -5,10 +5,13 @@ import { expect, test } from 'vitest'
 import { readConfig } from './config.ts'
 import { openDb } from './db/index.ts'
 
-const right = { YUIBOOK_URL: 'https://yui.test/some/path', YUIBOOK_SECRET: 'k'.repeat(32), YUIBOOK_DATA: '/data' }
+const right = { YUIBOOK_URL: 'https://yui.test/', YUIBOOK_SECRET: 'k'.repeat(32), YUIBOOK_DATA: '/data' }
 
-test('网址只留前面那一段，没写的用默认的', () => {
+test('完整根网址，没写的用默认的', () => {
   expect(readConfig(right)).toEqual({ url: 'https://yui.test', secret: 'k'.repeat(32), data: '/data', port: 5182, behindProxy: false, space: 20 * 1024 ** 3, appSites: [], trustedOrigins: [] })
+})
+test('公网只接受 HTTPS 根地址', () => {
+  for (const url of ['http://yui.test', 'https://yui.test/some/path', 'https://user:secret@yui.test', 'https://yui.test/?x']) expect(() => readConfig({ ...right, YUIBOOK_URL: url })).toThrow(/YUIBOOK_URL/)
 })
 test('缺了、不对的，说出是哪几个，不说填了什么', () => {
   const start = () => readConfig({ ...right, YUIBOOK_SECRET: 'tooshort', YUIBOOK_URL: 'ftp://yui.test' })

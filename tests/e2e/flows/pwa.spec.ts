@@ -430,6 +430,11 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
 })
 
 test.describe('Safari 首次导入引导、账号合并与分开选择及主屏幕恢复', () => {
+  test.beforeEach(async ({ page, browserName }) => {
+    // 书架闲置后的安装提示会消耗同一次引导。只预置书架提示已出现，保留首次导入引导和全新的书库。
+    if (browserName === 'webkit') await page.addInitScript(() => localStorage.setItem('yuibook.pwa.installHintSeen', '1'))
+  })
+
   test('Safari 首次导入保留草稿并记住关闭，合并后在全新主屏幕应用中登录同一账号恢复书和笔记', async ({ app, baseURL, browser, browserName, page }) => {
     test.skip(browserName !== 'webkit', 'Safari 引导流程在 WebKit iPad 环境中验证')
     test.slow()

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
 import { hostOf } from '../../data/connection.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
-import { needsSignIn, syncNow, useCloud, useSync } from '../../data/sync/index.ts'
+import { needsSignIn, syncNow, useCloud, useConflicts, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
@@ -114,10 +114,12 @@ function ServerLine() {
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {
   const { t } = useTranslation('account')
-  const { at, working, trouble, waiting, held } = useSync()
+  const { at, working, trouble, waiting: queued, held } = useSync()
+  const items = useConflicts((s) => s.items)
+  const waiting = Math.max(0, queued - items.filter((i) => i.mark !== undefined).length)
   const status = () => {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
-    if (working || (at === null && !trouble && !waiting && !held)) return t('sync.working')
+    if (working || (at === null && !trouble && !waiting && !held && !items.length)) return t('sync.working')
     if (trouble && isNetwork(trouble) && trouble !== 'offline') return [whyNot(trouble, t), waiting ? t('sync.pending', { count: waiting }) : t('sync.later')].join(' ')
     if (trouble) {
       const kind = trouble !== 'offline' ? 'failed' : navigator.onLine ? 'unreachable' : 'offline'
@@ -125,10 +127,11 @@ function SyncLine({ expired }: { expired: boolean }) {
     }
     if (held && !waiting) return t('sync.held', { count: held })
     if (waiting) return t('sync.pending', { count: waiting })
+    if (items.length) return t('sync.conflicts', { count: items.length })
     return Date.now() - (at ?? 0) < 60_000 ? t('sync.now') : t('sync.at', { at })
   }
   return (
-    <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (waiting || held ? 'pending' : at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
+    <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (waiting || held || items.length ? 'pending' : at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
       {!expired && (
         <Button testId={ids.account.syncNow} variant="tonal" disabled={working} onClick={() => void syncNow()}>
           {t('sync.button')}
@@ -141,6 +144,7 @@ function SyncLine({ expired }: { expired: boolean }) {
 function Elsewhere() {
   const { t } = useTranslation('account')
   const books = useData(booksElsewhere)
+  const { items, choose } = useConflicts()
   const held = useSync((s) => (s.waiting || s.trouble ? s.held : 0))
   return (
     <>
@@ -149,6 +153,34 @@ function Elsewhere() {
           {t('sync.elsewhere', { count: books })}
         </FootNote>
       )}
+      {items.length > 0 && <FootNote data-testid={ids.account.conflicts}>{t('sync.choose')}</FootNote>}
+      {items.map((item) => {
+        const describe = (value: unknown) => {
+          if (value === null) return t('sync.deleted')
+          const data = item.kind === 'files' ? (value as { data: unknown }).data : value
+          return data instanceof Blob || data instanceof ArrayBuffer ? t('sync.bytes', { size: data instanceof Blob ? data.size : data.byteLength }) : JSON.stringify(data).slice(0, 180)
+        }
+        const select = async (local: boolean) => {
+          await accountRequest(() => choose(item, local), t)
+        }
+        return (
+          <div key={item.id} style={{ overflowWrap: 'anywhere' }}>
+            <FootNote>{item.key}</FootNote>
+            <FootNote>
+              {t('sync.local')} · {describe(item.mine)}
+            </FootNote>
+            <FootNote>
+              {t('sync.remote')} · {describe(item.theirs)}
+            </FootNote>
+            <Button testId={ids.account.useLocal} onClick={() => void select(true)}>
+              {t('sync.useLocal')}
+            </Button>
+            <Button testId={ids.account.useRemote} onClick={() => void select(false)}>
+              {t('sync.useRemote')}
+            </Button>
+          </div>
+        )
+      })}
       {held > 0 && (
         <FootNote data-testid={ids.account.held} sx={{ mt: 3 }}>
           {t('sync.held', { count: held })}

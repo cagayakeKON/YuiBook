@@ -339,7 +339,9 @@ export class App extends Base {
 
   offline = false
   /** 打开时要先取好的（字体、词表）都到了再断网 */
-  async goOffline() {
+  async goOffline(withSampleTables = false) {
+    // 书架空闲以后才取词表。网络先安静半秒并不保证这两次请求已经开始。
+    if (withSampleTables) await this.page.waitForFunction(() => ['ja', 'en'].every((lang) => performance.getEntriesByName(new URL('/words/' + lang + '.bin', location.href).href).length > 0))
     await this.page.evaluate(() => document.fonts.ready)
     await this.page.waitForLoadState('networkidle')
     this.offline = true

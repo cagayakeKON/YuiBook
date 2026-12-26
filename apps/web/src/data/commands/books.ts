@@ -5,10 +5,16 @@ import { bodyOf } from '../queries/shelf.ts'
 import { defineCommand, drop, type PlanContext, patch, put } from './core.ts'
 
 const id = { bookId: z.string() }
+const anchor = (c: PlanContext, id: string, sentence: string | null) => {
+  const book = sentence && c.library.book(id)
+  if (!book || !sentence) return null
+  const text = book.sentences[book.indexOf(sentence)]?.text
+  return text && text.length <= 32000 ? text : null
+}
 const progress = (c: PlanContext, bookId: string, change: { sentenceId: string | null; on?: string | undefined } | { openedAt: number }) => {
   const { on: before, ...old } = c.records.progress.get(bookId) ?? { sentenceId: null, openedAt: 0 }
   // 在哪种设备上读到的，跟着位置一起换
-  const { on, ...rest } = 'sentenceId' in change ? { readAt: c.now, on: undefined, ...change } : { on: before, ...change }
+  const { on, ...rest } = 'sentenceId' in change ? { anchorText: anchor(c, bookId, change.sentenceId), readAt: c.now, on: undefined, ...change } : { on: before, ...change }
   return put('progress', { id: bookId, v: 1, ...old, ...rest, ...(on && { on }), updatedAt: c.now })
 }
 
@@ -22,7 +28,7 @@ export const setProgress = defineCommand({
   name: 'progress.set',
   description: '记下读到哪一句',
   input: z.object({ ...id, sentenceId: z.string(), on: z.string().optional() }),
-  plan: (c, { bookId, ...x }) => (c.records.progress.get(bookId)?.sentenceId === x.sentenceId ? [] : [progress(c, bookId, x)]),
+  plan: (c, { bookId, ...x }) => (c.records.progress.get(bookId)?.sentenceId === x.sentenceId && c.records.progress.get(bookId)?.anchorText === anchor(c, bookId, x.sentenceId) ? [] : [progress(c, bookId, x)]),
 })
 export const restartBook = defineCommand({
   name: 'book.restart',

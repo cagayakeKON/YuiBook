@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { CloudRow, FileSaved, FilesDropped, FilesPulled, RowsPulled, RowsPushed, ShelvesChanged } from '@yuibook/shared'
@@ -49,24 +49,49 @@ describe('一行一行的', () => {
     expect((await push(d, 'answers', [row('q', { text: '晚到的' }, 1)])).body).toMatchObject({ saved: [], rows: [{ key: 'q', seq: 2, body: { text: '新' } }] })
     expect((await push(d, 'answers', [row('q', { text: '新' }, 1)])).body).toMatchObject({ saved: [{ key: 'q', seq: 2 }], rows: [], from: 2, to: 2 })
   })
-  test('删掉的留着一行；从来没有过的不用留', async () => {
+  test('即使恢复为空库，也保留设备提交的删除凭据', async () => {
     const d = await joined(server, EMAIL)
     await push(d, 'answers', [row('q', { n: 1 })])
     expect((await push(d, 'answers', [row('q', null, 1), row('没有过', null)])).body).toMatchObject({
       saved: [
         { key: 'q', seq: 2 },
-        { key: '没有过', seq: 0 },
+        { key: '没有过', seq: 3 },
       ],
-      to: 2,
+      to: 3,
     })
-    expect((await pull(d, 'answers')).body.rows).toEqual([{ key: 'q', seq: 2, body: null }])
+    expect((await pull(d, 'answers')).body.rows).toEqual([
+      { key: 'q', seq: 2, body: null },
+      { key: '没有过', seq: 3, body: null },
+    ])
   })
-  test('一格全部清掉，再放新的，一次做完', async () => {
+  test('中文行和批量冲突按 UTF-8 切页，超过目标的第一行也完整可取', async () => {
+    const d = await joined(server, EMAIL)
+    const list = ['甲', '乙', '丙'].map((s, i) => row(s, { text: s.repeat(i === 0 ? 700000 : 400000) }))
+    expect((await push(d, 'answers', list)).status).toBe(200)
+    let seq = 0
+    for (const item of list) {
+      const page = (await pull(d, 'answers', seq)).body
+      expect(page.rows.map((r) => r.key)).toEqual([item.key])
+      expect(page.rows[0]?.body?.text === item.body?.text).toBe(true)
+      seq = page.seq
+    }
+    const conflict = await push(
+      d,
+      'answers',
+      list.map((r) => row(r.key, null)),
+    )
+    expect(conflict.body.rows.map((r) => r.key)).toEqual(['甲'])
+    expect(conflict.body.saved).toEqual([])
+  })
+  test('拒绝没有版本条件的整格清空', async () => {
     const d = await joined(server, EMAIL)
     await push(d, 'explains/a', [row('1', { n: 1 }), row('2', { n: 2 })])
-    expect((await push(d, 'explains/a', [row('1', { n: 5 })], { clear: true })).body).toMatchObject({ saved: [{ key: '1' }], rows: [], last: 2 })
+    expect((await push(d, 'explains/a', [row('1', { n: 5 })], { clear: true })).status).toBe(400)
     const rows = (await pull(d, 'explains/a')).body.rows
-    expect(rows.filter((r) => r.body)).toMatchObject([{ key: '1', body: { n: 5 } }])
+    expect(rows.filter((r) => r.body)).toMatchObject([
+      { key: '1', body: { n: 1 } },
+      { key: '2', body: { n: 2 } },
+    ])
     expect(rows).toHaveLength(2)
   })
   test('很多行分几次给；别的账号看不到；备份恢复过要从头来', async () => {
@@ -108,6 +133,22 @@ const list = async (d: Device, after = 0) => ((await d.send('GET', `/api/files?a
 const onDisk = () => (readdirSync(join(server.data, 'files'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()) ?? []).length
 
 describe('文件', () => {
+  test('旧网页删除无效，声音说明换好以前保留旧文件', async () => {
+    const d = await joined(server, EMAIL)
+    const path = 'books/a/speech/1.mp3'
+    await upload(d, path, await cut(words('a'), 'audio/mpeg'))
+    const body = { epoch: epoch(), files: [{ path, seq: 1 }] }
+    const drop = () => d.send('POST', '/api/files/drop', { ...body, protocol: 2 })
+    expect((await d.send('POST', '/api/files/drop', body)).status).toBe(400)
+    expect((await push(d, 'sounds/a', [{ key: 'one', seq: 0, body: { file: path } }])).status).toBe(200)
+    const delayed = await push(d, 'sounds/a', [{ key: 'one', seq: 1, body: { file: 'not-yet.mp3' } }])
+    expect(delayed.body.deferred).toEqual(['one'])
+    expect((await pull(d, 'sounds/a')).body.rows[0]?.body?.file).toBe(path)
+    expect((await drop()).body.inUse).toEqual([path])
+    expect((await list(d)).files[0]?.file).toBeTruthy()
+    await push(d, 'sounds/a', [{ key: 'one', seq: 1, body: null }])
+    expect((await drop()).body.dropped).toHaveLength(1)
+  })
   test('先说缺哪几段，传好再交就存下了；另一台拿得到一样的内容', async () => {
     const d = await joined(server, EMAIL)
     const text = await cut(words('{"text":"雨"}'.repeat(300)), 'application/json')
@@ -158,7 +199,7 @@ describe('文件', () => {
     await upload(d, 'books/a/outline.json', b as Cut, 1)
     expect((await save(d, 'books/a/outline.json', c as Cut, 1)).body).toMatchObject({ state: 'other', file: { seq: 2, file: { parts: (b as Cut).parts } } })
     await upload(d, 'books/b/outline.json', b as Cut)
-    const drop = async (files: { path: string; seq: number }[]) => ((await d.send('POST', '/api/files/drop', { epoch: epoch(), files })) as Reply<FilesDropped>).body
+    const drop = async (files: { path: string; seq: number }[]) => ((await d.send('POST', '/api/files/drop', { protocol: 2, epoch: epoch(), files })) as Reply<FilesDropped>).body
     expect((await drop([{ path: 'books/a/outline.json', seq: 1 }])).dropped).toEqual([])
     expect(
       (
@@ -169,9 +210,12 @@ describe('文件', () => {
       ).dropped,
     ).toEqual([
       { path: 'books/a/outline.json', seq: 4 },
-      { path: '没有过', seq: 0 },
+      { path: '没有过', seq: 5 },
     ])
-    expect((await list(d, 3)).files).toEqual([{ path: 'books/a/outline.json', seq: 4, file: null }])
+    expect((await list(d, 3)).files).toEqual([
+      { path: 'books/a/outline.json', seq: 4, file: null },
+      { path: '没有过', seq: 5, file: null },
+    ])
     expect(onDisk()).toBe(2)
     server.files.sweep()
     expect(onDisk()).toBe(2)
@@ -196,7 +240,7 @@ describe('文件', () => {
     const d = await joined(server, EMAIL)
     const files = await Promise.all(['一', '二', '三'].map((name) => cut(words(name), 'text/plain')))
     for (const f of files) await put(d, f.parts[0] as string, f.pieces[0] as Uint8Array<ArrayBuffer>)
-    server.db.exec("UPDATE parts SET free_since = rowid; CREATE TEMP TRIGGER failSecond BEFORE DELETE ON parts WHEN OLD.rowid = 2 BEGIN SELECT RAISE(ABORT, 'failed'); END")
+    server.db.exec("UPDATE parts SET free_since = rowid, reserved_until=0; CREATE TEMP TRIGGER failSecond BEFORE DELETE ON parts WHEN OLD.rowid = 2 BEGIN SELECT RAISE(ABORT, 'failed'); END")
     const left = () => server.db.prepare('SELECT hash FROM parts').all()
     const next = await cut(words('四'), 'text/plain')
     const { id } = await d.account()
@@ -258,7 +302,7 @@ describe('文件', () => {
     expect(await got.text()).toBe('雨')
     // 同一段又给另一份文件用过，删掉另一份也不能误删它。
     await upload(d, 'y', file)
-    await d.send('POST', '/api/files/drop', { epoch: epoch(), files: [{ path: 'y', seq: 2 }] })
+    await d.send('POST', '/api/files/drop', { protocol: 2, epoch: epoch(), files: [{ path: 'y', seq: 2 }] })
     later.sweep()
     expect((await d.ask('GET', `/api/files/parts/${file.parts[0]}`)).status).toBe(200)
   })
@@ -311,6 +355,50 @@ describe('文件', () => {
     expect((await save(other, 'x', file)).body).toMatchObject({ state: 'missing' })
     expect((await list(other)).files).toEqual([])
   })
+  test('等长坏段可用正确内容补回，共享它的两份文件都能读', async () => {
+    const d = await joined(server, EMAIL)
+    const f = await cut(words('文件内容'), 'text/plain')
+    const { id } = await d.account()
+    const hash = f.parts[0] as string
+    await upload(d, 'a', f)
+    await upload(d, 'b', f)
+    writeFileSync(join(server.data, 'files', id, hash.slice(0, 2), hash), new Uint8Array(f.size))
+    expect((await save(d, 'a', f)).body).toMatchObject({ state: 'missing', parts: [hash] })
+    await put(d, hash, f.pieces[0] as Uint8Array<ArrayBuffer>)
+    for (const path of ['a', 'b']) expect((await server.files.whole(id, path))?.toString()).toBe('文件内容')
+  })
+  test('整书删除核对两个版本，中断全部回滚，旧上传不能让书回来', async () => {
+    const d = await joined(server, EMAIL)
+    const { id } = await d.account()
+    const f = await cut(words('文字'), 'text/plain')
+    const path = 'books/b/text/c001.json'
+    await upload(d, path, f)
+    await push(d, 'explains/b', [row('one', { text: 'a' })])
+    server.db.prepare("INSERT INTO records(account,collection,id,seq,at,body) VALUES(?,'books','b',1,1,?)").run(id, JSON.stringify({ removedAt: 1 }))
+    const erase = (files = 1) => d.send('POST', '/api/files/erase-book', { epoch: epoch(), book: 'b', files, rows: 1 })
+    expect((await erase(0)).status).toBe(409)
+    expect((await d.send('POST', '/api/files/drop', { epoch: epoch(), files: [{ path, seq: 1 }] })).status).toBe(400)
+    server.db.exec("CREATE TRIGGER interrupt BEFORE UPDATE ON rows BEGIN SELECT RAISE(ABORT,'fault'); END")
+    expect((await erase()).status).toBe(500)
+    expect(server.files.one(id, path)?.file).toBeTruthy()
+    server.db.exec('DROP TRIGGER interrupt')
+    expect((await erase()).status).toBe(204)
+    expect((await erase()).status).toBe(204)
+    expect((await save(d, path, f)).status).toBe(404)
+    expect((await push(d, 'explains/b', [row('two', { text: 'late' })])).status).toBe(404)
+    expect(server.files.one(id, path)?.file).toBeNull()
+  })
+  test('压缩后放得下的 JSON 和在传的新段按实际空间保留', async () => {
+    server.close()
+    server = await startServer(undefined, 80)
+    const d = await joined(server, EMAIL)
+    const f = await cut(words('a'.repeat(1000)), 'application/json')
+    expect((await save(d, 'a', f)).body).toMatchObject({ state: 'missing' })
+    const hash = f.parts[0] as string
+    expect((await put(d, hash, new Uint8Array(gzipSync(f.pieces[0] as Uint8Array)), 'application/gzip')).status).toBe(204)
+    expect((await save(d, 'b', await cut(words('z'.repeat(75)), 'audio/mp3'))).status).toBe(413)
+    expect((await save(d, 'a', f)).body).toMatchObject({ state: 'saved' })
+  })
   test('满了就说满了，还没开始传就知道；删掉一些又放得下，先清没有人用的', async () => {
     server.close()
     server = await startServer(undefined, PART + 1000)
@@ -321,7 +409,7 @@ describe('文件', () => {
     const two = await cut(noise(PART - 5, 5), 'audio/mpeg')
     const no = await save(d, 'books/a/audio/2.mp3', two)
     expect([no.status, no.body.problem]).toEqual([413, 'full'])
-    await d.send('POST', '/api/files/drop', { epoch: epoch(), files: [{ path: 'books/a/audio/1.mp3', seq: 1 }] })
+    await d.send('POST', '/api/files/drop', { protocol: 2, epoch: epoch(), files: [{ path: 'books/a/audio/1.mp3', seq: 1 }] })
     expect(await upload(d, 'books/a/audio/2.mp3', two)).toMatchObject({ state: 'saved' })
     expect((await d.send('GET', '/api/files/space')).body).toEqual({ used: PART - 5, limit: PART + 1000 })
     expect(onDisk()).toBe(1)

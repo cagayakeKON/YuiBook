@@ -94,7 +94,7 @@ export function Noting({ v }: { v: FavoriteView }) {
   return (
     <Root>
       <header>
-        <h2>{t('note.mine')}</h2>
+        <h2 style={{ overflowWrap: 'anywhere' }}>{both?.by && !two ? t('note.author', { by: both.by }) : t('note.mine')}</h2>
         {!two &&
           !editing &&
           (v.note ? (

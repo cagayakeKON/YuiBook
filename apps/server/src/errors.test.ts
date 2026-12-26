@@ -40,7 +40,7 @@ test('原始录音段丢失时结束音频流并隐藏文件路径', async ({ on
   })
   const files = filesIn(db, '.', 1024)
   db.exec(`INSERT INTO files VALUES ('a','audio',1,3,'audio/ogg','["missing"]');
-           INSERT INTO parts VALUES ('a','missing',3,3,NULL)`)
+           INSERT INTO parts VALUES ('a','missing',3,3,NULL,0)`)
   const log = capture()
   const audio = files.listen('a', 1)
   if (!audio) throw new Error('没有建立音频流')

@@ -31,6 +31,7 @@ export interface Whole {
   run(pull?: boolean): Promise<void>
   /** 还有几处没有交上去 */
   waiting(): Promise<number>
+  conflicts?(): Promise<number>
   complete?(at: number): Promise<void>
   /** 太大、交不上去的有几条 */
   held(): number
@@ -103,7 +104,7 @@ export function keepSynced(sync: Whole, { set, openBell, alone, isVisible, onSig
           const waiting = await sync.waiting()
           const at = Date.now()
           const held = sync.held()
-          const complete = !waiting && !held
+          const complete = !waiting && !held && !(await sync.conflicts?.())
           if (complete) await sync.complete?.(at)
           set({ trouble: null, waiting, held, ...(complete && { at }) })
           report({ area: 'sync', level: 'info', code: complete ? 'sync.done' : 'sync.pending' })

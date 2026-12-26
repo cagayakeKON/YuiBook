@@ -90,6 +90,23 @@ const STEPS = [
   ) STRICT;
   CREATE TABLE app_receipts (account TEXT NOT NULL, request TEXT NOT NULL, allowed INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account, request)) STRICT;
   CREATE TABLE app_revisions (account TEXT PRIMARY KEY, version INTEGER NOT NULL) STRICT`,
+  `CREATE TABLE app_tickets (
+    hash TEXT PRIMARY KEY, account TEXT NOT NULL, app TEXT NOT NULL, kind TEXT NOT NULL,
+    until_ms INTEGER NOT NULL, grant_id TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX ticket_owner ON app_tickets(account,app,until_ms);
+  CREATE INDEX ticket_expiry ON app_tickets(until_ms);
+  CREATE INDEX change_expiry ON app_changes(at);
+  CREATE INDEX record_lookup ON records(account,collection,seq);
+  ALTER TABLE parts ADD COLUMN reserved_until INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE records ADD COLUMN restored_seq INTEGER;
+  CREATE TABLE erased_books(account TEXT NOT NULL,book TEXT NOT NULL, PRIMARY KEY(account,book)) STRICT;
+  CREATE TRIGGER restored_book AFTER UPDATE OF body ON records WHEN NEW.collection='books' AND NEW.body IS NOT NULL AND json_extract(NEW.body,'$.removedAt') IS NULL
+    BEGIN DELETE FROM erased_books WHERE account=NEW.account AND book=NEW.id;END;
+  CREATE INDEX favorite_created ON records(account,collection,json_extract(body,'$.createdAt') DESC,id);
+  CREATE INDEX edit_book ON records(account,collection,json_extract(body,'$.bookId')) WHERE collection='edits' AND body IS NOT NULL;
+  CREATE INDEX favorite_text ON records(account,collection,json_extract(body,'$.text')) WHERE collection='favorites' AND body IS NOT NULL`,
+  `CREATE INDEX sound_file ON rows(account,json_extract(body,'$.file')) WHERE body IS NOT NULL AND (shelf='words' OR shelf GLOB 'sounds/*')`,
 ]
 
 /** 这份数据库的编号。从备份恢复以后会换一个，设备看到不一样就从头比一遍。每次都现读，开着时恢复也认得出 */

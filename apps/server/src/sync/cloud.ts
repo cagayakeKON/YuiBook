@@ -1,4 +1,4 @@
-import { changedAsk, type FileSaved, fileSave, filesDrop, rowsAsk, rowsPush } from '@yuibook/shared'
+import { changedAsk, eraseBook, type FileSaved, fileSave, filesDrop, rowsAsk, rowsPush } from '@yuibook/shared'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import type { z } from 'zod'
 import { Refused } from '../auth/accounts.ts'
@@ -40,6 +40,13 @@ export function cloudRoutes(mine: MiddlewareHandler<Env>, rows: Rows, files: Fil
     return c.json(done)
   })
 
+  app.post('/api/files/erase-book', mine, async (c) => {
+    const { epoch, book, files: seenFiles, rows: seenRows } = await read(c, eraseBook)
+    const { id } = c.get('me')
+    files.erase(id, epoch, book, seenFiles, seenRows)
+    bell.ring(id)
+    return c.body(null, 204)
+  })
   app.get('/api/files', mine, (c) => {
     const { after, epoch } = asked(c, changedAsk)
     return c.json(files.pull(c.get('me').id, after, epoch))

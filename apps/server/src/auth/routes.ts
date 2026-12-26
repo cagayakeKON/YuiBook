@@ -54,7 +54,23 @@ export function accountRoutes(auth: Auth, accounts: Accounts, mine: MiddlewareHa
   const app = new Hono<Env>()
   for (const path of OPEN)
     app.post(path, async (c) => {
-      const reply = await auth.handler(c.req.raw)
+      const out = path.endsWith('/sign-out')
+      const change = path.endsWith('/change-password')
+      const current = out || change ? await auth.api.getSession({ headers: c.req.raw.headers }) : null
+      const wanted = c.req.header(HEADERS.account)
+      if (current && wanted && current.user.id !== wanted) throw new Refused('otherAccount')
+      let request = c.req.raw
+      if (change) {
+        if (!current) throw new Refused('signedOut')
+        const body = await requestJson(c)
+        if (!body || typeof body !== 'object') throw new Refused('badRequest')
+        const headers = new Headers(request.headers)
+        headers.delete('content-length')
+        headers.set('content-type', 'application/json')
+        request = new Request(request.url, { method: 'POST', headers, body: JSON.stringify({ ...body, revokeOtherSessions: true }) })
+      }
+      const reply = await auth.handler(request)
+      if (out && current && reply.ok && accounts.isIn({ id: current.user.id, email: current.user.email, admin: false, session: current.session.id })) throw new Refused('broken')
       if (reply.ok) return reply
       throw new Refused(reply.status === 429 ? 'tooFast' : reply.status >= 500 ? 'broken' : await whyNot(reply))
     })

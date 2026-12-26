@@ -27,10 +27,20 @@ export type ShelvesChanged = z.infer<typeof shelvesChanged>
 export const rowsPulled = z.object({ epoch, rows: z.array(cloudRow), seq: whole, more: z.boolean() })
 export type RowsPulled = z.infer<typeof rowsPulled>
 export const ROWS_COUNT = 200
-/** seq 是“我看到的是第几号”，没有见过是 0。clear 是先把这一格里的全部删掉 */
-export const rowsPush = z.object({ epoch, shelf, clear: z.boolean().default(false), rows: z.array(cloudRow).max(ROWS_COUNT) })
+/** 只接收逐行、有版本依据的写入，旧版 clear=true 将被拒绝。 */
+export const eraseBook = z.object({
+  epoch,
+  book: z
+    .string()
+    .min(1)
+    .max(180)
+    .regex(/^[^/]+$/),
+  files: whole,
+  rows: whole,
+})
+export const rowsPush = z.object({ epoch, shelf, clear: z.literal(false).default(false), rows: z.array(cloudRow).max(ROWS_COUNT) })
 /** rows 是别的设备先改了的，拿回去合并。last 是这一格以前到第几号，from 到 to 是这个账号的 */
-export const rowsPushed = z.object({ epoch, saved: z.array(z.object({ key, seq: whole })), rows: z.array(cloudRow), last: whole, from: whole, to: whole })
+export const rowsPushed = z.object({ epoch, deferred: z.array(key).optional(), saved: z.array(z.object({ key, seq: whole })), rows: z.array(cloudRow), last: whole, from: whole, to: whole })
 export type RowsPushed = z.infer<typeof rowsPushed>
 
 /** 文件切成多大一段。每段单独传，断了只重传没有的 */
@@ -56,6 +66,8 @@ export const fileSaved = z.discriminatedUnion('state', [
 export type FileSaved = z.infer<typeof fileSaved>
 export const FILES_COUNT = 500
 export const filesDrop = z.object({
+  // 旧客户端会把刚拉取的新版本号带到旧删除上。只接受新客户端按原版本核对过的请求。
+  protocol: z.literal(2),
   epoch,
   files: z
     .array(z.object({ path, seq: whole }))
@@ -63,7 +75,7 @@ export const filesDrop = z.object({
     .max(FILES_COUNT),
 })
 /** 删掉了的新的号。后来别的设备又换过的不删，不在里面 */
-export const filesDropped = z.object({ dropped: z.array(z.object({ path, seq: whole })), from: whole, to: whole })
+export const filesDropped = z.object({ inUse: z.array(path).optional(), dropped: z.array(z.object({ path, seq: whole })), from: whole, to: whole })
 export type FilesDropped = z.infer<typeof filesDropped>
 /** 用了多少，最多多少 */
 export const cloudSpace = z.object({ used: whole, limit: whole })

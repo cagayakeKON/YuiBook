@@ -49,7 +49,7 @@ export const connectedApp = z.object({
 })
 export type ConnectedApp = z.infer<typeof connectedApp>
 /** 外面的 AI 改过的一次，能一起撤销 */
-export const appChange = z.object({ id: z.string(), by: z.string(), kind: z.enum(appChangeKinds), count: z.number(), at: z.number(), items: z.array(z.string().nullable()) })
+export const appChange = z.object({ app: z.string().optional(), id: z.string(), by: z.string(), kind: z.enum(appChangeKinds), count: z.number(), at: z.number(), items: z.array(z.string().nullable()) })
 export type AppChange = z.infer<typeof appChange>
 export const appsView = z.object({
   open: z.boolean(),
@@ -57,6 +57,7 @@ export const appsView = z.object({
   address: z.string(),
   apps: z.array(connectedApp),
   changes: z.array(appChange),
+  hasOlder: z.boolean().optional(),
 })
 export type AppsView = z.infer<typeof appsView>
 export const appsOpen = z.object({ open: z.boolean() })

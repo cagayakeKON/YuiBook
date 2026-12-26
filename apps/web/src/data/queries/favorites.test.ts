@@ -1,4 +1,4 @@
-import type { FavoriteRecord, Word } from '@yuibook/shared'
+import { addNew, type FavoriteRecord, type Word } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { put } from '../commands/core.ts'
@@ -25,6 +25,25 @@ const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2])
 }
 
 describe('一条收藏的样子', () => {
+  test('在收藏表单只改笔记，保留外部 AI 的详解、句子结构、例句、词性和来源', () => {
+    const { added } = addNew(
+      [],
+      [
+        { kind: 'word', lang: 'ja', explainLang: 'zh-Hans', text: '敷く', reading: 'しく', meaning: '铺', detail: '对象用を', pos: 'VERB', example: { text: '布団を敷く。', translation: '铺被褥。' } },
+        { kind: 'sentence', lang: 'ja', explainLang: 'zh-Hans', text: '雨が降る。', reading: '', meaning: '下雨。', detail: 'が标记主语', pos: 'X', example: null },
+      ],
+      { by: 'Claude', now: 1 },
+    )
+    expect(added).toHaveLength(2)
+    for (const record of added) {
+      const base = { ...record, appId: 'source' }
+      shelf.store.write([put('favorites', base)])
+      const favorite = draftOf(shelf.get(), formOf(shelf.get(), base), base)
+      shelf.run(saveFavorite({ favorite, note: '手写笔记', replaces: base.id }))
+      expect(shelf.get().records.favorites.get(base.id)).toMatchObject({ appId: 'source', by: 'Claude', detail: base.detail, pos: base.pos, sentence: base.sentence, meaning: base.meaning, source: base.source })
+      expect(shelf.get().records.notes.get(base.id)?.by).toBeUndefined()
+    }
+  })
   test('同一原形沿用原来的标记，意思和自动补全只取同一解释语言', () => {
     const original = find('瓜実顔')
     const draft = knownWord(shelf.get(), original.text)
