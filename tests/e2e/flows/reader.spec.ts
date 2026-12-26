@@ -446,7 +446,7 @@ test.describe('翻页和滚动自己选', () => {
     await expect(reader.analysis).toBeHidden()
     expect(Math.abs((await reader.topOf(id, 0)) - before)).toBeLessThan(3)
   })
-  test('竖屏翻页时点开一句，再划一下就收起来翻到下一页', async ({ app }) => {
+  test('手机横划翻到下一页后保留原句的解析，手动关闭后停在新页', async ({ app }) => {
     const reader = await app.openBook('yume')
     if ((await other(reader)) === 'scroll') return
     await reader.turnBy('pages')
@@ -456,6 +456,10 @@ test.describe('翻页和滚动自己选', () => {
 
     await reader.swipe('left')
 
+    await expect(reader.sentence('c001-0002')).not.toBeInViewport()
+    await expect(reader.analysis).toBeInViewport()
+    await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
+    await reader.close.click()
     await expect(reader.analysis).toBeHidden()
     await expect(reader.folio).toHaveText(/^3 \//)
     await expect(reader.sentence('c001-0002')).not.toBeInViewport()
