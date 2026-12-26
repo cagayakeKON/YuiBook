@@ -24,7 +24,7 @@ export function useGlobalInput(): void {
   const go = useGo()
   const bookId = useMatch(paths.read(':bookId'))?.params.bookId
   const askImage = useAskImage(bookId)
-  useSpeechMessages()
+  useSpeechMessages(bookId)
   /** 图片不管在哪里放进来，都是要查它。读书时开在旁边 */
   const openLookup = (image?: File) => {
     lookup.home()

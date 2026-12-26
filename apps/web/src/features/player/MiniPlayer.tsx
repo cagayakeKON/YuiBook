@@ -1,10 +1,10 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { endOf, faceOf, timelineOf, useData, useSettings } from '../../data/index.ts'
+import { endOf, faceOf, timelineOf, useBackgroundPlayback, useData, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { colorVars, corner, DEFAULT_SEED, elevation, ellipsis, heroSurface, radius, rail, role, SAFE_BOTTOM, seedForThemeColor, typeSize, wearColors } from '../../theme/index.ts'
+import { colorVars, corner, DEFAULT_SEED, elevation, ellipsis, heroSurface, miniPlayer, radius, rail, role, SAFE_BOTTOM, seedForThemeColor, typeSize, wearColors } from '../../theme/index.ts'
 import { BookText, IconButton, Pressable, Seal, useThemeColorPreview } from '../../ui/index.ts'
 import { player, usePlayer } from './player.ts'
 
@@ -13,9 +13,9 @@ const Bar = styled('div')(({ theme }) => ({
   zIndex: 12,
   left: 8,
   right: 8,
-  bottom: `calc(76px + ${SAFE_BOTTOM})`,
+  bottom: `calc(${miniPlayer.phone.bottom}px + ${SAFE_BOTTOM})`,
   maxWidth: 720,
-  height: 64,
+  height: miniPlayer.phone.height,
   margin: 'auto',
   borderRadius: radius.inner,
   ...heroSurface,
@@ -28,9 +28,9 @@ const Bar = styled('div')(({ theme }) => ({
   overflow: 'hidden',
   '--seal': '38px',
   '& > u': { position: 'absolute', left: 0, bottom: 0, height: 3, background: role('accent') },
-  [theme.breakpoints.up('sm')]: { left: rail.narrow + 24, right: 40, bottom: 24, height: 72, borderRadius: corner.round, gap: 14, padding: '0 12px 0 16px', '--seal': '44px' },
+  [theme.breakpoints.up('sm')]: { left: rail.narrow + 24, right: 40, bottom: `calc(${miniPlayer.wide.bottom}px + ${SAFE_BOTTOM})`, height: miniPlayer.wide.height, borderRadius: corner.round, gap: 14, padding: '0 12px 0 16px', '--seal': '44px' },
   [theme.breakpoints.up('lg')]: { left: `calc(var(--rail) + 24px)` },
-  '@media (max-height:560px) and (min-width:600px)': { bottom: 12, height: 60 },
+  '@media (max-height:560px) and (min-width:600px)': { bottom: `calc(${miniPlayer.short.bottom}px + ${SAFE_BOTTOM})`, height: miniPlayer.short.height },
 }))
 const Line = styled(Pressable)(({ theme }) => ({
   minHeight: 52,
@@ -50,6 +50,7 @@ const Controls = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'c
 export function MiniPlayer() {
   const { t } = useTranslation('player')
   const go = useGo()
+  const background = useBackgroundPlayback((s) => s.on)
   // 临时念一个词、一句话时，条上还是原来在听的书，只是停着
   const { bookId, index, playing, making } = usePlayer((s) => ({ bookId: s.bookId, index: s.index, playing: s.playing, making: s.making && s.playing }))
   const book = useData((s) => s.library.book(bookId))
@@ -78,7 +79,7 @@ export function MiniPlayer() {
     const id = setInterval(draw, 120)
     return () => clearInterval(id)
   }, [book, index, playing])
-  if (!book) return null
+  if (!background || !book) return null
   const s = book.sentences[index]
   return (
     <Bar ref={root} role="region" aria-label={t('now')} data-testid={ids.player.mini} data-id={`${book.id}/${s?.id}`} data-state={playing ? 'playing' : 'paused'}>
@@ -99,5 +100,8 @@ export function MiniPlayer() {
     </Bar>
   )
 }
-/** 播放条现在露不露出来，外壳要给它留地方。只有听书才有：单独念一个词、一句话时不出现，也不把正在听的那条藏起来 */
-export const useMiniPlayer = (): boolean => usePlayer((s) => s.bar && s.bookId !== null)
+/** 播放条现在露不露出来，外壳要给它留地方。只有开着后台播放且在听书时才有：单独念一个词、一句话时不出现，也不把正在听的那条藏起来 */
+export const useMiniPlayer = (): boolean => {
+  const background = useBackgroundPlayback((s) => s.on)
+  return usePlayer((s) => background && s.bar && s.bookId !== null)
+}

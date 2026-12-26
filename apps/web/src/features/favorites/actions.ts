@@ -15,10 +15,10 @@ export function useFavoriteActions() {
     const undoable = (text: string, undo: () => void) => toast(text, { label: t('common:action.undo'), run: undo })
     const copy = async (text: string, done: string) => toast((await copyText(text)) ? done : t('common:message.copyFailed'))
     return {
-      copyTable: (list: FavoriteView[]) => copy(asTable(list), t('copied', { count: list.length })),
+      copyTable: (list: FavoriteView[], hidden = 0) => copy(asTable(list), hidden > 0 ? t('copiedHidden', { count: list.length, hidden }) : t('copied', { count: list.length })),
       copyOne: (v: FavoriteView) => copy(asTable([v]).split('\t').filter(Boolean).join('\n'), t('common:message.copied')),
       remove: (v: FavoriteView) => undoable(t('common:message.unfavorited'), run(removeFavorites({ ids: [v.id] }))),
-      removeAll: (ids: string[]) => undoable(t('pick.removed', { count: ids.length }), run(removeFavorites({ ids }))),
+      removeAll: (ids: string[], hidden = 0) => undoable(hidden > 0 ? t('pick.removedHidden', { count: ids.length, hidden }) : t('pick.removed', { count: ids.length }), run(removeFavorites({ ids }))),
       clearSamples: () => undoable(t('samplesCleared'), run(clearSampleFavorites({}))),
     }
   }, [t])

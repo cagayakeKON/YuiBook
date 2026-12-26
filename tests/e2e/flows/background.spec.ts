@@ -1,5 +1,6 @@
+import { GOOD } from '../../fakes/services.ts'
 import type { App } from '../pages/app.ts'
-import { expect, test } from '../test.ts'
+import { expect, test, text } from '../test.ts'
 
 /** 后台播放：离开一本书以后声音还在不在，书架上的播放按钮做什么 */
 
@@ -71,6 +72,41 @@ test.describe('关着后台播放', () => {
     await app.shelf.playPreview.click()
     await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await expect(reader.spoken).toHaveAttribute('data-on', 'true')
+  })
+  test('AI 朗读断网后在提示消失前离开书或换书，过时继续提示立即失效，书架不会播放或出现小播放条', async ({ app, page, services }) => {
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
+    const reader = await app.openBook('rasho')
+    services.down = true
+    await reader.toggleSound()
+    await app.speech.ai.click()
+    await expect(app.toast).toContainText(text('player', 'speech.stuck', { why: text('player', 'speech.why.offline') }))
+    await expect(app.undo).toBeVisible()
+    expect(await app.heard()).toEqual([])
+
+    // 在提示消失前离开阅读页回到书架：提示立即收起且书架上无播放条、无朗读
+    await reader.back.click()
+    await expect(app.shelf.root).toBeVisible()
+    await expect(app.undo).toBeHidden()
+    await expect(app.mini.bar).toHaveCount(0)
+    await page.waitForTimeout(1200)
+    expect(await app.heard()).toEqual([])
+    await expect(app.mini.bar).toHaveCount(0)
+
+    // 正常留在书里点击“用系统朗读接着听”仍可使用，暂停和离开后再次保持安静
+    await app.shelf.read.click()
+    await expect(reader.root).toHaveAttribute('data-id', 'rasho')
+    await reader.toggleSound()
+    await expect(app.undo).toBeVisible()
+    await app.undo.click()
+    await expect.poll(async () => (await app.heard()).filter((x) => x.startsWith('朗读')).length).toBeGreaterThan(0)
+    await expect(reader.root).toHaveAttribute('data-playback', 'playing')
+    await reader.back.click()
+    await expect(app.shelf.root).toBeVisible()
+    await expect(app.mini.bar).toHaveCount(0)
+    const afterLeave = await plays(app)
+    await page.waitForTimeout(1200)
+    expect(await plays(app)).toBe(afterLeave)
   })
 })
 
@@ -152,5 +188,43 @@ test.describe('开着后台播放', () => {
     await reader.back.click()
     await expect(app.shelf.root).toBeVisible()
     await expect(app.mini.bar).toBeHidden()
+  })
+  test('暂停的后台小播放条在平板、桌面和手机下都不压住收藏多选操作按钮', async ({ app, page }) => {
+    const reader = await listenInBackground(app)
+    await reader.back.click()
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'playing')
+    await app.mini.toggle.click()
+    await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
+    await app.nav.favorites.click()
+    await app.favorites.menu('Select')
+    await app.favorites.items.first().click()
+
+    const sizes: readonly [number, number][] =
+      (page.viewportSize()?.width ?? 0) < 600
+        ? [
+            [360, 800],
+            [390, 844],
+          ]
+        : [
+            [820, 1180],
+            [1180, 820],
+            [1440, 820],
+          ]
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height })
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        await expect(app.mini.bar).toBeVisible()
+        const mini = await app.mini.bar.boundingBox()
+        const buttons = await Promise.all([app.favorites.pick.tag.boundingBox(), app.favorites.pick.copy.boundingBox(), app.favorites.pick.remove.boundingBox()])
+        if (!mini || buttons.some((b) => !b)) throw new Error(`缺少按钮边界 ${width}x${height}`)
+        // 保持原有播放器尺寸，不改样式
+        expect(Math.round(mini.height)).toBe(width < 600 ? 64 : 72)
+        for (const b of buttons) {
+          if (!b) throw new Error(`缺少按钮边界 ${width}x${height}`)
+          expect(b.y + b.height).toBeLessThanOrEqual(mini.y - 1)
+        }
+      }
+    }
   })
 })

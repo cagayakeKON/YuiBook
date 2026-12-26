@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { GOOD } from '../../fakes/services.ts'
 import type { App } from '../pages/app.ts'
-import { expect, test } from '../test.ts'
+import { expect, test, text } from '../test.ts'
 
 /** 「女は長い髪を枕に敷いて、輪郭の柔らかな瓜実顔をその中に横たえている。」 */
 const LINE = 'c001-0003'
@@ -191,6 +191,53 @@ test('没念成时喇叭换回来，不会一直动着', async ({ app, services 
   await expect.poll(() => heard(app)).toEqual(['朗读 輪郭'])
   await expect(speaker).not.toHaveAttribute('data-state')
   await expect(speaker).not.toHaveAttribute('aria-busy', 'true')
+})
+
+test('系统朗读接受后只报错无 start/end 时从不亮起五条竖线，真正 start 后才亮起且换词/结束后复原', async ({ app, page }) => {
+  const reader = await open(app)
+  const speaker = reader.speakWord('輪郭')
+
+  // 1. 模拟 speak 被接受但仅触发 onerror（无 onstart / onend）
+  await page.evaluate(() => Object.assign(window, { speechError: 'synthesis-failed', speechStartMs: 80 }))
+  await speaker.evaluate((el) => {
+    let sawSounding = false
+    const check = () => {
+      if (el.getAttribute('data-state') === 'sounding' || el.querySelector('[data-sounding]')) sawSounding = true
+    }
+    const obs = new MutationObserver(check)
+    obs.observe(el, { attributes: true, childList: true, subtree: true })
+    Object.assign(window, {
+      __stopWatchSounding: () => {
+        obs.disconnect()
+        return sawSounding
+      },
+    })
+  })
+  await speaker.click()
+  await expect(app.toast).toContainText(text('player', 'error.blocked'))
+  await expect(speaker).not.toHaveAttribute('data-state')
+  await expect(speaker.locator('[data-sounding]')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __stopWatchSounding(): boolean }).__stopWatchSounding())).toBe(false)
+
+  // 2. 延迟真正 onstart：开始前不显示五条竖线，start 后显示 5 条，end 后恢复喇叭
+  await page.evaluate(() => Object.assign(window, { speechError: null, speechStartMs: 280, speechMs: 450 }))
+  await speaker.click()
+  await expect(speaker).not.toHaveAttribute('data-state', 'sounding')
+  await expect(speaker.locator('[data-sounding]')).toHaveCount(0)
+  await expect(speaker).toHaveAttribute('data-state', 'sounding')
+  await expect(speaker.locator('[data-sounding] rect')).toHaveCount(5)
+  await expect(speaker).not.toHaveAttribute('data-state')
+  await expect(speaker.locator('[data-sounding]')).toHaveCount(0)
+
+  // 3. 尚未 start 时改点另一个词：前一个词绝不亮起，只响应后一个词
+  const other = reader.speakWord('髪')
+  await page.evaluate(() => Object.assign(window, { speechStartMs: 250, speechMs: 350 }))
+  await speaker.click()
+  await other.click()
+  await expect(speaker).not.toHaveAttribute('data-state')
+  await expect(other).toHaveAttribute('data-state', 'sounding')
+  await expect(speaker).not.toHaveAttribute('data-state')
+  await expect(other).not.toHaveAttribute('data-state')
 })
 
 test('助词也在自己的格子里选中，不换地方', async ({ app }) => {

@@ -32,8 +32,21 @@ export const proseFont = (native: string): string => ({ ja: fonts.mincho, en: fo
 
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
+export const PHONE_TABS = 68
 export const SAFE_BOTTOM = 'env(safe-area-inset-bottom,0px)'
-export const PHONE_TABS_HEIGHT = `calc(68px + ${SAFE_BOTTOM})`
+export const PHONE_TABS_HEIGHT = `calc(${PHONE_TABS}px + ${SAFE_BOTTOM})`
+/** 后台小播放条在各断点下的几何尺寸，由 MiniPlayer 和 Shell 共用 */
+export const miniPlayer = {
+  phone: { height: 64, bottom: PHONE_TABS + 8, gap: 8 },
+  wide: { height: 72, bottom: 24, gap: 8 },
+  short: { height: 60, bottom: 12, gap: 8 },
+} as const
+/** 外壳为后台小播放条留出的底部空间（手机端叠加在 PHONE_TABS_HEIGHT 之上，宽屏端含安全区） */
+export const miniPlayerSpace = {
+  phone: `${miniPlayer.phone.bottom - PHONE_TABS + miniPlayer.phone.height + miniPlayer.phone.gap}px`,
+  wide: `calc(${miniPlayer.wide.bottom + miniPlayer.wide.height + miniPlayer.wide.gap}px + ${SAFE_BOTTOM})`,
+  short: `calc(${miniPlayer.short.bottom + miniPlayer.short.height + miniPlayer.short.gap}px + ${SAFE_BOTTOM})`,
+} as const
 
 /** 功能界面的字号和圆角。保留现有书页的排版尺寸。 */
 export const typeSize = {

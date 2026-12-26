@@ -1,6 +1,24 @@
 import { useMemo } from 'react'
-import { allFavorites, allTags, filterFavorites, useData, useSettings } from '../../data/index.ts'
+import { allFavorites, allTags, type FavoriteView, filterFavorites, useData, useSettings } from '../../data/index.ts'
 import { useFavorites } from './store.ts'
+
+export interface PickSummary {
+  count: number
+  visible: number
+  hidden: number
+  every: boolean
+  /** 已选中的全部被当前筛选隐藏，界面上看不到任何已选条目 */
+  hiddenOnly: boolean
+}
+
+/** 计算当前多选统计：总选中、可见选中、隐藏选中、是否全选当前结果、是否全是隐藏项 */
+export function summarizePick(shown: readonly Pick<FavoriteView, 'id'>[], chosen: readonly Pick<FavoriteView, 'id'>[]): PickSummary {
+  const shownIds = new Set(shown.map((v) => v.id))
+  const visible = chosen.filter((v) => shownIds.has(v.id)).length
+  const count = chosen.length
+  const hidden = count - visible
+  return { count, visible, hidden, every: shown.length > 0 && visible === shown.length, hiddenOnly: count > 0 && visible === 0 }
+}
 
 /** 列表里现在有哪些：全部、筛过的、选中的 */
 export function useList() {
@@ -28,6 +46,7 @@ export function useList() {
   const keys = useMemo(() => shown.map((v) => v.id), [shown])
   // 选中以后换了筛选，看不见的也还选着
   const chosen = useMemo(() => all.filter((v) => picked?.has(v.id)), [all, picked])
+  const pick = useMemo(() => summarizePick(shown, chosen), [shown, chosen])
   const samples = useMemo(() => all.filter((v) => v.record.sample).length, [all])
-  return { all, filter, found, shown, keys, picked, chosen, samples }
+  return { all, filter, found, shown, keys, picked, chosen, pick, samples }
 }

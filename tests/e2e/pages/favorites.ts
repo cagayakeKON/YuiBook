@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ids } from '@yuibook/web/src/testids.ts'
+import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
 export class Favorites extends Base {
@@ -56,6 +56,7 @@ export class Favorites extends Base {
     await expect(this.filter.panel).toBeHidden()
   }
   readonly search = this.get(ids.favorites.search)
+  readonly searchClear = this.get(partOf.clear(ids.favorites.search))
   readonly searchOpen = this.get(ids.favorites.searchOpen)
   readonly searchClose = this.get(ids.favorites.searchClose)
   /** 找几个字。手机上要先点开 */
@@ -135,7 +136,9 @@ export class Favorites extends Base {
     bar: this.get(ids.favorites.pickBar),
     all: this.get(ids.favorites.pickAll),
     count: this.get(ids.favorites.pickCount),
+    notice: this.get(ids.favorites.pickNotice),
     tag: this.get(ids.favorites.pickTag),
+    copy: this.get(ids.favorites.pickCopy),
     remove: this.get(ids.favorites.pickRemove),
     exit: this.get(ids.favorites.pickExit),
   }

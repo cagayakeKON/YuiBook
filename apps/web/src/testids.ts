@@ -571,6 +571,7 @@ export const ids = {
     pickBar: 'favorites-pick-bar',
     pickExit: 'favorites-pick-exit',
     pickCount: 'favorites-pick-count',
+    pickNotice: 'favorites-pick-notice',
     pickAll: 'favorites-pick-all',
     pickTag: 'favorites-pick-tag',
     pickCopy: 'favorites-pick-copy',

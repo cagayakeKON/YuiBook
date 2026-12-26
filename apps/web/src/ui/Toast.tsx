@@ -29,13 +29,17 @@ const useToast = create<Message>(() => ({ id: 0, text: '', open: false }))
 const stack = createUndoStack()
 const show = (text: string, action?: Action, step?: Step) => useToast.setState((s) => ({ id: s.id + 1, text, action, step, open: true }))
 
-/** 说一声做了什么。能反悔的事都带一个“撤销” */
-export function toast(text: string, action?: Action) {
+/** 说一声做了什么。能反悔的事都带一个“撤销”。返回的函数只收起这一次提示 */
+export function toast(text: string, action?: Action): () => void {
   const now = useToast.getState()
   if (now.open) stack.cover(now.step)
   const step: Step | undefined = action && !action.passing ? { text, discard: action.discard, undo: action.undo ?? action.run, label: action.undo ? undefined : action.label } : undefined
   if (step) stack.push(step)
-  show(text, action, step)
+  const id = now.id + 1
+  useToast.setState({ id, text, action, step, open: true })
+  return () => {
+    if (useToast.getState().id === id) closeToast()
+  }
 }
 export const useToastOpen = () => useToast((s) => s.open)
 export const toastOpen = () => useToast.getState().open

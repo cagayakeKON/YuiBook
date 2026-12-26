@@ -73,6 +73,13 @@ describe('哪种排法', () => {
   test('竖屏打开解析，正文宽度不变，因为解析在原句处展开', () => {
     expect(at(820, 1180, { open: true })).toMatchObject({ panel: 0, width: 820 })
   })
+  test('360x800 竖屏翻页时，保持 reservePlayer 一致才能维持 578px 版心高度不重分页', () => {
+    const withBar = at(360, 800, { paged: true, reservePlayer: true })
+    const withoutBar = at(360, 800, { paged: true, reservePlayer: false })
+    expect(withBar.height).toBe(578)
+    expect(withoutBar.height).toBe(678)
+    expect(at(360, 800, { paged: true, open: true, reservePlayer: true }).height).toBe(withBar.height)
+  })
 })
 
 test('随便多大的屏幕、怎么拖，正文和解析都留得出能读的宽度', () => {

@@ -6,7 +6,7 @@
 export function fakeSound() {
   const heard: string[] = []
   // speechMs 是系统朗读念一条要多久。要在念到一半时动手的测试把它放长，机器忙也来得及
-  const page = Object.assign(window, { heard, speechMs: 600 })
+  const page = Object.assign(window, { heard, speechMs: 600, speechStartMs: 0, speechError: null as string | boolean | null })
   // 网页不许用 fetch 读 blob 地址（应用也不用，录音直接交给播放器），所以记下每个地址是哪个文件
   const files = new Map<string, Blob>()
   const make = URL.createObjectURL.bind(URL)
@@ -69,22 +69,54 @@ export function fakeSound() {
     voice = null
     lang = ''
     rate = 1
+    onstart: (() => void) | null = null
     onend: (() => void) | null = null
+    onerror: ((e: { error?: string }) => void) | null = null
     text: string
     constructor(text: string) {
       this.text = text
     }
   }
-  let timer: ReturnType<typeof setTimeout>
+  let startTimer: ReturnType<typeof setTimeout> | undefined
+  let endTimer: ReturnType<typeof setTimeout> | undefined
+  let active: FakeUtterance | null = null
   const synth = Object.assign(new EventTarget(), {
     getVoices: () => [
       { name: '测试日语', lang: 'ja-JP' },
       { name: '测试英语', lang: 'en-US' },
     ],
-    cancel: () => clearTimeout(timer),
+    cancel() {
+      clearTimeout(startTimer)
+      clearTimeout(endTimer)
+      const prev = active
+      active = null
+      if (prev) setTimeout(() => prev.onerror?.({ error: 'canceled' }), 0)
+    },
     speak(u: FakeUtterance) {
       heard.push(`朗读 ${u.text}`)
-      timer = setTimeout(() => u.onend?.(), page.speechMs)
+      active = u
+      const fail = page.speechError
+      if (fail) {
+        startTimer = setTimeout(
+          () => {
+            if (active === u) active = null
+            u.onerror?.(typeof fail === 'string' ? { error: fail } : {})
+          },
+          page.speechStartMs > 0 ? page.speechStartMs : 20,
+        )
+        return
+      }
+      const begin = () => {
+        if (active !== u) return
+        u.onstart?.()
+        endTimer = setTimeout(() => {
+          if (active !== u) return
+          active = null
+          u.onend?.()
+        }, page.speechMs)
+      }
+      if (page.speechStartMs > 0) startTimer = setTimeout(begin, page.speechStartMs)
+      else begin()
     },
   })
   const replace = (name: string, value: unknown) => Object.defineProperty(window, name, { value, configurable: true, writable: true })

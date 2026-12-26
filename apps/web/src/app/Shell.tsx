@@ -8,7 +8,7 @@ import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
 import { useAttention } from '../features/settings/index.ts'
 import { startShelfSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
-import { rail, role } from '../theme/index.ts'
+import { miniPlayerSpace, rail, role } from '../theme/index.ts'
 import { IconButton, PhoneBar, Ring, useToastPlace, Wordmark } from '../ui/index.ts'
 import { Rail } from './Rail.tsx'
 import { Tabs } from './Tabs.tsx'
@@ -21,8 +21,12 @@ const Root = styled('div')(({ theme }) => ({
   background: role('surface'),
   '--rail': `${rail.wide}px`,
   '&[data-slim]': { '--rail': `${rail.slim}px` },
-  // 播放条占的高度，画面下面要多留这么多空
-  '&[data-bar]': { '--bar-space': '76px' },
+  // 播放条占的高度，画面下面要多留这么多空（和 MiniPlayer 共用尺寸，含安全区）
+  '&[data-bar]': {
+    '--bar-space': miniPlayerSpace.phone,
+    [theme.breakpoints.up('sm')]: { '--bar-space': miniPlayerSpace.wide },
+    '@media (max-height:560px) and (min-width:600px)': { '--bar-space': miniPlayerSpace.short },
+  },
   // 27 寸以上的屏幕坐得远，整体放大一点
   [theme.breakpoints.up('xl')]: { zoom: 1.15, '--zoom': 1.15 },
 }))

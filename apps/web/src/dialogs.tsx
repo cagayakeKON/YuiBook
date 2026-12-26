@@ -18,7 +18,7 @@ export interface EditFavorite {
   onSaved?(id: string): void
 }
 export const editFavoriteDialog = createDialogStore<EditFavorite>()
-export const tagDialog = createDialogStore<{ ids: string[]; onSaved?(): void }>()
+export const tagDialog = createDialogStore<{ ids: string[]; hidden?: number; onSaved?(): void }>()
 export const manageTagsDialog = createDialogStore<null>()
 
 /** 关掉弹窗。写过东西又没保存的，可以接着改 */
