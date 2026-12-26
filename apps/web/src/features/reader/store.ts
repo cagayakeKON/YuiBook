@@ -32,6 +32,13 @@ export interface Selection {
 /** 目录和书签是同一个面板的两页 */
 export type Pop = 'settings' | 'sound' | 'find' | 'contents' | 'bookmarks'
 export interface ReaderState {
+  /** 当前阅读会话属于哪本书与递增会话号，防止快速换书时旧卸载补写跨书串写 */
+  bookId: string | null
+  session: number
+  /** 请求定位的递增序号：过期跳转或测量结果不能覆盖更新的目标 */
+  requestSeq: number
+  /** 当前目标是否已实际呈现在画面上。目标未显示就退出时保留此前有效进度 */
+  confirmed: boolean
   /** 停在哪一句。null 是还在扉页 */
   at: string | null
   /** 显示的是哪一章。null 是正文的第一章 */
@@ -63,7 +70,30 @@ export interface ReaderState {
   /** 句子的菜单 */
   menu: { id: string; place: { el: HTMLElement } | { x: number; y: number } } | null
 }
-const START: ReaderState = { at: null, chapter: null, edge: null, actions: null, open: null, openTurn: 0, part: 'words', moved: false, ended: false, anchor: null, highlight: null, pop: null, selection: null, noting: 0, correcting: false, correctAt: null, lookingUp: false, menu: null }
+const START: ReaderState = {
+  bookId: null,
+  session: 0,
+  requestSeq: 0,
+  confirmed: false,
+  at: null,
+  chapter: null,
+  edge: null,
+  actions: null,
+  open: null,
+  openTurn: 0,
+  part: 'words',
+  moved: false,
+  ended: false,
+  anchor: null,
+  highlight: null,
+  pop: null,
+  selection: null,
+  noting: 0,
+  correcting: false,
+  correctAt: null,
+  lookingUp: false,
+  menu: null,
+}
 export const useReader = create<ReaderState>(() => START)
 const { setState: set, getState: get } = useReader
 
@@ -76,11 +106,16 @@ export const anchorWord = (s: Pick<ReaderState, 'open' | 'anchor'>): number | nu
 
 const QUIET = { pop: null, selection: null, actions: null } as const
 export const reader = {
-  enter: (at: string | null) => set({ ...START, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null }),
+  enter: (at: string | null, bookId: string | null = null) => set((s) => ({ ...START, bookId, session: s.session + 1, requestSeq: s.requestSeq + 1, confirmed: false, at, chapter: at && chapterOf(at), anchor: at ? { id: at, word: null } : null })),
+  /** 确认当前会话的阅读画面已实际呈现，允许按原规则延迟保存进度 */
+  confirm: (bookId: string, session: number) => {
+    const s = get()
+    if (s.bookId === bookId && s.session === session && !s.confirmed) set({ confirmed: true })
+  },
   /** 读到这里了 */
-  place: (at: string | null) => (get().at !== at || get().edge) && set({ at, edge: null, ...(at ? { chapter: chapterOf(at) } : {}) }),
+  place: (at: string | null) => (get().at !== at || get().edge || !get().confirmed) && set({ at, edge: null, confirmed: true, ...(at ? { chapter: chapterOf(at) } : {}) }),
   /** 翻到另一章 */
-  turnTo: (chapter: string, edge: 'start' | 'end') => set({ ...QUIET, at: null, open: null, anchor: null, highlight: null, noting: 0, chapter, edge }),
+  turnTo: (chapter: string, edge: 'start' | 'end') => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: null, open: null, anchor: null, highlight: null, noting: 0, chapter, edge })),
   move: () => get().moved || set({ moved: true }),
   end: (ended: boolean) => get().ended !== ended && set({ ended }),
   /** 用户自己翻了页，不再跟着刚才点的词 */
@@ -89,16 +124,17 @@ export const reader = {
    * 看一句的解释，从译文和第一个词看起。
    * near 是手指点在哪个词上：只用来让正文停在那里，不选中它，解释也不滚过去。word 是从查询、搜索来的，原句里标出它。
    */
-  open: (id: string, { near = null, word = null }: { near?: number | null; word?: number | null } = {}) => set((s) => ({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
+  open: (id: string, { near = null, word = null, confirmed = true }: { near?: number | null; word?: number | null; confirmed?: boolean } = {}) =>
+    set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: confirmed ? true : s.confirmed, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
   /** 连续朗读走到了下一句，解释跟着换。不是用户要看的，手机上还停在刚才那一样 */
-  follow: (id: string) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
+  follow: (id: string) => set({ ...QUIET, confirmed: true, at: id, chapter: chapterOf(id), edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
   /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
   pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) }, part: 'words' } : s)),
   /** 在句子结构、语法里点了一段：原句里标出这几个字。null 是放开 */
   locate: (span: [number, number] | null, part: Part) => set((s) => (s.open ? { open: { id: s.open.id, word: null, ...(span && { span }) }, part } : s)),
   turn: (part: Part) => set({ part }),
-  /** 去书里的另一处，只是过去，不点开 */
-  goTo: (id: string, highlight = false) => set({ ...QUIET, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 }),
+  /** 去书里的另一处，只是过去，不点开。未确认展示前不覆盖已保存进度 */
+  goTo: (id: string, highlight = false) => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: id, chapter: chapterOf(id), edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 })),
   close: () => set({ ...QUIET, open: null, noting: 0 }),
   /** 收起所有小面板 */
   actions: (actions: ReaderState['actions']) => set({ ...QUIET, actions }),

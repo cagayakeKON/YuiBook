@@ -34,20 +34,18 @@ const Root = styled('figure')({
 /** 图还没有存好，或者原书里就缺了这张 */
 const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--art-height)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })
 
-export function Figure({ bookId, image }: { bookId: string; image: ImageOf }) {
+export function Figure({ bookId, image, measuring = false }: { bookId: string; image: ImageOf; measuring?: boolean }) {
   const { t } = useTranslation(['reader', 'common'])
-  const url = useBookImage(bookId, image.file)
+  const url = useBookImage(bookId, measuring ? '' : image.file)
   const [large, setLarge] = useState(false)
   const alt = image.alt || t('picture')
   const { width, height } = image
+  const vars = { '--natural': `${width || 320}px`, '--natural-height': `${height || 240}px`, '--shape': `${width || 4}/${height || 3}`, '--ratio': (height || 3) / (width || 4) } as CSSProperties
+  if (measuring) {
+    return <Root data-size={image.size} data-known={width && height ? '' : undefined} aria-hidden="true" style={vars} />
+  }
   return (
-    <Root
-      data-size={image.size}
-      data-known={width && height ? '' : undefined}
-      data-testid={ids.reader.picture}
-      data-id={image.file}
-      style={{ '--natural': `${width || 320}px`, '--natural-height': `${height || 240}px`, '--shape': `${width || 4}/${height || 3}`, '--ratio': (height || 3) / (width || 4) } as CSSProperties}
-    >
+    <Root data-size={image.size} data-known={width && height ? '' : undefined} data-testid={ids.reader.picture} data-id={image.file} style={vars}>
       {url ? (
         <Pressable data-testid={ids.reader.pictureOpen} data-id={image.file} aria-label={t('openPicture')} onClick={() => setLarge(true)}>
           <img src={url} alt={alt} width={width || undefined} height={height || undefined} />

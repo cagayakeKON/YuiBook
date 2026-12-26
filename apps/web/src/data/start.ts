@@ -108,11 +108,16 @@ export async function startData(device: DeviceKind): Promise<void> {
   dataStore.subscribe((s, old) => {
     if (s.records.progress !== old.records.progress) for (const [id, p] of s.records.progress) if (p !== old.records.progress.get(id)) void loadPosition(id)
   })
-  // 摊在书架上的那一本先读好，其余最近读过的随后
+  // 摊在书架上的那一本先读好当前章，其余最近读过的延迟到启动空闲后再准备，避免抢占刚启动就点封面
   const recent = [getData().library.book(useSettings.getState().openBookId), ...recentBooks(getData())].flatMap((b) => (b ? [b.id] : [])).slice(0, RECENT)
   const [now, ...rest] = recent
-  if (now) await loadPosition(now)
-  void rest.reduce((before, id) => before.then(() => loadPosition(id)), Promise.resolve())
+  if (now) await loadPosition(now, { neighbors: false })
+  if (now || rest.length) {
+    setTimeout(() => {
+      const queue = [...(now ? [now] : []), ...rest]
+      void queue.reduce((before, id) => before.then(() => loadPosition(id)), Promise.resolve())
+    }, 650)
+  }
   // 别的设备加的书，正文也在这台设备上的，马上能读
   onArrive(async (writes, already) => {
     await background(dataStore.look(already), readLater)
@@ -122,12 +127,14 @@ export async function startData(device: DeviceKind): Promise<void> {
 }
 const RECENT = 4
 /** 读到的那一章和它前后的正文。朗读和书架上的那一段都要用 */
-export async function loadPosition(bookId: string): Promise<void> {
+export async function loadPosition(bookId: string, { neighbors = true } = {}): Promise<void> {
   const book = getData().library.book(bookId)
   if (!book) return
   const at = positionOf(getData(), book)
   const chapter = at < 0 ? firstChapter(book) : book.chapterAt(at)
-  if (chapter) await background(loadAround(bookId, chapter.index), readLater)
+  if (!chapter) return
+  if (neighbors) await background(loadAround(bookId, chapter.index), readLater)
+  else await background(dataStore.loadChapters(contentStore, bookId, [chapter.id]), readLater)
 }
 /** 别的标签页加了书，把它的内容也读进来 */
 export const loadMissingContent = (): Promise<void> => dataStore.loadContent(contentStore)

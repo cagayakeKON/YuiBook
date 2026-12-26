@@ -3,7 +3,7 @@ import { type Book, type Chapter, keepLastPage } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { motion } from '../../theme/index.ts'
-import { allSentences, firstRect, indexIn, lastRect, sentenceOf, wordOf } from './dom.ts'
+import { allSentences, firstRect, indexIn, lastRect, sentenceOf, sentencesInRuns, wordOf } from './dom.ts'
 import { reader, useReader } from './store.ts'
 import type { Runs } from './useRuns.ts'
 
@@ -50,43 +50,69 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   const now = useRef(page)
   const before = useRef<DOMRect | undefined>(undefined)
   const { side, paged, width } = layout
-  const { pages, whole, blank, moves, covers } = flow
+  const { pages, whole, blank, moves, covers, runs, runsOnPage, syncPage } = flow
   /** 要翻过去的那一页还没有画好，画好了再翻 */
   const waiting = useRef(0)
+  const stillFrame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(stillFrame.current), [])
 
-  const pageAt = useCallback((rect: DOMRect | undefined) => Math.floor(((rect?.left ?? 0) - (track.current?.getBoundingClientRect().left ?? 0) + 4) / width), [track, width])
+  const pageFromLeft = useCallback((rect: DOMRect | undefined, trackLeft: number) => Math.floor(((rect?.left ?? 0) - trackLeft + 4) / width), [width])
+  const pageAt = useCallback((rect: DOMRect | undefined) => pageFromLeft(rect, track.current?.getBoundingClientRect().left ?? 0), [pageFromLeft, track])
   const pageOf = useCallback((el: Element | null) => pageAt(firstRect(el)), [pageAt])
+
+  /** 只在覆盖目标页的 1–3 个块内收集句子，避免每翻一页扫描整章上千句 */
+  const pageCandidates = useCallback(
+    (root: HTMLElement, targetPage: number): HTMLElement[] => {
+      const span = runsOnPage(targetPage)
+      if (span) {
+        const scoped = sentencesInRuns(root, runs, Math.max(0, span.from - 1), Math.min(runs.length, span.to + 1))
+        if (scoped.length) return scoped
+      }
+      return allSentences(root)
+    },
+    [runsOnPage, runs],
+  )
+
   const anchor = useCallback(() => {
     const root = track.current
     const s = useReader.getState()
     const spot = s.anchor ?? (s.at ? { id: s.at, word: null } : null)
     if (!root || !spot) return null
     const i = book.indexOf(spot.id)
-    return wordOf(root, i, spot.word) ?? sentenceOf(root, i)
-  }, [track, book])
+    return wordOf(root, i, spot.word, runs) ?? sentenceOf(root, i, runs)
+  }, [track, book, runs])
+
   const move = useCallback(
     (to: number, { still = false } = {}) => {
       const root = track.current
       if (!root) return
-      const page = Math.max(0, to)
+      cancelAnimationFrame(stillFrame.current)
+      stillFrame.current = 0
+      const nextPage = Math.max(0, to)
+      const nextTransform = `translateX(${-nextPage * width}px)`
       root.toggleAttribute('data-still', still)
-      root.style.transform = `translateX(${-page * width}px)`
+      root.style.transform = nextTransform
       if (still) {
-        void root.offsetWidth
-        root.removeAttribute('data-still')
+        stillFrame.current = requestAnimationFrame(() => {
+          stillFrame.current = 0
+          track.current?.removeAttribute('data-still')
+        })
       }
-      now.current = page
-      setPage(page)
+      now.current = nextPage
+      setPage((old) => (old === nextPage ? old : nextPage))
+      syncPage(nextPage, !still)
     },
-    [track, width],
+    [track, width, syncPage],
   )
 
   /** 眼前的第一句。扉页和只有图的地方没有 */
   const here = () => {
     const root = track.current
     if (!root || (plate && now.current === 0)) return null
-    const all = allSentences(root)
-    return book.ids[indexIn(all.find((e) => pageOf(e) >= now.current) ?? all.at(-1))] ?? null
+    const trackLeft = root.getBoundingClientRect().left
+    const list = pageCandidates(root, now.current)
+    const found = list.find((e) => pageFromLeft(firstRect(e), trackLeft) >= now.current) ?? list.at(-1)
+    return book.ids[indexIn(found)] ?? null
   }
   // 横屏开合解析时，正在读的那一行平移过去，而不是跳走
   useLayoutEffect(
@@ -112,16 +138,21 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       return
     }
     const arriving = settled.current === 'blank'
+    const firstMount = settled.current === null
     settled.current = layout
-    const el = anchor()
+    const s = useReader.getState()
+    const spot = s.anchor ?? (s.at ? { id: s.at, word: null } : null)
+    const spotIndex = spot ? book.indexOf(spot.id) : -1
+    const fast = firstMount && !edge && !before.current && spot?.word == null && spotIndex >= 0 ? flow.knownPage(spotIndex) : null
+    const el = fast === null ? anchor() : null
     // 页数要现在量的：换章的这一刻，画面上的页数还是旧的
     const last = (flow.count() ?? 1) - 1
-    move(el ? pageOf(el) : edge === 'end' ? last : edge === 'start' || arriving || !chapter.blocks ? 0 : Math.min(now.current, flow.count() === null ? now.current : last), { still: true })
+    move(fast !== null ? fast : el ? pageOf(el) : edge === 'end' ? last : edge === 'start' || arriving || !chapter.blocks ? 0 : Math.min(now.current, flow.count() === null ? now.current : last), { still: true })
     if (edge && chapter.blocks) reader.place(here())
     if (arriving && !prefersReducedMotion()) root.querySelector('article')?.animate([{ opacity: 0 }, { opacity: 1 }], 160)
     const from = before.current
     before.current = undefined
-    const to = firstRect(el)
+    const to = from ? firstRect(el ?? anchor()) : undefined
     if (from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 240, easing: motion.page })
   }, [layout, chapter.id, chapter.blocks, version, moves, blank])
   // 补好一份就看一眼：等着翻的那一页好了没有
@@ -132,13 +163,14 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     waiting.current = 0
     turn(delta)
   }, [paged, blank, whole, flow.from, flow.to])
-  // 记下这一页，下次打开时先只画它。解析开着时排得窄，下次用不上
+  // 记下这一页，下次打开时先只画它。解析开着时排得窄，下次用不上；等整章稳定后再量，不抢占首屏打开帧
   // biome-ignore lint/correctness/useExhaustiveDependencies: 字体变了要重新量
   useEffect(() => {
     const root = track.current
-    const starts = paged && !blank && !layout.panel && chapter.blocks && pages !== null ? flow.starts() : null
+    const starts = paged && !blank && whole && !layout.panel && chapter.blocks && pages !== null ? flow.starts() : null
     if (!root || !starts || pages === null) return
-    const seen = allSentences(root).filter((e) => pageOf(e) === page)
+    const trackLeft = root.getBoundingClientRect().left
+    const seen = pageCandidates(root, page).filter((e) => pageFromLeft(firstRect(e), trackLeft) === page)
     const [first, last] = [indexIn(seen[0]), indexIn(seen.at(-1))]
     if (first >= 0) keepLastPage(book.id, { look: flow.look, chapter: chapter.id, first, last, page, pages, starts })
   }, [track, book.id, chapter.id, chapter.blocks, paged, blank, whole, layout, moves, version, page, pages])
@@ -193,7 +225,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       flow.need(index)
       const root = track.current
       const spot = useReader.getState().open
-      const el = root && ((spot && book.indexOf(spot.id) === index ? wordOf(root, index, spot.word) : null) ?? sentenceOf(root, index))
+      const el = root && ((spot && book.indexOf(spot.id) === index ? wordOf(root, index, spot.word, runs) : null) ?? sentenceOf(root, index, runs))
       if (el && pageOf(el) !== now.current) move(pageOf(el))
     },
     visible() {
@@ -201,20 +233,29 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       if (!root) return 0
       const at = book.indexOf(useReader.getState().at)
       if (blank) return Math.max(chapter.from, at)
-      if (at >= 0 && pageOf(sentenceOf(root, at)) === now.current) return at
+      const trackLeft = root.getBoundingClientRect().left
+      if (at >= 0) {
+        const curEl = sentenceOf(root, at, runs)
+        if (curEl && pageFromLeft(firstRect(curEl), trackLeft) === now.current) return at
+      }
       // 一句很长，占满了这一页，没有新的句子在这里开头：还是那一句
-      const all = allSentences(root)
-      const next = all.findIndex((e) => pageOf(e) >= now.current)
-      const el = next < 0 ? all.at(-1) : next > 0 && pageOf(all[next] ?? null) > now.current ? all[next - 1] : all[next]
+      const list = pageCandidates(root, now.current)
+      const nextIdx = list.findIndex((e) => pageFromLeft(firstRect(e), trackLeft) >= now.current)
+      const el = nextIdx < 0 ? list.at(-1) : nextIdx > 0 && pageFromLeft(firstRect(list[nextIdx] ?? null), trackLeft) > now.current ? list[nextIdx - 1] : list[nextIdx]
       return Math.max(chapter.from, indexIn(el))
     },
     inView(index) {
-      const el = track.current && sentenceOf(track.current, index)
-      return !!el && !blank && pageOf(el) <= now.current && pageAt(lastRect(el)) >= now.current
+      const root = track.current
+      const el = root && sentenceOf(root, index, runs)
+      if (!el || blank || !root) return false
+      const trackLeft = root.getBoundingClientRect().left
+      return pageFromLeft(firstRect(el), trackLeft) <= now.current && pageFromLeft(lastRect(el), trackLeft) >= now.current
     },
     passed(index) {
-      const el = track.current && sentenceOf(track.current, index)
-      return !!el && !blank && pageAt(lastRect(el)) <= now.current
+      const root = track.current
+      const el = root && sentenceOf(root, index, runs)
+      if (!el || blank || !root) return false
+      return pageFromLeft(lastRect(el), root.getBoundingClientRect().left) <= now.current
     },
   }
 }

@@ -45,6 +45,99 @@ export const textPack = z.object({
   /** 没有的话，就是一段接一段的正文 */
   blocks: z.array(textBlock).optional(),
 })
+
+const POS_SET = new Set<string>(posCodes)
+const KIND_SET = new Set<string>(['body', 'front', 'back'])
+const MARK_SET = new Set<string>(['ruby', 'em', 'image', 'note'])
+const TEXT_STYLE_SET = new Set<string>(['body', 'heading', 'quote', 'verse'])
+const IMAGE_SIZE_SET = new Set<string>(['page', 'small'])
+const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+const isRange = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && isNonNegInt(v[0]) && isNonNegInt(v[1])
+
+/** 本机已写入的正文包快速校验：结构完全合规时直接返回（避免对上万词逐一走 Zod），任何异常回退到 textPack.parse 给出一致错误。 */
+export function parseTextPackFast(raw: unknown): TextPack {
+  if (!raw || typeof raw !== 'object') return textPack.parse(raw)
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.version !== 'number' || !Number.isFinite(obj.version) || typeof obj.chapter !== 'string' || !Array.isArray(obj.sentences)) return textPack.parse(raw)
+  const title = obj.title === undefined ? '' : obj.title
+  const kind = obj.kind === undefined ? 'body' : obj.kind
+  if (typeof title !== 'string' || typeof kind !== 'string' || !KIND_SET.has(kind)) return textPack.parse(raw)
+  if (obj.blocks !== undefined) {
+    if (!Array.isArray(obj.blocks)) return textPack.parse(raw)
+    for (let i = 0; i < obj.blocks.length; i++) {
+      const b = obj.blocks[i] as Record<string, unknown> | null
+      if (!b || typeof b !== 'object') return textPack.parse(raw)
+      if (b.type === 'text') {
+        if (typeof b.paragraph !== 'number' || !Number.isInteger(b.paragraph) || typeof b.style !== 'string' || !TEXT_STYLE_SET.has(b.style)) return textPack.parse(raw)
+      } else if (b.type === 'image') {
+        if (typeof b.file !== 'string' || typeof b.size !== 'string' || !IMAGE_SIZE_SET.has(b.size) || typeof b.width !== 'number' || !Number.isFinite(b.width) || typeof b.height !== 'number' || !Number.isFinite(b.height) || typeof b.alt !== 'string') return textPack.parse(raw)
+      } else if (b.type !== 'break') {
+        return textPack.parse(raw)
+      }
+    }
+  }
+  let needsDefaultPos = false
+  for (let i = 0; i < obj.sentences.length; i++) {
+    const s = obj.sentences[i] as Record<string, unknown> | null
+    if (!s || typeof s !== 'object' || typeof s.id !== 'string' || typeof s.paragraph !== 'number' || !Number.isInteger(s.paragraph) || typeof s.text !== 'string' || !Array.isArray(s.words)) return textPack.parse(raw)
+    for (let j = 0; j < s.words.length; j++) {
+      const w = s.words[j] as Record<string, unknown> | null
+      if (!w || typeof w !== 'object' || !isRange(w.at) || typeof w.lemma !== 'string') return textPack.parse(raw)
+      if (w.reading !== undefined && typeof w.reading !== 'string') return textPack.parse(raw)
+      if (w.lemmaReading !== undefined && typeof w.lemmaReading !== 'string') return textPack.parse(raw)
+      if (w.dictionaryReading !== undefined && typeof w.dictionaryReading !== 'string') return textPack.parse(raw)
+      if (w.pos === undefined) needsDefaultPos = true
+      else if (typeof w.pos !== 'string' || !POS_SET.has(w.pos)) return textPack.parse(raw)
+      if (w.type !== undefined && typeof w.type !== 'string') return textPack.parse(raw)
+      if (w.form !== undefined && (!Array.isArray(w.form) || w.form.some((f) => typeof f !== 'string'))) return textPack.parse(raw)
+    }
+    if (s.marks !== undefined) {
+      if (!Array.isArray(s.marks)) return textPack.parse(raw)
+      for (let j = 0; j < s.marks.length; j++) {
+        const m = s.marks[j] as Record<string, unknown> | null
+        if (!m || typeof m !== 'object' || !isRange(m.at) || typeof m.type !== 'string' || !MARK_SET.has(m.type)) return textPack.parse(raw)
+        if (m.value !== undefined && typeof m.value !== 'string') return textPack.parse(raw)
+      }
+    }
+  }
+  if (needsDefaultPos) return textPack.parse(raw)
+  return obj.title === undefined || obj.kind === undefined ? ({ ...obj, title, kind } as TextPack) : (obj as unknown as TextPack)
+}
+
+/** 目录快速校验：避免启动时对万句级 seconds 数组逐项走 Zod，异常回退到 outline.parse。 */
+export function parseOutlineFast(raw: unknown): Outline {
+  if (!raw || typeof raw !== 'object') return outline.parse(raw)
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.version !== 'number' || !Number.isFinite(obj.version) || typeof obj.parser !== 'number' || !Number.isFinite(obj.parser) || !Array.isArray(obj.chapters)) return outline.parse(raw)
+  if (obj.pictures !== undefined && typeof obj.pictures !== 'boolean') return outline.parse(raw)
+  let needsDefaults = obj.pictures === undefined
+  for (let i = 0; i < obj.chapters.length; i++) {
+    const c = obj.chapters[i] as Record<string, unknown> | null
+    if (
+      !c ||
+      typeof c !== 'object' ||
+      typeof c.id !== 'string' ||
+      typeof c.title !== 'string' ||
+      typeof c.kind !== 'string' ||
+      !KIND_SET.has(c.kind) ||
+      typeof c.characters !== 'number' ||
+      !Number.isFinite(c.characters) ||
+      typeof c.images !== 'number' ||
+      !Number.isFinite(c.images) ||
+      typeof c.done !== 'boolean' ||
+      !Array.isArray(c.seconds)
+    )
+      return outline.parse(raw)
+    if (c.ruby === undefined) needsDefaults = true
+    else if (typeof c.ruby !== 'number' || !Number.isFinite(c.ruby)) return outline.parse(raw)
+    for (let j = 0; j < c.seconds.length; j++) {
+      const sec = c.seconds[j]
+      if (typeof sec !== 'number' || !Number.isFinite(sec)) return outline.parse(raw)
+    }
+  }
+  if (needsDefaults) return outline.parse(raw)
+  return obj as unknown as Outline
+}
 /** 不用读正文就知道的事。打开应用时只读它，正文读到哪一章才取哪一章 */
 export const outlineChapter = z.object({
   id: z.string(),

@@ -2,10 +2,10 @@ import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChapterBlock, Sentence } from '../../data/index.ts'
 import { computeLayout } from '../../engine/layout.ts'
-import { covers, grown, lookOf, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns } from './runs.ts'
+import { contentHash, covers, estimateRunHeight, grown, lookOf, mergePinned, type Range, rangeAround, rangeOn, runWith, type Start, splitRuns, WINDOW_THRESHOLD, windowForPage } from './runs.ts'
 
 /** size 是词数。四个字算一个词 */
-const block = (index: number, size = 100, style = 'body'): ChapterBlock => ({ key: `text-${index}`, type: 'text', style, sentences: [{ index, text: '雨'.repeat(size * 4), words: [] } as unknown as Sentence] }) as ChapterBlock
+const block = (index: number, size = 100, style = 'body', text?: string): ChapterBlock => ({ key: `text-${index}`, type: 'text', style, sentences: [{ index, text: text ?? '雨'.repeat(size * 4), marks: [], words: [] } as unknown as Sentence] }) as ChapterBlock
 const picture = (n: number) => ({ key: `image-${n}`, type: 'image', file: 'a.png', size: 'page', width: 800, height: 1200 }) as ChapterBlock
 const blocks = Array.from({ length: 60 }, (_, i) => block(i))
 const runs = splitRuns(blocks)
@@ -91,16 +91,86 @@ describe('先画哪几份', () => {
   })
 })
 
-test('窗口、字号、字体、注音或者正文变了，就不算同一种排版', () => {
+test('窗口、字号、字体、注音、资料空间或正文内容变了，就不算同一种排版（同长改字、插图尺寸变化也会失效）', () => {
   const layout = computeLayout({ width: 1180, height: 820, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 })
-  const look = lookOf(layout, 'serif/true', runs)
-  expect(lookOf({ ...layout }, 'serif/true', splitRuns([...blocks]))).toBe(look)
+  const baseSig = contentHash(blocks)
+  const look = lookOf(layout, 'serif/true', runs, { space: 'guest', content: baseSig })
+  expect(look.startsWith('r2/')).toBe(true)
+  expect(lookOf({ ...layout }, 'serif/true', splitRuns([...blocks]), { space: 'guest', content: contentHash([...blocks]) })).toBe(look)
+  // 同长度改字：runs 长度与句数完全不变，但 contentHash 必须变化
+  const sameLenEdited = blocks.map((b, i) => (i === 5 ? block(5, 100, 'body', '雪'.repeat(400)) : b))
+  expect(contentHash(sameLenEdited)).not.toBe(baseSig)
+  // 插图尺寸改变：同块数与同文件名，contentHash 必须变化
+  const imgA = [picture(0)]
+  const imgB = [{ ...picture(0), height: 900 } as ChapterBlock]
+  expect(contentHash(imgA)).not.toBe(contentHash(imgB))
+  // 注音标记改变：contentHash 必须变化
+  const withRuby: ChapterBlock[] = [{ key: 'text-0', type: 'text', style: 'body', sentences: [{ index: 0, text: '雨', marks: [{ at: [0, 1], type: 'ruby', value: 'あめ' }], words: [] } as unknown as Sentence] }]
+  const diffRuby: ChapterBlock[] = [{ key: 'text-0', type: 'text', style: 'body', sentences: [{ index: 0, text: '雨', marks: [{ at: [0, 1], type: 'ruby', value: 'う' }], words: [] } as unknown as Sentence] }]
+  expect(contentHash(withRuby)).not.toBe(contentHash(diffRuby))
+
   const others = [
-    lookOf(computeLayout({ width: 820, height: 1180, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 }), 'serif/true', runs),
-    lookOf({ ...layout, fontSize: layout.fontSize + 2 }, 'serif/true', runs),
-    lookOf(layout, 'sans/true', runs),
-    lookOf(layout, 'serif/false', runs),
-    lookOf(layout, 'serif/true', splitRuns([...blocks.slice(1), block(200, 101)])),
+    lookOf(computeLayout({ width: 820, height: 1180, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 }), 'serif/true', runs, { space: 'guest', content: baseSig }),
+    lookOf({ ...layout, fontSize: layout.fontSize + 2 }, 'serif/true', runs, { space: 'guest', content: baseSig }),
+    lookOf(layout, 'sans/true', runs, { space: 'guest', content: baseSig }),
+    lookOf(layout, 'serif/false', runs, { space: 'guest', content: baseSig }),
+    lookOf(layout, 'serif/true', runs, { space: 'user-1', content: baseSig }),
+    lookOf(layout, 'serif/true', splitRuns(sameLenEdited), { space: 'guest', content: contentHash(sameLenEdited) }),
+    lookOf(layout, 'serif/true', splitRuns([...blocks.slice(1), block(200, 101)]), { space: 'guest', content: baseSig }),
   ]
-  expect(new Set([look, ...others]).size).toBe(6)
+  expect(new Set([look, ...others]).size).toBe(8)
+})
+
+describe('长章有界挂载窗口与固定块合并', () => {
+  const longBlocks = Array.from({ length: 240 }, (_, i) => block(i))
+  const longRuns = splitRuns(longBlocks)
+  const longStarts: Start[] = longRuns.map((_, i) => ({ column: Math.floor(i * 1.5), top: i % 2 ? 260 : 0 }))
+
+  test('长章超过阈值，按当前页前后 2 页计算有界挂载窗口，支持前缀部分已测 starts', () => {
+    expect(longRuns.length).toBeGreaterThan(WINDOW_THRESHOLD)
+    const win = windowForPage(longStarts, longRuns.length, 20, 2, 2)
+    expect(win.to - win.from).toBeGreaterThan(0)
+    expect(win.to - win.from).toBeLessThan(14)
+    expect(windowForPage(longStarts, longRuns.length, 0, 2, 2).from).toBe(0)
+    // 前缀部分已测时不越界、不抛出
+    const partial: (Start | undefined)[] = longStarts.slice(0, 10)
+    partial[10] = undefined
+    const pWin = windowForPage(partial, longRuns.length, 2, 2, 1)
+    expect(pWin.to).toBeLessThanOrEqual(10)
+  })
+
+  test('mergePinned 就近并入相邻固定块、远端块放进 extra 而不撑开整章', () => {
+    const merged = mergePinned({ from: 20, to: 26 }, [19, 26, 0, 55, 55, -1, 999], longRuns.length)
+    expect(merged.range).toEqual({ from: 19, to: 27 })
+    expect(merged.extra).toEqual([0, 55])
+  })
+
+  test('runWith 二分查找覆盖长章全部句号与含纯图块回退', () => {
+    for (let s = 0; s < longBlocks.length; s++) {
+      const idx = runWith(longRuns, s)
+      expect(idx).toBeGreaterThanOrEqual(0)
+      const r = longRuns[idx]
+      expect(s).toBeGreaterThanOrEqual(r?.first ?? -1)
+      expect(s).toBeLessThanOrEqual(r?.last ?? -1)
+    }
+    const mixed = [
+      { key: 'a', from: 0, to: 1, first: 0, last: 5, size: 100 },
+      { key: 'img', from: 1, to: 2, first: -1, last: -1, size: 40 },
+      { key: 'b', from: 2, to: 3, first: 6, last: 12, size: 100 },
+    ]
+    expect(runWith(mixed, 0)).toBe(0)
+    expect(runWith(mixed, 9)).toBe(2)
+    expect(runWith(mixed, 99)).toBe(-1)
+  })
+
+  test('estimateRunHeight 按词数与字号给出正估算像素高度', () => {
+    const layout = computeLayout({ width: 390, height: 844, open: false, paged: false, zoom: 0, ruby: true, ratio: 0.4 })
+    const firstRun = longRuns[0]
+    expect(firstRun).toBeDefined()
+    if (!firstRun) return
+    const h1 = estimateRunHeight(firstRun, layout)
+    const h2 = estimateRunHeight(firstRun, { ...layout, fontSize: layout.fontSize + 6 })
+    expect(h1).toBeGreaterThan(80)
+    expect(h2).toBeGreaterThan(h1)
+  })
 })

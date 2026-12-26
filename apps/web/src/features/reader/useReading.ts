@@ -33,38 +33,62 @@ export function useProgress(book: Book): void {
     run(openBook({ bookId: id }))
     const s = player.getState()
     if (s.playing && s.bookId !== id) player.stop()
+    const mySession = useReader.getState().bookId === id ? useReader.getState().session : -1
     let timer: ReturnType<typeof setTimeout> | undefined
-    const save = (at: string | null) => {
+    /** 本次阅读会话最后确认呈现过的位置；严格绑定当前书与会话，防止卸载补写或目标未显示时跨书/错位覆盖 */
+    let seen: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null } | null = null
+    const save = (snap: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null }) => {
       const now = getData().library.book(id)
       if (!now) return
       // 回到扉页等于从头读；只是在看彩页、版权页，就不改进度
-      const onPlate = !useReader.getState().chapter || useReader.getState().chapter === firstChapter(now)?.id
+      const onPlate = !snap.chapter || snap.chapter === firstChapter(now)?.id
       // 看完了最后一句，就算读完；不然只有一两页的书永远停在这一页的第一句
-      const sentenceId = useReader.getState().ended ? now.ids[bodyOf(now).to - 1] : at
+      const sentenceId = snap.ended ? now.ids[bodyOf(now).to - 1] : snap.at
       if (sentenceId) run(setProgress({ bookId: id, sentenceId, on: deviceKind() }))
-      else if (onPlate && !useReader.getState().edge && positionOf(getData(), now) >= 0) run(restartBook({ bookId: id }))
-      player.place(id, Math.max(0, now.indexOf(at)))
+      else if (onPlate && !snap.edge && positionOf(getData(), now) >= 0) run(restartBook({ bookId: id }))
+      player.place(id, Math.max(0, now.indexOf(snap.at)))
+    }
+    const schedule = (snap: { at: string | null; ended: boolean; chapter: string | null; edge: 'start' | 'end' | null }) => {
+      seen = snap
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = undefined
+        if (seen) save(seen)
+      }, SAVE_PAUSE)
     }
     player.place(id, Math.max(0, getData().library.book(id)?.indexOf(useReader.getState().at) ?? 0))
-    // 从书架点正文命中时，第一次订阅之前就已经定位好了。
-    const initial = useReader.getState().at
     // 从书架上点的播放：进来就念，不等整章画完。没有读过的从正文第一句开始
     if (takePlay(id) && !player.getState().playing) {
       const now = getData().library.book(id)
       const at = now ? positionOf(getData(), now) : -1
       if (now) player.playBook(id, at < 0 ? bodyOf(now).from : at)
     }
-    if (initial && getData().records.progress.get(id)?.sentenceId !== initial) timer = setTimeout(save, SAVE_PAUSE, initial)
+    const current = useReader.getState()
+    if (current.bookId === id && current.session === mySession && current.confirmed && current.at && getData().records.progress.get(id)?.sentenceId !== current.at) {
+      schedule({ at: current.at, ended: current.ended, chapter: current.chapter, edge: current.edge })
+    }
     const stop = useReader.subscribe((s2, old) => {
-      if (s2.at === old.at && s2.ended === old.ended) return
-      clearTimeout(timer)
-      timer = setTimeout(save, SAVE_PAUSE, s2.at)
+      if (s2.bookId !== id || (mySession >= 0 && s2.session !== mySession)) return
+      if (!s2.confirmed) {
+        // 新跳转目标尚未真正显示，取消针对未到达位置的挂起保存，保留此前最后确认位置
+        return
+      }
+      if (s2.at === old.at && s2.ended === old.ended && s2.confirmed === old.confirmed) return
+      const snap = { at: s2.at, ended: s2.ended, chapter: s2.chapter, edge: s2.edge }
+      if (s2.confirmed !== old.confirmed && s2.at && getData().records.progress.get(id)?.sentenceId === s2.at && !s2.ended) {
+        seen = snap
+        return
+      }
+      schedule(snap)
     })
     return () => {
       stop()
-      if (timer) {
+      if (timer && seen) {
         clearTimeout(timer)
-        save(useReader.getState().at)
+        timer = undefined
+        save(seen)
+      } else {
+        clearTimeout(timer)
       }
       settle()
       left = { bookId: id, timer: setTimeout(settle, 0) }

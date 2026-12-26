@@ -6,8 +6,15 @@ export function useKeepScroll(key: string): (el: HTMLElement | null) => (() => v
   return useCallback(
     (el) => {
       if (!el) return undefined
-      el.scrollTop = places.get(key) ?? 0
-      return () => void places.set(key, el.scrollTop)
+      const saved = places.get(key) ?? 0
+      if (saved > 0) el.scrollTop = saved
+      const onScroll = () => {
+        places.set(key, el.scrollTop)
+      }
+      el.addEventListener('scroll', onScroll, { passive: true })
+      return () => {
+        el.removeEventListener('scroll', onScroll)
+      }
     },
     [key],
   )

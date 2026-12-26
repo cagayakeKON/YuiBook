@@ -34,6 +34,10 @@ export interface Range {
 /** 一份大约这么多个词：iPad 横屏的一两页 */
 const SIZE = 300
 const PICTURE = 40
+/** 超过这么多份的长章启用有界挂载窗口，短章保持全挂简单路径 */
+export const WINDOW_THRESHOLD = 12
+/** 翻页无缓存远跳及后台补测时每批同时测量的块数上限 */
+export const MEASURE_BATCH = 4
 const sizeOf = (b: ChapterBlock): number => (b.type === 'text' ? b.sentences.reduce((n, s) => n + Math.max(s.words.length, s.text.length / 4), 0) : b.type === 'image' ? PICTURE : 1)
 /** 上下都没有空，也不和旁边连着走的段落。只在这样的两段中间断开，断开的地方才和连着排一样 */
 const plain = (b: ChapterBlock | undefined): boolean => b?.type === 'text' && b.style !== 'heading'
@@ -57,8 +61,25 @@ export function splitRuns(blocks: readonly ChapterBlock[], keep?: ReadonlySet<st
   cut(blocks.length)
   return runs
 }
-/** 全书的第几句在哪一份里。不在这一章是 -1 */
-export const runWith = (runs: readonly Run[], sentence: number): number => (sentence < 0 ? -1 : runs.findIndex((r) => r.first >= 0 && r.first <= sentence && r.last >= sentence))
+
+/** 全书的第几句在哪一份里。按句序二分，不在这一章是 -1 */
+export function runWith(runs: readonly Run[], sentence: number): number {
+  if (sentence < 0 || !runs.length) return -1
+  let lo = 0
+  let hi = runs.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const r = runs[mid] as Run
+    if (r.first < 0) {
+      // 罕见：纯图块没有句号，回退线性查找避免跳过有效区间
+      return runs.findIndex((x) => x.first >= 0 && x.first <= sentence && x.last >= sentence)
+    }
+    if (sentence < r.first) hi = mid - 1
+    else if (sentence > r.last) lo = mid + 1
+    else return mid
+  }
+  return -1
+}
 
 /** 往下滚时先画的几份：停着的那一句前面够半屏，后面够一屏 */
 export function rangeAround(runs: readonly Run[], at: number, before = 160, after = 600): Range {
@@ -70,11 +91,14 @@ export function rangeAround(runs: readonly Run[], at: number, before = 160, afte
   for (let left = after - Math.min(here, after) / 2; to < runs.length && left > 0; ) left -= runs[to++]?.size ?? 0
   return { from, to }
 }
-/** 翻页时，第几栏到第几栏（含）上有哪几份 */
-export function rangeOn(starts: readonly Start[], first: number, last: number): Range {
+
+/** 翻页时，第几栏到第几栏（含）上有哪几份。支持前缀部分已测的 starts 数组 */
+export function rangeOn(starts: readonly (Start | undefined)[], first: number, last: number): Range {
   let from = 0
-  let to = starts.length
-  for (let i = 1; i < starts.length; i++) {
+  let to = 0
+  while (to < starts.length && starts[to] !== undefined) to++
+  const limit = to
+  for (let i = 1; i < limit; i++) {
     const s = starts[i] as Start
     // 正好从这一栏的顶上开始，前一份就不在这一栏里
     if (s.column < first || (s.column === first && s.top === 0)) from = i
@@ -85,6 +109,33 @@ export function rangeOn(starts: readonly Start[], first: number, last: number): 
   }
   return { from, to }
 }
+
+/** 按当前页与前后缓冲页数计算翻页有界窗口（按完整块边界对齐，保证当前页前后各 marginPages 页均常驻） */
+export function windowForPage(starts: readonly (Start | undefined)[], total: number, page: number, columns: number, marginPages = 2): Range {
+  if (!total) return { from: 0, to: 0 }
+  const firstCol = Math.max(0, (page - marginPages) * columns)
+  const lastCol = (page + marginPages) * columns + columns - 1
+  const base = rangeOn(starts, firstCol, lastCol)
+  if (base.to <= base.from) return { from: 0, to: Math.min(total, 1) }
+  return { from: Math.max(0, base.from), to: Math.min(total, base.to) }
+}
+
+/** 合并需要固定保留的块索引（选区、焦点、当前展开/高亮/朗读句或首页扉页），防止回收破坏交互 */
+export function mergePinned(base: Range, pins: readonly number[], total: number): { range: Range; extra: number[] } {
+  const extra: number[] = []
+  let { from, to } = base
+  for (const idx of pins) {
+    if (idx < 0 || idx >= total) continue
+    if (idx >= from && idx < to) continue
+    // 紧邻窗口 2 块以内直接并入连续区间，远处固定块单独挂载避免把整章撑开
+    if (idx >= from - 2 && idx < from) from = idx
+    else if (idx >= to && idx <= to + 1) to = idx + 1
+    else if (!extra.includes(idx)) extra.push(idx)
+  }
+  extra.sort((a, b) => a - b)
+  return { range: { from, to }, extra }
+}
+
 /** 第几栏到第几栏（含）上的字都画好了没有。start 是画着的第一份从哪里开始，end 是最后一份停在哪里 */
 export const covers = ({ from, to }: Range, total: number, start: Start | undefined, end: Start | undefined, first: number, last: number): boolean => {
   if (to <= from) return false
@@ -97,5 +148,59 @@ export function grown({ from, to }: Range, total: number, turn: number, toward =
   return back ? { from: from - 1, to } : { from, to: Math.min(total, to + 1) }
 }
 
-/** 排版和正文的样子。一样的话，每一份的位置也一样。style 是字体、注音这些设置 */
-export const lookOf = (layout: ReaderLayout, style: string, runs: readonly Run[]): string => ['r1', layout.width, layout.height, layout.top, layout.pad, layout.fontSize, layout.lineHeight, layout.two ? 2 : 1, style, runs.map((r) => `${r.to}:${Math.round(r.size)}`).join()].join('/')
+/** 正文与插图布局指纹（32位 FNV-1a）：同长度改字、注音改动或同块数图片尺寸变化均会改变指纹 */
+export function contentHash(blocks: readonly ChapterBlock[]): string {
+  let h = 0x811c9dc5
+  const mix = (n: number) => {
+    h ^= n & 0xffff
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  const mixStr = (s: string) => {
+    mix(s.length)
+    for (let i = 0; i < s.length; i++) mix(s.charCodeAt(i))
+  }
+  mix(blocks.length)
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i] as ChapterBlock
+    if (b.type === 'text') {
+      mix(1)
+      mixStr(b.style)
+      mix(b.sentences.length)
+      for (let j = 0; j < b.sentences.length; j++) {
+        const s = b.sentences[j]
+        if (!s) continue
+        mixStr(s.text)
+        mix(s.marks.length)
+        for (let k = 0; k < s.marks.length; k++) {
+          const m = s.marks[k]
+          if (!m) continue
+          mix(m.at[0])
+          mix(m.at[1])
+          mixStr(m.type)
+          if (m.value) mixStr(m.value)
+        }
+      }
+    } else if (b.type === 'image') {
+      mix(2)
+      mixStr(b.file)
+      mixStr(b.size)
+      mix(Math.round(b.width))
+      mix(Math.round(b.height))
+    } else {
+      mix(3)
+    }
+  }
+  return h.toString(36)
+}
+
+/** 估算滚动模式下未测块的像素高度（仅用于占位，绝不用于写入阅读进度） */
+export const estimateRunHeight = (run: Run, layout: ReaderLayout): number => {
+  const charsPerLine = Math.max(12, Math.floor((layout.width - layout.pad * 2) / Math.max(12, layout.fontSize)))
+  const estChars = Math.max(20, run.size * 3.2)
+  const lines = Math.max(2, Math.ceil(estChars / charsPerLine))
+  return Math.round(lines * layout.fontSize * layout.lineHeight)
+}
+
+/** 排版和正文的样子（r2）。含资料空间、版心、字体设置、内容与插图尺寸指纹；纯配色变化不触发重排 */
+export const lookOf = (layout: ReaderLayout, style: string, runs: readonly Run[], extra?: { space?: string; content?: string }): string =>
+  ['r2', extra?.space ?? '', layout.width, layout.height, layout.top, layout.pad, layout.fontSize, layout.lineHeight, layout.two ? 2 : 1, style, extra?.content ?? '', runs.map((r) => `${r.to}:${Math.round(r.size)}`).join()].join('/')
