@@ -130,24 +130,32 @@ test('599、600、1239、1240 像素上换成对应的导航', async ({ page }) 
   }
 })
 
-test('打开设置不换栏目：侧栏一直选着收藏，关上后焦点回到齿轮', async ({ page }) => {
+test('设置和收藏同级，键盘切换分类，缩窄再展开保留当前日志页', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await run(page, 'mountRail', 'zh-Hans')
   const rail = page.getByTestId(ids.app.rail)
   const gear = rail.getByTestId(ids.app.settings)
   const favorites = rail.getByTestId(ids.app.navFavorites)
   await expect(favorites).toHaveAttribute('aria-current', 'page')
-  await expect(gear).toHaveAttribute('aria-haspopup', 'dialog')
-  for (const close of ['button', 'Escape'] as const) {
-    await gear.press('Enter')
-    await expect(page.getByTestId(ids.settings.dialog)).toBeVisible()
-    if (close === 'button') await page.getByTestId(ids.settings.close).click()
-    else await page.keyboard.press('Escape')
-    await expect(page.getByTestId(ids.settings.dialog)).toBeHidden()
-    await expect(gear).toBeFocused()
-    await expect(gear).not.toHaveAttribute('aria-current')
-    await expect(favorites).toHaveAttribute('aria-current', 'page')
+  await expect(gear).toHaveAttribute('href', '/settings')
+  await gear.press('Enter')
+  await expect(gear).toHaveAttribute('aria-current', 'page')
+  await expect(favorites).not.toHaveAttribute('aria-current')
+  await expect(page.getByTestId(ids.settings.page)).toBeVisible()
+  await expect(page.getByTestId(ids.settings.dialog)).toHaveCount(0)
+  const sections = page.getByTestId(ids.settings.section)
+  await expect(sections).toHaveCount(6)
+  await sections.and(page.locator('[data-id="look"]')).press('End')
+  for (const width of [1440, 599, 600, 1240]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.getByTestId(ids.settings.logConsole)).toBeVisible()
+    if (width >= 600) await expect(sections.and(page.locator('[data-id="diagnostics"]'))).toHaveAttribute('aria-current', 'true')
   }
+  await gear.click()
+  await expect(page.getByTestId(ids.settings.preview)).toBeVisible()
+  await favorites.click()
+  await expect(page.getByTestId(ids.settings.page)).toBeHidden()
+  await expect(favorites).toHaveAttribute('aria-current', 'page')
 })
 
 test('账号和同步有事才在齿轮上出现红点，说得出原因，从设置的账号能走到；平常断网不提醒', async ({ page }) => {
@@ -168,12 +176,12 @@ test('账号和同步有事才在齿轮上出现红点，说得出原因，从�
     await run(page, 'setTrouble', kind)
     await expect(gear).toHaveAttribute('data-alert', '')
     await expect(gear).toHaveAccessibleName(`Settings · ${reason}`)
-    // 原因不再另占一行：还是收窄、设置、导入三个按钮
-    await expect(rail.getByRole('button')).toHaveCount(3)
+    // 四个栏目都用链接，收窄和导入保留为按钮。
+    await expect(rail.getByRole('button')).toHaveCount(2)
     await gear.click()
     const account = page.getByTestId(ids.settings.section).and(page.locator('[data-id="account"]'))
     await expect(account).toContainText(reason)
-    await page.getByTestId(ids.settings.close).click()
-    await expect(page.getByTestId(ids.settings.dialog)).toBeHidden()
+    await rail.getByTestId(ids.app.navFavorites).click()
+    await expect(page.getByTestId(ids.settings.page)).toBeHidden()
   }
 })

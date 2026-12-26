@@ -12,7 +12,7 @@
 
 | 场景 | 入口和行为 |
 | --- | --- |
-| 桌面浏览器、宽屏平板 | 设置 → 界面，底部只留文字入口。点开后进入安装与离线子页，返回仍在界面设置。侧边栏不放邀请。 |
+| 桌面浏览器、宽屏平板 | 设置 → 存储与离线（2026-12-26），底部只留文字入口。点开后进入安装与离线子页，返回仍在存储与离线。侧边栏不放邀请。 |
 | 手机、窄窗口 | 设置 → 已存内容，底部放同样的文字入口。移除设置首页的独立卡片，保留四项底栏。 |
 | 收到浏览器安装事件 | 用户点「安装」后才调起系统确认。取消后继续当前操作，等新的事件再启用直接安装。 |
 | 暂无直接安装能力 | 入口显示「如何安装」，按浏览器提供实际可用的菜单路径。仅能创建快捷方式时说明区别。内置浏览器引导用系统浏览器打开。 |
@@ -20,7 +20,7 @@
 
 - 2026-12-26。首次可安装且书架空闲时，显示一次自动消失的提示。浏览器给出安装事件后才提供直接安装按钮。Safari 等需要手动添加时，点提示直接到安装步骤。只在用户点击后请求系统确认。
 - 提示按当前浏览器记录，不随账号同步。已确认安装、独立窗口、原生 APK、非安全环境和无法记住提示状态时不主动邀请。已安装时文字入口改为“离线阅读与更新”。Safari 书架提示与首次导入引导不重复。
-- 按既有 Material 3 组件、主题色、明暗模式和中英文界面实现。帮助可通过返回、关闭和 Esc 退出并恢复焦点。保留现有手机四项底栏、桌面设置比例、播放器样式和诊断日志操作。
+- 按既有 Material 3 组件、主题色、明暗模式和中英文界面实现。帮助可通过返回、关闭和 Esc 退出并恢复焦点。保留现有手机四项底栏、桌面侧边栏、播放器样式和诊断日志操作。
 
 ## 离线能力和版本更新
 
@@ -44,7 +44,7 @@
 | 品牌图标与入口 | `apps/web/public/icons/*`、`apps/web/index.html` | 基于现有 `public/icon.svg` 生成 192/512 标准图标、192/512 可遮罩图标和 180px `apple-touch-icon.png`，只挂载到 `index.html`，不挂载到 `account.html` |
 | Service Worker 核心 | `apps/web/src/platform/web/swCore.ts` | 应用自有静态白名单（`yuibook-static-core-*`、`yuibook-static-runtime-*`、`yuibook-static-dict-*`）。核心 HTML/JS/CSS/词表/图标不受 2 MiB 限制全部预缓存；字体、Worker、WASM、示例音频与版本匹配的日语词典按需缓存；仅对 `/`、`/favorites`、`/lookup`、`/settings`、`/read/:bookId` 做离线导航回退；绕过 `/account.html`、`/api`、`/mcp`、`/.well-known`、`/link`、私有/凭证请求、缺失资源和未知路径；不调用 `skipWaiting()`；空间不足时撤回不完整新缓存并保留旧版本；激活时只清理 YuiBook 已淘汰的静态缓存 |
 | 浏览器能力与事件封装 | `apps/web/src/platform/web/pwa.ts` | 复用 `platform/web/device.ts` 的 iPad 桌面 UA 识别。尽早捕获 `beforeinstallprompt` 和 `appinstalled`，每个安装事件仅消费一次；处理取消、再次可用、浏览器菜单安装和独立窗口模式；覆盖 Chrome、Edge、Android Chrome、iPhone/iPad Safari、Mac Safari、仅快捷方式浏览器和内置浏览器回退；Safari 普通标签页绝不推断另一入口是否已安装；离线状态通过 `MessageChannel` 核对控制器和核心缓存完整度后才标为可离线打开 |
-| 安装与 Safari 引导界面 | `apps/web/src/features/pwa/*`、`apps/web/src/features/settings/*`、`apps/web/src/features/import/*`、`apps/web/src/features/shelf/ShelfPage.tsx` | 桌面与宽屏平板从「界面」底部进入，手机从「已存内容」底部进入。首次轻提示由 `apps/web/src/app/Shell.tsx` 中的书架栏发出；保留手机四项底栏、设置比例、诊断日志和播放器布局。导入弹窗内提供一次性可关闭 Safari 引导（覆盖选文件、拖入、粘贴和确认态），保留文件、草稿和焦点。独立应用全新示例书架显示可收起的同账号登录提示 |
+| 安装与 Safari 引导界面 | `apps/web/src/features/pwa/*`、`apps/web/src/features/settings/*`、`apps/web/src/features/import/*`、`apps/web/src/features/shelf/ShelfPage.tsx` | 桌面与宽屏平板从「存储与离线」底部进入，手机从「已存内容」底部进入。首次轻提示由 `apps/web/src/app/Shell.tsx` 中的书架栏发出；保留手机四项底栏、设置比例、诊断日志和播放器布局。导入弹窗内提供一次性可关闭 Safari 引导（覆盖选文件、拖入、粘贴和确认态），保留文件、草稿和焦点。独立应用全新示例书架显示可收起的同账号登录提示 |
 | 离线导入缺失资源保护 | `apps/web/src/features/import/store.ts`、`apps/web/src/engine/text/importing.ts` | 断网缺少 Worker 或日语词典时保留已选文件与粘贴草稿并提供重试，不误报为 EPUB 损坏 |
 | 部署路由 | `deploy/Caddyfile` | 为 `@page` 补上 `/settings`，保留 `/link` 在线处理，明确 `/manifest.webmanifest` 的 MIME 类型，非 `/assets/*` 维持 `Cache-Control: no-cache` |
 
@@ -86,9 +86,9 @@
 ### 1. 桌面 Chrome 与 Edge（Windows / macOS）
 
 1. 通过 HTTPS（或本机 `http://localhost:5181` 预览构建）打开 `/`：确认 `manifest.webmanifest` 返回 `200` 且 MIME 为 `application/manifest+json`，地址栏出现安装图标，侧边栏里没有安装邀请。
-2. 点侧边栏的齿轮，在「界面」页底部点开「安装与离线」，核对安装和查看步骤两个按钮的无障碍名称、键盘 Tab 聚焦、焦点可见性与点击范围。
+2. 点侧边栏的齿轮，在「存储与离线」页底部点开「安装与离线」，核对安装和查看步骤两个按钮的无障碍名称、键盘 Tab 聚焦、焦点可见性与点击范围。
 3. 在那里点安装，弹出浏览器确认框后点**取消**：确认继续停留在当前页面且不弹窗打扰；等待浏览器再次可用时重新启用直接安装；若改为从浏览器菜单安装，确认收到 `appinstalled` 后两个按钮都收起，离线状态还在。
-4. 从桌面图标以独立窗口打开，确认不显示安装邀请；进入设置的「界面」，确认离线状态显示「可离线打开」，再关闭网络并完全退出应用重新冷启动 `/read/yume`、`/favorites`、`/lookup`、`/settings`，核对离线阅读、已保存解释、笔记与收藏持久化，联网后同步恢复。
+4. 从桌面图标以独立窗口打开，确认不显示安装邀请；进入设置的「存储与离线」，确认离线状态显示「可离线打开」，再关闭网络并完全退出应用重新冷启动 `/read/yume`、`/favorites`、`/lookup`、`/settings`，核对离线阅读、已保存解释、笔记与收藏持久化，联网后同步恢复。
 5. 调整窗口宽度（600px 临界、窄窗口、1440×900、2560×1440）并在明暗主题与中英文界面下检查无横向滚动和截断。
 
 ### 2. 安卓 Chrome（Web PWA，同时核对不破坏原生 APK 路径）

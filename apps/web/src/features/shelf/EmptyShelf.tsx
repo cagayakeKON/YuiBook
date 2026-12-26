@@ -7,7 +7,7 @@ import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, Pressable, toast } from '../../ui/index.ts'
 import { openImport, pasteText } from '../import/index.ts'
 import { SpineRow } from './Spines.tsx'
-import { Actions, RightPage, Spread, Top } from './spread.ts'
+import { Actions, RightPage, Spread, Top, usePaperAction } from './spread.ts'
 
 /** 和平时一样摊开着一本，只是还没有内容。下面没有别的书，所以高一点，但是一屏要放得下（100px 是画面上下的空） */
 const Shelf = styled(Top)({ '--book-height': 'clamp(400px,65dvh/var(--zoom,1) - var(--bar-space,0px),550px)', '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100vh - 48px)' } })
@@ -59,6 +59,7 @@ const SHORT = [1, 3, 0, 2, 1]
 /** 一本书也没有时。这里没有书可以借颜色，用默认的 */
 export function EmptyShelf() {
   const { t } = useTranslation(['shelf', 'common'])
+  const action = usePaperAction()
   const removed = useData(removedSamples)
   const restore = () => {
     setSettings({ hideSampleBooks: false })
@@ -81,7 +82,7 @@ export function EmptyShelf() {
           <Actions>
             <Button
               testId={ids.shelf.emptyImport}
-              variant="accent"
+              variant={action}
               size="large"
               onClick={() => {
                 openImport()

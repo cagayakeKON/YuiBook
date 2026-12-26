@@ -10,7 +10,7 @@ import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, motion, role, SAFE_BOTTOM, visuallyHidden } from '../../theme/index.ts'
+import { bookFont, fonts, motion, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
@@ -103,6 +103,10 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const paged = (side ? wideTurning : tallTurning) === 'pages' && canPage(viewport.width, viewport.height)
   const beside = isOpen && side
   const bottomSheet = !side && isOpen
+  // 手机滑动正文时留着原句的解释。竖屏平板仍在原句离屏或翻页时收起。
+  const phone = viewport.width < theme.breakpoints.values.sm
+  const closeOnMove = !side && !phone
+  const anchored = useReader((s) => s.anchor !== null)
   const playing = useIsPlaying(book.id)
   const [override, setOverride] = useState<boolean | null>(null)
   const [linger, setLinger] = useState(false)
@@ -152,24 +156,26 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const pinnedSentences = useCallback(() => {
     const s = useReader.getState()
     const list: number[] = []
-    for (const sid of [s.open?.id, s.highlight, s.at]) {
+    // 手机上滚远后，解释可以继续看，原句所在的正文块可以正常回收。
+    for (const sid of [phone ? s.anchor?.id : s.open?.id, s.highlight, s.at]) {
       const idx = book.indexOf(sid)
       if (idx >= 0) list.push(idx)
     }
     return list
-  }, [book])
+  }, [book, phone])
   const flow = useRuns({ track, book: book.id, lang: book.lang.code, chapter, at: () => book.indexOf(useReader.getState().at), pinnedSentences, paged, plate, layout, style: shape, version })
   /** 从第几份画起 */
   const { from } = flow
-  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow })
-  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow })
+  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow, closeOnMove })
+  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow, closeOnMove })
   const position: Position = paged ? pages : scroll
+  const alignSheet = bottomSheet && (!phone || anchored)
   // 翻页模式中只移动正在看的那页，不改分栏和页码，关掉自动复位。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 同句换词点开时 turn 会递增，需要按新锚点词重新避让
   useLayoutEffect(() => {
     const page = frame.current
     const root = track.current
-    if (!page || !root || !paged || !bottomSheet) return
+    if (!page || !root || !paged || !alignSheet) return
     const reveal = () => {
       page.style.translate = ''
       const sheet = page.parentElement?.querySelector('[data-analysis-sheet]')
@@ -189,12 +195,12 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       watch.disconnect()
       page.style.translate = ''
     }
-  }, [bottomSheet, paged, openIndex, turn, layout.top, layout.width, flow.runs])
+  }, [alignSheet, paged, openIndex, turn, layout.top, layout.width, flow.runs])
   // 往下滚时也一样：拖高了、解释写出来以后变高了，原句还要看得见
   const keep = useRef(scroll.reveal)
   keep.current = scroll.reveal
   useEffect(() => {
-    const sheet = bottomSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
+    const sheet = alignSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
     if (!sheet) return
     let last = sheet.getBoundingClientRect().height
     const watch = new ResizeObserver(() => {
@@ -205,7 +211,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     })
     watch.observe(sheet)
     return () => watch.disconnect()
-  }, [bottomSheet, paged])
+  }, [alignSheet, paged])
   usePageColors(book.record.look)
   // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
   useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? viewport.width - layout.panel / 2 : undefined)

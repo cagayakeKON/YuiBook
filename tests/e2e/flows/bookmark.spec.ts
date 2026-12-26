@@ -1,12 +1,14 @@
 import { file } from '../../files/rain.ts'
 import { expect, test, text } from '../test.ts'
 
-test('解释已离屏时，书签和重开都落到滚动后首个完整句', async ({ app, page }) => {
+test('手机滚动正文保留原句的解析，书签和重开都落到滚动后首个完整句', async ({ app, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const reader = await app.openBook('yume')
   await reader.tapTo('quiet')
   await reader.word('c001-0003', 0).click()
   await expect(reader.folio).toHaveText('8%')
+  await reader.tapCell(reader.cells.first())
+  const picked = await reader.picked.getAttribute('data-id')
   const id = 'c001-0012'
   await reader.sentence(id).evaluate(async (e) => {
     e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
@@ -14,12 +16,18 @@ test('解释已离屏时，书签和重开都落到滚动后首个完整句', as
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   })
   await reader.scroller.evaluate((e) => e.scrollBy(0, -72))
-  await expect(reader.analysis).toBeHidden()
   await expect(reader.folio).toHaveText('32%')
+  await expect(reader.sentence('c001-0003')).not.toBeInViewport()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+  await expect(reader.picked).toHaveAttribute('data-id', picked ?? '')
   await page.keyboard.press('b')
   await reader.contents.open.click()
   await expect(reader.bookmarks.items).toHaveAttribute('data-id', id)
   await reader.contents.open.click()
+  const top = await reader.topOf(id, 0)
+  await reader.close.click()
+  await expect(reader.analysis).toBeHidden()
+  expect(await reader.topOf(id, 0)).toBeCloseTo(top, 0)
   await reader.back.click()
   await expect(app.shelf.root).toBeVisible()
   await app.shelf.read.click()

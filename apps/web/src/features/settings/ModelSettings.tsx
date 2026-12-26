@@ -11,7 +11,7 @@ import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, toast } from '../../ui/index.ts'
 import { Block, Card, Group, Lead } from './parts.tsx'
 import { QuoteSwitch } from './QuoteSwitch.tsx'
-import { NAMES, pickModel } from './store.ts'
+import { NAMES, pickModel, showSection } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
 const ICONS: Record<ModelUse, IconName> = { text: 'spark', speech: 'speak', hear: 'mic', decide: 'select' }
@@ -27,6 +27,22 @@ const Row = styled(Pressable)({
   '& .wrong': { color: role('error') },
 })
 const Cell = styled('div')({ background: role('paper'), borderRadius: radius.joint })
+const DesktopRow = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0,1fr) clamp(196px, 30cqi, 280px)',
+  gap: '0 18px',
+  alignItems: 'center',
+  minHeight: 82,
+  padding: '12px 0',
+  borderBottom: '1px solid ' + role('outline-variant'),
+  '& b': { fontSize: typeSize.bodySmall, fontWeight: 550 },
+  '& i': { marginLeft: 8, display: 'inline-block', fontStyle: 'normal', fontSize: typeSize.labelSmall, color: role('on-surface-variant'), background: role('surface-container'), padding: '2px 7px', borderRadius: corner.book },
+  '& small': { display: 'block', marginTop: 4, color: role('on-surface-variant'), fontSize: typeSize.captionSmall, lineHeight: '20px', textWrap: 'pretty' },
+  '& .model': { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 46, padding: '9px 14px', borderRadius: corner.row, border: '1px solid ' + role('outline-variant'), fontSize: typeSize.caption, background: role('paper'), overflowWrap: 'anywhere' },
+  '& .model:hover': { borderColor: role('primary') },
+  '& .wrong': { color: role('error') },
+  '& .setup': { display: 'flex', alignItems: 'center', color: role('error'), fontSize: typeSize.captionSmall, gap: 6, minHeight: 44, paddingInline: 0, flexWrap: 'wrap' },
+})
 
 /** 选了的模型还在不在，是不是快停用了。只有取到列表才知道 */
 function useTrouble(use: ModelUse, id: string): string | null {
@@ -37,12 +53,41 @@ function useTrouble(use: ModelUse, id: string): string | null {
   const ends = models.find((m) => m.id === id)?.ends
   return ends ? t('models.ends', { date: new Date(`${ends}T00:00`) }) : null
 }
-function UseRow({ use }: { use: ModelUse }) {
+function UseRow({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) {
   const { t } = useTranslation('settings')
   const { models } = useSettings()
   const model = chosenModel(use, models)
   const { id } = model
   const trouble = useTrouble(use, id)
+  const provider = use === 'hear' ? 'deepgram' : 'openrouter'
+  const state = useStore(provider === 'deepgram' ? deepgram.connection : openrouter.connection, keyStatus)
+  if (desktop) {
+    const showKey = state !== 'ready' && state !== 'checking' && id !== SYSTEM_VOICE
+    return (
+      <DesktopRow>
+        <div>
+          <b>{t(`models.${use}.name`)}</b>
+          {showKey ? (
+            <Pressable data-testid={ids.settings.modelSetup} data-id={use} className="setup" onClick={() => showSection('keys')}>
+              <Icon name="key" size={15} />
+              {t('desktop.keyStatus', { service: NAMES[provider], state: t(`keys.state.${state}`) })}
+              <u>{t('desktop.setup')}</u>
+            </Pressable>
+          ) : (
+            <small>{t(`models.${use}.does`)}</small>
+          )}
+        </div>
+        <Pressable className="model" data-testid={ids.settings.model} data-id={use} data-model={id} data-return={`model:${use}`} onClick={() => pickModel(use)}>
+          <span>
+            {modelName(model, t('models.system'))}
+            {id === defaultModel(use).id && <i>{t('models.default')}</i>}
+            {trouble && <small className="wrong">{trouble}</small>}
+          </span>
+          <Icon name="chevronRight" size={17} />
+        </Pressable>
+      </DesktopRow>
+    )
+  }
   return (
     <Cell>
       <Row data-testid={ids.settings.model} data-id={use} data-model={id} onClick={() => pickModel(use)}>
@@ -65,7 +110,7 @@ function UseRow({ use }: { use: ModelUse }) {
 }
 
 /** 四件事各用哪个模型。没换过的显示默认的，不会是空的 */
-export function ModelSettings() {
+export function ModelSettings({ desktop = false }: { desktop?: boolean } = {}) {
   const { t } = useTranslation(['settings', 'common'])
   const { models } = useSettings()
   const connected = { openrouter: useStore(openrouter.connection, keyStatus), deepgram: useStore(deepgram.connection, keyStatus) } as const
@@ -81,6 +126,26 @@ export function ModelSettings() {
     setSettings({ models: {} })
     toast(t('models.wasReset'), { label: t('common:action.undo'), run: () => setSettings({ models }) })
   }
+  if (desktop)
+    return (
+      <>
+        {USES.map((use) => (
+          <UseRow key={use} use={use} desktop />
+        ))}
+        <QuoteSwitch />
+        <FootNote sx={{ mt: 2 }}>
+          {t('models.fresh')}
+          {changed && (
+            <Button testId={ids.settings.modelReset} size="small" onClick={reset}>
+              {t('models.reset')}
+            </Button>
+          )}
+          <Button testId={ids.settings.aiUsage} iconEnd="chevronRight" size="small" onClick={() => showSection('usage')}>
+            {t('phone.home.usageTitle')}
+          </Button>
+        </FootNote>
+      </>
+    )
   return (
     <>
       <Lead>{t('models.lead')}</Lead>

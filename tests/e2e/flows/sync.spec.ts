@@ -244,7 +244,7 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     const rashoColor = await other.color()
 
     await app.settings.go('look')
-    await app.settings.colors.click()
+    await app.settings.showPalette()
     await app.settings.themeColor('crimson').click()
     const crimsonColor = await app.color()
     await app.settings.dismiss()
@@ -255,7 +255,7 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     expect(await other.color()).toBe(crimsonColor)
 
     await app.settings.go('look')
-    await app.settings.colors.click()
+    await app.settings.showPalette()
     await app.settings.themeColor('book').click()
     await app.settings.dismiss()
 

@@ -63,8 +63,8 @@ const Tap = styled(Pressable)({
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), overflowWrap: 'anywhere' },
 })
 /** 点了去别处的一行 */
-export const TapLine = ({ testId, title, hint, bad, onClick }: { testId: string; title: string; hint?: string; bad?: boolean; onClick(): void }) => (
-  <Tap data-testid={testId} data-bad={bad ? '' : undefined} onClick={onClick}>
+export const TapLine = ({ testId, title, hint, bad, onClick, returnTo }: { testId: string; title: string; hint?: string; bad?: boolean; onClick(): void; returnTo?: string }) => (
+  <Tap data-testid={testId} data-return={returnTo} data-bad={bad ? '' : undefined} onClick={onClick}>
     <span>
       {title}
       {hint && <small>{hint}</small>}

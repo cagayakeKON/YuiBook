@@ -11,7 +11,7 @@ export function PwaLink() {
   const { nativeShell, standalone, installed } = usePwa()
   if (nativeShell) return null
   return (
-    <Button testId={ids.pwa.settingsRow} data-id="pwa" edge="start" variant="text" size="small" iconEnd="chevronRight" sx={{ mt: 1.5, minHeight: 44, color: role('on-surface-variant') }} onClick={() => openPwaSettings(true)}>
+    <Button testId={ids.pwa.settingsRow} data-id="pwa" data-return="pwa" edge="start" variant="text" size="small" iconEnd="chevronRight" sx={{ mt: 1.5, minHeight: 44, color: role('on-surface-variant') }} onClick={() => openPwaSettings(true)}>
       {standalone || installed ? t('phoneRow.offlineTitle') : t('phoneRow.installTitle')}
     </Button>
   )

@@ -57,6 +57,8 @@ interface Input {
   /** 这一章的前面放着扉页 */
   plate: boolean
   layout: ReaderLayout
+  /** 滚出原句时是否收起底部解析 */
+  closeOnMove: boolean
   /** 正在往下滚。翻页时用不着 */
   active: boolean
   /** 字体变了就换一个值，要重新量 */
@@ -65,7 +67,7 @@ interface Input {
   flow: Runs
 }
 /** 正文上下滚动。往下滚时书眉和播放条收起来，往上滚一点就回来 */
-export function useScroll({ track, book, chapter, previous, next, plate, layout, active, version, flow }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(instant?: boolean): void } {
+export function useScroll({ track, book, chapter, previous, next, plate, layout, closeOnMove, active, version, flow }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(instant?: boolean): void } {
   const [view, setView] = useState({ offset: 0, atTop: true })
   const [calm, setCalm] = useState(false)
   const ready = chapter.blocks !== null
@@ -261,7 +263,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
             reader.move()
             reader.leave()
             home.current = null
-            if (s.open && !s.pop && !s.noting && root.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')) {
+            if (closeOnMove && s.open && !s.pop && !s.noting) {
               const line = sentenceOf(root, book.indexOf(s.open.id), runs)
               if (line && !intersects(readingArea(root), line.getBoundingClientRect())) reader.close()
             }
@@ -303,7 +305,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       root.removeEventListener('scroll', scrolled)
       for (const type of ['pointerdown', 'wheel'] as const) root.removeEventListener(type, taken)
     }
-  }, [track, active, ready, book, layout.paged, plate, remember, wait, measure, runs, settle, syncScroll])
+  }, [track, active, ready, book, layout.paged, closeOnMove, plate, remember, wait, measure, runs, settle, syncScroll])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 按新的宽度排好了
   useLayoutEffect(() => {
@@ -320,7 +322,9 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       return
     }
     root.style.transform = ''
-    const { at: place, open: opened, edge } = useReader.getState()
+    const { at: place, open, anchor: spot, edge } = useReader.getState()
+    // 用户滚走以后，补字、重排仍跟着眼前的正文，不把它拉回解析的原句。
+    const opened = spot || layout.side || closeOnMove ? open : null
     const at = book.indexOf(place)
     const turned = shownChapter.current !== chapter.id || edge !== null
     if (turned) {
