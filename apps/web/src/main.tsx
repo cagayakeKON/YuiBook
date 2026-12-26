@@ -11,11 +11,12 @@ import { App } from './app/App.tsx'
 import { Problem } from './app/Problem.tsx'
 import { Providers } from './app/Providers.tsx'
 import { logHere, watchAccount } from './data/account.ts'
-import { cleanup, getData, useSettings } from './data/index.ts'
+import { cleanup, getData, SPACE, useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
-import { installSessionStore } from './data/sync/session.ts'
+import { installNativeSessionStore, installSessionStore } from './data/sync/session.ts'
 import { report } from './diagnostics.ts'
 import { cleanRecordings, openEar, registerAlign } from './engine/align/index.ts'
+import { recoverNativeBackground, startNativeBackgroundCoordinator } from './engine/android/index.ts'
 import { registerCloud, startCloudWork } from './engine/cloud/index.ts'
 import { startExplainWork } from './engine/explain/index.ts'
 import { queue } from './engine/queue/index.ts'
@@ -23,12 +24,14 @@ import { watchServices } from './engine/queue/recover.ts'
 import { startSpeechWork } from './engine/speech/index.ts'
 import { loadWordTable, openDesk, registerImport, resumeImports } from './engine/text/index.ts'
 import { background, handleFailure } from './errors.ts'
+import { syncPendingNativeProgress } from './features/player/player.ts'
 import { startI18n } from './i18n/index.ts'
-import { deviceKind, startOfflineReady, startPwaEarly } from './platform/index.ts'
+import { bindAndroidBackButton, createNativeSessionBridge, deviceKind, hasNativeVault, startOfflineReady, startPwaEarly } from './platform/index.ts'
 import { sessionStore } from './platform/web/sessionStore.ts'
 
 // 尽早捕获 beforeinstallprompt 与 appinstalled，避免在首屏初始化完成前错过事件。
 startPwaEarly()
+bindAndroidBackButton()
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
 window.addEventListener('error', (e) => {
@@ -40,7 +43,16 @@ async function start() {
   await startData(deviceKind())
   logHere()
   installSessionStore(sessionStore)
+  if (hasNativeVault()) installNativeSessionStore(createNativeSessionBridge(SPACE))
   watchAccount(deviceKind())
+  const syncNativeProgress = () => {
+    void background(() => syncPendingNativeProgress(), { area: 'player', code: 'app.capability', level: 'warning', recovering: true })
+  }
+  syncNativeProgress()
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncNativeProgress()
+  })
+  startNativeBackgroundCoordinator()
   void background(() => cleanup.resume(), { area: 'storage', code: 'storage.cleanup', level: 'error' })
   registerImport(openDesk)
   registerAlign(openEar)
@@ -48,6 +60,8 @@ async function start() {
   startSpeechWork()
   startExplainWork()
   watchServices()
+  // 先完成本空间原生后台结果回收与幂等落库，再启动前端任务队列，避免与 queue.start 竞争或重复请求
+  await background(() => recoverNativeBackground(), { area: 'jobs', code: 'app.capability', level: 'warning', recovering: true })
   await queue.start()
   root.render(
     <StrictMode>

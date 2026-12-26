@@ -578,6 +578,92 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     big: (): ReadonlyMap<string, ReadonlyMap<string, number>> => big,
     upload,
     download,
+    /** 为 Android 原生后台传输提供待下载大文件清单（仅读取元数据，不改变 Web 执行路径） */
+    nextBigDownload(bookId: string): { path: string; seq: number; epoch: string; size: number; type: string; parts: string[] } | null {
+      const target = awayIn(bookId)
+        .filter((e) => e.file.size > PART)
+        .sort((a, b) => orderOf(a.path) - orderOf(b.path) || a.file.size - b.file.size)[0]
+      if (!target) return null
+      return { path: target.path, seq: target.seq, epoch: epoch ?? '', size: target.file.size, type: target.file.type, parts: [...target.file.parts] }
+    },
+    /** 为 Android 原生后台传输提供待上传大文件清单、原始 unsent 标记与分片摘要 */
+    async nextBigUpload(bookId: string): Promise<{ path: string; seq: number; epoch: string; size: number; type: string; blob: Blob; unsentId: string; unsentMark: number; parts: string[] } | null> {
+      const [path] = [...(big.get(bookId)?.keys() ?? [])].sort((a, b) => orderOf(a) - orderOf(b))
+      if (!path || !isLive(bookId)) return null
+      const u = await db.unsent.get(unsentId('files', path))
+      const found = u && (await read(path))
+      if (!u || !found) return null
+      const parts = await partsOf(found.blob)
+      return { path, seq: entries.get(path)?.seq ?? 0, epoch: epoch ?? '', size: found.blob.size, type: found.type, blob: found.blob, unsentId: u.id, unsentMark: u.mark, parts }
+    },
+    /** 原生下载完成并核对大小、版本、epoch 与全部分片 SHA-256 后，写入本机内容库并标记离线可用 */
+    async commitNativeDownload(path: string, opts: { expectedSeq: number; expectedEpoch?: string; expectedParts?: readonly string[]; blob: Blob }): Promise<boolean> {
+      await ready()
+      const e = entries.get(path)
+      if (!e?.file) return false
+      if (opts.expectedEpoch && epoch && opts.expectedEpoch !== epoch) return false
+      if (opts.expectedSeq > 0 && e.seq !== opts.expectedSeq) return false
+      if (opts.blob.size !== e.file.size) throw new ServerTrouble('broken')
+      const actualParts = await partsOf(opts.blob)
+      const expectedParts = opts.expectedParts?.length ? opts.expectedParts : e.file.parts
+      if (actualParts.length !== expectedParts.length || actualParts.some((h, i) => h !== expectedParts[i])) {
+        throw new ServerTrouble('broken')
+      }
+      await store(e, await decode(path, e.file.type, opts.blob))
+      return entries.get(path)?.mine === e.seq
+    },
+    /**
+     * 原生上传完成后回写：
+     * - 严格校验 epoch 一致且 seq === from 时才推进游标（防止越过其他设备写入的中间版本号）
+     * - 核对当前 unsent.mark 与文件分片摘要，若上传期间本机已写入同长度新版本，保留新的 unsent 与 big，绝不误清
+     */
+    async commitNativeUpload(
+      path: string,
+      opts: {
+        seq: number
+        from: number
+        epoch: string
+        expectedUnsentId?: string
+        expectedUnsentMark?: number
+        expectedParts?: readonly string[]
+        expectedType?: string
+      },
+    ): Promise<boolean> {
+      await ready()
+      if (!opts.epoch || (epoch && opts.epoch !== epoch)) return false
+      const u = await db.unsent.get(unsentId('files', path))
+      const found = await read(path)
+      if (!found) return false
+      const currentParts = await partsOf(found.blob)
+      const uploadedParts = opts.expectedParts?.length ? [...opts.expectedParts] : currentParts
+      const sameContent = currentParts.length === uploadedParts.length && currentParts.every((h, i) => h === uploadedParts[i]) && (!opts.expectedType || found.type === opts.expectedType)
+      const sameMark = !opts.expectedUnsentMark || (u?.id === (opts.expectedUnsentId ?? unsentId('files', path)) && u?.mark === opts.expectedUnsentMark)
+
+      const file = { size: found.blob.size, type: opts.expectedType || found.type, parts: uploadedParts }
+      await set([{ path, seq: opts.seq, file, mine: sameContent && sameMark ? opts.seq : -1 }])
+      // 与 Web offer() 一致：只有游标连续且同 epoch 才前移，否则留待下次增量 pull 补齐中间版本
+      if (opts.from >= 0 && seq === opts.from && epoch && opts.epoch === epoch) {
+        await move(opts.seq, epoch)
+      }
+      if (u && sameContent && sameMark) {
+        await clear(u)
+        const bookId = bookOf(path)
+        if (bookId) big.get(bookId)?.delete(path)
+      }
+      onChange([])
+      return true
+    },
+    /** 原生上传遇到服务端 other 冲突时，按现有同步协议决策保留本机或拉取云端 */
+    async commitNativeUploadConflict(path: string, otherJson: string): Promise<boolean> {
+      await ready()
+      const u = await db.unsent.get(unsentId('files', path))
+      const found = await read(path)
+      if (!u || !found) return false
+      const parsed = JSON.parse(otherJson) as { file?: CloudFile }
+      if (!parsed.file) return false
+      await yields(u, found.row, parsed.file)
+      return true
+    },
     /** 从云端和本机彻底删掉一本书的文件 */
     forget: (bookId: string): Promise<void> =>
       manifest(bookId, async () => {

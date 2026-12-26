@@ -32,9 +32,15 @@ export const proseFont = (native: string): string => ({ ja: fonts.mincho, en: fo
 
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
-export const PHONE_TABS = 68
-export const SAFE_BOTTOM = 'env(safe-area-inset-bottom,0px)'
+/** 手机底部仅图标导航条的高度（不含底部安全区） */
+export const PHONE_TABS = 56
+export const SAFE_TOP = 'var(--safe-top, env(safe-area-inset-top, 0px))'
+export const SAFE_BOTTOM = 'var(--safe-bottom, env(safe-area-inset-bottom, 0px))'
+export const SAFE_LEFT = 'var(--safe-left, env(safe-area-inset-left, 0px))'
+export const SAFE_RIGHT = 'var(--safe-right, env(safe-area-inset-right, 0px))'
 export const PHONE_TABS_HEIGHT = `calc(${PHONE_TABS}px + ${SAFE_BOTTOM})`
+/** 手机底栏当前实际占位高度：软键盘展开时由外壳置为 0px，关闭后自动恢复 */
+export const PHONE_TABS_SPACE = `var(--phone-tabs-space, ${PHONE_TABS_HEIGHT})`
 /** 后台小播放条在各断点下的几何尺寸，由 MiniPlayer 和 Shell 共用 */
 export const miniPlayer = {
   phone: { height: 64, bottom: PHONE_TABS + 8, gap: 8 },

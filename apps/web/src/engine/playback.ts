@@ -11,12 +11,17 @@ export interface Sound {
   to: number
   /** 时间是真的，不是估计的。连续播放时跳过估计的 */
   timed: boolean
+  /** 真实音频文件标识与版本，供 Android 原生缓存与防串音校验 */
+  fileId?: string
+  version?: string | number
 }
 /** 念好的一段：在哪个文件的第几秒到第几秒 */
 export interface Piece {
   url: string
   from: number
   to: number
+  fileId?: string
+  version?: string | number
 }
 /** system 用系统的声音；quiet 没有字，停一下就过去；error 念不了，null 是用户自己不念了 */
 export type Aloud = Piece | 'system' | 'quiet' | { error: string | null }
@@ -88,6 +93,8 @@ export interface PlaybackPorts {
   /** 正在念这一句，后面的可以先做好 */
   ahead(bookId: string, index: number): void
   onSentence(bookId: string, index: number): void
+  /** 将原生播放器回调的 sentenceId 映射回当前书中的真实全书下标，找不到返回 -1 */
+  indexOf?(bookId: string, sentenceId: string): number
   onError(code: PlaybackError, cause?: unknown): void
   /** 连续播放时，这一句念不了，停下来了。goOn 仅在当前上下文仍有效且符合后台播放策略时生效 */
   onStuck(bookId: string, index: number, code: string, goOn: () => void): void
@@ -134,6 +141,44 @@ export function createPlayback(ports: PlaybackPorts) {
   ports.audio.onTime(() => onTick?.())
   // 没有在放时出的错（例如换文件时），放的那一步自己会说
   ports.audio.onBroken((cause) => onTick && broken(cause))
+  // Android 原生 Media3 接管时间线时，将锁屏暂停、蓝牙上下句、来电/拔耳机与自然结束同步回前端状态
+  // 严格按 bookId + sentenceId 映射全书下标；独立试听 clip 不改书的阅读进度
+  ports.audio.onNativeSync?.((native) => {
+    const cur = get()
+    if (cur.clip) {
+      if (native.ended || native.error) stop()
+      return
+    }
+    if (!cur.bookId || (native.bookId && native.bookId !== cur.bookId)) return
+    if (native.error) {
+      broken(new Error(native.error))
+      return
+    }
+    let mappedIndex = cur.index
+    if (native.sentenceId && ports.indexOf) {
+      const found = ports.indexOf(cur.bookId, native.sentenceId)
+      if (found < 0) return // 队列内旧句或非本书句子，忽略过期事件
+      mappedIndex = found
+    } else if (!ports.indexOf && native.sentenceIndex >= 0) {
+      mappedIndex = native.sentenceIndex
+    }
+    const indexChanged = mappedIndex !== cur.index
+    if (native.ended) {
+      set({ playing: false, sounding: false, waiting: false, ...(indexChanged ? { index: mappedIndex } : {}) })
+      if (indexChanged && !cur.one) ports.onSentence(cur.bookId, mappedIndex)
+      return
+    }
+    const nextPlaying = native.playing || native.waitingGap || Boolean(native.buffering)
+    if (indexChanged || cur.playing !== nextPlaying || cur.waiting !== native.waitingGap || cur.sounding !== native.playing) {
+      set({
+        ...(indexChanged ? { index: mappedIndex } : {}),
+        playing: nextPlaying,
+        waiting: native.waitingGap,
+        sounding: native.playing,
+      })
+      if (indexChanged && !cur.one) ports.onSentence(cur.bookId, mappedIndex)
+    }
+  })
   /** 放不出来，停下来说一声。浏览器不让出声的，再点一次就行；云端的录音是拿不到 */
   function broken(e?: unknown) {
     const isAway = !!playing && FROM_CLOUD.test(playing) && !(e instanceof DOMException && e.name === 'NotAllowedError')
@@ -286,13 +331,14 @@ export function createPlayback(ports: PlaybackPorts) {
     else whenReady(url, me, then)
   }
   const reached = (at: number) => ports.audio.ended() || ports.audio.time() >= at - END_MARGIN
-  function playFrom(url: string, from: number, me: number, onTime: () => void) {
+  function playFrom(url: string, from: number, me: number, onTime: () => void, meta?: Parameters<AudioPlayer['play']>[3]) {
     playing = url
-    ports.audio.play(url, from, ports.options().rate).then(
+    ports.audio.play(url, from, ports.options().rate, meta).then(
       () => {
         if (me !== turn) return
         audible(true)
-        watch(onTime)
+        // Android 原生 Media3 负责时间线推进、跟读停顿与单句结束，不再启动竞争性的 JS 轮询定时器
+        if (!ports.audio.isNativeTimeline) watch(onTime)
       },
       (e: unknown) => {
         if (me === turn) broken(e)
@@ -302,22 +348,37 @@ export function createPlayback(ports: PlaybackPorts) {
   function record(url: string, from: number, me: number) {
     const point = restart
     restart = null
-    const segment = piece ?? track()?.sound?.(get().index)
-    if (point && point.index === get().index && point.url === url && segment && point.at >= from && point.at < segment.to) from = point.at
-    playFrom(url, from, me, () => {
-      const { waiting, aside, index } = get()
-      const t = track()
-      if (me !== turn || waiting || !t) return
-      if (!aside) {
-        const now = piece ?? t.sound?.(index)
-        if (now && reached(now.to)) finished(me)
-        return
-      }
-      const next = after(t, index)
-      const sound = t.sound?.(next)
-      if (!sound || ports.audio.ended()) end()
-      else if (reached(sound.from)) arrive(next)
-    })
+    const { index, one } = get()
+    const segment = piece ?? track()?.sound?.(index)
+    if (point && point.index === index && point.url === url && segment && point.at >= from && point.at < segment.to) from = point.at
+    const meta = {
+      category: piece ? ('ai' as const) : ('recording' as const),
+      fileId: segment?.fileId,
+      version: segment?.version,
+      playOnly: one,
+      sentenceIndex: index,
+      endAt: segment?.to,
+    }
+    playFrom(
+      url,
+      from,
+      me,
+      () => {
+        const { waiting, aside, index } = get()
+        const t = track()
+        if (me !== turn || waiting || !t) return
+        if (!aside) {
+          const now = piece ?? t.sound?.(index)
+          if (now && reached(now.to)) finished(me)
+          return
+        }
+        const next = after(t, index)
+        const sound = t.sound?.(next)
+        if (!sound || ports.audio.ended()) end()
+        else if (reached(sound.from)) arrive(next)
+      },
+      meta,
+    )
   }
   function read(t: Track, index: number, me: number) {
     const text = t.text(index) ?? ''
@@ -435,7 +496,15 @@ export function createPlayback(ports: PlaybackPorts) {
     hush()
     set({ playing: false, one: false, ...REST, clip: c })
     const end = () => me === turn && stop()
-    const play = ({ url, from, to }: Piece) => playFrom(url, from, me, () => reached(to) && end())
+    const play = ({ url, from, to, fileId, version }: Piece) =>
+      playFrom(url, from, me, () => reached(to) && end(), {
+        category: 'ai',
+        fileId,
+        version,
+        playOnly: true,
+        isClip: true,
+        endAt: to,
+      })
     const aloud = () =>
       say(c, true, me, {
         piece: play,

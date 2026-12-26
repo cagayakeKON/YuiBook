@@ -3,6 +3,7 @@ import SnackbarContent from '@mui/material/SnackbarContent'
 import { create } from 'zustand'
 import { attempt, background, type Failure } from '../errors.ts'
 import { partOf } from '../testids.ts'
+import { SAFE_BOTTOM } from '../theme/index.ts'
 import { Button } from './buttons.tsx'
 import { createUndoStack, type Step } from './undoStack.ts'
 import { useToastMiddle } from './useToastPlace.ts'
@@ -80,7 +81,7 @@ export function Toaster({ testId }: { testId: string }) {
       autoHideDuration={m.action?.unasked ? 20_000 : m.action ? 6000 : 2600}
       onClose={(_, reason) => reason !== 'clickaway' && closeToast()}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      sx={{ pointerEvents: 'none', '& button': { pointerEvents: 'auto' }, top: 'var(--toast-top, auto)', bottom: 'var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + env(safe-area-inset-bottom, 0px))) !important', left: { sm: `${middle === undefined ? '50%' : `${middle}px`} !important` } }}
+      sx={{ pointerEvents: 'none', '& button': { pointerEvents: 'auto' }, top: 'var(--toast-top, auto)', bottom: `var(--toast-bottom, calc(var(--toast-base, 24px) + var(--toast-lift, 0px) + ${SAFE_BOTTOM})) !important`, left: { sm: `${middle === undefined ? '50%' : `${middle}px`} !important` } }}
     >
       <SnackbarContent
         data-testid={testId}

@@ -1,7 +1,7 @@
 import type { Components, Theme } from '@mui/material/styles'
-import { ellipsis, hideScrollbar } from '../mixins.ts'
+import { hideScrollbar } from '../mixins.ts'
 import { role } from '../roles.ts'
-import { elevation, motion, PHONE_TABS_HEIGHT, radius, SAFE_BOTTOM, scrim } from '../tokens.ts'
+import { elevation, motion, PHONE_TABS_HEIGHT, radius, SAFE_BOTTOM, SAFE_TOP, scrim } from '../tokens.ts'
 
 export const surfaces: Components<Theme> = {
   MuiPaper: {
@@ -24,7 +24,93 @@ export const surfaces: Components<Theme> = {
         animation: `enter .3s ${motion.ease}`,
         variants: [
           { props: { size: 'small' }, style: { width: 'min(460px, calc(100vw - 32px))' } },
-          { props: { size: 'form' }, style: { width: 'min(600px, calc(100vw - 32px))' } },
+          {
+            props: { size: 'form' },
+            style: {
+              width: 'min(600px, calc(100vw - 32px))',
+              [theme.breakpoints.down('sm')]: {
+                width: '100%',
+                height: '100%',
+                maxHeight: '100%',
+                margin: 0,
+                borderRadius: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                '& .MuiDialogTitle-root': {
+                  flex: 'none',
+                  fontSize: 20,
+                  lineHeight: '28px',
+                  padding: `calc(12px + ${SAFE_TOP}) 16px 8px`,
+                },
+                '& .MuiDialogContent-root': {
+                  flex: '1 1 auto',
+                  minHeight: 0,
+                  padding: '6px 16px 16px',
+                  overflowY: 'auto',
+                  overscrollBehavior: 'contain',
+                },
+                '& .MuiDialogActions-root': {
+                  flex: 'none',
+                  padding: `8px 16px calc(10px + ${SAFE_BOTTOM})`,
+                  borderTop: `1px solid ${role('outline-variant')}`,
+                  backgroundColor: role('surface-container-low'),
+                },
+                '@media (max-height: 360px)': {
+                  '& .MuiDialogTitle-root': { padding: `calc(6px + ${SAFE_TOP}) 16px 4px`, fontSize: 18, lineHeight: '24px' },
+                  '& .MuiDialogActions-root': { padding: `6px 16px calc(6px + ${SAFE_BOTTOM})` },
+                },
+              },
+            },
+          },
+          {
+            props: { size: 'card' },
+            style: {
+              width: 'min(414px, calc(100vw - 36px))',
+              borderRadius: 27,
+              backgroundColor: role('paper'),
+              animation: 'none',
+              [theme.breakpoints.down('sm')]: {
+                width: 'min(414px, calc(100vw - 36px))',
+                margin: 12,
+                maxHeight: `calc(100% - 24px - ${SAFE_TOP} - ${SAFE_BOTTOM})`,
+                borderRadius: 27,
+                display: 'flex',
+                flexDirection: 'column',
+                '@media (max-width: 359.95px)': {
+                  width: 'calc(100vw - 24px)',
+                },
+                '& .MuiDialogTitle-root': {
+                  flex: 'none',
+                  fontSize: 21,
+                  lineHeight: '28px',
+                  fontWeight: 600,
+                  padding: '20px 20px 10px',
+                },
+                '& .MuiDialogContent-root': {
+                  flex: '1 1 auto',
+                  minHeight: 0,
+                  padding: '2px 20px 12px',
+                  overflowY: 'auto',
+                  overscrollBehavior: 'contain',
+                  mask: 'none',
+                },
+                '& .MuiDialogActions-root': {
+                  flex: 'none',
+                  padding: '10px 20px 16px',
+                  borderTop: `1px solid ${role('outline-variant')}`,
+                  backgroundColor: role('paper'),
+                },
+                '@media (max-height: 420px)': {
+                  margin: 8,
+                  maxHeight: `calc(100% - 16px - ${SAFE_TOP} - ${SAFE_BOTTOM})`,
+                  borderRadius: 23,
+                  '& .MuiDialogTitle-root': { padding: '12px 16px 4px', fontSize: 18, lineHeight: '24px' },
+                  '& .MuiDialogContent-root': { padding: '2px 16px 8px' },
+                  '& .MuiDialogActions-root': { padding: '8px 16px 10px' },
+                },
+              },
+            },
+          },
           { props: { size: 'wide' }, style: { [theme.breakpoints.up(800)]: { width: 760 } } },
           // 分类的弹窗：换一类时大小不变；窄的时候占满屏幕。
           // 分类和内容各滚各的，外框不滚。不然内容从下面滑进来时，外框会闪一下滚动条
@@ -136,7 +222,7 @@ export const surfaces: Components<Theme> = {
     styleOverrides: {
       root: {
         height: PHONE_TABS_HEIGHT,
-        padding: `8px 12px ${SAFE_BOTTOM}`,
+        padding: `0 12px ${SAFE_BOTTOM}`,
         backgroundColor: `color-mix(in srgb, ${role('surface')} 88%, transparent)`,
         backdropFilter: 'blur(20px)',
       },
@@ -144,8 +230,8 @@ export const surfaces: Components<Theme> = {
   },
   MuiBottomNavigationAction: {
     styleOverrides: {
-      root: { flex: '1 1 0', minWidth: 0, maxWidth: 'none', padding: 0, gap: 2, justifyContent: 'flex-start', backgroundImage: 'none', color: role('on-surface-variant'), '&.Mui-selected': { color: role('on-surface'), paddingTop: 0 } },
-      label: { ...ellipsis, maxWidth: '100%', fontSize: 13, lineHeight: '18px', fontWeight: 500, '&.Mui-selected': { fontSize: 13 } },
+      root: { flex: '1 1 0', minWidth: 0, maxWidth: 'none', height: '100%', padding: 0, gap: 0, justifyContent: 'center', alignItems: 'center', backgroundImage: 'none', color: role('on-surface-variant'), '&.Mui-selected': { color: role('on-surface'), paddingTop: 0 } },
+      label: { display: 'none' },
     },
   },
 }

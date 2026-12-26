@@ -1,8 +1,8 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteColumns, type FavoriteLayout, type FavoriteView, favoriteQuoteKey, setFavoriteDisplay, useFavoriteDisplay } from '../../data/index.ts'
+import { type FavoriteColumns, type FavoriteLayout, type FavoriteOrder, type FavoriteView, favoriteQuoteKey, setFavoriteDisplay, useFavoriteDisplay } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, elevation, role, SAFE_BOTTOM, typeSize, wellColor } from '../../theme/index.ts'
+import { corner, elevation, role, SAFE_BOTTOM, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
 import { Button, FullPageDialog, IconButton, type MenuControl, Popup, Segmented, Switch } from '../../ui/index.ts'
 import { Grid } from './Grid.tsx'
 
@@ -10,12 +10,12 @@ const Page = styled('div')({
   background: role('surface'),
   color: role('on-surface'),
   minHeight: '100%',
-  padding: '0 14px',
-  paddingBottom: `calc(24px + ${SAFE_BOTTOM})`,
+  padding: `${SAFE_TOP} 14px calc(24px + ${SAFE_BOTTOM})`,
   '& > header': { position: 'sticky', top: 0, zIndex: 1, background: 'inherit', display: 'flex', alignItems: 'center', gap: 6, paddingBlock: 8, marginInline: -6 },
   '& h1': { flex: 1, fontSize: typeSize.titleMedium, margin: 0, fontWeight: 600 },
-  '& > h2': { fontSize: typeSize.caption, color: role('primary'), margin: '20px 14px 7px' },
-  '& [inert]': { marginBottom: 16 },
+  '& > h2': { fontSize: typeSize.caption, color: role('primary'), margin: '18px 14px 7px' },
+  '& > header + h2': { marginTop: 8 },
+  '& [inert]': { marginBottom: 14 },
 })
 const Block = styled('div')({
   background: role('paper'),
@@ -25,6 +25,11 @@ const Block = styled('div')({
   '& > div + div': { borderTop: `1px solid ${role('outline-variant')}` },
   '& .MuiToggleButtonGroup-root': { width: '65%', maxWidth: 196 },
   '& .MuiToggleButton-root': { flex: 1, paddingInline: 4, minHeight: 42, fontSize: typeSize.caption },
+})
+const SortBlock = styled(Block)({
+  padding: 8,
+  '& .MuiToggleButtonGroup-root': { width: '100%', maxWidth: 'none' },
+  '& .MuiToggleButton-root': { flex: 1, paddingInline: 6, minHeight: 42, fontSize: typeSize.caption },
 })
 const Panel = styled('div')({
   '& > h2': { margin: '0 0 8px', fontSize: typeSize.bodyLarge, fontWeight: 600 },
@@ -51,9 +56,11 @@ interface DisplayProps {
   list: FavoriteView[]
   chosen: FavoriteColumns
   columns: FavoriteColumns
+  order: FavoriteOrder
   onColumns(n: FavoriteColumns): void
+  onOrder(order: FavoriteOrder): void
 }
-export function DisplaySettings({ control, layout, list, chosen, columns, onColumns }: DisplayProps) {
+export function DisplaySettings({ control, layout, list, chosen, columns, order, onColumns, onOrder }: DisplayProps) {
   const { t } = useTranslation(['favorites', 'common'])
   const display = useFavoriteDisplay((state) => state[layout])
   const quote = favoriteQuoteKey(columns)
@@ -139,15 +146,30 @@ export function DisplaySettings({ control, layout, list, chosen, columns, onColu
   const first = list.find((v) => v.kind === 'word')
   const rows = first ? list.filter((v) => v.kind === 'word' && v.bookTitle === first.bookTitle).slice(0, columns * 2) : list.slice(0, columns)
   return (
-    <FullPageDialog label={t('display.title')} onClose={control.close} testId={ids.favorites.displayPage}>
+    <FullPageDialog label={t('display.settingsTitle')} onClose={control.close} testId={ids.favorites.displayPage}>
       <Page>
         <header>
           <IconButton testId={ids.favorites.displayBack} icon="back" label={t('common:action.back')} onClick={control.close} />
-          <h1>{t('display.title')}</h1>
+          <h1>{t('display.settingsTitle')}</h1>
           <Button testId={ids.favorites.displayDone} onClick={control.close}>
             {t('display.done')}
           </Button>
         </header>
+        <h2>{t('order.title')}</h2>
+        <SortBlock>
+          <Segmented<FavoriteOrder>
+            testId={ids.favorites.sort}
+            label={t('order.title')}
+            value={order}
+            onChange={onOrder}
+            options={[
+              { value: 'recent', label: t('order.recent') },
+              { value: 'oldest', label: t('order.oldest') },
+              { value: 'book', label: t('order.book') },
+            ]}
+          />
+        </SortBlock>
+        <h2>{t('display.title')}</h2>
         <div inert aria-hidden="true">
           <Grid phone display={display} list={rows} columns={columns} mixed={false} current={null} picked={null} query="" onOpen={noop} onMenu={noop} onRemove={noop} />
         </div>

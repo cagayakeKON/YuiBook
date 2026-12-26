@@ -6,10 +6,10 @@ export const Top = styled('section')(({ theme }) => ({
   display: 'grid',
   gap: 12,
   gridTemplateColumns: 'minmax(0,1fr)',
-  '--book-height': 'clamp(400px,60vh,640px)',
+  '--book-height': 'clamp(400px,60dvh,640px)',
   [theme.containerQueries('page').up(620)]: { gap: 24 },
   [theme.containerQueries('page').up(940)]: { gridTemplateColumns: 'minmax(0,1fr) auto' },
-  '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100vh - 48px)' },
+  '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100dvh - 48px)' },
 }))
 /** 摊开的书：左边是封面，右边是一页纸 */
 export const Spread = styled('div')(({ theme }) => ({

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { faceOf, useCurrentBook, useSettings } from '../data/index.ts'
 import { changeLanguage } from '../i18n/index.ts'
 import { fadeView } from '../navigation.ts'
+import { syncNativeLayoutMetrics, syncNativeSystemBars } from '../platform/index.ts'
 import { DEFAULT_SEED, seedForThemeColor, shapeVar, wearColors } from '../theme/index.ts'
 import { usePageLook, useThemeColorPreview } from '../ui/index.ts'
 
@@ -44,12 +45,23 @@ export function useAppearance(): void {
     if (root.dataset.ready === undefined) change()
     else fadeView(() => atOnce(change))
   }, [theme])
-  // 系统自己换了深浅色
+  // 系统自己换了深浅色，并把最终深浅色同步给安卓状态栏与导航栏
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)')
-    const changed = () => atOnce()
+    const syncBars = () => {
+      const isDark = theme === 'dark' || (theme === 'system' && dark.matches)
+      syncNativeSystemBars(isDark)
+    }
+    syncBars()
+    const changed = () => {
+      atOnce()
+      syncBars()
+    }
     dark.addEventListener('change', changed)
     return () => dark.removeEventListener('change', changed)
+  }, [theme])
+  useEffect(() => {
+    syncNativeLayoutMetrics()
   }, [])
   useEffect(() => void changeLanguage(language), [language])
   useEffect(() => {

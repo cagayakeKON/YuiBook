@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla'
 import { captureTrace, cleanTrace, type Trace } from './diagnosticStack.ts'
+import { saveTextFile } from './platform/saveFile.ts'
 
 const areas = ['app', 'account', 'sync', 'storage', 'import', 'jobs', 'speech', 'lookup', 'usage', 'align', 'explain', 'player', 'search', 'settings', 'network', 'worker', 'reader', 'shelf'] as const
 const levels = ['info', 'warning', 'error', 'critical'] as const
@@ -353,14 +354,7 @@ export function openDiagnostics(key: string) {
     diagnostics.open('')
   }
 }
-export function downloadLog(): void {
-  const url = URL.createObjectURL(new Blob([diagnostics.export()], { type: 'application/json' }))
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `YuiBook-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
-    link.click()
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
-  }
+export async function downloadLog(): Promise<void> {
+  const fileName = `YuiBook-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+  await saveTextFile(fileName, diagnostics.export(), 'application/json')
 }

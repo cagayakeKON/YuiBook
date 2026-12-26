@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { type FavoriteView, loadChapters, unread, useData } from '../../data/index.ts'
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, role, typeSize, wordColors } from '../../theme/index.ts'
+import { corner, ellipsis, role, SAFE_TOP, typeSize, wordColors } from '../../theme/index.ts'
 import { ActionMenu, BookText, IconButton, Term, useMenu } from '../../ui/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { PANE } from './columns.ts'
@@ -43,7 +43,7 @@ const Bar = styled('header')({
   '& > small': { flex: 'none', marginLeft: 6, fontSize: typeSize.captionSmall, color: role('on-surface-variant'), whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
   '& > i': { flex: 1 },
   '& > button': { flex: 'none' },
-  '[data-full] > &': { paddingLeft: 4 },
+  '[data-full] > &': { paddingTop: SAFE_TOP, minHeight: `calc(54px + ${SAFE_TOP})`, paddingLeft: 4 },
 })
 const Body = styled('div')({ flex: 1, minHeight: 0, padding: '0 21px 24px', overflow: 'hidden auto', overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollbarColor: `${role('outline-variant')} transparent`, scrollPaddingBlock: '16px 30px', '& > div': { maxWidth: 680, margin: '0 auto' } })
 const Head = styled('div')({

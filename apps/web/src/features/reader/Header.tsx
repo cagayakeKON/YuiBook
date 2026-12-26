@@ -5,7 +5,7 @@ import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { useBookProgress, useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, corner, ellipsis, fonts, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
+import { bookFont, corner, ellipsis, fonts, radius, role, SAFE_BOTTOM, SAFE_TOP, typeSize } from '../../theme/index.ts'
 import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { reader, useReader } from './store.ts'
@@ -13,7 +13,7 @@ import { reader, useReader } from './store.ts'
 const Root = styled('header')({
   position: 'absolute',
   zIndex: 3,
-  top: 8,
+  top: `calc(8px + ${SAFE_TOP})`,
   left: 0,
   right: 'var(--panel)',
   height: 64,
@@ -40,7 +40,7 @@ const Root = styled('header')({
   '&[data-over][data-image] > .start, &[data-over=all][data-image] > .end': { background: '#000000b3' },
   // 封面整张放在中间，按钮在它两边的浅底上
   '&[data-over=beside]': { '--button-bg': role('surface') },
-  '&[data-scroll]': { top: 0, padding: '0 14px 0 8px', background: role('surface'), '&[data-over]': { background: 'none' } },
+  '&[data-scroll]': { top: 0, height: `calc(64px + ${SAFE_TOP})`, padding: `${SAFE_TOP} 14px 0 8px`, background: role('surface'), '&[data-over]': { background: 'none' } },
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },
 })
 /** 写着现在这一章，点开是目录和书签。只有一章的书写着书名，点开是书签 */
