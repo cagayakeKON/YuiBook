@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -6,12 +6,13 @@ import { Alerts } from '../app/Alerts.tsx'
 import { Problem, reportRenderError } from '../app/Problem.tsx'
 import { Providers } from '../app/Providers.tsx'
 import { createContentStore } from '../data/content/index.ts'
-import { cleanup, contentStore, explainTable, ledger, soundTable } from '../data/index.ts'
+import { cleanup, contentStore, explainTable, flushLastPages, keepLastPage, lastPageOf, ledger, soundTable } from '../data/index.ts'
 import { useCloud } from '../data/sync/index.ts'
 import { diagnostics, report } from '../diagnostics.ts'
 import { queue } from '../engine/queue/index.ts'
 import { connect } from '../engine/worker.ts'
 import { useBookImage } from '../features/reader/images.ts'
+import { reader, useReader } from '../features/reader/store.ts'
 import { CloudSettings } from '../features/settings/CloudSettings.tsx'
 import { openSettings, SettingsDialog } from '../features/settings/index.ts'
 import { StoredCard, StoredContent } from '../features/settings/StoredContent.tsx'
@@ -20,6 +21,7 @@ import { useUsage } from '../features/settings/useUsage.ts'
 import { startI18n } from '../i18n/index.ts'
 import { ids } from '../testids.ts'
 import { closeToast, Toaster, toast } from '../ui/Toast.tsx'
+import { useWidth } from '../ui/useWidth.ts'
 
 export async function workerFailure() {
   const url = URL.createObjectURL(new Blob(['onmessage = () => { throw Error("unexpected") }'], { type: 'text/javascript' }))
@@ -250,4 +252,82 @@ export async function twoQuotaFailures() {
   const first = notices()
   await add('second')
   return [first, notices()]
+}
+
+export async function lastPageCoalesceInBrowser() {
+  localStorage.clear()
+  const sample = { look: 'r2/test', chapter: 'c001', first: 1, last: 5, page: 1, pages: 10, starts: [{ column: 0, top: 0 }] }
+  let setCalls = 0
+  const origSet = Storage.prototype.setItem
+  Storage.prototype.setItem = function (k, v) {
+    setCalls++
+    return origSet.call(this, k, v)
+  }
+  try {
+    keepLastPage('b1', { ...sample, page: 1 })
+    keepLastPage('b1', { ...sample, page: 2 })
+    keepLastPage('b1', { ...sample, page: 3 })
+    const beforeFlush = { calls: setCalls, memPage: lastPageOf('b1')?.page ?? null }
+    flushLastPages()
+    const afterFlush = { calls: setCalls, memPage: lastPageOf('b1')?.page ?? null }
+    keepLastPage('b1', { ...sample, page: 4 })
+    window.dispatchEvent(new Event('pagehide'))
+    const afterPagehide = { calls: setCalls, memPage: lastPageOf('b1')?.page ?? null }
+    return { beforeFlush, afterFlush, afterPagehide }
+  } finally {
+    Storage.prototype.setItem = origSet
+  }
+}
+
+function WidthBox({ w, log }: { w: number; log: number[] }) {
+  const [ref, width] = useWidth('browser-test-box')
+  log.push(width)
+  return (
+    <div ref={ref} style={{ width: `${w}px`, height: '20px' }}>
+      {width}
+    </div>
+  )
+}
+
+function WidthHarness({ log }: { log: number[] }) {
+  const [w, setW] = useState(320)
+  return (
+    <>
+      <button type="button" onClick={() => setW(480)}>
+        resize
+      </button>
+      <WidthBox w={w} log={log} />
+    </>
+  )
+}
+
+export async function widthCacheAndResize() {
+  const root = document.getElementById('root')
+  if (!root) throw Error('root')
+  const seen: number[] = []
+  const app = createRoot(root)
+  app.render(<WidthHarness log={seen} />)
+  await new Promise((r) => setTimeout(r, 80))
+  const firstMeasured = seen.at(-1) ?? 0
+  root.querySelector('button')?.click()
+  await new Promise((r) => setTimeout(r, 80))
+  const resized = seen.at(-1) ?? 0
+  app.unmount()
+  const remountSeen: number[] = []
+  const app2 = createRoot(root)
+  app2.render(<WidthBox w={480} log={remountSeen} />)
+  await new Promise((r) => setTimeout(r, 30))
+  app2.unmount()
+  return { firstMeasured, resized, remountInitial: remountSeen[0] ?? 0 }
+}
+
+export function readerSessionIsolation() {
+  reader.enter('c001-0100', 'book-a')
+  const aSession = useReader.getState().session
+  reader.confirm('book-a', aSession)
+  const confirmedA = useReader.getState().confirmed
+  reader.enter('c001-0100', 'book-b')
+  reader.confirm('book-a', aSession)
+  const afterStaleConfirm = { bookId: useReader.getState().bookId, confirmed: useReader.getState().confirmed }
+  return { confirmedA, afterStaleConfirm }
 }

@@ -137,12 +137,14 @@ export class Reader extends Base {
       el.addEventListener('scroll', go)
     }, ids.reader.analysis)
   }
-  /** 翻页时一直往后翻，翻到看得见这一句。滚动时不用，点的时候会滚过去 */
+  /** 翻页时一直往后翻，翻到看得见这一句。滚动时不用，点的时候会滚过去；兼容长章有界挂载 */
   async turnTo(sentence: string) {
     if ((await this.root.getAttribute('data-layout')) === 'scroll') return
-    for (let n = 0; n < 9; n++) {
-      const x = (await this.word(sentence, 0).boundingBox())?.x ?? 0
-      if (x >= 0 && x < (this.page.viewportSize()?.width ?? 0)) return
+    const width = this.page.viewportSize()?.width ?? 0
+    for (let n = 0; n < 24; n++) {
+      const target = this.word(sentence, 0)
+      const box = (await target.count()) > 0 ? await target.boundingBox() : null
+      if (box && box.x >= 0 && box.x < width) return
       const page = await this.folio.textContent()
       await this.page.keyboard.press('ArrowRight')
       await expect(this.folio).not.toHaveText(page ?? '')
