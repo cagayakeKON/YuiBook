@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { contentSecurityPolicy } from '../../../vite.config.ts'
 
@@ -17,4 +18,10 @@ describe('安全策略里的同步服务器', () => {
     for (const name of changed) expect(listed.get(name)).toEqual([...(plain.get(name) ?? []), 'https://sync.example.com', 'https://two.example.com:8443'])
     expect(contentSecurityPolicy(false, ['https://sync.example.com'])).not.toContain('*')
   })
+})
+test('打包设置用到的文件，都交给了 Docker', () => {
+  const read = (path: string) => readFileSync(new URL(`../../../../../${path}`, import.meta.url), 'utf8')
+  const used = [...read('apps/web/vite.config.ts').matchAll(/from '\.\/([^']+)'/g)].map(([, name]) => `!apps/web/${name}`)
+  expect(used.length).toBeGreaterThan(0)
+  expect(read('.dockerignore').split(/\r?\n/)).toEqual(expect.arrayContaining(used))
 })
