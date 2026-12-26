@@ -1,7 +1,7 @@
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useStore } from 'zustand'
@@ -17,6 +17,7 @@ import { type Pane, PaneDialog, toast } from '../../ui/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { AppSettings } from './AppSettings.tsx'
 import { CloudSettings } from './CloudSettings.tsx'
+import { DesktopSettings } from './DesktopSettings.tsx'
 import { Diagnostics, useLogStatus } from './Diagnostics.tsx'
 import { KeySettings } from './KeySettings.tsx'
 import { LookSettings } from './LookSettings.tsx'
@@ -73,7 +74,7 @@ export function SettingsDialog({ onOpenJobs }: { onOpenJobs?(): void } = {}) {
   return open === 'page' ? null : <PaneSettingsContent open={!!open} onClose={closeSettings} onOpenJobs={onOpenJobs} />
 }
 
-/** 从侧栏打开后缩窄窗口，把设置交给底栏，记住原来所在的栏目。 */
+/** 从书架安装提示打开后缩窄窗口，把设置交给底栏，记住原来所在的栏目。 */
 function MoveToSettingsPage() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -87,31 +88,38 @@ function MoveToSettingsPage() {
   return null
 }
 
-/** 底栏的独立页面。窗口变宽后接着使用设置弹窗。 */
-export function SettingsPage({ desktop, onOpenJobs }: { desktop: ReactNode; onOpenJobs?(): void }) {
+/** 两个布局共用路由和设置状态，跨过断点时继续当前分类。 */
+export function SettingsPage({ onOpenJobs }: { onOpenJobs?(): void }) {
   const narrow = useNarrowSettings()
-  const navigate = useNavigate()
-  const { state } = useLocation()
-  const from = state?.settingsFrom
-  const returnTo = from === paths.favorites || from === paths.lookup ? from : paths.shelf
+  const detail = useSettingsDetail(onOpenJobs, !narrow)
   const open = useSettingsView((s) => s.open)
   const resume = useRef(open === 'rail')
   useLayoutEffect(() => {
     openSettingsPage(resume.current)
     return closeSettings
   }, [])
-  if (narrow) return open === 'page' ? <PhoneSettingsPage open onOpenJobs={onOpenJobs} /> : null
-  return (
-    <>
-      {desktop}
-      {open === 'page' && <PaneSettingsContent open onClose={() => void navigate(returnTo, { replace: true })} onOpenJobs={onOpenJobs} />}
-    </>
-  )
+  if (open !== 'page') return null
+  return narrow ? <PhoneSettingsPage open onOpenJobs={onOpenJobs} /> : <DesktopSettings detail={detail} />
+}
+
+/** 共用子页，主导航内原位切换，快捷入口留在弹窗。 */
+function useSettingsDetail(onOpenJobs?: () => void, desktop = false) {
+  const { t } = useTranslation(['settings', 'account', 'apps', 'pwa'])
+  const { picking, tidying, pwaOpen, managing } = useSettingsView()
+
+  if (pwaOpen)
+    return { title: t('pwa:group'), onBack: () => openPwaSettings(false), body: <PwaDetails showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} /> }
+  if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} desktop={desktop} /> }
+  if (tidying) return { title: t('usage.stored.title'), onBack: () => tidyStored(false), body: <StoredContent /> }
+  if (!managing) return undefined
+  const title = managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
+  const pages = { apps: <AppSettings />, cloud: <CloudSettings />, people: <PeopleSettings /> }
+  return { title, onBack: () => manage(null), body: pages[managing] }
 }
 
 function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onClose(): void; onOpenJobs?(): void }) {
   const { t, i18n } = useTranslation(['settings', 'account', 'apps', 'common', 'pwa'])
-  const { section, picking, tidying, pwaOpen, managing } = useSettingsView()
+  const { section, pwaOpen } = useSettingsView()
   const here = useAccount((s) => s.here)
   const narrow = useNarrowSettings()
   // 侧栏的红点只说有事，原因写在账号这一行
@@ -173,17 +181,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       summary: [logsStatus],
     },
   ]
-  const subpage = () => {
-    if (pwaOpen)
-      return { title: t('pwa:group'), onBack: () => openPwaSettings(false), body: <PwaDetails showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} /> }
-    if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} /> }
-    if (tidying) return { title: t('usage.stored.title'), onBack: () => tidyStored(false), body: <StoredContent /> }
-    if (!managing) return undefined
-    const title = managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
-    const pages = { apps: <AppSettings />, cloud: <CloudSettings />, people: <PeopleSettings /> }
-    return { title, onBack: () => manage(null), body: pages[managing] }
-  }
-  const inner = subpage()
+  const inner = useSettingsDetail(onOpenJobs)
   const pages = {
     account: <AccountSettings />,
     look: <LookSettings narrow={narrow} />,

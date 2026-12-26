@@ -35,6 +35,8 @@ interface Input {
   /** 这一章的前面放着扉页 */
   plate: boolean
   layout: ReaderLayout
+  /** 翻页时是否收起底部解析 */
+  closeOnMove: boolean
   /** 字体变了就换一个值，要重新量 */
   version: string
   /** 画好了哪几份 */
@@ -53,7 +55,7 @@ interface Pages extends Position, Drag {
  * 翻页：正文排成一栏一栏，整条左右移动。
  * 第几页是从页面上量出来的，动画走到一半时量也对，因为量的是相对位置。
  */
-export function usePages({ track, book, chapter, previous, next, plate, layout, version, flow }: Input): Pages {
+export function usePages({ track, book, chapter, previous, next, plate, layout, version, flow, closeOnMove }: Input): Pages {
   const [page, setPage] = useState(0)
   const now = useRef(page)
   const before = useRef<DOMRect | undefined>(undefined)
@@ -257,7 +259,7 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
       return
     }
     root.removeAttribute('data-still')
-    if (!side) reader.close()
+    if (closeOnMove) reader.close()
     else reader.quiet()
     reader.leave()
     reader.move()

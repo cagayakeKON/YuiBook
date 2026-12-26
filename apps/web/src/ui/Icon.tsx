@@ -2,6 +2,10 @@ import { styled } from '@mui/material/styles'
 
 /** 24×24 的线条图标，和原型用的是同一套 */
 const PATHS = {
+  palette: 'M12 3a9 9 0 1 0 0 18c3.5 0 3-2 2.3-3.4-.8-1.6.3-3 2.3-3H18c5 0 4.1-11.6-6-11.6ZM6.9 11h.3m2.3-3.7h.3m4.2-.2h.3m3 3h.3',
+  storage: 'M3 14l2.7-9h12.6l2.7 9m-18 0h18v5H3zM6.5 16.5h.1m3 0h.1',
+  logs: 'M14 2H5v20h14V7ZM14 2v6h5M8 12h8m-8 4h6',
+  cloudDone: 'M7 18H6a4.5 4.5 0 0 1-.8-9A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1m-9-3 3 3 5-6',
   chevronLeft: 'M14.5 5.5L8 12l6.5 6.5',
   chevronRight: 'M9.5 5.5L16 12l-6.5 6.5',
   back: 'M19.5 12H5M11 5.8L4.8 12l6.2 6.2',

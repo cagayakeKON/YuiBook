@@ -3,7 +3,7 @@ import { ja } from './ja.ts'
 import type { Language } from './types.ts'
 
 export { openTable, type WordTable } from './facts/table.ts'
-export { isNativeLang, matchNativeLanguage, NATIVE, type Native, type NativeCode, native, nativeLanguages, readingPreview } from './native.ts'
+export { dreamPreview, isNativeLang, matchNativeLanguage, NATIVE, type Native, type NativeCode, native, nativeLanguages, readingPreview } from './native.ts'
 export { wrongTarget } from './target.ts'
 export type { Language, WordFacts, WordInBook } from './types.ts'
 

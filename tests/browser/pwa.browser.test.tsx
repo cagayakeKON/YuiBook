@@ -66,16 +66,17 @@ test('宽屏只在设置里安装：侧栏没有邀请，原生事件只用一�
   await run(page, 'fireInstallPrompt', 'dismissed')
   const buttons = rail.getByRole('button')
   await expect(gear).toBeVisible()
-  await expect(buttons).toHaveCount(3)
+  await expect(buttons).toHaveCount(2)
   for (const id of [ids.app.slim, ids.app.settings, ids.app.import]) await expect(rail.getByTestId(id)).toBeVisible()
   await run(page, 'collapseRail')
-  await expect(buttons).toHaveCount(3)
+  await expect(buttons).toHaveCount(2)
 
   await gear.click()
   const look = page.getByTestId(ids.settings.section).and(page.locator('[data-id="look"]'))
   await expect(look).toHaveAttribute('aria-current', 'true')
   await expect(install).toHaveCount(0)
   await expect(offline).toHaveCount(0)
+  await page.getByTestId(ids.settings.section).and(page.locator('[data-id="stored"]')).click()
   await page.getByTestId(ids.pwa.settingsRow).click()
   await install.click()
   await expect(install).toHaveCount(0)
@@ -101,9 +102,9 @@ test('宽屏只在设置里安装：侧栏没有邀请，原生事件只用一�
   await expect(howTo).toHaveCount(0)
   await expect(offline).toHaveAttribute('data-state', 'ready')
 
-  await page.getByTestId(ids.settings.close).click()
-  await expect(gear).toBeFocused()
-  await expect(buttons).toHaveCount(3)
+  await page.getByTestId(ids.app.navShelf).click()
+  await expect(page.getByTestId(ids.settings.page)).toBeHidden()
+  await expect(buttons).toHaveCount(2)
 })
 
 test('360px 窄屏安装入口收进已存内容，按 Esc 返回并恢复焦点', async ({ page }) => {

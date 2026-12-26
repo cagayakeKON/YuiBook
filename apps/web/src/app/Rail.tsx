@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
-import { openRailSettings, useSettingsAlert } from '../features/settings/index.ts'
+import { useSettingsAlert } from '../features/settings/index.ts'
 import { bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
@@ -202,6 +202,7 @@ export function Rail() {
             key={n.key}
             {...link(n.path)}
             data-testid={n.testId}
+            {...(n.key === 'settings' && alert && { 'data-alert': '', 'aria-label': settingsLabel, title: settingsLabel })}
             aria-current={nav.current === n.key ? 'page' : undefined}
             onClick={(e: MouseEvent) => {
               e.preventDefault()
@@ -209,18 +210,12 @@ export function Rail() {
             }}
           >
             <Indicator>
-              <Icon name={n.icon} />
+              <Icon name={n.key === 'settings' ? 'gear' : n.icon} />
             </Indicator>
             <span className="label">{t(`nav.${n.key}`)}</span>
             {n.key === 'favorites' && saved > 0 && <small>{saved}</small>}
           </LinkItem>
         ))}
-        <LinkItem data-testid={ids.app.settings} data-alert={alert ? '' : undefined} aria-haspopup="dialog" aria-label={settingsLabel} title={settingsLabel} onClick={openRailSettings}>
-          <Indicator>
-            <Icon name="gear" />
-          </Indicator>
-          <span className="label">{t('nav.settings')}</span>
-        </LinkItem>
       </Links>
       {recent.length > 0 && (
         <Recent>

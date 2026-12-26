@@ -1,4 +1,4 @@
-import { styled } from '@mui/material/styles'
+import { StyledEngineProvider, styled } from '@mui/material/styles'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
@@ -10,7 +10,7 @@ import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, motion, role, SAFE_BOTTOM, visuallyHidden } from '../../theme/index.ts'
+import { bookFont, fonts, motion, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
@@ -25,7 +25,7 @@ import { Flow } from './Flow.tsx'
 import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
 import { releaseImages } from './images.ts'
 import { markedWords } from './marked.ts'
-import { Plate } from './Plate.tsx'
+import { Plate, PlateRoom } from './Plate.tsx'
 import { PlayerBar } from './PlayerBar.tsx'
 import { percentShown } from './percent.ts'
 import { ReadingSettings } from './ReadingSettings.tsx'
@@ -91,6 +91,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const openIndex = open ? book.indexOf(open.id) : -1
   const isOpen = openIndex >= 0
   const side = isSide(viewport.width, viewport.height)
+  /** 上一次画的时候解析还关着。转屏幕换过来的不算刚点开 */
+  const shut = useRef(true)
+  useLayoutEffect(() => {
+    shut.current = !isOpen
+  }, [isOpen])
   useKeepFocus(side)
   const keyboard = useKeyboardInset(viewport.height)
   // 夹好书签的提示出来时，封面上“怎么翻页”那一句先让开，不叠在一起
@@ -98,6 +103,10 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const paged = (side ? wideTurning : tallTurning) === 'pages' && canPage(viewport.width, viewport.height)
   const beside = isOpen && side
   const bottomSheet = !side && isOpen
+  // 手机滑动正文时留着原句的解释。竖屏平板仍在原句离屏或翻页时收起。
+  const phone = viewport.width < theme.breakpoints.values.sm
+  const closeOnMove = !side && !phone
+  const anchored = useReader((s) => s.anchor !== null)
   const playing = useIsPlaying(book.id)
   const [override, setOverride] = useState<boolean | null>(null)
   const [linger, setLinger] = useState(false)
@@ -147,24 +156,26 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const pinnedSentences = useCallback(() => {
     const s = useReader.getState()
     const list: number[] = []
-    for (const sid of [s.open?.id, s.highlight, s.at]) {
+    // 手机上滚远后，解释可以继续看，原句所在的正文块可以正常回收。
+    for (const sid of [phone ? s.anchor?.id : s.open?.id, s.highlight, s.at]) {
       const idx = book.indexOf(sid)
       if (idx >= 0) list.push(idx)
     }
     return list
-  }, [book])
+  }, [book, phone])
   const flow = useRuns({ track, book: book.id, lang: book.lang.code, chapter, at: () => book.indexOf(useReader.getState().at), pinnedSentences, paged, plate, layout, style: shape, version })
-  /** 从第几份画起。前面补上或回收以后，往下滚时要重新找位置 */
-  const { from, topSpacer } = flow
-  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow })
-  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version: `${version}/${from}/${topSpacer}`, flow })
+  /** 从第几份画起 */
+  const { from } = flow
+  const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow, closeOnMove })
+  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow, closeOnMove })
   const position: Position = paged ? pages : scroll
+  const alignSheet = bottomSheet && (!phone || anchored)
   // 翻页模式中只移动正在看的那页，不改分栏和页码，关掉自动复位。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 同句换词点开时 turn 会递增，需要按新锚点词重新避让
   useLayoutEffect(() => {
     const page = frame.current
     const root = track.current
-    if (!page || !root || !paged || !bottomSheet) return
+    if (!page || !root || !paged || !alignSheet) return
     const reveal = () => {
       page.style.translate = ''
       const sheet = page.parentElement?.querySelector('[data-analysis-sheet]')
@@ -184,12 +195,12 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       watch.disconnect()
       page.style.translate = ''
     }
-  }, [bottomSheet, paged, openIndex, turn, layout.top, layout.width, flow.runs])
+  }, [alignSheet, paged, openIndex, turn, layout.top, layout.width, flow.runs])
   // 往下滚时也一样：拖高了、解释写出来以后变高了，原句还要看得见
   const keep = useRef(scroll.reveal)
   keep.current = scroll.reveal
   useEffect(() => {
-    const sheet = bottomSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
+    const sheet = alignSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
     if (!sheet) return
     let last = sheet.getBoundingClientRect().height
     const watch = new ResizeObserver(() => {
@@ -200,7 +211,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     })
     watch.observe(sheet)
     return () => watch.disconnect()
-  }, [bottomSheet, paged])
+  }, [alignSheet, paged])
   usePageColors(book.record.look)
   // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
   useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? viewport.width - layout.panel / 2 : undefined)
@@ -419,22 +430,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
         <PageFrame ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
             {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} page={paged ? (flow.platePage ?? 0) : 0} />}
-            <Flow
-              {...shared}
-              {...(withPlate && reserveTip ? { tip } : {})}
-              runs={flow.runs}
-              from={flow.from}
-              to={flow.to}
-              extra={flow.extra}
-              measure={flow.measure}
-              apart={flow.apart}
-              topSpacer={flow.topSpacer}
-              bottomSpacer={flow.bottomSpacer}
-              paged={paged}
-              open={openIndex}
-              word={marks?.[0] ?? null}
-              until={marks?.[1] ?? null}
-            />
+            {plate && !paged && !withPlate && <PlateRoom aria-hidden="true" />}
+            {/* 正文的样式单独放一张表。右栏、菜单第一次打开时才加自己的样式，浏览器会把同一张表里对得上的元素全部重算，不该连正文的每个字也算进去（2026-12-26） */}
+            <StyledEngineProvider injectFirst>
+              <Flow {...shared} {...(withPlate && reserveTip ? { tip } : {})} runs={flow.runs} from={flow.from} to={flow.to} extra={flow.extra} measure={flow.measure} apart={flow.apart} tops={flow.tops} paged={paged} open={openIndex} word={marks?.[0] ?? null} until={marks?.[1] ?? null} />
+            </StyledEngineProvider>
           </Track>
         </PageFrame>
         <div style={uiFont}>
@@ -470,6 +470,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <SideAnalysis
+                entering={!paged && shut.current}
                 ratio={layout.panel / viewport.width}
                 book={book}
                 auto={auto}

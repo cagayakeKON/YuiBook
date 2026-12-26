@@ -368,11 +368,11 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     const desktopApp = new App(await desktopCtx.newPage())
     try {
       await desktopApp.start('/')
-      // 收窄、设置、导入。没有读过书，也没有任务
+      // 收窄和导入。设置和其他三个栏目一样是链接。没有读过书，也没有任务
       const buttons = desktopApp.rail.getByRole('button')
-      await expect(buttons).toHaveCount(3)
+      await expect(buttons).toHaveCount(2)
       await desktopApp.page.getByTestId(ids.app.slim).click()
-      await expect(buttons).toHaveCount(3)
+      await expect(buttons).toHaveCount(2)
 
       await desktopApp.settings.open.click()
       await desktopApp.pwa.fromSettings()

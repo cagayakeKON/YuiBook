@@ -20,6 +20,12 @@ export const readingPreview = {
   original: '雨がやんだ。',
   meanings: { 'zh-Hans': '雨停了。', en: 'The rain stopped.', ja: '雨が降らなくなった。' } satisfies Record<NativeCode, string>,
 }
+/** 桌面设置预览《梦十夜》的第一句，注音跟着原字走。 */
+export const dreamPreview = {
+  credit: '夢十夜 · 夏目漱石',
+  words: [['こんな'], ['夢', 'ゆめ'], ['を'], ['見', 'み'], ['た。']] as const,
+  meanings: { 'zh-Hans': '我做了这样一个梦。', en: 'I had this dream.', ja: 'こんな夢を見ました。' } satisfies Record<NativeCode, string>,
+}
 export const isNativeLang = (value: unknown): value is NativeCode => nativeLanguages.some((entry) => entry.code === value)
 
 /** 仅在初始化新资料库时按设备语言的偏好顺序选一次。 */

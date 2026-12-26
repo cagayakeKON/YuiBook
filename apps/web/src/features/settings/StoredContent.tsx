@@ -5,7 +5,7 @@ import { useAccount } from '../../data/account.ts'
 import { cleanup, explainTable, type Spent, soundTable, useData } from '../../data/index.ts'
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, Notice, Pick, toast } from '../../ui/index.ts'
 import { Card, Group, Lead, Line } from './parts.tsx'
 import { tidyStored } from './store.ts'
@@ -72,7 +72,7 @@ export function StoredCard({ saved }: { saved?: Spent }) {
       <Card data-testid={ids.settings.usageStored}>
         {!!saved?.reused && <Line title={t('usage.stored.reused', { count: saved.reused })} hint={t('usage.stored.saved', { cost: saved.savedCost, tokens: saved.savedTokens })} />}
         <Line title={t('usage.stored.size', { size: bytes })} hint={t('usage.stored.hint')}>
-          <Button testId={ids.settings.usageTidy} variant="tonal" onClick={() => tidyStored(true)}>
+          <Button testId={ids.settings.usageTidy} data-return="tidy" variant="tonal" onClick={() => tidyStored(true)}>
             {t('usage.stored.tidy')}
           </Button>
         </Line>
@@ -95,20 +95,27 @@ const Row = styled('div')({
 })
 const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 /** 整理：一本一本删。是花钱买的，所以先问一次 */
-export function StoredContent() {
+export function StoredContent({ desktop = false }: { desktop?: boolean } = {}) {
   const { t } = useTranslation('settings')
   const [all, look] = useStored()
   const [target, setTarget] = useState<Kept | null>(null)
   const [book, setBook] = useState('*')
   const [order, setOrder] = useState('large')
   const books = useData((s) => s.records.books)
+  const signedIn = useAccount((s) => !!s.here)
   if (all === 'failed') return <ReadFailure retry={look} />
   const titleOf = ({ kind, bookId }: Kept) => (bookId === null ? t(`usage.stored.${kind}.rest`) : (books.get(bookId)?.title ?? t('usage.goneBook')))
   const options = [...new Map(all?.map((row) => [row.bookId ?? '-', row.bookId === null ? t('usage.noBook') : titleOf(row)] as const)).entries()].map(([value, label]) => ({ value, label }))
   const filter = options.some((o) => o.value === book) ? book : '*'
   return (
     <>
-      <Lead>{t('usage.stored.lead')}</Lead>
+      {desktop && all && (
+        <div data-testid={ids.settings.storedBreakdown} style={{ marginBottom: 16 }}>
+          {all.length ? <StorageSizes rows={all} /> : <Lead>{t('desktop.empty')}</Lead>}
+          {signedIn && !!all.length && <Lead>{t('phone.saved.syncNotice')}</Lead>}
+        </div>
+      )}
+      {(!desktop || !!all?.length) && <Lead>{t('usage.stored.lead')}</Lead>}
       {!!all?.length && (
         <Card sx={{ mb: 3, '& .MuiInputBase-root': { maxWidth: '100%' } }}>
           <Line title={t('usage.stored.book')}>
@@ -154,8 +161,33 @@ export function StoredContent() {
           </section>
         )
       })}
-      {all?.length === 0 && <Lead>{t('usage.stored.none')}</Lead>}
+      {!desktop && all?.length === 0 && <Lead>{t('usage.stored.none')}</Lead>}
       {target && <RemoveDialog value={target} title={titleOf(target)} close={() => setTarget(null)} done={look} />}
+    </>
+  )
+}
+function StorageSizes({ rows }: { rows: Kept[] }) {
+  const { t } = useTranslation('settings')
+  const parts = KINDS.map((kind) => ({ kind, size: rows.reduce((n, r) => (r.kind === kind ? n + r.bytes : n), 0), color: role(kind === 'speech' ? 'chart-1' : 'chart-3') }))
+  const size = parts.reduce((sum, part) => sum + part.size, 0)
+  return (
+    <>
+      <b>{t('usage.stored.size', { size })}</b>
+      {size > 0 && (
+        <div aria-hidden="true" style={{ display: 'flex', height: 10, borderRadius: corner.chip, overflow: 'hidden', margin: '14px 0' }}>
+          {parts.map((part) => (
+            <span key={part.kind} style={{ flex: part.size, background: part.color }} />
+          ))}
+        </div>
+      )}
+      <Lead style={{ display: 'flex', gap: '4px 22px', flexWrap: 'wrap' }}>
+        {parts.map((part) => (
+          <span key={part.kind}>
+            <i style={{ display: 'inline-block', background: part.color, width: 11, height: 11, borderRadius: corner.indicator, marginRight: 7 }} />
+            {t('desktop.storageSize', { name: t(`usage.stored.${part.kind}.title`), size: part.size })}
+          </span>
+        ))}
+      </Lead>
     </>
   )
 }

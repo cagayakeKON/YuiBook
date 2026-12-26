@@ -19,9 +19,7 @@ interface State {
 }
 const initial = { section: null, picking: null, tidying: false, pwaOpen: false, managing: null }
 export const useSettingsView = create<State>(() => ({ ...initial, open: false }))
-/** 只有主导航的设置会随窗口缩窄转入独立页。保留已选分类和详情。 */
-export const openRailSettings = (): void => useSettingsView.setState({ ...initial, open: 'rail' })
-/** 从书架首次提示直接进安装说明。与侧栏共用窄屏转入设置页的逻辑。 */
+/** 从书架首次提示直接进安装说明。宽屏用快捷弹窗，窄屏转到设置页。 */
 export const openInstallGuide = (): void => useSettingsView.setState({ ...initial, open: 'rail', section: 'look', pwaOpen: 'guide' })
 /** 换了同步服务器以后，页面从 /settings#account 重新打开，直接到账号，好接着登录 */
 export const openSettingsPage = (resume: boolean): void => useSettingsView.setState(resume ? { open: 'page' } : { ...initial, open: 'page', section: location.hash === '#account' ? 'account' : null })
@@ -33,6 +31,8 @@ export const closeSettings = (): void => useSettingsView.setState({ open: false 
 export const settingsVisible = (): boolean => !!useSettingsView.getState().open
 export const showSection = (section: Section | null): void => useSettingsView.setState({ ...initial, section })
 export const pickModel = (picking: ModelUse | null): void => useSettingsView.setState({ picking })
+/** 和手机从首页点已存内容使用同一份状态，调整窗口时保留分类。 */
+export const showStored = (): void => useSettingsView.setState({ ...initial, tidying: true })
 export const tidyStored = (tidying: boolean): void => useSettingsView.setState({ tidying })
 export const openPwaSettings = (pwaOpen: boolean): void => useSettingsView.setState({ pwaOpen })
 export const manage = (managing: State['managing']): void => useSettingsView.setState({ managing })

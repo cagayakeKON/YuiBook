@@ -78,7 +78,7 @@ declare module '@mui/material/Dialog' {
 export { enterAnimation } from './global.ts'
 export * from './mixins.ts'
 export { matchThemeSwatch, parseThemeColor, seedForThemeColor, THEME_COLOR_SWATCHES, type ThemeSwatch, type ThemeSwatchId } from './presets.ts'
-export { colorVars, DEFAULT_SEED, role, type Seed, SPOT_ROLES, schemeOf, wearColors } from './roles.ts'
+export { colorVars, DEFAULT_SEED, role, type Seed, SPOT_ROLES, schemeOf, WHITE_THEME, wearColors } from './roles.ts'
 export { seedFromPixels } from './seed.ts'
 export { shapeVar } from './shapes.ts'
 export * from './tokens.ts'
