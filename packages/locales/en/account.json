@@ -157,7 +157,7 @@
     "foreign": "This link was issued by {{from}}, but your sync server is {{host}}. Switch to {{from}} first, then try again.",
     "whole": "Paste the whole link. A code alone doesn’t show whether {{host}} issued it.",
     "moved": "The account or server was changed in another window. This page needs to reopen.",
-    "cookies": "Your password is fine, but the browser didn’t keep the sign-in for {{host}}. Allow cookies and make sure both addresses share a domain.",
+    "cookies": "Your browser didn’t keep you signed in to {{host}}. Allow cookies or try a browser that supports partitioned cookies.",
     "sameHost": "{{host}} and {{from}} share a host, so the browser would send the old sign-in along. Switch when the old server is reachable, or give the new one its own domain."
   },
   "full": "Cloud space is full",
@@ -196,7 +196,7 @@
     "reset": "Restore default",
     "here": "This website (default)",
     "custom": "Custom address",
-    "customHint": "Another YuiBook sync server",
+    "customHint": "Enter the HTTPS address of a YuiBook server you trust.",
     "address": "Server address",
     "test": "Test connection",
     "done": "Sync server changed to {{host}}",
@@ -207,7 +207,6 @@
       "scheme": "Start the address with https://, for example {{example}}.",
       "more": "Enter only the domain and port, without a path, query or sign-in name.",
       "host": "That domain doesn’t look right. Check the spelling.",
-      "blocked": "This website isn’t set up to connect to {{host}}. Ask whoever runs it to add the address to YUIBOOK_SYNC_SERVERS and redeploy.",
       "offline": "This device is offline. Connect and try again.",
       "unreachable": "Can’t connect to {{host}}. Check the address and your network. The server may be down, too old, or not YuiBook.",
       "timeout": "{{host}} didn’t respond in time. Try again later.",
@@ -215,7 +214,6 @@
       "foreign": "{{host}} responded, but it isn’t a YuiBook server.",
       "version": "{{host}} runs a version that doesn’t work with this one. Update the website and the server to the same version.",
       "address": "This server’s own address is {{url}}. Enter that instead.",
-      "crossSite": "{{here}} and {{host}} are on different domains, so browsers won’t keep you signed in. Use a pair like books.example.com and sync.example.com.",
       "untrusted": "{{host}} doesn’t accept connections from here yet. Ask whoever runs it to add {{origin}} to YUIBOOK_TRUSTED_ORIGINS and restart."
     },
     "leave": {

@@ -1,6 +1,6 @@
 import { type BrowserContext, test as base, expect } from '@playwright/test'
 import { BOOKS, SYNC } from '../../fakes/hosts.ts'
-import { EMAIL, Net, PASSWORDS } from '../../fakes/net.ts'
+import { EMAIL, Net, PASSWORDS, type Seen } from '../../fakes/net.ts'
 import { fakeSound } from '../../fakes/sound.ts'
 import { App } from '../pages/app.ts'
 import { withoutTestId } from '../test.ts'
@@ -41,7 +41,7 @@ export const test = base.extend<Omit<World, 'net'>, { net: Net }>({
       return app
     })
     for (const context of contexts) await context.close()
-    expect(net.refused, '不能连没有写明的地方').toEqual([])
+    expect(net.refused, '不能连测试代理以外的地址').toEqual([])
     expect(errors, '页面里不能有报错').toEqual([])
     isolated(net)
   },
@@ -61,22 +61,41 @@ async function accounts(net: Net) {
   await Promise.all([a.join(me, PASSWORDS[BOOKS] as string), b.join(me, PASSWORDS[SYNC] as string)])
   b.rename(me, a.idOf(me))
 }
+/** 比较签名前的会话编号，避免签名经 URL 编码后漏掉。request 只表示申请兼容登录。 */
+function sessions({ headers }: Seen) {
+  const values = [...(headers.cookie ?? '').matchAll(/session_token=([^;.]+)/g)].map((m) => m[1] as string)
+  const signed = headers['x-yuibook-session']
+  if (typeof signed === 'string' && signed && signed !== 'request') values.push(signed.split('.')[0] as string)
+  return values
+}
+export const authenticated = (seen: Seen) => sessions(seen).length > 0
+export async function privateSession(app: App, net: Net) {
+  const kept = await app.page.evaluate(() => JSON.stringify([location.href, { ...localStorage }]))
+  expect(
+    net.seen.flatMap(sessions).some((value) => kept.includes(value)),
+    '地址和 localStorage 里不能有会话',
+  ).toBe(false)
+}
 /** 每台服务器只收到自己的密码和自己发的登录 */
 function isolated(net: Net) {
-  const tokens = (url: string) => new Set(net.to(url).flatMap((s) => [...(s.headers.cookie ?? '').matchAll(/session_token=([^;.]+)/g)].map((m) => m[1] as string)))
-  const [a, b] = [tokens(BOOKS), tokens(SYNC)]
-  expect(
-    [...a].filter((token) => b.has(token)),
-    '两台服务器收到了同一个登录',
-  ).toEqual([])
-  for (const [mine, other] of [
-    [BOOKS, SYNC],
-    [SYNC, BOOKS],
-  ] as const)
-    for (const s of net.to(mine)) {
-      expect(s.body, `${mine} 收到了 ${other} 的密码`).not.toContain(PASSWORDS[other])
-      expect(s.path, '地址里不能有密码').not.toContain('password%20of')
+  const owners = new Map<string, string>()
+  for (const s of net.seen) {
+    for (const token of sessions(s)) {
+      expect(owners.get(token) ?? s.to, '两台服务器收到了同一个登录').toBe(s.to)
+      owners.set(token, s.to)
     }
+  }
+  for (const s of net.seen) {
+    const headers = JSON.stringify(s.headers)
+    for (const [token, owner] of owners) {
+      expect(s.path.includes(token), '请求地址里不能有会话').toBe(false)
+      if (s.to !== owner) expect(headers.includes(token), '请求头里不能有另一台服务器的会话').toBe(false)
+    }
+    for (const [server, password] of Object.entries(PASSWORDS)) {
+      if (s.to !== server) expect(s.body.includes(password), `${s.to} 收到了 ${server} 的密码`).toBe(false)
+    }
+    expect(s.path.includes('password%20of'), '地址里不能有密码').toBe(false)
+  }
 }
 
 /** 设置的“账号”。换过服务器以后，页面重新打开时已经在这里 */

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * 同步服务器的地址。应用、同步服务和打包都用这一份规则：
+ * 同步服务器的地址。应用和同步服务都用这一份规则：
  * 只收 https://域名[:端口]。http 只给本机开发和测试，由调用的一方说明现在是不是在本机。
  */
 
@@ -54,7 +54,9 @@ export const serverInfo = z.object({
   url: z.string().max(300),
   /** 问的这个网站，服务器收不收 */
   trusted: z.boolean(),
-  /** 浏览器说的两边是什么关系。cross-site 时浏览器不会带上登录。旧的浏览器不说，是 null */
+  /** 受信任的跨站登录能在浏览器拒收 Cookie 时使用备用会话 */
+  sessionHeader: z.literal(true).optional(),
+  /** 浏览器报告的站点关系。旧浏览器可能不提供，客户端以实际登录状态为准 */
   site: z.enum(['same-origin', 'same-site', 'cross-site', 'none']).nullable(),
 })
 export type ServerInfo = z.infer<typeof serverInfo>

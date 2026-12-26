@@ -30,9 +30,34 @@ const cameFrom = (c: Context, behindProxy: boolean): string => (behindProxy ? c.
 
 /** 别的网站上的 YuiBook 能用的方法和请求头，多的都不给 */
 const PREFLIGHT = { 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': ['content-type', ...Object.values(HEADERS)].join(', '), 'access-control-max-age': '600' }
+const SESSION = 'x-yuibook-session'
+// Better Auth 生成的 32 位会话编号和经过 URL 编码的签名。这里只限制写进 Cookie 的格式，签名、过期和撤销仍由 Better Auth 验证。
+const SIGNED = /^[a-zA-Z0-9]{32}\.(?:[a-zA-Z0-9]|%2B|%2F){43}%3D$/
+
+/** 只调整 Better Auth 的登录 Cookie。保留签名、有效期（包括退出时的 Max-Age=0）和其他独立的 Set-Cookie。 */
+function partitionLogin(headers: Headers, names: ReadonlySet<string>, issue?: string) {
+  const cookies = headers.getSetCookie()
+  if (!cookies.length) return
+  headers.delete('set-cookie')
+  for (const cookie of cookies) {
+    const name = cookie.slice(0, cookie.indexOf('='))
+    // 只交给调用方这次登录（或改密）刚签发的值，不能用这个入口读出已有的 HttpOnly Cookie。
+    if (name === issue) {
+      const value = cookie.slice(name.length + 1).split(';', 1)[0]
+      if (value && SIGNED.test(value)) {
+        headers.set(SESSION, value)
+        headers.set('access-control-expose-headers', SESSION)
+      }
+    }
+    const line = names.has(name) ? `${cookie.replace(/;\s*(?:SameSite=[^;]*|Secure|HttpOnly|Partitioned)(?=;|$)/gi, '')}; SameSite=None; Secure; HttpOnly; Partitioned` : cookie
+    headers.append('set-cookie', line)
+  }
+}
 
 export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?: FetchApp) {
   const auth = await createAuth(db, config, fetchApp)
+  const { sessionToken, sessionData, dontRememberToken } = (await auth.$context).authCookies
+  const loginCookies = new Set([sessionToken.name, sessionData.name, dontRememberToken.name])
   const links = linksIn(db, config.url)
   const bell = createBell()
   const records = recordsIn(db)
@@ -57,11 +82,23 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
     const open = path.startsWith('/api/') && !path.startsWith('/api/auth/oauth2/') && !ISSUER_ONLY.includes(path)
     return from && open && trusted.has(from) ? from : null
   }
+  // 只有明确受信任的跨站 HTTPS 网站才用分区登录。旧浏览器可能不发 Sec-Fetch-Site。
+  const crossSite = (c: Context, from: string | null): boolean => {
+    const site = c.req.header('sec-fetch-site')
+    return !!from && from !== config.url && from.startsWith('https://') && config.url.startsWith('https://') && (site === 'cross-site' || site === undefined)
+  }
   // 在最外面：出错、太大的回答也要让那边的应用读得到原因
   app.use(async (c, next) => {
     const from = visitor(c)
-    if (from && c.req.method === 'OPTIONS' && c.req.header('access-control-request-method')) c.res = c.body(null, 204, PREFLIGHT)
-    else await next()
+    if (from && c.req.method === 'OPTIONS' && c.req.header('access-control-request-method')) {
+      c.res = c.body(null, 204, PREFLIGHT)
+      const requested = c.req
+        .header('access-control-request-headers')
+        ?.toLowerCase()
+        .split(',')
+        .map((h) => h.trim())
+      if (crossSite(c, from) && requested?.includes(SESSION)) c.header('access-control-allow-headers', SESSION, { append: true })
+    } else await next()
     if (!from) return
     c.header('access-control-allow-origin', from)
     c.header('access-control-allow-credentials', 'true')
@@ -70,17 +107,34 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
   app.use((c, next) => (c.req.path.startsWith('/api/files/parts/') ? part : (Object.hasOwn(sizes, c.req.path) && sizes[c.req.path]) || small)(c, next))
   app.use(async (c, next) => {
     const outside = OUTSIDE.includes(c.req.path)
+    const from = visitor(c)
     // 会改东西的，只收自己网页和写明信任的网页发来的。别的网站能让浏览器带着 Cookie 发请求，但改不了 Origin
-    if (!outside && !['GET', 'HEAD'].includes(c.req.method) && c.req.header('origin') !== config.url && !visitor(c)) return refuse(c, 'badRequest')
+    if (!outside && !['GET', 'HEAD'].includes(c.req.method) && c.req.header('origin') !== config.url && !from) return refuse(c, 'badRequest')
     const headers = new Headers(c.req.raw.headers)
     const cookies = headers.get('cookie')
     if (cookies) headers.set('cookie', ownCookies(cookies, prefix))
+    const cross = crossSite(c, from)
+    const credential = headers.get(SESSION)
+    headers.delete(SESSION)
+    const login = c.req.method === 'POST' && ['/api/auth/sign-in/email', '/api/links/use'].includes(c.req.path)
+    const requested = cross && login && credential === 'request'
+    const direct = credential !== null && credential !== 'request'
+    if (requested) headers.delete('cookie')
+    if (direct) {
+      if (!cross || login || !SIGNED.test(credential)) return refuse(c, 'signedOut')
+      // 不混用两套登录，Cookie 的名字由这一台服务器决定。
+      headers.set('cookie', `${sessionToken.name}=${credential}`)
+    }
     // 外面的应用用的那几个只认令牌，带了 Cookie 也当没有，别的网站借不到用户的登录
     if (outside) for (const name of ['cookie', 'origin']) headers.delete(name)
     headers.set(IP_HEADER, cameFrom(c, config.behindProxy))
     c.req.raw = new Request(c.req.raw, { headers })
     await next()
     c.header('cache-control', 'no-store')
+    if (cross) {
+      const rotate = direct && c.req.method === 'POST' && c.req.path === '/api/auth/change-password'
+      partitionLogin(c.res.headers, loginCookies, c.res.ok && (requested || rotate) ? sessionToken.name : undefined)
+    }
   })
   app.get('/api/health', (c) => c.json({ ok: true }))
   // 换同步服务器之前先问的。不看是谁，也不说有哪些账号，所以哪个网站都能读，好说清楚为什么用不了
@@ -91,7 +145,7 @@ export async function createApp(db: Db, config: Omit<Config, 'port'>, fetchApp?:
       c.header('vary', 'Origin', { append: true })
     }
     const site = serverInfo.shape.site.safeParse(c.req.header('sec-fetch-site') ?? null)
-    return c.json({ app: 'yuibook', protocols: [SYNC_PROTOCOL], url: config.url, trusted: !from || from === config.url || trusted.has(from), site: site.data ?? null } satisfies ServerInfo)
+    return c.json({ app: 'yuibook', protocols: [SYNC_PROTOCOL], url: config.url, trusted: !from || from === config.url || trusted.has(from), site: site.data ?? null, ...(crossSite(c, visitor(c)) && { sessionHeader: true }) } satisfies ServerInfo)
   })
   app.route('/', accountRoutes(auth, accounts, mine))
   app.route('/', syncRoutes(mine, accounts, { records, rows, files }, bell))

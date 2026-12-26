@@ -35,9 +35,6 @@ RUN node scripts/dict.mjs
 COPY tsconfig.base.json ./
 COPY packages packages/
 COPY apps/web apps/web/
-# 能选哪几台别处的同步服务器。写进页面和下面的响应头，改了要重新打包。
-ARG YUIBOOK_SYNC_SERVERS=
-ENV YUIBOOK_SYNC_SERVERS=$YUIBOOK_SYNC_SERVERS
 RUN pnpm build
 # 和页面共用正式版策略。响应头还管到 Worker，且能禁止其他网站嵌入。
 RUN node --input-type=module <<'JS'

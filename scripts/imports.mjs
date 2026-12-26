@@ -34,7 +34,13 @@ export function sources() {
 }
 
 function restricted(file, path, exported) {
-  if (path === 'apps/web/src/platform/web/vault.ts') return file !== `${engine}keys.ts`
+  if (path === 'apps/web/src/platform/web/vault.ts') return file !== `${engine}keys.ts` && file !== 'apps/web/src/platform/web/sessionStore.ts'
+  if (path === 'apps/web/src/platform/web/sessionStore.ts') return file !== 'apps/web/src/main.tsx'
+  if (path === 'apps/web/src/data/sync/session.ts')
+    return (
+      file !== 'apps/web/src/main.tsx' &&
+      !['sync/server.ts', 'sync/index.ts', 'sync/sessionBell.ts', 'account.ts', 'connection.ts'].includes(file.replace('apps/web/src/data/', ''))
+    )
   if (path === `${engine}keys.ts`) return !file.startsWith(`${engine}openrouter/`) && !file.startsWith(`${engine}deepgram/`)
   if (path === `${engine}openrouter/key.ts`) return !file.startsWith(`${engine}openrouter/`) || exported === 'secret' || exported === '*'
   return false

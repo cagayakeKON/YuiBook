@@ -148,7 +148,6 @@ async function putFrom(server: Server, password: string, n: number): Promise<str
 }
 
 beforeEach(async () => {
-  vi.stubEnv('YUIBOOK_SYNC_SERVERS', SYNC)
   a = await startServer(undefined, undefined, { url: BOOKS })
   b = await startServer(undefined, undefined, { url: SYNC, trustedOrigins: [BOOKS] })
   for (const [server, password] of [
@@ -171,7 +170,6 @@ afterEach(async () => {
   for (const page of pages.splice(0)) page.close()
   await new Promise((done) => setTimeout(done, 20))
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   Dexie.dependencies.indexedDB = new IDBFactory()
   a.close()
   b.close()
@@ -403,7 +401,6 @@ describe('别的标签页和正在传的', () => {
 
 test('同一台主机上的另一个端口：先从旧的退出，退不了就不换', async () => {
   const near = `${BOOKS}:8443`
-  vi.stubEnv('YUIBOOK_SYNC_SERVERS', near)
   const c = await startServer(undefined, undefined, { url: near, trustedOrigins: [BOOKS] })
   browser = makeBrowser([a, c])
   vi.stubGlobal('fetch', browser.ask)
@@ -418,6 +415,23 @@ test('同一台主机上的另一个端口：先从旧的退出，退不了就�
     expect(browser.jar.get(BOOKS)?.cookies.size).toBe(0)
   } finally {
     c.close()
+  }
+})
+
+test('原来通过检查的服务器不再信任本站时，停止登录，不发送密码和邀请链接', async () => {
+  const page = await open()
+  await switchTo(page, SYNC)
+  const ask = vi.fn(async (_input: string, _init: RequestInit) => Response.json({ app: 'yuibook', protocols: [1], url: SYNC, trusted: false, site: 'cross-site' }))
+  vi.stubGlobal('fetch', ask)
+  expect(await page.checkServer(SYNC, new AbortController().signal)).toEqual({ trouble: 'untrusted' })
+  expect(page.isChecked(SYNC)).toBe(false)
+  expect(await page.why(page.signIn(EMAIL, PASSWORD_B))).toBe('protocol')
+  expect(await page.why(page.openLink('invitation', PASSWORD_B, EMAIL))).toBe('protocol')
+  expect(ask).toHaveBeenCalledTimes(3)
+  for (const [url, init] of ask.mock.calls) {
+    expect(url).toBe(`${SYNC}/api/server`)
+    expect(init).toMatchObject({ method: 'GET', credentials: 'omit' })
+    expect(init.body).toBeUndefined()
   }
 })
 

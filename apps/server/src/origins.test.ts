@@ -1,9 +1,10 @@
 import { SERVER_PATH, serverInfo } from '@yuibook/shared'
 import { afterEach, describe, expect, test } from 'vitest'
-import { codeOf, Device, joined, type Server, startServer, URL_HERE } from './testing/device.ts'
+import { codeOf, Device, joined, PASSWORD, type Server, startServer, URL_HERE } from './testing/device.ts'
 
 /** 应用装在另一个网址上，同步用这一台 */
 const BOOKS = 'https://books.yui.test'
+const FAR = 'https://reader.example.org'
 const EVIL = 'https://evil.yui.test'
 const servers: Server[] = []
 const start = async (place?: { url?: string; trustedOrigins?: string[] }) => {
@@ -108,6 +109,184 @@ describe('写明信任的另一个网址', () => {
     const yui = await joined(server, 'yui@example.com')
     const reply = await yui.send('POST', '/api/auth/sign-out', {}, { origin: BOOKS })
     expect([reply.status, ...cors(reply.headers)]).toEqual([400, null, null])
+  })
+})
+
+describe('另一个主域名上的应用', () => {
+  const cross = { 'sec-fetch-site': 'cross-site' }
+  const session = (headers: Headers) => headers.getSetCookie().find((line) => line.includes('.session_token=')) ?? ''
+  const partitioned = (headers: Headers) => {
+    const cookie = session(headers)
+    for (const attr of ['SameSite=None', 'Secure', 'HttpOnly', 'Partitioned', 'Path=/']) expect(cookie.split('; ')).toContain(attr)
+    expect(cookie).not.toMatch(/SameSite=Lax|; Domain=/i)
+    return cookie
+  }
+
+  test('受信任的跨站注册、续期、退出和重新登录都用同一份分区 Cookie', async () => {
+    const server = await start({ url: 'https://sync.yui.test:8443', trustedOrigins: [FAR] })
+    const app = new Device(server, 'ipad', FAR)
+    const email = 'yui@example.com'
+    const registration = await app.send('POST', '/api/links/use', { code: codeOf(server.accounts.invite()), email, password: PASSWORD }, cross)
+    expect(registration.status).toBe(200)
+    expect(cors(registration.headers)).toEqual([FAR, 'true'])
+    expect(partitioned(registration.headers)).toMatch(/^__Secure-yuibook-8443\.session_token=.+; Max-Age=7776000/i)
+    // 把这次登录的到期时间往前挪，下一次请求就会自动续期。
+    server.db.prepare('UPDATE session SET expiresAt = ?').run(new Date(Date.now() + 86_400_000).toISOString())
+    const renewed = await app.send('GET', '/api/account', undefined, cross)
+    expect(renewed.body.email).toBe(email)
+    expect(partitioned(renewed.headers)).toContain('Max-Age=')
+    const logout = await app.send('POST', '/api/auth/sign-out', {}, cross)
+    expect(partitioned(logout.headers)).toContain('Max-Age=0')
+    expect(logout.headers.getSetCookie().length).toBeGreaterThan(1)
+    expect((await app.send('GET', '/api/account', undefined, cross)).status).toBe(401)
+    const login = await app.send('POST', '/api/auth/sign-in/email', { email, password: PASSWORD }, cross)
+    expect(login.status).toBe(200)
+    partitioned(login.headers)
+    expect((await app.send('GET', '/api/sync/pull?after=0', undefined, cross)).status).toBe(200)
+  })
+
+  test('旧浏览器不说是否跨站时仍可从受信任的 HTTPS 应用登录，未授权的网站不行', async () => {
+    const server = await start({ trustedOrigins: [FAR] })
+    await joined(server, 'yui@example.com')
+    partitioned((await new Device(server, 'ipad', FAR).signIn('yui@example.com')).headers)
+    const refused = await new Device(server, 'ipad', EVIL).send('POST', '/api/auth/sign-in/email', { email: 'yui@example.com', password: PASSWORD }, cross)
+    expect(refused.status).toBe(400)
+    expect(refused.headers.getSetCookie()).toEqual([])
+    expect(cors(refused.headers)).toEqual([null, null])
+  })
+
+  test('同源、同站与本机 HTTP 开发继续用原来的登录 Cookie', async () => {
+    const server = await start({ trustedOrigins: [BOOKS] })
+    const local = await start({ url: 'http://localhost:5182', trustedOrigins: ['http://localhost:5181'] })
+    for (const [target, site, headers] of [
+      [server, URL_HERE, {}],
+      [server, BOOKS, { 'sec-fetch-site': 'same-site' }],
+      [local, 'http://localhost:5181', cross],
+    ] as const) {
+      const app = new Device(target, 'ipad', site)
+      const registered = await app.send('POST', '/api/links/use', { code: codeOf(target.accounts.invite()), email: `yui@${new URL(site).hostname}.example`, password: PASSWORD }, headers)
+      expect(session(registered.headers)).toMatch(/SameSite=Lax/i)
+      expect(session(registered.headers)).not.toMatch(/Partitioned/i)
+    }
+  })
+})
+
+describe('浏览器不收跨站 Cookie 时的登录', () => {
+  const key = 'x-yuibook-session'
+  const cross = { 'sec-fetch-site': 'cross-site' }
+  const ask = { ...cross, [key]: 'request' }
+  const user = { email: 'yui@example.com', password: PASSWORD }
+  const login = '/api/auth/sign-in/email'
+  const direct = (token: string) => ({ ...cross, [key]: token })
+  const noToken = (headers: Headers) => {
+    expect(headers.has(key)).toBe(false)
+    expect(headers.has('access-control-expose-headers')).toBe(false)
+  }
+  const tokenFrom = (headers: Headers) => {
+    expect(headers.get('access-control-expose-headers')).toBe(key)
+    const token = headers.get(key)
+    expect(!!token && headers.getSetCookie().some((c) => c.includes(`.session_token=${token};`))).toBe(true)
+    return token as string
+  }
+  test('只有受信任的跨站 HTTPS 来源才看到兼容能力', async () => {
+    const server = await start({ trustedOrigins: [FAR, BOOKS] })
+    const offered = async (origin: string, site?: string) => {
+      const reply = await server.app.request(`${server.url}${SERVER_PATH}`, { headers: { origin, ...(site && { 'sec-fetch-site': site }) } })
+      noToken(reply.headers)
+      return serverInfo.parse(await reply.json()).sessionHeader
+    }
+    expect(await offered(FAR, 'cross-site')).toBe(true)
+    expect(await offered(FAR)).toBe(true)
+    expect(await offered(BOOKS, 'same-site')).toBeUndefined()
+    expect(await offered(EVIL, 'cross-site')).toBeUndefined()
+    expect(await offered(URL_HERE)).toBeUndefined()
+  })
+  test('预检按需允许兼容头，不能用于未受信任的网站、外部授权和 MCP', async () => {
+    const server = await start({ trustedOrigins: [FAR, BOOKS] })
+    const allows = async (origin: string, path: string, extra: string, site?: string) => {
+      const reply = await server.app.request(`${server.url}${path}`, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': extra, ...(site && { 'sec-fetch-site': site }) } })
+      return reply.headers.get('access-control-allow-headers')?.split(', ').includes(key) === true
+    }
+    expect(await allows(FAR, login, 'content-type, X-YuiBook-Session')).toBe(true)
+    expect(await allows(BOOKS, login, key)).toBe(true)
+    expect(await allows(BOOKS, login, key, 'same-site')).toBe(false)
+    expect(await allows(FAR, '/api/sync/push', key)).toBe(true)
+    expect(await allows(FAR, login, 'content-type')).toBe(false)
+    expect(await allows(EVIL, login, key)).toBe(false)
+    for (const path of ['/api/apps/ask', '/api/apps/answer', '/api/auth/oauth2/token', '/mcp']) expect(await allows(FAR, path, key), path).toBe(false)
+  })
+  test('在没有 Cookie 的情况下注册、同步、改密轮换和退出，都由原来的会话验证', async () => {
+    const server = await start({ trustedOrigins: [FAR] })
+    const app = new Device(server, 'ipad', FAR)
+    const signup = await app.send('POST', '/api/links/use', { ...user, code: codeOf(server.accounts.invite()) }, ask)
+    const first = tokenFrom(signup.headers)
+    app.cookies.clear()
+    expect((await app.send('GET', '/api/account', undefined, cross)).status).toBe(401)
+    const account = await app.send('GET', '/api/account', undefined, direct(first))
+    expect(account.body.email).toBe(user.email)
+    noToken(account.headers)
+    expect((await app.send('GET', '/api/sync/pull?after=0', undefined, direct(first))).status).toBe(200)
+    const next = await app.send('POST', '/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'new longer password', revokeOtherSessions: true }, direct(first))
+    expect(next.status).toBe(200)
+    const second = tokenFrom(next.headers)
+    expect(first === second).toBe(false)
+    // 即使浏览器还带着有效的 Cookie，失效的请求头也不能借到它。
+    expect((await app.send('GET', '/api/account', undefined, direct(first))).status).toBe(401)
+    app.cookies.clear()
+    expect((await app.send('GET', '/api/account', undefined, direct(second))).status).toBe(200)
+    const out = await app.send('POST', '/api/auth/sign-out', {}, direct(second))
+    expect(out.status).toBe(200)
+    noToken(out.headers)
+    expect((await app.send('GET', '/api/account', undefined, direct(second))).status).toBe(401)
+  })
+  test('只有新登录成功且明确要求的跨站应用才拿到签名值，旧浏览器也能用', async () => {
+    const server = await start({ trustedOrigins: [FAR, BOOKS] })
+    await joined(server, user.email)
+    const app = new Device(server, 'ipad', FAR)
+    const signed = tokenFrom((await app.send('POST', login, user, { [key]: 'request' })).headers)
+    app.cookies.clear()
+    expect((await app.send('GET', '/api/account', undefined, { [key]: signed })).status).toBe(200)
+    noToken((await app.send('POST', login, user, cross)).headers)
+    noToken((await app.send('POST', login, { ...user, password: 'wrong password' }, ask)).headers)
+    // 即使续期时会再次写 Cookie，也不能把浏览器里现有的登录读出来。
+    server.db.prepare('UPDATE session SET expiresAt = ?').run(new Date(Date.now() + 86_400_000).toISOString())
+    const renewal = await app.send('GET', '/api/account', undefined, ask)
+    expect(renewal.status).toBe(200)
+    expect(renewal.headers.has('set-cookie')).toBe(true)
+    noToken(renewal.headers)
+    const changed = await app.send('POST', '/api/auth/change-password', { currentPassword: PASSWORD, newPassword: PASSWORD, revokeOtherSessions: true }, ask)
+    expect(changed.status).toBe(200)
+    noToken(changed.headers)
+    for (const [origin, site] of [
+      [URL_HERE, 'same-origin'],
+      [BOOKS, 'same-site'],
+      [EVIL, 'cross-site'],
+    ] as const) {
+      const browser = new Device(server, 'ipad', origin)
+      const headers = { 'sec-fetch-site': site }
+      const result = await browser.send('POST', login, user, { ...headers, [key]: 'request' })
+      expect(result.status).toBe(origin === EVIL ? 400 : 200)
+      noToken(result.headers)
+      browser.cookies.clear()
+      expect((await browser.send('GET', '/api/account', undefined, { ...headers, [key]: signed })).status).toBe(401)
+    }
+  })
+  test('签名不对、带其他 Cookie 或只给会话编号都不能登录，也不能用于授权', async () => {
+    const server = await start({ trustedOrigins: [FAR] })
+    await joined(server, user.email)
+    const app = new Device(server, 'ipad', FAR)
+    const signed = tokenFrom((await app.send('POST', login, user, ask)).headers)
+    const tampered = (signed[0] === 'a' ? 'b' : 'a') + signed.slice(1)
+    for (const value of [tampered, signed.split('.')[0] as string, `${signed}; other=1`, `cookie=${signed}`, `${signed}, ${signed}`]) {
+      const result = await app.send('GET', '/api/account', undefined, direct(value))
+      expect(result.status).toBe(401)
+      noToken(result.headers)
+    }
+    for (const path of ['/api/apps/ask', '/api/apps/answer']) {
+      const result = await app.send('POST', path, { query: 'invalid' }, direct(signed))
+      expect(result.status).toBe(400)
+      noToken(result.headers)
+    }
   })
 })
 

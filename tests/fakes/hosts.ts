@@ -18,10 +18,6 @@ export const JUMPING = at('jumping.yui.test')
 export const SILENT = at('silent.yui.test')
 /** 不该有任何请求的地方 */
 export const EVIL = at('evil.other.test')
-/** 打包时没有写明的 */
-export const UNLISTED = at('unlisted.yui.test')
 
-/** 打包时写明能连的。EVIL 不在里面，跳过去也不行 */
-export const LISTED = [SYNC, STRICT, FAR, PLAIN, JUMPING, SILENT]
-/** 写明了 LISTED 的那一份应用 */
+/** 测试单独打包，和正式应用支持相同的服务器地址 */
 export const SERVERS_DIST = fileURLToPath(new URL('../dist/servers', import.meta.url))

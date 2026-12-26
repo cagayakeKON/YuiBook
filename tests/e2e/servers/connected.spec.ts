@@ -1,8 +1,58 @@
 import type { Page } from '@playwright/test'
 import { narrate, waveOf, wavOf } from '../../../apps/web/src/testing/narrate.ts'
-import { BOOKS, SYNC } from '../../fakes/hosts.ts'
+import { BOOKS, FAR, SYNC } from '../../fakes/hosts.ts'
+import { PASSWORDS } from '../../fakes/net.ts'
 import { file } from '../../files/rain.ts'
-import { expect, SOON, signIn, synced, test, use } from './world.ts'
+import { addBook } from '../accounts.ts'
+import { authenticated, email, expect, privateSession, SOON, signIn, synced, test, use } from './world.ts'
+
+test('直接填不同主域名的 HTTPS 地址，重开仍能同步到另一台设备，也能退出', async ({ app, another, net }) => {
+  await net.start(FAR)
+  await net.service(FAR).join(email(), PASSWORDS[FAR] as string)
+  await use(app, FAR)
+  await expect(app.server.dialog).toBeHidden(SOON)
+  await expect(app.server.open).toContainText(new URL(FAR).host)
+  await app.settings.dismiss()
+  await signIn(app, FAR)
+  await app.settings.dismiss()
+  await privateSession(app, net)
+
+  // 重开后通过这台服务器取回账号，再往上面传一本书
+  const replies = () => net.to(FAR, '/api/account').filter((r) => r.method === 'GET' && r.status === 200 && authenticated(r))
+  const before = replies().length
+  await app.reopen()
+  await expect.poll(() => replies().length, SOON).toBeGreaterThan(before)
+  await privateSession(app, net)
+  const id = await addBook(app, '遠くの本')
+  await synced(app)
+  await expect.poll(() => net.to(FAR, '/api/sync/stream').some((r) => r.open && authenticated(r)), SOON).toBe(true)
+  const other = await another()
+  await use(other, FAR)
+  await expect(other.server.dialog).toBeHidden(SOON)
+  await other.settings.dismiss()
+  await signIn(other, FAR)
+  await other.settings.dismiss()
+  await expect(other.shelf.book(id)).toBeVisible(SOON)
+  await privateSession(other, net)
+  await other.page.close()
+
+  await app.account.leave.click()
+  await app.account.submit.click()
+  await expect(app.account.email).toHaveCount(0, SOON)
+  await expect(app.shelf.root).toBeVisible()
+  await app.settings.go('account')
+  await expect(app.account.signIn).toBeVisible()
+  await expect(app.server.open).toContainText(new URL(FAR).host)
+  await privateSession(app, net)
+  expect(net.to(FAR, '/api/auth/sign-out').flatMap((r) => (r.method === 'POST' ? [r.status] : []))).toEqual([200])
+  expect(net.to(BOOKS, '/api/auth/sign-in')).toEqual([])
+  // 切换到另一台，确保上次登录没有跟过去
+  await app.settings.dismiss()
+  await use(app, SYNC)
+  await expect(app.server.dialog).toBeHidden(SOON)
+  await signIn(app, SYNC)
+  await privateSession(app, net)
+})
 
 test('在 B 上，设备、录音、断网时的阅读都和平时一样；缓存里没有接口和别处的内容', async ({ app, another, net, browserName }) => {
   await use(app, SYNC)

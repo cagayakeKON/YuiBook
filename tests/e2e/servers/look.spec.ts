@@ -1,4 +1,4 @@
-import { BOOKS, SYNC, UNLISTED } from '../../fakes/hosts.ts'
+import { BOOKS, SYNC } from '../../fakes/hosts.ts'
 import type { App } from '../pages/app.ts'
 import { axeProblems, layoutProblems } from '../screens/look.ts'
 import { expect, fill, openServer, SOON, signIn, synced, test, text } from './world.ts'
@@ -21,11 +21,10 @@ for (const [locale, lang] of [
       }
       await openServer(app)
       await look('default')
-      const long = `${UNLISTED.replace('unlisted', 'a-rather-long-name-for-one-single-server.and-another-part')}:8443`
-      await fill(app, long)
+      await fill(app, 'https://a-rather-long-name-for-one-single-server.and-another-part.example.com:8443/api')
       await app.server.save.click()
-      await expect(app.server.status).toContainText(text('account', 'server.said.blocked', { host: new URL(long).host }, lang))
-      await look('blocked')
+      await expect(app.server.status).toContainText(text('account', 'server.said.more', {}, lang))
+      await look('invalid-address')
       await fill(app, SYNC)
       await app.server.test.click()
       await expect(app.server.status).toHaveAttribute('data-state', 'good')

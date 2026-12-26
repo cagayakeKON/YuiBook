@@ -250,11 +250,11 @@ function Editor({ open, back }: { open: boolean; back: boolean }) {
         <RadioOption testId={ids.server.choice} value="custom" title={t('server.custom')} detail={t('server.customHint')} />
       </RadioGroup>
       {kind === 'custom' && (
-        <Field testId={ids.server.address} label={t('server.address')} inputRef={field} error={bad} type="url" name="server" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={300} autoFocus={!server} placeholder={sampleServer()} value={text} onChange={(next) => change(() => setText(next))} />
+        <Field testId={ids.server.address} label={t('server.address')} inputRef={field} error={bad} type="url" name="server" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={300} autoFocus={!server} placeholder={sampleServer} value={text} onChange={(next) => change(() => setText(next))} />
       )}
       {problem || (
         <Status role={bad ? 'alert' : 'status'} data-bad={bad ? '' : undefined} data-testid={ids.server.status} data-state={said?.state ?? 'idle'}>
-          {said && t(`server.said.${said.state}`, { host: said.host, url: said.url, here: location.host, origin: location.origin, example: sampleServer() })}
+          {said && t(`server.said.${said.state}`, { host: said.host, url: said.url, origin: location.origin, example: sampleServer })}
         </Status>
       )}
     </Dialog>

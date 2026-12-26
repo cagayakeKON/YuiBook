@@ -150,7 +150,7 @@
     "foreign": "这个链接是 {{from}} 发的，现在的同步服务器是 {{host}}，不能混用。换成 {{from}} 以后再试。",
     "whole": "请粘贴完整的链接。只有代码时，看不出是不是 {{host}} 发的。",
     "moved": "另一个窗口换了账号或服务器，这一页要重新打开。",
-    "cookies": "密码没有问题，但浏览器没有保留 {{host}} 的登录。请允许 Cookie，并确认两个网址在同一个域名下。",
+    "cookies": "浏览器未能保留 {{host}} 的登录。请允许 Cookie，或使用支持分区 Cookie 的新版浏览器。",
     "sameHost": "{{host}} 和 {{from}} 在同一台主机上，浏览器会把旧的登录一起发过去。请等旧的服务器连得上时再换，或者给新的服务器换一个域名。"
   },
   "full": "云端放不下了",
@@ -189,7 +189,7 @@
     "reset": "恢复默认",
     "here": "当前网站（默认）",
     "custom": "自己填地址",
-    "customHint": "另一台 YuiBook 同步服务器",
+    "customHint": "填写你信任的 YuiBook 服务器的 HTTPS 地址",
     "address": "服务器地址",
     "test": "测试连接",
     "done": "同步服务器已换成 {{host}}",
@@ -200,7 +200,6 @@
       "scheme": "地址要以 https:// 开头，例如 {{example}}。",
       "more": "只填到域名和端口，后面不要带路径、参数或登录名。",
       "host": "域名写得不对，请检查一下。",
-      "blocked": "这个网站还没有开放连接 {{host}}。请网站管理员把它加进 YUIBOOK_SYNC_SERVERS，重新部署后再试。",
       "offline": "这台设备没有网络，连上以后再试。",
       "unreachable": "连不上 {{host}}。请检查地址和网络。服务器可能停了、版本太旧，或者不是 YuiBook。",
       "timeout": "{{host}} 一直没有回应，过一会儿再试。",
@@ -208,7 +207,6 @@
       "foreign": "{{host}} 有回应，但不是 YuiBook 服务器。",
       "version": "{{host}} 的版本和这里合不上。请把网站和服务器更新到同一版。",
       "address": "这台服务器的正式地址是 {{url}}，请改填这个。",
-      "crossSite": "{{here}} 和 {{host}} 不在同一个域名下，浏览器不会保留登录，所以用不了。两边要像 books.example.com 和 sync.example.com 这样。",
       "untrusted": "{{host}} 还不接受从这里连接。请服务器管理员把 {{origin}} 加进 YUIBOOK_TRUSTED_ORIGINS，重启后再试。"
     },
     "leave": {

@@ -2,6 +2,7 @@ import { type DeviceKind, HEADERS, type Problem, problemReply } from '@yuibook/s
 import type { z } from 'zod'
 import { handleFailure } from '../../errors.ts'
 import { accountHere, movedElsewhere, serverHere } from '../space.ts'
+import { keepSession, SESSION_HEADER, sessionFor } from './session.ts'
 
 export type NetworkTrouble = 'offline' | 'timeout' | 'proxy' | 'protocol'
 /** moved：另一个标签页换了账号或服务器，这一页要重新打开。cookies：登录成了，浏览器却没有留下。sameHost：同一台主机上另一个端口的登录还没有退出 */
@@ -62,30 +63,41 @@ interface How {
   at?: string
   /** 断开以后还要说的最后一句：退出登录 */
   last?: boolean
+  /** 登录时只用新凭证。随后先传 null 核对 Cookie，必要时再用本次登录签发的值验证 */
+  session?: string | null
+  offer?: (value: string) => void
 }
 /** 每次都说明这一页是哪个账号：另一个标签页换了账号时，服务器不会把别人的给这一页 */
-async function reach<T>(method: Method, path: string, body: { type: string; data: string | Uint8Array<ArrayBuffer> } | null, read: (reply: Response) => Promise<T>, { anyone = false, patience = PATIENCE, at, last = false }: How): Promise<T> {
+async function reach<T>(method: Method, path: string, body: { type: string; data: string | Uint8Array<ArrayBuffer> } | null, read: (reply: Response) => Promise<T>, { anyone = false, patience = PATIENCE, at, last = false, session, offer }: How): Promise<T> {
   const me = anyone ? null : accountHere()
   const server = at ?? serverHere()
   const cut = last || at !== undefined ? null : line.signal
   // 发之前和拿到以后都看：这一页还算不算数。过时的结果不能存进来
   const current = () => {
-    if (at === undefined && (cut?.aborted || movedElsewhere())) throw new ServerTrouble('moved')
+    if (at === undefined && (cut?.aborted || movedElsewhere() || server !== serverHere())) throw new ServerTrouble('moved')
   }
+  current()
+  const ticket = server && session === undefined ? await sessionFor(server, anyone && method === 'POST' && path === '/api/auth/sign-out') : session
+  const login = server && offer && method === 'POST' && (path === '/api/auth/sign-in/email' || path === '/api/links/use')
+  const auth = server && (login ? 'request' : ticket)
   current()
   let reply: Response | undefined
   let said: unknown
   try {
     reply = await fetch(`${server}${path}`, {
       ...(server && AWAY),
+      ...(ticket && server && { credentials: 'omit' as const }),
       method,
-      headers: { [HEADERS.device]: device, ...(me && { [HEADERS.account]: me.id }), ...(body && { 'content-type': body.type }) },
+      headers: { [HEADERS.device]: device, ...(me && { [HEADERS.account]: me.id }), ...(body && { 'content-type': body.type }), ...(auth && { [SESSION_HEADER]: auth }) },
       ...(body && { body: body.data }),
       signal: AbortSignal.any([AbortSignal.timeout(patience), ...(cut ? [cut] : [])]),
     })
     if (reply.ok) {
       const found = await read(reply)
       current()
+      const issued = reply.headers.get(SESSION_HEADER)
+      if (issued && login) offer(issued)
+      if (issued && server && ticket && me && path === '/api/auth/change-password') await keepSession(server, me.id, issued)
       return found
     }
     said = JSON.parse(await reply.text())

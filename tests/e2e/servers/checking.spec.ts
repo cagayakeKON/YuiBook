@@ -1,10 +1,10 @@
-import { BOOKS, EVIL, FAR, JUMPING, PLAIN, SILENT, STRICT, SYNC, UNLISTED } from '../../fakes/hosts.ts'
+import { BOOKS, EVIL, JUMPING, PLAIN, SILENT, STRICT, SYNC } from '../../fakes/hosts.ts'
 import { expect, fill, openServer, SOON, signIn, test } from './world.ts'
 
 const AWAY = new URL(SYNC).host
 
 test('填错的当场说明，不联网；用不了的说得出原因；没有试成的不能保存，一直用原来的', async ({ app, net }) => {
-  await Promise.all([net.start(STRICT), net.start(FAR)])
+  await net.start(STRICT)
   await openServer(app)
   await expect(app.server.now).toHaveAttribute('data-id', 'here')
   await expect(app.server.now).toContainText('books.yui.test')
@@ -17,7 +17,7 @@ test('填错的当场说明，不联网；用不了的说得出原因；没有�
     [`${SYNC}?token=1`, 'more'],
     [`${SYNC}#code`, 'more'],
     ['https://me:secret@sync.yui.test', 'more'],
-    [UNLISTED, 'blocked'],
+    ['https://*.yui.test', 'host'],
   ] as const) {
     await fill(app, address)
     await expect(app.server.status, address).toHaveAttribute('data-state', 'idle')
@@ -25,7 +25,7 @@ test('填错的当场说明，不联网；用不了的说得出原因；没有�
     await expect(app.server.status, address).toHaveAttribute('data-state', state)
     await expect(app.server.address).toHaveAttribute('aria-invalid', 'true')
   }
-  // 打字、填错、没有开放的，都没有发出一个请求
+  // 打字和填错地址都不会发请求
   const others = () => net.seen.filter((s) => s.to !== BOOKS)
   expect(others()).toEqual([])
 
@@ -33,7 +33,6 @@ test('填错的当场说明，不联网；用不了的说得出原因；没有�
     [PLAIN, 'foreign'],
     [JUMPING, 'redirect'],
     [STRICT, 'untrusted'],
-    [FAR, 'crossSite'],
   ] as const) {
     await fill(app, address)
     await app.server.test.click()

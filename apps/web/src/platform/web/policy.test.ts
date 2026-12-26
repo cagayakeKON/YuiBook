@@ -5,18 +5,18 @@ import { contentSecurityPolicy } from '../../../vite.config.ts'
 const read = (text: string) => new Map(text.split('; ').map((part) => [part.split(' ')[0], part.split(' ').slice(1)]))
 
 describe('安全策略里的同步服务器', () => {
-  test('平时没有别的服务器：只连自己和两个 AI 服务，声音只从自己这里来', () => {
-    const policy = read(contentSecurityPolicy(false, []))
-    expect(policy.get('connect-src')).toEqual(["'self'", 'https://openrouter.ai', 'https://api.deepgram.com'])
-    expect(policy.get('media-src')).toEqual(["'self'", 'blob:', 'data:'])
+  test('打包后允许任意 HTTPS 地址的同步接口和录音路径，保留其他来源限制', () => {
+    const policy = read(contentSecurityPolicy(false))
+    expect(policy.get('connect-src')).toEqual(["'self'", 'https://openrouter.ai', 'https://api.deepgram.com', 'https://*:*/api/'])
+    expect(policy.get('media-src')).toEqual(["'self'", 'blob:', 'data:', 'https://*:*/api/files/listen/'])
+    expect(policy.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"])
+    for (const [name, sources] of policy) {
+      if (name !== 'connect-src' && name !== 'media-src') expect(sources.join(' ')).not.toMatch(/https:|\*/)
+    }
   })
-  test('写明的服务器只加到请求和声音里，别的规则一个字都不变', () => {
-    const plain = read(contentSecurityPolicy(false, []))
-    const listed = read(contentSecurityPolicy(false, ['https://sync.example.com', 'https://two.example.com:8443']))
-    const changed = [...listed].filter(([name, value]) => value.join() !== plain.get(name)?.join()).map(([name]) => name)
-    expect(changed.sort()).toEqual(['connect-src', 'media-src'])
-    for (const name of changed) expect(listed.get(name)).toEqual([...(plain.get(name) ?? []), 'https://sync.example.com', 'https://two.example.com:8443'])
-    expect(contentSecurityPolicy(false, ['https://sync.example.com'])).not.toContain('*')
+  test('只有开发服务允许连接本机 HTTP 接口', () => {
+    expect(read(contentSecurityPolicy(true)).get('connect-src')).toContain('http://localhost:*/api/')
+    expect(contentSecurityPolicy(false)).not.toContain('http:')
   })
 })
 test('打包设置用到的文件，都交给了 Docker', () => {

@@ -13,26 +13,23 @@ const answer = (body: unknown, init: ResponseInit = {}) => {
 const check = (server = SYNC, stop = new AbortController().signal) => checkServer(server, stop)
 beforeEach(() => {
   place(HERE)
-  vi.stubEnv('YUIBOOK_SYNC_SERVERS', `${SYNC} https://far.example.net:8443`)
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 
 describe('填的地址', () => {
-  test('写明过的才能连；和这个网站一样的就是默认的', () => {
+  test('可直接填写任意合法的 HTTPS 地址，当前网站仍然是默认选项', () => {
     expect(readServer(' https://SYNC.example.com/ ')).toEqual({ server: SYNC })
     expect(readServer('https://far.example.net:8443')).toEqual({ server: 'https://far.example.net:8443' })
     for (const mine of [HERE, `${HERE}/`, 'https://Books.example.com:443']) expect(readServer(mine), mine).toEqual({ server: '' })
-    for (const other of ['https://evil.example', `${SYNC}:8443`, 'https://localhost:5182']) expect(readServer(other), other).toEqual({ trouble: 'blocked' })
+    for (const other of ['https://other.example', `${SYNC}:8443`, 'https://localhost:5182']) expect(readServer(other), other).toEqual({ server: other })
     expect(readServer('http://localhost:5182')).toEqual({ trouble: 'scheme' })
     expect(readServer(`${SYNC}/api`)).toEqual({ trouble: 'more' })
     expect(readServer('')).toEqual({ trouble: 'empty' })
   })
   test('在本机开发时才收本机的 http；不加密的网站自己还是默认的', () => {
-    vi.stubEnv('YUIBOOK_SYNC_SERVERS', 'http://localhost:5190')
     place('http://localhost:5180')
     expect(readServer('http://localhost:5190')).toEqual({ server: 'http://localhost:5190' })
     expect(readServer('http://localhost:5180')).toEqual({ server: '' })
@@ -40,11 +37,10 @@ describe('填的地址', () => {
     expect(readServer('http://192.168.1.5:5180/')).toEqual({ server: '' })
     expect(readServer('http://localhost:5190')).toEqual({ trouble: 'scheme' })
   })
-  test('名字写出端口；没有写明能连哪几台时，例子是一个不存在的', () => {
-    expect([hostOf(''), hostOf('https://far.example.net:8443'), sampleServer()]).toEqual(['books.example.com', 'far.example.net:8443', SYNC])
-    vi.stubEnv('YUIBOOK_SYNC_SERVERS', '')
-    expect(sampleServer()).toBe('https://sync.example.com')
-    expect(readServer(SYNC)).toEqual({ trouble: 'blocked' })
+  test('名称保留端口，示例只是占位符', () => {
+    expect([hostOf(''), hostOf('https://far.example.net:8443')]).toEqual(['books.example.com', 'far.example.net:8443'])
+    expect(sampleServer).toBe('https://sync.example.com')
+    expect(readServer(SYNC)).toEqual({ server: SYNC })
   })
 })
 
@@ -59,6 +55,17 @@ describe('测试连接', () => {
     vi.setSystemTime(1_000_000 + 61_000)
     expect(isChecked(SYNC)).toBe(false)
   })
+  test('不同主域名也要核对服务器的地址和信任，未授权的服务器不能切换', async () => {
+    const remote = 'https://sync.other.test:8443'
+    const info = { ...good, site: 'cross-site', url: remote }
+    answer({ ...info, trusted: false })
+    expect(await check(remote)).toEqual({ trouble: 'untrusted' })
+    expect(isChecked(remote)).toBe(false)
+    const ask = answer(info)
+    expect(await check(remote)).toEqual({ trouble: null })
+    expect(ask).toHaveBeenCalledWith(`${remote}/api/server`, expect.objectContaining({ credentials: 'omit', redirect: 'manual' }))
+    expect(isChecked(remote)).toBe(true)
+  })
   test('只回答 200、只说 ok 的不算；哪里不对说得出来', async () => {
     for (const [body, trouble] of [
       [{ ok: true }, 'foreign'],
@@ -67,8 +74,7 @@ describe('测试连接', () => {
       [{ ...good, app: 'other' }, 'foreign'],
       [{ ...good, protocols: [2] }, 'version'],
       [{ app: 'yuibook', speaks: 'new' }, 'version'],
-      [{ ...good, site: 'cross-site' }, 'crossSite'],
-      [{ ...good, site: 'cross-site', trusted: false }, 'crossSite'],
+      [{ ...good, site: 'cross-site', trusted: false }, 'untrusted'],
       [{ ...good, trusted: false }, 'untrusted'],
     ] as const) {
       answer(body)

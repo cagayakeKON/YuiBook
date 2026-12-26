@@ -26,7 +26,7 @@ const settled = <T>(r: IDBRequest<T>): Promise<T> =>
   })
 const LOCK = 'lock'
 
-export function createVault(name: string): Vault {
+export function createVault(name: string, { keepTail = true } = {}): Vault {
   let opening: Promise<IDBDatabase> | null = null
   const open = () => {
     opening ??= (() => {
@@ -69,7 +69,7 @@ export function createVault(name: string): Vault {
     async save(id, secret) {
       const iv = crypto.getRandomValues(new Uint8Array(12))
       const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(), new TextEncoder().encode(secret))
-      await settled((await store('keys', 'readwrite')).put({ id, iv, data, tail: secret.slice(-4) } satisfies Stored))
+      await settled((await store('keys', 'readwrite')).put({ id, iv, data, tail: keepTail ? secret.slice(-4) : '' } satisfies Stored))
     },
     async remove(id) {
       const keys = await store('keys', 'readwrite')

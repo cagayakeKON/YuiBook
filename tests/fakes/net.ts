@@ -8,7 +8,7 @@ import { extname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { testCertificate } from './certificate.ts'
-import { BOOKS, EVIL, FAR, JUMPING, PLAIN, SERVERS_DIST, SILENT, STRICT, SYNC, UNLISTED } from './hosts.ts'
+import { BOOKS, EVIL, FAR, JUMPING, PLAIN, SERVERS_DIST, SILENT, STRICT, SYNC } from './hosts.ts'
 
 /**
  * 换同步服务器的测试用的“公网”：真的 HTTPS、几个域名、几台真的同步服务，都在这台电脑上。
@@ -25,8 +25,8 @@ export interface Seen {
   open: boolean
 }
 export const EMAIL = 'yui@example.com'
-/** 两台服务器上的密码不一样，看得出有没有交错地方 */
-export const PASSWORDS: Record<string, string> = { [BOOKS]: 'password of the books server', [SYNC]: 'password of the sync server' }
+/** 各台服务器上的密码不一样，看得出有没有交错地方 */
+export const PASSWORDS: Record<string, string> = { [BOOKS]: 'password of the books server', [SYNC]: 'password of the sync server', [FAR]: 'password of the far server' }
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -156,7 +156,7 @@ export class Net {
   static async open(): Promise<Net> {
     const net = new Net()
     await Promise.all([net.start(BOOKS), net.start(SYNC)])
-    const hosts = [BOOKS, SYNC, STRICT, FAR, PLAIN, JUMPING, SILENT, EVIL, UNLISTED].map((url) => new URL(url).host)
+    const hosts = [BOOKS, SYNC, STRICT, FAR, PLAIN, JUMPING, SILENT, EVIL].map((url) => new URL(url).host)
     const tls = createTls(testCertificate(hosts), (req, res) => net.answer(req, res))
     const tlsPort = await listen(tls)
     const proxy = createServer((_, res) => res.writeHead(502).end())

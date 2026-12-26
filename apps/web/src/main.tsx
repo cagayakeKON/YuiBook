@@ -13,6 +13,7 @@ import { Providers } from './app/Providers.tsx'
 import { logHere, watchAccount } from './data/account.ts'
 import { cleanup, getData, useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
+import { installSessionStore } from './data/sync/session.ts'
 import { report } from './diagnostics.ts'
 import { cleanRecordings, openEar, registerAlign } from './engine/align/index.ts'
 import { registerCloud, startCloudWork } from './engine/cloud/index.ts'
@@ -24,6 +25,7 @@ import { loadWordTable, openDesk, registerImport, resumeImports } from './engine
 import { background, handleFailure } from './errors.ts'
 import { startI18n } from './i18n/index.ts'
 import { deviceKind, startOfflineReady, startPwaEarly } from './platform/index.ts'
+import { sessionStore } from './platform/web/sessionStore.ts'
 
 // 尽早捕获 beforeinstallprompt 与 appinstalled，避免在首屏初始化完成前错过事件。
 startPwaEarly()
@@ -37,6 +39,7 @@ async function start() {
   await startI18n(useSettings.getState().uiLanguage)
   await startData(deviceKind())
   logHere()
+  installSessionStore(sessionStore)
   watchAccount(deviceKind())
   void background(() => cleanup.resume(), { area: 'storage', code: 'storage.cleanup', level: 'error' })
   registerImport(openDesk)

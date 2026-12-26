@@ -6,8 +6,10 @@ import { background, handleFailure } from '../errors.ts'
 import { withFiles } from './content/files.ts'
 import { dataStore, ledger } from './index.ts'
 import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, serverHere, spaces, type Who } from './space.ts'
+import { offersSession } from './sync/handshake.ts'
 import { startSync, syncNow } from './sync/index.ts'
 import { askServer, ServerTrouble, type Trouble, thisIs, troubleOf } from './sync/server.ts'
+import { forgetSession, keepSession } from './sync/session.ts'
 
 interface AccountState {
   /** 这台设备上现在用的是谁的那一套。null 是没有登录 */
@@ -71,20 +73,37 @@ export function watchAccount(device: DeviceKind): void {
 }
 
 const session = z.object({ user: signedIn })
-/**
- * 别的网址上的服务器，登录成了还要看浏览器有没有留下 Cookie：
- * 两边不是同一个网站，或者浏览器不收，都不会留下。这时不能换成这个账号，不然马上又要重新登录。
- */
-async function kept(who: Who): Promise<Who> {
-  if (!serverHere()) return who
+/** 只在用户主动登录或使用邀请时申请会话。优先使用浏览器的 HttpOnly Cookie。
+ * 登录响应里即使有备用值，也只有核实 Cookie 确实未留下、备用值对应本次账号时才写入本机。 */
+async function login(path: '/api/auth/sign-in/email' | '/api/links/use', body: unknown): Promise<Who> {
+  const server = serverHere()
+  if (movedElsewhere()) throw new ServerTrouble('moved')
+  const offer = server && (await offersSession(server))
+  if (server !== serverHere() || movedElsewhere()) throw new ServerTrouble('moved')
+  let issued: string | null = null
+  const receive = (value: string) => {
+    issued = value
+  }
+  const { user } = await askServer(session, 'POST', path, body, { anyone: true, session: null, offer: offer ? receive : undefined })
+  if (!server) return user
+  const verify = async (value: string | null) => {
+    if (server !== serverHere() || movedElsewhere()) throw new ServerTrouble('moved')
+    const profile = await askServer(signedIn, 'GET', '/api/account', undefined, { anyone: true, session: value })
+    if (profile.id !== user.id) throw new ServerTrouble('otherAccount')
+  }
   try {
-    if ((await askServer(signedIn, 'GET', '/api/account', undefined, { anyone: true })).id === who.id) return who
+    await verify(null)
   } catch (error) {
     if (troubleOf(error) !== 'signedOut') throw error
+    if (!issued) throw new ServerTrouble('cookies')
+    await verify(issued)
+    await keepSession(server, user.id, issued)
+    return user
   }
-  throw new ServerTrouble('cookies')
+  await forgetSession(server)
+  return user
 }
-export const signIn = async (email: string, password: string): Promise<Who> => kept((await askServer(session, 'POST', '/api/auth/sign-in/email', { email, password }, { anyone: true })).user)
+export const signIn = (email: string, password: string): Promise<Who> => login('/api/auth/sign-in/email', { email, password })
 /** 邀请和重设密码的链接是哪一台发的，就只能在哪一台用。这里现在认哪个网址发的 */
 export const issuerHere = (): string => serverHere() || location.origin
 /**
@@ -107,7 +126,7 @@ export function codeIn(text: string): { code: string; from?: string; whole?: tru
 }
 export const checkLink = (code: string): Promise<LinkInfo> => askServer(linkInfo, 'POST', '/api/links/check', { code }, { anyone: true })
 /** 用链接注册，或者重设密码。做好就登录了 */
-export const openLink = async (code: string, password: string, email?: string): Promise<Who> => kept((await askServer(session, 'POST', '/api/links/use', { code, password, ...(email && { email }) }, { anyone: true })).user)
+export const openLink = (code: string, password: string, email?: string): Promise<Who> => login('/api/links/use', { code, password, ...(email && { email }) })
 
 /** 没登录时自己放进来的东西，示例不算 */
 export interface Own {
@@ -166,11 +185,13 @@ export async function settle(who: Who): Promise<'done' | 'moving' | Own> {
 }
 /** 已退出和本次退出成功的结果相同。at 是从另一台退出，last 是别的请求都断开以后才说的，见 connection.ts */
 export async function leaveSession(how: { anyone?: boolean; at?: string; last?: boolean } = {}): Promise<void> {
+  const server = how.at ?? serverHere()
   try {
     await askServer(null, 'POST', '/api/auth/sign-out', {}, how)
   } catch (e) {
     if (troubleOf(e) !== 'signedOut') throw e
   }
+  await forgetSession(server)
 }
 /** 问放不放进去时关掉了：当作没有登录过 */
 export const giveUp = (): Promise<void> => background(leaveSession({ anyone: true }), { area: 'account', code: 'account.signout', level: 'error' })

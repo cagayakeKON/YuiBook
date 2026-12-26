@@ -4,8 +4,8 @@ const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } =
 const { defaultBrowserType: _d, viewport: _e, deviceScaleFactor: _f, ...phone } = { ...devices['Pixel 7'] }
 
 /**
- * 换同步服务器：真的 HTTPS、两个子域名、几台真的服务器，见 fakes/net.ts。用 pnpm e2e --servers 运行。
- * 和平时的流程分开，因为应用要另外打包一份，写明能连哪几台。服务器由每个测试进程自己开，端口临时找，不会碰到别的。
+ * 换同步服务器：真的 HTTPS、同一主域名和不同主域名下的服务器，见 fakes/net.ts。用 pnpm e2e --servers 运行。
+ * 用独立目录打包同一份网页，无需写入服务器地址。服务器由每个测试进程自己开，端口临时找，不会碰到别的。
  */
 export default defineConfig({
   testDir: './e2e/servers',

@@ -127,6 +127,8 @@ describe('名字', () => {
     const found = await Promise.all(
       files.map(async (f) =>
         (await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8')).split('\n').flatMap((line) => {
+          // 登录时尚未选择账号的数据空间。兼容会话按服务器分开，读出时另核对所属账号。
+          if (f.replaceAll('\\', '/') === 'platform/web/sessionStore.ts' && line.includes("'yuibook-sync-session'")) return []
           if (!/['"`]yuibook(['"`]|[-.])/.test(line) || line.includes('nameHere(')) return []
           if (browserLocal.some((name) => line.includes(name))) return []
           return [`${f}: ${line.trim()}`]

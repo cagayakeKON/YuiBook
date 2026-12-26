@@ -1,13 +1,13 @@
-import { bookOf, type CloudSpace, cloudSpace, fileSaved, filesDropped, filesPulled, pulled, pushed, type Rung, rowsPulled, rowsPushed, rung, shelvesChanged } from '@yuibook/shared'
+import { bookOf, type CloudSpace, cloudSpace, fileSaved, filesDropped, filesPulled, pulled, pushed, type Rung, rowsPulled, rowsPushed, shelvesChanged } from '@yuibook/shared'
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
-import { background, handleFailure } from '../../errors.ts'
+import { background } from '../../errors.ts'
 import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import type { Database } from '../db/index.ts'
 import { readLater, syncLater, watchFailed } from '../notices.ts'
 import { nativeLang } from '../settings.ts'
-import { accountHere, nameHere, serverHere } from '../space.ts'
+import { accountHere, movedElsewhere, nameHere, serverHere } from '../space.ts'
 import { Usage } from '../usage/index.ts'
 import { createCloudTable, type Held } from './cloudTable.ts'
 import { createSync, type Ear, type Remote } from './engine.ts'
@@ -16,6 +16,8 @@ import { type Keeper, keepSynced, type SyncState } from './keep.ts'
 import { rowKinds } from './kinds.ts'
 import { createRowSync, type RowSync, type RowsEar, type RowsRemote } from './rows.ts'
 import { askServer, getBytes, ServerTrouble, sendBytes, serverUrl, type Trouble, troubleOf } from './server.ts'
+import { sessionFor } from './session.ts'
+import { openBell } from './sessionBell.ts'
 import { createSyncTable } from './table.ts'
 
 export type { Transfer } from './files.ts'
@@ -68,25 +70,6 @@ const filesRemote: FilesRemote = {
 }
 export const spaceLeft = (): Promise<CloudSpace> => askServer(cloudSpace, 'GET', '/api/files/space')
 
-function openBell(onRing: (now: Rung) => void, onEnd: () => void): () => void {
-  const source = new EventSource(serverUrl('/api/sync/stream'), { withCredentials: !!serverHere() })
-  // 忽略格式错误的推送，后续有效推送或回到前台时再同步。
-  const invalid = (error: unknown) => handleFailure(error, { area: 'sync', level: 'warning', code: 'protocol', recovering: true })
-  source.onmessage = (e) => {
-    let message: unknown
-    try {
-      message = JSON.parse(e.data)
-    } catch (error) {
-      return invalid(error)
-    }
-    const now = rung.safeParse(message)
-    if (now.success) onRing(now.data)
-    else invalid(now.error)
-  }
-  // 断一下的浏览器会自己接上。服务器说不行的，它就不再试了
-  source.onerror = () => source.readyState === EventSource.CLOSED && onEnd()
-  return () => source.close()
-}
 /** 别的标签页可能被系统停住了，占着不放。等这么久就不等它 */
 const STUCK = 30_000
 async function alone(job: () => Promise<void>): Promise<void> {
@@ -285,9 +268,13 @@ function begin(): void {
         await job()
       }),
     async listen(path) {
+      const server = serverHere()
       await fileSync.ready()
+      // 已下载的录音在 audioUrl 直接用本机文件。播放器不能加请求头，不把会话放进网址。
+      if (server && (await sessionFor(server).catch(() => true))) return null
+      if (stopped || server !== serverHere() || movedElsewhere()) return null
       const found = fileSync.find(path)
-      return found?.file && !stopped ? serverUrl(`/api/files/listen/${me.id}/${found.seq}`) : null
+      return found?.file ? serverUrl(`/api/files/listen/${me.id}/${found.seq}`) : null
     },
   })
   const mine = keepSynced(whole, {

@@ -389,16 +389,16 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await expect(app.account.status).toHaveAttribute('data-state', 'emailRequired')
     },
   },
-  // 地址很长，这个网站又没有开放。换的时候那几步在 e2e/servers 里查
+  // 长地址多带了路径，在本机报错。联网的步骤在 e2e/servers 里查
   accountServer: {
     path: '/',
     go: async (app) => {
       await app.settings.go('account')
       await app.server.open.click()
       await app.server.choice('custom').click()
-      await app.server.address.fill('https://a-rather-long-name-for-one-single-server.and-another-part.example.com:8443')
+      await app.server.address.fill('https://a-rather-long-name-for-one-single-server.and-another-part.example.com:8443/api')
       await app.server.save.click()
-      await expect(app.server.status).toHaveAttribute('data-state', 'blocked')
+      await expect(app.server.status).toHaveAttribute('data-state', 'more')
     },
   },
   accountForgot: {

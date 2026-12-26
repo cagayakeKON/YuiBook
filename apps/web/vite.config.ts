@@ -1,30 +1,22 @@
 import react from '@vitejs/plugin-react'
-import { readAddresses } from '@yuibook/shared'
 import { defineConfig, type Plugin } from 'vite'
 import { pwaPlugin } from './pwa.ts'
 
-/** 网页能连的只有这几处：自己，还有用户自己填了密钥的两个服务 */
-const SERVICES = 'https://openrouter.ai https://api.deepgram.com'
-/**
- * 用户还可以选哪几台别处的同步服务器，打包时用 YUIBOOK_SYNC_SERVERS 一个个写明，平时没有。
- * 安全策略和应用用同一份：不在里面的地址，应用先说明白，浏览器也不放行。http 只收本机的，给开发和测试用。
+/** 同步服务器由用户在设置里选择。只为同步 API 和录音路径放开 HTTPS 域名与端口。
+ * 开发环境另允许本机 HTTP。脚本、图片和表单沿用原来的限制。
  */
-const SYNC_SERVERS = readAddresses(process.env.YUIBOOK_SYNC_SERVERS ?? '', true)
-if (!SYNC_SERVERS) throw new Error('YUIBOOK_SYNC_SERVERS 要写完整的 https 地址，用逗号隔开，不能带路径或通配符')
-/**
- * 只运行自己的脚本，只连上面几处。书里就算混进了脚本，也跑不起来，密钥也送不出去。
- * 开发时热更新要用写在页面里的脚本和 ws，所以放开那两样，别的都一样，免得到上线才发现连不上。
- */
-export const contentSecurityPolicy = (dev: boolean, servers: readonly string[] = SYNC_SERVERS) =>
+const syncSources = (dev: boolean, path: string) => [`https://*:*${path}`, ...(dev ? [`http://localhost:*${path}`, `http://127.0.0.1:*${path}`] : [])].join(' ')
+
+export const contentSecurityPolicy = (dev: boolean) =>
   [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval'${dev ? " 'unsafe-inline'" : ''}`,
     // MUI 把样式写在页面里
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
-    ["media-src 'self' blob: data:", ...servers].join(' '),
+    `media-src 'self' blob: data: ${syncSources(dev, '/api/files/listen/')}`,
     "font-src 'self' data:",
-    ["connect-src 'self'", SERVICES, ...servers, ...(dev ? ['ws:'] : [])].join(' '),
+    `connect-src 'self' https://openrouter.ai https://api.deepgram.com ${syncSources(dev, '/api/')}${dev ? ' ws:' : ''}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -46,7 +38,6 @@ const service = { target: `http://localhost:${process.env.YUIBOOK_PORT ?? 5182}`
 const proxy = { '/api': service, '/mcp': service, '/.well-known': service }
 
 export default defineConfig(({ command }) => ({
-  define: { 'import.meta.env.YUIBOOK_SYNC_SERVERS': JSON.stringify(SYNC_SERVERS.join(' ')) },
   plugins: [react(), policy(command === 'serve'), pwaPlugin(command === 'serve')],
   server: { port: 5180, strictPort: true, proxy },
   preview: { port: 5181, strictPort: true, proxy },
