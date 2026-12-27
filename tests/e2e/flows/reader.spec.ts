@@ -475,6 +475,41 @@ test('轻点正文或注音只查该词，切词和收起都不选中文字', as
 })
 
 test.describe('怎么看着舒服', () => {
+  test('阅读播放条跟着纸色即时切换，跟随主题时随书换色', async ({ app, page }) => {
+    const reader = await app.openBook('yume')
+    if ((await reader.root.getAttribute('data-layout')) !== 'scroll') await reader.turnBy('scroll')
+    await reader.showBar()
+    const { bar, toggle, clock } = reader.sound
+    const check = async () => {
+      const [paper, primary] = await reader.text.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return [style.getPropertyValue('--surface'), style.getPropertyValue('--primary')] as const
+      })
+      await expect(toggle).toHaveCSS('background-color', primary)
+      await expect(clock).toHaveCSS('color', primary)
+      expect(await bar.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toContain(paper)
+      if ((await bar.getAttribute('data-tall')) !== null) await expect(bar).toHaveCSS('background-color', paper)
+      return primary
+    }
+    const day = await check()
+    await reader.openSettings()
+    await reader.settings.paper('dark').click()
+    expect(await check()).not.toBe(day)
+    const panel = () => bar.evaluate((el) => getComputedStyle(el.firstElementChild ?? el).backgroundColor)
+    const night = await panel()
+    await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await panel()).toBe(night)
+    await reader.settings.paper('white').click()
+    await check()
+    expect(await panel()).not.toBe(night)
+    await reader.settings.paper('theme').click()
+    const yume = await check()
+    expect(yume).toBe(await app.color())
+    await app.openBook('rasho')
+    await reader.showBar()
+    expect(await check()).not.toBe(yume)
+  })
+
   test('纯白纸色独立于深色外观，跟随主题时预览和正文使用当前书的配色', async ({ app, page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     const reader = await app.openBook('yume')

@@ -9,8 +9,8 @@ import { BookText } from '../../ui/index.ts'
 import { player } from '../player/index.ts'
 
 const Rail = styled('div')({
-  '--rest': `color-mix(in srgb, ${role('on-hero')} 32%, ${role('hero')})`,
-  '--tall': '8px',
+  '--rest': `color-mix(in srgb, ${role('on-surface-variant')} 35%, var(--player-bg))`,
+  '--tall': '6px',
   flex: 1,
   minWidth: 0,
   height: 48,
@@ -20,32 +20,44 @@ const Rail = styled('div')({
   cursor: 'pointer',
   touchAction: 'none',
   borderRadius: radius.small,
-  '&:hover, &[data-held]': { '--tall': '12px' },
-  '& > i': { flex: 'var(--seconds) 1 0', minWidth: 1, height: 'var(--tall)', borderRadius: corner.tick, background: 'var(--rest)', transition: 'background-color .15s, height .15s' },
-  '& > i:first-of-type': { borderRadius: '4px 2px 2px 4px' },
-  '& > i:last-of-type': { borderRadius: '2px 4px 4px 2px' },
-  '& > i[data-at=done]': { background: role('on-hero') },
-  '& > i[data-at=here]': { height: 20, borderRadius: corner.joint, background: role('accent') },
-  '&[data-playing] > i[data-at=here]': { background: `linear-gradient(90deg,${role('accent')} var(--part,0%),color-mix(in srgb,${role('accent')} 58%,${role('hero')}) 0)` },
-  '& > i[data-hover]': { height: 16, background: role('on-hero') },
+  outlineOffset: -3,
+  '@media (hover: hover)': { '&:hover': { '--tall': '10px' } },
+  '&[data-held]': { '--tall': '10px' },
+  '& > i': { flex: 'var(--seconds) 1 0', minWidth: 1, height: 'var(--tall)', borderRadius: corner.tick, background: 'var(--rest)', transition: 'height .15s' },
+  '& > i[data-at=done]': { background: role('primary') },
+  // 句段很窄时也给播放位置留一枚清晰的滑块，不占用时间轴的点击宽度。
+  '& > i[data-at=here]': {
+    position: 'relative',
+    '--cursor': '0%',
+    background: `linear-gradient(90deg, ${role('primary')} var(--cursor), var(--rest) 0)`,
+    '&::after': { content: '""', position: 'absolute', left: 'var(--cursor)', top: '50%', transform: 'translate(-50%,-50%)', width: 5, height: 20, borderRadius: corner.joint, background: role('primary'), boxShadow: '0 0 0 2px var(--player-bg)', pointerEvents: 'none' },
+  },
+  '&[data-playing] > i[data-at=here]': { '--cursor': 'clamp(0%, var(--part, 0%), 100%)' },
+  '& > i[data-hover]': { height: 14 },
+  '& > i[data-hover]:not([data-at])': { background: role('primary') },
   // 句子很多时一段一段挨在一起
   '&[data-many]': { gap: 0, '& > i': { borderRadius: 0 } },
+  '& > i:first-of-type': { borderStartStartRadius: corner.joint, borderEndStartRadius: corner.joint },
+  '& > i:last-of-type': { borderStartEndRadius: corner.joint, borderEndEndRadius: corner.joint },
 })
 const Tip = styled('div')({
   position: 'absolute',
   zIndex: 8,
   left: 0,
-  bottom: 80,
-  maxWidth: 'min(360px,80vw)',
+  bottom: 'calc(100% + 6px)',
+  width: 'max-content',
+  maxWidth: 'min(360px, calc(100% - 16px))',
   padding: '10px 16px',
   borderRadius: radius.row,
-  background: role('inverse-surface'),
-  color: role('inverse-on-surface'),
+  background: 'var(--player-bg)',
+  outline: 'var(--player-edge)',
+  boxShadow: 'var(--player-shadow)',
+  color: role('on-surface'),
   fontSize: typeSize.bodySmall,
   lineHeight: 1.6,
   pointerEvents: 'none',
   ...ellipsis,
-  '& > small': { fontSize: typeSize.captionSmall, marginRight: 8, opacity: 0.8 },
+  '& > small': { fontSize: typeSize.captionSmall, marginRight: 8, color: role('primary'), fontWeight: 600, fontVariantNumeric: 'tabular-nums' },
 })
 
 /** 每一小段是一句话，长短按时间；一章句子太多时几句合成一段。点或拖，总是落到一句的开头 */
@@ -92,10 +104,10 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
     const id = setInterval(draw, 90)
     return () => clearInterval(id)
   }, [here, bars, playing, time, at, book.id])
-  // 提示不能伸到播放条外面
-  useEffect(() => {
+  // 横屏时间轴的父元素是 display: contents，按提示实际定位的播放条限位。
+  useLayoutEffect(() => {
     const el = tip.current
-    const box = el?.parentElement?.getBoundingClientRect()
+    const box = el?.offsetParent?.getBoundingClientRect()
     if (el && box && over) el.style.left = `${Math.max(8, Math.min(box.width - el.offsetWidth - 8, over.x - box.left - el.offsetWidth / 2))}px`
   }, [over])
 
