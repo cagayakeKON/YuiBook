@@ -27,6 +27,7 @@ const Bar = styled('div')(({ theme }) => ({
   padding: '0 4px 0 12px',
   overflow: 'hidden',
   '--seal': '38px',
+  '@media (max-width:375px)': { gridTemplateColumns: 'minmax(0,1fr) auto', gap: 5, '& > :first-child': { display: 'none' } },
   '& > u': { position: 'absolute', left: 0, bottom: 0, height: 3, background: role('accent') },
   [theme.breakpoints.up('sm')]: { left: rail.narrow + 24, right: 40, bottom: `calc(${miniPlayer.wide.bottom}px + ${SAFE_BOTTOM})`, height: miniPlayer.wide.height, borderRadius: corner.round, gap: 14, padding: '0 12px 0 16px', '--seal': '44px' },
   [theme.breakpoints.up('lg')]: { left: `calc(var(--rail) + 24px)` },
@@ -44,7 +45,7 @@ const Line = styled(Pressable)(({ theme }) => ({
   '& > small': { fontSize: typeSize.caption, lineHeight: '20px', opacity: 0.86, ...ellipsis },
   [theme.breakpoints.up('sm')]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '26px' } },
 }))
-const Controls = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'center', gap: 4, '& button::after': { inset: 0 }, [theme.breakpoints.down('sm')]: { '& > .skip': { display: 'none' } } }))
+const Controls = styled('div')(({ theme }) => ({ display: 'flex', alignItems: 'center', gap: 4, '& button::after': { inset: 0 }, [theme.breakpoints.down('sm')]: { gap: 0, '& > button': { width: 44, height: 44 } } }))
 
 /** 离开阅读以后，还在听的那一句留在下面 */
 export function MiniPlayer() {

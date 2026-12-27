@@ -267,7 +267,15 @@ export function filesIn(db: Db, folder: string, limit: number, now: () => number
       const dropped: FilesDropped['dropped'] = []
       const inUse: string[] = []
       const referenced = db.prepare("SELECT 1 FROM rows WHERE account=? AND body IS NOT NULL AND json_extract(body,'$.file')=? AND (shelf='words' OR shelf GLOB 'sounds/*') LIMIT 1")
+      const savedPicture = db.prepare(`SELECT 1 FROM records r WHERE account=? AND collection='favorites' AND body IS NOT NULL AND (
+        json_extract(body,'$.source.image')=? OR json_extract(body,'$.result.image')=? OR json_extract(body,'$.result.origin.image')=? OR EXISTS(
+          SELECT 1 FROM json_each(r.body,'$.otherSources') WHERE json_extract(value,'$.source.image')=? OR json_extract(value,'$.result.image')=? OR json_extract(value,'$.result.origin.image')=?)) LIMIT 1`)
       for (const { path, seq } of files) {
+        const image = 'answer:' + path
+        if (path.startsWith('answers/') && savedPicture.get(account, image, image, image, image, image, image)) {
+          inUse.push(path)
+          continue
+        }
         const there = one.get(account, path)
         if (!there && seq === 0) {
           replace(account, path, ++to, null)

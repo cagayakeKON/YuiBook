@@ -226,3 +226,23 @@ describe('通知', () => {
     await ear.stop()
   })
 })
+
+test('精选书摘同档只授权一台，回读、重放、越权改计数均不增加用量，换账号独立', async () => {
+  const first = await joined(server, 'quote@example.com')
+  const other = await second(first, 'quote@example.com')
+  const reserve = (d: Device, level = 2) => d.send('POST', '/api/sync/quotes/reserve', { bookId: 'rasho', max: 5, level })
+  const both = await Promise.all([reserve(first), reserve(other)])
+  expect(both.map((x) => x.body)).toEqual(
+    expect.arrayContaining([
+      { granted: true, high: 2, count: 1 },
+      { granted: false, high: 2, count: 1 },
+    ]),
+  )
+  expect((await reserve(first, 1)).body).toMatchObject({ granted: false, count: 1 })
+  expect((await reserve(other, 4)).body).toMatchObject({ granted: true, count: 2 })
+  const row = (await pull(first)).body.changes.find((x) => x.id === 'quote-budget/rasho')
+  expect(row?.record?.values).toEqual({ high: 4, count: 2 })
+  if (row) expect((await push(other, { ...row, record: null })).status).toBe(400)
+  expect((await reserve(other, 6)).status).toBe(400)
+  expect((await reserve(await joined(server, 'someone@example.com'))).body).toMatchObject({ granted: true, count: 1 })
+})

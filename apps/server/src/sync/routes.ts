@@ -1,4 +1,4 @@
-import { pullAsk, pushAsk, type Rung } from '@yuibook/shared'
+import { pullAsk, pushAsk, quoteRequest, type Rung } from '@yuibook/shared'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { type Accounts, Refused } from '../auth/accounts.ts'
@@ -18,6 +18,13 @@ export function syncRoutes(mine: MiddlewareHandler<Env>, accounts: Accounts, { r
     const ask = pullAsk.safeParse(c.req.query())
     if (!ask.success) throw new Refused('badRequest')
     return c.json(records.pull(c.get('me').id, ask.data.after, ask.data.epoch))
+  })
+  app.post('/api/sync/quotes/reserve', mine, async (c) => {
+    const request = await read(c, quoteRequest)
+    const { id } = c.get('me')
+    const result = records.reserveQuote(id, request, Date.now())
+    if (result.granted) bell.ring(id)
+    return c.json(result)
   })
   app.post('/api/sync/push', mine, async (c) => {
     const { epoch, changes } = await read(c, pushAsk)

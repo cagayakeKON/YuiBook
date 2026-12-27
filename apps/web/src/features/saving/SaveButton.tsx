@@ -11,7 +11,7 @@ const Root = styled(IconButton)({
 })
 /** 书签：收藏过的是实心的 */
 export function SaveButton({ draft, ...rest }: { draft: FavoriteDraft } & Omit<IconButtonProps, 'icon' | 'pressed' | 'onClick'>) {
-  const saved = useIsSaved(draft.id)
+  const saved = useIsSaved(draft)
   const toggle = useToggleSaved()
   // 只有刚点的才跳一下，打开画面时不动
   const fresh = useRef(false)

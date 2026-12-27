@@ -89,8 +89,16 @@ export const Grid = memo(function Grid({ phone, display, list, columns, query, m
   const found = useMemo(() => (query.trim() ? new Set(list.map((v) => favoriteMatch(v, query))) : null), [list, query])
   const hint = found?.has('sentence') ? 'sentence' : found?.has('note') || found?.has('tag') ? 'note' : null
   const dual = phone && columns === 2
-  const visualRows = useMemo(() => (!phone ? null : dual ? dualVisualRows(buildDualBlocks(list)) : list.map((_, i) => [i])), [phone, dual, list])
-  const windowed = phone && list.length > 48
+  const windowed = list.length > 48
+  const visualRows = useMemo(() => {
+    if (phone) return dual ? dualVisualRows(buildDualBlocks(list)) : list.map((_, i) => [i])
+    if (!windowed) return null
+    // 宽屏按实际列数分行，末行保留空列。键盘步进、锚点和测量都使用同一个索引。
+    return Array.from({ length: Math.ceil(list.length / columns) }, (_, row) => {
+      const first = row * columns
+      return Array.from({ length: Math.min(columns, list.length - first) }, (_, i) => first + i)
+    })
+  }, [phone, dual, list, windowed, columns])
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
     if (!target) return
@@ -125,7 +133,7 @@ export const Grid = memo(function Grid({ phone, display, list, columns, query, m
       phone={phone}
       display={display}
       v={v}
-      lazy={!phone && index >= 12 && index < list.length - EAGER_TAIL}
+      lazy={!windowed && !phone && index >= 12 && index < list.length - EAGER_TAIL}
       mixed={mixed}
       quote={display[favoriteQuoteKey(columns)]}
       source={!phone && columns === 1}
@@ -148,6 +156,12 @@ export const Grid = memo(function Grid({ phone, display, list, columns, query, m
     const index = indices[0] ?? -1
     const first = list[index]
     if (!first) return null
+    if (!phone)
+      return (
+        <Rows key={first.id} data-dense={display.compact || undefined} data-columns={columns} style={{ '--columns': columns, ...(index > 0 && { '--rule': RULE }) } as CSSProperties}>
+          {indices.map((n) => list[n] && renderRow(list[n], n))}
+        </Rows>
+      )
     const next = list[index + 1]
     const pair = indices.length === 2 && next && sourceKeyOf(first) !== sourceKeyOf(next)
     if (pair && next) {

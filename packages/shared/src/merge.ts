@@ -1,5 +1,7 @@
 import type { Piece } from './content.ts'
-import type { CollectionName, RecordOf } from './records.ts'
+import type { CollectionName, FavoriteContext, FavoriteRecord, RecordOf } from './records.ts'
+import { preserveStudy } from './result.ts'
+import { hasPersonalContent, sourceKey, sourcesOf, withSources } from './sources.ts'
 
 /**
  * 同一条记录在两个地方改了，合成一条。应用、同步、撤销用的是同一份规则。
@@ -49,19 +51,7 @@ const rules: Partial<Record<CollectionName, readonly Rule[]>> = {
     largest('openedAt'),
   ],
   bookmarks: [smallest('createdAt')],
-  favorites: [
-    { fields: ['tags'], both: (a, b, base) => ({ tags: bothLists(a.tags, b.tags, base.tags) }) },
-    {
-      // 不同解释语言的原句、译文、个人释义必须来自同一份记录。同语言的改动仍按字段合并。
-      fields: ['explainLang', 'source', 'sentence', 'meaning', 'detail', 'result', 'own'],
-      both(a, b, base) {
-        if ((a.explainLang ?? 'zh-Hans') !== (b.explainLang ?? 'zh-Hans')) return b
-        return pick([{ fields: ['own'], both: (x, y, z) => ({ own: pick([], z.own as Fields, x.own as Fields, y.own as Fields) }) }], base, a, b)
-      },
-    },
-    smallest('createdAt'),
-    largest('notedAt'),
-  ],
+  favorites: [{ fields: ['tags'], both: (a, b, base) => ({ tags: bothLists(a.tags, b.tags, base.tags) }) }, { fields: ['explainLang', 'source', 'sentence', 'meaning', 'detail', 'result', 'own', 'manual', 'otherSources'], both: mergeSources }, smallest('createdAt'), largest('notedAt')],
   notes: [
     {
       // 两边写的不一样，两份都留着，让用户选
@@ -116,6 +106,29 @@ function bothEdits(a: Fields, b: Fields, base: Fields): Fields {
   return { covers: b.covers, pieces }
 }
 
+/** 出处独立合并。基线里有、某端移除的出处不因另一端添加新出处而回来。 */
+function mergeSources(a: Fields, b: Fields, base: Fields): Fields {
+  if (!a.source || !b.source) return b
+  const contexts = (f: Fields) => new Map((f.source ? sourcesOf(f as FavoriteRecord) : []).map((c) => [sourceKey(c), c]))
+  const early = contexts(a),
+    late = contexts(b),
+    before = contexts(base)
+  const out: FavoriteContext[] = []
+  for (const key of new Set([...late.keys(), ...early.keys()])) {
+    const x = early.get(key),
+      y = late.get(key),
+      z = before.get(key)
+    if (x && y) {
+      const merged = pick([{ fields: ['own'], both: (u, v, w) => ({ own: pick([], w.own as Fields, u.own as Fields, v.own as Fields) }) }], z, x, y) as FavoriteContext
+      if (x.manual && !y.manual && !z?.manual) Object.assign(merged, { manual: true, meaning: x.meaning, detail: x.detail, result: x.result })
+      if (merged.result && !merged.manual) merged.result = preserveStudy(preserveStudy(merged.result, y.result), x.result)
+      out.push(merged)
+    } else if (!z) out.push((x ?? y) as FavoriteContext)
+  }
+  // 两台设备各自取消了不同的倒数第二处，不能绕过最后一处的确认。
+  return out.length ? withSources(b as FavoriteRecord, out) : b
+}
+
 /** 一项一项地看：只有一边改过的，用改过的；两边都改了，按规则 */
 function pick(special: readonly Rule[], base: Fields | null | undefined, old: Fields = {}, late: Fields = {}): Fields {
   const was = base ?? {}
@@ -161,6 +174,16 @@ export function merge<K extends CollectionName>(collection: K, base: Version<Rec
     // 只有一边动过：没动过的那边不算
     if (base && !was) return kept
     if (was && sameContent(kept.record, was)) return gone
+    if (collection === 'favorites' && was && kept.record) {
+      const f = kept.record as FavoriteRecord,
+        prev = was as FavoriteRecord
+      if (f.source && prev.source) {
+        const before = new Set(sourcesOf(prev).map(sourceKey))
+        const added = sourcesOf(f).filter((s) => !before.has(sourceKey(s)))
+        if (added.length) return { ...kept, record: withSources(f, added) as RecordOf[K] }
+        if (hasPersonalContent(f) && (!same(f.tags, prev.tags) || !same(f.own, prev.own) || f.manual !== prev.manual)) return kept
+      }
+    }
     return written(collection, was, kept) ? kept : late
   }
   // 各自新加了同一条：用户写的不让 AI 写的盖掉

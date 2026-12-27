@@ -68,25 +68,34 @@ export const progressRecord = z.looseObject({ ...base, sentenceId: z.string().nu
 export const bookmarkRecord = z.looseObject({ ...base, bookId: z.string(), sentenceId: z.string(), text: z.string().default(''), createdAt: z.number() })
 
 export const favoriteKinds = ['word', 'sentence', 'grammar'] as const
-export const favoriteRecord = z.looseObject({
-  ...base,
-  kind: z.enum(favoriteKinds),
-  lang: z.string(),
-  /** 收藏时的解释语言。书换语言后仍保留原来的意思 */
+const favoriteContext = z.object({
   explainLang: z.string().optional(),
-  text: z.string(),
-  reading: z.string().default(''),
   meaning: z.string().default(''),
   detail: z.string().default(''),
-  ...grammarTag,
-  /** 原句。书不在这台设备上，也能看收藏 */
   sentence: z.object({ text: z.string(), translation: z.string() }).nullable().default(null),
+  manual: z.boolean().optional(),
   /** 出处：书里的哪一句、从查询里存的、自己加的 */
-  source: z.discriminatedUnion('from', [z.object({ from: z.literal('book'), bookId: z.string(), title: z.string(), sentenceId: z.string() }), z.object({ from: z.literal('lookup') }), z.object({ from: z.literal('own') })]),
+  source: z.discriminatedUnion('from', [
+    z.object({ from: z.literal('book'), bookId: z.string(), title: z.string(), sentenceId: z.string(), slot: z.number().int().nonnegative().optional() }),
+    z.object({ from: z.literal('lookup'), image: z.string().optional(), parent: z.string().optional(), index: z.number().int().nonnegative().optional(), slot: z.number().int().nonnegative().optional() }),
+    z.object({ from: z.literal('own') }),
+  ]),
   /** 从查询里存的，留着完整的结果 */
   result: lookupResult.nullable().default(null),
   /** 用户自己改过的意思和读音，比书里的优先 */
   own: z.object({ meaning: z.string().optional(), reading: z.string().optional() }).default({}),
+})
+export type FavoriteContext = z.infer<typeof favoriteContext>
+export const favoriteRecord = z.looseObject({
+  ...base,
+  kind: z.enum(favoriteKinds),
+  lang: z.string(),
+  text: z.string(),
+  reading: z.string().default(''),
+  ...grammarTag,
+  ...favoriteContext.shape,
+  /** 第一处直接用于列表摘要。其余出处仅存各自的解释，不重复标签、笔记或文件。 */
+  otherSources: z.array(favoriteContext).optional(),
   tags: z.array(z.string()).default([]),
   /** 笔记什么时候改的。另一台设备删了收藏，这边刚写过笔记，就不删 */
   notedAt: z.number().optional(),
@@ -101,10 +110,10 @@ export const tagRecord = z.looseObject({ ...base, name: z.string(), order: z.num
 /** 一个结果是从哪里来的。书里的词和句子只记位置，打开时重新取 */
 export const resultRef = z.discriminatedUnion('type', [
   /** loose 是另外查的，那一句只是书里的一处，不是从那里点进来的 */
-  z.object({ type: z.literal('word'), lang: z.string(), lemma: z.string(), reading: z.string().optional(), bookId: z.string().optional(), sentenceId: z.string().optional(), loose: z.boolean().optional() }),
+  z.object({ type: z.literal('word'), lang: z.string(), lemma: z.string(), reading: z.string().optional(), slot: z.number().int().nonnegative().optional(), bookId: z.string().optional(), sentenceId: z.string().optional(), loose: z.boolean().optional() }),
   z.object({ type: z.literal('sentence'), bookId: z.string(), sentenceId: z.string() }),
   z.object({ type: z.literal('grammar'), id: z.string(), bookId: z.string().optional(), sentenceId: z.string().optional() }),
-  z.object({ type: z.literal('favorite'), id: z.string() }),
+  z.object({ type: z.literal('favorite'), id: z.string(), key: z.string().optional() }),
   z.object({ type: z.literal('free'), result: lookupResult, saved: z.boolean().optional() }),
 ])
 export const lookupRecord = z.looseObject({
@@ -194,3 +203,10 @@ export type EditRecord = RecordOf['edits']
 export type ProgressRecord = RecordOf['progress']
 export type LookupRecord = RecordOf['lookups']
 export type ResultRef = z.infer<typeof resultRef>
+
+/** 生成前由服务端占用档位，选出的原句和计数分开同步，迟到的低档位不能覆盖高档位。 */
+export const quoteRequest = z.object({ bookId: z.string().min(1).max(160), level: z.number().int().min(1).max(10), max: z.union([z.literal(1), z.literal(5), z.literal(10)]) }).refine((x) => x.level <= x.max)
+export const quoteBudget = z.object({ high: z.number().int().min(0).max(10), count: z.number().int().min(0).max(10) })
+export const quoteGrant = quoteBudget.extend({ granted: z.boolean() })
+export const quoteBudgetKey = (bookId: string) => 'quote-budget/' + bookId
+export const quoteLineKey = (bookId: string, level: number) => 'quote-line/' + level + '/' + bookId

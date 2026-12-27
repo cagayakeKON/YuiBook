@@ -6,6 +6,7 @@ import { type AnswerRow, cardIn, cardKey, cardOf, cardPrefix, contentStore, data
 import { answering, askCard, asking, askPicture, askText, forgetAnswer, keyFor, pictureIn } from '../../engine/explain/index.ts'
 import { codeOf } from '../../engine/send.ts'
 import { background } from '../../errors.ts'
+import { ids } from '../../testids.ts'
 import { toast, withUndo } from '../../ui/index.ts'
 import { type Trouble, troubleOf, useAutoAsk, useConnected, useRedoExplain, useSlow, whyNot } from '../explain/index.ts'
 import { lookup, useLookup } from './store.ts'
@@ -118,4 +119,21 @@ export function useRedoResult(r: ResultView): (() => void) | null {
     toast(t('redoing'))
     void withUndo(again, t('redone'), t('common:action.undo'), (error) => ({ area: 'explain', level: 'error', code: 'explain.redo', message: t('redoFailed', { why: whyNot(codeOf(error), t) }) }))
   }
+}
+
+/** 用户在结果菜单明确选择后才重查。图片内的词和原书里的句子有确定类型。 */
+export function useKindChoices(r: ResultView) {
+  const { t } = useTranslation(['lookup', 'common'])
+  const at = useLookup((s) => s.at)
+  const connected = useConnected()
+  if (!connected || r.kind === 'image' || r.kind === 'grammar' || r.origin || r.ref.type === 'favorite') return []
+  return (['word', 'phrase', 'sentence'] as const)
+    .filter((k) => k !== r.kind)
+    .map((k) => ({
+      testId: ids.lookup.kindChoose,
+      id: k,
+      icon: 'spark' as const,
+      label: t('learn.edit') + ' · ' + t(`common:kind.${k}`),
+      onSelect: () => void lookup.ask(r.query, { at, native: r.explainLang ?? nativeOf(r), forced: k }),
+    }))
 }

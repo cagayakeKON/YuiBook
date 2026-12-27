@@ -36,6 +36,7 @@ async function expectSentenceNote(app: App, note: string, timeout = 15_000) {
   await f.find(note)
   await expect(f.items).toHaveCount(1, { timeout })
   await f.open((await f.items.getAttribute('data-id')) ?? '')
+  await app.lookup.studyTab('notes').click()
   await expect(f.detail.note).toHaveText(note)
 }
 

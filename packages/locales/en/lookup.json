@@ -1,4 +1,21 @@
 {
+  "learn": {
+    "lines": "Sentences",
+    "words": "Words",
+    "sentence": "Structure",
+    "grammar": "Grammar",
+    "notes": "Notes",
+    "explain": "How it works",
+    "show": "Show translation",
+    "hide": "Hide translation",
+    "source": "View image",
+    "kind": "Change lookup type",
+    "prev": "Previous sentence",
+    "next": "Next sentence",
+    "empty": "No explanation available",
+    "edit": "Look up again as",
+    "diagram": "Phrases and roles"
+  },
   "title": "Look up",
   "home": "What would you like to look up?",
   "ask": {
@@ -7,7 +24,7 @@
     "hintShort": "Word, text or image",
     "other": "Look up another",
     "image": "Choose a picture",
-    "imageHint": "Selecting an image starts a lookup. If AI is needed, the image goes to your AI provider.",
+    "imageHint": "Preview the image before sending it to your AI service.",
     "imageLabel": "Choose image",
     "submit": "Look up",
     "hintTiny": "Text or image",
@@ -90,7 +107,6 @@
   "close": "Close and go back to the book",
   "image": {
     "heading": "Picture lookup",
-    "sample": "Sample image",
     "yours": "The picture you added",
     "gone": "The picture has been cleared",
     "notice": "A closing notice taped to a shutter",
@@ -125,7 +141,6 @@
     "tokens": "Word breakdown",
     "words": "Word by word",
     "wordsHint": "Tap a word to see more",
-    "lines": "Line by line",
     "context": "Around it",
     "grammar": "Grammar",
     "structure": "Structure",

@@ -1,4 +1,5 @@
 import useMediaQuery from '@mui/material/useMediaQuery'
+import { fromBook } from '@yuibook/shared'
 import { useTranslation } from 'react-i18next'
 import { faceOf, finishBook, positionOf, restartBook, run, setSettings, useData } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -20,7 +21,7 @@ export function BookMenu() {
   const remove = useRemoveBook()
   const { bookId, place, library } = bookMenu()
   const book = useData((s) => s.library.book(bookId))
-  const saved = useData((s) => [...s.records.favorites.values()].filter((f) => f.source.from === 'book' && f.source.bookId === bookId).length)
+  const saved = useData((s) => [...s.records.favorites.values()].filter((f) => bookId && fromBook(f, bookId)).length)
   const at = useData((s) => (book ? positionOf(s, book) : -1))
   const away = useCloudBook(book)
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))

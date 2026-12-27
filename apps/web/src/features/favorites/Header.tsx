@@ -327,7 +327,7 @@ export function Header({ concealed, onConceal, all, found, shown, filter, sample
                 {order}
               </Sort>
             )}
-            {phone && <IconButton className="eye" testId={ids.favorites.conceal} icon={concealed ? 'eyeOff' : 'eye'} pressed={concealed} iconSize={22} label={t(concealed ? 'unmask' : 'conceal')} onClick={onConceal} />}
+            {<IconButton className="eye" testId={ids.favorites.conceal} icon={concealed ? 'eyeOff' : 'eye'} pressed={concealed} iconSize={22} label={t(concealed ? 'unmask' : 'conceal')} onClick={onConceal} />}
             <IconButton testId={ids.favorites.display} icon={phone ? 'gear' : 'twoColumns'} iconSize={20} label={t(phone ? 'display.settingsTitle' : 'display.title')} aria-haspopup="dialog" aria-expanded={display.place !== null} onClick={display.open} />
           </>
         )}

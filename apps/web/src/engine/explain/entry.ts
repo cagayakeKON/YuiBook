@@ -1,5 +1,5 @@
 import { detectLanguage, language, languages, native } from '@yuibook/languages'
-import { type LookupResult, type PosCode, posCodes, type ResultKind, type ResultPart } from '@yuibook/shared'
+import { type LookupResult, type PosCode, posCodes, type ResultKind, type ResultPart, syntaxOf } from '@yuibook/shared'
 import { type CardName, hasLetters, type Talk } from '../../data/index.ts'
 import { readPartly } from './json.ts'
 import { choice, DATA_ONLY, explanationRule, listOf, number, oneLine, type Prompt, shape, text } from './prompt.ts'
@@ -18,6 +18,7 @@ export interface CardAsk extends CardName {
 }
 /** 打字、选字问的 */
 export interface TextAsk {
+  forced?: 'word' | 'phrase' | 'sentence'
   text: string
   native: string
   /** 从书里选的：前后几句 */
@@ -25,6 +26,11 @@ export interface TextAsk {
 }
 
 /** 回答里可以有哪些。排在前面的先写出来 */
+const partsSchema = listOf(shape({ t: text, r: text, l: text, p: choice(posCodes), m: text }))
+const grammarSchema = listOf(shape({ title: text, m: text, detail: text }))
+const syntaxSchema = listOf(shape({ text, role: text, target: number, detail: text }))
+const syntaxNote =
+  'syntax: divide the EXACT sentence into meaningful chunks. Their text, concatenated in order, must reproduce the sentence including spaces and punctuation. role is a short grammatical role, target the 1-based chunk it modifies or 0. Explain this specific chunk in detail. Write role and detail in the requested explanation language.'
 const FIELDS = {
   kind: choice(['word', 'phrase', 'sentence']),
   lang: choice(languages.map((l) => l.code)),
@@ -32,11 +38,12 @@ const FIELDS = {
   pos: choice(posCodes),
   reading: text,
   meaning: text,
-  lines: listOf(shape({ t: text, m: text, box: listOf(number) })),
-  parts: listOf(shape({ t: text, r: text, l: text, p: choice(posCodes), m: text })),
+  lines: listOf(shape({ t: text, m: text, parts: partsSchema, syntax: syntaxSchema, note: text, grammar: grammarSchema })),
+  syntax: syntaxSchema,
+  parts: partsSchema,
   note: text,
   senses: listOf(shape({ m: text, u: listOf(choice([...new Set(languages.flatMap((l) => l.explain.uses.codes))])), e: text, t: text })),
-  grammar: listOf(shape({ title: text, m: text, detail: text })),
+  grammar: grammarSchema,
   related: listOf(shape({ t: text, r: text, m: text })),
   collocations: listOf(shape({ t: text, m: text })),
   formation: text,
@@ -82,12 +89,13 @@ export function cardPrompt({ native: code, lang, kind, text: name, reading: give
 }
 
 /** 打字问的：单词、短语、句子都可能 */
-export function textPrompt({ text: asked, native: code, around }: TextAsk): Prompt {
+export function textPrompt({ text: asked, native: code, around, forced }: TextAsk): Prompt {
   const { code: lang, explain: book } = detectLanguage(asked)
   const system = `${headFor(code, book.name, lang)}
 
 Explain the text the reader asks about.${around.length ? ' It was picked from a novel: explain what it means there.' : ''}
-- kind: "word" for a single word, "phrase" for an idiom or a few words that make no sentence, "sentence" for anything longer.
+- kind: "word" for a single word, "phrase" for an idiom or a few words that make no sentence, "sentence" for a complete thought or clause, even a short one without final punctuation. Judge the intended meaning in context, not length.${forced ? ' The reader explicitly chose "' + forced + '". Use that kind and its fields.' : ''}
+- For sentences only, ${syntaxNote} Otherwise use an empty array.
 - text: the text exactly as given. Only for a single inflected word, its dictionary form.
 - pos: the part of speech of a single word, otherwise X.
 - reading: how a word or phrase is read, ${book.reading}. Empty for a sentence.
@@ -98,7 +106,7 @@ Explain the text the reader asks about.${around.length ? ' It was picked from a 
 - grammar: for a sentence, at most four patterns worth noticing. title is the usual name, m what it does here in one short line, detail how it is used in general in one or two sentences. Empty otherwise.
 - ${RELATED} Empty for a sentence.`
   const user = [`Text: ${oneLine(asked)}`, ...(around.length ? [`Picked from:\n${around.map(oneLine).join('\n')}`] : [])].join('\n\n')
-  return { system, user, format: format('answer', ['kind', 'text', 'pos', 'reading', 'meaning', 'parts', 'note', 'senses', 'grammar', 'related']) }
+  return { system, user, format: format('answer', ['kind', 'text', 'pos', 'reading', 'meaning', 'parts', 'syntax', 'note', 'senses', 'grammar', 'related']) }
 }
 
 /** 一张图片：先读出里面的字，再解释 */
@@ -110,11 +118,12 @@ export function picturePrompt(code: string): Prompt {
 - lang: the language of the text.
 - text: all the text worth reading in the picture, in reading order, with punctuation. Empty when there is none.
 - meaning: translate or paraphrase the full text as instructed above.
-- lines: the text line by line, at most twelve. t is the line, m its translation, box is where it is as [ymin, xmin, ymax, xmax] from 0 to 1000, or empty when unsure.
-- parts: every word of text in order with nothing left out, punctuation too. t is the word exactly as written, r its reading (${readings}; empty if it is written the same), l its dictionary form, p its part of speech, m what it means here in a few characters.
-- note: what the picture is and what a reader should know about it, in at most three short sentences.
-- grammar: at most four patterns worth noticing. title is the usual name, m what it does here in one short line, detail how it is used in general in one or two sentences.`
-  return { system, user: 'Read and explain this picture.', format: format('picture', ['lang', 'text', 'meaning', 'lines', 'parts', 'note', 'grammar']) }
+- lines: reconstruct semantic sentences in reading order. Combine wrapped lines. Split multiple sentences on one line. Keep repeated occurrences. Treat a stand-alone heading as a unit. For each, t is the exact original and m its translation.
+- In EACH sentence include parts in order. t is the surface form, r its reading (${readings}), l the dictionary form, p the part of speech, m the meaning here. Include repeated words.
+- In EACH sentence, ${syntaxNote}
+- Each sentence has note explaining how the whole sentence works and grammar with title, m (function here), detail (usage and example). Return [] if none.
+- The overall note describes the context of this picture.`
+  return { system, user: 'Read and explain this picture.', format: format('picture', ['lang', 'text', 'meaning', 'lines', 'note']) }
 }
 
 /** 最多带上前面几次问答 */
@@ -135,17 +144,11 @@ export function talkPrompt(r: Pick<LookupResult, 'lang' | 'kind' | 'query' | 're
 }
 
 /** 问以前就知道的。回答里没有写的，用这里的 */
-export type Known = Pick<LookupResult, 'kind' | 'query'> & Partial<Pick<LookupResult, 'lang' | 'reading' | 'pos' | 'type' | 'image'>> & { native: string }
+export type Known = Pick<LookupResult, 'kind' | 'query'> & Partial<Pick<LookupResult, 'lang' | 'reading' | 'pos' | 'type' | 'image'>> & { native: string; forced?: TextAsk['forced'] }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** 只差一个假名写法的读音不用标。写法跟着书的语言 */
 const readingIn = (v: unknown, word: string, lang: string): string => (wordsIn(v) === word ? '' : language(lang).explain.spell(wordsIn(v)))
-/** [上, 左, 下, 右]，0 到 1000 → 左、上、宽、高，百分之几。不像话的不要 */
-function boxIn(v: unknown): [number, number, number, number] | undefined {
-  if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === 'number' && n >= 0 && n <= 1000)) return undefined
-  const [top, left, bottom, right] = v as [number, number, number, number]
-  return bottom > top && right > left ? [left / 10, top / 10, (right - left) / 10, (bottom - top) / 10] : undefined
-}
 /** 拆开的词按原文排好：漏写的补上，原文里没有的不要，这样连起来还是原来那句话 */
 export function align(query: string, parts: readonly ResultPart[]): ResultPart[] {
   const out: ResultPart[] = []
@@ -170,15 +173,26 @@ export function readEntry(written: string, known: Known): { result: LookupResult
   const { value, done } = readPartly(written)
   if (!isRecord(value)) return null
   const finished = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => isRecord(x) && done(x)) : [])
-  const kind: ResultKind = known.kind === 'word' || known.kind === 'phrase' || known.kind === 'sentence' ? ((['word', 'phrase', 'sentence'] as const).find((k) => k === value.kind) ?? known.kind) : known.kind
+  const kind: ResultKind = known.forced ?? (known.kind === 'word' || known.kind === 'phrase' || known.kind === 'sentence' ? ((['word', 'phrase', 'sentence'] as const).find((k) => k === value.kind) ?? known.kind) : known.kind)
   // 写到一半的字不能当成要查的字
   const query = ('text' in value && ('meaning' in value || done(value)) && wordsIn(value.text)) || known.query
   const lang = known.lang ?? languages.find((l) => l.code === value.lang)?.code ?? detectLanguage(query).code
-  const parts = finished(value.parts).map((p): ResultPart => {
-    const word = wordsIn(p.t)
-    const reading = readingIn(p.r, word, lang)
-    return { text: word, lemma: wordsIn(p.l) || word, meaning: wordsIn(p.m), pos: posIn(p.p), ...(reading ? { reading } : {}) }
+  const partsOf = (input: unknown) =>
+    finished(input).map((p): ResultPart => {
+      const word = wordsIn(p.t)
+      const reading = readingIn(p.r, word, lang)
+      return { text: word, lemma: wordsIn(p.l) || word, meaning: wordsIn(p.m), pos: posIn(p.p), ...(reading ? { reading } : {}) }
+    })
+  const parts = partsOf(value.parts)
+  const grammarOf = (input: unknown) => finished(input).flatMap((g) => (wordsIn(g.title) ? [{ id: grammarId(lang, wordsIn(g.title)), title: wordsIn(g.title), meaning: wordsIn(g.m), detail: wordsIn(g.detail), example: '' }] : []))
+  const lines = finished(value.lines).flatMap((l) => {
+    const original = wordsIn(l.t)
+    if (!original) return []
+    const syntax = syntaxOf(original, l.syntax)
+    const here = partsOf(l.parts)
+    return [{ text: original, meaning: wordsIn(l.m), note: wordsIn(l.note), parts: here.length ? align(original, here) : [], grammar: grammarOf(l.grammar), ...(syntax && { syntax }) }]
   })
+  const syntax = kind === 'sentence' ? syntaxOf(query, value.syntax) : undefined
   const type = known.type
   const { codes } = language(lang).explain.uses
   return {
@@ -191,7 +205,8 @@ export function readEntry(written: string, known: Known): { result: LookupResult
       reading: known.reading || (kind === 'sentence' ? '' : readingIn(value.reading, query, lang)),
       meaning: wordsIn(value.meaning),
       note: wordsIn(value.note),
-      parts: parts.length ? align(query, parts) : [],
+      parts: parts.length ? align(query, parts) : lines.flatMap((l) => l.parts),
+      ...(syntax && { syntax }),
       senses: finished(value.senses).flatMap((s) => {
         const uses = Array.isArray(s.u) ? codes.filter((c) => (s.u as unknown[]).includes(c)) : []
         return wordsIn(s.e) ? [{ meaning: wordsIn(s.m), text: wordsIn(s.e), translation: wordsIn(s.t), ...(uses.length && { uses }) }] : []
@@ -213,14 +228,8 @@ export function readEntry(written: string, known: Known): { result: LookupResult
           .slice(0, 4),
       }),
       ...(wordsIn(value.formation) && { formation: wordsIn(value.formation) }),
-      grammar: finished(value.grammar).flatMap((g) => (wordsIn(g.title) ? [{ id: grammarId(lang, wordsIn(g.title)), title: wordsIn(g.title), meaning: wordsIn(g.m), detail: wordsIn(g.detail), example: '' }] : [])),
-      // 同样的一行字只列一次
-      lines: finished(value.lines)
-        .flatMap((l) => {
-          const box = boxIn(l.box)
-          return wordsIn(l.t) ? [{ text: wordsIn(l.t), meaning: wordsIn(l.m), ...(box ? { box } : {}) }] : []
-        })
-        .filter((l, i, all) => all.findIndex((x) => x.text === l.text) === i),
+      grammar: grammarOf(value.grammar),
+      lines,
       followUps: [],
       ...(known.image ? { image: known.image } : {}),
       pos: known.pos && known.pos !== 'X' ? known.pos : kind === 'word' ? posIn(value.pos) : 'X',

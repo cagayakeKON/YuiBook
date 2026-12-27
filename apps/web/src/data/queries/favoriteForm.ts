@@ -1,5 +1,5 @@
 import { detectLanguage, NATIVE } from '@yuibook/languages'
-import { type FavoriteKind, type FavoriteRecord, lookupResult } from '@yuibook/shared'
+import { atSource, type FavoriteKind, type FavoriteRecord, hasSource, lookupResult, sourceKey } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
 import type { DataState } from '../store.ts'
 import { favoriteView, resultDraft, wordDraft } from './favorites.ts'
@@ -23,8 +23,13 @@ const asRecord = (d: FavoriteDraft): FavoriteRecord => ({ reading: '', meaning: 
 /** 书里的这个词本来是什么样，不算用户自己改过的 */
 const original = (state: State, draft: FavoriteDraft) => favoriteView(state, { ...asRecord(draft), own: {} })
 
+export function selectedDraft(state: State, draft: FavoriteDraft) {
+  const saved = state.records.favorites.get(draft.id)
+  return saved && hasSource(saved, draft) ? atSource(saved, sourceKey(draft)) : draft
+}
+
 export function formOf(state: State, draft: FavoriteDraft): FavoriteForm {
-  const v = favoriteView(state, state.records.favorites.get(draft.id) ?? asRecord(draft))
+  const v = favoriteView(state, asRecord(selectedDraft(state, draft)))
   const own = !isFromBook(draft) && v.kind !== 'sentence'
   return { kind: v.kind, text: v.text, reading: v.reading, meaning: v.meaning, detail: own && v.kind === 'grammar' ? v.detail : '', example: own ? v.sentence : '', translation: own ? v.translation : '' }
 }
@@ -55,7 +60,7 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, 
   if (base && !base.result && text === base.text && form.kind === base.kind && reading === (base.own?.reading ?? base.reading ?? '')) {
     return { ...base, meaning, ...(form.kind === 'grammar' && { detail: form.detail.trim() }), ...(form.kind !== 'sentence' && { sentence: example.text ? { text: example.text, translation: example.translation } : null }) }
   }
-  const old = base?.result ?? null
+  const old = base?.text === text ? (base.result ?? null) : null
   const senses = old?.senses ?? []
   const result = lookupResult.parse({
     ...(old ?? { kind: form.kind }),
@@ -68,6 +73,17 @@ export function draftOf(state: State, form: FavoriteForm, base?: FavoriteDraft, 
     // 换了例句就放在最前面
     senses: form.kind === 'sentence' || !example.text || senses[0]?.text === example.text ? senses : [example, ...senses].slice(0, 3),
   })
+  const locked = !!base && (!!base.otherSources?.length || (base.source.from === 'lookup' && !!base.source.image))
   const draft = resultDraft(result, base?.source.from === 'lookup' ? 'lookup' : 'own')
-  return { ...base, ...draft, ...(base?.type && { type: base.type }), ...(base?.pos && { pos: base.pos }), ...(base?.detail && form.kind !== 'grammar' && { detail: base.detail }), sentence: form.kind === 'sentence' || !example.text ? null : { text: example.text, translation: example.translation } }
+  return {
+    ...(base?.text === text ? base : {}),
+    ...draft,
+    ...(locked && { id: base.id, reading: base.reading ?? '', own: reading && reading !== base.reading ? { reading } : {} }),
+    ...(base?.text === text && { source: base.source }),
+    manual: !base || base.meaning !== meaning || !!base.manual,
+    ...(base?.type && { type: base.type }),
+    ...(base?.pos && { pos: base.pos }),
+    ...(base?.detail && form.kind !== 'grammar' && { detail: base.detail }),
+    sentence: form.kind === 'sentence' || !example.text ? null : { text: example.text, translation: example.translation },
+  }
 }

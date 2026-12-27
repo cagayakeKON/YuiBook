@@ -14,19 +14,18 @@ import { termsOf } from '../../i18n/terms.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, radius, role, typeSize, visuallyHidden, wordColors } from '../../theme/index.ts'
-import { ActionMenu, Bone, BookText, Button, Dialog, Icon, IconButton, Marked, Pressable, Ruby, Seal, SkeletonLines, Strip, Term, TermRow, TextInput, toast, useMenu, withUndo } from '../../ui/index.ts'
+import { corner, ellipsis, radius, role, typeSize, wordColors } from '../../theme/index.ts'
+import { ActionMenu, Bone, BookText, Button, Icon, IconButton, Marked, Pressable, Ruby, Seal, SkeletonLines, Strip, Term, TermRow, TextInput, toast, useMenu, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
 import { clipOf, playClip, SpeakButton } from '../player/index.ts'
 import { NoteAndTags, SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { SpeakWord, useWordFacts, WordSpot, WordTags } from '../word/index.ts'
-import { OwnPicture } from './Cards.tsx'
 import { PartDetail } from './PartGlosses.tsx'
+import { StudyFeedback, StudyPanel } from './StudyPanel.tsx'
 import { lookup, useLookup } from './store.ts'
 import { useOpenResult } from './useOpenResult.ts'
-import { usePicture } from './usePicture.ts'
-import { useAnswerRows, useRedoResult, type Whole } from './useWhole.ts'
+import { useAnswerRows, useKindChoices, useRedoResult, type Whole } from './useWhole.ts'
 import { OtherLanguages } from './Waiting.tsx'
 
 const wordsHere = (r: ResultView): Word[] => (r.here && r.place ? (r.place.book.sentences[r.place.index]?.words.filter((w) => w.lemma === r.query && (!r.reading || !w.lemmaReading || w.lemmaReading === r.reading)) ?? []) : [])
@@ -86,14 +85,6 @@ const HeadWord = styled('h1')({
   fontWeight: 600,
   overflowWrap: 'anywhere',
   '&[data-long]': { fontSize: 'clamp(22px, 4.8cqi, 30px)', lineHeight: 1.45 },
-})
-const SentenceTitle = styled('h1')({
-  '@media (max-width:599.95px)': { fontSize: 'clamp(21px,6.2vw,25px)', lineHeight: 1.7, letterSpacing: '.015em', fontWeight: 550, textWrap: 'pretty' },
-  display: 'block',
-  fontSize: 'clamp(20px, 4.5cqi, 26px)',
-  lineHeight: 1.6,
-  fontWeight: 600,
-  overflowWrap: 'anywhere',
 })
 const Keyline = styled('div')({
   display: 'flex',
@@ -187,10 +178,11 @@ export function TopActions({ r, writing = false, hideSpeak = false, inBar = fals
   const { t } = useTranslation(['lookup', 'explain', 'common'])
   const go = useGo()
   const menu = useMenu()
-  const saved = useIsSaved(r.draft.id)
+  const saved = useIsSaved(r.draft)
   const redo = useRedoResult(r)
+  const choices = useKindChoices(r)
   const toggle = useToggleSaved()
-  const history = lookupId(r.lang, r.query)
+  const history = lookupId(r.lang, r.query, r)
   const remembered = useData((s) => s.records.lookups.has(history))
   const savedRecord = useData((s) => (r.ref.type === 'favorite' ? s.records.favorites.get(r.ref.id) : undefined))
   const library = useData((s) => s.library)
@@ -234,6 +226,7 @@ export function TopActions({ r, writing = false, hideSpeak = false, inBar = fals
             { testId: ids.lookup.menuCopy, icon: 'copy', label: t('action.copy'), onSelect: () => void copy() },
             redo && { testId: ids.lookup.menuRedo, icon: 'spark', label: t('explain:redo'), onSelect: redo },
           ],
+          choices,
           [
             remembered && {
               testId: ids.lookup.menuForget,
@@ -249,7 +242,7 @@ export function TopActions({ r, writing = false, hideSpeak = false, inBar = fals
   )
 }
 
-function WordAnswerCard({ whole, writing }: { whole: Whole; writing: boolean }) {
+function WordAnswerCard({ whole, writing, sharedSource }: { whole: Whole; writing: boolean; sharedSource: boolean }) {
   const { r, meaning } = whole
   const { t } = useTranslation(['lookup', 'common'])
   const go = useGo()
@@ -310,7 +303,7 @@ function WordAnswerCard({ whole, writing }: { whole: Whole; writing: boolean }) 
           </BriefNote>
         )}
       </CardPad>
-      {firstOcc && firstSentence && (
+      {!sharedSource && firstOcc && firstSentence && (
         <MatchedSource data-testid={ids.lookup.place} data-id={firstId}>
           <div className="bar">
             <SourceButton testId={ids.lookup.toBook} edge="start" icon="book" iconEnd="chevronRight" aria-label={t('action.goTo', { title: firstOcc.place.book.title, n: firstOcc.place.index + 1 })} onClick={() => go(paths.read(firstOcc.place.book.id), { state: { sentenceId: firstSentence.id } })}>
@@ -440,193 +433,6 @@ function TokenBreakdown({ r, asking = false, title }: { r: ResultView; asking?: 
   )
 }
 
-function SentenceAnswerCard({ whole, writing }: { whole: Whole; writing: boolean }) {
-  const { t } = useTranslation(['lookup', 'explain', 'common'])
-  const go = useGo()
-  const { r, asking, slow, trouble, offer, ask } = whole
-  const { place } = r
-  const sentence = place?.book.sentences[place.index]
-  return (
-    <Sheet>
-      <CardPad>
-        <TopRow style={{ alignItems: 'center', marginBottom: 6 }}>
-          <div className="head">
-            {place && sentence ? (
-              <SourceButton testId={ids.lookup.toBook} edge="start" icon="book" iconEnd="chevronRight" sx={{ height: 40, minHeight: 44, mt: -0.5 }} aria-label={t('action.goTo', { title: place.book.title, n: place.index + 1 })} onClick={() => go(paths.read(place.book.id), { state: { sentenceId: sentence.id } })}>
-                <span>
-                  {place.book.title} · {t('common:sentenceNumber', { n: place.index + 1 })}
-                </span>
-              </SourceButton>
-            ) : (
-              <ReadingLine style={{ marginBottom: 0 }}>{t('common:kind.sentence')}</ReadingLine>
-            )}
-          </div>
-          <TopActions r={r} writing={writing} />
-        </TopRow>
-        <SentenceTitle data-testid={ids.lookup.query}>
-          <BookText lang={r.lang}>{r.query}</BookText>
-        </SentenceTitle>
-        <CoreMeaning
-          as="div"
-          data-testid={ids.lookup.meaning}
-          data-state={whole.meaning}
-          sx={{ mt: 1.5, '@media (max-width:599.95px)': { fontSize: typeSize.body, lineHeight: 1.75, fontWeight: 400, color: role('on-surface-variant'), paddingLeft: '14px', borderLeft: `2px solid color-mix(in srgb,${role('primary')} 27%,transparent)` } }}
-        >
-          {r.meaning || (asking ? <Asking slow={slow} /> : trouble ? <span data-testid={ids.explain.trouble}>{t(`explain:trouble.${trouble}`)}</span> : t('noTranslation'))}
-          {trouble && <TroubleButtons trouble={trouble} onRetry={ask} />}
-          {offer && (
-            <Button testId={ids.lookup.detail} variant="tonal" icon="spark" onClick={ask} sx={{ display: 'flex', mt: 1.5 }}>
-              {t('explain:askSentence')}
-            </Button>
-          )}
-        </CoreMeaning>
-      </CardPad>
-    </Sheet>
-  )
-}
-
-const PictureHead = styled('div')({
-  '@media (max-width:599.95px)': { '&&': { padding: '12px 0 8px' }, '& > h1': { fontSize: typeSize.title } },
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '12px 18px 8px',
-  '@container lookup-main (min-width: 560px)': { padding: '14px 22px 10px' },
-  '& > h1': { flex: 1, minWidth: 0, fontSize: typeSize.subtitleLarge, lineHeight: '28px', fontWeight: 600, color: role('on-surface') },
-  '& > small': { fontSize: typeSize.captionSmall, color: role('on-surface-variant') },
-})
-const PictureGrid = styled('div')({
-  '@media (max-width:599.95px)': { padding: '0 0 12px', gap: 20 },
-  display: 'grid',
-  gap: 12,
-  padding: '0 16px 16px',
-  '@container lookup-main (min-width: 600px)': {
-    gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1fr)',
-    gap: 18,
-    alignItems: 'start',
-    padding: '0 22px 20px',
-  },
-})
-const PictureBox = styled('div')({
-  position: 'relative',
-  borderRadius: radius.field,
-  overflow: 'hidden',
-  background: role('surface-container'),
-  display: 'grid',
-  placeItems: 'center',
-  minHeight: 140,
-  '& u': { position: 'absolute', borderRadius: radius.book, transition: 'background .18s, box-shadow .18s' },
-  '& u[data-on]': { background: `color-mix(in srgb, ${role('accent')} 36%, transparent)`, boxShadow: `0 0 0 2px ${role('accent')}` },
-  '& .gone': { padding: 24, fontSize: typeSize.caption, color: role('on-surface-variant') },
-})
-const LineHeading = styled('h2')({
-  '@media (max-width:599.95px)': { fontSize: typeSize.body, color: role('on-surface'), marginBottom: 8 },
-  fontSize: typeSize.caption,
-  lineHeight: '20px',
-  fontWeight: 600,
-  color: role('on-surface-variant'),
-  marginBottom: 4,
-  '@container lookup-main (min-width: 600px)': { display: 'none' },
-})
-const PictureLines = styled('ul')({
-  display: 'flex',
-  flexDirection: 'column',
-  '& > li + li': { borderTop: `1px solid color-mix(in srgb, ${role('outline-variant')} 70%, transparent)` },
-})
-const PictureLine = styled(Pressable)({
-  width: '100%',
-  minHeight: 54,
-  padding: '10px 10px 10px 12px',
-  borderRadius: radius.row,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 10,
-  '& > .text': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 },
-  '& .orig': { fontSize: typeSize.bodyLarge, lineHeight: '24px', fontWeight: 600, color: role('on-surface'), overflowWrap: 'anywhere' },
-  '& .tr': { fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant'), overflowWrap: 'anywhere' },
-  '& > svg': { flex: 'none', color: role('primary') },
-  '&[data-on]': { backgroundColor: role('secondary-container'), '& .orig, & .tr, & > svg': { color: role('on-secondary-container') } },
-})
-const PictureSummary = styled('p')({
-  '@media (max-width:599.95px)': { '&&': { padding: '0 0 16px', fontSize: typeSize.body, lineHeight: 1.65 } },
-  padding: '0 18px 14px',
-  '@container lookup-main (min-width: 560px)': { padding: '0 22px 16px' },
-  fontSize: typeSize.bodySmall,
-  lineHeight: '22px',
-  color: role('on-surface-variant'),
-  textWrap: 'pretty',
-})
-const HiddenText = styled('span')(visuallyHidden)
-
-function PictureAnswerCard({ r, writing }: { r: ResultView; writing: boolean }) {
-  const { t } = useTranslation('lookup')
-  const [large, setLarge] = useState(false)
-  const [line, setLine] = useState<number | null>(null)
-  const { src, own } = usePicture(r.image)
-  return (
-    <Sheet>
-      <PictureHead>
-        <h1>{t('image.heading')}</h1>
-        {!own && <small>{t('image.sample')}</small>}
-        <TopActions r={r} writing={writing} hideSpeak />
-      </PictureHead>
-      <HiddenText data-testid={ids.lookup.query}>{r.query}</HiddenText>
-      {r.meaning && <PictureSummary data-testid={ids.lookup.meaning}>{r.meaning}</PictureSummary>}
-      <PictureGrid>
-        <PictureBox>
-          {src ? (
-            <>
-              <OwnPicture>
-                <img src={src} alt={own ? t('image.yours') : t('image.notice')} />
-                {r.lines.map(({ box, text }, n) => box && <u key={text} data-on={line === n || undefined} style={{ left: `${box[0]}%`, top: `${box[1]}%`, width: `${box[2]}%`, height: `${box[3]}%` }} onPointerEnter={() => setLine(n)} onPointerLeave={() => setLine(null)} />)}
-              </OwnPicture>
-              <Button testId={ids.lookup.zoom} variant="tonal" sx={{ position: 'absolute', bottom: 8, right: 8 }} onClick={() => setLarge(true)}>
-                {t('image.zoom')}
-              </Button>
-              <Dialog open={large} testId={ids.lookup.enlarged} size="wide" title={t('image.zoom')} onClose={() => setLarge(false)} closeId={ids.lookup.zoomClose}>
-                <img src={src} alt={own ? t('image.yours') : t('image.notice')} style={{ width: '100%', height: 'auto' }} />
-              </Dialog>
-            </>
-          ) : (
-            src === null && <p className="gone">{t('image.gone')}</p>
-          )}
-        </PictureBox>
-        <div>
-          {r.lines.length > 0 && <LineHeading>{t('section.lines')}</LineHeading>}
-          <PictureLines>
-            {r.lines.map(({ text, meaning }, n) => (
-              <li key={text}>
-                <PictureLine
-                  data-testid={ids.lookup.line}
-                  data-id={n}
-                  data-on={line === n || undefined}
-                  onPointerEnter={() => setLine(n)}
-                  onPointerLeave={() => setLine(null)}
-                  onFocus={() => setLine(n)}
-                  onBlur={() => setLine(null)}
-                  onClick={() => {
-                    setLine(n)
-                    playClip({ text, lang: r.lang })
-                  }}
-                >
-                  <span className="text">
-                    <BookText as="span" className="orig" lang={r.lang}>
-                      {text}
-                    </BookText>
-                    <span className="tr">{meaning}</span>
-                  </span>
-                  <Icon name="speak" size={20} />
-                </PictureLine>
-              </li>
-            ))}
-          </PictureLines>
-        </div>
-      </PictureGrid>
-    </Sheet>
-  )
-}
-
 const SenseItem = styled('div')({
   position: 'relative',
   padding: '15px 18px',
@@ -650,7 +456,7 @@ const SenseItem = styled('div')({
   '& > button': { flex: 'none', margin: '-6px -10px 0 0', color: role('primary') },
 })
 
-function StandaloneSenses({ whole }: { whole: Whole }) {
+function StandaloneSenses({ whole, sharedSetup = false }: { whole: Whole; sharedSetup?: boolean }) {
   const { t } = useTranslation(['lookup', 'explain'])
   const { r, asking, slow, trouble, offer, ask } = whole
   const lang = language(r.lang)
@@ -671,7 +477,8 @@ function StandaloneSenses({ whole }: { whole: Whole }) {
         </Sheet>
       </section>
     )
-  if (!r.senses.length && !asking && !trouble) return null
+  const showTrouble = trouble && !(sharedSetup && trouble === 'key')
+  if (!r.senses.length && !asking && !showTrouble) return null
   return (
     <section>
       <SecHead>
@@ -708,7 +515,7 @@ function StandaloneSenses({ whole }: { whole: Whole }) {
             </div>
           </CardPad>
         )}
-        {trouble && !asking && (
+        {showTrouble && trouble && !asking && (
           <CardPad data-testid={ids.explain.trouble} data-id={trouble}>
             <p style={{ fontSize: typeSize.bodySmall, color: role('on-surface-variant') }}>{trouble === 'key' ? t('explain:more') : t(`explain:trouble.${trouble}`)}</p>
             <TroubleButtons trouble={trouble} onRetry={ask} />
@@ -1197,7 +1004,6 @@ export function PhoneResultExtras({ whole }: { whole: Whole }) {
   const sentence = r.kind === 'sentence'
   return (
     <>
-      {sentence && <SentenceAnswerCard whole={whole} writing={false} />}
       {!sentence && !whole.study && <StandaloneSenses whole={whole} />}
       {whole.meaning === 'none' && !!r.query && <OtherLanguages query={r.query} native={nativeOf(r)} />}
       {r.parts.length >= (sentence ? 1 : 2) && <TokenBreakdown r={r} asking={whole.asking} title={t(sentence ? 'section.tokens' : 'section.parts')} />}
@@ -1209,10 +1015,10 @@ export function PhoneResultExtras({ whole }: { whole: Whole }) {
   )
 }
 
-export function StandaloneResultBody({ whole, writing = false, followUp }: { whole: Whole; writing?: boolean; followUp: ReturnType<typeof useStandaloneFollowUp> }) {
+export function StandaloneResultBody({ whole, writing = false, followUp, study }: { study?: import('react').ReactNode; whole: Whole; writing?: boolean; followUp: ReturnType<typeof useStandaloneFollowUp> }) {
   const { t } = useTranslation(['lookup', 'favorites'])
   const { r } = whole
-  const saved = useIsSaved(r.draft.id)
+  const saved = useIsSaved(r.draft)
   const conflict = useData((s) => !!s.records.notes.get(r.draft.id)?.others?.length)
   const full = r.kind === 'sentence' || r.kind === 'image'
   const notes = (saved || conflict) && (
@@ -1231,7 +1037,7 @@ export function StandaloneResultBody({ whole, writing = false, followUp }: { who
   return (
     <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={writing || whole.asking ? 'waiting' : 'done'}>
       {conflict && <div style={{ marginBottom: 16 }}>{notes}</div>}
-      {r.kind === 'image' ? <PictureAnswerCard r={r} writing={writing} /> : r.kind === 'sentence' ? <SentenceAnswerCard whole={whole} writing={writing} /> : <WordAnswerCard whole={whole} writing={writing} />}
+      {full ? <StudyPanel key={[r.query, r.origin?.index, r.image].join('/')} r={r} writing={writing} actions={<TopActions r={r} writing={writing} hideSpeak />} extra={<StudyFeedback whole={whole} />} /> : <WordAnswerCard whole={whole} writing={writing} sharedSource={!!study && !!r.place} />}
       {!writing && whole.meaning === 'none' && r.query && (
         <div style={{ marginTop: 14 }}>
           <OtherLanguages query={r.query} native={nativeOf(r)} />
@@ -1239,13 +1045,13 @@ export function StandaloneResultBody({ whole, writing = false, followUp }: { who
       )}
       <WideBody>
         <div>
-          {r.kind === 'sentence' && r.parts.length > 0 && <TokenBreakdown r={r} asking={whole.asking} title={t('section.tokens')} />}
-          {r.kind !== 'sentence' && r.parts.length >= 2 && <TokenBreakdown r={r} title={r.kind === 'image' ? t('section.words') : t('section.parts')} />}
+          {!full && r.parts.length >= 2 && <TokenBreakdown r={r} title={t('section.parts')} />}
           {!full && whole.trouble !== 'key' && <StandaloneSenses whole={whole} />}
+          {study}
           {!full && <MoreSources r={r} />}
-          {!full && whole.trouble === 'key' && <StandaloneSenses whole={whole} />}
+          {!full && whole.trouble === 'key' && <StandaloneSenses whole={whole} sharedSetup={!!study} />}
           <StandaloneSurroundings r={r} />
-          <StandaloneGrammar r={r} />
+          {!full && <StandaloneGrammar r={r} />}
         </div>
         <div>
           <StandaloneRelated r={r} />
@@ -1287,7 +1093,7 @@ export function StandaloneResultBody({ whole, writing = false, followUp }: { who
               </div>
             </section>
           )}
-          {!conflict && notes}
+          {!full && !conflict && notes}
         </div>
       </WideBody>
     </div>

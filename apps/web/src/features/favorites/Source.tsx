@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allTags, type FavoriteFilter, type FavoriteView, faceOf, filterFavorites, useData } from '../../data/index.ts'
+import { allTags, type FavoriteFilter, type FavoriteView, faceOf, filterFavorites, useData, variants } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, hitArea, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, IconButton, Popup, Pressable, SearchField, ToggleChip, useBackLayer, useMenu } from '../../ui/index.ts'
@@ -155,8 +155,8 @@ const same = (a: Origin['part'], b: Origin['part']) => a.bookId === b.bookId && 
 function useOrigins(all: FavoriteView[]): Origin[] {
   const { t } = useTranslation('favorites')
   return useMemo(() => {
-    const books = [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()]
-    const mine = all.filter((v) => !v.record.by)
+    const books = [...new Map(all.flatMap(variants).flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()]
+    const mine = all.flatMap(variants).filter((v) => !v.record.by)
     return [
       { id: 'all', label: t('source.all'), mark: <Icon name="library" />, part: NOWHERE },
       ...books.map((b) => ({ id: `book:${b.id}`, label: b.title, mark: <MiniCover face={faceOf(b)} />, part: { ...NOWHERE, bookId: b.id } })),
@@ -196,16 +196,15 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
     if (open) {
       const candidates = filterFavorites(all, { ...active, ...NOWHERE, tagId: '', order: 'recent' })
       for (const v of candidates) {
-        const source = v.record.source.from
-        if ((!active.bookId || v.book?.id === active.bookId) && (!active.by || v.record.by === active.by) && (!active.from || (!v.record.by && source === active.from))) {
+        const sources = variants(v)
+        if ((!active.bookId || sources.some((o) => o.book?.id === active.bookId)) && (!active.by || v.record.by === active.by) && (!active.from || (!v.record.by && sources.some((o) => o.record.source.from === active.from)))) {
           add(perTag, '')
           for (const tag of v.tags) add(perTag, tag.id)
         }
         if (active.tagId && !v.tags.some((tag) => tag.id === active.tagId)) continue
         add(perSource, 'all')
-        if (v.book) add(perSource, `book:${v.book.id}`)
-        if (v.record.by) add(perSource, `by:${v.record.by}`)
-        else if (source !== 'book') add(perSource, `from:${source}`)
+        for (const origin of new Set(sources.flatMap((o) => (o.book ? ['book:' + o.book.id] : !o.record.by && o.record.source.from !== 'book' ? ['from:' + o.record.source.from] : [])))) add(perSource, origin)
+        if (v.record.by) add(perSource, 'by:' + v.record.by)
       }
     }
     return { perSource, perTag }

@@ -717,6 +717,7 @@ export class Reader extends Base {
     line: (id: string) => this.get(ids.sound.line, id),
     earlier: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.earlier),
     later: (id: string) => this.get(ids.sound.line, id).getByTestId(ids.sound.later),
+    info: this.get(ids.sound.lineInfo),
     reset: this.get(ids.sound.correctionReset),
     resetLine: this.get(ids.sound.resetLine),
     shift: this.get(ids.sound.correctionShift),

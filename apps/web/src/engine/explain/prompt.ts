@@ -2,7 +2,7 @@ import { language, native } from '@yuibook/languages'
 import { isFunctionWord, posCodes, type Word } from '@yuibook/shared'
 
 /** 提示词第几版。改了要求就加一，存着的还能用，只是知道是照哪一版写的 */
-export const PROMPT = 3
+export const PROMPT = 4
 
 /** 要解释的一句 */
 export interface Line {

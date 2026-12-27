@@ -81,6 +81,7 @@ export class FakeServices {
   pace = 0.12
   /** 问过文本模型什么 */
   readonly chats: Asked[] = []
+  pictureResponse?: string
   /** 不肯回答带着这几个字的 */
   refuses = ''
   /** 一直很忙 */
@@ -125,7 +126,7 @@ export class FakeServices {
           if (this.full) return answer(503, { error: { code: 503, message: 'No capacity' } })
           if (this.refuses && sentencesIn(it).some((s) => s.includes(this.refuses))) return answer(403, { error: { code: 403, message: 'PROHIBITED_CONTENT' } })
           const id = `gen-chat-${this.chats.length}`
-          return route.fulfill({ status: 200, headers, contentType: 'text/event-stream', body: streamed(write(it), id) })
+          return route.fulfill({ status: 200, headers, contentType: 'text/event-stream', body: streamed(it.response_format?.json_schema.name === 'picture' && this.pictureResponse ? this.pictureResponse : write(it), id) })
         }
         if (pathname === '/api/v1/generation' && key === GOOD.openrouter) {
           const letters = Number(searchParams.get('id')?.split('-')[2])

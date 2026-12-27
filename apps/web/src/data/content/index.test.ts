@@ -48,7 +48,7 @@ test('离线能打开所有示例书，切换解释保留每一句、词的位�
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('四类查询和八组预置追问都按语言内置，查询原文和图片区域保持一致', async () => {
+test('四类查询和八组预置追问都按语言内置，查询原文和图片原句保持一致', async () => {
   const fetch = vi.fn().mockRejectedValue(new Error('offline'))
   vi.stubGlobal('fetch', fetch)
   const files = createContentStore(crypto.randomUUID())
@@ -60,7 +60,8 @@ test('四类查询和八组预置追问都按语言内置，查询原文和图�
     results.forEach((r, i) => {
       const source = zh[i]
       expect(r.query).toBe(source?.query)
-      expect(r.lines.map((l) => l.box)).toEqual(source?.lines.map((l) => l.box))
+      expect(r.lines.map((l) => l.text)).toEqual(source?.lines.map((l) => l.text))
+      expect(r.lines.every((l) => !('box' in l))).toBe(true)
       expect(r.followUps).toHaveLength(2)
       expect(r.followUps.every((f) => f.question && f.answer)).toBe(true)
       if (code !== 'zh-Hans') {

@@ -1,13 +1,14 @@
 import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
-import { wordClass } from '@yuibook/shared'
+import { sourceKey, wordClass } from '@yuibook/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteView, loadChapters, unread, useData } from '../../data/index.ts'
+import { type FavoriteView, loadChapters, resolveResult, unread, useData, variants } from '../../data/index.ts'
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden, wordColors } from '../../theme/index.ts'
 import { ActionMenu, BookText, IconButton, Marked, Pressable, Term, useMenu } from '../../ui/index.ts'
+import { FollowUps, SourceImage, StudyPanel } from '../lookup/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { PANE } from './columns.ts'
@@ -19,7 +20,7 @@ import { Noting } from './Noting.tsx'
 import { usePager } from './usePager.ts'
 import { useRowActions } from './useRowActions.ts'
 import { useWordPlaces, WordPlaces } from './WordPlaces.tsx'
-import { WordStudy } from './WordStudy.tsx'
+import { Group, WordStudy } from './WordStudy.tsx'
 
 /** 宽的时候在列表右边；窄的时候盖住整个画面。是同一个元素，转过屏幕时正在写的不会丢 */
 const Root = styled('section')({
@@ -166,8 +167,22 @@ export interface DetailProps {
   onClose(): void
   onStep(by: 1 | -1): void
 }
-export function Detail({ v, phone, list, at, total, full, onClose, onStep }: DetailProps) {
+const Origins = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+  paddingBlock: 10,
+  '& button': { minHeight: 44, padding: '6px 12px', borderRadius: corner.pill, background: role('surface-container'), maxWidth: '100%', ...ellipsis, fontSize: typeSize.caption },
+  '& button[aria-pressed=true]': { background: role('primary-container'), color: role('on-primary-container') },
+})
+export function Detail({ v: initial, phone, list, at, total, full, onClose, onStep }: DetailProps) {
   const { t } = useTranslation(['favorites', 'common'])
+  const [selected, select] = useState<{ id: string; key: string }>()
+  const items = variants(initial)
+  const v = selected?.id === initial.id ? (items.find((item) => sourceKey(item.record) === selected.key) ?? initial) : initial
+  const library = useData((s) => s.library)
+  const records = useData((s) => s.records)
+  const result = useMemo(() => (v.kind === 'sentence' ? resolveResult({ library, records }, { type: 'favorite', id: v.id, key: sourceKey(v.record) }, v.record) : null), [library, records, v.kind, v.id, v.record])
   const more = useMenu()
   const formMenu = useMenu()
   const actions = useRowActions()
@@ -175,8 +190,8 @@ export function Detail({ v, phone, list, at, total, full, onClose, onStep }: Det
   const body = useRef<HTMLDivElement>(null)
   const [pinned, setPinned] = useState(false)
   // 那一章还没有读进来的，读进来，出处和高亮才是书里现在的样子
-  const book = useData((s) => unread(s, { type: 'favorite', id: v.id })?.bookId)
-  const chapter = useData((s) => unread(s, { type: 'favorite', id: v.id })?.chapter)
+  const book = useData((s) => unread(s, { type: 'favorite', id: v.id, key: sourceKey(v.record) })?.bookId)
+  const chapter = useData((s) => unread(s, { type: 'favorite', id: v.id, key: sourceKey(v.record) })?.chapter)
   useEffect(() => {
     // 读不到就用收藏时存着的那一句，照样能看
     if (book && chapter) void background(loadChapters(book, [chapter]), { area: 'storage', level: 'warning', code: 'storage.read', recovering: true })
@@ -197,7 +212,7 @@ export function Detail({ v, phone, list, at, total, full, onClose, onStep }: Det
       if (document.activeElement === document.body) root.current?.focus({ preventScroll: true })
     })
   }
-  const studyingWord = phone && v.kind === 'word'
+  const studyingWord = v.kind === 'word'
   const encounters = useWordPlaces(v, studyingWord)
   const shown = studyingWord ? encounters.shown : v
   const pages = useMemo(() => list.slice(Math.max(0, at - 1), at + 2).map((item) => item.id), [list, at])
@@ -250,10 +265,35 @@ export function Detail({ v, phone, list, at, total, full, onClose, onStep }: Det
       <Track {...(phone ? pager.handlers : {})} style={phone && (offsetPx || durationMs) ? { transform: `translate3d(${offsetPx}px,0,0)`, transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.22,1,.36,1)` : 'none' } : undefined}>
         <Body ref={body} data-word-scroll={phone ? '' : undefined} onScroll={phone ? (e) => setPinned(e.currentTarget.scrollTop > 109) : undefined}>
           <Colored data-class={shown.kind === 'word' ? wordClass(shown.record) : undefined}>
-            <Heading v={shown} phoneStudy={phone} />
-            <Excerpt key={v.id} v={shown} phoneStudy={phone} {...(studyingWord && { onForm: formMenu.open })} />
-            <Noting key={v.id} v={v} phoneStudy={phone} places={studyingWord ? <WordPlaces v={v} view={encounters} /> : null} />
-            {studyingWord ? <WordStudy key={v.id} v={v} shown={shown} formMenu={formMenu} /> : <Extras v={v} />}
+            {items.length > 1 && (
+              <Origins>
+                {items.map((item, i) => {
+                  const key = sourceKey(item.record)
+                  const source = item.record.source
+                  return (
+                    <Pressable key={key} data-testid={ids.favorites.origin} data-id={i} aria-pressed={item === v} onClick={() => select({ id: v.id, key })}>
+                      {i + 1} · {item.bookTitle || (source.from === 'lookup' ? (source.image ? t('common:kind.image') : t('fromLookup')) : t('fromOwn'))} · {item.record.explainLang}
+                    </Pressable>
+                  )
+                })}
+              </Origins>
+            )}
+            {result ? (
+              <>
+                <StudyPanel key={v.id + sourceKey(v.record)} r={result} favorite notes={<Noting v={v} phoneStudy={phone} />} />
+                <Group key={v.id + sourceKey(v.record) + '-ask'} topic="ask" title={t('study.ask')}>
+                  <FollowUps inline r={result} />
+                </Group>
+              </>
+            ) : (
+              <>
+                {v.record.result?.origin?.image && <SourceImage image={v.record.result.origin.image} />}
+                <Heading v={shown} phoneStudy={phone || studyingWord} />
+                <Excerpt key={'excerpt' + v.id + sourceKey(v.record)} v={shown} phoneStudy={phone || studyingWord} {...(studyingWord && { onForm: formMenu.open })} />
+                <Noting key={'note' + v.id} v={v} phoneStudy={phone} places={studyingWord ? <WordPlaces v={v} view={encounters} /> : null} />
+                {studyingWord ? <WordStudy key={'study' + v.id + sourceKey(v.record)} v={v} shown={shown} formMenu={formMenu} /> : <Extras v={v} />}
+              </>
+            )}
             {v.record.sample && <Sample data-hidden={phone ? '' : undefined}>{t('sample')}</Sample>}
           </Colored>
         </Body>

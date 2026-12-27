@@ -22,6 +22,7 @@ import { endShelfSearch, type ShelfFilter, setShelf, shelfResults, startShelfSea
 const matches = (filter: ShelfFilter) => (book: Book) => filter === 'all' || (filter === 'audio' ? book.recording !== null : book.lang.code === filter)
 
 const Head = styled(SectionHead)(({ theme }) => ({
+  flexWrap: 'wrap',
   '& > h2': { marginRight: 0 },
   '& > .search': { width: 264, marginLeft: 'auto', '& > *': { width: '100%' } },
   '& > .toggle': { display: 'none' },
@@ -117,14 +118,14 @@ export function Library({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
   const go = useGo()
   const ask = useAsk()
-  const { filter, sort, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list } = useShelf()
+  const { filter, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list } = useShelf()
   const books = useData((s) => s.library.books)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow(recentBooks)
   const removed = useData(removedSamples)
   const [grid, width] = useWidth('shelf-library')
-  const order = phone ? phoneSort : sort
-  const status = phone ? phoneStatus : 'all'
+  const order = phoneSort
+  const status = phoneStatus
   const positions = useDataShallow((s) => (status !== 'all' || order === 'progress' ? s.library.books.map((b) => positionOf(s, b)) : []))
   const listed = useMemo(() => {
     const ranks = new Map(recent.map((b, i) => [b, i]))
@@ -188,26 +189,53 @@ export function Library({ phone = false }: { phone?: boolean }) {
           </div>
           <IconButton className="toggle" testId={ids.shelf.searchToggle} icon={searching ? 'close' : 'search'} label={searching ? t('common:action.close') : t('search')} aria-expanded={searching} onClick={searching ? endShelfSearch : startShelfSearch} />
           <Pick
+            testId={ids.shelf.status}
+            label={t('status')}
+            value={phoneStatus}
+            groups={[
+              {
+                options: [
+                  { value: 'all', label: t('status') },
+                  { value: 'ongoing', label: t('ongoing') },
+                  { value: 'unread', label: t('unread') },
+                  { value: 'finished', label: t('readAll') },
+                ],
+              },
+            ]}
+            onChange={(v) => setShelf({ phoneStatus: v as typeof phoneStatus, limit: 8 })}
+          />
+          <IconButton testId={ids.shelf.view} icon={list ? 'grid' : 'list'} label={t(list ? 'grid' : 'list')} onClick={() => setShelf({ list: !list })} />
+          <Pick
             className="sort"
             testId={ids.shelf.sort}
             label={t('sort')}
-            value={sort}
-            onChange={(v) => setShelf({ sort: v as typeof sort })}
+            value={order}
+            onChange={(v) => setShelf({ phoneSort: v as typeof order })}
             groups={[
               {
                 options: [
                   { value: 'recent', label: t('sortRecent') },
                   { value: 'title', label: t('sortTitle') },
+                  { value: 'author', label: t('sortAuthor') },
+                  { value: 'progress', label: t('sortProgress') },
                 ],
               },
             ]}
           />
         </Head>
       )}
+      {!phone && status !== 'all' && (
+        <FootNote sx={{ mb: 2 }}>
+          {t('count', { count: shown.length })}{' '}
+          <Button testId={ids.shelf.clearFilters} onClick={reset}>
+            {t('resetFilters')}
+          </Button>
+        </FootNote>
+      )}
       <div ref={grid}>
         {query.trim() && shown.length > 0 && <FootNote sx={{ mb: 2 }}>{t('titleMatches', { count: shown.length })}</FootNote>}
         {(shown.length > 0 || !query) &&
-          (phone ? (
+          (phone || list ? (
             <PhoneGrid data-list={list ? '' : undefined}>
               {shown.map((b) => (
                 <PhoneTile key={b.id} book={b} list={list} />
@@ -215,7 +243,7 @@ export function Library({ phone = false }: { phone?: boolean }) {
               {!shown.length && (
                 <FootNote>
                   {filter === 'audio' ? t('noAudiobooks') : t('noBooks')}
-                  {(filter !== 'all' || status !== 'all') && (
+                  {phone && (filter !== 'all' || status !== 'all') && (
                     <Button testId={ids.shelf.clearFilters} onClick={reset}>
                       {t('resetFilters')}
                     </Button>

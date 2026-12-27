@@ -1,4 +1,4 @@
-import { type FavoriteRecord, favoriteRecord, newTag, noteOn, retagged } from '@yuibook/shared'
+import { contextOf, type FavoriteRecord, favoriteRecord, hasSource, lookupResult, newTag, noteOn, preserveStudy, retagged, sourceKey, sourcesOf, withSources } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
 import { defineCommand, drop, type PlanContext, patch, put } from './core.ts'
@@ -24,7 +24,25 @@ export const addFavorite = defineCommand({
   name: 'favorite.add',
   description: '收藏一个单词、一句话或一个语法，带着原句',
   input: favoriteDraft,
-  plan: (c, x) => [put('favorites', newest(c, x))],
+  plan(c, x) {
+    const saved = c.records.favorites.get(x.id)
+    const fresh = newest(c, x)
+    if (!saved) return [put('favorites', fresh)]
+    if (hasSource(saved, fresh)) return []
+    return [put('favorites', { ...withSources(saved, [contextOf(fresh), ...sourcesOf(saved)]), sample: false })]
+  },
+})
+export const removeSource = defineCommand({
+  name: 'favorite.removeSource',
+  description: '只取消指定出处，移除最后一处时一并删除笔记',
+  input: z.object({ id: z.string(), key: z.string(), updatedAt: z.number() }),
+  plan(c, x) {
+    const f = c.records.favorites.get(x.id)
+    if (!f || f.updatedAt !== x.updatedAt) return []
+    const left = sourcesOf(f).filter((s) => sourceKey(s) !== x.key)
+    if (left.length) return [put('favorites', withSources(f, left))]
+    return [drop('favorites', f.id), ...(c.records.notes.has(f.id) ? [drop('notes', f.id)] : [])]
+  },
 })
 export const removeFavorites = defineCommand({
   name: 'favorite.remove',
@@ -39,7 +57,19 @@ export const saveFavorite = defineCommand({
   plan(c, { favorite, note, replaces }) {
     const moved = replaces && replaces !== favorite.id ? replaces : undefined
     const old = moved ? c.records.favorites.get(moved) : undefined
-    const record = newest(c, favorite)
+    let record = newest(c, favorite)
+    const current = c.records.favorites.get(record.id)
+    if (current && !moved) {
+      const key = sourceKey(record)
+      const contexts = sourcesOf(current)
+      const oldContext = contexts.find((s) => sourceKey(s) === key)
+      if (oldContext && (oldContext.meaning !== record.meaning || oldContext.detail !== record.detail)) record.manual = true
+      if (!oldContext) contexts.push(contextOf(record))
+      record = withSources(
+        record,
+        contexts.map((s) => (sourceKey(s) === key ? contextOf(record) : s)),
+      )
+    }
     return [...(moved ? [drop('favorites', moved), ...(c.records.notes.has(moved) ? [drop('notes', moved)] : [])] : []), ...withNote(c, old ? { ...record, createdAt: old.createdAt } : record, note)]
   },
 })
@@ -68,12 +98,22 @@ export const chooseNote = defineCommand({
 export const fillFavorites = defineCommand({
   name: 'favorite.fill',
   description: '收藏时还没有解释的，解释到了补上意思和译文。用户自己写的不动',
-  input: z.object({ list: z.array(z.object({ id: z.string(), meaning: z.string(), detail: z.string(), translation: z.string() })) }),
-  plan: (c, x) =>
-    x.list.flatMap(({ id, translation, ...rest }) => {
-      const old = c.records.favorites.get(id)
-      return old ? patch(c, 'favorites', id, { ...rest, sentence: old.sentence && { ...old.sentence, translation } }) : []
-    }),
+  input: z.object({ list: z.array(z.object({ id: z.string(), key: z.string().optional(), meaning: z.string(), detail: z.string(), translation: z.string(), result: lookupResult.optional() })) }),
+  plan(c, x) {
+    const filled = new Map<string, FavoriteRecord>()
+    for (const item of x.list) {
+      const f = filled.get(item.id) ?? c.records.favorites.get(item.id)
+      if (!f) continue
+      let changed = false
+      const next = sourcesOf(f).map((s) => {
+        if ((item.key && sourceKey(s) !== item.key) || s.manual) return s
+        changed = true
+        return { ...s, meaning: s.meaning || item.meaning, detail: s.detail || item.detail, sentence: s.sentence && { ...s.sentence, translation: s.sentence.translation || item.translation }, result: item.result ? preserveStudy(item.result, s.result) : s.result }
+      })
+      if (changed) filled.set(f.id, withSources(f, next))
+    }
+    return [...filled.values()].map((f) => put('favorites', f))
+  },
 })
 export const clearSampleFavorites = defineCommand({
   name: 'favorite.clearSamples',

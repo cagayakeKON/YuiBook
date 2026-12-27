@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto'
-import { type CollectionName, pulled, pushed, RECORD_MAX, recordSchemas } from '@yuibook/shared'
+import { type CollectionName, pulled, pushed, quoteBudgetKey, quoteLineKey, RECORD_MAX, recordSchemas, sourceKey, sourcesOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Device, joined, type Server, startServer } from '../../apps/server/src/testing/device.ts'
 import { CLAUDE, Outside } from '../../apps/server/src/testing/outside.ts'
 import { createRunner, drop, put } from '../../apps/web/src/data/commands/core.ts'
 import { createContentStore } from '../../apps/web/src/data/content/index.ts'
 import { openDatabase, type Write } from '../../apps/web/src/data/db/index.ts'
-import { editSentence, removeFavorites, setNote, setProgress, tagFavorites, updateBook } from '../../apps/web/src/data/index.ts'
+import { addFavorite, changeSettings, editSentence, removeFavorites, removeSource, setNote, setProgress, tagFavorites, updateBook } from '../../apps/web/src/data/index.ts'
 import { createDataStore } from '../../apps/web/src/data/store.ts'
 import { createSync } from '../../apps/web/src/data/sync/engine.ts'
 import { ServerTrouble } from '../../apps/web/src/data/sync/server.ts'
@@ -452,4 +452,63 @@ describe('出了别的事', () => {
     await ipad.meet()
     expect(ipad.get('favorites', 'w')?.text).toBe('女')
   })
+})
+
+for (const reverse of [false, true])
+  test('同句两地离线收藏，第三台接收完整内容，删除再撤销保留新笔记和标签 ' + reverse, async () => {
+    const [ipad, phone] = await two()
+    const text = '花が咲いた。'
+    const book = { ...draft('combined', text), kind: 'sentence' as const, source: { from: 'book' as const, bookId: 'one', title: '第一本', sentenceId: 'a' }, sentence: { text, translation: '花开了。' }, meaning: '花开了。' }
+    const picture = {
+      ...book,
+      meaning: 'Flowers bloomed.',
+      explainLang: 'en',
+      source: { from: 'lookup' as const, image: 'answer:answers/test', index: 1 },
+      result: { lang: 'ja', kind: 'sentence' as const, explainLang: 'en', query: text, meaning: 'Flowers bloomed.', note: 'past tense', syntax: [{ text, role: 'clause', target: 0 }] },
+    }
+    ipad.run(addFavorite(book))
+    phone.run(addFavorite(picture))
+    const [first, other] = reverse ? [phone, ipad] : [ipad, phone]
+    await first.meet()
+    await other.meet()
+    await first.meet()
+    for (const client of [first, other]) {
+      const f = recordSchemas.favorites.parse(client.get('favorites', 'combined'))
+      expect(sourcesOf(f).map(sourceKey).sort()).toEqual([sourceKey(book), sourceKey(picture)].sort())
+      expect(sourcesOf(f).find((s) => s.explainLang === 'en')?.result?.syntax?.[0]?.role).toBe('clause')
+    }
+    const saved = recordSchemas.favorites.parse(first.get('favorites', 'combined'))
+    const undo = first.run(removeSource({ id: saved.id, key: sourceKey(book), updatedAt: saved.updatedAt }))
+    await first.meet()
+    await other.meet()
+    other.run(setNote({ favorite: picture, text: '别处写的' }))
+    other.write(put('tags', { id: 'new', name: '花', order: 0, v: 1, updatedAt: 1 }))
+    other.run(tagFavorites({ ids: ['combined'], add: ['new'], remove: [] }))
+    await other.meet()
+    await first.meet()
+    undo()
+    await first.meet()
+    const third = await open(new Device(server))
+    await third.who.signIn(EMAIL)
+    await third.meet()
+    const restored = recordSchemas.favorites.parse(third.get('favorites', 'combined'))
+    expect(sourcesOf(restored)).toHaveLength(2)
+    expect(restored.tags).toEqual(['new'])
+    expect(third.get('notes', 'combined')?.text).toBe('别处写的')
+  })
+test('书摘结果与计数进入同一账号的另两台设备，设备开关不在记录中', async () => {
+  const [a, b] = await two()
+  const ask = () => ({ bookId: 'one', level: 1, max: 5 })
+  const requests = await Promise.all([a, b].map((d) => d.who.send('POST', '/api/sync/quotes/reserve', ask())))
+  expect(requests.filter((x) => x.body.granted)).toHaveLength(1)
+  const place = quoteLineKey('one', 1)
+  a.run(changeSettings({ place, values: { text: '这里是书摘。', index: 5 } }))
+  await a.meet()
+  const c = await open(new Device(server))
+  await c.who.signIn(EMAIL)
+  for (const d of [b, c]) {
+    await d.meet()
+    expect(d.get('settings', quoteBudgetKey('one'))?.values).toEqual({ high: 1, count: 1 })
+    expect(d.get('settings', place)?.values).toEqual({ text: '这里是书摘。', index: 5 })
+  }
 })

@@ -1,4 +1,4 @@
-import { explainsOf, SHELVES, soundsOf } from '@yuibook/shared'
+import { explainsOf, preserveStudy, SHELVES, soundsOf } from '@yuibook/shared'
 import type Dexie from 'dexie'
 import type { Table } from 'dexie'
 import type { Files } from '../content/files.ts'
@@ -37,7 +37,7 @@ export function mergeSounds(a: SoundRow, b: SoundRow): SoundRow {
 export function mergeAnswers(mine: AnswerRow, theirs: AnswerRow): AnswerRow {
   const now = newer(mine, theirs)
   const seen = new Set(theirs.talks.map(text))
-  return { ...now, result: now.result ?? mine.result ?? theirs.result, talks: [...theirs.talks, ...mine.talks.filter((t) => !seen.has(text(t)))], cost: Math.max(mine.cost, theirs.cost) }
+  return { ...now, result: now.result ? preserveStudy(now.result, now === mine ? theirs.result : mine.result) : (mine.result ?? theirs.result), talks: [...theirs.talks, ...mine.talks.filter((t) => !seen.has(text(t)))], cost: Math.max(mine.cost, theirs.cost) }
 }
 
 /** 别的设备的用量，在本机的编号前面有这个 */

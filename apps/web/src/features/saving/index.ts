@@ -1,4 +1,5 @@
 export { EditFavoriteDialog } from './EditFavoriteDialog.tsx'
+export { LastSourceDialog } from './LastSourceDialog.tsx'
 export { ManageTagsDialog } from './ManageTagsDialog.tsx'
 export { NoteAndTags } from './NoteAndTags.tsx'
 export { SaveButton } from './SaveButton.tsx'

@@ -1,22 +1,19 @@
-import useMediaQuery from '@mui/material/useMediaQuery'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { attempt } from '../../errors.ts'
 import { isAndroidNative, pickNativeLookupImage, shrinkImage } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, typeSize } from '../../theme/index.ts'
-import { Button, Dialog, SkeletonLines, toast } from '../../ui/index.ts'
-import { useAskImage } from './AskForm.tsx'
+import { Button, createDialogStore, Dialog, SkeletonLines, toast } from '../../ui/index.ts'
 import { IMAGE_SIZE, lookup, useLookup } from './store.ts'
 
 /** 系统选择、解码和确认分开。预览与提交共用缩小后的同一份数据，取消后不进历史。 */
-export function useLookupPhoto() {
+export function useLookupPhoto(bookId: string | null = null, paste = false) {
   const { t } = useTranslation(['lookup', 'common'])
-  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const native = isAndroidNative()
   const file = useRef<HTMLInputElement>(null)
-  const direct = useAskImage(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const requestedBook = useRef(bookId)
   const pending = useRef(false)
   const request = useRef(0)
   const turn = useLookup((s) => s.turn)
@@ -35,11 +32,8 @@ export function useLookupPhoto() {
   }
   const prepare = async (selected?: Blob) => {
     if (pending.current) return
-    if (selected && !phone && !native) {
-      direct(selected)
-      return
-    }
     pending.current = true
+    requestedBook.current = bookId
     const id = ++request.current
     const prepared = await attempt(
       async () => {
@@ -65,7 +59,7 @@ export function useLookupPhoto() {
   }
   const nodes = (
     <>
-      {!native && (
+      {!native && !paste && (
         <input
           ref={file}
           type="file"
@@ -97,7 +91,7 @@ export function useLookupPhoto() {
               onClick={() => {
                 if (preview) {
                   cancel()
-                  void lookup.ask('', { image: preview })
+                  void lookup.ask('', { image: preview, bookId: requestedBook.current })
                 }
               }}
             >
@@ -117,5 +111,23 @@ export function useLookupPhoto() {
       </Dialog>
     </>
   )
-  return { pick, nodes }
+  return { pick, nodes, prepare }
+}
+
+const pasteDialog = createDialogStore<{ file: Blob; bookId: string | null }>()
+export function useAskImage(bookId?: string | null) {
+  return (file: Blob) => pasteDialog.open({ file, bookId: bookId ?? null })
+}
+export function PastePreview() {
+  const { open, value } = pasteDialog.use()
+  const { nodes, prepare } = useLookupPhoto(value?.bookId, true)
+  const start = useRef(prepare)
+  start.current = prepare
+  useEffect(() => {
+    if (open && value) {
+      pasteDialog.close()
+      void start.current(value.file)
+    }
+  }, [open, value])
+  return nodes
 }

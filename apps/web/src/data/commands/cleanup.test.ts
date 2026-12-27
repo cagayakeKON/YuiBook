@@ -1,10 +1,12 @@
 import 'fake-indexeddb/auto'
+import { favoriteRecord } from '@yuibook/shared'
 import { expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { connectCloud } from '../content/cloud.ts'
 import { CONTENT_DB, Files } from '../content/files.ts'
 import { createDataStore } from '../store.ts'
 import { createCleanup } from './cleanup.ts'
+import { holdPictures } from './pictures.ts'
 
 async function setup() {
   const store = createDataStore()
@@ -254,4 +256,37 @@ test('删除前无法确认其他设备上的记录时保留待清理项和内�
     vi.unstubAllGlobals()
     connectCloud(null)
   }
+})
+
+test('清查询缓存后次要出处仍能看图和完整解释，最后解除的撤销期也不清图', async () => {
+  const { store, db, clean } = await setup()
+  const path = 'answers/book-photo'
+  const image = 'answer:' + path
+  const text = '本日休業'
+  const snapshot = { kind: 'sentence', query: text, meaning: '今天休息', lang: 'ja', note: '告示', origin: { image, text, index: 0, translation: '今天休息' }, parts: [{ text: '休業', lemma: '休業', meaning: '休息' }] }
+  const id = 'one'
+  const record = favoriteRecord.parse({ id, text, lang: 'ja', kind: 'sentence', source: { from: 'own' }, otherSources: [{ source: { from: 'lookup', image, index: 0 }, result: snapshot }], createdAt: 1, updatedAt: 1 })
+  store.write([{ collection: 'favorites', id, record }])
+  await db.files.bulkPut([
+    { path, data: 'keep' },
+    { path: 'answers/unused', data: 'discard' },
+  ])
+  await db.answers.put({ key: 'old', result: record.otherSources?.[0]?.result ?? null, talks: [], madeAt: 1, cost: 1, model: 'mock' })
+  const scope = await clean.preview(null, 'explain')
+  expect(scope.pictures).toBe(1)
+  await clean.clear(null, 'explain', scope)
+  expect(await db.answers.count()).toBe(0)
+  expect(await db.files.get('answers/unused')).toBeUndefined()
+  expect((await db.files.get(path))?.data).toBe('keep')
+  expect(store.getState().records.favorites.get(id)?.otherSources?.[0]?.result).toMatchObject(snapshot)
+  const release = holdPictures([record])
+  try {
+    store.write([{ collection: 'favorites', id, record: null }])
+    await clean.clear(null, 'explain')
+    expect((await db.files.get(path))?.data).toBe('keep')
+  } finally {
+    release()
+  }
+  await clean.clear(null, 'explain')
+  expect(await db.files.get(path)).toBeUndefined()
 })

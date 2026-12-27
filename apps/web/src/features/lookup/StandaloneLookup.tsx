@@ -4,18 +4,18 @@ import { nativeLanguages } from '@yuibook/languages'
 import { type ComponentType, createContext, memo, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, screenOf, useData, useNativeLang, withSentence } from '../../data/index.ts'
+import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, screenOf, setSettings, useData, useNativeLang, withSentence } from '../../data/index.ts'
 import { answering } from '../../engine/explain/index.ts'
-import { useQuotes } from '../../engine/quotes.ts'
+import { useBookQuote } from '../../engine/quotes.ts'
 import { deviceKind, shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
-import { BookText, Icon, IconButton, useBackLayers, useWidth } from '../../ui/index.ts'
+import { BookText, Icon, IconButton, Pick, useBackLayers, useWidth } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
-import { PhoneLookupHome, type SearchPosition } from './PhoneLookupHome.tsx'
+import { Passages, PhoneLookupHome, type SearchPosition } from './PhoneLookupHome.tsx'
 import { CompactAskForm, HomeComposer } from './StandaloneComposer.tsx'
 import { LandscapeArt, StandaloneExamples } from './StandaloneExamples.tsx'
-import { AllHistoryView, HistoryRail, RecentHistoryCard } from './StandaloneHistory.tsx'
+import { AllHistoryView, HistoryRail, HistorySource, RecentHistoryCard } from './StandaloneHistory.tsx'
 import { PhoneResultExtras, StandaloneFollowUpDock, StandaloneResultBody, TopActions, useStandaloneFollowUp } from './StandaloneResult.tsx'
 import { StandaloneWaiting } from './StandaloneWaiting.tsx'
 import { lookup, lookupScroll, useLookup } from './store.ts'
@@ -85,6 +85,7 @@ const Skyline = styled('div')({
 const Passage = styled('figure')({
   margin: '0 2px 20px',
   maxWidth: '60%',
+  '@media(max-width:1239px)': { maxWidth: '100%', margin: '6px 0 22px', color: role('on-surface'), '& > blockquote': { fontSize: typeSize.subtitle, lineHeight: 1.6, WebkitLineClamp: 4 } },
   color: role('on-primary-container'),
   '& > blockquote': {
     margin: 0,
@@ -105,7 +106,7 @@ const Passage = styled('figure')({
 
 /** 和书架摊开的那一页共用阅读位置，只取已载入的原文。 */
 const BookQuote = memo(function BookQuote({ book }: { book: Book }) {
-  const line = useQuotes((s) => (s.on ? s.books[book.id]?.quote : undefined))
+  const line = useBookQuote(book.id)
   if (!line) return null
   const chapter = book.chapterAt(line.index)?.title || book.section
   return (
@@ -220,6 +221,7 @@ const plain = { asking: false, slow: false, trouble: null, offer: false, ask: ()
 /** 独立查询详情只共享学习内容，页面导航和操作始终由查询页负责。 */
 export interface PhoneTextProps {
   result: ResultView
+  wide?: boolean
   study: Whole['study']
   children: ReactNode
 }
@@ -232,7 +234,7 @@ function ResultWithDock(props: Presentation) {
   const TextDetail = useContext(PhoneTextSlot)
   const { t } = useTranslation('favorites')
   const [pinned, setPinned] = useState(false)
-  if (!phone || writing || r.kind === 'image' || !TextDetail) return <WithComposer {...props} />
+  if (!phone || writing || r.kind === 'image' || r.kind === 'sentence' || !TextDetail) return <WithComposer {...props} />
   return (
     <>
       <ResultTopBar>
@@ -256,6 +258,7 @@ function ResultWithDock(props: Presentation) {
 }
 
 function WithComposer({ whole, writing = false, header, scrollRef }: Presentation) {
+  const TextDetail = useContext(PhoneTextSlot)
   const followUp = useStandaloneFollowUp(whole.r)
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm')) && !writing
   return (
@@ -268,7 +271,18 @@ function WithComposer({ whole, writing = false, header, scrollRef }: Presentatio
       )}
       <ResultScroll ref={scrollRef}>
         {!phone && header}
-        <StandaloneResultBody whole={whole} writing={writing} followUp={followUp} />
+        <StandaloneResultBody
+          whole={whole}
+          writing={writing}
+          followUp={followUp}
+          study={
+            !phone && !writing && TextDetail && whole.study && whole.r.kind === 'word' ? (
+              <TextDetail wide result={whole.r} study={whole.study}>
+                {null}
+              </TextDetail>
+            ) : null
+          }
+        />
       </ResultScroll>
       {!writing && <StandaloneFollowUpDock r={whole.r} state={followUp} />}
     </>
@@ -341,6 +355,9 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const storeQuery = useLookup((s) => s.query)
   const asking = useLookup((s) => (s.status === 'waiting' || s.status === 'error' ? s.query : ''))
   const preferred = useNativeLang()
+  const books = useData((s) => s.library.books)
+  const [origin, filter] = useState('all')
+  const source = origin.startsWith('book/') && !books.some((b) => 'book/' + b.id === origin) ? 'all' : origin
 
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const position = useRef<SearchPosition>({ source: 'all', top: 0, limit: 40 })
@@ -406,7 +423,7 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const code = r ? nativeOf(r) : (native ?? preferred)
   const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
   const languageSource = r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('explainIn', { language })
-  const currentHistoryId = !home && status === 'result' && r ? lookupId(r.lang, r.query) : null
+  const currentHistoryId = !home && status === 'result' && r ? lookupId(r.lang, r.query, r) : null
 
   const phoneResult = phone && status === 'result' && !!r
   const resultHeader = phoneResult ? (
@@ -451,56 +468,74 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   )
 
   return (
-    <Shell ref={containerRef}>
-      <CenterMain data-scroll={home && !phone && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
-        {home ? (
-          phone ? (
-            <PhoneLookupHome draft={draft} setDraft={setDraft} inputRef={inputRef} position={position} />
-          ) : showAll ? (
-            <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
+    <HistorySource value={source}>
+      <Shell ref={containerRef}>
+        <CenterMain data-scroll={home && !phone && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
+          {home ? (
+            phone ? (
+              <PhoneLookupHome draft={draft} setDraft={setDraft} inputRef={inputRef} position={position} quote={book && <BookQuote book={book} />} />
+            ) : showAll ? (
+              <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
+            ) : (
+              <HomeFlow data-testid={ids.lookup.home} data-desktop={desktop ? '' : undefined}>
+                {desktop && (
+                  <Skyline>
+                    <LandscapeArt />
+                  </Skyline>
+                )}
+                <HomeTitleRow data-desktop={desktop ? '' : undefined}>
+                  <h1>{t('title')}</h1>
+                  <LangBadge>
+                    <Pick
+                      testId={ids.lookup.language}
+                      value={preferred}
+                      label={t('explainIn', { language: nativeLanguages.find((l) => l.code === preferred)?.label ?? preferred })}
+                      groups={[{ options: nativeLanguages.map((l) => ({ value: l.code, label: l.label })) }]}
+                      onChange={(code) => setSettings({ nativeLang: nativeLanguages.find((l) => l.code === code)?.code ?? preferred })}
+                    />
+                  </LangBadge>
+                </HomeTitleRow>
+                {book && <BookQuote book={book} />}
+                <HomeComposer value={draft} onChange={setDraft} inputRef={inputRef} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Icon name="clock" size={18} />
+                  <Pick
+                    testId={ids.lookup.source}
+                    label={t('phone.source')}
+                    value={source}
+                    groups={[{ options: [{ value: 'all', label: t('phone.source') }, { value: 'text', label: t('phone.text') }, { value: 'image', label: t('phone.image') }, ...books.map((b) => ({ value: 'book/' + b.id, label: b.title }))] }]}
+                    onChange={filter}
+                  />
+                </div>
+                {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
+                {draft.trim() && source !== 'text' && source !== 'image' && <Passages key={draft + source} query={draft.trim()} source={source} />}
+                <StandaloneExamples native={preferred} desktopHome={desktop} />
+              </HomeFlow>
+            )
           ) : (
-            <HomeFlow data-testid={ids.lookup.home} data-desktop={desktop ? '' : undefined}>
-              {desktop && (
-                <Skyline>
-                  <LandscapeArt />
-                </Skyline>
+            <>
+              {!phoneResult && (
+                <ResultTopBar>
+                  <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
+                  <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
+                </ResultTopBar>
               )}
-              <HomeTitleRow data-desktop={desktop ? '' : undefined}>
-                <h1>{t('title')}</h1>
-                <LangBadge data-testid={ids.lookup.language}>
-                  <Icon name="translate" size={17} />
-                  <span>{t('explainIn', { language: nativeLanguages.find((x) => x.code === preferred)?.label ?? preferred })}</span>
-                </LangBadge>
-              </HomeTitleRow>
-              {desktop && book && <BookQuote book={book} />}
-              <HomeComposer value={draft} onChange={setDraft} inputRef={inputRef} />
-              {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
-              <StandaloneExamples native={preferred} desktopHome={desktop} />
-            </HomeFlow>
-          )
-        ) : (
-          <>
-            {!phoneResult && (
-              <ResultTopBar>
-                <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
-                <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
-              </ResultTopBar>
-            )}
-            {!phone && compactFocused && (
-              <CompactDisclosure>
-                <Icon name="shield" size={14} />
-                <span>{t('ask.imageHint')}</span>
-              </CompactDisclosure>
-            )}
-            {status === 'result' && r ? <StandaloneShown key={`${turn}:${r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`}`} r={r} header={resultHeader} scrollRef={setScrollEl} /> : <StandaloneAsked key={turn} book={book} header={resultHeader} scrollRef={setScrollEl} />}
-          </>
+              {!phone && compactFocused && (
+                <CompactDisclosure>
+                  <Icon name="shield" size={14} />
+                  <span>{t('ask.imageHint')}</span>
+                </CompactDisclosure>
+              )}
+              {status === 'result' && r ? <StandaloneShown key={`${turn}:${r.ref.type === 'favorite' ? r.ref.id : `${r.kind}/${r.query}`}`} r={r} header={resultHeader} scrollRef={setScrollEl} /> : <StandaloneAsked key={turn} book={book} header={resultHeader} scrollRef={setScrollEl} />}
+            </>
+          )}
+        </CenterMain>
+        {showRail && (
+          <RightRail aria-label={t('history.recent')}>
+            <HistoryRail query={home ? draft : again.trim() === asking.trim() ? '' : again} currentId={currentHistoryId} />
+          </RightRail>
         )}
-      </CenterMain>
-      {showRail && (
-        <RightRail aria-label={t('history.recent')}>
-          <HistoryRail query={home ? draft : again.trim() === asking.trim() ? '' : again} currentId={currentHistoryId} />
-        </RightRail>
-      )}
-    </Shell>
+      </Shell>
+    </HistorySource>
   )
 }

@@ -6,7 +6,6 @@ interface ShelfState {
   /** 书脊的顺序。换一本书时，两本交换位置，别的不动 */
   order: string[]
   filter: ShelfFilter
-  sort: 'recent' | 'title'
   phoneSort: 'recent' | 'title' | 'author' | 'progress'
   phoneStatus: 'all' | 'ongoing' | 'unread' | 'finished'
   list: boolean
@@ -18,7 +17,7 @@ interface ShelfState {
   phoneFilters?: Pick<ShelfState, 'filter' | 'phoneStatus' | 'phoneSort'>
   quote: number
 }
-export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', phoneSort: 'recent', phoneStatus: 'all', list: false, translation: true, query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
+export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', phoneSort: 'recent', phoneStatus: 'all', list: false, translation: true, query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
 export const setShelf = (change: Partial<ShelfState>): void => useShelf.setState(change)
 
 /** 书架先展示八条摘要，展开后按两百句追加，保留后面的命中。 */

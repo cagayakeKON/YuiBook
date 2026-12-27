@@ -116,3 +116,4 @@ export function useCurrentBook(): Book | undefined {
   const id = useSettings((s) => s.openBookId)
   return useData((s) => s.library.book(id) ?? recentBooks(s)[0] ?? s.library.books[0])
 }
+export { cleanablePictures, holdPictures } from './commands/pictures.ts'
