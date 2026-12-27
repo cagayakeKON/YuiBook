@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { tokenHashOf } from '@yuibook/shared'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { connectCloud } from '../../data/content/cloud.ts'
-import { contentStore, dataStore, editSentence, explainKey, explainPrefix, explainTable, getData, loadAround, loadChapters, run as runCommand, showExplains, sumOf, updateBook } from '../../data/index.ts'
+import { contentStore, dataStore, editSentence, explainKey, explainPrefix, explainTable, getData, loadAround, loadChapters, removeBook, run as runCommand, showExplains, sumOf, updateBook } from '../../data/index.ts'
 import { createJobTable } from '../../data/jobs/index.ts'
 import { startData } from '../../data/start.ts'
 import { diagnostics } from '../../diagnostics.ts'
@@ -89,6 +89,55 @@ test('编号里写着要做什么，读得回来', () => {
 })
 
 describe('准备一章', () => {
+  test('只改译文后重新导入，同文换分词只补受影响的句子，手写译文仍在', async () => {
+    const old = '高校生 が/ADP 来た/VERB'
+    const changed = '高校 生 が/ADP 来た/VERB'
+    const id = await fresh([[old, old, old]])
+    const t = fakeText()
+    const prepare = async () => {
+      await finish(t, aimAt(id), { table: explainTable })
+      showExplains()
+    }
+    t.service.answer = async (ask) => ({ text: answerTo(textOf(ask), () => ({ structure: '旧结构' })) })
+    await prepare()
+    const s = book(id).sentences[0]
+    if (!s) throw Error('没有第一句')
+    expect(s.structure).toBe('旧结构')
+    runCommand(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: ['我的译文'], structure: s.structure, words: s.words }))
+    runCommand(removeBook({ bookId: id }))
+    await shelve(id, [[changed, changed, old]])
+    const progress = async () => {
+      const b = book(id)
+      const chapter = b.chapters[0]
+      if (!chapter) throw Error('没有章')
+      const keys = new Set((await explainTable.under(explainPrefix(id, 'zh-Hans'))).map((r) => r.key))
+      return explainedIn(b, chapter, keys)
+    }
+    const unloaded = await progress()
+    await loadChapters(id, ['c001'])
+    const [edited, control, same] = book(id).sentences
+    expect(control?.explained).toBe('no')
+    expect(same?.explained).toBe('yes')
+    expect(edited).toMatchObject({ translation: '我的译文', structure: '', tokenHash: control?.tokenHash, explained: 'no' })
+    expect(edited?.words).toEqual(control?.words)
+    expect(edited?.words.map((w) => w.lemma)).toEqual(['高校', '生', 'が', '来た'])
+    expect(unloaded).toEqual({ done: 1, total: 3 })
+    expect(await progress()).toEqual(unloaded)
+    expect(t.asked).toHaveLength(1)
+    // 旧编辑框也只能提交手写的变化，不能把已过时的切法一起写回来。
+    runCommand(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: ['又改过的译文'], structure: s.structure, words: s.words, from: { native: 'zh-Hans', translation: s.translation, structure: s.structure, words: s.words } }))
+    expect(book(id).sentences[0]?.words).toEqual(control?.words)
+    t.service.answer = async (ask) => ({ text: answerTo(textOf(ask), () => ({ structure: '新结构' })) })
+    await prepare()
+    expect(t.texts()[1]?.match(/^\[\d+\] 高校生/gm)).toHaveLength(2)
+    expect(book(id).sentences[0]).toMatchObject({ translation: '又改过的译文', structure: '新结构', explained: 'yes' })
+    expect(book(id).sentences[0]?.words[0]?.meaning).toContain('高校')
+    expect(await progress()).toEqual({ done: 3, total: 3 })
+    dataStore.setContent([[id, await contentStore.load(book(id).record)]])
+    expect(await progress()).toEqual({ done: 3, total: 3 })
+    await prepare()
+    expect(t.asked).toHaveLength(2)
+  })
   test('排队期间改了原形读音，跳过旧分词，下次只请求改过的一句', async () => {
     const t = fakeText()
     const id = await fresh([LINES.slice(0, 3)])

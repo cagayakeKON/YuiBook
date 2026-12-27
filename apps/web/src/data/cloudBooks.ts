@@ -5,7 +5,7 @@ import { cleanablePictures } from './commands/pictures.ts'
 import { cloud } from './content/cloud.ts'
 import { withFiles } from './content/files.ts'
 import { type ExplainRow, explainKey } from './explains/index.ts'
-import { contentStore, dataStore, explainTable, finder, getData, run } from './index.ts'
+import { contentStore, dataStore, explainTable, finder, getData, refreshEditedTokens, run } from './index.ts'
 import { readLater, syncLater } from './notices.ts'
 import type { SyncPorts } from './sync/index.ts'
 
@@ -33,7 +33,7 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
   const bookId = bookOf(path)
   if (!from.success || !to.success || !bookId) return
   const moves = movesBetween(from.data, to.data)
-  if (!moves.size) return
+  if (!moves.size) return refreshEditedTokens(bookId, to.data)
   const { chapter } = to.data
   const swap = <R extends { key: string }>(rows: R[], next: (row: R) => R): [string[], R[]] => [rows.map((r) => r.key), rows.map(next)]
   await withFiles((db) =>
@@ -69,6 +69,7 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
   )
   // 缓存写失败会重试，本次不能提前移动进度、书签和原文修改。
   run(moveSentences({ bookId, moves: Object.fromEntries(moves), theirs: to.data }))
+  refreshEditedTokens(bookId, to.data)
 }
 
 /** 读进内存的那些重新读一遍：目录、时间、已经打开的几章。一次换掉，不会闪 */

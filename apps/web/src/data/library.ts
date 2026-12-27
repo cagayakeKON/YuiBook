@@ -2,7 +2,7 @@ import { type Language, language } from '@yuibook/languages'
 import { type AudioTrack, type BookRecord, type ChapterKind, chapterOf, type EditRecord, type Explained, type ExplainPack, explainVersion, type GrammarPoint, isFunctionWord, type OutlineChapter, type Piece, sentenceId, type TextBlock, type TextMark, type TextPack, type TextSentence, type Word } from '@yuibook/shared'
 import type { BookContent } from './content/index.ts'
 import type { Records } from './db/index.ts'
-import { type Filled, fill, type HowExplained, hasLetters, howExplained, pieceFor } from './explained.ts'
+import { currentPiece, type Filled, fill, type HowExplained, hasLetters, howExplained, pieceFor, pieceInOutline } from './explained.ts'
 import type { ExplainRow } from './explains/row.ts'
 
 /** 正文、解释、用户的修改合在一起以后的一句 */
@@ -175,16 +175,19 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
     const edit = byFirst.get(s.id)
     const pieces: (Piece | TextSentence | undefined)[] = edit ? edit.pieces : [s.text]
     const until = edit?.covers.at(-1) ?? s.id
-    for (const p of pieces) {
+    for (const stored of pieces) {
+      const version = versions && info.explainVersions?.[n]
+      const source = stored && original.get(stored.id)
+      const p = stored && 'translation' in stored ? (source ? currentPiece(stored, source) : pieceInOutline(stored, version)) : stored
       if (!p) {
-        versions?.push(info.explainVersions?.[n] ?? '')
+        // 目录能确定未手改分词的版本。混合了手改却还没拿到新正文时，不能把旧解释算作完成。
+        versions?.push(stored && 'sourceTokenHash' in stored && stored.words.some((w) => w.overrides) ? '' : (version ?? ''))
         slots.push({ id: s.id, group: s.id, until: s.id, seconds: s.seconds })
         continue
       }
       const place = { index: from + slots.length, chapter: index, opens: s.paragraph !== last, group: s.id, until }
       versions?.push(explainVersion(p))
       const row = written.get(p.id)?.find((r) => r.text === p.text && r.tokenHash === p.tokenHash)
-      const source = original.get(p.id)
       const unchanged = source?.text === p.text ? source : undefined
       const manual = 'translation' in p ? pieceFor(p, native) : undefined
       const sample = unchanged && packed.get(p.id)

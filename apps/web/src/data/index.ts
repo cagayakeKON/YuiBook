@@ -1,9 +1,11 @@
+import { editId, type TextPack } from '@yuibook/shared'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { background } from '../errors.ts'
 import { createCleanup } from './commands/cleanup.ts'
 import { type Call, createRunner, type Undo } from './commands/core.ts'
 import { fillFavorites } from './commands/favorites.ts'
+import { refreshSentenceTokens } from './commands/sentences.ts'
 import { CONTENT_DB, createContentStore } from './content/index.ts'
 import { gather } from './explains/gather.ts'
 import { createExplainTable } from './explains/index.ts'
@@ -71,6 +73,13 @@ const runner = createRunner(dataStore)
 /** 执行一个改动，返回撤销它的函数 */
 export const run = (call: Call): Undo => runner(call)
 export const getData = (): DataState => dataStore.getState()
+/** 只把有手改且实际换过分词的句子交给命令，正常导入不再遍历词。 */
+export function refreshEditedTokens(bookId: string, text: TextPack) {
+  const edits = getData().records.edits
+  if (!edits.size) return
+  const sentences = text.sentences.filter((s) => edits.get(editId(bookId, s.id))?.pieces.some((p) => p.id === s.id && p.sourceTokenHash && p.sourceTokenHash !== s.tokenHash && p.text === s.text))
+  if (sentences.length) run(refreshSentenceTokens({ bookId, sentences }))
+}
 const explains = gather((change) => {
   dataStore.applyExplains(change)
   // 收藏时还没有解释的，现在补上

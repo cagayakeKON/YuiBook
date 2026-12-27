@@ -12,7 +12,7 @@ export function tokenize(text: string, lang: Language, library: Library): Word[]
     const known = raw?.find((word) => word.at[0] === place?.word.at[0]) ?? place?.word
     const plain: Word = { at: [from, to], lemma: surface, pos: 'X', meaning: '', note: '' }
     if (!known || known.pos === 'PART' || known.pos === 'AUX') return plain
-    const { at: _at, meaning: _meaning, note: _note, reading, ...rest } = known
+    const { at: _at, meaning: _meaning, note: _note, overrides: _overrides, reading, ...rest } = known
     return { ...rest, at: [from, to], meaning: '', note: '', ...(surface.length === known.at[1] - known.at[0] && reading ? { reading } : {}) }
   })
 }

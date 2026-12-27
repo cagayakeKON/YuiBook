@@ -1,4 +1,5 @@
-import { tokenHashOf } from '@yuibook/shared'
+import 'fake-indexeddb/auto'
+import { merge, tokenHashOf } from '@yuibook/shared'
 import * as fc from 'fast-check'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
@@ -41,6 +42,45 @@ const wellFormed = (bookId = 'yume') => {
 }
 
 describe('改一句', () => {
+  test('两端分别改合句的读音和英文译文，旧的拼接解释不能随译文回来', async () => {
+    switchTo('en')
+    await shelf.store.retryExplanations('yume')
+    shelf.run(mergeSentence(at(2)))
+    const record = () => {
+      const [r] = shelf.get().records.edits.values()
+      if (!r) throw Error('没有合句记录')
+      return r
+    }
+    const base = record()
+    const before = shelf.sentence(2)
+    expect(base.pieces[0]?.byNative?.en?.joined?.translation).toBeTruthy()
+    const undo = shelf.run(editSentence({ ...at(2), texts: [before.text], translations: [before.translation], structure: before.structure, words: before.words.map((w, i) => (i ? w : { ...w, reading: 'かわった' })) }))
+    const one = record()
+    expect(one.pieces[0]?.byNative?.en?.joined).toBeUndefined()
+    undo()
+    shelf.run(edit(2, [before.text], ['My own text']))
+    const two = record()
+    expect(shelf.sentence(2)).toMatchObject({ explained: 'yes', words: before.words, structure: before.structure })
+    const same = merge('edits', { record: base, at: 1 }, { record: base, at: 2 }, { record: two, at: 3 }).record
+    expect(same?.pieces[0]?.byNative?.en?.joined).toEqual(base.pieces[0]?.byNative?.en?.joined)
+    for (const time of [2, 4]) {
+      const merged = merge('edits', { record: base, at: 1 }, { record: one, at: time }, { record: two, at: 3 }).record
+      if (!merged) throw Error('没有合并结果')
+      shelf.store.write([{ collection: 'edits', id: merged.id, record: merged }])
+      const s = shelf.sentence(2)
+      expect(s.tokenHash).toBe(tokenHashOf(s.words))
+      expect(s.words[0]?.reading).toBe('かわった')
+      expect(s.translation).toBe('My own text')
+      expect(merged.pieces[0]?.byNative?.en?.joined).toBeUndefined()
+      expect(s).toMatchObject({ structure: '', explained: 'no' })
+      expect(s.words.every((w) => !w.meaning)).toBe(true)
+    }
+    // 如果收到了来自不同版本的拼接内容，读取时仍须核对，不只在合并时过滤。
+    const piece = one.pieces[0]
+    if (!piece) throw Error('没有合句')
+    shelf.store.write([{ collection: 'edits', id: one.id, record: { ...one, pieces: [{ ...piece, byNative: two.pieces[0]?.byNative }] } }])
+    expect(shelf.sentence(2)).toMatchObject({ translation: 'My own text', structure: '', explained: 'no' })
+  })
   test('拆开时按各自的位置计算分词指纹，原样合回就能复用原解释', () => {
     const original = shelf.sentence(2)
     const cut = original.text.indexOf('、') + 1
