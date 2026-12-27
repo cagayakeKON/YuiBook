@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1254"
+    android:viewportHeight="1254">
+    <!-- 通知栏和桌面主题图标只使用透明度。挖空太阳，加宽书脊，保留翻起的纸页。 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M96,405 Q96,388 107,377 C213,258 498,294 586,436 V1027 C469,960 271,938 128,1010 Q96,1024 96,985 Z
+                          M341,426 a125,125 0,1 0,0 250 a125,125 0,1 0,0 -250 Z"/>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M666,436 C729,336 808,311 909,301 C1032,291 1102,268 1140,202 Q1154,183 1159,218 C1181,361 1127,684 946,835 C851,912 724,926 666,1027 Z"/>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.58"
+        android:pathData="M1136,682 V982 Q1136,1019 1109,1006 Q983,953 839,978 C976,910 1069,847 1136,682 Z"/>
+</vector>
