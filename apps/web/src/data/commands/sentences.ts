@@ -19,7 +19,7 @@ function ownOf(c: PlanContext, book: Book, s: Sentence): Piece {
   if (mine) return mine
   const pack = c.content.get(book.id)?.text.find((p) => p.chapter === book.chapters[s.chapter]?.id)
   const source = pack?.sentences.find((x) => x.id === s.id)
-  return plainPiece(source ?? s)
+  return plainPiece(source ?? { ...s, words: s.cut ?? s.words })
 }
 /** 从第 from 句起，count 句换成 pieces。碰到的几条修改合成一条，记在第一句上 */
 export function planReplace(c: PlanContext, book: Book, from: number, count: number, pieces: Piece[]): Write[] {
@@ -108,8 +108,16 @@ export const editSentence = defineCommand({
           const meaning = editing && before?.meaning !== w.meaning ? w.meaning : (kept?.meaning ?? '')
           const note = editing && before?.note !== w.note ? w.note : (kept?.note ?? '')
           // AI 换过的原形是解释的一部分，用户没有动这个词就不存，重新解释时才换得掉
-          const touched = !kept || !before || before.lemma !== w.lemma || before.reading !== w.reading
-          return { ...(!touched ? kept : kept?.lemma === w.lemma ? { ...kept, ...w } : w), at: w.at, meaning, note }
+          if (!kept || !before) return { ...w, meaning, note }
+          return {
+            ...kept,
+            ...(before.lemma !== w.lemma && { lemma: w.lemma }),
+            ...(before.pos !== w.pos && { pos: w.pos }),
+            ...(before.reading !== w.reading && { reading: w.reading }),
+            ...(before.lemmaReading !== w.lemmaReading && { lemmaReading: w.lemmaReading }),
+            meaning,
+            note,
+          }
         })
         const translations = editing && changed ? x.translations : [own.translation]
         const structure = editing && x.structure !== seen.structure ? x.structure : own.structure

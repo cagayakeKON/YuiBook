@@ -1,3 +1,4 @@
+import { explainKey, explainVersion } from '@yuibook/shared'
 import { beforeAll, expect, test } from 'vitest'
 import type { Book, Chapter, Job } from '../../data/index.ts'
 import { explainJob } from '../../engine/explain/index.ts'
@@ -71,8 +72,10 @@ test('还没有导入好的一章不能选；只有几句的附页不列', () =>
   ).toEqual([true, false, true, false])
 })
 test('目录里的四种样子', () => {
-  const bare = { ...first, blocks: null }
-  const at = (n: number, busy = false) => stateOf(book, bare as Chapter, new Set(book.ids.slice(first.from, first.from + n)), busy).state
+  const sentences = book.sentences.filter((s) => s !== undefined)
+  const bare = { ...first, blocks: null, explainVersions: sentences.map(explainVersion) }
+  const keys = sentences.map((s) => explainKey(book.id, book.record.explainLang, s))
+  const at = (n: number, busy = false) => stateOf({ ...book, sentences: [] }, bare, new Set(keys.slice(0, n)), busy).state
   expect([at(0), at(1), at(first.count), at(1, true)]).toEqual(['none', 'some', 'all', 'busy'])
 })
 test('念出来多久按平均一句多长算；几章合起来', () => {

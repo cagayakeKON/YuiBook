@@ -4,13 +4,14 @@ import type { FavoriteDraft } from '../commands/favorites.ts'
 
 /** 一句的解释。一句一行，边做边存时互不影响 */
 export interface ExplainRow extends Explained {
-  /** 书、母语、句子的编号、原文 */
+  /** 书、解释语言、句子编号、原文哈希、分词指纹 */
   key: string
   bookId: string
   native: string
   sentenceId: string
   /** 解释的是什么原文。改过原文就对不上了，改回来还在 */
   text: string
+  tokenHash: string
   /** 对方不肯回答这一句。记下来，不反复花钱去试 */
   refused?: true
   /** 哪个模型、第几版提示词写的，是不是半价。都只是记着，换了不重做 */
@@ -70,8 +71,6 @@ export const talkKey = (native: string, r: Pick<LookupResult, 'lang' | 'kind' | 
   return 't/' + native + '/' + r.lang + '/' + r.kind + '/' + brief(r.query) + (context ? '//' + brief(context) : '')
 }
 
-/** 一本书的，或者一章的 */
-export const explainPrefix = (bookId: string, native: string, chapter?: string): string => `${bookId}/${native}/${chapter === undefined ? '' : `${chapter}-`}`
-export const explainKey = (bookId: string, native: string, s: { id: string; text: string }): string => `${explainPrefix(bookId, native)}${s.id}/${hash(s.text).toString(36)}`
+export { explainKey, explainPrefix } from '@yuibook/shared'
 /** 钥匙里的句子编号 */
-export const sentenceIn = (key: string): string => key.split('/').at(-2) ?? ''
+export const sentenceIn = (key: string): string => key.split('/')[2] ?? ''

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { contentStore, explainTable, getData, loadAround, resolveResult, talkKey, useSettings } from '../../data/index.ts'
+import { contentStore, editSentence, explainTable, getData, loadAround, resolveResult, run, talkKey, useSettings } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { answerTo } from '../../testing/explain.ts'
@@ -186,18 +186,18 @@ test('密钥在读和已删除要区分，换密钥、额度恢复、换模型�
 
 test('点一次只做一句，连着读才多做三句，不越到下一章，已做的复用', async () => {
   const { book, sentence } = await loaded()
-  let ids: ReadonlySet<string> = new Set()
+  let keys: ReadonlySet<string> = new Set()
   const off = watchExplained(book.id, book.record.explainLang, (set) => {
-    ids = set
+    keys = set
   })
   try {
     openSentence(book, sentence(0))
     openSentence(book, sentence(0))
-    await vi.waitFor(() => expect(ids.size).toBe(1))
+    await vi.waitFor(() => expect(keys.size).toBe(1))
     expect(requests).toHaveLength(1)
     openSentence(book, sentence(1))
-    await vi.waitFor(() => expect(ids.size).toBe(5))
-    expect(ids.has(sentence(0).id)).toBe(true)
+    await vi.waitFor(() => expect(keys.size).toBe(5))
+    expect(keys.has(keyFor(book, sentence(0)))).toBe(true)
     expect(requests).toHaveLength(5)
     openSentence(book, sentence(4), true)
     await vi.waitFor(() => expect(asking.getState()[keyFor(book, sentence(4))]).toBeUndefined())
@@ -208,6 +208,37 @@ test('点一次只做一句，连着读才多做三句，不越到下一章，�
     expect(requests).toHaveLength(6)
   } finally {
     off()
+  }
+})
+
+test('请求发出后改了原形，迟到的结果不影响新版本，下一次点句才补查', async () => {
+  const { book, sentence } = await loaded()
+  const s = sentence(0)
+  const wait = Promise.withResolvers<void>()
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const result = await fetchLocal(url, init)
+    await wait.promise
+    return result
+  })
+  try {
+    openSentence(book, s, true)
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    run(editSentence({ bookId: book.id, sentenceId: s.id, texts: [s.text], translations: ['我写的'], structure: '', words: s.words.map((w, i) => (i ? w : { ...w, lemma: '別' })) }))
+    wait.resolve()
+    await vi.waitFor(() => expect(asking.getState()[keyFor(book, s)]).toBeUndefined())
+    const current = getData().library.book(book.id)
+    const edited = current?.sentences[0]
+    if (!current || !edited) throw Error('没有修改后的句子')
+    expect(edited).toMatchObject({ translation: '我写的', explained: 'no' })
+    expect(asking.getState()[keyFor(current, edited)]).toBeUndefined()
+    expect(requests).toHaveLength(1)
+    openSentence(current, edited, true)
+    await vi.waitFor(() => expect(getData().library.book(book.id)?.sentences[0]?.explained).toBe('yes'))
+    expect(getData().library.book(book.id)?.sentences[0]?.translation).toBe('我写的')
+    expect(requests).toHaveLength(2)
+  } finally {
+    wait.resolve()
+    vi.stubGlobal('fetch', fetchLocal)
   }
 })
 

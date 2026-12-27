@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tokenHashOf, tokenHashPattern } from './ids.ts'
 
 /** 词性用通用代码（UPOS），小类和变形也是代码，显示时再翻译成界面语言。 */
 export const posCodes = ['NOUN', 'PRON', 'PROPN', 'VERB', 'AUX', 'ADJ', 'ADV', 'CCONJ', 'SCONJ', 'INTJ', 'ADP', 'PART', 'DET', 'NUM', 'X', 'PUNCT'] as const
@@ -22,11 +23,13 @@ export const textWord = z.object({
 })
 /** 原书印在字上的东西，按位置记，永远不改：注音、强调、夹在字里的图、注释 */
 export const textMark = z.object({ at: range, type: z.enum(['ruby', 'em', 'image', 'note']), value: z.string().optional() })
+const tokenHash = z.string().regex(tokenHashPattern)
 export const textSentence = z.object({
   id: z.string(),
   paragraph: z.number().int(),
   text: z.string(),
   words: z.array(textWord),
+  tokenHash,
   marks: z.array(textMark).optional(),
 })
 /** 一章从上到下有什么。文字只写第几段，内容在 sentences 里 */
@@ -79,7 +82,7 @@ export function parseTextPackFast(raw: unknown): TextPack {
   let needsDefaultPos = false
   for (let i = 0; i < obj.sentences.length; i++) {
     const s = obj.sentences[i] as Record<string, unknown> | null
-    if (!s || typeof s !== 'object' || typeof s.id !== 'string' || typeof s.paragraph !== 'number' || !Number.isInteger(s.paragraph) || typeof s.text !== 'string' || !Array.isArray(s.words)) return textPack.parse(raw)
+    if (!s || typeof s !== 'object' || typeof s.id !== 'string' || typeof s.paragraph !== 'number' || !Number.isInteger(s.paragraph) || typeof s.text !== 'string' || !Array.isArray(s.words) || typeof s.tokenHash !== 'string' || !tokenHashPattern.test(s.tokenHash)) return textPack.parse(raw)
     for (let j = 0; j < s.words.length; j++) {
       const w = s.words[j] as Record<string, unknown> | null
       if (!w || typeof w !== 'object' || !isRange(w.at) || typeof w.lemma !== 'string') return textPack.parse(raw)
@@ -130,6 +133,7 @@ export function parseOutlineFast(raw: unknown): Outline {
       return outline.parse(raw)
     if (c.ruby === undefined) needsDefaults = true
     else if (typeof c.ruby !== 'number' || !Number.isFinite(c.ruby)) return outline.parse(raw)
+    if (c.explainVersions !== undefined && (!Array.isArray(c.explainVersions) || c.explainVersions.some((v) => typeof v !== 'string'))) return outline.parse(raw)
     for (let j = 0; j < c.seconds.length; j++) {
       const sec = c.seconds[j]
       if (typeof sec !== 'number' || !Number.isFinite(sec)) return outline.parse(raw)
@@ -149,6 +153,8 @@ export const outlineChapter = z.object({
   ruby: z.number().default(0),
   /** 每句念一遍大约几秒，有几个就是有几句 */
   seconds: z.array(z.number()),
+  /** 该章分词完成后按原句顺序保存，统计解释进度无需载入正文。 */
+  explainVersions: z.array(z.string()).optional(),
   /** 分词做完了，正文已经存好 */
   done: z.boolean(),
 })
@@ -187,6 +193,7 @@ export function syntaxOf(text: string, value: unknown) {
 }
 export const explainSentence = z.object({
   id: z.string(),
+  sourceVersion: z.string(),
   textVersion: z.number(),
   state: z.enum(['waiting', 'done', 'failed']),
   translation: z.string().default(''),
@@ -235,6 +242,7 @@ export const word = textWord.extend({ meaning: z.string().default(''), note: z.s
 /** 用户改过的一句，或者拆开后的一段 */
 export const piece = z.object({
   id: z.string(),
+  tokenHash,
   text: z.string(),
   translation: z.string(),
   syntax: syntax.optional().catch(undefined),
@@ -275,6 +283,16 @@ export type HeardPack = z.infer<typeof heardPack>
 export type GrammarPoint = z.infer<typeof grammarPoint>
 export type Word = z.infer<typeof word>
 export type Piece = z.infer<typeof piece>
+
+/** 只在写入手改或合并多端修改时调用。合句时拼好的解释也只适用于当时的分词。 */
+export function updatePieceTokens(p: Piece, newJoin = false): Piece {
+  const tokenHash = tokenHashOf(p.words)
+  if (tokenHash === p.tokenHash) return p
+  if (newJoin) return { ...p, tokenHash }
+  const { joined: _, byNative, ...rest } = p
+  const languages = byNative && Object.fromEntries(Object.entries(byNative).map(([key, { joined: _joined, ...own }]) => [key, own]))
+  return { ...rest, tokenHash, ...(languages && { byNative: languages }) }
+}
 
 /** 单词着色和列表分组用的五类：名、动、形、副、其他 */
 export type WordClass = 'noun' | 'verb' | 'adjective' | 'adverb' | 'other'

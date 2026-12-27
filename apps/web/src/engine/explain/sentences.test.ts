@@ -30,6 +30,15 @@ const spent = async () => sumOf(await t.ledger.since('0000'))
 const line = (n: number) => lineOf(`c001-01${n}`, `雨/NOUN が/ADP ${'x'.repeat(n)}/VERB`)
 
 describe('问过的不再请求', () => {
+  test('同文两种切法分别请求，同时重复点同一种只问一次，切回后直接复用', async () => {
+    const changed = lineOf(PHONE.id, '電 話 を/ADP かける/VERB 。/PUNCT')
+    expect(changed.text).toBe(PHONE.text)
+    const [first, second] = await Promise.all([get(PHONE), get(changed), get(changed)])
+    expect(t.asked).toHaveLength(2)
+    expect(first?.words).not.toEqual(second?.words)
+    expect(await get(PHONE, open())).toEqual(first)
+    expect(t.asked).toHaveLength(2)
+  })
   test('关掉再打开，第二遍一次请求都没有', async () => {
     for (const l of [PHONE, GLASSES, LOCK]) await get(l)
     const again = open()

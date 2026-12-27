@@ -3,13 +3,13 @@ import { fallback } from '../../errors.ts'
 import { PER_LETTER } from '../models.ts'
 import type { Pace } from '../openrouter/chat.ts'
 import type { Answer, Ask } from './ask.ts'
-import { type Batch, explainPrompt, PROMPT } from './prompt.ts'
+import { type Batch, explainPrompt, type Line, PROMPT } from './prompt.ts'
 import { isBad, missingWords, type Read, readExplained } from './read.ts'
 
 /** 要解释的一批，和存的时候要用的 */
 export interface Job extends Batch {
   bookId: string
-  keyOf(line: { id: string; text: string }): string
+  keyOf(line: Line): string
 }
 /** 一批的结果：做好的，和没有做好的那几句是为什么 */
 export interface Made {
@@ -30,7 +30,7 @@ const rowOf = (job: Job, r: Pick<Read, 'index' | 'explained'>, answer: Answer, p
   const line = job.lines[r.index]
   if (!line) return []
   const share = line.text.length / (lettersOf(job) || 1)
-  return [{ ...r.explained, key: job.keyOf(line), bookId: job.bookId, native: job.native, sentenceId: line.id, text: line.text, model: answer.model, prompt: PROMPT, flex: pace === 'flex', cost: answer.cost * share, madeAt: now }]
+  return [{ ...r.explained, key: job.keyOf(line), bookId: job.bookId, native: job.native, sentenceId: line.id, text: line.text, tokenHash: line.tokenHash, model: answer.model, prompt: PROMPT, flex: pace === 'flex', cost: answer.cost * share, madeAt: now }]
 }
 /** 对方不肯回答的也记一行，不反复花钱去试 */
 export const refusedRow = (job: Job, index: number, now: number): ExplainRow[] => rowOf(job, { index, explained: { translation: '', structure: '', words: [], phrases: [], grammar: [] } }, { text: '', finish: 'content', model: '', cost: 0 }, 'now', now).map((r) => ({ ...r, refused: true }))

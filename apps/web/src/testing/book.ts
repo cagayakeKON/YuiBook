@@ -1,5 +1,5 @@
 import { language } from '@yuibook/languages'
-import { bookRecord, type Outline, sentenceId, type TextPack } from '@yuibook/shared'
+import { bookRecord, explainVersion, type Outline, sentenceId, type TextPack } from '@yuibook/shared'
 import { addBook, contentStore, dataStore, getData, run } from '../data/index.ts'
 import { lineOf } from './explain.ts'
 
@@ -15,7 +15,7 @@ export async function shelve(id: string, chapters: readonly (readonly string[])[
       kind: 'body',
       sentences: lines.map((source, n) => {
         const line = lineOf(sentenceId(chapter, n + 1), source)
-        return { id: line.id, paragraph: n, text: line.text, words: line.words.map(({ at, lemma, reading, pos }) => ({ at, lemma, pos, ...(reading ? { reading } : {}) })) }
+        return { id: line.id, paragraph: n, text: line.text, tokenHash: line.tokenHash, words: line.words.map(({ at, lemma, reading, pos }) => ({ at, lemma, pos, ...(reading ? { reading } : {}) })) }
       }),
     }
   })
@@ -23,7 +23,7 @@ export async function shelve(id: string, chapters: readonly (readonly string[])[
     version: 1,
     parser: 1,
     pictures: true,
-    chapters: packs.map((p) => ({ id: p.chapter, title: p.title, kind: 'body', characters: p.sentences.reduce((n, s) => n + s.text.length, 0), images: 0, ruby: 0, seconds: p.sentences.map((s) => lang.seconds(s.text)), done: true })),
+    chapters: packs.map((p) => ({ id: p.chapter, title: p.title, kind: 'body', characters: p.sentences.reduce((n, s) => n + s.text.length, 0), images: 0, ruby: 0, explainVersions: p.sentences.map(explainVersion), seconds: p.sentences.map((s) => lang.seconds(s.text)), done: true })),
   }
   await contentStore.putAll({ [`books/${id}/outline.json`]: outline, ...Object.fromEntries(packs.map((p) => [`books/${id}/text/${p.chapter}.json`, p])) })
   dataStore.setContent([[id, { outline, text: [], explain: [], timing: {} }]])

@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { filler, makeEpub } from '@yuibook/importer/testing'
 import { testDictionary } from '@yuibook/languages/testing'
+import { explainKey, explainVersion, tokenHashOf } from '@yuibook/shared'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
-import { contentStore, dataStore, finder, getData, loadChapters, removeBook, run, setProgress } from '../../data/index.ts'
+import { contentStore, dataStore, explainTable, finder, getData, loadChapters, removeBook, run, setProgress, showExplains } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { readSample } from '../../testing/shelf.ts'
 import { queue } from '../queue/index.ts'
@@ -68,6 +69,25 @@ test('看不出语言就不乱猜', () => {
 })
 
 describe('导入一本书', () => {
+  test('原书重新导入，首章直接复用同分词的解释，另一句的旧切法不算完成', async () => {
+    const bytes = new TextEncoder().encode('鳥が飛ぶ。\n雨が降った。')
+    const { id, finished } = await start(bytes)
+    await finished
+    const native = book(id).record.explainLang
+    const rows = book(id).sentences.map((s, i) => {
+      if (!s) throw Error('没有首章')
+      const tokenHash = i ? tokenHashOf([]) : s.tokenHash
+      return { key: explainKey(id, native, { ...s, tokenHash }), bookId: id, native, sentenceId: s.id, tokenHash, text: s.text, translation: '保存的译文', structure: '', words: s.words.map(({ at }) => ({ at, meaning: '词义' })), phrases: [], grammar: [], model: 'other', prompt: 1, flex: false, cost: 0, madeAt: 1 }
+    })
+    await explainTable.put(rows)
+    showExplains()
+    run(removeBook({ bookId: id }))
+    await (await start(bytes)).finished
+    expect(book(id).sentences.map((s) => [s?.translation, s?.explained])).toEqual([
+      ['保存的译文', 'yes'],
+      ['', 'no'],
+    ])
+  })
   test('马上放上书架，句数一开始就知道；做完以后每章都能读，注音、插图都在', async () => {
     const { id, finished } = await start(epub())
     const early = book(id)
@@ -78,6 +98,12 @@ describe('导入一本书', () => {
     expect(jobOf(id)).toBeUndefined()
     expect(getData().content.get(id)?.outline).toMatchObject({ pictures: true })
     expect(book(id).chapters.every((c) => c.done)).toBe(true)
+    const saved = await contentStore.load(book(id).record)
+    const packs = await contentStore.loadText(book(id).record, book(id).record.chapters)
+    for (const [i, pack] of packs.entries()) {
+      expect(saved.outline?.chapters[i]?.explainVersions).toEqual(pack.sentences.map(explainVersion))
+      expect(pack.sentences.every((s) => s.tokenHash === tokenHashOf(s.words))).toBe(true)
+    }
 
     await loadChapters(id, ['c001', 'c002'])
     const now = book(id)

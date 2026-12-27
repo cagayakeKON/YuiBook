@@ -1,8 +1,13 @@
+import { explainVersion, tokenHashOf } from '@yuibook/shared'
 import type { AnswerRow, ExplainRow, SoundRow, UsageRow } from '@yuibook/web/src/data/index.ts'
 import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
 type Use = UsageRow['use']
+const seed = (free: boolean) => {
+  const sentence = { text: '雨が降る。', tokenHash: tokenHashOf([]) }
+  return { free, ...sentence, version: explainVersion(sentence) }
+}
 /** 设置里的用量 */
 export class Usage extends Base {
   readonly total = this.get(ids.settings.usageTotal)
@@ -38,7 +43,7 @@ export class Usage extends Base {
 
   /** 放进一年的用量、几本书的朗读和解释，不用真的去做。要在打开应用以后。free 时今天用过几次，都没花钱 */
   pretend = ({ free = false } = {}) =>
-    this.page.evaluate(async (free) => {
+    this.page.evaluate(async ({ free, text, tokenHash, version }) => {
       const open = (name: string) =>
         new Promise<IDBDatabase>((done, fail) => {
           const r = indexedDB.open(name)
@@ -77,7 +82,7 @@ export class Usage extends Base {
       await put('yuibook-usage', 'days', rows)
       const said = (key: string, seconds: number, cost: number): SoundRow => ({ key, lang: 'ja', voice: 'Sulafat', model: '', text: '', file: key, from: 0, to: seconds, input: 1, output: 1, cost, uses: 0, madeAt: 1 })
       await put('yuibook-content', 'sounds', [...Array.from({ length: 60 }, (_, i) => said(`s/yume/Sulafat/x${i}`, 900, 0.03)), ...Array.from({ length: 9 }, (_, i) => said(`s/oz/Sulafat/x${i}`, 400, 0.01)), said('w/ja/Sulafat/雨/', 1, 0.0002)])
-      const explained = (n: number): ExplainRow => ({ key: `yume/zh-Hans/x${n}`, bookId: 'yume', native: 'zh-Hans', sentenceId: `c009-${n}`, text: '雨が降る。', translation: '下雨了。', structure: '', words: [], phrases: [], grammar: [], model: 'm', prompt: 1, flex: false, cost: 0.002, madeAt: 1 })
+      const explained = (n: number): ExplainRow => ({ key: `yume/zh-Hans/c009-${n}/${version}`, bookId: 'yume', native: 'zh-Hans', sentenceId: `c009-${n}`, text, tokenHash, translation: '下雨了。', structure: '', words: [], phrases: [], grammar: [], model: 'm', prompt: 1, flex: false, cost: 0.002, madeAt: 1 })
       await put(
         'yuibook-content',
         'explains',
@@ -85,5 +90,5 @@ export class Usage extends Base {
       )
       const card: AnswerRow = { key: 'c/zh-Hans/ja/x//', result: null, talks: [], model: 'm', cost: 0.005, madeAt: 1 }
       await put('yuibook-content', 'answers', [card])
-    }, free)
+    }, seed(free))
 }

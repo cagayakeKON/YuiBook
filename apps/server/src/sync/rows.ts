@@ -1,4 +1,4 @@
-import { type CloudRow, type RowsPulled, type RowsPushed, type ShelvesChanged, same } from '@yuibook/shared'
+import { type CloudRow, matchesExplanation, type RowsPulled, type RowsPushed, type ShelvesChanged, same } from '@yuibook/shared'
 import { Refused } from '../auth/accounts.ts'
 import { type Db, epochOf } from '../db/index.ts'
 
@@ -57,6 +57,7 @@ export function rowsIn(db: Db) {
       const book = /^(?:explains|sounds)\/(.+)$/.exec(shelf)?.[1]
       if (book && rows.some((r) => r.body) && db.prepare('SELECT 1 FROM erased_books WHERE account=? AND book=?').get(account, book)) throw new Refused('notFound')
       if (clear) throw new Refused('badRequest')
+      if (shelf.startsWith('explains/') && rows.some((row) => !matchesExplanation(shelf, row))) throw new Refused('badRequest')
       const deferred: string[] = []
       const saved: RowsPushed['saved'] = []
       const back: CloudRow[] = []

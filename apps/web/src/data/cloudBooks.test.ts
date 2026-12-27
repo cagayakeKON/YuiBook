@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { type BookRecord, bookRecord, type TextPack } from '@yuibook/shared'
+import { type BookRecord, bookRecord, type TextPack, tokenHashOf } from '@yuibook/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../diagnostics.ts'
 import { shelve } from '../testing/book.ts'
@@ -116,7 +116,7 @@ const chapter = async (id: string) => {
   run(setProgress({ bookId: id, sentenceId: 'c001-0002' }))
   const path = `books/${id}/text/c001.json`
   const mine = (await contentStore.read(path)) as TextPack
-  const theirs = { ...mine, sentences: [{ id: 'c001-0001', paragraph: 0, text: '春雨', words: [] }] }
+  const theirs = { ...mine, sentences: [{ id: 'c001-0001', paragraph: 0, text: '春雨', words: [], tokenHash: tokenHashOf([]) }] }
   return { mine, theirs, path }
 }
 
@@ -125,9 +125,11 @@ test('改用云端分句时，进度、解释、朗读和时间一起跟着句�
   const id = 'c001-0002'
   const db = new Files(CONTENT_DB)
   const time = 'books/move/timing/user1/c001.json'
-  const key = explainKey('move', 'zh-Hans', { id, text: '雨' })
+  const tokenHash = mine.sentences[1]?.tokenHash
+  if (!tokenHash) throw new Error('没有第二句')
+  const key = explainKey('move', 'zh-Hans', { id, text: '雨', tokenHash })
   try {
-    await db.explains.put({ key, bookId: 'move', sentenceId: id, text: '雨', native: 'zh-Hans', model: 'm', prompt: 1, flex: false, madeAt: 1, cost: 1, translation: '雨', structure: '', phrases: [], grammar: [], words: [] })
+    await db.explains.put({ key, tokenHash, bookId: 'move', sentenceId: id, text: '雨', native: 'zh-Hans', model: 'm', prompt: 1, flex: false, madeAt: 1, cost: 1, translation: '雨', structure: '', phrases: [], grammar: [], words: [] })
     await db.sounds.put({ key: `s/move/v/${id}`, lang: 'ja', voice: 'v', text: '雨', model: 'm', file: 'a.mp3', from: 0, to: 1, input: 1, output: 1, cost: 1, uses: 1, madeAt: 1 })
     await db.files.put({ path: time, data: timing })
     for (const other of [null, mine]) expect(await syncPorts.keepsMine(path, mine, async () => other)).toBe(false)
@@ -135,7 +137,7 @@ test('改用云端分句时，进度、解释、朗读和时间一起跟着句�
     expect(await syncPorts.keepsMine(path, mine, async () => theirs)).toBe(false)
     expect(getData().records.progress.get('move')?.sentenceId).toBe('c001-0001')
     expect(await db.explains.get(key)).toBeUndefined()
-    expect(await db.explains.get(explainKey('move', 'zh-Hans', { id: 'c001-0001', text: '雨' }))).toMatchObject({ sentenceId: 'c001-0001', text: '雨' })
+    expect(await db.explains.get(explainKey('move', 'zh-Hans', { id: 'c001-0001', text: '雨', tokenHash }))).toMatchObject({ sentenceId: 'c001-0001', text: '雨' })
     expect(await db.sounds.get('s/move/v/c001-0001')).toMatchObject({ text: '雨' })
     expect((await db.files.get(time))?.data).toEqual({ ...timing, starts: { 'c001-0001': 3 }, ends: { 'c001-0001': 4 } })
   } finally {

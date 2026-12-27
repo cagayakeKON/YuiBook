@@ -2,6 +2,8 @@ import type { Word } from '@yuibook/shared'
 import type { ItemSettlement, NativeHandoffPhase, NativeHandoffRow } from '../../data/index.ts'
 import type { Batch, Line, Name } from '../explain/prompt.ts'
 
+export { digestStrings } from '@yuibook/shared'
+
 export { HANDOFF_SCHEMA_VERSION, type ItemSettlement, type NativeHandoffKind, type NativeHandoffPhase } from '../../data/index.ts'
 
 /** 纯可序列化词项（显式白名单复制，绝不含函数、闭包或代理对象） */
@@ -9,6 +11,7 @@ export interface SerializableWord {
   at: [number, number]
   lemma: string
   reading?: string
+  lemmaReading?: string
   pos: string
   type?: string
 }
@@ -16,6 +19,7 @@ export interface SerializableWord {
 export interface SerializableExplainLine {
   id: string
   text: string
+  tokenHash: string
   words: SerializableWord[]
 }
 
@@ -73,6 +77,7 @@ function cloneWord(w: Word): SerializableWord {
     at: [Number(w.at[0]), Number(w.at[1])],
     lemma: String(w.lemma),
     ...(w.reading !== undefined ? { reading: String(w.reading) } : {}),
+    ...(w.lemmaReading !== undefined ? { lemmaReading: String(w.lemmaReading) } : {}),
     pos: String(w.pos),
     ...(w.type !== undefined ? { type: String(w.type) } : {}),
   }
@@ -82,6 +87,7 @@ function cloneLine(line: Line): SerializableExplainLine {
   return {
     id: String(line.id),
     text: String(line.text),
+    tokenHash: line.tokenHash,
     words: line.words.map(cloneWord),
   }
 }
@@ -124,21 +130,6 @@ export function toExplainBatch(meta: SerializableExplainItem): Batch {
     names: meta.names,
     lines: meta.lines as unknown as Line[],
   }
-}
-
-/** 计算确定性输入摘要，确保同 jobId 但输入变化时不复用过期原生结果 */
-export function digestStrings(parts: readonly string[]): string {
-  let h1 = 0x811c9dc5
-  let h2 = 0x9e3779b9
-  for (const s of parts) {
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i)
-      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
-      h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0
-    }
-    h1 = Math.imul(h1 ^ 0xff, 0x01000193) >>> 0
-  }
-  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`
 }
 
 /** 构造事务级用量去重键，保证崩溃重放绝不重复入账 */

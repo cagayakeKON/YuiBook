@@ -7,7 +7,7 @@ const BEFORE = 10
 const AFTER = 2
 
 /** 送去的是分词原来的结果。AI 换过原形的，重新解释时才会再指出来 */
-export const lineIn = ({ id, text, words, cut }: Sentence): Line => ({ id, text, words: cut ?? words })
+export const lineIn = ({ id, text, tokenHash, words, cut }: Sentence): Line => ({ id, text, tokenHash, words: cut ?? words })
 /** 问这几句时要带上的：前后几句、人名、存在哪里。几句要按书里的顺序 */
 export function jobIn(book: Book, list: readonly Sentence[], names: readonly Name[]): Job {
   const [first, last] = [list[0]?.index ?? 0, list.at(-1)?.index ?? 0]

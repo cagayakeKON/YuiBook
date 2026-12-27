@@ -1,9 +1,10 @@
 // 原型提供正文、中文解释和查询示例。英日两种解释在 scripts/samples/。
 // 只在示例书变了以后跑一次：node scripts/samples.mjs
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { explainVersion, tokenHashOf } from '../packages/shared/src/ids.ts'
 import { grammar } from './samples/grammar.mjs'
 import { lookup } from './samples/lookup.mjs'
 import { sentences } from './samples/sentences.mjs'
@@ -114,7 +115,27 @@ const LOOK = {
 
 // 所有原始文件读完、三种解释核对完以后再写。正文编号、词的位置、语法编号只生成一次。
 const files = new Map()
-const write = (path, data) => files.set(join(out, path), `${JSON.stringify(data)}\n`)
+function write(path, data, source) {
+  const target = join(out, path)
+  // 句子成分和图片逐句释义是直接校订在示例文件里的。只沿用仍能逐字对上的标注。
+  if (existsSync(target) && (source || path.startsWith('lookup.'))) {
+    data = structuredClone(data)
+    const old = JSON.parse(readFileSync(target, 'utf8'))
+    if (source) {
+      for (const [i, entry] of data.sentences.entries()) {
+        const syntax = old.sentences.find((s) => s.id === entry.id)?.syntax
+        if (syntax?.map((part) => part.text).join('') === source[i].text) entry.syntax = syntax
+      }
+    } else {
+      for (const entry of data) {
+        const previous = old.find((s) => s.kind === entry.kind && s.query === entry.query)
+        if (previous?.syntax) entry.syntax = previous.syntax
+        if (previous?.lines?.length && entry.kind === 'image') entry.lines = previous.lines
+      }
+    }
+  }
+  files.set(target, `${JSON.stringify(data)}\n`)
+}
 function translatedSentence(text, original, native) {
   const source = sentences[text]
   const line = source?.[native]
@@ -151,24 +172,28 @@ for (const b of books) {
       from = at + w.s.length
       return { w, at: [at, from] }
     })
-    text.push({
+    const tokens = words.map(({ w, at }) =>
+      defined({
+        at,
+        lemma: w.d,
+        reading: w.r !== w.s ? w.r : undefined,
+        lemmaReading: headReading(b.lang, w.d),
+        ...posOf(w.k),
+      }),
+    )
+    const sentence = {
       id: sid(i),
       paragraph,
       text: s.x,
-      words: words.map(({ w, at }) =>
-        defined({
-          at,
-          lemma: w.d,
-          reading: w.r !== w.s ? w.r : undefined,
-          lemmaReading: headReading(b.lang, w.d),
-          ...posOf(w.k),
-        }),
-      ),
-    })
+      words: tokens,
+      tokenHash: tokenHashOf(tokens),
+    }
+    text.push(sentence)
     explain.push(
       defined({
         id: sid(i),
         textVersion: 1,
+        sourceVersion: explainVersion(sentence),
         state: 'done',
         translation: s.t,
         structure: s.a,
@@ -178,10 +203,10 @@ for (const b of books) {
     )
   })
   write(`${b.id}/text/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: text })
-  write(`${b.id}/explain/${EXPLAIN}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: explain })
+  write(`${b.id}/explain/${EXPLAIN}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: explain }, text)
   for (const native of translations) {
     const localized = explain.map((entry, i) => translatedSentence(text[i].text, entry, native))
-    write(`${b.id}/explain/${native}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: localized })
+    write(`${b.id}/explain/${native}/${CHAPTER}.json`, { version: 1, chapter: CHAPTER, sentences: localized }, text)
   }
   files.set(join(out, b.id, 'cover.webp'), readFileSync(join(proto, `src/art/${b.id}.webp`)))
   const audio = b.id === 'yume' && { id: 'sample', name: '夢十夜 第一夜（示例，合成朗读）.mp3', file: 'audio.mp3', duration: voice.dur }

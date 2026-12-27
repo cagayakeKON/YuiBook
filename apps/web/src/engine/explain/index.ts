@@ -51,7 +51,7 @@ const explainer = createExplainer({
 })
 /** 正在做的、没有做成的，画面从这里看 */
 export const { asking } = explainer
-export const keyFor = (book: Book, s: { id: string; text: string }): string => explainKey(book.id, book.record.explainLang, s)
+export const keyFor = (book: Book, s: Pick<Sentence, 'id' | 'text' | 'tokenHash'>): string => explainKey(book.id, book.record.explainLang, s)
 /** 有没有连上 AI。刚打开、还不知道的是 null */
 export const isConnected = (): boolean | null => {
   const { state } = openrouter.connection.getState()
@@ -73,7 +73,8 @@ const prepareFor =
     const job = jobIn(book, [s], [])
     const list = await names.of(book, wholeText(job))
     const current = getData().library.book(source.id)
-    return current && !current.explanationState && current.record.explainLang === job.native ? { ...job, names: list } : null
+    const latest = current?.sentences[current.indexOf(sentence.id)]
+    return current && !current.explanationState && latest && keyFor(current, latest) === keyFor(source, sentence) ? { ...job, names: list } : null
   }
 const askFor = (book: Book, s: Sentence) => explainer.get(keyFor(book, s), prepareFor(book, s))
 
@@ -106,10 +107,10 @@ export function openSentence(book: Book, s: Sentence, quiet = false): void {
   }
 }
 /** 做好了却还是对不上（不该有的事）：说没做成，不要一直问下去 */
-function stuck(source: Book, { id, text }: Sentence): void {
+function stuck(source: Book, sentence: Sentence): void {
   const book = getData().library.book(source.id)
-  const s = book?.sentences[book.indexOf(id)]
-  if (book && !book.explanationState && book.record.explainLang === source.record.explainLang && s?.text === text && s.explained === 'no') explainer.fail(keyFor(book, s), 'explain.bad')
+  const s = book?.sentences[book.indexOf(sentence.id)]
+  if (book && !book.explanationState && s?.explained === 'no' && keyFor(book, s) === keyFor(source, sentence)) explainer.fail(keyFor(book, s), 'explain.bad')
 }
 /** 收起来了。没做成的不再记着，下次点到时重新问 */
 export const closeSentence = (key: string): void => explainer.forgive((_, k) => k === key)
@@ -123,9 +124,9 @@ export async function completeSentence(book: Book, s: Sentence): Promise<void> {
   await explainer.complete(key, prepareFor(book, s), await explainTable.get(key))
 }
 /** 这本书里有解释的句子有哪些。没有读进来的章也数得清 */
-export const watchExplained = (bookId: string, native: string, listener: (ids: ReadonlySet<string>) => void): (() => void) => {
+export const watchExplained = (bookId: string, native: string, listener: (keys: ReadonlySet<string>) => void): (() => void) => {
   const prefix = explainPrefix(bookId, native)
-  return explainTable.watch(prefix, (keys) => listener(new Set(keys.map((k) => k.slice(prefix.length).split('/')[0] ?? ''))))
+  return explainTable.watch(prefix, (keys) => listener(new Set(keys)))
 }
 
 /** 图片单独存，结果里只写它在哪里，这样“查过的”和收藏不会很大 */

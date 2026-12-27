@@ -41,11 +41,11 @@ async function takeText(path: string, mine: unknown, theirs: unknown): Promise<v
       const explains = await db.explains
         .where('key')
         .startsWith(`${bookId}/`)
-        .filter((r) => moves.has(r.sentenceId))
+        .filter((r) => movedId(moves, r.sentenceId) !== r.sentenceId)
         .toArray()
       const [old, moved] = swap<ExplainRow>(explains, (r) => {
         const id = movedId(moves, r.sentenceId)
-        return { ...r, sentenceId: id, key: explainKey(bookId, r.native, { id, text: r.text }) }
+        return { ...r, sentenceId: id, key: explainKey(bookId, r.native, { id, text: r.text, tokenHash: r.tokenHash }) }
       })
       await db.explains.bulkDelete(old)
       await db.explains.bulkPut(moved)

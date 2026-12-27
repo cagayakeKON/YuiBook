@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { tokenHashOf } from '@yuibook/shared'
 import { describe, expect, test, vi } from 'vitest'
 import { closeNativeHandoffDb, createLedger, createSoundTable, type ExplainRow, HANDOFF_SCHEMA_VERSION } from '../../data/index.ts'
 import { jobIn } from '../explain/near.ts'
@@ -6,7 +7,8 @@ import { buildOpenRouterChatBody, buildOpenRouterSpeechBody, consumeAiBatchResul
 
 describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂等测试', () => {
   test('P0-1: jobIn 包含 keyOf 函数，经白名单转纯对象写真实 IndexedDB 后关闭重开不报 DataCloneError', async () => {
-    const fakeSentence = { id: 'c001-0001', index: 0, text: 'こんな夢を見た。', words: [{ at: [0, 3] as [number, number], lemma: 'こんな', pos: 'DET' }], explained: 'no' } as unknown as Parameters<typeof jobIn>[1][number]
+    const words = [{ at: [0, 3] as [number, number], lemma: 'こんな', pos: 'DET' as const }]
+    const fakeSentence = { id: 'c001-0001', index: 0, text: 'こんな夢を見た。', words, tokenHash: tokenHashOf(words), explained: 'no' } as unknown as Parameters<typeof jobIn>[1][number]
     const fakeBook = {
       id: 'book-yume',
       title: '夢十夜',
@@ -82,6 +84,7 @@ describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂�
     expect(res.consumed).toBe(1)
     expect(res.acked).toBe(true)
     expect(savedRows).toHaveLength(1)
+    expect(savedRows[0]).toMatchObject({ key: runtimeJob.keyOf(fakeSentence), tokenHash: fakeSentence.tokenHash })
     expect(savedRows[0]?.translation).toBe('做了这样一个梦。')
   })
 
@@ -210,7 +213,7 @@ describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂�
       before: [],
       after: [],
       names: [],
-      lines: [{ id: 'c001-0001', text: 'こんな夢を見た。', words: [] }],
+      lines: [{ id: 'c001-0001', text: 'こんな夢を見た。', words: [], tokenHash: tokenHashOf([]) }],
     }
     const flexBody = JSON.parse(buildOpenRouterChatBody({ model: 'google/gemini-2.5-flash', batch, pace: 'flex' }))
     expect(flexBody.service_tier).toBe('flex')

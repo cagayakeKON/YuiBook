@@ -1,5 +1,5 @@
 import { LIMITS } from '@yuibook/importer'
-import { type BookCover, type BookLook, bookRecord, fingerprint, type Outline } from '@yuibook/shared'
+import { type BookCover, type BookLook, bookRecord, explainVersion, fingerprint, type Outline } from '@yuibook/shared'
 import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, nativeLang, removeBook, run, type Undo } from '../../data/index.ts'
 import { fitImage, shortOf } from '../../platform/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
@@ -100,15 +100,21 @@ async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise
   const chapter = async (list: Outline, index: number) => {
     const { text, find } = await desk.chapter(index)
     if (!alive(bookId)) return null
-    const outline: Outline = { ...list, chapters: list.chapters.map((c, i) => (i === index ? { ...c, done: true } : c)) }
+    const outline: Outline = { ...list, chapters: list.chapters.map((c, i) => (i === index ? { ...c, done: true, explainVersions: text.sentences.map(explainVersion) } : c)) }
     // 正文和“做完了”的标记一起存，不会只存到一半
     await contentStore.putAll({
       [`books/${bookId}/text/${text.chapter}.json`]: text,
       [`books/${bookId}/find/${text.chapter}.json`]: find,
       [`books/${bookId}/outline.json`]: outline,
     })
-    // 第一章马上要读，直接放进内存；其余的翻到时再取
-    updateContent(bookId, (old) => ({ ...old, outline, ...(first ? { text: [...old.text, text] } : {}) }))
+    // 首章直接使用 Worker 的正文，重新导入或补正文时也要接上已有解释。
+    const book = getData().records.books.get(bookId)
+    const cached = first && book ? await contentStore.loadExplanations(book, [text.chapter], true) : null
+    updateContent(bookId, (old) => ({
+      ...old,
+      outline,
+      ...(cached && { ...cached, text: [...old.text, text], rows: { ...old.rows, ...cached.rows }, explain: [...old.explain, ...cached.explain] }),
+    }))
     first = false
     return progressOf(outline)
   }

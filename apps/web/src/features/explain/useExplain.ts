@@ -28,10 +28,10 @@ export const useConnected = (): boolean | null => useStore(openrouter.connection
 const NONE: ReadonlySet<string> = new Set()
 /** 一本书里有解释的句子，没有读进来的章也算。会跟着变 */
 export function useExplanationProgress({ id, record }: Pick<Book, 'id' | 'record'>) {
-  const [found, setFound] = useState<{ id: string; native: string; ids: ReadonlySet<string> } | null>(null)
+  const [found, setFound] = useState<{ id: string; native: string; keys: ReadonlySet<string> } | null>(null)
   const native = record.explainLang
-  useEffect(() => watchExplained(id, native, (ids) => setFound({ id, native, ids })), [id, native])
-  return found?.id === id && found.native === native ? found.ids : null
+  useEffect(() => watchExplained(id, native, (keys) => setFound({ id, native, keys })), [id, native])
+  return found?.id === id && found.native === native ? found.keys : null
 }
 export function useExplained(book: Pick<Book, 'id' | 'record'>): ReadonlySet<string> {
   return useExplanationProgress(book) ?? NONE

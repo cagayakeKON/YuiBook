@@ -1,10 +1,10 @@
-import { bookmarkId, sentenceId, type TextPack, textPack } from '@yuibook/shared'
+import { bookmarkId, sentenceId, type TextPack, textPack, tokenHashOf } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { addBookmark, addFavorite, mergeSentence, sentenceDraft, setProgress, setTiming } from '../index.ts'
 import { movedId, moveSentences, movesBetween } from './moved.ts'
 
-const pack = (...texts: string[]): TextPack => textPack.parse({ version: 1, chapter: 'c001', sentences: texts.map((text, i) => ({ id: sentenceId('c001', i + 1), paragraph: 0, text, words: [] })) })
+const pack = (...texts: string[]): TextPack => textPack.parse({ version: 1, chapter: 'c001', sentences: texts.map((text, i) => ({ id: sentenceId('c001', i + 1), paragraph: 0, text, words: [], tokenHash: tokenHashOf([]) })) })
 const id = (n: number) => sentenceId('c001', n)
 
 describe('同一章，两台设备分句不一样', () => {
@@ -32,7 +32,7 @@ describe('记着的位置跟着挪', () => {
   const at = (n: number) => ({ bookId: 'yume', sentenceId: shelf.sentence(n).id })
   /** 正文里在第 2 句前面多出一句 */
   const shifted = (ids = shelf.book().ids) => {
-    const theirs = textPack.parse({ version: 1, chapter: ids[0]?.split('-')[0], sentences: ids.map((s, i) => ({ id: s, paragraph: 0, text: i < 1 ? shelf.sentence(0).text : i === 1 ? '多出来的' : (shelf.sentence(i - 1).text ?? ''), words: [] })) })
+    const theirs = textPack.parse({ version: 1, chapter: ids[0]?.split('-')[0], sentences: ids.map((s, i) => ({ id: s, paragraph: 0, text: i < 1 ? shelf.sentence(0).text : i === 1 ? '多出来的' : (shelf.sentence(i - 1).text ?? ''), words: [], tokenHash: tokenHashOf([]) })) })
     const moves = Object.fromEntries(ids.slice(1, -1).map((s, i) => [s, ids[i + 2] as string]))
     return moveSentences({ bookId: 'yume', moves, theirs })
   }

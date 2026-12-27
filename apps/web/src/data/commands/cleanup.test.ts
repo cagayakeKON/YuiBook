@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { favoriteRecord } from '@yuibook/shared'
+import { explainKey, favoriteRecord, tokenHashOf } from '@yuibook/shared'
 import { expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { connectCloud } from '../content/cloud.ts'
@@ -8,6 +8,7 @@ import { createDataStore } from '../store.ts'
 import { createCleanup } from './cleanup.ts'
 import { holdPictures } from './pictures.ts'
 
+const cacheKey = explainKey('a', 'en', { id: 'c001-0001', text: '雨', tokenHash: tokenHashOf([]) })
 async function setup() {
   const store = createDataStore()
   const db = new Files(crypto.randomUUID())
@@ -22,7 +23,7 @@ async function setup() {
     { path: 'voice', data: 1 },
     { path: 'shared', data: 2 },
   ])
-  await db.explains.put({ key: 'a/en/1' } as never)
+  await db.explains.put({ key: cacheKey } as never)
   return { db, store, clean, tell }
 }
 test('延后清理保留存盘重试提示，真正的清理错误只通知一次', async () => {
@@ -78,7 +79,7 @@ test('同一事务清理朗读和解释，保留其他书仍在引用的文件',
   expect(await db.files.toCollection().primaryKeys()).toEqual(['shared'])
   expect(await db.sounds.count()).toBe(1)
   expect(await db.explains.count()).toBe(0)
-  expect(tell).toHaveBeenCalledWith({ put: [], gone: ['a/en/1'] })
+  expect(tell).toHaveBeenCalledWith({ put: [], gone: [cacheKey] })
 })
 test('另一个标签页删除朗读后不能继续命中内存，单词和其他书不受影响', async () => {
   const { soundTable, cleanup } = await import('../index.ts')
@@ -187,9 +188,9 @@ test('清理范围在确认时扩大时不写入，再次确认只清理这一�
 })
 test('确认期间同一条换了新的版本，即使数量不变也不清理', async () => {
   const { db, clean } = await setup()
-  await db.explains.put({ key: 'a/en/1', madeAt: 1, cost: 1 } as never)
+  await db.explains.put({ key: cacheKey, madeAt: 1, cost: 1 } as never)
   const scope = await clean.preview('a', 'explain')
-  await db.explains.put({ key: 'a/en/1', madeAt: 2, cost: 1 } as never)
+  await db.explains.put({ key: cacheKey, madeAt: 2, cost: 1 } as never)
   const changed = await clean.clear('a', 'explain', scope)
   expect(changed?.stamp).not.toBe(scope.stamp)
   expect(await db.explains.count()).toBe(1)

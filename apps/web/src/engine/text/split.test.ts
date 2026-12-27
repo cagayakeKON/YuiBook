@@ -1,6 +1,6 @@
 import type { Block, Chapter } from '@yuibook/importer'
 import { language } from '@yuibook/languages'
-import { textPack } from '@yuibook/shared'
+import { textPack, tokenHashOf } from '@yuibook/shared'
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { draftChapters, MAX_SENTENCES } from './split.ts'
@@ -100,5 +100,5 @@ describe('太长的章切开', () => {
 })
 test('一章正文合格式', () => {
   const [a] = draftChapters([chapter([text('雨。')])], ja)
-  expect(textPack.parse({ version: 1, chapter: a?.id, title: a?.title, kind: a?.kind, blocks: a?.blocks, sentences: a?.sentences.map((s) => ({ ...s, words: [] })) }).sentences).toHaveLength(1)
+  expect(textPack.parse({ version: 1, chapter: a?.id, title: a?.title, kind: a?.kind, blocks: a?.blocks, sentences: a?.sentences.map((s) => ({ ...s, words: [], tokenHash: tokenHashOf([]) })) }).sentences).toHaveLength(1)
 })

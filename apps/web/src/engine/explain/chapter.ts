@@ -37,9 +37,19 @@ export function readExplainJob(id: string): ExplainAim | null {
   return bookId && chapterId && native && (speed === 'flex' || speed === 'fast') ? { bookId, chapterId, native, speed, since: Number(since) } : null
 }
 
-/** 这一章有几句要解释的，有了几句。没有读进来的章，靠存着的编号数 */
+/** 没有读进来的章核对目录里的原文和分词版本，不能只数句子编号。 */
 export function explainedIn(book: Book, chapter: Chapter, have: ReadonlySet<string>): { done: number; total: number } {
-  if (!chapter.blocks) return { done: book.ids.slice(chapter.from, chapter.from + chapter.count).filter((id) => have.has(id)).length, total: chapter.count }
+  if (!chapter.blocks) {
+    const prefix = explainPrefix(book.id, book.record.explainLang)
+    let done = 0
+    for (let i = 0; i < chapter.count; i++) {
+      const index = chapter.from + i
+      const s = book.sentences[index]
+      if (s && s.explained !== 'no') done++
+      else if (have.size && chapter.explainVersions?.[i] && have.has(`${prefix}${book.ids[index]}/${chapter.explainVersions[i]}`)) done++
+    }
+    return { done, total: chapter.count }
+  }
   const list = book.sentences.slice(chapter.from, chapter.from + chapter.count).filter((s) => s && hasLetters(s.text))
   return { done: list.filter((s) => s?.explained !== 'no').length, total: list.length }
 }
@@ -90,17 +100,21 @@ const bookNow = (bookId: string) => {
 /** 从还没有的那几句接着做：正在读的地方往后，最后补前面的 */
 export async function openExplain(id: string, { ask: request, table, names, keep, stayAwake, now = Date.now }: ExplainChapterTools, running: () => boolean = () => true): Promise<Runner | null> {
   const aim = readExplainJob(id)
-  const chapter = aim && bookNow(aim.bookId)?.chapters.find((c) => c.id === aim.chapterId)
-  if (!aim || !chapter?.done) return null
+  if (!aim) return null
   const { bookId, native, speed, since } = aim
+  const target = () => bookNow(bookId)?.chapters.find((c) => c.id === aim.chapterId)
+  if (!target()?.done) return null
   // 别的设备解释过的，不再花钱
   await cloud.freshen(bookId)
-  await loadAround(bookId, chapter.index)
+  const fresh = target()
+  if (!fresh?.done) return null
+  await loadAround(bookId, fresh.index)
   const loaded = bookNow(bookId)
   if (running() && loaded?.record.explainLang === native && loaded.explanationState) await dataStore.retryExplanations(bookId)
   // 读进来以后书是新的一份
   const start = bookNow(bookId)
-  if (!start || start.record.explainLang !== native || !running()) return null
+  const chapter = target()
+  if (!start || !chapter?.done || start.record.explainLang !== native || !running()) return null
   if (start.explanationState) throw new Error('storage.cache')
   const all = start.sentences.slice(chapter.from, chapter.from + chapter.count).filter((s) => s !== undefined)
   const group = explainPrefix(bookId, native, chapter.id)
@@ -113,6 +127,23 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   const left = wanted.filter(isLeft)
   const todo: Batch[] = split([...left.filter((s) => s.index >= near), ...left.filter((s) => s.index < near)])
   if (!wanted.length) return null
+
+  // 排队期间改过的句子留到下次点读或准备，不能把新分词当成本次选中的版本。
+  async function prepareBatch(batch: Batch) {
+    const book = bookNow(bookId)
+    if (!book || book.record.explainLang !== native) return null
+    const draft = jobIn(book, batch.list, [])
+    const found = await names.of(book, wholeText(draft))
+    const latest = bookNow(bookId)
+    if (!latest || latest.record.explainLang !== native) return null
+    const list = batch.list.flatMap((s) => {
+      const current = latest.sentences[latest.indexOf(s.id)]
+      return current && current.id === s.id && current.text === s.text && current.tokenHash === s.tokenHash && (since || current.explained === 'no') ? [current] : []
+    })
+    if (!list.length) return null
+    const job = jobIn(latest, list, found)
+    return { list, job: batch.narrow ? bare(job) : job }
+  }
 
   // Android 原生后台队列可用时，将剩余批次按纯可序列化白名单 DTO 交给 WorkManager 执行，失败时上抛不假完成
   if (hasNativeAiQueue() && todo.length > 0) {
@@ -135,16 +166,11 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         for (let i = 0; i < todo.length; i++) {
           const b = todo[i]
           if (!b?.list.length) continue
-          const draft = jobIn(book, b.list, [])
-          const whole = { ...draft, names: await names.of(book, wholeText(draft)) }
+          const prepared = await prepareBatch(b)
+          if (!prepared) continue
+          const { job } = prepared
           const itemId = `batch_${i}`
-          const serializable = toSerializableExplainItem(
-            itemId,
-            whole,
-            b.list.map((s) => keyOf(s)),
-            model,
-            speed,
-          )
+          const serializable = toSerializableExplainItem(itemId, job, job.lines.map(job.keyOf), model, speed)
           nativeItems.push(buildNativeExplainRequestItem(serializable))
           explainItems.push(serializable)
         }
@@ -213,16 +239,10 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   const release = dataStore.pin(bookId, chapter.id)
 
   async function run(batch: Batch): Promise<void> {
-    const book = bookNow(bookId)
-    // 做到一半改过的句子，等点到时再问
-    const list = batch.list.flatMap((s) => {
-      const it = book?.sentences[book.indexOf(s.id)]
-      return it && hasLetters(it.text) ? [it] : []
-    })
-    if (!book || !list.length) return tell({ done: batch.list.length, cost: 0 })
-    const draft = jobIn(book, list, [])
-    const whole = { ...draft, names: await names.of(book, wholeText(draft)) }
-    const job = batch.narrow ? bare(whole) : whole
+    const prepared = await prepareBatch(batch)
+    if (!prepared) return tell({ done: batch.list.length, cost: 0 })
+    const { list, job } = prepared
+    if (list.length < batch.list.length) tell({ done: batch.list.length - list.length, cost: 0 })
     const saved = new Set<number>()
     const saving: Promise<void>[] = []
     const final = new Map<string, ExplainRow>()
@@ -375,7 +395,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       if (reason && (!made || reason !== 'content')) throw new Error(reason)
       // 没有字的句子也记一行，不用读正文就数得清一章做完没有
       const quiet = all.filter((s) => !hasLetters(s.text) && !have.has(keyOf(s)))
-      if (quiet.length) await table.put(quiet.map((s) => ({ key: keyOf(s), bookId, native, sentenceId: s.id, text: s.text, translation: s.text, structure: '', words: [], phrases: [], grammar: [], model: '', prompt: 0, flex: false, cost: 0, madeAt: now() })))
+      if (quiet.length) await table.put(quiet.map((s) => ({ key: keyOf(s), bookId, native, sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, translation: s.text, structure: '', words: [], phrases: [], grammar: [], model: '', prompt: 0, flex: false, cost: 0, madeAt: now() })))
       return null
     },
   }

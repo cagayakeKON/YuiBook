@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { CloudRow, FileSaved, FilesDropped, FilesPulled, RowsPulled, RowsPushed, ShelvesChanged } from '@yuibook/shared'
-import { PART, partHashOf } from '@yuibook/shared'
+import { explainKey, PART, partHashOf, tokenHashOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Device, joined, type Server, startServer } from '../testing/device.ts'
 import { filesIn, scheduleSweeps } from './files.ts'
@@ -19,24 +19,41 @@ const EMAIL = 'yui@example.com'
 type Reply<T> = { status: number; body: T & { problem?: string } }
 const epoch = () => (server.db.prepare("SELECT value FROM facts WHERE name = 'epoch'").get() as { value: string }).value
 const row = (key: string, body: Record<string, unknown> | null, seq = 0): CloudRow => ({ key, seq, body })
+const explanation = (bookId: string, n: number) => {
+  const s = { id: `c001-000${n}`, text: `第${n}句`, tokenHash: tokenHashOf([]) }
+  return row(explainKey(bookId, 'ja', s), { bookId, native: 'ja', sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, n })
+}
 const push = (d: Device, shelf: string, rows: CloudRow[], more = {}) => d.send('POST', '/api/rows/push', { epoch: epoch(), shelf, rows, ...more }) as Promise<Reply<RowsPushed>>
 const pull = (d: Device, shelf: string, after = 0) => d.send('GET', `/api/rows?shelf=${encodeURIComponent(shelf)}&after=${after}&epoch=${epoch()}`) as Promise<Reply<RowsPulled>>
 
 describe('一行一行的', () => {
+  test('解释的书、语言、句子、原文或分词指纹对不上时整批拒收，删除也核对书和键', async () => {
+    const d = await joined(server, EMAIL)
+    const good = explanation('a', 1)
+    for (const change of [{ bookId: 'b' }, { native: 'en' }, { sentenceId: 'c001-0002' }, { text: '别的原文' }, { tokenHash: '0123456789abcdef' }]) {
+      expect((await push(d, 'explains/a', [explanation('a', 2), row(good.key, { ...good.body, ...change })])).status).toBe(400)
+    }
+    expect((await push(d, 'explains/a', [row(good.key.slice(0, good.key.lastIndexOf('/')), good.body)])).status).toBe(400)
+    expect((await push(d, 'explains/b', [row(good.key, null)])).status).toBe(400)
+    expect((await pull(d, 'explains/a')).body.rows).toHaveLength(0)
+    expect((await push(d, 'explains/a', [good])).status).toBe(200)
+    expect((await push(d, 'explains/a', [row(good.key, null, 1)])).status).toBe(200)
+  })
   test('一格一格拉，别的格不会混进来；说得出哪几格有变化', async () => {
     const d = await joined(server, EMAIL)
-    expect((await push(d, 'explains/a', [row('1', { n: 1 }), row('2', { n: 2 })])).body).toMatchObject({
+    const [first, second] = [explanation('a', 1), explanation('a', 2)]
+    expect((await push(d, 'explains/a', [first, second])).body).toMatchObject({
       saved: [
-        { key: '1', seq: 1 },
-        { key: '2', seq: 2 },
+        { key: first.key, seq: 1 },
+        { key: second.key, seq: 2 },
       ],
       rows: [],
       last: 0,
       from: 0,
       to: 2,
     })
-    await push(d, 'explains/b', [row('1', { n: 9 })])
-    expect((await pull(d, 'explains/a')).body).toMatchObject({ rows: [{ key: '1', body: { n: 1 } }, { key: '2' }], seq: 2, more: false })
+    await push(d, 'explains/b', [explanation('b', 9)])
+    expect((await pull(d, 'explains/a')).body).toMatchObject({ rows: [{ key: first.key, body: { n: 1 } }, { key: second.key }], seq: 2, more: false })
     const changed = async (after: number) => ((await d.send('GET', `/api/rows/changed?after=${after}`)) as Reply<ShelvesChanged>).body
     expect(await changed(0)).toMatchObject({ shelves: ['explains/a', 'explains/b'], seq: 3 })
     expect(await changed(2)).toMatchObject({ shelves: ['explains/b'], seq: 3 })
@@ -85,12 +102,13 @@ describe('一行一行的', () => {
   })
   test('拒绝没有版本条件的整格清空', async () => {
     const d = await joined(server, EMAIL)
-    await push(d, 'explains/a', [row('1', { n: 1 }), row('2', { n: 2 })])
-    expect((await push(d, 'explains/a', [row('1', { n: 5 })], { clear: true })).status).toBe(400)
+    const [first, second] = [explanation('a', 1), explanation('a', 2)]
+    await push(d, 'explains/a', [first, second])
+    expect((await push(d, 'explains/a', [row(first.key, { ...first.body, n: 5 })], { clear: true })).status).toBe(400)
     const rows = (await pull(d, 'explains/a')).body.rows
     expect(rows.filter((r) => r.body)).toMatchObject([
-      { key: '1', body: { n: 1 } },
-      { key: '2', body: { n: 2 } },
+      { key: first.key, body: { n: 1 } },
+      { key: second.key, body: { n: 2 } },
     ])
     expect(rows).toHaveLength(2)
   })
@@ -373,7 +391,7 @@ describe('文件', () => {
     const f = await cut(words('文字'), 'text/plain')
     const path = 'books/b/text/c001.json'
     await upload(d, path, f)
-    await push(d, 'explains/b', [row('one', { text: 'a' })])
+    await push(d, 'explains/b', [explanation('b', 1)])
     server.db.prepare("INSERT INTO records(account,collection,id,seq,at,body) VALUES(?,'books','b',1,1,?)").run(id, JSON.stringify({ removedAt: 1 }))
     const erase = (files = 1) => d.send('POST', '/api/files/erase-book', { epoch: epoch(), book: 'b', files, rows: 1 })
     expect((await erase(0)).status).toBe(409)
@@ -385,7 +403,7 @@ describe('文件', () => {
     expect((await erase()).status).toBe(204)
     expect((await erase()).status).toBe(204)
     expect((await save(d, path, f)).status).toBe(404)
-    expect((await push(d, 'explains/b', [row('two', { text: 'late' })])).status).toBe(404)
+    expect((await push(d, 'explains/b', [explanation('b', 2)])).status).toBe(404)
     expect(server.files.one(id, path)?.file).toBeNull()
   })
   test('压缩后放得下的 JSON 和在传的新段按实际空间保留', async () => {

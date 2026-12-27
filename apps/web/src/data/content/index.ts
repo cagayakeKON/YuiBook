@@ -53,8 +53,8 @@ export interface ContentStore {
   /** 打开应用时读，只看本机有的：有目录的只读目录，正文以后用 loadChapters 取。下面别的几个，本机没有的会去云端拿 */
   load(book: StoredBook & { chapters: string[]; audio: { id: string } | null }): Promise<BookContent>
   loadChapters(book: StoredBook, chapters: string[]): Promise<Pick<BookContent, 'text'> & Explanations>
-  /** 只换解释，不重读正文。任意一章读失败都抛出，由切换方提供重试。 */
-  loadExplanations(book: StoredBook, chapters: string[]): Promise<Explanations>
+  /** 不重读正文。切换语言时读取失败就抛出，首次载入时保留正文并标记解释读取失败。 */
+  loadExplanations(book: StoredBook, chapters: string[], keepText?: boolean): Promise<Explanations>
   /** 只要正文，不放进内存里的书架 */
   loadText(book: { id: string; sample: boolean }, chapters: readonly string[]): Promise<TextPack[]>
   /** 找东西用的那一份，比正文小得多 */

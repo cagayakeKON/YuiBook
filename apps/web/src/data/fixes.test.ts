@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
-import { favoriteId } from '@yuibook/shared'
+import { favoriteId, tokenHashOf } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { shelve } from '../testing/book.ts'
 import { addFavorite, type ExplainRow, editSentence, explainKey, explainTable, getData, loadChapters, mergeSentence, run, type Sentence, showExplains, wordDraft } from './index.ts'
+import { tokenize } from './text.ts'
 
 /** 分词把 は、らいたい 连成了 はらう；ゅか 不是词；辛い 读错了 */
 const LINES = ['高校生 はらいたい/VERB//はらう こんな/DET 感じ', 'でし/AUX ゅか/NOUN', '辛い/ADJ/からい', '雨 が/ADP 降る/VERB']
@@ -37,6 +38,7 @@ async function explain(index: number, fixes: ExplainRow['fixes']) {
     native: 'zh-Hans',
     sentenceId: s.id,
     text: s.text,
+    tokenHash: s.tokenHash,
     translation: `第${index}句`,
     structure: '',
     words: s.words.map((w) => ({ at: w.at, meaning: '意思' })),
@@ -71,8 +73,12 @@ describe('AI 指出原形错了的词', () => {
   })
   test('只是读音错了，词性、变形都留着；书上印了注音的不动', async () => {
     const { at: here } = word(2, '辛い')
+    const cut = () => tokenize('辛い', book().lang, getData().library)
+    const before = cut()
+    expect(before[0]?.reading).toBe('からい')
     await explain(2, [{ at: here, lemma: '辛い', reading: 'つらい', pos: 'ADJ' }])
     expect(word(2, '辛い')).toMatchObject({ lemma: '辛い', reading: 'つらい', lemmaReading: 'つらい', pos: 'ADJ' })
+    expect(cut()).toEqual(before)
   })
   test('收藏的是对的原形', async () => {
     await explain(0, [daitai()])
@@ -85,10 +91,14 @@ describe('AI 指出原形错了的词', () => {
     expect(at(0).cut?.find((w) => w.at[0] === daitai().at[0])?.lemma).toBe('はらう')
   })
   test('改了译文，不把 AI 指出的当成自己写的：重新解释时没有再指出，就回到原来的', async () => {
+    const key = explainKey(id, 'zh-Hans', at(0))
     await explain(0, [daitai()])
     const s = at(0)
+    expect(tokenHashOf(s.words)).not.toBe(s.tokenHash)
+    expect(explainKey(id, 'zh-Hans', s)).toBe(key)
     run(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: ['我写的'], structure: '', words: s.words }))
     expect(word(0, 'はらいたい').lemma).toBe('だいたい')
+    expect(explainKey(id, 'zh-Hans', at(0))).toBe(key)
     await explain(0, undefined)
     expect(at(0).translation).toBe('我写的')
     expect(word(0, 'はらいたい').lemma).toBe('はらう')
@@ -103,7 +113,12 @@ describe('AI 指出原形错了的词', () => {
     await explain(2, [{ at: word(2, '辛い').at, lemma: '辛い', reading: 'つらい', pos: 'ADJ' }])
     await explain(1, [{ at: word(1, 'ゅか').at, lemma: '', pos: 'X' }])
     run(mergeSentence({ bookId: id, sentenceId: at(1).id }))
+    expect(at(1).tokenHash).toBe(tokenHashOf(at(1).cut ?? []))
     expect(word(1, 'ゅか')).toMatchObject({ lemma: 'ゅか', pos: 'X' })
     expect(word(1, '辛い')).toMatchObject({ lemmaReading: 'つらい' })
+    const merged = at(1)
+    run(editSentence({ bookId: id, sentenceId: merged.id, texts: [merged.text], translations: [merged.translation], structure: merged.structure, words: merged.words.map((w, i) => (i ? w : { ...w, reading: 'べつ' })) }))
+    expect(at(1)).toMatchObject({ explained: 'no', translation: '' })
+    expect(at(1).tokenHash).not.toBe(merged.tokenHash)
   })
 })

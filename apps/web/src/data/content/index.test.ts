@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { nativeLanguages } from '@yuibook/languages'
-import { lookupResult } from '@yuibook/shared'
+import { explainVersion, lookupResult, tokenHashOf } from '@yuibook/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { readSample } from '../../testing/shelf.ts'
 import { createContentStore, sampleCover } from './index.ts'
@@ -21,6 +21,7 @@ test('离线能打开所有示例书，切换解释保留每一句、词的位�
     const base = await files.loadChapters(book, chapters)
     expect(base.explanationState).toBeUndefined()
     const original = base.text.flatMap((pack) => pack.sentences)
+    for (const s of original) expect(s.tokenHash).toBe(tokenHashOf(s.words))
     const zh = base.explain.flatMap((pack) => pack.sentences)
     expect(zh.map((s) => s.id)).toEqual(original.map((s) => s.id))
     for (const { code } of nativeLanguages) {
@@ -30,6 +31,9 @@ test('离线能打开所有示例书，切换解释保留每一句、词的位�
       expect(translated).toHaveLength(zh.length)
       translated.forEach((s, i) => {
         const reference = zh[i]
+        const source = original[i]
+        if (!source) throw Error('缺少对应的示例原文')
+        expect(s.sourceVersion).toBe(explainVersion(source))
         expect(s).toMatchObject({ id: reference?.id, textVersion: reference?.textVersion, state: 'done' })
         expect(s.translation).toBeTruthy()
         expect(s.words.map((w) => [w.at, !!w.note])).toEqual(reference?.words.map((w) => [w.at, !!w.note]))

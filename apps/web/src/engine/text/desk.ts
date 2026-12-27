@@ -1,7 +1,7 @@
 import { type BookImage, type Manuscript, OBJECT, readBook, type Tally } from '@yuibook/importer'
 import { type Language, language } from '@yuibook/languages'
 import { type Analyzer, analyzer, type Dictionary } from '@yuibook/languages/analyze'
-import type { ChapterKind, FindPack, OutlineChapter, TextPack } from '@yuibook/shared'
+import { type ChapterKind, type FindPack, type OutlineChapter, type TextPack, tokenHashOf } from '@yuibook/shared'
 import { guess, likenessOf } from './guess.ts'
 import { type Draft, draftChapters } from './split.ts'
 
@@ -116,7 +116,7 @@ export function createDesk(dictionary: () => Promise<Dictionary>): Desk {
           if (!places) found[w.lemma] = [n]
           else if (places.at(-1) !== n) places.push(n)
         }
-        return { id: s.id, paragraph: s.paragraph, text: s.text, words: list, ...(s.marks.length ? { marks: s.marks } : {}) }
+        return { id: s.id, paragraph: s.paragraph, text: s.text, words: list, tokenHash: tokenHashOf(list), ...(s.marks.length ? { marks: s.marks } : {}) }
       })
       return {
         text: { version: 1, chapter: d.id, title: d.title, kind: d.kind, sentences, blocks: d.blocks },

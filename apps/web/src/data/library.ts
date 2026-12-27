@@ -1,5 +1,5 @@
 import { type Language, language } from '@yuibook/languages'
-import { type AudioTrack, type BookRecord, type ChapterKind, chapterOf, type EditRecord, type Explained, type ExplainPack, type GrammarPoint, isFunctionWord, type OutlineChapter, type Piece, sentenceId, type TextBlock, type TextMark, type TextPack, type TextSentence, type Word } from '@yuibook/shared'
+import { type AudioTrack, type BookRecord, type ChapterKind, chapterOf, type EditRecord, type Explained, type ExplainPack, explainVersion, type GrammarPoint, isFunctionWord, type OutlineChapter, type Piece, sentenceId, type TextBlock, type TextMark, type TextPack, type TextSentence, type Word } from '@yuibook/shared'
 import type { BookContent } from './content/index.ts'
 import type { Records } from './db/index.ts'
 import { type Filled, fill, type HowExplained, hasLetters, howExplained, pieceFor } from './explained.ts'
@@ -38,6 +38,8 @@ export interface Chapter {
   done: boolean
   /** 正文。还没有读进来时是 null */
   blocks: ChapterBlock[] | null
+  /** 未载入正文的章，按当前句序（含拆合）核对解释缓存。 */
+  explainVersions?: readonly string[]
 }
 /** 每句从第几秒开始 */
 export interface Timeline {
@@ -129,7 +131,7 @@ interface Source {
 /** 一章原来的句子。还没有读进来时，只有编号和长短 */
 const sourceOf = (chapter: OutlineChapter, text: TextPack | undefined): Source[] => (text ? text.sentences.map((s, n) => ({ id: s.id, paragraph: s.paragraph, seconds: chapter.seconds[n] ?? 0, text: s })) : chapter.seconds.map((seconds, n) => ({ id: sentenceId(chapter.id, n + 1), paragraph: -1, seconds })))
 /** 原文的一句，还没有任何解释 */
-export const plainPiece = ({ id, text, words }: Pick<TextSentence, 'id' | 'text' | 'words'>): Piece => ({ id, text, translation: '', structure: '', words: words.map((w) => ({ ...w, meaning: '', note: '' })), grammar: [] })
+export const plainPiece = ({ id, text, words, tokenHash }: Pick<TextSentence, 'id' | 'text' | 'words' | 'tokenHash'>): Piece => ({ id, text, tokenHash, translation: '', structure: '', words: words.map((w) => ({ ...w, meaning: '', note: '' })), grammar: [] })
 
 /** 一句的位置：不管有没有读进来，编号和长短都知道 */
 interface Slot {
@@ -160,6 +162,7 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
   const covered = new Set(edits.flatMap((e) => e.covers.filter((c) => c !== e.sentenceId)))
   const aliases: [string, string][] = []
   const slots: Slot[] = []
+  const versions = !text && edits.length ? ([] as string[]) : undefined
   const paragraphs = new Map<number, Sentence[]>()
   const packed = new Map(pack?.sentences.flatMap((s) => (s.state === 'done' ? [[s.id, s] as const] : [])))
   const written = new Map<string, ExplainRow[]>()
@@ -167,22 +170,25 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
   const made: Made = new Map()
   const original = new Map(text?.sentences.map((s) => [s.id, s]))
   let last: number | null = null
-  for (const s of sourceOf(info, text)) {
+  for (const [n, s] of sourceOf(info, text).entries()) {
     if (covered.has(s.id)) continue
     const edit = byFirst.get(s.id)
     const pieces: (Piece | TextSentence | undefined)[] = edit ? edit.pieces : [s.text]
     const until = edit?.covers.at(-1) ?? s.id
     for (const p of pieces) {
       if (!p) {
+        versions?.push(info.explainVersions?.[n] ?? '')
         slots.push({ id: s.id, group: s.id, until: s.id, seconds: s.seconds })
         continue
       }
       const place = { index: from + slots.length, chapter: index, opens: s.paragraph !== last, group: s.id, until }
-      const row = written.get(p.id)?.find((r) => r.text === p.text)
+      versions?.push(explainVersion(p))
+      const row = written.get(p.id)?.find((r) => r.text === p.text && r.tokenHash === p.tokenHash)
       const source = original.get(p.id)
       const unchanged = source?.text === p.text ? source : undefined
       const manual = 'translation' in p ? pieceFor(p, native) : undefined
-      const by = row ?? manual?.joined ?? (unchanged && packed.get(p.id))
+      const sample = unchanged && packed.get(p.id)
+      const by = row ?? manual?.joined ?? (sample && sample.sourceVersion === explainVersion(p) ? sample : undefined)
       const deps = [native, p, by, unchanged, place.index, index, place.opens, s.id, until]
       const old = before?.get(p.id)
       const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by, unchanged), ...place, marks: unchanged?.marks ?? [] }
@@ -202,7 +208,8 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
     const sentences = paragraphs.get(b.paragraph)
     return sentences ? [{ type: 'text', style: b.style, sentences, key: `text-${b.paragraph}` }] : []
   })
-  return { chapter: { index, id: info.id, title: info.title, kind: info.kind, from, count: slots.length, images: info.images, characters: info.characters, done: info.done, blocks: text ? blocks : null }, slots, aliases, made }
+  const explainVersions = versions ?? info.explainVersions
+  return { chapter: { index, id: info.id, title: info.title, kind: info.kind, from, count: slots.length, images: info.images, characters: info.characters, done: info.done, blocks: text ? blocks : null, ...(!text && explainVersions && { explainVersions }) }, slots, aliases, made }
 }
 function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explained | undefined, source: TextSentence | undefined): Filled & Pick<Sentence, 'explained'> {
   if (!by) return { ...piece, explained: howExplained(piece, null) }

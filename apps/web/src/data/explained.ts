@@ -1,4 +1,4 @@
-import { type Explained, isFunctionWord, type Piece, type TextSentence, type Word, type WordFix } from '@yuibook/shared'
+import { type Explained, isFunctionWord, type Piece, type TextSentence, updatePieceTokens, type Word, type WordFix } from '@yuibook/shared'
 
 /**
  * 一句解释得怎样了：
@@ -52,7 +52,7 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
       byNative[native] = { ...before, translation, structure, ...(syntax && { syntax }), grammar, words: meanings, phrases, ...(joined && { joined }) }
     }
   }
-  return Object.keys(byNative).length ? { ...result, byNative } : result
+  return updatePieceTokens(Object.keys(byNative).length ? { ...result, byNative } : result, sources.length > 1)
 }
 
 /** 填好解释的一句 */
@@ -81,7 +81,7 @@ export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'w
   const before = new Map(source?.words.map((w) => [w.at.join(), w]))
   const mine = (w: Word) => {
     const old = before.get(w.at.join())
-    return !!old && (old.reading !== w.reading || old.lemma !== w.lemma)
+    return !!old && (old.reading !== w.reading || old.lemma !== w.lemma || old.lemmaReading !== w.lemmaReading || old.pos !== w.pos)
   }
   const fixes = new Map(by.fixes?.map((f) => [f.at.join(), f]))
   const right = (w: Word): Word => {

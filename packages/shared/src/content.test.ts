@@ -1,5 +1,22 @@
 import { describe, expect, test } from 'vitest'
-import { type Outline, outline, parseOutlineFast, parseTextPackFast, type TextPack, textPack } from './content.ts'
+import { type Outline, outline, parseOutlineFast, parseTextPackFast, type TextPack, type TextWord, textPack } from './content.ts'
+import { tokenHashOf } from './ids.ts'
+
+const words: TextWord[] = [
+  { at: [0, 1], lemma: '雨', reading: 'あめ', lemmaReading: 'あめ', pos: 'NOUN' },
+  { at: [1, 2], lemma: 'が', pos: 'ADP', type: 'case', form: ['base'] },
+]
+test('分词指纹只认有序的词位、原形、词性、读音与原形读音', () => {
+  const [rain, particle] = words
+  if (!rain || !particle) throw Error('没有测试词')
+  const original = tokenHashOf(words)
+  const annotated = words.map(({ at, lemma, pos, reading, lemmaReading }) => ({ pos, lemmaReading, lemma, at, reading, meaning: '意思', note: '笔记', selected: true }))
+  expect(tokenHashOf(annotated)).toBe(original)
+  expect(tokenHashOf([particle, rain])).not.toBe(original)
+  for (const delta of [{ at: [0, 2] }, { lemma: '飴' }, { pos: 'PROPN' }, { reading: 'あま' }, { lemmaReading: 'あま' }] satisfies Partial<TextWord>[]) {
+    expect(tokenHashOf([{ ...rain, ...delta }, particle])).not.toBe(original)
+  }
+})
 
 const validPack: TextPack = {
   version: 1,
@@ -11,10 +28,8 @@ const validPack: TextPack = {
       id: 'c001-0001',
       paragraph: 0,
       text: '雨が降っていた。',
-      words: [
-        { at: [0, 1], lemma: '雨', reading: 'あめ', lemmaReading: 'あめ', pos: 'NOUN' },
-        { at: [1, 2], lemma: 'が', pos: 'ADP', type: 'case', form: ['base'] },
-      ],
+      words,
+      tokenHash: tokenHashOf(words),
       marks: [{ at: [0, 1], type: 'ruby', value: 'あめ' }],
     },
   ],
@@ -45,7 +60,7 @@ describe('parseTextPackFast 与 Zod textPack.parse 语义一致', () => {
     const minimal = {
       version: 1,
       chapter: 'c002',
-      sentences: [{ id: 'c002-0001', paragraph: 0, text: '猫。', words: [{ at: [0, 1], lemma: '猫' }] }],
+      sentences: [{ id: 'c002-0001', paragraph: 0, text: '猫。', words: [{ at: [0, 1], lemma: '猫' }], tokenHash: tokenHashOf([{ at: [0, 1], lemma: '猫', pos: 'X' }]) }],
     }
     expect(parseTextPackFast(minimal)).toEqual(textPack.parse(minimal))
   })
@@ -55,6 +70,8 @@ describe('parseTextPackFast 与 Zod textPack.parse 语义一致', () => {
       null,
       { ...validPack, version: Number.NaN },
       { ...validPack, kind: 'unknown' },
+      { ...validPack, sentences: [{ ...validPack.sentences[0], tokenHash: undefined }] },
+      { ...validPack, sentences: [{ ...validPack.sentences[0], tokenHash: 'bad' }] },
       { ...validPack, sentences: [{ ...validPack.sentences[0], words: [{ at: [-1, 1], lemma: '雨', pos: 'NOUN' }] }] },
       { ...validPack, sentences: [{ ...validPack.sentences[0], words: [{ at: [0, 1], lemma: '雨', pos: 'BAD' }] }] },
       { ...validPack, sentences: [{ ...validPack.sentences[0], marks: [{ at: [0, 1], type: 'bad' }] }] },

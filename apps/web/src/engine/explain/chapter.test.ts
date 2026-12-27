@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
+import { tokenHashOf } from '@yuibook/shared'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { connectCloud } from '../../data/content/cloud.ts'
-import { contentStore, dataStore, explainPrefix, explainTable, getData, loadAround, loadChapters, run as runCommand, sumOf, updateBook } from '../../data/index.ts'
+import { contentStore, dataStore, editSentence, explainKey, explainPrefix, explainTable, getData, loadAround, loadChapters, run as runCommand, showExplains, sumOf, updateBook } from '../../data/index.ts'
 import { createJobTable } from '../../data/jobs/index.ts'
 import { startData } from '../../data/start.ts'
 import { diagnostics } from '../../diagnostics.ts'
@@ -88,9 +89,49 @@ test('编号里写着要做什么，读得回来', () => {
 })
 
 describe('准备一章', () => {
+  test('排队期间改了原形读音，跳过旧分词，下次只请求改过的一句', async () => {
+    const t = fakeText()
+    const id = await fresh([LINES.slice(0, 3)])
+    const it = await openExplain(explainJob(aimAt(id)), toolsOf(t))
+    const s = book(id).sentences[1]
+    if (!s || !it) throw Error('没有准备好第二句')
+    runCommand(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: [], structure: '', words: s.words.map((w, i) => (i ? w : { ...w, lemmaReading: 'あめ' })) }))
+    while (await it.step());
+    await it.close()
+    expect(asked(t)).toEqual([[1, 3]])
+    await finish(t, aimAt(id))
+    expect(asked(t)).toEqual([[1, 3], [2]])
+  })
+  test('改一处词性后只补这一句；未加载时也不把旧版本算入进度，撤销直接复用', async () => {
+    const id = await fresh([LINES.slice(0, 3)])
+    const t = fakeText()
+    const prepare = () => finish(t, aimAt(id), { table: explainTable })
+    await prepare()
+    showExplains()
+    const s = book(id).sentences[1]
+    if (!s) throw Error('没有第二句')
+    const oldKeys = new Set((await explainTable.under(explainPrefix(id, 'zh-Hans'))).map((r) => r.key))
+    const undo = runCommand(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: [s.translation], structure: s.structure, words: s.words.map((w, i) => (i ? w : { ...w, pos: 'PROPN' })) }))
+    expect(book(id).sentences.map((s) => s?.explained)).toEqual(['yes', 'no', 'yes'])
+    const record = book(id).record
+    dataStore.setContent([[id, await contentStore.load(record)]])
+    const chapter = book(id).chapters[0]
+    if (!chapter) throw Error('没有章')
+    expect(chapter.blocks).toBeNull()
+    expect(planExplain(book(id), chapter, oldKeys)).toMatchObject({ left: 1, total: 3 })
+    expect(asked(t)).toEqual([[1, 2, 3]])
+    await prepare()
+    showExplains()
+    expect(book(id).sentences.map((s) => s?.explained)).toEqual(['yes', 'yes', 'yes'])
+    undo()
+    expect(book(id).sentences[1]).toEqual(s)
+    await prepare()
+    expect(asked(t)).toEqual([[1, 2, 3], [2]])
+  })
   test('一次 20 句，每句都有；再来一次不请求；花的钱和用量对得上', async () => {
     const t = fakeText()
     const id = await fresh()
+    const unloaded = book(id)
     const { cost, last } = await finish(t, aimAt(id))
     expect(asked(t).map((x) => x.length)).toEqual([20, 20, 20, 4])
     expect(last).toMatchObject({ done: 64, total: 64 })
@@ -101,10 +142,10 @@ describe('准备一章', () => {
     expect(cost).toBeCloseTo(0.04, 5)
     expect(rows.reduce((n, r) => n + r.cost, 0)).toBeCloseTo(0.04, 5)
     expect(sumOf(await t.ledger.since('0000'))).toMatchObject({ requests: 4, cost: expect.closeTo(0.04, 5) })
-    const have = new Set(rows.map((r) => r.sentenceId))
-    const chapter = book(id).chapters[0]
+    const have = new Set(rows.map((r) => r.key))
+    const chapter = unloaded.chapters[0]
     if (!chapter) throw new Error('没有章')
-    expect(explainedIn(book(id), { ...chapter, blocks: null }, have)).toEqual({ done: 65, total: 65 })
+    expect(explainedIn(unloaded, chapter, have)).toEqual({ done: 65, total: 65 })
     await finish(t, aimAt(id))
     expect(t.asked).toHaveLength(4)
   })
@@ -399,7 +440,8 @@ describe('准备一章', () => {
         if (!s) throw new Error('没有读进来')
         await t.table.put([
           {
-            key: `${explainPrefix(id, 'zh-Hans')}${s.id}/${(await import('@yuibook/shared')).hash(s.text).toString(36)}`,
+            key: explainKey(id, 'zh-Hans', s),
+            tokenHash: s.tokenHash,
             bookId: id,
             native: 'zh-Hans',
             sentenceId: s.id,
@@ -469,12 +511,17 @@ describe('估多少钱', () => {
     expect(costPerLetter(rows, { ...model, id: 'other' })).toBe(plain)
     expect(costPerLetter([], { id: 'x', price: null })).toBeNull()
   })
-  test('没有读进来的章，靠存着的编号算还差多少', async () => {
+  test('没有读进来的章，按目录中的原文和分词版本算还差多少', async () => {
     const id = await fresh([LINES, LINES])
     const chapter = book(id).chapters[1]
     if (!chapter) throw new Error('没有章')
     expect(planExplain(book(id), chapter, new Set())).toEqual({ left: 65, total: 65, letters: chapter.characters })
-    const half = new Set(book(id).ids.slice(65, 98))
+    const [pack] = await contentStore.loadText(book(id).record, [chapter.id])
+    const another = pack?.sentences[33]
+    if (!pack || !another) throw Error('缺了第 34 句')
+    const half = new Set(pack.sentences.slice(0, 33).map((s) => explainKey(id, 'zh-Hans', s)))
+    half.add(explainKey(id, 'zh-Hans', { ...another, tokenHash: tokenHashOf([]) }))
+    half.add(explainKey(id, 'zh-Hans', { ...another, text: '改之前' }))
     expect(planExplain(book(id), chapter, half)).toMatchObject({ left: 32 })
     expect(planExplain(book(id), chapter, half, true)).toMatchObject({ left: 65 })
   })

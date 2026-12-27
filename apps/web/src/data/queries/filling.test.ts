@@ -33,6 +33,7 @@ async function explain(index: number, meanings: Record<string, string> = {}, mor
     native: 'zh-Hans',
     sentenceId: s.id,
     text: s.text,
+    tokenHash: s.tokenHash,
     translation: `第${index}句的译文`,
     structure: '怎么拼起来的',
     words: s.words.map((w) => ({ at: w.at, meaning: meanings[w.lemma] ?? `${w.lemma}的意思` })),

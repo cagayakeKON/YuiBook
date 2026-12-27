@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { type CollectionName, pulled, pushed, quoteBudgetKey, quoteLineKey, RECORD_MAX, recordSchemas, sourceKey, sourcesOf } from '@yuibook/shared'
+import { type CollectionName, explainVersion, pulled, pushed, quoteBudgetKey, quoteLineKey, RECORD_MAX, recordSchemas, sourceKey, sourcesOf, tokenHashOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Device, joined, type Server, startServer } from '../../apps/server/src/testing/device.ts'
 import { CLAUDE, Outside } from '../../apps/server/src/testing/outside.ts'
@@ -97,8 +97,8 @@ describe('两台设备', () => {
     const devices = [ipad, phone]
     for (const d of devices) {
       const files = createContentStore(crypto.randomUUID())
-      await files.put(`books/${bookId}/outline.json`, { version: 1, parser: 1, pictures: true, chapters: [{ id: chapter, title: '', kind: 'body', done: true, characters: 2, images: 0, seconds: [1] }] })
-      await files.put(`books/${bookId}/text/${chapter}.json`, { version: 1, chapter, sentences: [{ id: sentenceId, paragraph: 0, text, words: [] }] })
+      await files.put(`books/${bookId}/outline.json`, { version: 1, parser: 1, pictures: true, chapters: [{ id: chapter, title: '', kind: 'body', done: true, characters: 2, images: 0, seconds: [1], explainVersions: [explainVersion({ text, tokenHash: tokenHashOf([]) })] }] })
+      await files.put(`books/${bookId}/text/${chapter}.json`, { version: 1, chapter, sentences: [{ id: sentenceId, paragraph: 0, text, words: [], tokenHash: tokenHashOf([]) }] })
       await d.store.loadContent(files)
       await d.store.loadChapters(files, bookId, [chapter])
     }

@@ -40,7 +40,7 @@ export function buildNativeExplainRequestItem(meta: SerializableExplainItem): Na
     contentType: 'application/json',
     body,
     isBinary: false,
-    inputDigest: digestStrings([meta.model, meta.pace, body]),
+    inputDigest: digestStrings([meta.model, meta.pace, body, ...meta.keys]),
   }
 }
 

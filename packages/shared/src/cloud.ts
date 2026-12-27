@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { explainKey, tokenHashPattern } from './ids.ts'
 import { epoch, whole } from './sync.ts'
 
 /**
@@ -18,6 +19,14 @@ const body = z.record(z.string(), z.unknown()).nullable()
 /** 一行现在的样子。null 是删掉了 */
 export const cloudRow = z.object({ key, seq: whole, body })
 export type CloudRow = z.infer<typeof cloudRow>
+
+/** 只核对解释行的归属和版本。允许同一句保留多份分词结果，不依赖正文的上传顺序。 */
+export function matchesExplanation(shelf: string, { key, body }: CloudRow): boolean {
+  const [book, native, id, textHash, tokenHash, extra] = key.split('/')
+  if (!book || !native || !id || !textHash || !tokenHash || extra !== undefined || shelf !== explainsOf(book) || !/^[0-9a-z]+$/.test(textHash) || !tokenHashPattern.test(tokenHash)) return false
+  if (!body) return true
+  return body.bookId === book && body.native === native && body.sentenceId === id && body.tokenHash === tokenHash && typeof body.text === 'string' && key === explainKey(book, native, { id, text: body.text, tokenHash })
+}
 /** 从第几号以后拉起 */
 export const changedAsk = z.object({ after: z.coerce.number().int().min(0), epoch: epoch.optional() })
 export const rowsAsk = changedAsk.extend({ shelf })

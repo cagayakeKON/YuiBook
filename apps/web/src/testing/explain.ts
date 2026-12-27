@@ -1,5 +1,5 @@
 import { language } from '@yuibook/languages'
-import type { Word } from '@yuibook/shared'
+import { tokenHashOf, type Word } from '@yuibook/shared'
 import { createExplainTable, createLedger, explainKey } from '../data/index.ts'
 import { createAsk } from '../engine/explain/ask.ts'
 import type { Job } from '../engine/explain/make.ts'
@@ -15,7 +15,7 @@ export function lineOf(id: string, source: string): Line {
     text += surface
     return { at, lemma, pos: (pos || 'NOUN') as Word['pos'], ...(reading ? { reading } : {}), meaning: '', note: '' }
   })
-  return { id, text, words }
+  return { id, text, words, tokenHash: tokenHashOf(words) }
 }
 export const PHONE = lineOf('c001-0001', '電話//でんわ を/ADP かける/VERB 。/PUNCT')
 export const GLASSES = lineOf('c001-0002', '眼鏡//めがね を/ADP かけ/VERB//かける た/AUX 。/PUNCT')

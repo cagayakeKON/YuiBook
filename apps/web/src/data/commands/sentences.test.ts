@@ -1,3 +1,4 @@
+import { tokenHashOf } from '@yuibook/shared'
 import * as fc from 'fast-check'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
@@ -27,6 +28,7 @@ const switchTo = (explainLang: string) => {
 const wellFormed = (bookId = 'yume') => {
   shelf.all(bookId).forEach((s, i) => {
     expect(s.index).toBe(i)
+    expect(s.tokenHash).toBe(tokenHashOf(s.cut ?? s.words))
     let end = 0
     for (const w of s.words) {
       expect(w.at[0]).toBeGreaterThanOrEqual(end)
@@ -39,6 +41,18 @@ const wellFormed = (bookId = 'yume') => {
 }
 
 describe('改一句', () => {
+  test('拆开时按各自的位置计算分词指纹，原样合回就能复用原解释', () => {
+    const original = shelf.sentence(2)
+    const cut = original.text.indexOf('、') + 1
+    shelf.run(edit(2, [original.text.slice(0, cut), original.text.slice(cut)], [original.translation]))
+    for (const n of [2, 3]) {
+      const s = shelf.sentence(n)
+      expect(s.tokenHash).toBe(tokenHashOf(s.cut ?? s.words))
+      expect(s.tokenHash).not.toBe(original.tokenHash)
+    }
+    shelf.run(mergeSentence(at(2)))
+    expect(shelf.sentence(2)).toMatchObject({ tokenHash: original.tokenHash, explained: 'yes', translation: original.translation })
+  })
   test('打开编辑时的语言不随远程切换改变，没改动的 AI 结果也不会变成手写', () => {
     const { text, translation, structure, words } = shelf.sentence(2)
     const from = { native: 'zh-Hans', translation, structure, words }

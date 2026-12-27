@@ -1,3 +1,4 @@
+import { tokenHashOf } from '@yuibook/shared'
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { LyricLine } from './lrc.ts'
@@ -58,7 +59,7 @@ describe('印在插图里的字', () => {
         chapter: 'c001',
         title: '',
         kind: 'body',
-        sentences: [{ id: 'c001-0001', paragraph: 0, text: '雨が降っている。猫がいた。', words: [] }],
+        sentences: [{ id: 'c001-0001', paragraph: 0, text: '雨が降っている。猫がいた。', words: [], tokenHash: tokenHashOf([]) }],
         blocks: [
           { type: 'text', paragraph: 0, style: 'body' },
           { type: 'image', file: 'a.png', size: 'page', width: 1, height: 1, alt: '' },

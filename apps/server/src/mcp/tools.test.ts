@@ -1,4 +1,4 @@
-import { bytesOf, type CollectionName, chapterId, editId, favoriteId, partHashOf, pulled, RECORD_MAX, recordSchemas, sentenceId, shapes } from '@yuibook/shared'
+import { bytesOf, type CollectionName, chapterId, editId, favoriteId, partHashOf, pulled, RECORD_MAX, recordSchemas, sentenceId, shapes, tokenHashOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Device, joined, type Server, startServer } from '../testing/device.ts'
 import { CHATGPT, CLAUDE, Outside } from '../testing/outside.ts'
@@ -344,7 +344,7 @@ describe('看正文', () => {
   /** 一章五句，前两句是一段，写着是第几章第几句 */
   async function chapter(bookId: string, n: number, texts = [1, 2, 3, 4, 5].map((i) => `${n}章${i}句。`)) {
     const id = chapterId(n)
-    const sentences = texts.map((text, i) => ({ id: sentenceId(id, i + 1), paragraph: Math.max(0, i - 1), text, words: [] }))
+    const sentences = texts.map((text, i) => ({ id: sentenceId(id, i + 1), paragraph: Math.max(0, i - 1), text, words: [], tokenHash: tokenHashOf([]) }))
     const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, chapter: id, title: `第${n}章`, sentences }))
     const parts = [await partHashOf(bytes)]
     const account = (server.db.prepare('SELECT id FROM user').get() as { id: string }).id
@@ -391,7 +391,7 @@ describe('看正文', () => {
     expect(texts.join('')).toBe('1章1句。1章2句。1章3句。1章4句。1章5句。2章1句。2章2句。2章3句。')
   })
   test('用户改过的按改过的：合并、拆开、删掉；拆开的只给读到的那一段', async () => {
-    const piece = (id: string, text: string) => ({ id, text, translation: '', structure: '', words: [], grammar: [] })
+    const piece = (id: string, text: string) => ({ id, text, tokenHash: tokenHashOf([]), translation: '', structure: '', words: [], grammar: [] })
     const edit = (sentence: string, covers: string[], pieces: object[]) => recordSchemas.edits.parse({ ...base, id: editId('rain', sentence), bookId: 'rain', sentenceId: sentence, covers, pieces })
     await put('edits', edit('c001-0001', ['c001-0001', 'c001-0002'], [piece('c001-0001', '合起来。')]), edit('c001-0004', ['c001-0004'], []), edit('c002-0003', ['c002-0003'], [piece('c002-0003', '前半、'), piece('c002-0003.2', '後半。')]))
     expect((await reader.use('book_read', { chapter: 1 })).said).toMatchObject({ sentences: { from: 1, to: 3, readSoFar: 3 }, text: '合起来。\n1章3句。\n1章5句。' })
@@ -413,7 +413,7 @@ describe('看正文', () => {
   })
   test('同号合并句未经新进度确认，搜索和读取都不会越过旧边界', async () => {
     const id = 'c002-0003'
-    await put('edits', recordSchemas.edits.parse({ ...base, id: editId('rain', id), bookId: 'rain', sentenceId: id, covers: [id, 'c002-0004'], pieces: [{ id, text: '后文秘密', translation: '', structure: '', words: [], grammar: [] }] }))
+    await put('edits', recordSchemas.edits.parse({ ...base, id: editId('rain', id), bookId: 'rain', sentenceId: id, covers: [id, 'c002-0004'], pieces: [{ id, text: '后文秘密', tokenHash: tokenHashOf([]), translation: '', structure: '', words: [], grammar: [] }] }))
     expect((await reader.use('book_read')).said.sentences.to).toBe(2)
     expect((await reader.use('book_search', { query: '秘密' })).said.total).toBe(0)
   })

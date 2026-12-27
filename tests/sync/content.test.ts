@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { fileSaved, filesDropped, filesPulled, PART, rowsPulled, rowsPushed, shelvesChanged } from '@yuibook/shared'
+import { fileSaved, filesDropped, filesPulled, PART, rowsPulled, rowsPushed, shelvesChanged, tokenHashOf } from '@yuibook/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Device, joined, type Server, startServer } from '../../apps/server/src/testing/device.ts'
 import { createCleanup } from '../../apps/web/src/data/commands/cleanup.ts'
@@ -112,8 +112,8 @@ async function two(ports?: Partial<FilesPorts>) {
   return [ipad, await open(phone, undefined, ports)] as const
 }
 const explain = (n: number, more: Partial<ExplainRow> = {}): ExplainRow => {
-  const s = { id: `c001-000${n}`, text: `第${n}句` }
-  return { key: explainKey(BOOK, 'zh-Hans', s), bookId: BOOK, native: 'zh-Hans', sentenceId: s.id, text: s.text, translation: '译', structure: '', words: [], phrases: [], grammar: [], model: 'm', prompt: 1, flex: false, cost: 0.01, madeAt: 100 + n, ...more }
+  const s = { id: `c001-000${n}`, text: `第${n}句`, tokenHash: more.tokenHash ?? tokenHashOf([]) }
+  return { key: explainKey(BOOK, 'zh-Hans', s), bookId: BOOK, native: 'zh-Hans', sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, translation: '译', structure: '', words: [], phrases: [], grammar: [], model: 'm', prompt: 1, flex: false, cost: 0.01, madeAt: 100 + n, ...more }
 }
 const answer = (key: string, more: Partial<AnswerRow> = {}): AnswerRow => ({ key, result: null, talks: [], model: 'm', cost: 0, madeAt: 1, ...more })
 const sound = (n: number, more: Partial<SoundRow> = {}): SoundRow => ({ key: `s/${BOOK}/Kore/c001-000${n}`, lang: 'ja', voice: 'Kore', model: 'm', text: `第${n}句`, file: `books/${BOOK}/speech/Kore/c001-000${n}-1.mp3`, from: 0, to: 1, input: 1, output: 1, cost: 0.1, uses: 1, madeAt: 100, ...more })
@@ -121,6 +121,23 @@ const mp3 = (fill: number, seconds = 1) => new Uint8Array(8000 * seconds).fill(f
 const words = (d: App) => d.explains.under('')
 
 describe('解释、问答、朗读、用量', () => {
+  test('同一原文两种分词的解释可分别同步，删除其中一版不动另一版', async () => {
+    const [ipad, phone] = await two()
+    const a = explain(1)
+    const b = explain(1, { tokenHash: tokenHashOf([{ at: [0, 3], lemma: '第1句', pos: 'X' }]), translation: '另一种解释' })
+    const undo = await ipad.explains.put([a])
+    await phone.explains.put([b])
+    for (const d of [ipad, phone]) await d.meet()
+    for (const d of [ipad, phone]) {
+      await d.rows.watch(BOOK)
+      expect(await d.explains.get(a.key)).toEqual(a)
+      expect(await d.explains.get(b.key)).toEqual(b)
+    }
+    await undo()
+    await ipad.meet()
+    await phone.meet()
+    expect(await words(phone)).toEqual([b])
+  })
   test('先读齐本书，离线或新增时保留，确认后同步删除，跨月用量仍可查', async () => {
     const [ipad, phone] = await two()
     const cleanup = createCleanup(createDataStore(), () => undefined, phone.app)

@@ -105,6 +105,7 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
     if (finishReason === 'content_filter' && !content.trim()) {
       const refusedRows: ExplainRow[] = meta.lines.map((line, i) => ({
         key: meta.keys[i] ?? '',
+        tokenHash: line.tokenHash,
         bookId: meta.bookId,
         native: meta.native,
         sentenceId: line.id,
@@ -152,6 +153,7 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
       rows.push({
         ...r.explained,
         key,
+        tokenHash: line.tokenHash,
         bookId: meta.bookId,
         native: meta.native,
         sentenceId: line.id,

@@ -1,5 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
+import { tokenHashOf } from './ids.ts'
 import { clashes, merge, same, sameContent, type Version } from './merge.ts'
 import { type CollectionName, type RecordOf, readRecord, recordSchemas } from './records.ts'
 
@@ -12,11 +13,23 @@ const note = (text: string, updatedAt: number, others?: string[]): RecordOf['not
 const progress = (change: Partial<RecordOf['progress']>): RecordOf['progress'] => ({ id: 'yume', v: 1, updatedAt: 1, sentenceId: 's1', openedAt: 1, readAt: 1, ...change })
 
 describe('两台设备改了同一条', () => {
+  test('分别改读音和原形，合并后的分词指纹包含两处改动', () => {
+    const change = (updatedAt: number, reading: string, lemma: string) => {
+      const words = [
+        { at: [0, 1] as [number, number], lemma: '雨', pos: 'NOUN' as const, reading },
+        { at: [1, 2] as [number, number], lemma, pos: 'NOUN' as const },
+      ]
+      const piece = { id: 's', text: '雨雲', tokenHash: tokenHashOf(words), translation: '我的', structure: '', grammar: [], words }
+      return at(recordSchemas.edits.parse({ id: 'b/s', v: 1, updatedAt, bookId: 'b', sentenceId: 's', covers: ['s'], pieces: [piece] }))
+    }
+    expect(merge('edits', change(1, 'あめ', '雲'), change(2, 'あま', '雲'), change(3, 'あめ', 'くも'))).toEqual(change(3, 'あま', 'くも'))
+  })
   test('同句不同母语同时新建、修改、清空和撤销时各自保留，旧版手改仍能读', () => {
     const translation = (text: string) => ({ translation: text, structure: '', words: [], phrases: [], grammar: [] })
     const change = (updatedAt: number, zh: string, en?: string, ja?: string, text = '原文') => {
       const byNative = { ...(en && { en: translation(en) }), ...(ja && { ja: translation(ja) }) }
-      const part = { id: 's', text, ...translation(zh), words: [{ at: [0, 2], pos: 'NOUN', lemma: text, meaning: zh, note: '' }], ...(en || ja ? { byNative } : {}) }
+      const words = [{ at: [0, 2] as [number, number], pos: 'NOUN' as const, lemma: text, meaning: zh, note: '' }]
+      const part = { id: 's', text, ...translation(zh), words, tokenHash: tokenHashOf(words), ...(en || ja ? { byNative } : {}) }
       const record = readRecord('edits', { id: 'b/s', v: 1, updatedAt, bookId: 'b', sentenceId: 's', covers: ['s'], pieces: [part] })
       if (!record) throw Error('手改记录读失败')
       return at(record)
@@ -160,7 +173,8 @@ const opt = <T>(a: fc.Arbitrary<T>) => fc.option(a, { nil: undefined })
 const changes: { [K in 'favorites' | 'notes' | 'progress' | 'words' | 'tags' | 'lookups' | 'edits']: fc.Arbitrary<Partial<RecordOf[K]>> } = {
   edits: fc.tuple(text, text, text, text, text).map(([source, translation, meaning, en, ja]) => {
     const other = (translation: string) => ({ translation, structure: '', words: [], phrases: [], grammar: [] })
-    return { pieces: source ? [{ id: 's', text: source, translation, structure: '', grammar: [], words: [{ at: [0, 1], lemma: source, pos: 'NOUN', meaning, note: '' }], ...(en || ja ? { byNative: { ...(en && { en: other(en) }), ...(ja && { ja: other(ja) }) } } : {}) }] : [] }
+    const words = [{ at: [0, 1] as [number, number], lemma: source, pos: 'NOUN' as const, meaning, note: '' }]
+    return { pieces: source ? [{ id: 's', text: source, translation, structure: '', grammar: [], words, tokenHash: tokenHashOf(words), ...(en || ja ? { byNative: { ...(en && { en: other(en) }), ...(ja && { ja: other(ja) }) } } : {}) }] : [] }
   }),
   favorites: fc.record({ meaning: text, detail: text, tags: list, own: fc.record({ meaning: opt(text), reading: opt(text) }, { requiredKeys: [] }), notedAt: opt(time), createdAt: time, by: opt(fc.constantFrom('Claude', 'ChatGPT')) }) as never,
   notes: fc.record({ text: fc.constantFrom('甲', '乙', '丙'), others: opt(fc.uniqueArray(fc.constantFrom('丁', '戊'), { minLength: 1 })) }) as never,

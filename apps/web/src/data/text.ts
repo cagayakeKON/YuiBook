@@ -1,12 +1,15 @@
 import type { Language } from '@yuibook/languages'
-import type { Piece, Word } from '@yuibook/shared'
+import { type Piece, tokenHashOf, type Word } from '@yuibook/shared'
 import type { Library } from './library.ts'
 
 /** 分词。书里别处有这个词的，读音、原形、词性跟着它；意思不带，换一句就可能不一样 */
 export function tokenize(text: string, lang: Language, library: Library): Word[] {
   return lang.words(text).map(([from, to]) => {
     const surface = text.slice(from, to)
-    const known = library.find(lang.code, surface)?.places[0]?.word
+    const place = library.find(lang.code, surface)?.places[0]
+    // 改写正文时借用别句的原始分词，不能把已显示的 AI 纠正写进新句。
+    const raw = place?.book.sentences[place.index]?.cut
+    const known = raw?.find((word) => word.at[0] === place?.word.at[0]) ?? place?.word
     const plain: Word = { at: [from, to], lemma: surface, pos: 'X', meaning: '', note: '' }
     if (!known || known.pos === 'PART' || known.pos === 'AUX') return plain
     const { at: _at, meaning: _meaning, note: _note, reading, ...rest } = known
@@ -31,7 +34,7 @@ export function retokenize(old: Piece, text: string, lang: Language, library: Li
   return [...before, ...middle, ...after]
 }
 
-export const emptyPiece = (id: string, text: string, words: Word[]): Piece => ({ id, text, translation: '', structure: '', words, grammar: [] })
+export const emptyPiece = (id: string, text: string, words: Word[]): Piece => ({ id, text, tokenHash: tokenHashOf(words), translation: '', structure: '', words, grammar: [] })
 
 /** 改全文时，把文字读成一句句 */
 export function readPlainText(text: string, lang: Language, library: Library): { paragraph: number; text: string; words: Word[] }[] {

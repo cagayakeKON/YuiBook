@@ -1,4 +1,4 @@
-import { bytesOf, type CloudRow, cloudRow, explainsOf, fingerprint, PUSH_MAX, ROWS_COUNT, type RowsPulled, type RowsPushed, SHELVES, type ShelvesChanged, same, soundsOf } from '@yuibook/shared'
+import { bytesOf, type CloudRow, cloudRow, explainsOf, fingerprint, matchesExplanation, PUSH_MAX, ROWS_COUNT, type RowsPulled, type RowsPushed, SHELVES, type ShelvesChanged, same, soundsOf } from '@yuibook/shared'
 import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
 import type { CloudTable } from './cloudTable.ts'
 import type { RowKind } from './kinds.ts'
@@ -50,6 +50,7 @@ export function createRowSync(kinds: readonly RowKind[], table: CloudTable, remo
     )
     const rows = given.filter((r, i) => r.seq > (known[i] ?? 0))
     if (!rows.length) return
+    if (kind.name === 'explains' && rows.some((row) => !matchesExplanation(shelf, row))) throw new ServerTrouble('broken')
     const full = new Map<string, string>()
     for (const { key, body } of rows) {
       if (!key.startsWith(SHORT)) continue

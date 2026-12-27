@@ -8,6 +8,7 @@ export const PROMPT = 4
 export interface Line {
   id: string
   text: string
+  tokenHash: string
   words: readonly Word[]
 }
 /** 人名、地名怎么翻 */

@@ -366,7 +366,7 @@ describe('切换单本书的解释语言', () => {
     await store.loadContent(files)
     const s = book()?.sentences[0]
     if (!s) throw Error('示例书没有载入')
-    const row = (native: string): ExplainRow => ({ key: explainKey(id, native, s), native, bookId: id, sentenceId: s.id, text: s.text, translation: `AI-${native}`, words: [], grammar: [], phrases: [], structure: '', model: 'test', prompt: 1, flex: false, cost: 0, madeAt: 1 })
+    const row = (native: string): ExplainRow => ({ key: explainKey(id, native, s), native, bookId: id, sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, translation: `AI-${native}`, words: [], grammar: [], phrases: [], structure: '', model: 'test', prompt: 1, flex: false, cost: 0, madeAt: 1 })
     return {
       store,
       id,

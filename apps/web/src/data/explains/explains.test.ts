@@ -4,7 +4,7 @@ import { diagnostics } from '../../diagnostics.ts'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
 import { editSentence, mergeSentence, type Sentence } from '../index.ts'
 import { gather } from './gather.ts'
-import { type Change, createExplainTable, type ExplainRow, type ExplainTable, explainKey } from './index.ts'
+import { type Change, createExplainTable, type ExplainRow, type ExplainTable, explainKey, sentenceIn } from './index.ts'
 
 let n = 0
 let table: ExplainTable
@@ -33,12 +33,13 @@ test('词条缓存订阅读取失败时提醒，不能以空表误触发付费�
   }
 })
 /** 一句的解释：每个词的意思是“什么在第几句” */
-const rowOf = (s: Pick<Sentence, 'id' | 'text' | 'words'>, more: Partial<ExplainRow> = {}, bookId = 'yume'): ExplainRow => ({
+const rowOf = (s: Pick<Sentence, 'id' | 'text' | 'words' | 'tokenHash'>, more: Partial<ExplainRow> = {}, bookId = 'yume'): ExplainRow => ({
   key: explainKey(bookId, 'zh-Hans', s),
   bookId,
   native: 'zh-Hans',
   sentenceId: s.id,
   text: s.text,
+  tokenHash: s.tokenHash,
   translation: `${s.id} 的译文`,
   structure: '',
   words: s.words.map((w) => ({ at: w.at, meaning: `新的意思 ${w.at[0]}` })),
@@ -55,6 +56,20 @@ const at = (i: number) => ({ bookId: 'yume', sentenceId: shelf.sentence(i).id })
 const show = (change: Partial<Change>) => shelf.store.applyExplains({ put: [], gone: [], ...change })
 
 describe('表', () => {
+  test('点句和渲染时直接用已存指纹，不访问词数组；拆句编号能从键中取回', () => {
+    const s = shelf.sentence(0)
+    const saved = {
+      ...s,
+      id: `${s.id}.2`,
+      get words(): never {
+        throw Error('重复读取分词')
+      },
+    }
+    const key = explainKey('yume', 'zh-Hans', saved)
+    expect(key.split('/')).toHaveLength(5)
+    expect(sentenceIn(key)).toBe(saved.id)
+    expect(key.endsWith(`/${s.tokenHash}`)).toBe(true)
+  })
   test('存了能取，能换回原来的', async () => {
     const s = shelf.sentence(0)
     const undoFirst = await table.put([rowOf(s)])
@@ -91,6 +106,24 @@ describe('表', () => {
 })
 
 describe('放到书里', () => {
+  test('同文改读音后不套用旧解释和示例解释，迟到、撤销和删除各认自己的版本', () => {
+    const s = shelf.sentence(2)
+    const next = shelf.sentence(3)
+    const before = rowOf(s, { translation: '原读音' })
+    show({ put: [before] })
+    const undo = shelf.run(editSentence({ ...at(2), texts: [s.text], translations: ['原读音'], structure: '', words: shelf.sentence(2).words.map((w, i) => (i ? w : { ...w, reading: 'よみ' })) }))
+    const changed = shelf.sentence(2)
+    expect(changed).toMatchObject({ text: s.text, translation: '', explained: 'no' })
+    expect(shelf.sentence(3)).toBe(next)
+    const after = rowOf(changed, { translation: '新读音' })
+    expect(after.key).not.toBe(before.key)
+    show({ put: [after, before] })
+    expect(shelf.sentence(2).translation).toBe('新读音')
+    show({ gone: [after.key] })
+    expect(shelf.sentence(2).explained).toBe('no')
+    undo()
+    expect(shelf.sentence(2).translation).toBe('原读音')
+  })
   test('有了解释的那句换掉，别的句子还是原来那一个，画面不用重画', () => {
     const before = shelf.all()
     show({ put: [rowOf(shelf.sentence(3))] })

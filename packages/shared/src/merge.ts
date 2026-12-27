@@ -1,4 +1,4 @@
-import type { Piece } from './content.ts'
+import { type Piece, updatePieceTokens } from './content.ts'
 import type { CollectionName, FavoriteContext, FavoriteRecord, RecordOf } from './records.ts'
 import { preserveStudy } from './result.ts'
 import { hasPersonalContent, sourceKey, sourcesOf, withSources } from './sources.ts'
@@ -101,7 +101,8 @@ function bothEdits(a: Fields, b: Fields, base: Fields): Fields {
     const words = p.words.map((w, n) => pick([], before?.words[n] ?? { meaning: '', note: '' }, earlier.words[n], w))
     const byNative = pick([], before?.byNative, earlier.byNative, p.byNative)
     const { byNative: _, ...rest } = fields
-    return { ...rest, words, ...(Object.keys(byNative).length ? { byNative } : {}) }
+    const merged = { ...rest, words, ...(Object.keys(byNative).length ? { byNative } : {}) } as Piece
+    return earlier.tokenHash === p.tokenHash ? merged : updatePieceTokens(merged)
   })
   return { covers: b.covers, pieces }
 }

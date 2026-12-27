@@ -1,3 +1,5 @@
+import type { TextWord } from './content.ts'
+
 /** 32 位哈希，只用来挑颜色和缩短编号，不用在安全上 */
 export function hash(text: string): number {
   let n = 7
@@ -10,6 +12,31 @@ export const sentenceId = (chapter: string, n: number): string => `${chapter}-${
 
 /** 句子在哪一章：c003-0012、c003-0012.2 都是 c003 */
 export const chapterOf = (sentence: string): string => sentence.slice(0, sentence.indexOf('-'))
+
+/** 本机缓存用的同步摘要，两个 32 位累加器。也用于 Android 后台交接。 */
+export function digestStrings(parts: readonly string[]): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  for (const s of parts) {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+      h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0
+    }
+    h1 = Math.imul(h1 ^ 0xff, 0x01000193) >>> 0
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`
+}
+
+/** 只在写入分词时算。固定词序和字段顺序，排除释义、AI 纠正、模型和分词器版本。 */
+export function tokenHashOf(words: readonly TextWord[]): string {
+  return digestStrings([JSON.stringify(words.map(({ at, lemma, pos, reading, lemmaReading }) => [at[0], at[1], lemma, pos, reading ?? '', lemmaReading ?? '']))])
+}
+
+export const tokenHashPattern = /^[0-9a-f]{16}$/
+export const explainVersion = (s: { text: string; tokenHash: string }): string => `${hash(s.text).toString(36)}/${s.tokenHash}`
+export const explainPrefix = (bookId: string, native: string, chapter?: string): string => `${bookId}/${native}/${chapter === undefined ? '' : `${chapter}-`}`
+export const explainKey = (bookId: string, native: string, s: { id: string; text: string; tokenHash: string }): string => `${explainPrefix(bookId, native)}${s.id}/${explainVersion(s)}`
 
 const short = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
