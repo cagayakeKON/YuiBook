@@ -19,6 +19,36 @@ function setup() {
   return { port, handle }
 }
 afterEach(() => vi.unstubAllGlobals())
+test('主动关闭不记故障，收到线程关闭回信则拒绝其余请求并标记失效', async () => {
+  diagnostics.open('')
+  const cancel = setup()
+  const pending = cancel.handle.read()
+  cancel.handle.close()
+  await expect(pending).rejects.toThrow('worker.closed')
+  expect(diagnostics.summary().errors).toBe(0)
+  const { handle, port } = setup()
+  const results = Promise.allSettled([handle.read(), handle.read()])
+  port.reply({ id: 1, error: 'worker.closed' })
+  expect(handle.closed).toBe(true)
+  expect(await results).toMatchObject([{ status: 'rejected' }, { status: 'rejected' }])
+  await expect(handle.read()).rejects.toThrow('worker.closed')
+  expect(port.postMessage).toHaveBeenCalledTimes(2)
+  expect(diagnostics.summary().errors).toBe(1)
+})
+
+test('导入线程的已知异常可以在诊断中区分，仍不接受任意消息', async () => {
+  diagnostics.open('')
+  const { handle, port } = setup()
+  const codes = ['import.dictionary', 'import.parse', 'format', 'drm', 'pictures', 'tooBig', 'empty', 'broken']
+  for (const [index, code] of [...codes, 'import.private'].entries()) {
+    const pending = handle.read()
+    port.reply({ id: index + 1, error: code })
+    await expect(pending).rejects.toThrow(code === 'import.private' ? 'worker.failed' : code)
+  }
+  handle.close()
+  expect(JSON.parse(diagnostics.export()).events.map((e: { code: string }) => e.code)).toEqual([...codes, 'worker.failed'])
+  expect(diagnostics.export()).not.toContain('private')
+})
 test('引擎异常 后台线程报错后关闭请求复用同一错误且只记一次', async () => {
   diagnostics.open('')
   const { port, handle } = setup()
@@ -80,7 +110,25 @@ test('送不出去的请求立即失败，不把底层报错带到画面', async
     throw new Error('正文')
   })
   await expect(handle.read()).rejects.toThrow('worker.failed')
+  await expect(handle.read()).rejects.toThrow('worker.closed')
+  expect(port.postMessage).toHaveBeenCalledTimes(1)
   handle.close()
+})
+test('读书线程区分解析异常和结果传输失败，不传输异常内容', async () => {
+  let answer!: (event: { data: unknown }) => Promise<void>
+  const send = vi.fn()
+  vi.stubGlobal('addEventListener', (_: string, listener: typeof answer) => {
+    answer = listener
+  })
+  vi.stubGlobal('postMessage', send)
+  serve<Tool>({ read: vi.fn().mockRejectedValueOnce(new Error('private text')).mockResolvedValueOnce('ok') }, 'import.parse')
+  await answer({ data: { id: 1, name: 'read', args: [] } })
+  expect(send).toHaveBeenLastCalledWith({ id: 1, error: 'import.parse' })
+  send.mockImplementationOnce(() => {
+    throw new DOMException('private text', 'DataCloneError')
+  })
+  await answer({ data: { id: 2, name: 'read', args: [] } })
+  expect(send).toHaveBeenLastCalledWith({ id: 2, error: 'worker.failed' })
 })
 test('线程只返回已知错误码，不发送异常原文', async () => {
   let answer!: (event: { data: unknown }) => Promise<void>

@@ -36,8 +36,11 @@
     "empty": "There is no text in this file.",
     "noText": "Choose a file or paste some text first.",
     "language": "Choose the book’s language first.",
-    "storage": "Couldn’t save to this device. Check whether storage is full.",
-    "dictionary": "Couldn’t get the Japanese dictionary. Your input is kept—go online and try again.",
+    "quota": "There isn’t enough storage on this device. Free up some space and try again.",
+    "storage": "Couldn’t save the book to this device. Please try again.",
+    "worker": "The import was interrupted. Try again to reload the original text.",
+    "parse": "Couldn’t process this book. Try again or choose another file.",
+    "dictionary": "Couldn’t load the Japanese dictionary. Your input is safe. Check your connection and try again.",
     "offlineResource": "Import components or the dictionary aren’t available offline yet. Your input is kept—go online and try again.",
     "space": "Not enough storage. About {{size}} MB more is needed."
   },

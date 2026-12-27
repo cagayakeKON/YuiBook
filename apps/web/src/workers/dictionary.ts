@@ -1,5 +1,5 @@
 import { type Dictionary, openDictionary } from '@yuibook/languages/analyze'
-import { unzip } from 'fflate'
+import { unzipSync } from 'fflate'
 import { DICTIONARY_URL } from '../engine/text/dictionary.ts'
 
 let ready: Promise<Dictionary> | null = null
@@ -7,7 +7,8 @@ async function open(): Promise<Dictionary> {
   const [lindera, reply] = await Promise.all([import('lindera-wasm'), fetch(DICTIONARY_URL)])
   if (!reply.ok) throw new Error('import.dictionary')
   const [bytes] = await Promise.all([reply.arrayBuffer(), lindera.default()])
-  const files = await new Promise<Record<string, Uint8Array>>((done, fail) => unzip(new Uint8Array(bytes), (error, data) => (error ? fail(error) : done(data))))
+  // 已在读书线程里。异步 unzip 会为大条目另开 blob: Worker，正式版 CSP 会拦截它。
+  const files = unzipSync(new Uint8Array(bytes))
   return openDictionary(lindera, (name) => files[`lindera-ipadic/${name}`] as Uint8Array)
 }
 /** 词典只读一次。没读成下次再试 */

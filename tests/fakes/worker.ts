@@ -12,3 +12,22 @@ export const stuck = (page: Page): Promise<unknown> =>
   })
 /** 下次打开时不再卡住 */
 export const goOn = (page: Page): Promise<void> => page.evaluate(() => localStorage.setItem('goOn', '1'))
+
+/** 第二次分句时模拟线程退出，每次重试都必须换线程。 */
+export const interruptRetry = (page: Page) =>
+  page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    const used = new WeakSet<Worker>()
+    let plans = 0
+    Worker.prototype.postMessage = function (this: Worker, message: { id: number; name?: string }, ...rest: []) {
+      if (message?.name === 'plan') {
+        if (used.has(this)) throw new Error('Reused failed worker')
+        used.add(this)
+        if (++plans === 2) {
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: { id: message.id, error: 'worker.closed' } })))
+          return
+        }
+      }
+      post.call(this, message, ...rest)
+    }
+  })

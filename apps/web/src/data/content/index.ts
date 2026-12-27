@@ -79,6 +79,8 @@ export interface ContentStore {
   imageUrl(bookId: string, file: string): Promise<string | null>
   /** 录音 */
   putFile(path: string, file: Blob): Promise<void>
+  /** 同一次导入的原文件和目录一起提交，失败时旧版本仍可用。 */
+  putImport(id: string, file: Blob, outline: Outline, signal?: AbortSignal): Promise<void>
   /** 录音的地址，可以直接交给播放器 */
   audioUrl(book: { id: string; sample: boolean }, file: string): Promise<string | null>
 }
@@ -177,6 +179,17 @@ export function createContentStore(name: string, readSample: (path: string) => P
     },
     async putFile(path, file) {
       await saveBlob(file, (data, type) => db.files.put({ path, data, type }))
+    },
+    async putImport(id, file, outline, signal) {
+      // WebKit 不接受 Blob 时，在事务外读成字节再重试，避免等待文件期间事务提前结束。
+      await saveBlob(file, (data, type) =>
+        db.transaction('rw', db.files, async () => {
+          signal?.throwIfAborted()
+          await db.files.put({ path: `books/${id}/source`, data, type })
+          await db.files.put({ path: `books/${id}/outline.json`, data: outline })
+          signal?.throwIfAborted()
+        }),
+      )
     },
     async audioUrl(book, file) {
       if (file.startsWith('audio/')) {

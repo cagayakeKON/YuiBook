@@ -7,6 +7,46 @@ import { createContentStore, sampleCover } from './index.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+test('导入目录写入时配额不足，原文件和目录一起回滚，重试可以正常保存', async () => {
+  const files = createContentStore(crypto.randomUUID())
+  const book = new Blob(['book'])
+  const outline = { version: 1 as const, parser: 2, chapters: [], pictures: false }
+  const put = IDBObjectStore.prototype.put
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+    if (value.path === 'books/test/outline.json') throw new DOMException('private', 'QuotaExceededError')
+    return put.call(this, value, key)
+  })
+  await expect(files.putImport('test', book, outline)).rejects.toMatchObject({ name: 'QuotaExceededError' })
+  expect(await files.list('books/test/')).toEqual([])
+  spy.mockRestore()
+  await files.putImport('test', book, outline)
+  expect(await (await files.file('books/test/source'))?.text()).toBe('book')
+  expect(await files.read('books/test/outline.json')).toEqual(outline)
+})
+
+test('导入中途取消不覆盖之前的原文件和目录，WebKit 拒绝 Blob 时仍可重试', async () => {
+  const files = createContentStore(crypto.randomUUID())
+  const outline = { version: 1 as const, parser: 2, chapters: [], pictures: false }
+  await files.putImport('test', new Blob(['old']), outline)
+  const controller = new AbortController()
+  const put = IDBObjectStore.prototype.put
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+    controller.abort()
+    return put.call(this, value, key)
+  })
+  const next = { ...outline, parser: 3 }
+  await expect(files.putImport('test', new Blob(['new']), next, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(await (await files.file('books/test/source'))?.text()).toBe('old')
+  expect(await files.read('books/test/outline.json')).toEqual(outline)
+  spy.mockImplementationOnce(() => {
+    throw new DOMException('blob', 'DataCloneError')
+  })
+  await files.putImport('test', new Blob(['new']), next)
+  expect(await (await files.file('books/test/source'))?.text()).toBe('new')
+  expect(await files.read('books/test/outline.json')).toEqual(next)
 })
 
 test('离线能打开所有示例书，切换解释保留每一句、词的位置和语法编号', async () => {

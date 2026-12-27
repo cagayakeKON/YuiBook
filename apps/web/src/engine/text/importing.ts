@@ -8,7 +8,7 @@ import { type Desk, PARSER, type Preview } from './desk.ts'
 /** 插图的长边超过这么多像素才缩小。再大也看不出差别，只占空间 */
 const PICTURE_MAX = 2400
 /** 用完要关掉，把占的内存还回去 */
-export type OpenDesk = () => Desk & { close(): void }
+export type OpenDesk = () => Desk & { readonly closed?: boolean; close(): void }
 /** 任务表里的编号 */
 export const importJob = (bookId: string): string => `import/${bookId}`
 /** 章和插图：每章算一份，插图一起算最后一份 */
@@ -82,7 +82,7 @@ async function openImport(bookId: string, open: OpenDesk): Promise<Runner | null
     if (!saved || saved.pictures) return null
     if (getData().content.has(bookId)) updateContent(bookId, (old) => ({ ...old, outline: saved }))
     else dataStore.setContent([[bookId, { outline: saved, text: [], explain: [], timing: {} }]])
-    desk ??= (await reopen(bookId, record.lang, open)) ?? undefined
+    if (!desk || desk.closed) desk = (await reopen(bookId, record.lang, open)) ?? undefined
     if (!desk) return null
     const runner = await importRunner(bookId, desk)
     desk = undefined
@@ -155,7 +155,7 @@ export const orOffline = async <T>(work: Promise<T>): Promise<T> => {
     return await work
   } catch (error) {
     const code = error instanceof Error ? error.message : ''
-    throw (code === 'import.dictionary' || code === 'worker.failed') && navigator.onLine === false ? new Error('offline') : error
+    throw (code === 'import.dictionary' || code === 'worker.failed' || code === 'worker.closed') && navigator.onLine === false ? new Error('offline') : error
   }
 }
 
@@ -194,6 +194,8 @@ export function resumeImports(): void {
 export interface ImportInput {
   id: string
   file: Blob
+  /** 交给后台任务以前，取消或改选文件会中止本次导入。 */
+  signal?: AbortSignal
   title: string
   author: string
   lang: string
@@ -203,31 +205,34 @@ export interface ImportInput {
 }
 /** 书马上出现在书架上，第一章做好就能读，其余的在后台接着做。desk 里已经打开了这本书，做完由这里关掉 */
 export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>): Promise<{ undo: Undo; finished: Promise<void> }> {
-  const { id, lang, explainLang = nativeLang() } = input
-  await contentStore.putFile(`books/${id}/source`, input.file)
+  const { id, lang, signal, explainLang = nativeLang() } = input
   const outline: Outline = { version: 1, parser: PARSER, chapters: await desk.plan(lang), pictures: false }
+  signal?.throwIfAborted()
   if (!outline.chapters.some((c) => c.seconds.length)) throw new Error('empty')
-  await contentStore.put(`books/${id}/outline.json`, outline)
+  const book = bookRecord.parse({
+    id,
+    updatedAt: 0,
+    addedAt: 0,
+    title: input.title,
+    author: input.author,
+    lang,
+    explainLang,
+    chapters: outline.chapters.map((c) => c.id),
+    look: input.look,
+    cover: input.cover,
+  })
+  try {
+    await contentStore.putImport(id, input.file, outline, signal)
+  } catch (cause) {
+    signal?.throwIfAborted()
+    throw new Error('storage.write', { cause })
+  }
+  signal?.throwIfAborted()
   finder.forget(id)
   forget(id)
-  ready.set(id, desk)
   dataStore.setContent([[id, { outline, text: [], explain: [], timing: {} }]])
-  const undo = run(
-    addBook({
-      book: bookRecord.parse({
-        id,
-        updatedAt: 0,
-        addedAt: 0,
-        title: input.title,
-        author: input.author,
-        lang,
-        explainLang,
-        chapters: outline.chapters.map((c) => c.id),
-        look: input.look,
-        cover: input.cover,
-      }),
-    }),
-  )
+  ready.set(id, desk)
+  const undo = run(addBook({ book }))
   // 刚选的书马上要读，排在最前面
   return { undo, finished: queue.add({ id: importJob(id), kind: 'import', bookId: id, ...progressOf(outline) }, 'first') }
 }

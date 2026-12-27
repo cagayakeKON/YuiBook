@@ -159,7 +159,7 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
     />
   )
   const pick = () => picker.current?.click()
-  const canRetryFile = Boolean(file && !preview && (message?.code === 'offlineResource' || message?.code === 'dictionary'))
+  const canRetryFile = file && !preview && step === 'idle'
   const safariGuide = (
     <SafariImportGuide
       hasDraft={Boolean(file || failedName || text.trim())}

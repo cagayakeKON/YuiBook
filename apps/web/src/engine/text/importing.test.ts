@@ -51,6 +51,28 @@ test('引擎异常 预览交接后读取图片列表失败也会释放导入线�
   expect(jobOf(id)?.state).toBe('failed')
   expect(desk.close).toHaveBeenCalledOnce()
 })
+test('分句时词典失败，不留下原文件、不建书也不排任务', async () => {
+  const bytes = epub('词典出错')
+  const id = await bookIdOf(bytes)
+  const desk = newDesk()
+  desk.plan = async () => {
+    throw new Error('import.dictionary')
+  }
+  await expect(start(bytes, desk)).rejects.toThrow('import.dictionary')
+  expect(await contentStore.has(`books/${id}/source`)).toBe(false)
+  expect(getData().records.books.has(id)).toBe(false)
+  expect(jobOf(id)).toBeUndefined()
+})
+test('交接后线程已退出，任务用保存的原文件重开，不再请求旧线程', async () => {
+  const desk = newDesk()
+  const images = vi.spyOn(desk, 'images')
+  Object.defineProperty(desk, 'closed', { value: true })
+  const { id, finished } = await start(epub('重开'), desk)
+  await finished
+  expect(images).not.toHaveBeenCalled()
+  expect(getData().content.get(id)?.outline?.pictures).toBe(true)
+  expect(jobOf(id)).toBeUndefined()
+})
 const book = (id: string) => {
   const b = getData().library.book(id)
   if (!b) throw new Error(`没有这本书：${id}`)
