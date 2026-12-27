@@ -22,7 +22,7 @@ const Art = styled(Pressable)(({ theme }) => ({
   borderRadius: `${radius.outer}px ${radius.outer}px 0 0`,
   background: `74% 50%/cover no-repeat ${role('hero')}`,
   color: '#fff',
-  ':root[data-swap] &': { viewTransitionName: 'var(--swap-name)' },
+  'html[data-swap] &': { viewTransitionName: 'var(--swap-name, none)' },
   '&::before': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(100deg,#0007,transparent 46%)' },
   '& > b': { position: 'absolute', left: 24, top: 24, fontWeight: 600, textShadow: '0 2px 20px #0009', overflow: 'hidden' },
   '& > i': { position: 'absolute', right: 20, bottom: 14, maxWidth: '85%', ...ellipsis, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, letterSpacing: '.06em', textShadow: '0 1px 10px #000c' },
@@ -133,7 +133,7 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
   [theme.containerQueries('page').up(940)]: { fontSize: 'clamp(19px,1.9cqi,27px)' },
 }))
 /** 摊开的那本书：左边是画，右边是停下来的那一段正文 */
-export function OpenBook({ book }: { book: Book }) {
+export function OpenBook({ book, swapName }: { book: Book; swapName: string | undefined }) {
   const { t } = useTranslation(['shelf', 'common'])
   const sheet = useMenu()
   const action = usePaperAction()
@@ -156,7 +156,7 @@ export function OpenBook({ book }: { book: Book }) {
         data-morph={book.id}
         data-title={titleStyle(face)}
         aria-label={t('open', { title: book.title })}
-        style={{ ...faceStyle(face), ...artStyle(face), '--swap-name': `book-${book.id}`, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
+        style={{ ...faceStyle(face), ...artStyle(face), '--swap-name': swapName, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
         onClick={open}
         {...hold(bookActions.at(book.id))}
       >

@@ -81,6 +81,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // BridgeActivity 会把初始 Intent 再交给插件。恢复旧任务时不重复导入。
+        if (savedInstanceState != null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
+            setIntent(new Intent(Intent.ACTION_MAIN));
+        }
+        registerPlugin(OpenFilePlugin.class);
         registerPlugin(YuiBookPlugin.class);
         registerPlugin(VaultPlugin.class);
         registerPlugin(NotifyPlugin.class);

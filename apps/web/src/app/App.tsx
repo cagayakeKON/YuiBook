@@ -16,6 +16,7 @@ import { paths } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { placeChanged, Toaster } from '../ui/index.ts'
 import { Alerts } from './Alerts.tsx'
+import { OpenFileDialog } from './OpenFileDialog.tsx'
 import { Problem, reportRenderError } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
 import { Screens } from './Screens.tsx'
@@ -58,6 +59,7 @@ function Root() {
         }}
       />
       <RecordingDialog />
+      <OpenFileDialog />
       <AlignDialog />
       <PrepareDialog />
       <JobsDialog />

@@ -22,6 +22,12 @@ export const ids = {
     recent: 'app-recent-item',
     slim: 'app-rail-toggle',
     import: 'app-import-button',
+    openFile: 'app-open-file-dialog',
+    openFileClose: 'app-open-file-close',
+    openFileStatus: 'app-open-file-status',
+    bookSearch: 'app-book-search-input',
+    bookList: 'app-book-list',
+    bookItem: 'app-book-item',
     settings: 'app-settings-button',
   },
   account: {

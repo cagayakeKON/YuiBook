@@ -26,7 +26,7 @@ export const Spread = styled('div')(({ theme }) => ({
   borderRadius: radius.outer,
   position: 'relative',
   animation: 'enter .36s cubic-bezier(.2,0,0,1) both',
-  ':root[data-swap] &': { animation: 'none' },
+  '[data-shelf-swapped] &': { animation: 'none' },
   [theme.containerQueries('page').up(620)]: { gridTemplateColumns: 'minmax(0,5fr) minmax(0,6fr)', gridTemplateRows: 'minmax(0,1fr)', height: 'var(--book-height)' },
 }))
 export const RightPage = styled('div')(({ theme }) => ({
@@ -37,7 +37,6 @@ export const RightPage = styled('div')(({ theme }) => ({
   display: 'flex',
   flexDirection: 'column',
   position: 'relative',
-  ':root[data-swap] &': { viewTransitionName: 'book-page' },
 
   '@media (max-height:660px) and (max-width:599px)': { padding: '10px 14px 12px' },
   [theme.containerQueries('page').up(620)]: {

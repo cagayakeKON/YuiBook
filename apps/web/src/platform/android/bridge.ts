@@ -1,3 +1,5 @@
+import type { OpenFilePlugin } from './openFile.ts'
+
 /** 新版 WebView 直接编码字节，避免每个音频块先展开成几十万个字符。 */
 export function bytesToBase64(bytes: Uint8Array): string {
   if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') return bytes.toBase64()
@@ -32,11 +34,12 @@ export interface CapacitorRuntime {
   getPlatform?: () => string
   Plugins?: {
     YuiBook?: YuiBookNativePlugin
+    OpenFile?: OpenFilePlugin
     App?: CapacitorAppPlugin
   }
 }
 
-function getCapacitor(): CapacitorRuntime | undefined {
+export function getCapacitor(): CapacitorRuntime | undefined {
   if (typeof window === 'undefined') return undefined
   return (window as unknown as { Capacitor?: CapacitorRuntime }).Capacitor
 }
@@ -100,11 +103,17 @@ export async function pickNativeLookupImage(): Promise<Blob | null> {
   if (!plugin?.pickLookupImage || !cap?.convertFileSrc) throw new Error('Image picker unavailable')
   const { uri } = await plugin.pickLookupImage()
   if (!uri) return null
-  if (!uri.startsWith('content://')) throw new Error('Invalid image URI')
+  return readNativeContent(uri)
+}
+
+/** 只读当前应用的 ContentResolver 流，拒绝文件路径、跨站地址及重定向。 */
+export async function readNativeContent(uri: string, signal?: AbortSignal): Promise<Blob> {
+  const cap = getCapacitor()
+  if (!cap?.convertFileSrc || !uri.startsWith('content://')) throw new Error('Invalid content URI')
   const src = new URL(cap.convertFileSrc(uri))
-  if (src.origin !== location.origin || !src.pathname.startsWith('/_capacitor_content_/')) throw new Error('Invalid image location')
-  const response = await fetch(src, { cache: 'no-store', credentials: 'omit', redirect: 'error' })
-  if (!response.ok) throw new Error('Cannot read selected image')
+  if (src.origin !== location.origin || !src.pathname.startsWith('/_capacitor_content_/')) throw new Error('Invalid content location')
+  const response = await fetch(src, { cache: 'no-store', credentials: 'omit', redirect: 'error', ...(signal && { signal }) })
+  if (!response.ok) throw new Error('Cannot read selected file')
   return response.blob()
 }
 

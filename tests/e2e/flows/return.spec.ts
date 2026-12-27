@@ -22,6 +22,46 @@ const settled = (app: App) =>
     .toEqual({ passing: false, ghosts: 0, sheet: 0, closed: 0 })
 const scroller = (app: App) => app.shelf.root.evaluate((e) => (e.closest('main') ?? e).scrollTop)
 
+test('iPad 点书脊来回换书，封面与书脊直接交换，整排不重新入场', async ({ app, page }, info) => {
+  test.skip(info.project.name !== 'ipad', '平板书架')
+  await app.start()
+  await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+  await expect.poll(() => entrances(app)).toEqual([])
+  const swaps = await app.shelf.root.evaluateHandle((root) => {
+    const start = document.startViewTransition.bind(document)
+    const groups: string[][] = []
+    const replayed = new Set<string>()
+    const check = () => {
+      for (const a of root.getAnimations({ subtree: true })) {
+        if (a instanceof CSSAnimation && a.playState === 'running' && ['enter', 'rise'].includes(a.animationName)) replayed.add(a.animationName)
+      }
+    }
+    document.startViewTransition = (update) => {
+      const move = start(update)
+      void move.ready.then(() => {
+        const names = document.getAnimations().map((a) => (a.effect instanceof KeyframeEffect ? a.effect.pseudoElement : null))
+        groups.push(names.flatMap((name) => (name?.startsWith('::view-transition-group(book-') ? [name] : [])).sort())
+        check()
+      })
+      void move.finished.then(() => requestAnimationFrame(check))
+      return move
+    }
+    return { groups, replayed }
+  })
+  for (const id of ['ginga', 'yume']) {
+    await app.shelf.spine(id).tap()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', id)
+    await expect(page.locator('html[data-swap]')).toHaveCount(0)
+  }
+  const result = await swaps.evaluate(async ({ groups, replayed }) => {
+    await new Promise(requestAnimationFrame)
+    return { groups, replayed: [...replayed] }
+  })
+  expect(result.replayed).toEqual([])
+  expect(result.groups).toHaveLength(2)
+  for (const groups of result.groups) expect(groups).toEqual(['::view-transition-group(book-fold)', '::view-transition-group(book-unfold)'])
+})
+
 test('回来的还是那个书架：封面停在屏幕上同一个地方，焦点在刚才点的那一本，书脊不再升起来一次', async ({ app, page }) => {
   // 每一帧画之前看一眼书架上正在放什么。不数 animationstart：开始以前就停到最后的，也会报一次
   await page.addInitScript((shelf) => {

@@ -37,7 +37,8 @@ const Spine = styled(Pressable)(({ theme }) => ({
   transition: 'translate .3s cubic-bezier(.2,0,0,1)',
   animation: 'rise .6s cubic-bezier(.2,0,0,1) both',
   animationDelay: 'calc(var(--order)*55ms + 140ms)',
-  ':root[data-swap] &': { animation: 'none', viewTransitionName: 'var(--swap-name)' },
+  '[data-shelf-swapped] &': { animation: 'none' },
+  'html[data-swap] &': { viewTransitionName: 'var(--swap-name, none)' },
   '&::before': {
     content: '""',
     position: 'absolute',
@@ -98,7 +99,7 @@ const Spine = styled(Pressable)(({ theme }) => ({
 const spineArt = (face: BookFace): CSSProperties => (face.cover === 'title' ? faceStyle(face) : { backgroundImage: `url("${face.image}")`, ...(face.cover === 'art' && face.look.focus ? { backgroundPosition: `${face.look.focus[0] * 100}% 50%` } : {}) })
 
 /** 立在旁边的书脊。点一本，它就摊开 */
-export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): void }) {
+export function Spines({ books, onPick, swapName }: { books: Book[]; onPick(book: Book): void; swapName(id: string): string | undefined }) {
   const { t } = useTranslation('shelf')
   const at = useDataShallow((s) => books.map((b) => positionOf(s, b)))
   const hold = useLongPress()
@@ -117,7 +118,7 @@ export function Spines({ books, onPick }: { books: Book[]; onPick(book: Book): v
             data-plain={face.cover === 'title' ? '' : undefined}
             title={b.title}
             aria-label={position < 0 ? t('spine', { title: b.title }) : t('spineAt', { title: b.title, percent })}
-            style={{ ...spineArt(face), '--order': n, '--swap-name': `book-${b.id}`, '--short': hash(b.title) % 4 } as CSSProperties}
+            style={{ ...spineArt(face), '--order': n, '--swap-name': swapName(b.id), '--short': hash(b.title) % 4 } as CSSProperties}
             onClick={() => onPick(b)}
             {...hold(bookActions.at(b.id))}
           >

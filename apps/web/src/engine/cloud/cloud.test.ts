@@ -103,6 +103,7 @@ describe('自己排队', () => {
         server,
         space: data.SPACE,
         consumedItems: [],
+        itemStates: {},
         updatedAt: Date.now(),
         inputDigest: android.digestStrings(['upload', file.path, file.epoch, '0', String(file.size), ...file.parts]),
       })

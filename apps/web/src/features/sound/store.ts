@@ -62,7 +62,8 @@ export function closeRecording(): void {
 
 export async function chooseSound(file: File): Promise<void> {
   const mine = ++picking
-  set({ step: 'reading', message: null })
+  turn++
+  set({ step: 'reading', message: null, report: null })
   const duration = await audioDuration(file)
   if (mine !== picking) return
   if (duration === null) return set({ step: 'idle', message: { code: 'badAudio' } })
@@ -70,7 +71,8 @@ export async function chooseSound(file: File): Promise<void> {
   await compare()
 }
 export async function chooseLyrics(lyrics: File): Promise<void> {
-  set({ lyrics })
+  set({ lyrics, report: null })
+  if (get().step === 'reading') return
   await compare()
 }
 export function clearLyrics(): void {

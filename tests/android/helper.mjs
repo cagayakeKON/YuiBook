@@ -46,7 +46,7 @@ export async function coldStart(options = { clearData: false }) {
     }
   }
   adb('am', 'force-stop', pkg)
-  adb('am', 'start', '-W', '-n', mainActivity)
+  adb('am', 'start', '-W', ...(options.view ? ['-a', 'android.intent.action.VIEW', '--grant-read-uri-permission', '-d', options.view.uri, '-t', options.view.type, '-p', pkg] : ['-n', mainActivity]))
   const devices = await _android.devices({ omitDriverInstall: true })
   const device = devices.find((item) => item.serial() === serial)
   // 同时连着其他设备时，释放本次枚举产生的多余连接，否则测试完成后 Node 仍在等 ADB。

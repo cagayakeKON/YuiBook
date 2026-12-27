@@ -1,5 +1,12 @@
 {
   "title": "Import a novel",
+  "openFile": "Open file",
+  "unreadable": "Couldn't read this file. Select it again in your file manager.",
+  "chooseAudioBook": "Which book is this recording for?",
+  "chooseLyricsBook": "Which book are these lyrics for?",
+  "bookSearch": "Title or author",
+  "noBook": "Import or download a book on this device first, then open this file again.",
+  "hasAudio": "Recording · {{duration}}",
   "file": "Choose EPUB or TXT",
   "otherFile": "Choose another file",
   "paste": "Paste text instead",

@@ -1,6 +1,7 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { type ReactNode, useEffect, useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings } from '../../data/index.ts'
 import { swapView } from '../../navigation.ts'
@@ -26,6 +27,7 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   const books = useData((s) => s.library.books)
   const recent = useDataShallow(recentBooks)
   const known = useShelf((s) => s.order)
+  const [swap, setSwap] = useState<{ from: string; to: string }>()
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
   const keep = useKeepScroll('shelf')
   const hideSamples = useSettings((s) => s.hideSampleBooks)
@@ -46,11 +48,16 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   }, [order, books, hideSamples])
   if (phone && current) return <PhoneShelf bar={bar} books={visible} open={open} />
   const others = visible.filter((b) => b.id !== open?.id)
-  const pick = (book: Book) =>
+  // 快照前只标记交换的两本。过场结束后保留标记，避免重建的封面和书脊再放一次入场动画。
+  const swapName = (id: string) => (id === swap?.to ? 'book-unfold' : id === swap?.from ? 'book-fold' : undefined)
+  const pick = (book: Book) => {
+    if (!open) return
+    flushSync(() => setSwap({ from: open.id, to: book.id }))
     swapView(() => {
-      if (open) setShelf({ order: swapSpines(order, book.id, open.id) })
+      setShelf({ order: swapSpines(order, book.id, open.id) })
       setSettings({ openBookId: book.id })
     })
+  }
   return (
     <Page testId={ids.shelf.page} state={current ? 'ready' : 'empty'} scrollRef={keep}>
       {bar}
@@ -59,9 +66,9 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
           <Title>{t('common:nav.shelf')}</Title>
           <StandaloneHint />
           {open && (
-            <Top aria-label={t('reading')}>
-              <OpenBook key={open.id} book={open} />
-              <Spines books={others.slice(0, SPINES)} onPick={pick} />
+            <Top aria-label={t('reading')} data-shelf-swapped={swap ? '' : undefined}>
+              <OpenBook key={open.id} book={open} swapName={swapName(open.id)} />
+              <Spines books={others.slice(0, SPINES)} onPick={pick} swapName={swapName} />
             </Top>
           )}
           <Library />

@@ -1,5 +1,12 @@
 {
   "title": "导入小说",
+  "openFile": "打开文件",
+  "unreadable": "无法读取这个文件，请回到文件管理器重新选择。",
+  "chooseAudioBook": "给哪本书配录音？",
+  "chooseLyricsBook": "给哪本书配歌词？",
+  "bookSearch": "书名或作者",
+  "noBook": "请先在这台设备上导入或下载一本书，再打开这个文件。",
+  "hasAudio": "已有录音 · {{duration}}",
   "file": "选择 EPUB 或 TXT",
   "otherFile": "换一个文件",
   "paste": "改为粘贴正文",

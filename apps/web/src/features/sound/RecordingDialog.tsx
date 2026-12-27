@@ -58,6 +58,17 @@ export function openShelfRecording(book: Book) {
   else openRecording(book.id)
 }
 
+/** 从文件管理器连续打开同一本书的录音和歌词时，保留上一份尚未确认的选择。 */
+export function openRecordingFile(bookId: string, file: File) {
+  closeToast()
+  closeShelfAudio()
+  const form = useRecordingForm.getState()
+  if (form.open && form.bookId === bookId) {
+    if (/\.lrc$/i.test(file.name)) void chooseLyrics(file)
+    else void chooseSound(file)
+  } else openRecording(bookId, [file])
+}
+
 const Options = styled('div')({
   marginTop: 16,
   fontSize: typeSize.bodySmall,
