@@ -25,7 +25,7 @@ export class App extends Base {
     this.jobs = new Jobs(page)
     this.usage = new Usage(page)
   }
-  readonly logDownload = this.get(ids.app.logDownload)
+  readonly logCopy = this.get(ids.app.logCopy)
   readonly critical = this.get(ids.app.critical)
   readonly criticalClose = this.get(ids.app.criticalClose)
   readonly reload = this.get(ids.app.reload)
@@ -33,7 +33,7 @@ export class App extends Base {
   readonly toast = this.get(ids.app.toast)
   readonly undo = this.get(partOf.action(ids.app.toast))
   readonly tabs = this.get(ids.app.tabs)
-  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.tabs.getByTestId(ids.app.settings) }
+  readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.get(ids.app.settings) }
   readonly rail = this.get(ids.app.rail)
   readonly openImport = this.get(ids.app.import)
   readonly importing = {
@@ -147,7 +147,7 @@ export class App extends Base {
     dialog: this.get(ids.settings.dialog),
     page: this.get(ids.settings.page),
     root: this.get(ids.settings.dialog).or(this.get(ids.settings.page)),
-    /** 由底栏进入的设置从底栏离开，快捷入口仍关弹窗。 */
+    /** 从主导航进入的设置可直接切回书架，快捷入口仍关弹窗。 */
     dismiss: async () => {
       if (await this.settings.sheet.isVisible()) await this.settings.sheetClose.click()
       if (await this.settings.page.isVisible()) await this.nav.shelf.click()
@@ -159,7 +159,7 @@ export class App extends Base {
     preview: this.get(ids.settings.preview),
     displayMode: this.get(ids.settings.displayMode),
     chooseMode: async (mode: 'system' | 'light' | 'dark') => {
-      const phone = await this.settings.page.isVisible()
+      const phone = await this.settings.phone.isVisible()
       if (phone) await this.settings.displayMode.click()
       await this.settings.theme(mode).click()
       if (phone) await this.settings.sheetClose.click()
@@ -168,7 +168,17 @@ export class App extends Base {
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
     quotes: this.get(ids.settings.quotes),
+    phone: this.get(ids.settings.page).and(this.page.locator(':not([data-desktop])')),
+    modelKeys: this.get(ids.settings.modelKeys),
+    desktop: this.get(ids.settings.page).and(this.page.locator('[data-desktop]')),
     colors: this.get(ids.settings.colors),
+    showPalette: async () => {
+      if (!(await this.settings.themeColor('book').isVisible())) await this.settings.colors.click()
+    },
+    colorApply: this.get(ids.settings.colorApply),
+    colorHex: this.get(ids.settings.colorHex),
+    keyConfirm: this.get(ids.settings.keyConfirm),
+    keyCancel: this.get(ids.settings.keyCancel),
     themeColor: (id: string) => this.get(ids.settings.themeColor, id),
     themeColorCustom: this.get(ids.settings.themeColorCustom),
     themeColorValue: this.get(ids.settings.themeColorValue),
@@ -183,6 +193,14 @@ export class App extends Base {
         await expect(row.or(this.settings.displayMode).first()).toBeVisible()
         if (await row.isVisible()) await row.click()
         return
+      }
+      if (id === 'keys') {
+        await expect(this.settings.page.or(this.settings.dialog).first()).toBeVisible()
+        if (await this.settings.desktop.isVisible()) {
+          await this.settings.section('models').click()
+          await this.settings.modelKeys.click()
+          return
+        }
       }
       await this.settings.section(id).click()
     },

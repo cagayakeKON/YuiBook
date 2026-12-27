@@ -7,6 +7,7 @@ import { forgetBook, spaceLeft, useCloud } from '../../data/sync/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
+import { corner, role } from '../../theme/index.ts'
 import { Bar, Button, createDialogStore, Dialog, Notice, toast } from '../../ui/index.ts'
 import { Block, Card, Group, Lead, Line } from './parts.tsx'
 
@@ -20,14 +21,10 @@ const dialog = createDialogStore<{ id: string; title: string; done(): void }>()
 /** 到了这么满，就提醒看看哪本书占得多 */
 const NEAR = 0.9
 
-/** 云端空间：用了多少、每本书占多少。从书架上移除了的，可以彻底删掉 */
-export function CloudSettings() {
-  const { t } = useTranslation(['account', 'common'])
+function useCloudSpace(summary = false) {
   const [space, setSpace] = useState<CloudSpace | null>(null)
   const [lost, setLost] = useState(false)
-  const jobs = useStore(queue.jobs)
-  const { books, full } = useCloud()
-  const records = useData((s) => s.records.books)
+  const books = useCloud((s) => s.books)
   const [revision, refresh] = useState(0)
   const look = () => refresh((attempt) => attempt + 1)
   // biome-ignore lint/correctness/useExhaustiveDependencies: 书的变化和手动清理都会使原来的统计失效
@@ -40,7 +37,7 @@ export function CloudSettings() {
     }
     window.addEventListener('offline', lostConnection)
     window.addEventListener('online', look)
-    void attempt(spaceLeft, { area: 'sync', level: 'warning', code: 'sync.failed', visible: true }).then((result) => {
+    void attempt(spaceLeft, { area: 'sync', level: 'warning', code: 'sync.failed', visible: !summary }).then((result) => {
       if (!active) return
       setLost(!result.ok)
       setSpace(result.ok ? result.value : null)
@@ -50,7 +47,31 @@ export function CloudSettings() {
       window.removeEventListener('offline', lostConnection)
       window.removeEventListener('online', look)
     }
-  }, [books, revision])
+  }, [books, revision, summary])
+  return { space, lost, look, books }
+}
+
+export function CloudSummary() {
+  const { t } = useTranslation('account')
+  const { space } = useCloudSpace(true)
+  if (!space) return null
+  return (
+    <div style={{ background: role('surface-container-low'), padding: '16px 20px', borderRadius: corner.field, marginTop: 16 }}>
+      <Lead data-testid={ids.account.cloudUsed}>
+        {t('cloud.title')} · {t('cloud.used', { used: space.used, limit: space.limit })}
+      </Lead>
+      <Bar percent={Math.min(100, (space.used / Math.max(1, space.limit)) * 100)} />
+    </div>
+  )
+}
+
+/** 云端空间：用了多少、每本书占多少。从书架上移除了的，可以彻底删掉 */
+export function CloudSettings() {
+  const { t } = useTranslation(['account', 'common'])
+  const jobs = useStore(queue.jobs)
+  const full = useCloud((s) => s.full)
+  const { space, lost, look, books } = useCloudSpace()
+  const records = useData((s) => s.records.books)
   const all = [...books]
     .map(([id, { size }]): Kept => {
       const book = records.get(id)

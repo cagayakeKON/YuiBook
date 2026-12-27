@@ -323,24 +323,64 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   )
 }
 
-/** 手指或鼠标选中了哪些词 */
-export function readSelection(root: HTMLElement, book: Book, pointed?: Pointed): Selection | null {
+/** 一个词自己的字从哪里到哪里，不算上面的注音 */
+function rangeOf(word: HTMLElement): Range | null {
+  const texts: Node[] = []
+  const walker = document.createTreeWalker(word, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) if (walker.currentNode.parentElement?.tagName !== 'RT') texts.push(walker.currentNode)
+  const [first] = texts
+  const last = texts.at(-1)
+  if (!first || !last) return null
+  const own = document.createRange()
+  own.setStart(first, 0)
+  own.setEnd(last, last.textContent?.length ?? 0)
+  return own
+}
+/** 正文里的选区，和它碰到的那几个词。只碰到一个字也算碰到这个词 */
+function picking(root: HTMLElement): { range: Range; words: HTMLElement[] } | null {
   const picked = getSelection()
   if (!picked?.rangeCount || picked.isCollapsed) return null
   const range = picked.getRangeAt(0)
   if (!root.contains(range.commonAncestorContainer)) return null
   const words = [...root.querySelectorAll<HTMLElement>('[data-word]')].filter((el) => {
-    const texts: Node[] = []
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-    while (walker.nextNode()) if (walker.currentNode.parentElement?.tagName !== 'RT') texts.push(walker.currentNode)
-    const [first] = texts
-    const last = texts.at(-1)
-    if (!first || !last) return false
-    const own = document.createRange()
-    own.setStart(first, 0)
-    own.setEnd(last, last.textContent?.length ?? 0)
-    return range.compareBoundaryPoints(Range.START_TO_END, own) > 0 && range.compareBoundaryPoints(Range.END_TO_START, own) < 0
+    const own = rangeOf(el)
+    return !!own && range.compareBoundaryPoints(Range.START_TO_END, own) > 0 && range.compareBoundaryPoints(Range.END_TO_START, own) < 0
   })
+  return { range, words }
+}
+/** 手指按下去的地方：按在哪个词上，那时已经选着的是哪一段 */
+export interface Held {
+  word: HTMLElement | null
+  before: Range | null
+}
+export function heldAt(target: Element): Held {
+  const picked = getSelection()
+  return { word: target.closest<HTMLElement>('[data-word]'), before: picked?.rangeCount && !picked.isCollapsed ? picked.getRangeAt(0).cloneRange() : null }
+}
+/**
+ * 长按选到的不到一个词时，换成手指按着的那个词。浮层里写的本来就是整个词的意思，标出来的字要和它一样。
+ * 系统选到的常常只有一个字；安卓上按在字的右半边，选到的还是后面那个字，或者这个字的注音。
+ * 之后拖手柄时没有 held，只往外补全，不缩小。碰到几个词时是用户自己拖的，不动它。
+ */
+export function completeWord(root: HTMLElement, held: Held | null): void {
+  const now = picking(root)
+  if (!now || now.words.length > 1) return
+  const { range } = now
+  const [touched] = now.words
+  // 有一头没变，是在拖原来那一段的手柄，不是重新按了一个词
+  const dragging = held?.before && (range.compareBoundaryPoints(Range.START_TO_START, held.before) === 0 || range.compareBoundaryPoints(Range.END_TO_END, held.before) === 0)
+  const word = held?.word && !dragging && root.contains(held.word) ? held.word : touched
+  const own = word && rangeOf(word)
+  if (!own) return
+  const beside = word !== touched
+  const from = beside || range.compareBoundaryPoints(Range.START_TO_START, own) > 0 ? own : range
+  const to = beside || range.compareBoundaryPoints(Range.END_TO_END, own) < 0 ? own : range
+  if (from === range && to === range) return
+  getSelection()?.setBaseAndExtent(from.startContainer, from.startOffset, to.endContainer, to.endOffset)
+}
+/** 手指或鼠标选中了哪些词 */
+export function readSelection(root: HTMLElement, book: Book, pointed?: Pointed): Selection | null {
+  const words = picking(root)?.words ?? []
   const [first] = words
   const last = words.at(-1)
   if (!first || !last) return null

@@ -61,6 +61,49 @@ export class Reader extends Base {
       [first, last] as const,
     )
   }
+  /**
+   * 只选一句里的这几个字，不管词从哪里分开，像长按时系统自己选的那样。原文里没有的，就在注音里找。
+   * on 是手指按着的字，系统选到的不一定是它；by 是用什么选的
+   */
+  async selectText(sentence: string, text: string, { on = text, by = 'touch' }: { on?: string; by?: 'touch' | 'mouse' } = {}) {
+    await this.sentence(sentence).scrollIntoViewIfNeeded()
+    await this.sentence(sentence).evaluate(
+      (el, [wanted, pressed, pointerType]) => {
+        const letters = { plain: [] as { node: Node; at: number }[], ruby: [] as { node: Node; at: number }[] }
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          const node = walker.currentNode
+          for (let at = 0; at < (node.textContent?.length ?? 0); at++) letters[node.parentElement?.closest('rt') ? 'ruby' : 'plain'].push({ node, at })
+        }
+        const find = (what: string) => {
+          for (const all of [letters.plain, letters.ruby]) {
+            const from = all
+              .map(({ node, at }) => node.textContent?.[at])
+              .join('')
+              .indexOf(what)
+            const [a, b] = [all[from], all[from + what.length - 1]]
+            if (a && b) return { a, b }
+          }
+          throw new Error(`这一句里没有“${what}”`)
+        }
+        const finger = find(pressed).a.node.parentElement
+        const { a, b } = find(wanted)
+        finger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }))
+        getSelection()?.setBaseAndExtent(a.node, a.at, b.node, b.at + 1)
+        finger?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType }))
+      },
+      [text, on, by] as const,
+    )
+  }
+  /** 选区里现在是哪几个字，不算注音 */
+  pickedText = () =>
+    this.page.evaluate(() => {
+      const picked = getSelection()
+      if (!picked?.rangeCount) return ''
+      const copy = picked.getRangeAt(0).cloneContents()
+      for (const rt of copy.querySelectorAll('rt')) rt.remove()
+      return copy.textContent ?? ''
+    })
   readonly selection = { note: this.get(ids.reader.selection), more: this.get(ids.reader.selectionMore), copy: this.get(ids.reader.selectionCopy), ask: this.get(ids.reader.selectionAsk), sentence: this.get(ids.reader.selectionSentence), words: this.get(ids.reader.selectionWord) }
   /** 从现在起，记下每次打开书的动画开始和放完时画了什么 */
   watchOpening() {
@@ -455,6 +498,104 @@ export class Reader extends Base {
     const box = await this.plate.boundingBox()
     if (leavePlate && box && box.x > -width / 2 && box.y > -height / 2) await this.page.keyboard.press('ArrowRight')
   }
+  /** 用鼠标滚轮滚，正数往下。鼠标放在正文中间，像人一样一格一格地滚 */
+  async wheel(total: number, step = 120) {
+    const box = await this.scroller.boundingBox()
+    if (!box) throw new Error('没有正文')
+    await this.page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2)
+    for (let left = Math.abs(total); left > 0; left -= step) await this.page.mouse.wheel(0, Math.sign(total) * Math.min(step, left))
+  }
+  /** 一下子拖到这一章的几成处，像拖滚动条。在两帧之间拖，不然拖的那一帧浏览器还来不及告诉应用 */
+  jumpTo = (part: number) =>
+    this.scroller.evaluate(async (e, p) => {
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 4)))
+      e.scrollTop = e.scrollHeight * p
+    }, part)
+  /** 画着的是第几份到第几份正文，按书里的顺序 */
+  drawn = () => this.scroller.evaluate((root) => [...root.querySelectorAll<HTMLElement>('article > [data-run]')].map((e) => Number(e.dataset.runIndex)))
+  /** 等停稳：该补的补了、该收的收了，画着的不再变 */
+  async rest(): Promise<number[]> {
+    let last = ''
+    await expect(async () => {
+      const now = `${await this.drawn()} ${await this.scroller.evaluate((e) => e.scrollTop)}`
+      const same = now === last
+      last = now
+      expect(same).toBe(true)
+    }).toPass({ intervals: [400], timeout: 15_000 })
+    return this.drawn()
+  }
+  /** 从现在起，每画出一帧看一次眼前：有没有空着没画的地方，最多同时画着几份 */
+  watchBlank = () =>
+    this.scroller.evaluate((root) => {
+      const seen = { blank: 0, most: 0 }
+      Object.assign(window, { blanks: seen })
+      const look = () => {
+        const area = root.getBoundingClientRect()
+        const empty = [...root.querySelectorAll('article > .spacer')].some((e) => {
+          const r = e.getBoundingClientRect()
+          return r.bottom > area.top + 1 && r.top < area.bottom - 1
+        })
+        if (empty) seen.blank++
+        seen.most = Math.max(seen.most, root.querySelectorAll('article > [data-run]').length)
+      }
+      // 这一帧画好以后再看，不然会看到还没有补上的样子
+      const frame = () => {
+        setTimeout(look, 0)
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+  blanks = () => this.page.evaluate(() => (window as unknown as { blanks: { blank: number; most: number } }).blanks)
+  /** 眼前的句子里靠中间的一句，和它里面一个没有断行的词 */
+  async inMiddle(): Promise<{ id: string; word: number }> {
+    const found = await this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const middle = area.top + area.height / 2
+      const words = [...root.querySelectorAll<HTMLElement>('[data-sentence] [data-word]')].flatMap((e) => {
+        const [r, more] = e.getClientRects()
+        return r && !more && r.top > area.top + 80 && r.bottom < area.bottom - 80 ? [{ e, far: Math.abs(r.top - middle) }] : []
+      })
+      const { e } = words.sort((a, b) => a.far - b.far)[0] ?? {}
+      return e ? { id: e.closest<HTMLElement>('[data-sentence]')?.dataset.id ?? '', word: Number(e.dataset.word) } : null
+    })
+    if (!found?.id) throw new Error('眼前没有句子')
+    return found
+  }
+  /** 往下滚时：露出来最多的是哪张图、它离正文区顶上多远，旁边有没有字 */
+  artInView = () =>
+    this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const shown = (e: Element) => {
+        const r = e.getBoundingClientRect()
+        return Math.min(area.bottom, r.bottom) - Math.max(area.top, r.top)
+      }
+      const [art] = [...root.querySelectorAll<HTMLElement>('[data-block]')].filter((e) => shown(e) > 0).sort((a, b) => shown(b) - shown(a))
+      return { block: art?.dataset.block ?? '', top: art ? Math.round(art.getBoundingClientRect().top - area.top) : Number.NaN, words: [...root.querySelectorAll('[data-sentence]')].some((e) => shown(e) > 0) }
+    })
+  /** 往下滚的长章里连着两张整页的图：先去图前面的那一句，再滚到眼前只有图、后一张露得多。返回后一张 */
+  async scrollToPair(before: string): Promise<string> {
+    await this.openFind()
+    await this.find.input.fill(before)
+    await this.find.items.first().click()
+    await expect(this.find.panel).toBeHidden()
+    // 手机上解析会盖住下半边，看得见的就不是后一张了
+    if (await this.analysis.isVisible()) await this.close.click()
+    await this.rest()
+    // 自己跳过去以后的一小会儿，滚动不算人滚的
+    await this.page.waitForTimeout(1000)
+    await this.scroller.evaluate((root) => {
+      const area = root.getBoundingClientRect()
+      const [, second] = [...root.querySelectorAll<HTMLElement>('[data-block]')].slice(-2)
+      if (second) root.scrollTop += second.getBoundingClientRect().bottom - area.bottom
+    })
+    await this.showHeader()
+    await this.rest()
+    const { block, words } = await this.artInView()
+    expect(words).toBe(false)
+    return block
+  }
+  /** 正文一行多宽 */
+  lineWidth = () => this.scroller.evaluate((root) => [...root.querySelectorAll<HTMLElement>('article [data-paragraph][data-style="body"]')].at(0)?.getBoundingClientRect().width ?? 0)
   /** 眼前整句都看得见的第一句 */
   async firstInView() {
     const id = await this.get(ids.reader.sentence).evaluateAll(

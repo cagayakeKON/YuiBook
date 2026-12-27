@@ -116,7 +116,7 @@ async function recoverSingleTransfer(summary: NativeTransferSummary): Promise<vo
   if (summary.space !== SPACE) return
   const handoff = await getHandoff(summary.jobId)
   if (!handoff || handoff.space !== SPACE) {
-    report({ area: 'sync', level: summary.status === 'failed' ? 'warning' : 'info', code: summary.status === 'failed' ? 'sync.transfer' : 'app.ready' })
+    report({ area: 'sync', level: summary.status === 'failed' ? 'warning' : 'info', code: summary.status === 'failed' ? 'sync.transfer' : 'sync.unmatched' }, summary.errorCode)
     return
   }
   const currentAccount = accountHere()?.id ?? ''
@@ -147,14 +147,14 @@ async function recoverSingleTransfer(summary: NativeTransferSummary): Promise<vo
     }
     handoff.phase = 'settled'
     await saveHandoff(handoff)
-    report({ area: 'sync', level: 'info', code: 'app.ready' })
+    report({ area: 'sync', level: 'info', code: 'sync.done' })
     if (await nativeTransfer.ack(summary.jobId, SPACE)) await deleteHandoff(handoff.nativeJobId)
   } else if (summary.status === 'failed') {
     if (handoff.kind === 'upload' && summary.errorCode === 'other' && summary.otherJson && handoff.remotePath) {
       const handled = await commitNativeUploadConflict(handoff.remotePath, summary.otherJson)
       if (!handled) return
     }
-    report({ area: 'sync', level: 'warning', code: 'sync.transfer' })
+    report({ area: 'sync', level: 'warning', code: 'sync.transfer' }, summary.errorCode)
     if (await nativeTransfer.ack(summary.jobId, SPACE)) await deleteHandoff(handoff.nativeJobId)
   } else if (summary.status === 'cancelled') {
     report({ area: 'sync', level: 'info', code: 'task.cancel' })

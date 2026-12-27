@@ -69,6 +69,17 @@ describe('字看得清：对比度都够 4.5', () => {
 })
 
 describe('手动主题色板与解析', () => {
+  test('自定义纯白时用纯白纸面和经典靛蓝，深色仍用深底，书籍配色独立', () => {
+    const seed = seedForThemeColor(' #FFFFFF ')
+    if (!seed) throw new Error('纯白应当是有效主题色')
+    const scheme = schemeOf(seed)
+    expect(scheme.surface[0]).toBe('#ffffff')
+    expect(scheme.paper[0]).toBe('#ffffff')
+    expect(scheme.primary[0]).toBe('#3f51b5')
+    expect(light(scheme.surface[1])).toBeLessThan(light(scheme.paper[1]))
+    expect(schemeOf([...seed]).surface[0]).not.toBe('#ffffff')
+    expect(schemeOf(seed).surface[0]).toBe('#ffffff')
+  })
   test('八组内置主题色各有独立的主色，覆盖不同色相', () => {
     expect(THEME_COLOR_SWATCHES).toHaveLength(8)
     const hexes = THEME_COLOR_SWATCHES.map((s) => s.seed[0])
@@ -96,7 +107,7 @@ test('每本示例书的主色都不一样，换书时看得出来', () => {
   const primary = samples.map((b) => schemeOf(b.look.seed).primary[0])
   expect(new Set(primary).size).toBe(samples.length)
 })
-test('书页永远比背景亮', () => {
+test('跟随书籍和使用内置色板时书页比背景亮', () => {
   for (const [, seed] of seeds) {
     const s = schemeOf(seed)
     expect(light(s.paper[0])).toBeGreaterThan(light(s.surface[0]))

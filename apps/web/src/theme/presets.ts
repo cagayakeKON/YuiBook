@@ -1,4 +1,4 @@
-import type { Seed } from './roles.ts'
+import { type Seed, WHITE_THEME } from './roles.ts'
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
@@ -36,6 +36,7 @@ export function matchThemeSwatch(value: unknown): ThemeSwatch | null {
 export function seedForThemeColor(value: unknown): Seed | null {
   const hex = parseThemeColor(value)
   if (!hex) return null
+  if (hex === '#ffffff') return WHITE_THEME
   const preset = matchThemeSwatch(hex)
   if (preset) return preset.seed
   const known = customSeeds.get(hex)

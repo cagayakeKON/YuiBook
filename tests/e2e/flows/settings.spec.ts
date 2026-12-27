@@ -1,27 +1,29 @@
 import { ids } from '@yuibook/web/src/testids.ts'
-import { readingPreview } from '../../../packages/languages/src/native.ts'
+import { dreamPreview, readingPreview } from '../../../packages/languages/src/native.ts'
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
-test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, page }) => {
+test('设置在手机底栏第四位，平板从侧栏进入独立设置页', async ({ app, page }) => {
   await app.start()
   await expect(app.settings.open).toHaveCount(1)
   if ((page.viewportSize()?.width ?? 0) >= 600) {
     await expect(app.tabs).toBeHidden()
     await app.settings.open.click()
-    await expect(app.settings.dialog).toBeVisible()
-    await expect(app.settings.page).toBeHidden()
-    await app.settings.close.click()
+    await expect(app.settings.desktop).toBeVisible()
+    await expect(app.settings.dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/\/settings$/)
+    await expect(app.settings.open).toHaveAttribute('aria-current', 'page')
+    await page.goBack()
     await expect(app.nav.shelf).toHaveAttribute('aria-current', 'page')
-    await expect(app.settings.open).toBeFocused()
     return
   }
 
   const buttons = app.tabs.getByRole('button')
   const labels = ['shelf', 'favorites', 'lookup', 'settings'] as const
   const checkLabels = async (lang: 'zh-Hans' | 'en') => {
+    await expect(buttons).toHaveCount(labels.length)
     await expect(buttons).toHaveText(['', '', '', ''])
-    for (const key of labels) await expect(app.nav[key]).toHaveAccessibleName(text('common', `nav.${key}`, {}, lang))
+    for (const [i, key] of labels.entries()) await expect(buttons.nth(i)).toHaveAccessibleName(text('common', `nav.${key}`, {}, lang))
   }
   await checkLabels('zh-Hans')
   await page.setViewportSize({ width: 360, height: 800 })
@@ -74,13 +76,13 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
   await app.nav.settings.click()
   await expect(app.settings.section('account')).toBeVisible()
 
-  // 窗口重新变宽时接着用原有设置弹窗，关闭后回书架。
+  // 窗口重新变宽时仍在诊断日志，可以从侧栏回书架。
   await app.settings.section('diagnostics').click()
   await page.setViewportSize({ width: 820, height: 1180 })
   await expect(app.tabs).toBeHidden()
-  await expect(app.settings.dialog).toBeVisible()
-  await expect(app.settings.section('look')).toBeVisible()
-  await app.settings.close.click()
+  await expect(app.settings.desktop).toBeVisible()
+  await expect(app.settings.section('diagnostics')).toHaveAttribute('aria-current', 'true')
+  await app.settings.dismiss()
   await expect(app.settings.root).toBeHidden()
   await expect(app.shelf.root).toBeVisible()
 })
@@ -126,8 +128,6 @@ test('换成英语，整个界面都换；关掉再打开还是英语，再换�
   await app.settings.go('look')
   await app.settings.language.click()
   await app.settings.languageOption('zh-Hans').click()
-  // iPad 的设置弹窗会把身后的侧栏移出无障碍树。
-  await app.settings.dismiss()
   await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf'))
 })
 
@@ -137,14 +137,14 @@ test('解释语言预览随母语变化，不请求 AI', async ({ app, services 
   for (const code of ['en', 'ja', 'zh-Hans'] as const) {
     await app.settings.native.click()
     await app.settings.nativeOption(code).click()
-    const phone = await app.settings.page.isVisible()
+    const phone = await app.settings.phone.isVisible()
     if (phone) {
       await expect(app.settings.sheet).toBeHidden()
       await expect(app.settings.native).toBeFocused()
       await app.settings.native.click()
       await expect(app.settings.nativeOption(code)).toHaveAttribute('aria-pressed', 'true')
     }
-    await expect(app.settings.preview).toContainText(readingPreview.meanings[code])
+    await expect(app.settings.preview).toContainText(((await app.settings.desktop.isVisible()) ? dreamPreview : readingPreview).meanings[code])
     if (phone) await app.settings.sheetClose.click()
   }
   expect(services.urls).toEqual([])
@@ -166,6 +166,41 @@ test('选深色，关掉再打开还是深色；跟随系统时听系统的', as
 })
 
 test.describe('手动主题色', () => {
+  test('自定义纯白用白底靛蓝，重开后阅读仍是纯白，深色外观保留深底', async ({ app, page }, info) => {
+    const white = 'rgb(255, 255, 255)'
+    const indigo = 'rgb(63, 81, 181)'
+    const preview = async (name: string) => {
+      if (!process.env.YUIBOOK_REVIEW) return
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: `${process.env.YUIBOOK_REVIEW}/${info.project.name}-${name}.png`, scale: 'css', animations: 'disabled' })
+    }
+    await page.addInitScript(() => localStorage.setItem('yuibook.pwa.installHintSeen', '1'))
+    await app.start()
+    await app.settings.go('look')
+    await app.settings.colors.click()
+    await app.settings.themeColorCustom.fill('#ffffff')
+    if (await app.settings.desktop.isVisible()) {
+      await expect(app.settings.themeColor('white')).toHaveAttribute('aria-pressed', 'true')
+      await app.settings.colorApply.click()
+      await expect(app.settings.themeColorValue).toHaveText(text('settings', 'desktop.white'))
+    } else await expect(app.settings.themeColorValue).toContainText('#FFFFFF')
+    await expect.poll(app.color).toBe(indigo)
+    await preview('settings')
+    await app.settings.dismiss()
+    await expect(page.locator('body')).toHaveCSS('background-color', white)
+    await expect(app.shelf.read).toHaveCSS('background-color', indigo)
+    await expect(app.shelf.read).toHaveCSS('color', white)
+    await preview('shelf')
+    const reader = await app.openBook('yume')
+    await expect(reader.root).toHaveCSS('background-color', white)
+    await reader.openQuietly('c001-0003')
+    await preview('reader')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(reader.root).not.toHaveCSS('background-color', white)
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(reader.root).toHaveCSS('background-color', white)
+  })
+
   test('默认跟随当前书；选色板、键盘切换、自定义取色实时生效并独立于深浅色，换书、阅读、导航和重载均保持固定，切回跟随立即恢复当前书配色', async ({ app, page }) => {
     test.slow()
     const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
@@ -175,14 +210,14 @@ test.describe('手动主题色', () => {
 
     // 打开外观设置：默认勾选“跟随当前书”
     await app.settings.go('look')
-    await app.settings.colors.click()
+    await app.settings.showPalette()
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'false')
     await expect(app.settings.themeColor('forest')).toHaveAccessibleName(text('settings', 'themeColor.swatches.forest'))
 
     // 单击色板立即生效、显示勾选并保持深浅模式独立
     await app.settings.themeColor('forest').click()
-    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
+    await app.settings.showPalette()
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     await expect(app.settings.themeColor('forest').locator('svg')).toHaveCount(1)
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'false')
@@ -192,7 +227,7 @@ test.describe('手动主题色', () => {
     expect(await scheme()).toBe('light dark')
 
     // 切换深浅外观不影响手动主题色
-    const phone = await app.settings.page.isVisible()
+    const phone = await app.settings.phone.isVisible()
     if (phone) await app.settings.sheetClose.click()
     await app.settings.chooseMode('dark')
     if (phone) await app.settings.colors.click()
@@ -250,8 +285,11 @@ test.describe('手动主题色', () => {
     await app.settings.colors.click()
     await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'true')
     await app.settings.themeColorCustom.fill('#2a6f8a')
-    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
-    await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'selected')
+    await app.settings.showPalette()
+    if (await app.settings.desktop.isVisible()) {
+      await app.settings.colorApply.click()
+      await expect(app.settings.colors).toHaveAttribute('data-selected', '')
+    } else await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'selected')
     await expect(app.settings.themeColor('crimson')).toHaveAttribute('aria-checked', 'false')
     await expect(app.settings.themeColorValue).toContainText('#2A6F8A')
     const customLight = await app.color()
@@ -263,11 +301,12 @@ test.describe('手动主题色', () => {
 
     // 切回“跟随当前书”后立即恢复当前打开书（rasho）的配色，再换书恢复随书变化
     await app.settings.go('look')
-    await app.settings.colors.click()
+    await app.settings.showPalette()
     await app.settings.themeColor('book').click()
-    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
+    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.showPalette()
     await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
-    await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'idle')
+    if (await app.settings.desktop.isVisible()) await expect(app.settings.colors).not.toHaveAttribute('data-selected', '')
+    else await expect(app.settings.themeColorCustom).toHaveAttribute('data-state', 'idle')
     await expect.poll(app.color).not.toBe(customLight)
     const rashoColor = await app.color()
     await app.settings.dismiss()
@@ -296,7 +335,7 @@ test.describe('手动主题色', () => {
       await app.start('/')
       expect(await app.color()).toBe(yumeColor)
       await app.settings.go('look')
-      await app.settings.colors.click()
+      await app.settings.showPalette()
       await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
       await app.settings.dismiss()
     }
@@ -337,7 +376,7 @@ test.describe('手动主题色', () => {
     await checkGeometry()
     const beforePreview = await app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)
     await app.settings.themeColor('forest').click()
-    if ((await app.settings.colors.getAttribute('aria-expanded')) === 'false') await app.settings.colors.click()
+    await app.settings.showPalette()
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(beforePreview)
 
@@ -379,11 +418,18 @@ test.describe('密钥', () => {
     expect(await page.evaluate(() => document.body.innerHTML + JSON.stringify(localStorage))).not.toContain('made-up')
     expect(services.urls.join()).not.toContain('made-up')
 
+    if (await app.settings.desktop.isVisible()) {
+      await key.disconnect.click()
+      await app.settings.keyCancel.click()
+      await expect(key.row).toHaveAttribute('data-state', 'on')
+    }
     await key.disconnect.click()
+    if (await app.settings.desktop.isVisible()) await app.settings.keyConfirm.click()
     await expect(key.row).toHaveAttribute('data-state', 'none')
     await app.undo.click()
     await expect(key.row).toHaveAttribute('data-state', 'on')
     await key.disconnect.click()
+    if (await app.settings.desktop.isVisible()) await app.settings.keyConfirm.click()
     await expect(key.row).toHaveAttribute('data-state', 'none')
     await app.reopen()
     await app.settings.go('keys')
@@ -478,8 +524,13 @@ test.describe('模型', () => {
     await (await revealModel('decide')).click()
     await modelOption('typesafe/jev-1.16').click()
     await app.settings.back.click()
-    if (await app.settings.page.isVisible()) await app.settings.back.click()
-    await app.settings.section('keys').click()
+    if (await app.settings.desktop.isVisible()) {
+      await app.settings.modelKeys.click()
+    } else {
+      await expect(app.settings.modelKeys).toHaveCount(0)
+      if (await app.settings.phone.isVisible()) await app.settings.back.click()
+      await app.settings.section('keys').click()
+    }
     await app.settings.key('openrouter').enter.click()
     await app.settings.typeKey.fill(GOOD.openrouter)
     await app.settings.connect.click()
@@ -492,7 +543,7 @@ test.describe('模型', () => {
     await expect(await revealModel('decide')).toContainText(text('settings', 'models.gone'))
     await expect(await revealModel('text')).not.toContainText(text('settings', 'models.gone'))
   })
-  test('按 Esc 逐层返回，弹窗可以关闭，手机停在设置首页', async ({ app, page }) => {
+  test('按 Esc 退出模型选择，桌面停在 AI 设置，手机回到设置首页', async ({ app, page }) => {
     await app.start()
     await app.settings.go('models')
     await (await app.settings.revealModel('hear')).click()
@@ -704,7 +755,8 @@ test.describe('桌面浏览器调整窗口', () => {
     await expect(app.settings.section('stored')).toBeVisible()
     await page.setViewportSize({ width: 600, height: 844 })
     await expect(app.tabs).toBeHidden()
-    await expect(app.settings.dialog).toBeVisible()
+    await expect(app.settings.desktop).toBeVisible()
+    await expect(app.settings.dialog).toHaveCount(0)
     await expect(app.settings.section('look')).toBeVisible()
     await page.setViewportSize({ width: 599, height: 844 })
     await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
@@ -712,7 +764,7 @@ test.describe('桌面浏览器调整窗口', () => {
     await expect(app.settings.displayMode).toBeVisible()
   })
 
-  test('从侧栏打开设置后缩窄，保留当前分类，再放宽关闭仍回到原栏目', async ({ app, page }) => {
+  test('从侧栏打开设置后缩窄，保留当前分类，再放宽后浏览器后退回到原栏目', async ({ app, page }) => {
     await page.setViewportSize({ width: 1280, height: 850 })
     await app.start('/favorites')
     await app.settings.go('models')
@@ -723,8 +775,9 @@ test.describe('桌面浏览器调整窗口', () => {
     await app.settings.back.click()
     await expect(app.settings.displayMode).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 850 })
-    await expect(app.settings.dialog).toBeVisible()
-    await app.settings.close.click()
+    await expect(app.settings.desktop).toBeVisible()
+    await expect(app.settings.dialog).toHaveCount(0)
+    await page.goBack()
     await expect(app.favorites.root).toBeVisible()
     await expect(app.settings.root).toBeHidden()
   })

@@ -8,6 +8,7 @@ import { CloudText } from '../cloud/index.ts'
 import { bookActions } from './actions.ts'
 import { Carousel } from './Carousel.tsx'
 import { ImportState } from './ImportState.tsx'
+import { usePaperAction } from './spread.ts'
 import { setShelf, useShelf } from './store.ts'
 import { useBookPreview } from './useBookPreview.ts'
 
@@ -66,7 +67,7 @@ const Actions = styled('div')({
   alignItems: 'center',
   gap: 'clamp(7px,2.6cqw,12px)',
   '&& > button': { height: 'auto', minHeight: 'var(--action,52px)', padding: '6px 10px', minWidth: 0, borderRadius: corner.action, gap: 7, whiteSpace: 'normal', lineHeight: '18px', fontSize: typeSize.bodySmall, '& svg': { width: 20, height: 20 }, '& .MuiButton-startIcon': { margin: 0 } },
-  '&& > button:first-of-type': { backgroundColor: `color-mix(in srgb, ${role('primary')} 45%, ${role('on-surface')})`, color: role('paper'), fontWeight: 600 },
+  '&&[data-action=accent] > button:first-of-type': { backgroundColor: `color-mix(in srgb, ${role('primary')} 45%, ${role('on-surface')})`, color: role('paper'), fontWeight: 600 },
   '&& > button:nth-of-type(2)': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums', paddingInline: 'clamp(9px,3.8cqw,18px)', backgroundColor: `color-mix(in srgb, ${role('primary-container')} 60%, ${role('paper')})`, color: role('on-primary-container') },
   '&& > button:last-of-type': { width: 'var(--action,52px)', color: role('on-surface'), backgroundColor: `color-mix(in srgb, ${role('on-surface')} 7%, transparent)`, '& svg': { transform: 'rotate(90deg)' } },
 })
@@ -75,6 +76,7 @@ const SheetText = styled('div')({ overflowY: 'auto', overflowWrap: 'anywhere', p
 
 export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
   const { t } = useTranslation(['shelf', 'common'])
+  const paperAction = usePaperAction()
   const { at, saved, playing, here, many, total, open, play, left, length, progress } = useBookPreview(book)
   const sheet = useMenu()
   const show = useShelf((s) => s.translation)
@@ -118,8 +120,8 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
             </Pressable>
           )}
         </Meaning>
-        <Actions>
-          <Button testId={ids.shelf.read} variant="accent" icon="book" onClick={open}>
+        <Actions data-action={paperAction}>
+          <Button testId={ids.shelf.read} variant={paperAction} icon="book" onClick={open}>
             {action}
           </Button>
           <Button testId={ids.shelf.play} variant="tonal" icon={playing ? 'pause' : 'headphones'} aria-label={playing ? t('pause') : `${t('play')} ${length}`} onClick={play}>
@@ -141,7 +143,7 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
         </SheetText>
         <Button
           testId={ids.shelf.excerptRead}
-          variant="accent"
+          variant={paperAction}
           icon="book"
           size="large"
           onClick={() => {

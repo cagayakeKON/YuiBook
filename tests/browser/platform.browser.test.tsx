@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { ids, partOf } from '../../apps/web/src/testids.ts'
 
@@ -92,18 +91,27 @@ test('归属异常时错误页明确说明原因、保留重试和日志入口',
   await run(page, 'mountSpaceIssue')
   await expect(page.getByTestId(ids.app.error)).toContainText('账号')
   await expect(page.getByTestId(ids.app.reload)).toBeVisible()
-  await expect(page.getByTestId(ids.app.logDownload)).toBeVisible()
+  await expect(page.getByTestId(ids.app.logCopy)).toBeVisible()
 })
-test('渲染失败只记一次，错误页下载的堆栈指向实际抛错的组件', async ({ page }) => {
+test('渲染失败只记一次，错误页复制的堆栈指向实际抛错的组件', async ({ page }) => {
   await run(page, 'mountRenderFailure')
   await expect(page.getByTestId(ids.app.error)).toBeVisible()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId(ids.app.logDownload).click()])
-  const result = await readFile(await download.path(), 'utf8')
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          document.documentElement.dataset.clip = value
+        },
+      },
+    })
+  })
+  await page.getByTestId(ids.app.logCopy).click()
+  await expect(page.locator('html')).toHaveAttribute('data-clip', /app\.render/)
+  const result = (await page.locator('html').getAttribute('data-clip')) ?? ''
   expect(result).not.toMatch(/private render detail|https?:\/\/|127\.0\.0\.1/)
-  const { events, summary } = JSON.parse(result)
-  expect(summary.errors).toBe(1)
-  expect(events[0]).toMatchObject({ level: 'critical', code: 'app.render', errorType: 'ReferenceError' })
-  expect(events[0].stack[0]).toMatch(/^src\/testing\/browser\.tsx:\d+:\d+$/)
+  expect(result.match(/CRITICAL/g)).toHaveLength(1)
+  expect(result).toMatch(/CRITICAL .*app\.render ReferenceError .*src\/testing\/browser\.tsx:\d+:\d+/)
 })
 test('刷新云端用量失败后不会继续显示旧数字，恢复连接后重新显示', async ({ page }) => {
   let online = true
@@ -194,7 +202,7 @@ test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立�
   expect((await size()).height).toBeLessThanOrEqual(576 - 48)
   await sections.first().click()
   await sections.last().click()
-  await expect(page.getByTestId(ids.app.logDownload)).toBeInViewport()
+  await expect(page.getByTestId(ids.app.logCopy)).toBeInViewport()
   await expect(page.getByTestId(ids.settings.close)).toBeInViewport()
 })
 

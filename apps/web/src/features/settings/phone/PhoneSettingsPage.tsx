@@ -119,10 +119,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
       document.activeElement?.scrollIntoView({ block: 'nearest' })
       return
     }
-    if (prev === 'pwa' && viewKey.startsWith('stored:') && restoreFocusTo('data-id', 'pwa')) {
-      document.activeElement?.scrollIntoView({ block: 'nearest' })
-      return
-    }
     if (viewKey === 'home') {
       scroller.scrollTop = homeScrollRef.current
       if (!restoreFocusTo('data-id', homeFocusRef.current)) scroller.focus({ preventScroll: true })
@@ -195,7 +191,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const body = (() => {
     if (fullPicking) return <ModelPicker key={fullPicking} use={fullPicking} />
     const nested = pwaOpen ? (
-      <PwaDetails phone onOpenJobs={onOpenJobs} />
+      <PwaDetails showSteps onOpenJobs={onOpenJobs} />
     ) : tidying ? (
       <>
         <StoredContent phone />
@@ -217,7 +213,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     if (effectiveSection === 'models') return <PhoneAiSettings usage={usage} expanded={aiGroup} onExpanded={setAiGroup} onPickModel={pickModelFromAi} onOpenUsage={openUsageFromAi} />
     if (effectiveSection === 'keys') return <KeySettings phone />
     if (effectiveSection === 'account') return <AccountSettings phone />
-    if (effectiveSection === 'diagnostics') return <Diagnostics phone />
+    if (effectiveSection === 'diagnostics') return <Diagnostics />
     return <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
   })()
 

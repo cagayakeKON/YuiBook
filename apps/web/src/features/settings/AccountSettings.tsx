@@ -12,6 +12,7 @@ import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, dismissNotice, Email, FootNote, IconButton, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, serverDialog, whyNot } from '../account/index.ts'
+import { CloudSummary } from './CloudSettings.tsx'
 import { Block, Card, Group, Line, onPhone, PhoneGroup, StatusMark, TapLine } from './parts.tsx'
 import { PhoneIcon } from './phone/icons.tsx'
 import { manage } from './store.ts'
@@ -43,7 +44,7 @@ const Identity = styled('span')({
 const JUST = 6 * 60_000
 
 /** 设置里的“账号”：没有登录时说清楚有什么用；登录以后看设备、改密码、退出 */
-export function AccountSettings({ phone = false }: { phone?: boolean }) {
+export function AccountSettings({ phone = false, desktop = false }: { phone?: boolean; desktop?: boolean }) {
   const { t } = useTranslation(['account', 'apps', 'common', 'settings'])
   const { here, account, trouble } = useAccount()
   const full = useCloud((s) => s.full)
@@ -54,7 +55,7 @@ export function AccountSettings({ phone = false }: { phone?: boolean }) {
   if (!here)
     return (
       <>
-        <Guest>
+        <Guest sx={desktop ? { background: role('surface-container-low'), padding: 3 } : {}}>
           <h3>
             {phone && (
               <StatusMark>
@@ -116,6 +117,7 @@ export function AccountSettings({ phone = false }: { phone?: boolean }) {
         <ServerLine phone={phone} />
       </Card>
       <Elsewhere />
+      {desktop && !expired && <CloudSummary key={here.id} />}
       {expired && (
         <Notice
           testId={ids.account.notice}

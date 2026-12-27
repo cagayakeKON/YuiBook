@@ -449,5 +449,209 @@ export const PROBE_SCRIPT = (T) => {
     probe.inputTs = performance.now()
     history.back()
   }
-  Object.assign(window, { __perf: { ids: T, probe, startWindow, stopWindow, sentenceVisibleInViewport, reachable, pageText, domStats, buildId, arm, armTurn, goBack, result: () => pending } })
+  /**
+   * 连续滚动和直接点句：从头记到尾，按滚轮事件和点击自己分段，中途不用外面插手。
+   * 每一帧只读页面，两份构建读的一样。不依赖只有新版才有的标记。
+   * - audit 另外看占位的空白有没有进到眼前。要多量几次位置，不和计时一起用。
+   * - tap 等一次点句：点中的是哪一句由点击自己说，左边要是这一句亮起来，右栏要是同一句的译文。
+   */
+  let watching = null
+  const pageOfRun = () => by(T.readerPage)
+  const colorOf = (() => {
+    let ink = null
+    return (css) => {
+      ink ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+      ink.clearRect(0, 0, 1, 1)
+      ink.fillStyle = css
+      ink.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data
+      return [r, g, b, a / 255]
+    }
+  })()
+  /** 盖在纸上以后的颜色 */
+  const onPaper = ([r, g, b, a], paper) => [r, g, b].map((c, i) => c * a + paper[i] * (1 - a))
+  const apart = (a, b) => Math.hypot(...a.map((c, i) => c - b[i]))
+  const clicks = []
+  try {
+    if (PerformanceObserver.supportedEntryTypes?.includes('event')) new PerformanceObserver((list) => clicks.push(...list.getEntries().filter((e) => e.name === 'click'))).observe({ type: 'event', durationThreshold: 16, buffered: false })
+  } catch {
+    // 没有这个接口的浏览器只报帧里看到的
+  }
+  const watch = ({ tap = false, audit = false, timeout = 5000 } = {}) => {
+    const stage = pageOfRun()
+    const scroller = by(T.readerScroller)
+    const rec = { frames: [], wheels: [], centers: [], mounts: [], unmounts: [], blankFrames: 0, peakRuns: 0, peakNodes: every.length, heapMB: null }
+    const live = new Map([...stage.querySelectorAll('[data-run-index]')].map((e) => [e, Number(e.dataset.runIndex)]))
+    rec.startRuns = live.size
+    rec.peakRuns = live.size
+    let changed = false
+    const watcher = new MutationObserver((list) => {
+      const now = performance.now()
+      for (const m of list) {
+        for (const e of m.addedNodes)
+          if (e instanceof HTMLElement && e.dataset.runIndex !== undefined && !live.has(e)) {
+            live.set(e, Number(e.dataset.runIndex))
+            rec.mounts.push([now, Number(e.dataset.runIndex)])
+          }
+        for (const e of m.removedNodes)
+          if (live.has(e) && !e.isConnected) {
+            rec.unmounts.push([now, live.get(e)])
+            live.delete(e)
+          }
+      }
+      rec.peakRuns = Math.max(rec.peakRuns, live.size)
+      changed = true
+    })
+    watcher.observe(stage, { childList: true, subtree: true })
+    const wheel = (e) => rec.wheels.push([e.timeStamp, e.deltaY])
+    let hit = null
+    const clicked = (e) => {
+      if (!tap || hit) return
+      const s = e.target.closest?.(`[data-testid="${T.readerSentence}"]`)
+      if (!s) {
+        hit = { at: e.timeStamp, id: null }
+        return
+      }
+      const word = e.target.closest(`[data-testid="${T.readerWord}"]`)
+      hit = { at: e.timeStamp, queue: performance.now() - e.timeStamp, id: s.dataset.id, word: word?.dataset.id ?? null, top: (word ?? s).getClientRects()[0]?.top ?? null, before: getComputedStyle(s).backgroundColor, seen: [] }
+    }
+    addEventListener('wheel', wheel, { capture: true, passive: true })
+    addEventListener('click', clicked, { capture: true, passive: true })
+    let raf = 0
+    let over = null
+    const ended = new Promise((done) => {
+      over = done
+    })
+    const look = (t) => {
+      const el = sentenceEl(hit.id)
+      const panel = by(T.readerAnalysis)
+      const right = panel && !panel.closest('[data-leaving]') && panel.dataset.id === hit.id ? panel : null
+      const text = right?.querySelector(`[data-testid="${T.readerTranslation}"]`)
+      const inside = (e) => {
+        const r = e?.getBoundingClientRect()
+        return !!r && r.width > 1 && r.height > 1 && r.left < innerWidth - 40 && r.right > 0 && r.top < innerHeight && r.bottom > 0
+      }
+      const word = hit.word === null ? el : (el?.querySelector(`[data-testid="${T.readerWord}"][data-id="${hit.word}"]`) ?? el)
+      const says = inside(text) && text.textContent.includes(hit.id)
+      hit.seen.push({
+        t,
+        on: !!el?.hasAttribute('data-on'),
+        color: el ? getComputedStyle(el).backgroundColor : null,
+        top: word?.getClientRects()[0]?.top ?? null,
+        panel: says,
+        clear: right ? Number(getComputedStyle(right).opacity) : 0,
+        words: says && inside(right.querySelector(`[data-testid="${T.readerWordItem}"], [data-testid="${T.readerParticle}"]`)),
+      })
+    }
+    let quietSince = 0
+    const step = (t) => {
+      rec.frames.push(t)
+      if (changed) {
+        changed = false
+        rec.peakNodes = Math.max(rec.peakNodes, every.length)
+        const mem = performance.memory
+        if (mem) rec.heapMB = Math.max(rec.heapMB ?? 0, mem.usedJSHeapSize / 1048576)
+      }
+      if (rec.wheels.length && !hit && rec.frames.length % 3 === 0) {
+        const run = document.elementFromPoint(scroller.clientWidth / 2, innerHeight / 2)?.closest('[data-run-index]')
+        if (run) rec.centers.push([t, Number(run.dataset.runIndex)])
+      }
+      if (audit) {
+        const holes = [...stage.querySelectorAll('article > .spacer')].some((e) => {
+          const r = e.getBoundingClientRect()
+          return r.height > 1 && r.bottom > 1 && r.top < innerHeight - 1
+        })
+        if (holes) rec.blankFrames++
+      }
+      if (hit?.id) {
+        look(t)
+        const [a, b] = hit.seen.slice(-2)
+        if (!b || a.top === null || b.top === null || Math.abs(a.top - b.top) > 0.25 || !b.on || !b.words || b.clear < 1) quietSince = t
+        if ((t - quietSince > 350 && t - hit.at > 650) || t - hit.at > timeout) return over()
+      } else if (hit) return over()
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    watching = {
+      ended,
+      stop() {
+        cancelAnimationFrame(raf)
+        watcher.disconnect()
+        removeEventListener('wheel', wheel, { capture: true })
+        removeEventListener('click', clicked, { capture: true })
+        // 一段从第一下滚轮到最后一下以后 120 毫秒：浏览器还在把最后几下滑完
+        const legs = []
+        for (const [t, dy] of rec.wheels) {
+          const way = Math.sign(dy)
+          const last = legs.at(-1)
+          if (last?.way === way) last.to = t
+          else legs.push({ way, from: t, to: t })
+        }
+        legs.forEach((leg, i) => {
+          leg.to = Math.min(leg.to + 120, legs[i + 1]?.from ?? hit?.at ?? Number.POSITIVE_INFINITY)
+        })
+        const within = (list, { from, to }) => list.filter(([t]) => t >= from && t <= to)
+        const described = legs.map((leg) => {
+          const deltas = rec.frames.flatMap((t, i) => (i && t > leg.from && t <= leg.to ? [t - rec.frames[i - 1]] : []))
+          const centers = within(rec.centers, leg).map(([, n]) => n)
+          const gone = new Set()
+          let remounts = 0
+          for (const [t, n, kind] of [...rec.mounts.map((x) => [...x, 1]), ...rec.unmounts.map((x) => [...x, 0])].sort((a, b) => a[0] - b[0])) {
+            if (!kind) gone.add(n)
+            else if (gone.has(n) && t >= leg.from && t <= leg.to) remounts++
+          }
+          return {
+            way: leg.way,
+            ms: round(leg.to - leg.from),
+            ...describe(deltas),
+            medianFrameMs: round(deltas.toSorted((a, b) => a - b)[deltas.length >> 1] ?? 0),
+            boundaries: centers.filter((n, i) => i && n !== centers[i - 1]).length,
+            runsCrossed: centers.length ? Math.abs(centers.at(-1) - centers[0]) : 0,
+            mounts: within(rec.mounts, leg).length,
+            mountBatches: new Set(within(rec.mounts, leg).map(([t]) => t)).size,
+            unmounts: within(rec.unmounts, leg).length,
+            remounts,
+          }
+        })
+        return { legs: described, tap: hit && judge(hit, rec.frames), startRuns: rec.startRuns, peakRuns: rec.peakRuns, endRuns: live.size, peakNodes: rec.peakNodes, peakHeapMB: round(rec.heapMB), ...(audit ? { blankFrames: rec.blankFrames, frames: rec.frames.length } : {}) }
+      },
+    }
+  }
+  /** 一帧里看到的要等下一帧开始才算画过，所以都记下一帧的时刻 */
+  const judge = (hit, frames) => {
+    if (!hit.id) return { ok: false, failReason: 'tap-missed-sentence' }
+    const { seen, at } = hit
+    const painted = (s) => (s ? round((frames.find((t) => t > s.t) ?? performance.now()) - at) : null)
+    const paper = colorOf(getComputedStyle(pageOfRun()).backgroundColor)
+    const [from, to] = [onPaper(colorOf(hit.before), paper), onPaper(colorOf(seen.at(-1)?.color ?? hit.before), paper)]
+    const whole = apart(from, to)
+    // 比原来的样子变了一半以上，才算看得出来
+    const visible = (s) => s.on && s.color && whole > 4 && apart(onPaper(colorOf(s.color), paper), from) >= whole / 2
+    const tops = seen.filter((s) => s.top !== null)
+    const last = tops.at(-1)?.top ?? null
+    const moved = tops.findLast((s, i) => i > 0 && Math.abs(s.top - tops[i - 1].top) > 0.25)
+    const native = clicks.findLast((e) => Math.abs(e.startTime - at) < 2)
+    const out = {
+      targetId: hit.id,
+      queueMs: round(hit.queue),
+      // 浏览器自己报的：从点下到处理完以后第一次真的画到屏幕上。精确到 8 毫秒
+      nextPaintMs: native ? round(native.duration) : null,
+      handlerMs: native ? round(native.processingEnd - native.processingStart) : null,
+      markMs: painted(seen.find((s) => s.on)),
+      highlightMs: painted(seen.find(visible)),
+      panelDomMs: painted(seen.find((s) => s.panel)),
+      panelMs: painted(seen.find((s) => s.panel && s.clear >= 0.5)),
+      explainMs: painted(seen.find((s) => s.words && s.clear >= 0.5)),
+      stableMs: moved ? painted(moved) : 0,
+      anchorShiftPx: last === null || hit.top === null ? null : round(last - hit.top),
+      anchorWorstPx: hit.top === null ? null : round(Math.max(0, ...tops.map((s) => Math.abs(s.top - hit.top)))),
+      lostFrames: seen.length - tops.length,
+      longestStallMs: round(Math.max(0, ...seen.map((s, i) => (i ? s.t - seen[i - 1].t : 0)))),
+    }
+    const failReason = out.highlightMs === null ? 'no-highlight' : out.panelMs === null ? 'no-panel' : out.explainMs === null ? 'no-explain' : null
+    return { ok: failReason === null, failReason, ...out }
+  }
+  Object.assign(window, {
+    __perf: { ids: T, probe, startWindow, stopWindow, sentenceVisibleInViewport, reachable, pageText, domStats, buildId, arm, armTurn, goBack, watch, watched: () => watching?.ended, stopWatch: () => watching?.stop(), result: () => pending },
+  })
 }

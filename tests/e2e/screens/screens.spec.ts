@@ -805,7 +805,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
 
 /** 首页默认收起的选择面板也要独立检查；色板由 settingsLook 覆盖。 */
 async function settingsSheets(app: App, mode: 'light' | 'dark' | 'pseudo' | 'en') {
-  if (!(await app.settings.page.isVisible())) return
+  if (!(await app.settings.phone.isVisible())) return
   for (const key of ['native', 'language', 'displayMode'] as const) {
     await app.settings[key].click()
     await expect(app.settings.sheet).toBeVisible()

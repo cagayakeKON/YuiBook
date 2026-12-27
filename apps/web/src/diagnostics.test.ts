@@ -9,7 +9,7 @@ function make() {
   d.open('one', storage)
   return { clock, data, d, storage }
 }
-test('本机日志只包含白名单字段，按账号隔离，重新打开仍能下载', () => {
+test('本机日志只包含白名单字段，按账号隔离，重新打开仍可查看', () => {
   const { d, storage, data } = make()
   const sensitive = { code: 'password=private', area: 'jobs' as const, level: 'error' as const, message: 'private', stack: 'private', token: 'private' }
   d.report(sensitive)
@@ -24,7 +24,7 @@ test('本机日志只包含白名单字段，按账号隔离，重新打开仍�
   d.open('one', storage)
   expect(d.export()).toContain('task.pause')
 })
-test('打开本机摘要才消除新错误提醒，重开仍保留历史和下载，访客和账号互不影响', () => {
+test('打开本机摘要才消除新错误提醒，重开仍保留历史，访客和账号互不影响', () => {
   const { d, storage, clock } = make()
   const error = { area: 'app', code: 'app.render', level: 'critical' } as const
   d.report({ ...error, level: 'warning' })
@@ -69,17 +69,18 @@ test('只标记摘要展示过的错误，同一毫秒另一页新增的同类�
   clock.now += 7 * 86400000
   expect(d.unreadErrors()).toBeNull()
 })
-test('只保留最近一千条和七天以内的条目，拒绝损坏或夹带原文的记录', () => {
+test('只保留最近一万条和七天以内的条目，拒绝损坏或夹带原文的记录', () => {
   const { d, clock, data, storage } = make()
   data.set('one', JSON.stringify([{ time: 0, code: 'task.pause', area: 'jobs', level: 'info', more: 'secret' }]))
   d.open('one', storage)
   expect(d.export()).not.toContain('secret')
-  for (let i = 0; i < 1005; i++) {
-    clock.now++
-    d.report({ area: 'jobs', code: 'task.pause', level: 'info' })
-  }
-  expect(JSON.parse(d.export()).events).toHaveLength(1000)
-  expect(d.summary().count).toBe(1000)
+  data.set('one', JSON.stringify(Array.from({ length: 10_005 }, (_, time) => ({ time, area: 'jobs', level: 'info', code: 'task.pause' }))))
+  clock.now = 10_004
+  d.open('one', storage)
+  clock.now++
+  d.report({ area: 'app', code: 'app.ready', level: 'info' })
+  expect(JSON.parse(data.get('one') ?? '[]')).toHaveLength(10_000)
+  expect(d.summary()).toMatchObject({ count: 10_000, first: 6, last: 10_005 })
   clock.now += 7 * 86400000
   expect(d.summary().count).toBe(0)
   expect(JSON.parse(d.export()).events).toHaveLength(0)
@@ -119,7 +120,7 @@ test('已有提示和自动重试不重复通知，普通错误一次，严重�
   expect(d.notices.getState()).toHaveLength(1)
 })
 
-test('同账号的两个页面轮流记日志，下载和继续写入均保留另一页的操作', () => {
+test('同账号的两个页面轮流记日志，查看和继续写入均保留另一页的操作', () => {
   const { d, storage, clock } = make()
   const other = createDiagnostics(() => clock.now)
   other.open('one', storage)
@@ -166,7 +167,7 @@ test('同一异常在网络层与操作层只记一次，具体提示只给当�
   expect(d.export()).not.toMatch(/private|localized message/)
 })
 
-test('旧版日志里的严重错误计入下载摘要，不补造历史堆栈', () => {
+test('旧版日志里的严重错误计入日志摘要，不补造历史堆栈', () => {
   const { d, data, storage } = make()
   const old = Array.from({ length: 131 }, (_, i) => (i < 11 ? { time: 0, area: 'app', level: 'critical', code: 'app.render' } : { time: 0, area: 'app', level: 'info', code: 'app.ready' }))
   data.set('one', JSON.stringify(old))
@@ -247,4 +248,81 @@ test('异常没有可读的堆栈时仍记录错误码，不把原文当成调�
     { ...notice, time: 0, errorType: 'TypeError' },
     { ...notice, time: 0 },
   ])
+})
+
+test('最低级别同时限制持久化、查看和复制，切回 INFO 恢复旧记录，不补记被过滤的事件', () => {
+  const { d, data, storage, clock } = make()
+  const other = createDiagnostics(() => clock.now)
+  other.open('one', storage)
+  const info = { area: 'app', level: 'info', code: 'app.ready' } as const
+  d.report(info)
+  d.setLevel('warning')
+  other.report({ ...info, code: 'app.start' })
+  other.report({ ...info, level: 'warning', code: 'app.capability' })
+  expect(d.summary().lines.map((row) => row.level)).toEqual(['warning'])
+  expect(data.get('one')).not.toContain('app.start')
+  d.open('two', storage)
+  expect(d.summary().level).toBe('info')
+  d.open('one', storage)
+  expect(d.summary().level).toBe('warning')
+  d.setLevel('error')
+  const before = data.get('one')
+  const warning = { ...info, level: 'warning', code: 'clipboard.failed' } as const
+  d.report(warning)
+  d.report(info)
+  expect(data.get('one')).toBe(before)
+  expect(d.notices.getState()).toMatchObject([warning])
+  expect(d.summary().count).toBe(0)
+  d.report({ ...info, code: 'app.error', level: 'error' })
+  d.report({ ...info, code: 'app.render', level: 'critical' })
+  expect(other.summary().lines.map((row) => row.level)).toEqual(['error', 'critical'])
+  expect(d.unreadErrors()).toBe(2)
+  d.setLevel('info')
+  expect(d.summary().byLevel).toEqual({ info: 1, warning: 1, error: 1, critical: 1 })
+  data.set('one/level', 'invalid')
+  expect(d.summary().level).toBe('info')
+})
+
+test('被过滤的警告升级后能写入错误，严重错误优先且仍可补存', () => {
+  const { d } = make()
+  d.setLevel('error')
+  const cause = new TypeError('secret')
+  const event = { area: 'jobs', code: 'jobs.failed', level: 'warning' } as const
+  d.report(event, cause)
+  expect(d.summary().count).toBe(0)
+  d.report({ ...event, level: 'error' }, cause)
+  expect(d.summary().lines).toMatchObject([{ level: 'error', details: '[jobs] jobs.failed TypeError' }])
+  const retry = vi.fn()
+  d.report({ ...event, level: 'critical', retry }, cause)
+  expect(d.summary().lines).toMatchObject([{ level: 'critical' }])
+  expect(d.notices.getState()).toMatchObject([{ level: 'critical', retry }])
+})
+
+test('警告保留安全的异常类型、原因码、操作编号和调用位置，重新读取也需脱敏', () => {
+  const { d, data, storage } = make()
+  const origin = 'https://local.example'
+  vi.stubGlobal('location', { origin })
+  try {
+    d.setLevel('warning')
+    const cause = new TypeError('timeout')
+    cause.stack = 'TypeError: private\n    at secret (https://local.example/src/engine/send.ts?key=private:17:9)'
+    d.report({ area: 'sync', code: 'sync.transfer', level: 'warning', message: 'private', operation: 5 }, cause)
+    d.report({ area: 'app', code: 'clipboard.failed', level: 'warning' }, new TypeError('secret'))
+    expect(data.get('one')).not.toMatch(/private|secret|https/)
+    d.open('one', storage)
+    expect(d.summary().lines).toMatchObject([{ details: '[sync] sync.transfer #5 TypeError timeout', trace: 'src/engine/send.ts:17:9' }, { details: '[app] clipboard.failed TypeError' }])
+    d.report({ area: 'sync', code: 'sync.transfer', level: 'warning' }, 'http_403')
+    d.report({ area: 'sync', code: 'sync.transfer', level: 'warning' }, 'http_403?token=secret')
+    expect(
+      d
+        .summary()
+        .lines.slice(-2)
+        .map((line) => line.details),
+    ).toEqual(['[sync] sync.transfer http_403', '[sync] sync.transfer'])
+    data.set('one', data.get('one')?.replace('timeout', 'secret') ?? '')
+    d.open('one', storage)
+    expect(d.export()).not.toContain('secret')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

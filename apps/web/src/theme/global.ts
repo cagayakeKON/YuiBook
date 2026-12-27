@@ -12,7 +12,7 @@ export const globalStyles: CSSObject = {
   ...registered,
   '@font-face': { fontFamily: '"Chinese Marks"', src: `url("${marks}") format("woff2")`, fontWeight: '100 900', fontDisplay: 'swap', unicodeRange: 'U+201C-201D,U+2026' },
   ':root:lang(zh)': { '--marks': '"Chinese Marks"' },
-  ':root': { colorScheme: 'light dark', ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
+  ':root': { colorScheme: 'light dark', backgroundColor: role('surface'), ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
   ':root[data-theme=light]': { colorScheme: 'light' },
   ':root[data-theme=dark]': { colorScheme: 'dark' },
   // 刚打开页面时不渐变，免得深色模式下先闪一下白
@@ -79,7 +79,8 @@ export const globalStyles: CSSObject = {
   '@keyframes pop': { from: { opacity: 0, transform: 'scale(.94)' } },
   '@keyframes lift': { from: { transform: 'translateY(5px)' } },
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
-  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' } },
+  // 位置照旧慢慢停下，字先显出来：点一句以后马上看得见是哪一句的译文
+  '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' }, '20%': { opacity: 1 } },
   '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(60px)' } },
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {

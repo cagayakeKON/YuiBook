@@ -78,7 +78,7 @@ const router = createBrowserRouter([
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
           { path: paths.lookup, element: <LookupPage textDetail={QueryStudyContent} /> },
-          { path: paths.settings, element: <SettingsPage desktop={<ShelfPage bar={<ShelfBar />} />} onOpenJobs={openJobs} /> },
+          { path: paths.settings, element: <SettingsPage onOpenJobs={openJobs} /> },
           { path: paths.link, element: <LinkPage /> },
         ],
       },

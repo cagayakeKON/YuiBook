@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
-import { readingPreview } from '../../../packages/languages/src/native.ts'
-import { expect, test, text } from '../test.ts'
+import { dreamPreview } from '../../../packages/languages/src/native.ts'
+import { expect, test } from '../test.ts'
 
 // 侧栏和宽屏的设置只在 600 像素以上有。手机那一组也用电脑的样子打开，两种内核都看得到
 test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } })
@@ -59,43 +59,81 @@ test('最近在读在四项导航下面，和它们对齐；矮的窗口先缩�
   await expect(app.jobs.dialog).toBeVisible()
 })
 
-test('宽屏的“界面”先是主题与外观：预览只有一份，深浅、主题色、解释语言换了马上看得到，不请求 AI', async ({ app, services }) => {
+test('宽屏内容区只有一份预览，深浅、主题色和解释语言即时生效，不请求 AI', async ({ app, page, services }, info) => {
   await app.start()
   await app.settings.go('look')
-  const { preview } = app.settings
-  await expect(app.settings.dialog.getByTestId(ids.settings.preview)).toHaveCount(1)
-  const groups = [text('settings', 'section.look'), ...['appearance', 'app', 'explain'].map((key) => text('settings', `scope.${key}`))]
-  await expect(app.settings.dialog.getByRole('heading', { level: 3 })).toHaveText(groups)
-
-  // 从上到下：预览、深浅、主题色、界面语言、解释语言、安装与离线
-  await expect(app.settings.themeColor('book')).toBeHidden()
-  await app.settings.colors.click()
-  const order = [preview, app.settings.theme('system'), app.settings.themeColor('book'), app.settings.language, app.settings.native, app.pwa.settingsRow]
-  const rows = await Promise.all(order.map(box))
-  for (const [i, row] of rows.entries()) if (i) expect(row.y).toBeGreaterThanOrEqual(rows[i - 1]?.bottom ?? 0)
-
-  const colors = () =>
-    preview.evaluate((el) => {
-      const [plate, page] = el.children
-      return { paper: getComputedStyle(el).backgroundColor, plate: plate && getComputedStyle(plate).backgroundColor, line: page?.children[1] && getComputedStyle(page.children[1]).borderLeftColor }
-    })
+  const { preview, desktop } = app.settings
+  await expect(desktop.getByTestId(ids.settings.preview)).toHaveCount(1)
+  await expect(app.settings.dialog).toHaveCount(0)
+  const [hero, mode, language] = await Promise.all([preview, app.settings.theme('system'), app.settings.language].map(box))
+  expect(mode?.y).toBeGreaterThanOrEqual(hero?.bottom ?? 0)
+  expect(language?.x).toBeGreaterThan((mode?.x ?? 0) + (mode?.width ?? 0))
+  await expect(app.settings.themeColor('book')).toHaveAttribute('aria-pressed', 'true')
+  const colors = () => preview.locator('canvas').evaluate((el: HTMLCanvasElement) => Array.from(el.getContext('2d')?.getImageData(Math.floor(el.width * 0.85), Math.floor(el.height * 0.6), 1, 1).data ?? []))
   await app.settings.theme('light').click()
+  await expect.poll(colors).toHaveLength(4)
   const light = await colors()
   await app.settings.theme('dark').click()
-  await expect.poll(async () => (await colors()).paper).not.toBe(light.paper)
+  await expect.poll(colors).not.toEqual(light)
   const dark = await colors()
   await app.settings.themeColor('forest').click()
-  await expect.poll(async () => (await colors()).line).not.toBe(dark.line)
-  expect((await colors()).plate).not.toBe(dark.plate)
+  await expect.poll(colors).not.toEqual(dark)
   await app.settings.themeColor('book').click()
   await expect.poll(colors).toEqual(dark)
 
+  await app.settings.theme('light').click()
+  await app.settings.themeColor('white').click()
+  if (process.env.YUIBOOK_REVIEW) {
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: `${process.env.YUIBOOK_REVIEW}/${info.project.name}-desktop.png`, scale: 'css', animations: 'disabled' })
+  }
   await app.settings.native.click()
   await app.settings.nativeOption('en').click()
-  await expect(preview).toContainText(readingPreview.meanings.en)
+  await expect(preview).toContainText(dreamPreview.meanings.en)
   expect(services.urls).toEqual([])
-
+  await app.settings.section('look').press('ArrowLeft')
+  await expect(app.settings.section('diagnostics')).toBeFocused()
+  await app.settings.section('diagnostics').press('ArrowLeft')
+  await expect(app.settings.section('stored')).toHaveAttribute('aria-current', 'true')
+  await expect(app.pwa.settingsRow).toBeVisible()
   await app.settings.dismiss()
-  await expect(app.settings.open).toBeFocused()
   await expect(app.nav.shelf).toHaveAttribute('aria-current', 'page')
+})
+
+test('自定义色可试色、取消、应用和撤销，离开分类会丢弃未应用的颜色', async ({ app }) => {
+  await app.start('/settings')
+  const { colors, colorHex, colorApply } = app.settings
+  const book = await app.color()
+  await colors.click()
+  await colorHex.fill('#12')
+  await expect(colorApply).toBeDisabled()
+  await colorHex.fill('#2a6f8a')
+  await expect.poll(app.color).not.toBe(book)
+  await colorHex.press('Escape')
+  await expect(colors).toBeFocused()
+  await expect.poll(app.color).toBe(book)
+  await colors.click()
+  await colorHex.fill('#2a6f8a')
+  await colorApply.click()
+  await expect.poll(app.color).not.toBe(book)
+  await app.undo.click()
+  await expect.poll(app.color).toBe(book)
+  await colors.click()
+  await colorHex.fill('#2a6f8a')
+  await app.settings.section('account').click()
+  await expect.poll(app.color).toBe(book)
+})
+
+test('桌面模型选择可撤销，按 Esc 回到发起选择的模型', async ({ app, page }) => {
+  await app.start('/settings')
+  await app.settings.section('models').click()
+  const row = app.settings.model('hear')
+  const initial = await row.getAttribute('data-model')
+  await row.click()
+  await app.settings.modelOption('nova-2').click()
+  await expect(app.settings.modelOption('nova-2').getByRole('radio')).toBeChecked()
+  await app.undo.click()
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
+  await expect(row).toHaveAttribute('data-model', initial ?? '')
 })

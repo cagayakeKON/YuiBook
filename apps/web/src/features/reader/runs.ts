@@ -193,14 +193,6 @@ export function contentHash(blocks: readonly ChapterBlock[]): string {
   return h.toString(36)
 }
 
-/** 估算滚动模式下未测块的像素高度（仅用于占位，绝不用于写入阅读进度） */
-export const estimateRunHeight = (run: Run, layout: ReaderLayout): number => {
-  const charsPerLine = Math.max(12, Math.floor((layout.width - layout.pad * 2) / Math.max(12, layout.fontSize)))
-  const estChars = Math.max(20, run.size * 3.2)
-  const lines = Math.max(2, Math.ceil(estChars / charsPerLine))
-  return Math.round(lines * layout.fontSize * layout.lineHeight)
-}
-
 /** 一栏里的字有多宽。左右留白不一样、一栏的字一样宽时，断行就一样 */
 export const textWidth = (layout: ReaderLayout): number => layout.width / (layout.two ? 2 : 1) - layout.pad * 2
 
@@ -211,3 +203,9 @@ export const textWidth = (layout: ReaderLayout): number => layout.width / (layou
  */
 export const lookOf = (layout: ReaderLayout, style: string, runs: readonly Run[], extra?: { space?: string; content?: string }): string =>
   ['r3', extra?.space ?? '', textWidth(layout), layout.height, layout.side ? 'side' : 'tall', layout.fontSize, layout.lineHeight, layout.two ? 2 : 1, style, extra?.content ?? '', runs.map((r) => `${r.to}:${Math.round(r.size)}`).join()].join('/')
+
+/**
+ * 往下滚时会改变每一份高度的几样。屏幕多宽、右边一栏多宽都不写：两边的留白会让出来，一行的字一样宽，开合解析就不用重新换行。
+ * 整页的图跟着外面的宽度变，画出来以后按实际的高度算。
+ */
+export const scrollLookOf = (layout: ReaderLayout, style: string, content: string): string => ['scroll', textWidth(layout), layout.fontSize, layout.lineHeight, style, content].join('/')

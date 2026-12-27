@@ -1,6 +1,6 @@
 /**
  * 模块 1、2(本地音频)、3 E2E：
- * 1. 从设置界面点击“下载诊断日志”，核对系统 /sdcard/Download/YuiBook/ 真实落地合法 JSON 文件
+ * 1. 从设置打开实时诊断日志，复制后通过 Android 系统粘贴核对内容
  * 2. Android 原生 TextToSpeech 语音列表、日语朗读与停止
  * 3. 本地导入音频 (stageLocalAudio -> file://) 交给 Media3 播放并核对进度推进
  * 4. Android Keystore 跨空间 (s1/s2) 隔离与会话/密钥增删验证
@@ -13,30 +13,31 @@ async function main() {
   ensureSerial()
   const { device, page, by } = await coldStart()
   try {
-    // 1. 从设置界面点击下载诊断日志并核对 Downloads/YuiBook 落地文件
-    const beforeFiles = adb('ls', '-1', '/sdcard/Download/YuiBook', '2>/dev/null || true')
-      .split(/\r?\n/)
-      .filter((n) => n.endsWith('.json'))
+    // 使用专用模拟器的系统剪贴板，验证原生 WebView 的真实复制与粘贴。
     await by(ids.app.tabs).getByTestId(ids.app.settings).click()
     await by(ids.settings.section).and(page.locator('[data-id="diagnostics"]')).click()
-    await by(ids.app.logDownload).click()
-    await expect
-      .poll(
-        () => {
-          const now = adb('ls', '-1', '/sdcard/Download/YuiBook', '2>/dev/null || true')
-            .split(/\r?\n/)
-            .filter((n) => n.endsWith('.json'))
-          return now.length > beforeFiles.length
-        },
-        { timeout: 10000, message: '点击下载诊断日志后应在 Downloads/YuiBook 生成新 JSON 文件' },
-      )
-      .toBe(true)
-    const latestFile = adb('ls', '-1t', '/sdcard/Download/YuiBook')
-      .split(/\r?\n/)
-      .find((n) => n.endsWith('.json'))
-    const rawJson = adb('cat', `/sdcard/Download/YuiBook/${latestFile}`)
-    expect(() => JSON.parse(rawJson)).not.toThrow()
-    console.log(`PASS  从设置界面下载诊断日志真实落地：Downloads/YuiBook/${latestFile}`)
+    const level = (value) => by(ids.settings.logLevel).and(page.locator(`[data-id="${value}"]`))
+    for (const value of ['warning', 'error', 'info']) {
+      await level(value).click()
+      await expect(level(value)).toHaveAttribute('aria-pressed', 'true')
+      if (value !== 'info') await expect(by(ids.settings.logConsole)).not.toContainText('app.ready')
+    }
+    await expect(by(ids.settings.logConsole)).toContainText('app.ready')
+    await by(ids.app.logCopy).click()
+    await expect(by(ids.app.logFailure)).toHaveCount(0)
+    await page.evaluate(() => {
+      const probe = document.createElement('textarea')
+      probe.id = 'paste-log'
+      probe.style.cssText = 'position:fixed;top:80px;left:10px;z-index:99999'
+      document.body.append(probe)
+      probe.focus()
+    })
+    await page.locator('#paste-log').click()
+    adb('input', 'keyevent', '279')
+    await expect(page.locator('#paste-log')).toHaveValue(/INFO .*app\.ready/)
+    await page.locator('#paste-log').evaluate((el) => el.remove())
+    console.log('PASS  实时诊断日志可见，系统剪贴板回读成功')
+    if (process.argv.includes('--logs-only')) return
 
     // 2. Android 原生 TextToSpeech（真机 TTS 引擎可能异步初始化，最多等待 3 秒；若设备未装 TTS 引擎则跳过断言）
     const ttsCheck = await page.evaluate(async () => {

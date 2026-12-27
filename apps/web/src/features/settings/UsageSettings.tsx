@@ -177,7 +177,7 @@ function Nothing({ blank, free, onTokens }: { blank: boolean; free: number; onTo
 }
 
 /** 花了多少钱、用了多少 token。每种用途一个颜色，点一天或一种用途，数字跟着变 */
-export function UsageSettings({ usage, active = true }: { usage: ReturnType<typeof useUsage>; active?: boolean }) {
+export function UsageSettings({ usage, desktop = false, active = true }: { usage: ReturnType<typeof useUsage>; desktop?: boolean; active?: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
   const { rows, failed, retry } = usage
   const num = useNumbers()
@@ -264,6 +264,13 @@ export function UsageSettings({ usage, active = true }: { usage: ReturnType<type
           </small>
         )}
       </Total>
+      {desktop && measureOf(total, by) > 0 && (
+        <div data-testid={ids.settings.usageBreakdown} aria-hidden="true" style={{ display: 'flex', height: 10, borderRadius: corner.chip, overflow: 'hidden', margin: '14px 0' }}>
+          {shown.map((part) => (
+            <span key={part.id} style={{ flex: measureOf(uses[part.id], by), background: part.color }} />
+          ))}
+        </div>
+      )}
       <Scope>
         <div>
           {!slot && (

@@ -73,7 +73,7 @@ export function StoredCard({ saved }: { saved?: Spent }) {
       <Card data-testid={ids.settings.usageStored}>
         {!!saved?.reused && <Line title={t('usage.stored.reused', { count: saved.reused })} hint={t('usage.stored.saved', { cost: saved.savedCost, tokens: saved.savedTokens })} />}
         <Line title={t('usage.stored.size', { size: bytes })} hint={t('usage.stored.hint')}>
-          <Button testId={ids.settings.usageTidy} variant="tonal" onClick={() => tidyStored(true)}>
+          <Button testId={ids.settings.usageTidy} data-return="tidy" variant="tonal" onClick={() => tidyStored(true)}>
             {t('usage.stored.tidy')}
           </Button>
         </Line>
@@ -141,26 +141,31 @@ const Caution = styled('p')({
   textWrap: 'pretty',
   color: role('on-surface-variant'),
 })
-function StoredSummary({ rows }: { rows: Kept[] }) {
-  const { t } = useTranslation('settings')
+/** 手机传入筛选结果，桌面传入全部记录。总数与分项始终基于同一组字节数。 */
+function storageTotals(rows: Kept[], speechColor: string) {
   const parts = KINDS.map((kind) => ({
     kind,
-    bytes: rows.reduce((n, row) => (row.kind === kind ? n + row.bytes : n), 0),
-    color: kind === 'explain' ? role('chart-3') : role('primary'),
-  })).filter(({ bytes }) => bytes > 0)
-  const total = parts.reduce((n, part) => n + part.bytes, 0)
+    size: rows.reduce((n, row) => (row.kind === kind ? n + row.bytes : n), 0),
+    color: kind === 'explain' ? role('chart-3') : speechColor,
+  }))
+  return { parts, total: parts.reduce((n, part) => n + part.size, 0) }
+}
+function StoredSummary({ rows }: { rows: Kept[] }) {
+  const { t } = useTranslation('settings')
+  const { total, parts: all } = storageTotals(rows, role('primary'))
+  const parts = all.filter(({ size }) => size > 0)
   if (!total) return null
   return (
     <Breakdown data-testid={ids.settings.storedSummary} data-bytes={total} aria-live="polite">
       {t('phone.saved.total')}
       <b>{t('usage.stored.size', { size: total })}</b>
       <div className="bar" aria-hidden="true">
-        {parts.map(({ kind, bytes, color }) => (
+        {parts.map(({ kind, size: bytes, color }) => (
           <i key={kind} style={{ flexGrow: bytes, background: color }} />
         ))}
       </div>
       <div className="legend">
-        {parts.map(({ kind, bytes, color }) => (
+        {parts.map(({ kind, size: bytes, color }) => (
           <span key={kind} data-testid={ids.settings.storedKind} data-id={kind} data-bytes={bytes}>
             <i style={{ background: color }} />
             {t(`usage.stored.${kind}.title`)} {t('usage.stored.size', { size: bytes })}
@@ -173,13 +178,14 @@ function StoredSummary({ rows }: { rows: Kept[] }) {
 
 const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 /** 整理：一本一本删。是花钱买的，所以先问一次 */
-export function StoredContent({ phone = false }: { phone?: boolean }) {
+export function StoredContent({ phone = false, desktop = false }: { phone?: boolean; desktop?: boolean }) {
   const { t } = useTranslation('settings')
   const [all, look] = useStored()
   const [target, setTarget] = useState<Kept | null>(null)
   const [book, setBook] = useState('*')
   const [order, setOrder] = useState('large')
   const books = useData((s) => s.records.books)
+  const signedIn = useAccount((s) => !!s.here)
   if (all === 'failed') return <ReadFailure retry={look} />
   if (phone && all?.length === 0)
     return (
@@ -214,8 +220,14 @@ export function StoredContent({ phone = false }: { phone?: boolean }) {
   )
   return (
     <>
+      {desktop && all && (
+        <div data-testid={ids.settings.storedBreakdown} style={{ marginBottom: 16 }}>
+          {all.length ? <StorageSizes rows={all} /> : <Lead>{t('desktop.empty')}</Lead>}
+          {signedIn && !!all.length && <Lead>{t('phone.saved.syncNotice')}</Lead>}
+        </div>
+      )}
       {phone && <StoredSummary rows={visible} />}
-      <Lead sx={phone ? { fontSize: typeSize.captionSmall, lineHeight: '20px', mt: 3 } : undefined}>{t('usage.stored.lead')}</Lead>
+      {(!desktop || !!all?.length) && <Lead sx={phone ? { fontSize: typeSize.captionSmall, lineHeight: '20px', mt: 3 } : undefined}>{t('usage.stored.lead')}</Lead>}
       {!!all?.length &&
         (phone ? (
           <Filters>
@@ -256,8 +268,32 @@ export function StoredContent({ phone = false }: { phone?: boolean }) {
           </section>
         )
       })}
-      {all?.length === 0 && <Lead>{t('usage.stored.none')}</Lead>}
+      {!desktop && all?.length === 0 && <Lead>{t('usage.stored.none')}</Lead>}
       {target && <RemoveDialog value={target} title={titleOf(target)} close={() => setTarget(null)} done={look} />}
+    </>
+  )
+}
+function StorageSizes({ rows }: { rows: Kept[] }) {
+  const { t } = useTranslation('settings')
+  const { parts, total: size } = storageTotals(rows, role('chart-1'))
+  return (
+    <>
+      <b>{t('usage.stored.size', { size })}</b>
+      {size > 0 && (
+        <div aria-hidden="true" style={{ display: 'flex', height: 10, borderRadius: corner.chip, overflow: 'hidden', margin: '14px 0' }}>
+          {parts.map((part) => (
+            <span key={part.kind} style={{ flex: part.size, background: part.color }} />
+          ))}
+        </div>
+      )}
+      <Lead style={{ display: 'flex', gap: '4px 22px', flexWrap: 'wrap' }}>
+        {parts.map((part) => (
+          <span key={part.kind}>
+            <i style={{ display: 'inline-block', background: part.color, width: 11, height: 11, borderRadius: corner.indicator, marginRight: 7 }} />
+            {t('desktop.storageSize', { name: t(`usage.stored.${part.kind}.title`), size: part.size })}
+          </span>
+        ))}
+      </Lead>
     </>
   )
 }

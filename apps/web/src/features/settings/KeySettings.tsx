@@ -54,7 +54,7 @@ const SERVICES = {
 type Id = keyof typeof SERVICES
 
 /** 一个服务：填密钥、连上以后看用了多少、断开 */
-function KeyRow({ id }: { id: Id }) {
+function KeyRow({ id, desktop = false }: { id: Id; desktop?: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
   const { keys, it } = SERVICES[id]
   const service = NAMES[id]
@@ -63,6 +63,12 @@ function KeyRow({ id }: { id: Id }) {
   const status = keyStatus(connection)
   const request = useRef<AbortController | null>(null)
   const [saving, setSaving] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const disconnectButton = useRef<HTMLButtonElement>(null)
+  const cancel = () => {
+    setConfirm(false)
+    requestAnimationFrame(() => disconnectButton.current?.focus({ preventScroll: true }))
+  }
   useLayoutEffect(() => {
     const stop = () => request.current?.abort()
     const unsubscribe = useSettingsView.subscribe((s) => {
@@ -132,9 +138,11 @@ function KeyRow({ id }: { id: Id }) {
         {saving ? (
           <small role="status">{t('keys.saving')}</small>
         ) : on && !open ? (
-          <Button testId={ids.settings.keyDisconnect} data-id={id} onClick={() => void disconnect()}>
-            {t('keys.disconnect')}
-          </Button>
+          !confirm && (
+            <Button ref={disconnectButton} testId={ids.settings.keyDisconnect} data-id={id} onClick={() => (desktop ? setConfirm(true) : void disconnect())}>
+              {t('keys.disconnect')}
+            </Button>
+          )
         ) : (
           <Button testId={ids.settings.keyEnter} data-id={id} variant={open ? 'text' : 'tonal'} disabled={state === 'loading'} onClick={() => (open ? forget() : setOpen(true))}>
             {open ? t('common:action.cancel') : t('keys.enter')}
@@ -142,6 +150,39 @@ function KeyRow({ id }: { id: Id }) {
         )}
       </div>
       <small className="use">{t(`keys.${id}.use`)}</small>
+      {confirm && on && !open && (
+        <fieldset
+          className="used"
+          style={{ border: 0, minWidth: 0, margin: 0 }}
+          aria-label={t('desktop.remove', { service })}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              cancel()
+            }
+          }}
+        >
+          <b>{t('desktop.remove', { service })}</b>
+          <small>{t('desktop.impact')}</small>
+          <div>
+            <Button testId={ids.settings.keyCancel} autoFocus data-id={id} onClick={cancel}>
+              {t('common:action.cancel')}
+            </Button>
+            <Button
+              testId={ids.settings.keyConfirm}
+              data-id={id}
+              variant="filled"
+              color="error"
+              onClick={() => {
+                setConfirm(false)
+                void disconnect()
+              }}
+            >
+              {t('keys.disconnect')}
+            </Button>
+          </div>
+        </fieldset>
+      )}
       {on && !open && problem === 'unknown' && (
         <Button testId={ids.settings.keyEnter} data-id={id} variant="tonal" onClick={() => setOpen(true)}>
           {t('keys.replace')}
@@ -205,15 +246,22 @@ function KeyRow({ id }: { id: Id }) {
 }
 
 /** 用户自己的两把密钥。只存在这台设备上，画面上只看得到最后四个字 */
-export function KeySettings({ phone = false }: { phone?: boolean }) {
+export function KeySettings({ phone = false, desktop = false }: { phone?: boolean; desktop?: boolean }) {
   const { t } = useTranslation('settings')
   return (
     <>
       <Lead sx={phone ? { mb: 0 } : undefined}>{t('keys.lead')}</Lead>
-      <Card>
-        <KeyRow id="openrouter" />
-        <KeyRow id="deepgram" />
-      </Card>
+      {desktop ? (
+        <KeyGrid>
+          <KeyRow id="openrouter" desktop />
+          <KeyRow id="deepgram" desktop />
+        </KeyGrid>
+      ) : (
+        <Card>
+          <KeyRow id="openrouter" />
+          <KeyRow id="deepgram" />
+        </Card>
+      )}
       <FootNote sx={phone ? { display: 'flex', alignItems: 'flex-start', gap: '8px', borderTop: rule, paddingTop: '16px', textWrap: 'balance' } : { mt: 4 }}>
         {phone && <Icon name="shield" size={20} />}
         {t('keys.note')}
@@ -221,3 +269,12 @@ export function KeySettings({ phone = false }: { phone?: boolean }) {
     </>
   )
 }
+const KeyGrid = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))',
+  gap: 18,
+  alignItems: 'start',
+  '& > div': { background: role('surface-container-low'), padding: 20, borderRadius: corner.panel },
+  '& .head b': { fontSize: typeSize.subtitle },
+  '& .use': { marginTop: 12, paddingTop: 12, borderTop: '1px solid ' + role('outline-variant') },
+})

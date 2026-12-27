@@ -2,6 +2,25 @@
   "quotes": "AI-selected passages",
   "quoteHint": "When you leave a book, some sentences on screen may occasionally be sent to your configured AI. Charges may apply.",
   "title": "Settings",
+  "desktop": {
+    "look": "Appearance",
+    "storage": "Storage",
+    "models": "Models",
+    "languages": "Language",
+    "appHint": "Menus and buttons currently use {{language}}.",
+    "nativeHint": "Applies to new books and lookups. Existing books keep their own language.",
+    "white": "White · Indigo",
+    "changed": "Updated {{name}}",
+    "invalid": "Use six hexadecimal digits, e.g. #3F51B5.",
+    "apply": "Apply",
+    "hex": "Hex color",
+    "remove": "Remove the {{service}} key?",
+    "impact": "This service will be unavailable on this device. Saved explanations and audio will remain.",
+    "setup": "Set up",
+    "keyStatus": "{{service}} key · {{state}}",
+    "empty": "No explanations or speech saved on this device yet.",
+    "storageSize": "{{name}} · {{size, megabytes}} MB"
+  },
   "section": {
     "look": "Interface",
     "models": "Models",
@@ -282,7 +301,7 @@
     "hint": "Built-in example. No AI request."
   },
   "logs": {
-    "scope": "{{count, number}} entries on this device",
+    "scope": "{{count, number}} / {{limit, number}} lines",
     "errors_one": "{{count, number}} error",
     "errors_other": "{{count, number}} errors",
     "newErrors_one": "{{count, number}} new error",
@@ -294,12 +313,10 @@
     "unsaved": "Entries are not being saved",
     "recent": "Latest error",
     "none": "No errors recorded",
-    "refresh": "Refresh summary",
+    "refresh": "Refresh log",
     "temporary": "Local logging is unavailable. New entries may be lost when you close this page.",
-    "retry": "Retry download",
-    "started": "Download started",
     "back": "Go back and check",
-    "help": "If this continues, download the log and contact your administrator.",
+    "help": "If this continues, copy the log and contact your administrator.",
     "save": "Couldn’t save changes",
     "action": "The last action was interrupted",
     "job": "Background task interrupted",
@@ -307,7 +324,14 @@
     "key": "Key update interrupted",
     "import": "Import interrupted",
     "tasks": "Background tasks couldn’t start",
-    "render": "This page couldn’t be displayed"
+    "render": "This page couldn’t be displayed",
+    "live": "Live log",
+    "latest": "Jump to latest",
+    "empty": "No entries yet",
+    "level": "Minimum log level",
+    "info": "Save and show all events",
+    "warning": "Save and show warnings and errors",
+    "error": "Save and show errors only"
   },
   "phone": {
     "previewLabel": "Reading preview",
@@ -327,7 +351,6 @@
       "appAccess": "Registered apps",
       "appChanges": "Recent changes",
       "manageAccount": "Manage account",
-      "records": "Log details",
       "manageServices": "Manage services"
     },
     "home": {

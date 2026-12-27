@@ -1,10 +1,11 @@
+import { grey, indigo } from '@mui/material/colors'
 import type { BookLook } from '@yuibook/shared'
 import { hctFromHex, hexFromHct } from './hct.ts'
 
 /**
  * 颜色的角色：[色阶, 浅色模式的明度, 深色模式的明度]。
  * hero 是这本书的深色；accent 是画里最亮的那个颜色，只给主要按钮和“你在这里”。
- * paper 是书页，永远比背景亮一层。
+ * paper 是书页，除纯白主题的浅色外观外，比背景亮一层。
  */
 const ROLES = {
   primary: ['p', 38, 80],
@@ -58,14 +59,33 @@ export type Role = keyof typeof ROLES
 export type Seed = BookLook['seed']
 export type Scheme = Record<Role, readonly [light: string, dark: string]>
 
+/** 自定义纯白用经典靛蓝配色。按预设本身识别，书籍恰好用了同一组颜色也不改变纸面。 */
+export const WHITE_THEME: Seed = [indigo[500], hctFromHex(indigo.A100).hue, null]
+const whiteLight: Partial<Record<Role, string>> = {
+  surface: '#ffffff',
+  'surface-container-low': grey[50],
+  'surface-container': grey[100],
+  'surface-container-high': grey[200],
+  'surface-container-highest': grey[300],
+  primary: indigo[500],
+  'primary-container': indigo[50],
+  'secondary-container': indigo[50],
+  'on-secondary-container': indigo[900],
+  hero: indigo[900],
+  'hero-2': indigo[700],
+  accent: indigo.A100,
+}
+const seedKey = (colors: Seed) => (colors === WHITE_THEME ? 'white' : colors.join())
+
 /** 主题和样式里只用角色，不写具体的颜色 */
 export const role = (name: Role | keyof typeof CHART): string => `var(--${name})`
 
 const cache = new Map<string, Scheme>()
-export function schemeOf([seed, accentHue, accentTone]: Seed): Scheme {
-  const id = [seed, accentHue, accentTone].join()
+export function schemeOf(colors: Seed): Scheme {
+  const id = seedKey(colors)
   const known = cache.get(id)
   if (known) return known
+  const [seed, accentHue, accentTone] = colors
   const { hue, chroma } = hctFromHex(seed)
   const lean = (x: number) => {
     const d = ((hue - x + 540) % 360) - 180
@@ -90,7 +110,8 @@ export function schemeOf([seed, accentHue, accentTone]: Seed): Scheme {
       const angle = (h + 360) % 360
       const tint = palette.length > 1 && name.endsWith('-container')
       const pick = (tone: number, cap: number) => hexFromHct(angle, tint ? full * 0.5 : name === 'primary-container' ? Math.min(full, cap) : full, name === 'accent' && accentTone ? accentTone : tone)
-      return [name, [pick(light, 26), pick(dark, 32)]]
+      const fixed = colors === WHITE_THEME ? whiteLight[name as Role] : undefined
+      return [name, [fixed ?? pick(light, 26), pick(dark, 32)]]
     }),
   ) as unknown as Scheme
   cache.set(id, scheme)
@@ -106,7 +127,7 @@ export function colorVars(seed: Seed, roles: Role[] = ALL): Record<`--${string}`
 }
 const worn = new WeakMap<HTMLElement, string>()
 export function wearColors(el: HTMLElement, seed: Seed): void {
-  const key = [seed[0], seed[1], seed[2]].join(',')
+  const key = seedKey(seed)
   if (worn.get(el) === key) return
   worn.set(el, key)
   for (const [k, v] of Object.entries(colorVars(seed))) el.style.setProperty(k, v)

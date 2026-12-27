@@ -5,9 +5,10 @@ import { diagnostics, type Notice, report } from '../diagnostics.ts'
 import { queue } from '../engine/queue/index.ts'
 import { attempt } from '../errors.ts'
 import { jobsVisible, openJobs } from '../features/jobs/index.ts'
+import { copyText } from '../platform/index.ts'
 import { ids } from '../testids.ts'
 import { Button, Dialog, toast, toastOpen, useToastOpen } from '../ui/index.ts'
-import { LogDownload } from '../ui/LogDownload.tsx'
+import { LogCopy } from '../ui/LogCopy.tsx'
 
 const reason = (n: Notice) => {
   switch (n.code) {
@@ -127,7 +128,7 @@ function Critical({ notice }: { notice: Notice }) {
     >
       {(!notice.retry || failed) && <p>{t('settings:logs.help')}</p>}
       <div style={{ marginTop: 12 }}>
-        <LogDownload />
+        <LogCopy copyText={copyText} />
       </div>
       {failed && <p role="alert">{t('diagnostics.again')}</p>}
     </Dialog>

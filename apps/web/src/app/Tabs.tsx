@@ -6,7 +6,7 @@ import { useSettingsAlert } from '../features/settings/index.ts'
 import { ids } from '../testids.ts'
 import { role } from '../theme/index.ts'
 import { Icon } from '../ui/index.ts'
-import { PHONE_NAV } from './navigation.ts'
+import { NAV } from './navigation.ts'
 import { useNav } from './useNav.ts'
 
 const Root = styled(BottomNavigation)(({ theme }) => ({
@@ -30,11 +30,11 @@ const Indicator = styled('span')({
 /** 手机一级页面共用图标底栏，栏目名称供读屏使用。 */
 export function Tabs() {
   const { t } = useTranslation()
-  const nav = useNav(PHONE_NAV)
+  const nav = useNav()
   const alert = useSettingsAlert()
   return (
     <Root role="navigation" value={nav.current} aria-label={t('nav.label')} data-testid={ids.app.tabs} data-phone-tabs="">
-      {PHONE_NAV.map((n) => (
+      {NAV.map((n) => (
         <BottomNavigationAction
           key={n.key}
           value={n.key}

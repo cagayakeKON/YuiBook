@@ -68,6 +68,13 @@ try {
     await expect(by(target)).toBeInViewport()
     await expect(by(id.back)).toBeInViewport()
     await expect(by(ids.app.tabs)).toBeInViewport()
+    if (key === 'diagnostics') {
+      await expect(by(id.logConsole)).toBeInViewport()
+      await expect(by(ids.app.logCopy)).toBeInViewport()
+      await item(id.logLevel, 'warning').click()
+      await expect(item(id.logLevel, 'warning')).toHaveAttribute('aria-pressed', 'true')
+      await item(id.logLevel, 'info').click()
+    }
     await capture(key)
     back()
     await expect(section(key)).toBeFocused()

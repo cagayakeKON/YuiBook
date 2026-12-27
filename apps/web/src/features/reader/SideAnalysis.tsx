@@ -15,7 +15,7 @@ import { Particles } from './Particles.tsx'
 import { SideBar } from './SideBar.tsx'
 import { ColumnChoice, SideVocabulary } from './SideVocabulary.tsx'
 import { Structure } from './Structure.tsx'
-import type { Opened } from './store.ts'
+import { type Opened, useReader } from './store.ts'
 import { Translation } from './Translation.tsx'
 import { useEntries } from './words.tsx'
 
@@ -149,7 +149,7 @@ interface ChosenProps {
   span?: Opened['span'] | undefined
 }
 /** 译文下面接着往下读的一整篇：词语、助词、句子结构、语法、笔记 */
-function Study({ book, ex, word, phrase, span }: { book: Book; ex: Explaining } & ChosenProps) {
+function Study({ all, book, ex, word, phrase, span }: { /** 不是就先只画词语 */ all: boolean; book: Book; ex: Explaining } & ChosenProps) {
   const { t } = useTranslation('reader')
   const { s, asking } = ex
   const [words, setWords] = useState(true)
@@ -168,24 +168,48 @@ function Study({ book, ex, word, phrase, span }: { book: Book; ex: Explaining } 
           </div>
         </Chapter>
       )}
-      {(s.structure || asking) && (
+      {all && (s.structure || asking) && (
         <Chapter testId={ids.reader.toggleStructure} title={t('structure')} open={structure} onToggle={() => setSettings({ sideStructure: !structure })}>
           <Structure book={book} ex={ex} span={span} side />
         </Chapter>
       )}
-      {s.grammar.length > 0 && (
+      {all && s.grammar.length > 0 && (
         <Chapter testId={ids.reader.toggleGrammar} title={t('grammar')} count={s.grammar.length} open={grammar} onToggle={() => setSettings({ sideGrammar: !grammar })}>
           <GrammarPoints book={book} ex={ex} span={span} side />
         </Chapter>
       )}
-      <Chapter testId={ids.reader.toggleNote} title={t('study.note')} open={note || noting.editing} onToggle={() => setNote(!note)} side={<WriteNote noting={noting} />}>
-        <NoteText book={book} s={s} noting={noting} />
-      </Chapter>
+      {all && (
+        <Chapter testId={ids.reader.toggleNote} title={t('study.note')} open={note || noting.editing} onToggle={() => setNote(!note)} side={<WriteNote noting={noting} />}>
+          <NoteText book={book} s={s} noting={noting} />
+        </Chapter>
+      )}
     </>
   )
 }
 
+/** 画到了第几步：每画到屏幕上一帧加一，到 last 为止。start 就是 last 时一次画全 */
+function useSteps(start: number, last: number): number {
+  const [step, setStep] = useState(start)
+  useEffect(() => {
+    if (step >= last) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setStep(step + 1), 0)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [step, last])
+  return step
+}
+/** 刚点开时先画译文，让人马上看见；过三帧、译文已经看得清了再画词语，然后是别的。这一栏正从右边进来，看不出先后（2026-12-26） */
+const WORDS = 3
+const ALL = 4
+
 interface SideProps extends ChosenProps {
+  /** 刚点开的，不是转屏幕换过来的 */
+  entering: boolean
   ratio: number
   book: Book
   auto: boolean
@@ -202,10 +226,14 @@ interface SideProps extends ChosenProps {
   /** null 是还原成没有拖过的样子 */
   onResized(ratio: number | null): void
 }
-export function SideAnalysis({ book, auto, s: stored, turn, word, phrase, span, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: SideProps) {
+export function SideAnalysis({ entering, book, auto, s: stored, turn, word, phrase, span, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: SideProps) {
   const { t } = useTranslation(['reader', 'common'])
   const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s } = ex
+  // 从菜单里来写笔记的，输入框要在点的那一下就在，不然 iPad 不打开键盘
+  const noting = useReader((x) => x.noting > 0)
+  const steps = useSteps(entering && !noting ? 0 : ALL, ALL)
+  const step = noting ? ALL : steps
   // 换一句、又点开一次，译文和下面都是新的一块，自然停在最上面。不用再滚，也就不会先闪一下别的地方
   const fresh = `${stored.id}/${turn}`
   return (
@@ -216,7 +244,7 @@ export function SideAnalysis({ book, auto, s: stored, turn, word, phrase, span, 
         <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} font={proseFont(book.record.explainLang)} onWrite={onEdit} extra={extra} />
       </Folio>
       <Flow key={fresh} data-study="">
-        <Study book={book} ex={ex} word={word} phrase={phrase} span={span} />
+        {step >= WORDS && <Study all={step >= ALL} book={book} ex={ex} word={word} phrase={phrase} span={span} />}
       </Flow>
     </Root>
   )
