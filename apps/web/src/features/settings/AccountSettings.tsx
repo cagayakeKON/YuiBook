@@ -2,11 +2,13 @@ import { styled } from '@mui/material/styles'
 import type { Device } from '@yuibook/shared'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
 import { hostOf } from '../../data/connection.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useConflicts, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
+import { queue } from '../../engine/queue/index.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
@@ -161,12 +163,22 @@ function ServerLine({ phone }: { phone: boolean }) {
 }
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {
-  const { t } = useTranslation('account')
+  const { t } = useTranslation(['account', 'jobs'])
   const { at, working, trouble, waiting: queued, held } = useSync()
+  const uploads = Object.values(useStore(queue.jobs)).filter((job) => job.kind === 'upload' && job.state !== 'done')
+  const paused = uploads.filter((job) => queue.canResume(job))
+  const active = uploads.find((job) => job.state === 'running')
+  const canContinue = !expired && !trouble && paused.length > 0
+  const sync = () => {
+    if (canContinue) for (const job of paused) queue.resume(job.id)
+    void syncNow()
+  }
   const items = useConflicts((s) => s.items)
   const waiting = Math.max(0, queued - items.filter((i) => i.mark !== undefined).length)
   const status = () => {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
+    if (canContinue) return t('sync.uploadPaused', { count: paused.length })
+    if (active && !trouble) return [t('jobs:kind.upload'), t('jobs:moving', { done: active.done, total: active.total })].join(' · ')
     if (working || (at === null && !trouble && !waiting && !held && !items.length)) return t('sync.working')
     if (trouble && isNetwork(trouble) && trouble !== 'offline') return [whyNot(trouble, t), waiting ? t('sync.pending', { count: waiting }) : t('sync.later')].join(' ')
     if (trouble) {
@@ -181,8 +193,8 @@ function SyncLine({ expired }: { expired: boolean }) {
   return (
     <Line data-testid={ids.account.sync} data-id={expired ? 'expired' : (trouble ?? (waiting || held || items.length ? 'pending' : at === null ? 'working' : 'done'))} title={t('sync.title')} hint={status()}>
       {!expired && (
-        <Button testId={ids.account.syncNow} variant="tonal" disabled={working} onClick={() => void syncNow()}>
-          {t('sync.button')}
+        <Button testId={ids.account.syncNow} variant="tonal" disabled={working} onClick={sync}>
+          {canContinue ? t('sync.resumeUpload') : t('sync.button')}
         </Button>
       )}
     </Line>
