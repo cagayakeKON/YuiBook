@@ -2,15 +2,16 @@ import { StyledEngineProvider, styled } from '@mui/material/styles'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, positionOf, setSettings, useData, useSettings } from '../../data/index.ts'
+import { appearance, type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, type Paper, positionOf, readerPaper, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
 import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
+import { syncNativeSystemBars } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, motion, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
+import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { useAutoAsk } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
@@ -61,6 +62,17 @@ const Track = styled('div')({
 function Reader({ book, first }: { book: Book; first: Chapter }) {
   const { t } = useTranslation(['common', 'sound', 'reader'])
   const go = useGo()
+  // 固定纸色保持到下一次开书，跟随主题由页面的颜色变量即时更新。
+  const [paper, setPaper] = useState(() => readerPaper.current(appearance(useSettings.getState().theme)))
+  const choosePaper = (mode: Paper) => {
+    readerPaper.choose(mode, appearance(useSettings.getState().theme))
+    setPaper(mode)
+  }
+  useLayoutEffect(() => {
+    if (paper === 'theme') syncNativeSystemBars(appearance(useSettings.getState().theme) === 'dark')
+    else syncNativeSystemBars(paper === 'dark', paperInk[paper].backgroundColor)
+    return () => syncNativeSystemBars(appearance(useSettings.getState().theme) === 'dark')
+  }, [paper])
   const shown = useReader((s) => s.chapter)
   const chapter = book.chapters.find((c) => c.id === shown) ?? first
   const previous = book.chapters[chapter.index - 1]
@@ -427,7 +439,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   return (
     <ResultPlace value={showSheet}>
       <Stage ref={stageRef} data-reader-stage="" data-playback={playing ? 'playing' : 'paused'} data-no-tap={sentenceAction === 'none' || undefined} data-testid={ids.reader.page} data-id={book.id} data-state={flow.whole ? 'ready' : 'opening'} data-layout={paged ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
-        <PageFrame ref={frame} data-beside={paged && beside ? '' : undefined}>
+        <PageFrame data-paper={paper} style={{ ...paperStyle(paper), ...paperInk[paper] }} ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
             {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} page={paged ? (flow.platePage ?? 0) : 0} />}
             {plate && !paged && !withPlate && <PlateRoom aria-hidden="true" />}
@@ -444,28 +456,30 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           {!chapter.done && <Preparing book={book} chapter={chapter} />}
           {sheet}
           {actions && <SentenceActions book={book} target={actions} />}
-          <Header
-            bar={bar}
-            playing={playing}
-            onBar={toggleBar}
-            onPause={() => player.stop()}
-            book={book}
-            chapter={chapter}
-            layout={layout}
-            onPlate={overCover}
-            calm={calm}
-            page={pages.page}
-            pages={pages.pages}
-            percent={progress}
-            first={atStart}
-            last={atEnd}
-            marked={canMark ? marked.length : null}
-            onBack={back}
-            onMark={mark}
-            onTurn={position.turn}
-          />
-          {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
-          {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
+          <div style={{ ...paperStyle(paper), display: 'contents' }}>
+            <Header
+              bar={bar}
+              playing={playing}
+              onBar={toggleBar}
+              onPause={() => player.stop()}
+              book={book}
+              chapter={chapter}
+              layout={layout}
+              onPlate={overCover}
+              calm={calm}
+              page={pages.page}
+              pages={pages.pages}
+              percent={progress}
+              first={atStart}
+              last={atEnd}
+              marked={canMark ? marked.length : null}
+              onBack={back}
+              onMark={mark}
+              onTurn={position.turn}
+            />
+            {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
+            {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
+          </div>
           {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
@@ -508,7 +522,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
               </Contents>
             ) : pop === 'settings' ? (
-              <ReadingSettings book={book} tall={!side} fontSize={layout.fontSize} sample={book.sentences[now]} />
+              <ReadingSettings paper={paper} onPaper={choosePaper} book={book} tall={!side} fontSize={layout.fontSize} sample={book.sentences[now]} />
             ) : pop === 'sound' ? (
               <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onCorrect={() => reader.correct(true)} />
             ) : pop === 'find' ? (

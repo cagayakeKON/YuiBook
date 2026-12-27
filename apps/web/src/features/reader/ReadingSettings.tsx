@@ -2,14 +2,16 @@ import { styled } from '@mui/material/styles'
 import type { Language } from '@yuibook/languages'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, setSettings, type Tap, type Turning, useSettings, ZOOM } from '../../data/index.ts'
+import { type Book, type Paper, type Sentence, setSettings, type Tap, type Turning, useSettings, ZOOM } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, corner, ellipsis, fonts, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
-import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, Tag, TextInput, Tiles } from '../../ui/index.ts'
-import { setDark, useDark } from '../settings/index.ts'
+import { bookFont, corner, ellipsis, fonts, hideScrollbar, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
+import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles } from '../../ui/index.ts'
+import { phoneHeading } from '../settings/index.ts'
 import { Sample } from './Flow.tsx'
 import { reader } from './store.ts'
 
+const phone = '@media (max-width:599.95px)'
+const rule = `1px solid color-mix(in srgb, ${role('outline-variant')} 58%, transparent)`
 const Root = styled(Floating)({
   right: 'min(calc(var(--panel) + 14px),calc(100vw - 374px))',
   top: 72,
@@ -21,16 +23,63 @@ const Root = styled(Floating)({
   // 通用开关的透明输入框会随滑块平移。此处固定在 52 × 44 的开关区域内，避免撑宽窄屏面板。
   '& .MuiSwitch-root .MuiSwitch-switchBase input': { left: -8, width: 52 },
   '& .MuiSwitch-root .MuiSwitch-switchBase.Mui-checked input': { left: -24 },
-  '@media (max-width:519px)': { top: 'auto', bottom: 0, left: 8, right: 8, width: 'auto', maxHeight: 'calc(100dvh - 72px)', borderRadius: `${corner.surface}px ${corner.surface}px 0 0` },
-  '@media (max-height:480px) and (min-width:520px)': { top: 60, maxHeight: 'calc(100dvh - 68px)' },
+  '@media (max-height:480px) and (min-width:600px)': { top: 60, maxHeight: 'calc(100dvh - 68px)' },
+  [phone]: {
+    ...phonePaper(230),
+    '--inset': 'clamp(17px, 5.5vw, 24px)',
+    inset: 'auto 0 0',
+    width: 'auto',
+    // 两个页签保持同一高度，切换时标题与关闭按钮不移动。
+    height: `min(calc(772px + ${SAFE_BOTTOM}), 92dvh)`,
+    maxHeight: `calc(100dvh - 60px - ${SAFE_TOP})`,
+    paddingInline: `${SAFE_LEFT} ${SAFE_RIGHT}`,
+    borderRadius: `${corner.outer}px ${corner.outer}px 0 0`,
+  },
 })
 /** 不跟着滚的一块：名字、分成两类，还有正在调的样子 */
-const Fixed = styled('div')({ flex: 'none', padding: '4px 14px 10px', '& > .MuiToggleButtonGroup-root': { display: 'flex', '& > .MuiToggleButton-root': { flex: 1 } } })
+const Fixed = styled('div')({
+  flex: 'none',
+  padding: '4px 14px 10px',
+  '& > .MuiToggleButtonGroup-root': { display: 'flex', '& > .MuiToggleButton-root': { flex: 1 } },
+  [phone]: {
+    padding: '6px var(--inset) 0',
+    background: 'var(--phone-header, transparent)',
+    '& > .MuiToggleButtonGroup-root': {
+      padding: 0,
+      background: 'none',
+      borderRadius: 0,
+      borderBottom: rule,
+      '& > button.MuiToggleButton-root': {
+        position: 'relative',
+        minHeight: 46,
+        height: 'auto',
+        lineHeight: '20px',
+        whiteSpace: 'normal',
+        padding: '6px 4px',
+        fontSize: typeSize.bodySmall,
+        fontWeight: 500,
+        '&.Mui-selected': {
+          color: role('primary'),
+          background: 'none',
+          boxShadow: 'none',
+          fontWeight: 650,
+          '&::before': { content: '""', position: 'absolute', width: 38, height: 3, left: 'calc(50% - 19px)', bottom: 0, borderRadius: corner.tick, background: 'currentColor' },
+        },
+      },
+    },
+  },
+})
 const Head = styled('div')({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
   minHeight: 52,
+  [phone]: {
+    minHeight: 60,
+    marginRight: -9,
+    '&& > h2': { paddingLeft: 0, fontSize: typeSize.title, fontWeight: 650, lineHeight: '30px' },
+    '&& small': { lineHeight: '19px' },
+  },
   '& > h2': { paddingLeft: 4, fontWeight: 600, fontSize: typeSize.bodyLarge, lineHeight: '22px' },
   '& small': { display: 'block', fontSize: typeSize.captionSmall, lineHeight: '16px', fontWeight: 400, color: role('on-surface-variant') },
 })
@@ -43,20 +92,44 @@ const Body = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr)',
   gap: 12,
-  '@media (max-width:519px)': { paddingBottom: `calc(14px + ${SAFE_BOTTOM})` },
+  [phone]: { ...hideScrollbar, flex: 1, gap: 14, alignContent: 'space-between', padding: `12px var(--inset) calc(20px + ${SAFE_BOTTOM})` },
 })
 /** 一组设置：看得见的名字，下面是选项 */
 const Group = styled('section')({
   '& > h3': { display: 'flex', alignItems: 'center', gap: 8, padding: '0 4px 6px', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
   minWidth: 0,
   '& > .MuiToggleButtonGroup-root:not([data-tiles])': { display: 'flex', overflow: 'visible', '& > .MuiToggleButton-root': { flex: '1 1 auto', whiteSpace: 'normal', lineHeight: '18px', height: 'auto', minHeight: 40, padding: '2px 5px' } },
+  [phone]: {
+    '& > h3': { ...phoneHeading, padding: '0 0 8px' },
+    '& > small': { paddingInline: 0, lineHeight: '20px' },
+    '& > .MuiToggleButtonGroup-root:not([data-tiles])': {
+      borderRadius: corner.pill,
+      background: wellColor,
+      '& > button.MuiToggleButton-root': { flex: '1 1 0', minHeight: 40, paddingInline: 4, '&.Mui-selected': { fontWeight: 600 } },
+    },
+    '& > [data-tiles]': { gap: 10, gridTemplateColumns: 'repeat(2,minmax(0,1fr))' },
+    '& > [data-tiles] > button.MuiToggleButton-root': {
+      height: 'auto',
+      minHeight: 50,
+      padding: '6px 8px',
+      borderRadius: corner.control,
+      whiteSpace: 'normal',
+      lineHeight: '20px',
+      backgroundColor: wellColor,
+      '&.Mui-selected': { boxShadow: `inset 0 0 0 2px ${role('primary')}`, fontWeight: 600 },
+      '&.Mui-selected:not([data-look])': { backgroundColor: role('primary-container'), color: role('on-primary-container') },
+    },
+  },
   // 样子和名字并排，几组设置一屏看得完
   '& > [data-tiles] > button.MuiToggleButton-root': { height: 50, flexDirection: 'row', gap: 10, borderRadius: corner.panel, '& > b': { fontSize: typeSize.title, lineHeight: '30px' }, '& > svg': { width: 24, height: 24 } },
   '& > small': { display: 'block', padding: '6px 4px 0', fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
-/** 轻点以后做什么：五行，整行都能点，只有前面的圆圈表示选的是哪个。说明只写选中的那一个 */
+/** 轻点以后做什么：整行都能点，只有前面的圆圈表示选的是哪个。说明只写选中的那一个 */
 const Choices = styled('div')({
   '& label': { minHeight: 44, padding: '10px 4px', '&:has(:checked)': { background: 'none', color: 'inherit' }, '& b': { fontSize: typeSize.body }, '& small': { paddingBottom: 2, fontSize: typeSize.caption } },
+  [phone]: {
+    '& label': { padding: '10px 0', '&:has(:checked) b': { fontWeight: 600, color: role('primary') }, '& small': { marginTop: 3, color: role('on-surface-variant') } },
+  },
   '& label + label': { borderTop: `1px solid color-mix(in srgb, ${role('outline-variant')} 60%, transparent)`, borderRadius: 0 },
 })
 const Size = styled('div')({
@@ -68,6 +141,7 @@ const Size = styled('div')({
   borderRadius: corner.panel,
   background: role('surface-container'),
   '--icon-fg': role('on-surface'),
+  [phone]: { background: wellColor, borderRadius: corner.control, height: 52, paddingInline: 2 },
   '& > button': { width: 48, height: 48, borderRadius: corner.control, fontWeight: 600 },
 })
 const Steps = styled('div')({
@@ -76,26 +150,41 @@ const Steps = styled('div')({
   position: 'relative',
   height: 44,
   '& > u': { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', gap: 4, pointerEvents: 'none', '& > i': { flex: 1, height: 6, borderRadius: corner.tick, background: role('outline-variant') }, '& > i[data-on]': { height: 20, borderRadius: corner.indicator, background: role('accent') } },
+  [phone]: { '& > u > i[data-on]': { background: role('primary'), height: 16, borderRadius: corner.joint } },
   '& > .MuiInputBase-root': { display: 'flex', height: '100%', '&:focus-within': { outline: `2px solid ${role('primary')}`, borderRadius: corner.small } },
   '& input': { margin: 0, padding: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', touchAction: 'none' },
 })
 /** 照现在的设置画一行正文。调字号、字体、注音时一直看得见 */
-const Preview = styled('p')({ ...ellipsis, marginTop: 10, padding: '0 14px', height: 76, lineHeight: '84px', borderRadius: corner.panel, background: role('surface'), color: role('on-surface') })
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
+const Preview = styled('p')({
+  ...ellipsis,
+  marginTop: 10,
+  padding: '0 14px',
+  height: 76,
+  lineHeight: '84px',
+  borderRadius: corner.panel,
+  background: role('surface'),
+  color: role('on-surface'),
+  [phone]: { marginTop: 0, marginBottom: 4, paddingInline: 12, lineHeight: '85px', borderRadius: corner.control, textAlign: 'center' },
+})
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', [phone]: { padding: 0, fontSize: typeSize.body, '& > button': { marginRight: -10 } }, fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
 
 const TAPS: readonly Tap[] = ['once', 'onward']
-const ACTIONS = ['actions', 'explain', 'listen', 'both', 'none'] as const
+const ACTIONS = ['actions', 'word', 'explain', 'listen', 'both', 'none'] as const
 const SIZES = Array.from({ length: ZOOM.max - ZOOM.min + 1 }, (_, i) => ZOOM.min + i)
 type Tab = 'look' | 'tap'
 
-interface ReadingSettingsProps {
+interface PaperProps {
+  paper: Paper
+  onPaper(mode: Paper): void
+}
+interface ReadingSettingsProps extends PaperProps {
   book: Book
   tall: boolean
   fontSize: number
   /** 正在读的那一句，用来看样子 */
   sample: Sentence | undefined
 }
-export function ReadingSettings({ book, tall, fontSize, sample }: ReadingSettingsProps) {
+export function ReadingSettings({ paper, onPaper, book, tall, fontSize, sample }: ReadingSettingsProps) {
   const { t } = useTranslation('reader')
   const [tab, setTab] = useState<Tab>('look')
   const { zoom, bookFace, ruby } = useSettings()
@@ -124,23 +213,22 @@ export function ReadingSettings({ book, tall, fontSize, sample }: ReadingSetting
           onChange={setTab}
         />
         {tab === 'look' && (
-          <Preview data-testid={ids.reader.sizePreview} lang={lang.code} style={{ fontFamily: bookFace === 'serif' ? bookFont(lang) : fonts.gothic, fontSize: px }}>
+          <Preview data-testid={ids.reader.sizePreview} lang={lang.code} style={{ ...paperStyle(paper), ...paperInk[paper], fontFamily: bookFace === 'serif' ? bookFont(lang) : fonts.gothic, fontSize: px }}>
             {sample ? <Sample book={book} s={sample} ruby={ruby} /> : book.title}
           </Preview>
         )}
       </Fixed>
-      <Body key={tab}>{tab === 'look' ? <Look lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} /> : <Tapping />}</Body>
+      <Body key={tab}>{tab === 'look' ? <Look paper={paper} onPaper={onPaper} lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} /> : <Tapping />}</Body>
     </Root>
   )
 }
 
 /** 字号、字体、注音、翻页、外观 */
-function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
+function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
   const { t } = useTranslation('reader')
   const { zoom, bookFace, ruby, wideTurning, tallTurning } = useSettings()
   const dragging = useRef(false)
   const direction = t(tall ? 'turnTall' : 'turnWide')
-  const dark = useDark()
   const serif = bookFont(lang)
   const step = (d: number) => setSettings({ zoom: Math.max(ZOOM.min, Math.min(ZOOM.max, zoom + d)) })
   const letter = (font: string, size?: number): ReactNode => (
@@ -229,18 +317,17 @@ function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boole
         />
       </Group>
       <Group>
-        <h3>
-          {t('paper')}
-          <Tag>{t('wholeApp')}</Tag>
-        </h3>
-        <Tiles
+        <h3>{t('paper')}</h3>
+        <Tiles<Paper>
           testId={ids.reader.paper}
-          label={`${t('paper')} · ${t('wholeApp')}`}
-          value={dark ? 'dark' : 'light'}
-          onChange={(v) => setDark(v === 'dark')}
+          label={t('paper')}
+          value={paper}
+          onChange={onPaper}
           options={[
-            { value: 'light', look: 'light', sample: letter(serif), label: t('white') },
+            { value: 'light', look: 'light', sample: letter(serif), label: t('day') },
             { value: 'dark', look: 'dark', sample: letter(serif), label: t('night') },
+            { value: 'theme', look: 'theme', sample: letter(serif), label: t('followTheme') },
+            { value: 'white', look: 'white', sample: letter(serif), label: t('white') },
           ]}
         />
       </Group>

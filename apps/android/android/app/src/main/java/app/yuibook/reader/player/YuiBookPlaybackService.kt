@@ -61,6 +61,10 @@ data class NativePlayerState(
 class YuiBookPlaybackService : MediaSessionService() {
 
     companion object {
+        /** Called on the main thread before dispatching a hardware key. */
+        @JvmStatic
+        fun ownsVolume(): Boolean = activeInstance?.playingOrWaiting() == true
+
         private const val PREFS = "yuibook_playback_progress"
         private const val KEY_PROGRESS_PREFIX = "last_progress_"
         private const val POLL_MS = 120L
@@ -430,9 +434,13 @@ class YuiBookPlaybackService : MediaSessionService() {
         emitState()
     }
 
+    private fun playingOrWaiting(): Boolean =
+        waitingGap || (::exoPlayer.isInitialized && exoPlayer.playWhenReady && !ended &&
+            exoPlayer.playbackState != Player.STATE_IDLE && exoPlayer.playbackState != Player.STATE_ENDED)
+
     fun snapshotState(): NativePlayerState {
         val cue = timeline.current()
-        val buffering = ::exoPlayer.isInitialized && exoPlayer.playbackState == Player.STATE_BUFFERING
+        val buffering = ::exoPlayer.isInitialized && exoPlayer.playWhenReady && exoPlayer.playbackState == Player.STATE_BUFFERING
         return NativePlayerState(
             space = activeSpace,
             playbackSessionId = sessionSeq.get(),

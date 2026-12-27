@@ -355,10 +355,6 @@ export const AiInnerTail = styled('span')({
   },
 })
 
-export const AiVoiceSwitch = styled('div')({
-  padding: '10px 0 3px',
-})
-
 export const AiDeviceHint = styled('p')({
   padding: '6px 0 11px',
   fontSize: typeSize.captionSmall,

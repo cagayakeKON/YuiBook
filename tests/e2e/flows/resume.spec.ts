@@ -1,3 +1,4 @@
+import { GOOD } from '../../fakes/services.ts'
 import { file, pictureBook, resumeBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test } from '../test.ts'
@@ -206,12 +207,16 @@ test('还在后面补的时候选了字、夹了书签：补齐、翻走再翻�
   await expect(app.reader.sentence(at)).toBeInViewport()
 })
 
-test('一打开就连续朗读：念到哪一句，那一句就在眼前，整章排好的时候也不跳', async ({ app, page }) => {
+test('一打开就连续朗读：念到哪一句，那一句就在眼前，整章排好的时候也不跳', async ({ app, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
   const { book, at } = await leaveAt(app, '記録290')
   // 念得长一些，由“下一句”往前推：自动往下念走的是同一条路，只是慢得多
-  await page.evaluate(() => Object.assign(window, { speechMs: 60_000 }))
+  services.pace = 0.6
   await openLocal(app, book, at)
   await app.reader.toggleSound()
+  await app.speech.ai.click()
+  await expect(app.reader.spoken.first()).toBeVisible()
   const order = [...new Set((await app.reader.inChapter('c002')).map((w) => w.split('/')[0] ?? ''))]
   let id = (await app.reader.spoken.first().getAttribute('data-id')) ?? ''
   for (let i = 0; i < 30; i++) {

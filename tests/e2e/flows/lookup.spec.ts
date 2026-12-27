@@ -78,6 +78,8 @@ test.describe('还没有连接 AI', () => {
 })
 
 test('新查询和追问都拦截空白，放大图片不发请求', async ({ app, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
   await app.start('/lookup')
   await app.lookup.input.fill('  \n  ')
   if (app.lookup.phone) await expect(app.lookup.submit).toHaveCount(0)
@@ -90,7 +92,9 @@ test('新查询和追问都拦截空白，放大图片不发请求', async ({ ap
   await expect(app.lookup.enlarged).toBeVisible()
   await app.lookup.zoomClose.click()
   await app.lookup.imageLine.first().click()
-  await expect.poll(() => app.heard()).toEqual(['朗读 本日は都合により臨時休業いたします。'])
+  await app.speech.ai.click()
+  await expect.poll(() => app.heard()).toEqual(['AI 0.0'])
+  expect(services.said[0]?.input).toBe('本日は都合により臨時休業いたします。')
   await expect(app.mini.bar).toBeHidden()
   await app.lookup.question.fill('   ')
   await expect(app.lookup.askMore).toBeDisabled()
@@ -361,7 +365,7 @@ test('独立查询：输入实时筛选本机历史、Shift+Enter 换行、Enter
   expect(services.chats).toHaveLength(0)
 })
 
-test('独立查询：同一张图片可重复选择，句子词块可直接朗读', async ({ app, page }) => {
+test('独立查询：同一张图片可重复选择，没有密钥时句子词块提示设置', async ({ app, page }) => {
   await app.start('/lookup')
   const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png').split(',')[1] ?? '')
   const file = { name: 'same.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') }
@@ -376,7 +380,8 @@ test('独立查询：同一张图片可重复选择，句子词块可直接朗�
   await app.lookup.openPreset('sentence')
   await expect(app.lookup.tokenSpeak.first()).toBeVisible()
   await app.lookup.tokenSpeak.first().click()
-  await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
+  await expect(app.toast).toContainText(text('player', 'speech.why.key'))
+  expect(await app.heard()).toEqual([])
 })
 
 test('图片用一次请求解释，逐句进详情，词与整句独立收藏，回看不重查', async ({ app, page, services }) => {

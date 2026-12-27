@@ -1,4 +1,3 @@
-import { language } from '@yuibook/languages'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
@@ -6,7 +5,7 @@ import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
 import { fallback } from '../../errors.ts'
-import { bindMediaSession, deviceKind, silence, speak } from '../../platform/index.ts'
+import { bindMediaSession, deviceKind } from '../../platform/index.ts'
 import { createPlatformAudio, syncNativePlaybackOptions, syncPendingNativeProgress } from './nativeAudio.ts'
 import { createRecordingUrls } from './recordings.ts'
 
@@ -42,15 +41,16 @@ export const onPlaybackError = (listener: (code: PlaybackError, cause?: unknown)
 
 /** 连续播放时念不了，停在哪一句，为什么 */
 export interface Stuck {
-  bookId: string
-  index: number
   code: string
-  goOn(): void
+  goOn?(): void
 }
 const stuck = new Set<(it: Stuck) => void>()
 export const onStuck = (listener: (it: Stuck) => void): (() => void) => {
   stuck.add(listener)
   return () => void stuck.delete(listener)
+}
+export function reportStuck(it: Stuck) {
+  for (const f of stuck) f(it)
 }
 const contextListeners = new Set<() => void>()
 export const onPlaybackContext = (listener: () => void): (() => void) => {
@@ -66,8 +66,6 @@ const ahead = createAheadFor((bookId) => isPlaying(bookId) && !player.getState()
 
 export const player = createPlayback({
   audio,
-  speak,
-  silence,
   track(bookId) {
     const book = getData().library.book(bookId)
     if (!book) return null
@@ -80,7 +78,7 @@ export const player = createPlayback({
       load: (i) => loadAround(bookId, book.chapterAt(i)?.index ?? 0),
       ...timelineOf(book),
       from: (i) => playableFrom(book, i),
-      ...(r && url !== null
+      ...(r && usesRecording(book)
         ? {
             sound: (i: number): Sound | null => (r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false, fileId: r.audio.id, version: r.audio.file } : null),
           }
@@ -89,7 +87,6 @@ export const player = createPlayback({
   },
   options: () => useSettings.getState(),
   allowOutside: () => useBackgroundPlayback.getState().on,
-  seconds: (text, lang) => language(lang).seconds(text),
   aloud,
   ahead,
   onSentence(bookId, index) {
@@ -102,8 +99,8 @@ export const player = createPlayback({
   onError(code, cause) {
     for (const f of errors) f(code, cause)
   },
-  onStuck(bookId, index, code, goOn) {
-    for (const f of stuck) f({ bookId, index, code, goOn })
+  onStuck(_bookId, _index, code, goOn) {
+    reportStuck({ code, goOn })
   },
   onContextChange() {
     for (const f of contextListeners) f()

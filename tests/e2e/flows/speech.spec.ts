@@ -40,31 +40,23 @@ test('第一次问要不要花钱；念过的关掉再打开、没有网也能�
   expect(services.count.said).toBe(said)
 })
 
-test('选系统朗读就不花钱，以后也不再问；在设置里能换回来', async ({ app, services }) => {
+test('取消首次确认不扣费，下次仍询问，确认后换书无需再次确认', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.openBook('rasho')
   await app.reader.toggleSound()
-  await app.speech.system.click()
-  await expect.poll(async () => system(await app.heard())).toBeGreaterThan(0)
-  await app.reader.toggleSound()
-  await expect(app.reader.sound.open).toContainText(text('sound', 'system'))
-  await app.reader.toggleSound()
-  await expect(app.speech.ask).toBeHidden()
+  await app.speech.cancel.click()
+  await expect(app.reader.root).toHaveAttribute('data-playback', 'paused')
   expect(services.count.said).toBe(0)
+  expect(await app.heard()).toEqual([])
   await app.reader.toggleSound()
-  await app.reader.openSound()
-  await app.reader.sound.setup.click()
-  await expect(app.settings.model('speech')).toHaveAttribute('data-model', 'system')
-  if ((app.page.viewportSize()?.width ?? 0) < 600) {
-    await app.settings.back.click()
-    await app.settings.section('keys').click()
-    await expect(app.settings.page).toBeVisible()
-    await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
-    await app.settings.back.click()
-    await expect(app.settings.page).toHaveCount(0)
-    await expect(app.settings.section('keys')).toBeVisible()
-  }
+  await app.speech.ai.click()
+  await expect.poll(async () => voiced(await app.heard())).toBeGreaterThan(0)
+  await app.reader.toggleSound()
+  await app.start('/favorites')
+  await app.favorites.speak('瓜実顔').click()
+  await expect.poll(async () => voiced(await app.heard())).toBeGreaterThan(0)
+  await expect(app.speech.ask).toBeHidden()
 })
 
 test('手机从声音面板直达密钥，返回保留面板，点底栏可离开阅读', async ({ app, page }) => {
@@ -85,7 +77,7 @@ test('手机从声音面板直达密钥，返回保留面板，点底栏可离�
   await expect(app.settings.root).toHaveCount(0)
 })
 
-test('连续播放时没有网：停在那一句，说为什么，可以用系统朗读接着听', async ({ app, services }) => {
+test('连续播放时没有网：停在那一句，说为什么，恢复网络后可重试', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.openBook('rasho')
@@ -95,8 +87,10 @@ test('连续播放时没有网：停在那一句，说为什么，可以用系�
   await expect(app.toast).toContainText(text('player', 'speech.stuck', { why: text('player', 'speech.why.offline') }))
   await expect(app.reader.root).toHaveAttribute('data-playback', 'paused')
   expect(await app.heard()).toEqual([])
+  services.down = false
   await app.undo.click()
-  await expect.poll(async () => system(await app.heard())).toBeGreaterThan(1)
+  await expect.poll(async () => voiced(await app.heard())).toBeGreaterThan(0)
+  expect(system(await app.heard())).toBe(0)
 })
 
 test('只听一句；念得不对可以重新念，也能换回去', async ({ app, services }) => {

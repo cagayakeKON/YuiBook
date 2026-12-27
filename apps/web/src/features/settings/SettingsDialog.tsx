@@ -163,10 +163,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       id: 'models',
       icon: 'spark',
       title: t('section.models'),
-      summary: [
-        { text: modelName(chosenModel('text', models), t('models.system')) },
-        { text: changed ? t('summary.changed', { count: changed }) : t('summary.defaults') },
-      ],
+      summary: [{ text: modelName(chosenModel('text', models)) }, { text: changed ? t('summary.changed', { count: changed }) : t('summary.defaults') }],
     },
     {
       id: 'keys',

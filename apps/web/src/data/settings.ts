@@ -44,7 +44,7 @@ export interface Settings {
   /** 横屏时，右边的句子结构和语法是不是展开的 */
   sideStructure: boolean
   sideGrammar: boolean
-  sentenceAction: 'actions' | 'explain' | 'listen' | 'both' | 'none'
+  sentenceAction: 'actions' | 'word' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
   favoriteOrder: FavoriteOrder
   tap: Tap
@@ -105,7 +105,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   splitRatio: z.number().min(0).max(1),
   sideStructure: z.boolean(),
   sideGrammar: z.boolean(),
-  sentenceAction: z.enum(['actions', 'explain', 'listen', 'both', 'none']),
+  sentenceAction: z.enum(['actions', 'word', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
   favoriteOrder: z.enum(['recent', 'oldest', 'book']),
   tap: z.enum(['onward', 'once', 'quiet']),

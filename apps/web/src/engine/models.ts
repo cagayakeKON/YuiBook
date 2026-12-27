@@ -6,14 +6,12 @@ import { type ModelChoice, type ModelUse, setSettings, useSettings } from '../da
  */
 export interface Suggested extends ModelChoice {
   /** 一句话说它和别的差在哪里，文字在 settings.json 的 models.note */
-  note?: 'device' | 'balanced' | 'cheap' | 'strong' | 'manyLines' | 'longText' | 'cheaper' | 'proven' | 'older'
+  note?: 'balanced' | 'cheap' | 'strong' | 'manyLines' | 'longText' | 'cheaper' | 'proven' | 'older'
   /** 整章解析时能用半价的弹性档 */
   flex?: true
   /** 查不到价格的，写死每小时多少美元 */
   perHour?: number
 }
-/** 不用 AI，用设备自己的声音朗读。名字要翻译，所以在 settings.json 的 models.system */
-export const SYSTEM_VOICE = 'system'
 interface Use {
   service: 'openrouter' | 'deepgram'
   suggested: readonly [Suggested, ...Suggested[]]
@@ -32,7 +30,6 @@ export const MODELS: Record<ModelUse, Use> = {
     suggested: [
       { id: 'google/gemini-3.8-flash-lite-tts', name: 'Gemini 3.8 Flash-Lite TTS', note: 'manyLines' },
       { id: 'google/gemini-3.8-flash-tts', name: 'Gemini 3.8 Flash TTS', note: 'longText' },
-      { id: SYSTEM_VOICE, name: '', note: 'device', perHour: 0 },
     ],
   },
   // 对齐要每个词的时间。OpenRouter 上只有一部分给，也没有写明是哪些，所以只列 Deepgram 的
@@ -53,9 +50,9 @@ export const MODELS: Record<ModelUse, Use> = {
 }
 export const USES = Object.keys(MODELS) as ModelUse[]
 
-export const modelName = ({ id, name }: ModelChoice, system: string): string => (id === SYSTEM_VOICE ? system : name)
+export const modelName = ({ name }: ModelChoice): string => name
 export const defaultModel = (use: ModelUse): Suggested => MODELS[use].suggested[0]
-export const chosenModel = (use: ModelUse, models: Partial<Record<ModelUse, ModelChoice>>): ModelChoice => models[use] ?? defaultModel(use)
+export const chosenModel = (use: ModelUse, models: Partial<Record<ModelUse, ModelChoice>>): ModelChoice => (use === 'speech' && models.speech?.id === 'system' ? defaultModel(use) : (models[use] ?? defaultModel(use)))
 /** 发请求时用哪个 */
 export const modelFor = (use: ModelUse): ModelChoice => chosenModel(use, useSettings.getState().models)
 /** 选回默认的就不记了，以后跟着默认的走 */

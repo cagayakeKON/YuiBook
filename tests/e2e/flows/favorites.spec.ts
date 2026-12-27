@@ -863,7 +863,8 @@ test.describe('栏数', () => {
       expect(b.bottom).toBeLessThanOrEqual(card.bottom + 1)
     }
     await f.speak('瓜実顔').click()
-    await expect.poll(() => app.heard()).toEqual(['朗读 瓜実顔'])
+    await expect(app.toast).toContainText(text('player', 'speech.why.key'))
+    expect(await app.heard()).toEqual([])
     await expect(f.detail.root).toHaveCount(0)
   })
 

@@ -609,7 +609,7 @@ test.describe('模型', () => {
 })
 
 test.describe('手机独立设置新界面', () => {
-  test('AI 按用途折叠展开、系统朗读免密钥、共享密钥即时同步、关闭选型保留展开与位置', async ({ app, page, services }) => {
+  test('AI 按用途折叠展开、共享密钥即时同步、关闭选型保留展开与位置', async ({ app, page, services }) => {
     if ((page.viewportSize()?.width ?? 0) >= 600) return
     await app.start()
     await app.settings.go('models')
@@ -620,19 +620,14 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.aiGroup('align')).toHaveAttribute('aria-expanded', 'false')
     await expect(app.settings.model('text')).toBeVisible()
 
-    // 切到朗读，自动收起解释与查询；切到系统朗读隐藏模型与密钥，不发 AI 请求
+    // 切到朗读，自动收起解释与查询；仅展示 AI 模型和声音，不发生成请求
     await app.settings.aiGroup('speech').click()
     await expect(app.settings.aiGroup('text')).toHaveAttribute('aria-expanded', 'false')
     await expect(app.settings.aiGroup('speech')).toHaveAttribute('aria-expanded', 'true')
     await expect(app.settings.model('speech')).toBeVisible()
     await expect(app.settings.voice).toBeVisible()
-    await app.settings.aiVoiceMode('system').click()
-    await expect(app.settings.model('speech')).toHaveCount(0)
-    await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
-    await expect(app.settings.modelReset).toBeVisible()
-    expect(services.urls).toEqual([])
-    await app.settings.aiVoiceMode('ai').click()
-    await expect(app.settings.model('speech')).toBeVisible()
+    await expect(app.settings.aiProvider('openrouter')).toBeVisible()
+    expect(services.count.said).toBe(0)
 
     // 切到录音对齐，点语音识别打开紧凑底部面板，关闭后仍停在录音对齐组
     await app.settings.aiGroup('align').click()

@@ -18,7 +18,6 @@
   },
   "explainDetail": "用{{language}}解释句子、词义和语法。模型为 {{model}}。",
   "speechDetail": "有录音的章不用。声音是 {{voice}}",
-  "speechSystem": "现在选的是系统的声音，不用准备",
   "quick": {
     "here": "这一章",
     "onward": "这章往后",

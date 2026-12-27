@@ -67,6 +67,7 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '[data-no-tap] & [data-word]': { cursor: 'text', '&:hover': { color: 'inherit' } },
   '& [data-word]': {
     cursor: 'pointer',
+    '&[data-tapped]': { background: role('primary-container'), color: role('on-primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -2px ${role('primary')}`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' },
     '&[data-saved]': { textDecoration: `underline dotted 1.5px ${role('primary')}`, textUnderlineOffset: '.32em' },
     '@media (hover: hover)': { '&:hover': { color: role('primary') } },
   },

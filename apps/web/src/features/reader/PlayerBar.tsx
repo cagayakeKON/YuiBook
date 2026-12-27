@@ -7,7 +7,7 @@ import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
-import { player, setGap, setLoop, setRate, usePlayer, useSpeechOn } from '../player/index.ts'
+import { player, setGap, setLoop, setRate, usePlayer } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
 import { Timeline } from './Timeline.tsx'
 
@@ -116,9 +116,8 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
   const time = timelineOf(book)
   const start = chapter.from === 0 ? 0 : (time.starts[chapter.from] ?? 0)
   const end = time.starts[chapter.from + chapter.count] ?? time.duration
-  const ai = useSpeechOn() === 'on'
   const making = usePlayer((s) => s.making && s.playing && s.bookId === book.id)
-  const source = usesRecording(book) ? t('recording') : ai ? t('ai') : t('system')
+  const source = usesRecording(book) ? t('recording') : t('ai')
   useEffect(() => {
     const draw = () => {
       if (now.current) now.current.textContent = clock(Math.max(0, (playing || player.pausedIndex(book.id) === at ? player.time() : (time.starts[at] ?? 0)) - start))

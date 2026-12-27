@@ -1,15 +1,13 @@
 import { background } from '../errors.ts'
-import { isAndroidNative, nativeBridge, nativeOnVoices, nativeSilence, nativeSpeak, nativeVoiceName, saveNativeFile } from './android/bridge.ts'
+import { isAndroidNative, saveNativeFile } from './android/bridge.ts'
 import { nativePlayer } from './android/player.ts'
 import { nativeAiQueue } from './android/requests.ts'
 import { nativeTransfer } from './android/transfer.ts'
 import { hasNativeSession, hasNativeVault, mirrorNativeSession, removeNativeSession } from './android/vault.ts'
-import type { SpeechEvents } from './types.ts'
 import { saveText as webSaveText } from './web/files.ts'
-import { onVoices as webOnVoices, silence as webSilence, speak as webSpeak, voiceName as webVoiceName } from './web/speech.ts'
 
 export { hasNativeAudioTranscoder, nativeConcatAndCompress, nativeReadAudioBlob, nativeRemuxVbrMp3 } from './android/audio.ts'
-export { bindAndroidBackButton, isAndroidNative, pickNativeLookupImage, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
+export { bindAndroidBackButton, bindReaderVolume, isAndroidNative, pickNativeLookupImage, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
 export { requestBackgroundNotificationPermission, showNativeNotification } from './android/notify.ts'
 export { hasNativePlayer, nativePlayer } from './android/player.ts'
 export { hasNativeAiQueue, type NativeAiBatchItem, type NativeAiUnackedSummary, nativeAiQueue } from './android/requests.ts'
@@ -30,18 +28,6 @@ export function saveText(name: string, text: string): void {
     return
   }
   webSaveText(name, text)
-}
-
-/** 平台统一系统朗读：Android 原生壳优先走 Android TextToSpeech */
-export const voiceName = (lang: string): string | null => (nativeBridge() ? nativeVoiceName(lang) : null) ?? webVoiceName(lang)
-export const onVoices = (listener: () => void): (() => void) => (nativeBridge() ? nativeOnVoices(listener) : webOnVoices(listener))
-export const speak = (text: string, lang: string, rate: number, callbacks: SpeechEvents | (() => void)): boolean => {
-  const events: SpeechEvents = typeof callbacks === 'function' ? { onEnd: callbacks } : callbacks
-  return nativeBridge() ? nativeSpeak(text, lang, rate, events) : webSpeak(text, lang, rate, events)
-}
-export const silence = (): void => {
-  if (nativeBridge()) nativeSilence()
-  webSilence()
 }
 
 /**

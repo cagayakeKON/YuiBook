@@ -21,6 +21,8 @@ export interface Opened extends Spot {
 /** 解释里的四样。手机上一次看一样，电脑上从上到下排着 */
 export type Part = 'words' | 'structure' | 'grammar' | 'note'
 export interface Selection {
+  /** 轻点用应用高亮，不建立系统选区。 */
+  tapped?: boolean
   /** 从哪一句开始选的 */
   id: string
   words: { sentence: number; n: number }[]

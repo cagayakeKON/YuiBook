@@ -57,7 +57,7 @@
     },
     "speech": {
       "name": "朗读",
-      "does": "可用 OpenRouter，也可选系统的声音，无需密钥",
+      "does": "用 OpenRouter 生成朗读，已存音频可离线播放",
       "about": "没有录音的书、单词和例句，用它朗读。朗读过的存在这台设备上，换了模型也不重做。"
     },
     "hear": {
@@ -97,10 +97,8 @@
       "longText": "适合长篇和难读的内容",
       "cheaper": "更便宜",
       "proven": "用两本日语小说试过",
-      "older": "上一代",
-      "device": "用这台设备自己的声音，没有 AI 自然"
+      "older": "上一代"
     },
-    "system": "系统的声音",
     "try": {
       "title": "试一句",
       "hint": "用同一句话比较响应速度和解释。",
@@ -321,7 +319,12 @@
     "error": "只保存并显示错误"
   },
   "phone": {
-    "background": { "label": "背景样式", "gradient": "渐变", "tint": "淡色页头", "flat": "统一底色" },
+    "background": {
+      "label": "背景样式",
+      "gradient": "渐变",
+      "tint": "淡色页头",
+      "flat": "统一底色"
+    },
     "previewLabel": "阅读预览",
     "themeLabel": "显示模式",
     "done": "完成",
@@ -373,11 +376,6 @@
       "alignTitle": "录音对齐",
       "textModel": "文本模型",
       "speechModel": "朗读模型",
-      "voiceMode": "朗读方式",
-      "aiVoice": "AI 朗读",
-      "deviceVoice": "系统朗读",
-      "deviceVoiceSummary": "系统朗读，无需密钥",
-      "deviceVoiceHint": "系统朗读使用这台设备自带的声音，无需密钥。",
       "voiceLabel": "默认声音",
       "hearModel": "语音识别",
       "decideModel": "对齐判断",

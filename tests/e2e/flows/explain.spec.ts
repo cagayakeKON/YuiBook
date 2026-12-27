@@ -19,6 +19,44 @@ async function start(app: App, { key = true } = {}) {
 }
 const LINE = '平塚先生が雪を見た。'
 
+test('没有密钥时轻点查词保留本地词条，提示设置且不发送请求', async ({ app, services }) => {
+  const reader = await start(app, { key: false })
+  await reader.openTapSettings()
+  await reader.settings.action('word').click()
+  await reader.settings.close.click()
+  await reader.turnTo('c002-0002')
+  const word = reader.sentence('c002-0002').getByTestId(ids.reader.word).filter({ hasText: '雪' })
+  await word.scrollIntoViewIfNeeded()
+  await word.click()
+  await expect(reader.selection.words).toHaveAttribute('data-id', '雪')
+  await expect(reader.selection.note.getByTestId(ids.explain.trouble)).toHaveAttribute('data-id', 'key')
+  expect(services.chats).toHaveLength(0)
+  expect(await reader.pickedText()).toBe('')
+})
+test('轻点换词只解释当前句一次，重新打开命中缓存', async ({ app, services }) => {
+  const reader = await start(app)
+  await reader.openTapSettings()
+  await reader.settings.action('word').click()
+  await reader.settings.close.click()
+  const id = 'c002-0002'
+  await reader.turnTo(id)
+  await reader.word(id, 0).scrollIntoViewIfNeeded()
+  services.thinking = 550
+  await reader.word(id, 0).click()
+  await expect(reader.selection.note).toBeVisible()
+  const snow = reader.sentence(id).getByTestId(ids.reader.word).filter({ hasText: '雪' })
+  await snow.click()
+  await expect(reader.selection.words).toHaveAttribute('data-id', '雪')
+  await expect.poll(() => askedIn(services)).toEqual([[LINE]])
+  await expect(reader.selection.words).toContainText('雪的')
+  await snow.click()
+  await expect(reader.selection.note).toBeHidden()
+  await snow.click()
+  await expect(reader.selection.words).toContainText('雪的')
+  expect(askedIn(services)).toEqual([[LINE]])
+  expect(services.count.said).toBe(0)
+})
+
 test('仅定位在书内及书架都不产生解释请求，点原文后才查', async ({ app, services }) => {
   const reader = await start(app)
   await reader.openTapSettings()
@@ -63,8 +101,8 @@ test('朗读且详解在没有缓存的书里一次轻点就解释和朗读，�
   await reader.word('c002-0002', 0).click()
   await expect(reader.actions).toBeHidden()
   await expect(reader.analysis).toHaveAttribute('data-id', 'c002-0002')
-  await app.speech.system.click()
-  await expect.poll(async () => (await app.heard()).filter((line) => line.startsWith('朗读')).length).toBe(1)
+  await app.speech.ai.click()
+  await expect.poll(async () => (await app.heard()).filter((line) => line.startsWith('AI')).length).toBe(1)
   await expect(reader.root).toHaveAttribute('data-playback', 'paused')
   await expect(reader.translation).toContainText('的译文。')
   expect(askedIn(services)).toHaveLength(1)
@@ -282,9 +320,9 @@ test('收藏里点、开详情、一条条往下看、听一句，都不自动�
   await expect(app.speech.ask).toBeHidden()
   expect(await app.heard()).toEqual([])
   await f.speak('瓜実顔').click()
-  await app.speech.system.click()
+  await app.speech.ai.click()
   await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
-  expect(services.count.said).toBe(0)
+  expect(services.count.said).toBe(1)
   for (const kind of ['word', 'sentence', 'grammar'] as const) {
     await f.kind(kind).click()
     await f.open((await f.items.first().getAttribute('data-id')) ?? '')

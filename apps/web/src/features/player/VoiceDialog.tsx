@@ -51,7 +51,7 @@ function Voice({ value, voice, lang, title, price, on }: { value: string; voice:
   return (
     <Sample>
       <RadioOption testId={ids.player.voiceOption} value={value} title={title ?? voice} detail={title ? labelOf(voice) : mannerOf(voice)} />
-      {on && (
+      {(on || cached) && (
         <div>
           <Button
             testId={ids.player.voiceTrial}

@@ -4,9 +4,9 @@ import { dataStore, getData, loadAround, loadChapters, removeBook, run, setSpeak
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { readSample } from '../../testing/shelf.ts'
-import { defaultModel, SYSTEM_VOICE } from '../models.ts'
+import { defaultModel } from '../models.ts'
 import { catalog, openrouter } from '../openrouter/index.ts'
-import { agree, aloud, askWith, bySystemVoice, createAheadFor, hourCost, onSpeechTrouble, pinAudio, planChapter, sentenceOf, sounds, speechIsOn, speechModel, startSpeechWork, voiceOf, type Wanted, wantedOf, wordOf } from './index.ts'
+import { agree, aloud, askWith, confirmSpeech, createAheadFor, hourCost, pinAudio, planChapter, sentenceOf, sounds, speechIsOn, speechModel, startSpeechWork, voiceOf, type Wanted, wantedOf, wordOf } from './index.ts'
 
 const requests: string[] = []
 const bookOf = (id: string) => {
@@ -56,7 +56,7 @@ test('引擎异常 收藏句子章节读取失败不会按单词另行付费朗�
   const found = await aloud({ text: '雨が降る。', bookId: book.id, index: 0, lang: 'ja' }, true)
   fail.mockRestore()
   expect(requests).toHaveLength(0)
-  expect(found).toBe('system')
+  expect(found).toEqual({ error: 'storage.cache' })
 })
 
 test('播放器保留当前和预读章节，换句和停止播放后，旧章可再次淘汰', async () => {
@@ -108,10 +108,30 @@ test('书可以单选声音，单词仍用默认值，试听和读原句互不�
   expect(wantedOf({ ...clip, text: '……' })).toBeNull()
   expect(aloud({ ...clip, text: '……' }, false)).toBe('quiet')
   expect(speechIsOn()).toBe(true)
-  useSettings.setState({ models: { speech: { id: SYSTEM_VOICE, name: '系统' } } })
-  expect(bySystemVoice()).toBe(true)
-  expect(speechIsOn()).toBe(false)
-  expect(aloud(clip, true)).toBe('system')
+  useSettings.setState({ speechAgreed: true, models: { speech: { id: 'system', name: '' } } })
+  expect(await agree()).toBeNull()
+  expect(speechModel().id).toBe(defaultModel('speech').id)
+  confirmSpeech()
+  expect(await agree()).toBe('ai')
+})
+test('单书曾选免费声音时，缓存可直接播放，未确认前不能付费或提前生成', async () => {
+  const book = await add()
+  useSettings.setState({ speechAgreed: true })
+  dataStore.write([{ collection: 'books', id: book.id, record: { ...book.record, voice: 'system', updatedAt: book.record.updatedAt + 1 } }])
+  const ask = vi.fn(async (): Promise<'ai' | null> => null)
+  askWith(ask)
+  await saved(sentenceOf(book, 0))
+  expect(await aloud({ bookId: book.id, index: 0, text: '雨が降る。', lang: 'ja' }, false)).toMatchObject({ from: 0 })
+  createAheadFor(() => true)(book.id, 0)
+  expect(ask).not.toHaveBeenCalled()
+  expect(await agree(book.id)).toBeNull()
+  expect(requests).toHaveLength(0)
+  expect(bookOf(book.id).record.voice).toBe('system')
+  ask.mockResolvedValue('ai')
+  expect(await agree(book.id)).toBe('ai')
+  expect(bookOf(book.id).record.voice).toBe('ai')
+  expect(await agree(book.id)).toBe('ai')
+  expect(ask).toHaveBeenCalledTimes(2)
 })
 test('密钥状态尚未读出时等待，未配置和拒绝付费都不请求', async () => {
   const clip = { text: '旅人', lang: 'ja' }
@@ -121,34 +141,20 @@ test('密钥状态尚未读出时等待，未配置和拒绝付费都不请求',
   await soundTable.any()
   openrouter.connection.setState({ tail: 'demo' })
   openrouter.connection.setState({ state: 'none' })
-  expect(await read).toBe('system')
+  expect(await read).toEqual({ error: 'openrouter.key' })
   openrouter.connection.setState({ state: 'on' })
   expect(await aloud(clip, true)).toEqual({ error: null })
-  askWith(async () => 'system')
-  expect(await agree()).toBe('system')
-  expect(await aloud(clip, true)).toBe('system')
   expect(requests).toEqual([])
 })
-test('余额不足，单句只提醒一次，连续播放明确停下', async () => {
-  const heard: string[] = []
-  const off = onSpeechTrouble((code) => heard.push(code))
-  try {
-    useSettings.setState({ speechAgreed: true })
-    expect(await agree()).toBe('ai')
-    expect(await aloud({ text: '第一句', lang: 'ja' }, true)).toBe('system')
-    expect(await aloud({ text: '第二句', lang: 'ja' }, true)).toBe('system')
-    expect(await aloud({ text: '第三句', lang: 'ja' }, false)).toEqual({ error: 'openrouter.credit' })
-    expect(heard).toEqual(['openrouter.credit'])
-    expect(requests).toEqual(['第一句', '第二句', '第三句'])
-  } finally {
-    off()
-  }
+test('余额不足，单句和连续播放都明确停下', async () => {
+  useSettings.setState({ speechAgreed: true })
+  for (const alone of [true, false]) expect(await aloud({ text: '第一句', lang: 'ja' }, alone)).toEqual({ error: 'openrouter.credit' })
 })
 test('收藏中的句子尚未载入，先加载书上的文字。移除书以后内存里的声音释放', async () => {
   const book = await add(false)
   openrouter.connection.setState({ state: 'none' })
   const clip = { text: '雨が降る。', bookId: book.id, index: 0, lang: 'ja' }
-  expect(await aloud(clip, true)).toBe('system')
+  expect(await aloud(clip, true)).toEqual({ error: 'openrouter.key' })
   const loaded = bookOf(book.id)
   const w = await saved(sentenceOf(loaded, 0))
   expect(await aloud(clip, true)).toMatchObject({ from: 0, to: 1 })

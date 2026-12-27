@@ -1,12 +1,10 @@
 /**
- * 假的播放器和系统朗读，在页面里运行。测试用的浏览器有的放不了 MP3，有的没有声音可选，
- * 所以真的放出声音靠真机，这里只测播放的逻辑。
+ * 用假的媒体时钟测试 AI 缓存和录音，出声效果另用真机验收。
  * 录音按真的时间往前走；文件内容以 bad 开头的，当作打不开；以 slow 开头的，要等一会儿才打开。
  */
 export function fakeSound() {
   const heard: string[] = []
-  // speechMs 是系统朗读念一条要多久。要在念到一半时动手的测试把它放长，机器忙也来得及
-  const page = Object.assign(window, { heard, speechMs: 600, speechStartMs: 0, speechError: null as string | boolean | null })
+  const page = Object.assign(window, { heard, speechStartMs: 0, speechError: null as string | null })
   // 网页不许用 fetch 读 blob 地址（应用也不用，录音直接交给播放器），所以记下每个地址是哪个文件
   const files = new Map<string, Blob>()
   const make = URL.createObjectURL.bind(URL)
@@ -53,6 +51,10 @@ export function fakeSound() {
       return false
     }
     async play() {
+      if (!this.#src.startsWith('data:')) {
+        if (page.speechStartMs) await new Promise((r) => setTimeout(r, page.speechStartMs))
+        if (page.speechError) throw new DOMException(page.speechError, 'NotAllowedError')
+      }
       this.currentTime = this.#at
       this.paused = false
       // 无声的那一小段只是占住播放器
@@ -65,62 +67,8 @@ export function fakeSound() {
       this.paused = true
     }
   }
-  class FakeUtterance {
-    voice = null
-    lang = ''
-    rate = 1
-    onstart: (() => void) | null = null
-    onend: (() => void) | null = null
-    onerror: ((e: { error?: string }) => void) | null = null
-    text: string
-    constructor(text: string) {
-      this.text = text
-    }
-  }
-  let startTimer: ReturnType<typeof setTimeout> | undefined
-  let endTimer: ReturnType<typeof setTimeout> | undefined
-  let active: FakeUtterance | null = null
-  const synth = Object.assign(new EventTarget(), {
-    getVoices: () => [
-      { name: '测试日语', lang: 'ja-JP' },
-      { name: '测试英语', lang: 'en-US' },
-    ],
-    cancel() {
-      clearTimeout(startTimer)
-      clearTimeout(endTimer)
-      const prev = active
-      active = null
-      if (prev) setTimeout(() => prev.onerror?.({ error: 'canceled' }), 0)
-    },
-    speak(u: FakeUtterance) {
-      heard.push(`朗读 ${u.text}`)
-      active = u
-      const fail = page.speechError
-      if (fail) {
-        startTimer = setTimeout(
-          () => {
-            if (active === u) active = null
-            u.onerror?.(typeof fail === 'string' ? { error: fail } : {})
-          },
-          page.speechStartMs > 0 ? page.speechStartMs : 20,
-        )
-        return
-      }
-      const begin = () => {
-        if (active !== u) return
-        u.onstart?.()
-        endTimer = setTimeout(() => {
-          if (active !== u) return
-          active = null
-          u.onend?.()
-        }, page.speechMs)
-      }
-      if (page.speechStartMs > 0) startTimer = setTimeout(begin, page.speechStartMs)
-      else begin()
-    },
-  })
   const replace = (name: string, value: unknown) => Object.defineProperty(window, name, { value, configurable: true, writable: true })
   replace('Audio', FakeAudio)
-  replace('SpeechSynthesisUtterance', FakeUtterance)
-  replace('speechSynthesis', synth)
+  // 防回归：调用系统语音会出现在听到的记录里。
+  replace('speechSynthesis', { speak: () => heard.push('朗读') })
 }

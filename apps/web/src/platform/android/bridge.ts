@@ -1,16 +1,3 @@
-import type { SpeechEvents } from '../types.ts'
-
-export interface NativeVoice {
-  name: string
-  lang: string
-}
-
-export interface SpeechEventPayload {
-  type: 'start' | 'end' | 'error'
-  id: string
-  reason?: string
-}
-
 export interface ListenerHandle {
   remove: () => Promise<void> | void
 }
@@ -18,13 +5,10 @@ export interface ListenerHandle {
 export interface YuiBookNativePlugin {
   pickLookupImage?(): Promise<{ uri?: string }>
   saveFile(options: { name: string; content: string; mimeType: string }): Promise<{ saved: boolean; fileName: string; uri: string }>
-  getVoices(): Promise<{ ready: boolean; voices: NativeVoice[] }>
-  speak(options: { text: string; lang: string; rate: number }): Promise<{ started: boolean; id?: string; reason?: string }>
-  stopSpeech(): Promise<void>
+  setReaderVolume?(options: { session: number; enabled: boolean }): Promise<void>
+  addListener?(name: 'readerTurn', listener: (event: { session: number; delta: number }) => void): ListenerHandle | Promise<ListenerHandle>
   getLayoutMetrics?(): Promise<Record<string, unknown>>
   setSystemBarStyle?(options: { dark: boolean; background?: string }): Promise<void>
-  addListener(eventName: 'speechEvent', listener: (event: SpeechEventPayload) => void): ListenerHandle | Promise<ListenerHandle>
-  addListener(eventName: 'voicesChanged', listener: (event: { ready: boolean }) => void): ListenerHandle | Promise<ListenerHandle>
 }
 
 export interface CapacitorAppPlugin {
@@ -58,6 +42,45 @@ export function isAndroidNative(): boolean {
 
 export function nativeBridge(): YuiBookNativePlugin | null {
   return isAndroidNative() ? (getCapacitor()?.Plugins?.YuiBook ?? null) : null
+}
+
+/** 先注册监听再接管按键，避免旧阅读页退出或页面加载时吞掉音量键。 */
+export function bindReaderVolume(session: number, turn: (delta: number) => void) {
+  const plugin = nativeBridge()
+  if (!plugin?.setReaderVolume || !plugin.addListener) return null
+  let active = true
+  let enabled = false
+  let listener: ListenerHandle | undefined
+  const sync = () => {
+    void plugin.setReaderVolume?.({ session, enabled }).catch(() => undefined)
+  }
+  const remove = (h: ListenerHandle) => void Promise.resolve(h.remove()).catch(() => undefined)
+  void Promise.resolve(
+    plugin.addListener('readerTurn', (event) => {
+      if (active && enabled && event.session === session && Math.abs(event.delta) === 1) turn(event.delta)
+    }),
+  )
+    .then((handle) => {
+      if (!active) return remove(handle)
+      listener = handle
+      sync()
+    })
+    .catch(() => undefined)
+  return {
+    update(on: boolean, force = false) {
+      if (!active || (!force && enabled === on)) return
+      enabled = on
+      if (listener) sync()
+    },
+    dispose() {
+      active = false
+      enabled = false
+      if (listener) {
+        sync()
+        remove(listener)
+      }
+    },
+  }
 }
 
 /** 通过 Capacitor 本地流读取照片，避免把大图编码后塞进桥接消息。取消时不读文件。 */
@@ -117,128 +140,6 @@ export function bindAndroidBackButton(): () => void {
   }
 }
 
-let cachedVoices: NativeVoice[] = []
-let ttsHooked = false
-const voiceListeners = new Set<() => void>()
-let activeTurn = 0
-let activeId: string | null = null
-let activeCallbacks: SpeechEvents | null = null
-let activeStarted = false
-let activeSettled = false
-
-function resetActive() {
-  activeId = null
-  activeCallbacks = null
-  activeStarted = false
-  activeSettled = false
-}
-
-async function refreshVoices(plugin: YuiBookNativePlugin) {
-  try {
-    const res = await plugin.getVoices()
-    cachedVoices = Array.isArray(res?.voices) ? res.voices : []
-    for (const listener of voiceListeners) listener()
-  } catch {
-    // 语音引擎尚未就绪时保持空名单，等待 voicesChanged 通知
-  }
-}
-
-function ensureTtsHooked(plugin: YuiBookNativePlugin) {
-  if (ttsHooked) return
-  ttsHooked = true
-  void refreshVoices(plugin)
-  try {
-    void Promise.resolve(
-      plugin.addListener('voicesChanged', () => {
-        void refreshVoices(plugin)
-      }),
-    ).catch(() => undefined)
-    void Promise.resolve(
-      plugin.addListener('speechEvent', (event) => {
-        if (!activeCallbacks || !event?.id || event.id !== activeId || activeSettled) return
-        if (event.type === 'start') {
-          if (activeStarted) return
-          activeStarted = true
-          activeCallbacks.onStart?.()
-          return
-        }
-        if (event.type === 'end') {
-          const cb = activeCallbacks
-          activeSettled = true
-          resetActive()
-          cb.onEnd()
-          return
-        }
-        if (event.type === 'error') {
-          const cb = activeCallbacks
-          activeSettled = true
-          resetActive()
-          cb.onError?.({ reason: event.reason })
-        }
-      }),
-    ).catch(() => undefined)
-  } catch {
-    // 原生监听注册失败时静默降级
-  }
-}
-
-export function nativeVoiceName(lang: string): string | null {
-  const plugin = nativeBridge()
-  if (!plugin) return null
-  ensureTtsHooked(plugin)
-  const target = lang.replace('_', '-').toLowerCase()
-  const found = cachedVoices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(target))
-  return found?.name ?? null
-}
-
-export function nativeOnVoices(listener: () => void): () => void {
-  const plugin = nativeBridge()
-  if (!plugin) return () => undefined
-  ensureTtsHooked(plugin)
-  voiceListeners.add(listener)
-  void refreshVoices(plugin)
-  return () => {
-    voiceListeners.delete(listener)
-  }
-}
-
-export function nativeSpeak(text: string, lang: string, rate: number, callbacks: SpeechEvents): boolean {
-  const plugin = nativeBridge()
-  if (!plugin) return false
-  ensureTtsHooked(plugin)
-  const turn = ++activeTurn
-  resetActive()
-  activeCallbacks = callbacks
-  void plugin
-    .speak({ text, lang, rate })
-    .then((res) => {
-      if (turn !== activeTurn) return
-      if (!res?.started || !res.id) {
-        const cb = activeCallbacks
-        activeSettled = true
-        resetActive()
-        cb?.onError?.({ reason: res?.reason ?? 'speech-unavailable' })
-        return
-      }
-      activeId = res.id
-    })
-    .catch((cause) => {
-      if (turn !== activeTurn || activeSettled) return
-      const cb = activeCallbacks
-      activeSettled = true
-      resetActive()
-      cb?.onError?.({ cause })
-    })
-  return true
-}
-
-export function nativeSilence(): void {
-  activeTurn++
-  resetActive()
-  const plugin = nativeBridge()
-  if (plugin) void plugin.stopSpeech().catch(() => undefined)
-}
-
 /** 同步安卓状态栏与导航栏图标深浅色，适配应用内手动深浅主题切换 */
 export function syncNativeSystemBars(dark: boolean, background?: string): void {
   const plugin = nativeBridge()
@@ -251,13 +152,4 @@ export function syncNativeLayoutMetrics(): void {
   const plugin = nativeBridge()
   if (!plugin?.getLayoutMetrics) return
   void plugin.getLayoutMetrics().catch(() => undefined)
-}
-
-/** 仅供测试清理模块级状态 */
-export function resetAndroidBridgeForTest(): void {
-  cachedVoices = []
-  ttsHooked = false
-  voiceListeners.clear()
-  activeTurn = 0
-  resetActive()
 }
