@@ -1,3 +1,4 @@
+import { workerCodes } from '../diagnostics.ts'
 import { handleFailure } from '../errors.ts'
 
 type Tools<T> = { [K in keyof T]: (...args: never[]) => Promise<unknown> }
@@ -9,11 +10,11 @@ interface Ask {
 type Reply = { id: number; ok: unknown } | { id: number; error: string }
 
 /** 线程两边只传应用认得的错误码，绝不透传底层错误里的原文。 */
-const KNOWN = new Set(['format', 'broken', 'drm', 'pictures', 'tooBig', 'empty', 'import.dictionary', 'speech.rate', 'align.sound', 'align.format', 'align.nothing', 'offline', 'space', 'worker.closed'])
-function codeOf(error: unknown): string {
+const KNOWN = new Set<string>(workerCodes)
+function codeOf(error: unknown, fallback = 'worker.failed'): string {
   const code = error instanceof Error ? ((error as { code?: unknown }).code ?? error.message) : error
   if (code === 'import.closed' || code === 'align.closed') return 'worker.closed'
-  return typeof code === 'string' && KNOWN.has(code) ? code : 'worker.failed'
+  return typeof code === 'string' && KNOWN.has(code) ? code : fallback
 }
 function failure(code: string) {
   const error = new Error(code)
@@ -22,21 +23,28 @@ function failure(code: string) {
 }
 
 /** 后台线程那边：收到一句话，叫对应的函数，再把结果送回去 */
-export function serve<T extends Tools<T>>(tools: T): void {
+export function serve<T extends Tools<T>>(tools: T, fallback: 'worker.failed' | 'import.parse' = 'worker.failed'): void {
   addEventListener('message', async ({ data }: MessageEvent<Ask>) => {
     const id = data?.id
+    let result: unknown
     try {
       if (!Object.hasOwn(tools, data.name)) throw new Error('worker.failed')
       const run = tools[data.name as keyof T] as unknown as (...args: unknown[]) => Promise<unknown>
-      postMessage({ id, ok: await run(...data.args) } satisfies Reply)
+      result = await run(...data.args)
     } catch (error) {
-      postMessage({ id, error: codeOf(error) } satisfies Reply)
+      postMessage({ id, error: codeOf(error, fallback) } satisfies Reply)
+      return
+    }
+    try {
+      postMessage({ id, ok: result } satisfies Reply)
+    } catch {
+      postMessage({ id, error: 'worker.failed' } satisfies Reply)
     }
   })
 }
 
 /** 画面这边：把后台线程当成普通的对象来用。用完要 close，把占的内存还回去 */
-export function connect<T extends Tools<T>>(source: Worker | (() => Worker), names: readonly (keyof T & string)[], transfer?: (name: string, args: unknown[]) => Transferable[]): T & { close(): void } {
+export function connect<T extends Tools<T>>(source: Worker | (() => Worker), names: readonly (keyof T & string)[], transfer?: (name: string, args: unknown[]) => Transferable[]): T & { readonly closed: boolean; close(): void } {
   let worker: Worker
   try {
     worker = typeof source === 'function' ? source() : source
@@ -46,15 +54,16 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
   const waiting = new Map<number, { done(value: unknown): void; fail(error: Error): void }>()
   let last = 0
   let closed = false
-  const finish = (code: string) => {
+  const finish = (code?: string) => {
     if (closed) return
     closed = true
     worker.removeEventListener('message', receive)
     worker.removeEventListener('error', lost)
     worker.removeEventListener('messageerror', lost)
     worker.terminate()
-    if (!waiting.size && code === 'worker.closed') return
-    const error = failure(code)
+    // 主动取消或换文件也要结束等待，但不产生一次故障记录。
+    if (!code && !waiting.size) return
+    const error = code ? failure(code) : new Error('worker.closed')
     for (const w of waiting.values()) w.fail(error)
     waiting.clear()
   }
@@ -63,9 +72,12 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
     if (!data || typeof data !== 'object' || !Number.isSafeInteger(data.id) || (!('ok' in data) && !('error' in data))) return lost()
     const w = waiting.get(data.id)
     if (!w) return
+    if ('error' in data) {
+      const code = codeOf(data.error)
+      if (code === 'worker.closed') return finish(code)
+      w.fail(failure(code))
+    } else w.done(data.ok)
     waiting.delete(data.id)
-    if ('error' in data) w.fail(failure(codeOf(data.error)))
-    else w.done(data.ok)
   }
   worker.addEventListener('message', receive)
   worker.addEventListener('error', lost)
@@ -81,12 +93,14 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
         try {
           worker.postMessage({ id, name, args } satisfies Ask, transfer?.(name, args) ?? [])
         } catch {
-          waiting.delete(id)
-          fail(failure('worker.failed'))
+          lost()
         }
       })
   return {
     ...(Object.fromEntries(names.map((name) => [name, ask(name)])) as unknown as T),
-    close: () => finish('worker.closed'),
+    get closed() {
+      return closed
+    },
+    close: () => finish(),
   }
 }

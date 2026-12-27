@@ -34,8 +34,11 @@ const actions = new Set([
   'lookup.clear',
   'action.undo',
 ])
+/** 跨线程只接受这些固定码，写入和读回诊断记录时使用同一份名单。 */
+export const workerCodes = ['format', 'broken', 'drm', 'pictures', 'tooBig', 'empty', 'import.dictionary', 'import.parse', 'speech.rate', 'align.sound', 'align.format', 'align.nothing', 'offline', 'space', 'worker.closed', 'worker.failed'] as const
 const codes = new Set([
   ...actions,
+  ...workerCodes,
   'unknown',
   'clipboard.failed',
   'app.start',
@@ -104,11 +107,9 @@ const codes = new Set([
   'import.done',
   'keys.failed',
   'keys.remove',
-  'offline',
   'timeout',
   'protocol',
   'proxy',
-  'broken',
   'signedOut',
   'otherAccount',
   'full',
@@ -125,19 +126,13 @@ const codes = new Set([
   'deepgram.busy',
   'deepgram.credit',
   'deepgram.refused',
-  'space',
   'speech.bad',
   'speech.lost',
   'explain.bad',
   'explain.full',
   'content',
-  'align.format',
-  'align.sound',
-  'align.nothing',
   'cloud.gone',
   'cloud.broken',
-  'worker.closed',
-  'worker.failed',
 ])
 type Level = (typeof levels)[number]
 type Area = (typeof areas)[number]

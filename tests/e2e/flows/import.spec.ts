@@ -1,7 +1,133 @@
-import { goOn, stuck } from '../../fakes/worker.ts'
+import { contentSecurityPolicy } from '@yuibook/web/vite.config.ts'
+import { goOn, interruptRetry, stuck } from '../../fakes/worker.ts'
 import { file } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test, text } from '../test.ts'
+
+test.describe('正式版 CSP 下导入', () => {
+  test.use({ serviceWorkers: 'block' })
+  for (const [name, book, sentence, expected] of [
+    ['日语 EPUB', file(), 'c002-0002', '平塚先生が雪を見た。'],
+    ['日语 TXT', { name: '雨.txt', mimeType: 'text/plain', buffer: Buffer.from('雨が降っている。') }, 'c001-0001', '雨が降っている。'],
+    ['英语 TXT', { name: 'Rain.txt', mimeType: 'text/plain', buffer: Buffer.from('It is raining.') }, 'c001-0001', 'It is raining.'],
+  ] as const) {
+    test(name, async ({ app, context, baseURL }) => {
+      // 仅有页面的 meta 限制不到 Worker 内部。和部署时一样，给线程脚本本身也发响应头。
+      const policy = `${contentSecurityPolicy(false)}; frame-ancestors 'none'`
+      const origin = new URL(baseURL ?? '').origin
+      let worker = false
+      await context.route(
+        (url) => url.origin === origin && (url.pathname === '/' || /^\/assets\/book-[\w-]+\.js$/.test(url.pathname)),
+        async (route) => {
+          const response = await route.fetch()
+          if (route.request().url().includes('/assets/')) worker = true
+          await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } })
+        },
+      )
+      await app.start()
+      await app.openImport.click()
+      await app.importing.file.setInputFiles(book)
+      await expect(app.importing.chapters).toBeVisible()
+      expect(worker).toBe(true)
+      await app.importing.submit.click()
+      await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
+      expect(await app.reader.plain(sentence)).toBe(expected)
+      if (name.startsWith('日语')) await expect(app.reader.sentence(sentence).locator('rt').first()).toBeAttached()
+    })
+  }
+})
+
+test.describe('导入失败后重试', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('在线预览线程故障可以重读，分句时取消后再打开仍能用原稿导入', async ({ app, page }) => {
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage
+      let opens = 0
+      let plans = 0
+      Worker.prototype.postMessage = function (this: Worker, message: { name?: string }, ...rest: []) {
+        if (message?.name === 'open' && ++opens === 1) return queueMicrotask(() => this.dispatchEvent(new Event('error')))
+        if (message?.name === 'plan' && ++plans === 1) return
+        post.call(this, message, ...rest)
+      }
+    })
+    await app.start()
+    await app.openImport.click()
+    const f = app.importing
+    await f.file.setInputFiles({ name: 'Rain.txt', mimeType: 'text/plain', buffer: Buffer.from('It is raining.') })
+    await expect(f.status).toHaveText(text('import', 'problem.worker'))
+    await f.retryFile.click()
+    await expect(f.chapters).toBeVisible()
+    await f.title.fill('Another title')
+    await f.submit.click()
+    await expect(f.status).toHaveText(text('import', 'starting'))
+    await f.cancel.click()
+    await expect(f.dialog).toBeHidden()
+    await app.openImport.click()
+    await expect(f.title).toHaveValue('Another title')
+    await f.submit.click()
+    await expect(app.reader.sentence('c001-0001')).toHaveText('It is raining.')
+  })
+  test('词典损坏和线程关闭分别提示，重试保留预览和选择，只导入一本', async ({ app, context, page }) => {
+    // 只破坏第一次下载。后续用真的词典，另模拟一次线程退出。
+    await context.route('**/dict/ipadic-*.zip', (route) => route.fulfill({ status: 200, body: 'invalid zip' }), { times: 1 })
+    await interruptRetry(page)
+    await app.start()
+    await app.openImport.click()
+    const f = app.importing
+    await f.file.setInputFiles(file())
+    await expect(f.chapters).toBeVisible()
+    await f.title.fill('改过的书名')
+    await f.author.fill('改过的作者')
+    await f.explanation.click()
+    await f.explanationOption('en').click()
+    for (const code of ['dictionary', 'worker']) {
+      await f.submit.click()
+      await expect(f.status).toHaveText(text('import', `problem.${code}`))
+      await expect(f.opening).toContainText('平塚先生が雪を見た。')
+      await expect(f.title).toHaveValue('改过的书名')
+      await expect(f.author).toHaveValue('改过的作者')
+      await expect(f.explanation).toHaveText('English')
+      await expect(f.language('ja')).toHaveAttribute('aria-pressed', 'true')
+    }
+    await f.submit.click()
+    await expect(app.reader.root).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
+    expect(await app.reader.plain('c002-0002')).toBe('平塚先生が雪を見た。')
+    const logs = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('yuibook.diagnostics') && k.endsWith('/guest'))
+      return JSON.parse(localStorage.getItem(key ?? '') ?? '[]') as { area: string; code: string }[]
+    })
+    expect(logs.filter((line) => line.area === 'worker').map((line) => line.code)).toEqual(['import.dictionary', 'worker.closed'])
+    expect(logs.filter((line) => line.code === 'book.add')).toHaveLength(1)
+    expect(logs.filter((line) => line.code === 'import.done')).toHaveLength(1)
+    expect(JSON.stringify(logs)).not.toMatch(/改过的|平塚先生|rain\.epub|invalid zip/)
+  })
+
+  test.describe('英文界面', () => {
+    test.use({ locale: 'en-US', colorScheme: 'dark' })
+    test('普通写入错误不报空间不足，只有配额超限才提示清理空间，两次都能重试', async ({ app, page }) => {
+      await page.addInitScript(() => {
+        const put = IDBObjectStore.prototype.put
+        const errors = ['ReadOnlyError', 'QuotaExceededError']
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (value?.path?.endsWith('/source') && errors.length) throw new DOMException('private', errors.shift())
+          return put.call(this, value, key)
+        }
+      })
+      await app.start()
+      await app.openImport.click()
+      const f = app.importing
+      await f.file.setInputFiles({ name: 'Rain.txt', mimeType: 'text/plain', buffer: Buffer.from('It is raining.') })
+      await expect(f.chapters).toBeVisible()
+      for (const code of ['storage', 'quota']) {
+        await f.submit.click()
+        await expect(f.status).toHaveText(text('import', `problem.${code}`, {}, 'en'))
+        await expect(f.title).toHaveValue('Rain')
+      }
+      await f.submit.click()
+      await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+    })
+  })
+})
 
 async function importBook(app: App, book = file()) {
   await app.start()
