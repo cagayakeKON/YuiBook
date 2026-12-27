@@ -28,8 +28,8 @@ interface Passage {
   open: boolean
   /** 飞着的那一张 */
   ghost: HTMLElement | null
-  /** 出来时眼前的扉页 */
-  plate: { el: HTMLElement; book: string } | null
+  /** 出来时眼前的扉页，和它照原样画的一份 */
+  plate: { el: HTMLElement; book: string; from: Box; copy: Copy } | null
   moves: Animation[]
   /** 还没有放完的有几个 */
   left: number
@@ -249,7 +249,14 @@ export function depart(scene: Scene): boolean {
   if (p.way === 'out') {
     const plate = leaving.querySelector<HTMLElement>('[data-shown]')
     const book = plate?.closest<HTMLElement>('[data-reader-stage]')?.dataset.id
-    if (plate && book && inSight(plate)) p.plate = { el: plate, book }
+    // 一开始就放在底的上面：底盖住正文时，扉页的画一直是实的，不会先变白再跳回来
+    if (plate && book && inSight(plate)) {
+      const from = plate.getBoundingClientRect()
+      const copy = copyOf(plate)
+      p.plate = { el: plate, book, from, copy }
+      p.ghost = ghostAt(from, copy)
+      document.body.append(p.ghost)
+    }
   }
   play(p, sheet, { opacity: [Math.max(before, HINT), 1] }, COVER, SOON)
   return true
@@ -317,14 +324,15 @@ export function arrive(scene: Scene): void {
   else setTimeout(() => current === p && unveil(p, 1, FADE), COVER - (performance.now() - p.at))
 }
 function leave(p: Passage): void {
-  const cover = p.plate && coverOf(p.plate.book)
-  if (!p.plate || !cover) return
-  const from = p.plate.el.getBoundingClientRect()
-  const under = copyOf(p.plate.el)
-  const el = ghostAt(from, under)
-  p.ghost = el
-  document.body.append(el)
-  hide(p, p.plate.el)
+  if (!p.plate || !p.ghost) return
+  const { el, book, from, copy } = p.plate
+  const cover = coverOf(book)
+  // 封面不在眼前，没有地方可飞，就在原处淡掉
+  if (!cover) {
+    play(p, p.ghost, { opacity: [1, 0] }, GONE, SOON)
+    return
+  }
+  hide(p, el)
   hide(p, cover)
-  fly(p, from, cover.getBoundingClientRect(), from, under, copyOf(cover))
+  fly(p, from, cover.getBoundingClientRect(), from, copy, copyOf(cover))
 }

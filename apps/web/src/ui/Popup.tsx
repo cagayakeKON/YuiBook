@@ -2,7 +2,7 @@ import Drawer from '@mui/material/Drawer'
 import Popover from '@mui/material/Popover'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useState } from 'react'
-import { elevation, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
+import { elevation, motion, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
 import type { MenuControl } from './Menu.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
@@ -54,7 +54,7 @@ export function Popup({
         ModalProps={{ keepMounted: false }}
         slotProps={{
           transition: {
-            easing: { enter: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)', exit: 'cubic-bezier(0.3, 0.0, 0.8, 0.15)' },
+            easing: { enter: motion.arrive, exit: motion.leave },
             ...(onExited && { onExited }),
           },
           backdrop: {

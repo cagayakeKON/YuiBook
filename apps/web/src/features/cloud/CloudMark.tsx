@@ -55,6 +55,8 @@ const Text = styled(Pressable)({
   fontWeight: 500,
   maxWidth: '100%',
   textWrap: 'pretty',
+  // 从空格的地方换行，不把“录音”拆开
+  wordBreak: 'keep-all',
   overflowWrap: 'anywhere',
   fontVariantNumeric: 'tabular-nums',
   ...hitArea(11, 8),
@@ -69,6 +71,16 @@ const Text = styled(Pressable)({
   '&[data-under][data-state=away], &[data-under][data-state=paused]': { color: role('on-surface-variant') },
   '&[data-state=bad]': { color: role('error') },
 })
+/** 放得下就排一行，中间一个点；放不下时一段一行，换到行首的点号落在左边裁掉的那一格里，看不见 */
+const Parts = styled('span')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  minWidth: 0,
+  marginLeft: '-1em',
+  clipPath: 'inset(-4px 0 -4px 1em)',
+  '& > span': { paddingLeft: '1em', minWidth: 0 },
+  '& .dot': { display: 'inline-block', width: '1em', marginLeft: '-1em', textAlign: 'center' },
+})
 /** 多大、下载到哪里了，点了和封面角上的按钮一样。under 是写在封面下面的 */
 export function CloudText({ book, under }: { book: Book; under?: boolean }) {
   const it = useCloudBook(book)
@@ -76,7 +88,14 @@ export function CloudText({ book, under }: { book: Book; under?: boolean }) {
   return (
     <Text data-testid={ids.shelf.cloudText} data-id={book.id} data-state={it.state} data-under={under ? '' : undefined} aria-label={`${it.text} · ${it.label}`} title={it.label} onClick={it.act}>
       {!under && <Icon name={ICONS[it.state]} size={18} />}
-      {it.text}
+      <Parts>
+        {it.text.split(' · ').map((part, i) => (
+          <span key={part}>
+            {i > 0 && <span className="dot"> · </span>}
+            {part}
+          </span>
+        ))}
+      </Parts>
     </Text>
   )
 }

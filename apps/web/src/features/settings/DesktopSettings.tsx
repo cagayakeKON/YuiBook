@@ -6,7 +6,7 @@ import { useSync } from '../../data/sync/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, typeSize } from '../../theme/index.ts'
+import { corner, elevation, hitArea, role, typeSize, wellColor } from '../../theme/index.ts'
 import { Icon, IconButton, type IconName, Page, Pressable, useBackLayer } from '../../ui/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { DesktopAppearance } from './DesktopAppearance.tsx'
@@ -80,10 +80,11 @@ const Options = styled('div')({
   display: 'flex',
   gap: 2,
   padding: 4,
-  background: role('surface-container'),
+  background: wellColor,
   borderRadius: corner.outer,
-  '& button': { borderRadius: corner.surfaceLarge, padding: '6px 16px', minHeight: 44, fontSize: typeSize.caption, fontWeight: 500, color: role('on-surface-variant') },
-  '& button[aria-pressed=true]': { background: role('primary'), color: role('on-primary') },
+  '& button': { position: 'relative', borderRadius: corner.surfaceLarge, padding: '0 16px', minHeight: 36, fontSize: typeSize.bodySmall, fontWeight: 500, color: role('on-surface-variant'), ...hitArea(4, 0) },
+  // 和别处的分段选择一样：选中的是浮起来的白底
+  '& button[aria-pressed=true]': { backgroundColor: `light-dark(${role('paper')}, ${role('surface-container-highest')})`, color: role('on-surface'), boxShadow: elevation.low },
 })
 type Tab = Exclude<Section, 'keys'> | 'stored'
 type Detail = { title: string; body: ReactNode; onBack(): void }

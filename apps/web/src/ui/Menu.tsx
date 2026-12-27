@@ -41,6 +41,9 @@ export function useMenu(): MenuControl {
 const Blank = styled('i')({ width: 20, flex: 'none' })
 const Line = styled(Divider)({ '&&': { margin: '6px 10px' } })
 
+// 印记和下面的图标在同一条中线上，名字和操作的文字从同一条线开始
+const HEADING = { display: 'flex', alignItems: 'center', gap: '8px', lineHeight: '20px', py: 1, maxWidth: 'min(300px,80vw)', overflowWrap: 'anywhere', '& > [aria-hidden]': { marginLeft: '-4px' } }
+
 /** 一组操作。同一种样子，按钮、右键、长按都打开它 */
 export function ActionMenu({ control, groups, label, heading }: { control: MenuControl; groups: ActionGroups; label: string; heading?: ReactNode }) {
   useBackLayer(control.place !== null, control.close)
@@ -69,7 +72,7 @@ export function ActionMenu({ control, groups, label, heading }: { control: MenuC
           })}
     >
       {heading && (
-        <ListSubheader role="presentation" aria-hidden="true" disableSticky sx={{ display: 'flex', gap: 1.5, alignItems: 'center', lineHeight: '20px', py: 1, maxWidth: 'min(300px,80vw)', overflowWrap: 'anywhere' }}>
+        <ListSubheader role="presentation" aria-hidden="true" disableSticky sx={HEADING}>
           {heading}
         </ListSubheader>
       )}

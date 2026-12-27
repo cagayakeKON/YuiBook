@@ -12,6 +12,8 @@ export const surfaces: Components<Theme> = {
     styleOverrides: { root: { backgroundColor: scrim, variants: [{ props: { invisible: true }, style: { backgroundColor: 'transparent' } }] } },
   },
   MuiDialog: {
+    // 面板自己的进场写在下面的 paper 里。后面的灰和它一起深下来，不是一下全黑
+    defaultProps: { transitionDuration: { enter: 0, exit: 120 }, slotProps: { backdrop: { transitionDuration: { enter: 200, exit: 120 } } } },
     styleOverrides: {
       paper: ({ theme }) => ({
         margin: 16,

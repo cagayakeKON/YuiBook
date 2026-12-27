@@ -7,8 +7,8 @@ import { editSentenceDialog } from '../../dialogs.tsx'
 import { clockTenths } from '../../engine/time.ts'
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, heroSurface, hideScrollbar, joinedRows, radius, role, typeSize, wellColor } from '../../theme/index.ts'
-import { BookText, Button, IconButton, Pressable, Seal, Strip, toast, useToastOpen, useToastPlace } from '../../ui/index.ts'
+import { corner, ellipsis, heroSurface, hideScrollbar, joinedRows, motion, radius, role, typeSize, wellColor } from '../../theme/index.ts'
+import { BookText, Button, Icon, IconButton, Pressable, Seal, Strip, toast, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
 
@@ -56,6 +56,27 @@ const Now = styled('aside')({
   '& > .text > :not(:first-of-type)': { fontSize: 'clamp(17px,1.1vw,22px)', lineHeight: 1.75, opacity: 0.86 },
   '& > .strip': { '--strip-done': role('on-hero'), '--strip-rest': `color-mix(in srgb, ${role('on-hero')} 26%, transparent)` },
   '& > .actions': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+})
+/** 窄的屏幕没有左边那块，点开看正在校对的这一句和译文 */
+const Info = styled('details')({
+  flexShrink: 0,
+  maxHeight: '26dvh',
+  overflow: 'auto',
+  padding: '0 18px 4px',
+  '& > summary': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    cursor: 'pointer',
+    listStyle: 'none',
+    fontSize: typeSize.bodySmall,
+    '&::-webkit-details-marker': { display: 'none' },
+    '& > [lang]': ellipsis,
+    '& > span:not([lang])': { flex: 'none', fontVariantNumeric: 'tabular-nums' },
+    '& > svg': { flex: 'none', color: role('on-surface-variant'), transition: `transform .18s ${motion.ease}` },
+  },
+  '&[open] > summary > svg': { transform: 'rotate(180deg)' },
 })
 const List = styled('ul')({ overflow: 'hidden auto', scrollbarWidth: 'thin', padding: '0 12px 96px', alignContent: 'start', ...joinedRows(radius.inner, radius.joint), [WIDE]: { padding: '0 0 96px' } })
 const Row = styled('li')({
@@ -228,15 +249,17 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
         </Tools>
       )}
       {!wide && (
-        <details style={{ padding: '4px 18px', maxHeight: '26dvh', overflow: 'auto', flexShrink: 0 }}>
-          <summary data-testid={ids.sound.lineInfo} style={{ cursor: 'pointer', paddingBlock: 11 }}>
-            {book.title} · {t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}
+        <Info>
+          <summary data-testid={ids.sound.lineInfo}>
+            <BookText lang={book.lang}>{book.title}</BookText>
+            <span>· {t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}</span>
+            <Icon name="chevronDown" size={18} />
           </summary>
           <BookText as="p" lang={book.lang}>
             {s.text}
           </BookText>
           {s.translation && <p style={{ color: role('on-surface-variant'), marginBlock: 10 }}>{s.translation}</p>}
-        </details>
+        </Info>
       )}
       <Body data-toast={message ? '' : undefined}>
         <Now>

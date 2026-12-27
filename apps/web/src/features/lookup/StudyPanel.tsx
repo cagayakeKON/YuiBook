@@ -61,7 +61,16 @@ const Study = styled('section')({
   '& .selected, & .piece[aria-pressed=true]': { background: role('primary-container'), color: role('on-primary-container'), borderRadius: corner.bookSmall },
   '& .explanation': { padding: '12px 0', fontSize: typeSize.bodySmall, lineHeight: 1.8, whiteSpace: 'pre-line', '& h3': { fontSize: typeSize.bodySmall, margin: '0 0 6px' }, '& p': { margin: '0 0 10px' } },
   '& .focus': { borderLeft: '3px solid ' + role('primary'), paddingInlineStart: 14, margin: '4px 0 16px' },
-  '& .photo': { width: '100%', background: role('surface-container-low'), borderRadius: corner.panel, display: 'block', overflow: 'hidden', position: 'relative', '& img': { display: 'block', margin: 'auto', maxWidth: '100%', maxHeight: 'min(38dvh,350px)', objectFit: 'contain' } },
+  '& .photo': {
+    width: '100%',
+    background: role('surface-container-low'),
+    borderRadius: corner.panel,
+    display: 'block',
+    overflow: 'hidden',
+    position: 'relative',
+    '& img': { display: 'block', margin: 'auto', maxWidth: '100%', maxHeight: 'min(38dvh,350px)', objectFit: 'contain' },
+    '&[data-loading]': { height: 'min(38dvh,350px)' },
+  },
   '& .strip': { fontSize: typeSize.caption, color: role('on-surface-variant'), display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 },
 })
 type Tab = 'words' | 'sentence' | 'grammar' | 'notes' | 'lines'
@@ -72,7 +81,11 @@ export function SourceImage({ image, preview = false }: { image: string; preview
   const { t } = useTranslation('lookup')
   const { src, own } = usePicture(image)
   const [large, setLarge] = useState(false)
-  if (!src) return src === null ? <p>{t('image.gone')}</p> : <SkeletonLines widths={[95, 90, 85]} />
+  if (!src) {
+    if (src === null) return <p>{t('image.gone')}</p>
+    // 图从本机读出来以前先占住位置，下面的译文不会跳
+    return preview ? <div className="photo" data-loading="" /> : null
+  }
   const alt = t(own ? 'image.yours' : 'image.notice')
   return (
     <>

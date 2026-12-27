@@ -7,6 +7,7 @@ import { corner, role, wordColors } from '../../theme/index.ts'
 import { BookText, Pressable, SkeletonLines } from '../../ui/index.ts'
 import type { Explaining } from '../explain/index.ts'
 import { PICKED, size } from './look.ts'
+import { partSpans } from './partSpans.ts'
 import { type Opened, reader } from './store.ts'
 import { citations, wordsWithin } from './study.ts'
 
@@ -53,12 +54,9 @@ export function Structure({ book, ex, span }: { book: Book; ex: Explaining; span
   const { t } = useTranslation('reader')
   const { s, asking } = ex
 
-  let cursor = 0
-  const parts = syntaxOf(s.text, s.syntax)?.map((p) => {
-    const at: [number, number] = [cursor, cursor + p.text.length]
-    cursor = at[1]
-    return { ...p, at }
-  })
+  const pieces = syntaxOf(s.text, s.syntax)
+  const spans = pieces && partSpans(pieces.map((p) => p.text))
+  const parts = pieces?.map((p, i) => ({ ...p, at: spans?.[i] ?? ([0, 0] as [number, number]) }))
   const active = parts?.find((p) => span?.[0] === p.at[0] && span[1] === p.at[1])
   return (
     <>

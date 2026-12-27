@@ -787,6 +787,32 @@ test.describe('手机独立设置新界面', () => {
     await page.goBack()
     await expect(app.settings.section('keys')).toBeFocused()
   })
+
+  test('底部面板跟着手指：没拉够回到原处，拉够了才关，再打开还在原处', async ({ app, page }) => {
+    await app.start('/settings')
+    await app.settings.colors.click()
+    const top = async () => Math.round((await app.settings.sheet.boundingBox())?.y ?? Number.NaN)
+    const rest = await top()
+    const handle = await app.settings.sheetHandle.boundingBox()
+    if (!handle) throw new Error('missing sheet handle')
+    const x = handle.x + handle.width / 2
+    const pull = async (far: number) => {
+      await page.mouse.move(x, handle.y + 6)
+      await page.mouse.down()
+      await page.mouse.move(x, handle.y + 6 + far)
+      expect(await top()).toBe(rest + far)
+      // 慢慢拉，只看拉了多远
+      await page.waitForTimeout(250)
+      await page.mouse.up()
+    }
+    await pull(50)
+    await expect.poll(top).toBe(rest)
+    await expect(app.settings.sheet).toBeVisible()
+    await pull(120)
+    await expect(app.settings.sheet).toBeHidden()
+    await app.settings.colors.click()
+    await expect.poll(top).toBe(rest)
+  })
 })
 
 test.describe('桌面浏览器调整窗口', () => {

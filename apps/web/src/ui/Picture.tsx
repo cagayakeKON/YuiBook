@@ -23,7 +23,7 @@ interface PictureDialogProps {
 export function PictureDialog({ testId, closeId, closeLabel, open, src, alt, onClose }: PictureDialogProps) {
   useBackLayer(open, onClose)
   return (
-    <Root open={open} onClose={onClose} fullScreen aria-label={alt} data-testid={testId} transitionDuration={{ enter: 0, exit: 120 }}>
+    <Root open={open} onClose={onClose} fullScreen aria-label={alt} data-testid={testId}>
       <IconButton testId={closeId} size="medium" icon="close" label={closeLabel} onClick={onClose} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: 键盘用右上角的按钮和 Esc */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: 同上 */}

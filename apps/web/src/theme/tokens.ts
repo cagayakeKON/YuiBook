@@ -14,6 +14,9 @@ export const elevation = {
 export const motion = {
   ease: 'cubic-bezier(.2,0,0,1)',
   page: 'cubic-bezier(.3,.7,.2,1)',
+  /** 底部面板和卡片弹窗：进来时一下就到、慢慢停住，出去时越走越快 */
+  arrive: 'cubic-bezier(.05,.7,.1,1)',
+  leave: 'cubic-bezier(.3,0,.8,.15)',
 } as const
 
 export const scrim = '#00000052'

@@ -72,7 +72,7 @@ function Form({ book, kept }: { book: Book; kept: Kept }) {
           <Button testId={ids.shelf.removeCancel} onClick={dialog.close}>
             {t('common:action.cancel')}
           </Button>
-          <Button testId={ids.shelf.removeSubmit} variant="filled" type="submit">
+          <Button testId={ids.shelf.removeSubmit} variant="filled" {...(then === 'drop' ? { color: 'error' as const } : {})} type="submit">
             {t('menu.remove')}
           </Button>
         </>

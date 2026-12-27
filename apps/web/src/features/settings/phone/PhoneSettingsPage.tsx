@@ -5,7 +5,7 @@ import { deepgram } from '../../../engine/deepgram/index.ts'
 import { USES } from '../../../engine/models.ts'
 import { openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
-import { toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
+import { Leaving, toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
 import { AccountSettings } from '../AccountSettings.tsx'
 import { AppSettings } from '../AppSettings.tsx'
 import { CloudSettings } from '../CloudSettings.tsx'
@@ -252,7 +252,7 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
       <PhoneMain ref={mainRef} aria-labelledby={titleId} data-toast={withToast ? '' : undefined} data-settings-detail={isSubpage ? viewKey : undefined} tabIndex={-1}>
         {body}
       </PhoneMain>
-      {hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}
+      <Leaving time={180}>{hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}</Leaving>
     </PhoneRoot>
   )
 }

@@ -465,10 +465,9 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
         auto.current = Date.now()
         gliding.current = null
         root.scrollTop += top - back
-        // 从刚才的高度滑回点开之前的地方
-        const text = root.querySelector<HTMLElement>('article')
-        if (text && Math.abs(back - y) > 1 && !prefersReducedMotion())
-          void attempt(() => text.animate([{ translate: `0 ${y - back}px` }, { translate: '0 0' }], { duration: 220, easing: motion.page }).finished, { area: 'reader', level: 'warning', code: 'app.transition', recovering: true }).then((result) => {
+        // 从刚才的高度滑回点开之前的地方。扉页的图和正文一起走，字不会压到图上
+        if (Math.abs(back - y) > 1 && !prefersReducedMotion())
+          void attempt(() => Promise.all([...root.children].map((el) => el.animate([{ translate: `0 ${y - back}px` }, { translate: '0 0' }], { duration: 220, easing: motion.page }).finished)), { area: 'reader', level: 'warning', code: 'app.transition', recovering: true }).then((result) => {
             if (result.ok) remember()
           })
       }

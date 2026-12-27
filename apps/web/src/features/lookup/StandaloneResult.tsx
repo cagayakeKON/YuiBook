@@ -253,6 +253,8 @@ function WordAnswerCard({ whole, writing, sharedSource }: { whole: Whole; writin
   const spots = r.kind === 'word' && s ? spotsOf(s, wordsHere(r)) : []
   const facts = useWordFacts(r.lang, { lemma: r.query, reading: r.reading, pos: r.pos, type: r.type })
   const reading = r.reading || (known && facts.reading) || ''
+  // 短语的读音标在每个字上面，就不再单独写一行
+  const annotated = r.kind === 'phrase' && lang.readingAbove && r.parts.some((p) => p.reading && p.reading !== p.text)
   const firstOcc = r.occurrences[0]
   const firstSentence = firstOcc?.place.book.sentences[firstOcc.place.index]
   const firstId = firstOcc && firstSentence ? `${firstOcc.place.book.id}/${firstSentence.id}` : ''
@@ -262,13 +264,13 @@ function WordAnswerCard({ whole, writing, sharedSource }: { whole: Whole; writin
       <CardPad>
         <TopRow>
           <div className="head">
-            {reading && reading !== r.query && (
+            {!annotated && reading && reading !== r.query && (
               <ReadingLine data-reading="">
                 <BookText lang={lang}>{reading}</BookText>
               </ReadingLine>
             )}
             <HeadWord data-testid={ids.lookup.query} data-long={lang.width(r.query) > 6 ? '' : undefined}>
-              <BookText lang={lang}>{r.kind === 'phrase' && r.parts.length > 0 && lang.readingAbove ? r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />) : r.query}</BookText>
+              <BookText lang={lang}>{annotated ? r.parts.map((p) => <Ruby key={p.n} text={p.text} reading={p.reading} lang={lang} />) : r.query}</BookText>
             </HeadWord>
           </div>
           <TopActions r={r} writing={writing} />
@@ -330,12 +332,14 @@ const TokenGrid = styled('div')({
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(156px, 100%), 1fr))',
   gap: '0 10px',
   padding: '4px 12px 6px',
-  '@container lookup-main (min-width: 560px)': { padding: '6px 18px 8px', gap: '0 16px' },
+  // 细线只画在两行之间：每格画在自己上面，第一行的剪掉
+  clipPath: 'inset(4px 0 0)',
+  '@container lookup-main (min-width: 560px)': { padding: '6px 18px 8px', gap: '0 16px', clipPath: 'inset(6px 0 0)' },
 })
 const TokenCell = styled('div')({
   position: 'relative',
   minWidth: 0,
-  borderBottom: `1px solid color-mix(in srgb, ${role('outline-variant')} 70%, transparent)`,
+  boxShadow: `0 -1px color-mix(in srgb, ${role('outline-variant')} 70%, transparent)`,
   ...wordColors(),
   '& > .speak': {
     position: 'absolute',
@@ -353,6 +357,7 @@ const TokenButton = styled(Pressable)({
   flexDirection: 'column',
   alignItems: 'flex-start',
   gap: 3,
+  '&.Mui-focusVisible': { outlineOffset: -2 },
   '&[data-on]': { background: `var(--word-container, ${role('secondary-container')})` },
   '& .read': { fontSize: typeSize.labelSmall, lineHeight: '16px', minHeight: 16, color: role('on-surface-variant') },
   '& .main': { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 7px', minWidth: 0 },

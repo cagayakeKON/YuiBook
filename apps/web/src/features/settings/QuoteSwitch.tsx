@@ -12,7 +12,9 @@ const Row = styled('div')({
   gap: 12,
   padding: 16,
   '& > div': { flex: 1 },
-  '& small': { display: 'block', lineHeight: 1.5, marginTop: 4 },
+  '& small': { display: 'block', lineHeight: 1.5, marginTop: 4, fontSize: typeSize.caption, color: role('on-surface-variant') },
+  // 桌面和平板的设置页里，和上面几行同一条线、同样的字
+  '&[data-desktop]': { minHeight: 82, padding: '12px 0', borderBottom: `1px solid ${role('outline-variant')}`, fontSize: typeSize.bodySmall, fontWeight: 550, '& small': { fontSize: typeSize.captionSmall, lineHeight: '20px', fontWeight: 400 } },
   [onPhone]: {
     padding: '10px 0 0',
     fontSize: typeSize.body,
@@ -21,11 +23,11 @@ const Row = styled('div')({
   },
 })
 
-export function QuoteSwitch() {
+export function QuoteSwitch({ desktop = false }: { desktop?: boolean }) {
   const { t } = useTranslation('settings')
   const on = useQuotes((s) => s.on)
   return (
-    <Row>
+    <Row data-desktop={desktop ? '' : undefined}>
       <div>
         {t('quotes')}
         <small>{t('quoteHint')}</small>

@@ -49,7 +49,7 @@ const Root = styled(Floating)({
   '& > header': { position: 'sticky', top: -10, zIndex: 1, margin: '-10px 0 0', background: role('paper'), display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingLeft: 12 },
   '& h2': { fontWeight: 500, fontSize: typeSize.titleSmall },
   '& h3': { margin: '8px 12px 4px', fontWeight: 500, fontSize: typeSize.caption, color: role('primary') },
-  '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '8px 12px' },
+  '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '10px 12px 12px' },
   // 录音的文件名常常很长，整个写出来
   '& label small > b': { fontWeight: 500, whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' },
   '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
@@ -60,9 +60,10 @@ const Row = styled(Pressable)({
   gap: 12,
   width: '100%',
   minHeight: 52,
-  padding: '0 12px',
+  padding: '8px 12px',
   borderRadius: radius.field,
   fontSize: 'inherit',
+  lineHeight: 1.4,
   // 图标连边占 24，和单选的圆圈一样宽，字都从同一条线开始
   '& > svg': { width: 22, height: 22, margin: '0 1px', color: role('on-surface-variant') },
   '&[data-danger]': { marginTop: 8, '&, & > svg': { color: role('error') } },

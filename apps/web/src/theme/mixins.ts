@@ -68,6 +68,8 @@ export const heroSurface: CSSObject = {
 }
 /** 词性的颜色。写了 data-class 的元素里，用 --word 和 --word-container */
 export const wordColors = (selector = '&'): CSSObject => Object.fromEntries((['noun', 'verb', 'adjective', 'adverb'] as const).map((c) => [`${selector}[data-class=${c}]`, { '--word': role(c), '--word-container': role(`${c}-container`) }]))
+/** 选中的一条：淡底色加左边一条短直线。直线不跟着圆角弯，看起来不像括号 */
+export const pickedBar = (ground: string, left = 2): CSSObject => ({ background: `linear-gradient(${role('primary')} 0 0) ${left}px 50%/3px calc(100% - 26px) no-repeat, ${ground}` })
 /** 点击范围比看得见的大，手指按得准。并排挨着的只往上下放大，写 x = 0 */
 export const hitArea = (y: number, x = y): CSSObject => ({ '&::after': { content: '""', position: 'absolute', inset: `${-y}px ${-x}px` } })
 /** 只给 iPad 和 iPhone 的内核用的样式。只有它认得这一条 */
