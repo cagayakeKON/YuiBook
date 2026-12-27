@@ -1,8 +1,8 @@
 import { styled } from '@mui/material/styles'
 import { hash } from '@yuibook/shared'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, percentOf, positionOf, useDataShallow } from '../../data/index.ts'
+import { type Book, faceOf, percentOf, positionOf, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, radius, role, typeSize } from '../../theme/index.ts'
 import { type BookFace, faceStyle, holdable, Pressable, Seal, useLongPress } from '../../ui/index.ts'
@@ -32,13 +32,24 @@ const Spine = styled(Pressable)(({ theme }) => ({
   height: 'calc(100% - var(--short)*7px)',
   borderRadius: radius.small,
   overflow: 'hidden',
-  background: `66% 50%/auto 112% no-repeat ${role('hero')}`,
-  color: '#fff',
-  transition: 'translate .3s cubic-bezier(.2,0,0,1)',
   animation: 'rise .6s cubic-bezier(.2,0,0,1) both',
   animationDelay: 'calc(var(--order)*55ms + 140ms)',
   '[data-shelf-swapped] &': { animation: 'none' },
-  'html[data-swap] &': { viewTransitionName: 'var(--swap-name, none)' },
+  '@media (hover: hover)': { transition: 'translate .3s cubic-bezier(.2,0,0,1)', '&:hover': { translate: '0 -8px' }, '&:active': { translate: '0 -3px' } },
+  [theme.containerQueries('page').up(940)]: {
+    flex: 'none',
+    width: 'clamp(56px,5.6cqi,104px)',
+    height: 'calc(100% - var(--short)*12px)',
+    borderRadius: corner.chip,
+  },
+}))
+const SpinePicture = styled('span')(({ theme }) => ({
+  position: 'absolute',
+  inset: 0,
+  isolation: 'isolate',
+  pointerEvents: 'none',
+  background: `66% 50%/auto 112% no-repeat ${role('hero')}`,
+  color: '#fff',
   '&::before': {
     content: '""',
     position: 'absolute',
@@ -68,14 +79,8 @@ const Spine = styled(Pressable)(({ theme }) => ({
   '&[data-level] > b': { bottom: 36, fontSize: typeSize.caption, lineHeight: '17px', letterSpacing: 0, textOrientation: 'sideways' },
   '& > small': { display: 'none' },
   '&[data-plain]': { background: role('hero'), color: role('on-hero'), '&::before': { background: 'linear-gradient(90deg,#fff2 0 1px,#0002 2px 4px,transparent 10px)' } },
-  '@media (hover: hover)': { '&:hover': { translate: '0 -8px' } },
-  '&:active': { translate: '0 -3px' },
   [theme.containerQueries('page').up(620)]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '20px' }, '&[data-level] > b': { fontSize: typeSize.body, lineHeight: '19px' } },
   [theme.containerQueries('page').up(940)]: {
-    flex: 'none',
-    width: 'clamp(56px,5.6cqi,104px)',
-    height: 'calc(100% - var(--short)*12px)',
-    borderRadius: corner.chip,
     '& > b': { inset: '24px 0 52px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
     '&[data-level] > b': { fontSize: 'clamp(17px,1.5cqi,23px)', lineHeight: 1.2 },
     '& > small': {
@@ -98,38 +103,51 @@ const Spine = styled(Pressable)(({ theme }) => ({
 }))
 const spineArt = (face: BookFace): CSSProperties => (face.cover === 'title' ? faceStyle(face) : { backgroundImage: `url("${face.image}")`, ...(face.cover === 'art' && face.look.focus ? { backgroundPosition: `${face.look.focus[0] * 100}% 50%` } : {}) })
 
-/** 立在旁边的书脊。点一本，它就摊开 */
-export function Spines({ books, onPick, swapName }: { books: Book[]; onPick(book: Book): void; swapName(id: string): string | undefined }) {
+function SpineFace({ book, previous }: { book: Book; previous?: boolean }) {
+  const face = faceOf(book)
+  const at = useData((s) => positionOf(s, book))
+  return (
+    <SpinePicture aria-hidden="true" data-previous-face={previous ? 'spine' : undefined} data-level={book.lang.verticalTitle ? undefined : ''} data-plain={face.cover === 'title' ? '' : undefined} style={spineArt(face)}>
+      <b lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
+        {book.title}
+      </b>
+      {!book.lang.verticalTitle && <Seal face={face} size={22} />}
+      {at >= 0 && <small>{percentOf(book, at)}%</small>}
+    </SpinePicture>
+  )
+}
+
+function SpineSlot({ book, n, onPick, previous }: { book: Book; n: number; onPick(book: Book): void; previous: Book | undefined }) {
   const { t } = useTranslation('shelf')
-  const at = useDataShallow((s) => books.map((b) => positionOf(s, b)))
   const hold = useLongPress()
+  const at = useData((s) => positionOf(s, book))
+  // 高度跟着位置，换一本书不会挪动书脊上沿和手指下面的按钮。
+  const [short] = useState(() => hash(book.title) % 4)
+  return (
+    <Spine
+      data-testid={ids.shelf.spine}
+      data-id={book.id}
+      title={book.title}
+      aria-label={at < 0 ? t('spine', { title: book.title }) : t('spineAt', { title: book.title, percent: percentOf(book, at) })}
+      style={{ '--order': n, '--short': short } as CSSProperties}
+      onClick={() => onPick(book)}
+      {...hold(bookActions.at(book.id))}
+    >
+      <SpineFace key={book.id} book={book} />
+      {previous && <SpineFace key={previous.id} book={previous} previous />}
+    </Spine>
+  )
+}
+
+/** 立在旁边的书脊。点一本，它就摊开 */
+export function Spines({ books, onPick, replaced, picked }: { books: Book[]; onPick(book: Book): void; replaced: string | undefined; picked: Book }) {
+  const { t } = useTranslation('shelf')
   return (
     <SpineRow role="group" aria-label={t('others')}>
-      {books.map((b, n) => {
-        const face = faceOf(b)
-        const position = at[n] ?? -1
-        const percent = percentOf(b, position)
-        return (
-          <Spine
-            key={b.id}
-            data-testid={ids.shelf.spine}
-            data-id={b.id}
-            data-level={b.lang.verticalTitle ? undefined : ''}
-            data-plain={face.cover === 'title' ? '' : undefined}
-            title={b.title}
-            aria-label={position < 0 ? t('spine', { title: b.title }) : t('spineAt', { title: b.title, percent })}
-            style={{ ...spineArt(face), '--order': n, '--swap-name': swapName(b.id), '--short': hash(b.title) % 4 } as CSSProperties}
-            onClick={() => onPick(b)}
-            {...hold(bookActions.at(b.id))}
-          >
-            <b lang={b.lang.code} style={{ fontFamily: bookFont(b.lang) }}>
-              {b.title}
-            </b>
-            {!b.lang.verticalTitle && <Seal face={face} size={22} />}
-            {position >= 0 && <small aria-hidden="true">{percent}%</small>}
-          </Spine>
-        )
-      })}
+      {books.map((book, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 保持书脊位置和键盘焦点，只交换里面的画
+        <SpineSlot key={n} book={book} n={n} onPick={onPick} previous={book.id === replaced ? picked : undefined} />
+      ))}
     </SpineRow>
   )
 }

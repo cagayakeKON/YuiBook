@@ -25,6 +25,22 @@ async function review(app: App, name: string) {
 test.beforeEach(async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 600, '收藏单词详情的手机布局')
 })
+test('从原句点开变形时按原句注音念，词头仍念原形的注音', async ({ app, page, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
+  await app.start('/favorites')
+  await app.favorites.open('敷く')
+  const form = page.getByTestId(f.detailForm).first()
+  await expect(form).toHaveText('敷いて')
+  await form.click()
+  await page.getByTestId(f.wordFormPlay).click()
+  await app.speech.ai.click()
+  const said = () => services.said.map((s) => s.input)
+  await expect.poll(said).toEqual(['しいて'])
+  await page.getByTestId(f.wordFormClose).click()
+  await page.getByTestId(f.detailSpeak).click()
+  await expect.poll(said).toEqual(['しいて', 'しく'])
+})
 test('无密钥只读本机，点原词、收起译文、查看书摘都不请求，提示直达 API 设置', async ({ app, page, services }) => {
   await enter(app)
   const get = (id: string) => page.getByTestId(id)

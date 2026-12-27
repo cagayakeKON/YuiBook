@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { background, handleFailure } from './errors.ts'
 import { afterFrame, coverOf, depart, inSight, prepareOpening, usePassage } from './passage.ts'
@@ -113,7 +112,7 @@ export const leftBook = forget
 /** 进出这个画面的动画还在放。点下去就开始了，所以新画面第一次画的时候就是 true */
 export const useMoving = (): boolean => usePassage((s) => s.on || s.opening)
 
-type TransitionKind = 'fade' | 'swap' | 'opening'
+type TransitionKind = 'fade' | 'opening'
 const latest = new Map<TransitionKind, ViewTransition>()
 const unavailable = { area: 'app', code: 'app.transition', level: 'warning', recovering: true } as const
 function transition(kind: TransitionKind, update: () => void) {
@@ -128,7 +127,7 @@ function transition(kind: TransitionKind, update: () => void) {
   }
   let mine: ViewTransition
   try {
-    mine = document.startViewTransition(kind === 'swap' ? () => flushSync(update) : update)
+    mine = document.startViewTransition(update)
   } catch (error) {
     // 浏览器在接收更新回调前就拒绝了动画，仍要完成这次更新。
     handleFailure(error, unavailable)
@@ -151,5 +150,3 @@ function transition(kind: TransitionKind, update: () => void) {
 }
 /** 整个画面淡过去，换深浅色用 */
 export const fadeView = (update: () => void) => transition('fade', update)
-/** 同一个画面里换位置：书脊摊开，原来那本合上 */
-export const swapView = (update: () => void) => transition('swap', update)

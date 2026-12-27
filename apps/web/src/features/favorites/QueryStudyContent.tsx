@@ -34,7 +34,6 @@ export function QueryStudyContent({ result: r, study, children, wide }: PhoneTex
       meaning: r.meaning,
       reading: r.reading || view.reading,
       detail: r.note,
-      unusual: r.unusual ?? view.unusual,
       // 独立查询的例句放在释义组，避免将第一条例句显示成书摘。
       ...(!view.place && r.ref.type === 'free' ? { sentence: '', line: [], translation: '' } : {}),
     }

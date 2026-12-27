@@ -60,7 +60,19 @@ describe('念过的不再请求', () => {
     await v.sounds.get(word('人気', 'にんき'))
     await v.sounds.get(word('人気', 'ニンキ'))
     await v.sounds.get(word('人気', 'ひとけ'))
-    expect(v.asked).toHaveLength(2)
+    expect(v.texts()).toEqual(['にんき', 'ひとけ'])
+  })
+  test('旧版按汉字合成的声音不再命中，补念一次后沿用注音缓存', async () => {
+    const v = fakeVoice()
+    const w = word('人気', 'ひとけ')
+    await v.sounds.get({ ...w, text: '人気' })
+    expect(v.sounds.ready(w)).toBeNull()
+    const again = v.reopen()
+    expect(await again.find(w)).toBeNull()
+    expect(await again.has(w)).toBe(false)
+    await again.get(w)
+    await v.reopen().get(word('人気', 'ヒトケ'))
+    expect(v.texts()).toEqual(['人気', 'ひとけ'])
   })
   test('文字一样，不同的书各念各的', async () => {
     const v = fakeVoice()
@@ -175,20 +187,22 @@ describe('用量', () => {
 })
 
 describe('重新念', () => {
-  test('单词换一种送法，再来一次换回去；撤销以后是原来的', async () => {
+  test('重新念也要遵守注音，撤销恢复上一次的声音', async () => {
     const v = fakeVoice()
     const w = word('人気', 'にんき')
     await v.sounds.get(w)
     const old = await v.table.get(w.key)
     const undo = await v.sounds.redo(w)
-    expect(v.texts()).toEqual(['人気', 'にんき'])
-    expect((await v.reopen().find(w))?.to).not.toBe(old?.to)
+    expect(v.texts()).toEqual(['にんき', 'にんき'])
+    const updated = await v.reopen().find(w)
+    expect(updated).not.toBeNull()
+    expect(updated?.fileId).not.toBe(old?.file)
     await undo()
     expect(await v.table.get(w.key)).toEqual(old)
     expect(await v.sounds.find(w)).toMatchObject({ to: old?.to })
     await v.sounds.redo(w)
     await v.sounds.redo(w)
-    expect(v.texts().slice(2)).toEqual(['にんき', '人気'])
+    expect(v.texts().slice(2)).toEqual(['にんき', 'にんき'])
   })
   test('句子用现在的模型再念一次', async () => {
     const v = fakeVoice()

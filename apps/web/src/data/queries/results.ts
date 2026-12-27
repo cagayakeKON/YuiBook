@@ -22,8 +22,6 @@ export interface PartView extends ResultPart {
 export interface ResultView extends Omit<LookupResult, 'parts'> {
   ref: ResultRef
   parts: PartView[]
-  /** 书上的读音和词典不同，朗读时要送读音 */
-  unusual?: boolean
   /** 收藏时存什么 */
   draft: FavoriteDraft
   /** 从书里来的：在哪一句 */
@@ -156,7 +154,6 @@ export function resolveResult(state: State, ref: ResultRef, context?: FavoriteRe
       explainLang: place.book.record.explainLang,
       query: ref.lemma,
       reading: own?.reading ?? best.word.lemmaReading ?? head.lemmaReading ?? '',
-      unusual: !!best.word.dictionaryReading,
       meaning: own?.meaning ?? best.word.meaning,
       note: best.word.note,
       pos: head.pos,

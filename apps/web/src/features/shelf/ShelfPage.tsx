@@ -1,10 +1,9 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings } from '../../data/index.ts'
-import { swapView } from '../../navigation.ts'
+import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { visuallyHidden } from '../../theme/index.ts'
 import { Page, useKeepScroll, usePageColors } from '../../ui/index.ts'
@@ -21,13 +20,25 @@ import { setShelf, spineOrder, swapSpines, useShelf } from './store.ts'
 const SPINES = 7
 const Title = styled('h1')(visuallyHidden)
 
+// 切换预览和收回旧画时，下面的书库和收藏只跟随各自订阅的数据更新。
+const ShelfContents = memo(function ShelfContents() {
+  return (
+    <>
+      <Library />
+      <SavedSection />
+    </>
+  )
+})
+
 /** bar 是手机上最上面的一行，由外壳给 */
 export function ShelfPage({ bar }: { bar: ReactNode }) {
   const { t } = useTranslation(['shelf', 'common'])
   const books = useData((s) => s.library.books)
   const recent = useDataShallow(recentBooks)
   const known = useShelf((s) => s.order)
-  const [swap, setSwap] = useState<{ from: string; to: string }>()
+  const top = useRef<HTMLElement>(null)
+  // undefined 是首次入场，null 是已完成切换。只在过渡期间保留上一本的画。
+  const [swap, setSwap] = useState<{ from: string; to: string } | null>()
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
   const keep = useKeepScroll('shelf')
   const hideSamples = useSettings((s) => s.hideSampleBooks)
@@ -46,17 +57,31 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
       return b && (!hideSamples || !b.record.sample) ? [b] : []
     })
   }, [order, books, hideSamples])
+  const previous = !phone && swap && swap.to === open?.id ? visible.find((b) => b.id === swap.from) : undefined
+  useLayoutEffect(() => {
+    if (!swap) return
+    // 新画始终铺满原位。两张旧画各自在自己的圆角边界内滑出，不缩放、不露底，也不叠字。
+    const old = top.current?.querySelectorAll<HTMLElement>('[data-previous-face]')
+    const moves = Array.from(old ?? [], (el) => {
+      const end = el.dataset.previousFace === 'cover' ? '-100%' : '100%'
+      return el.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${end})` }], { duration: 260, easing: 'cubic-bezier(.25,0,.15,1)', fill: 'both' })
+    })
+    let active = true
+    void Promise.allSettled(moves.map((a) => a.finished)).then(() => {
+      if (active) setSwap(null)
+    })
+    return () => {
+      active = false
+      for (const a of moves) a.cancel()
+    }
+  }, [swap])
   if (phone && current) return <PhoneShelf bar={bar} books={visible} open={open} />
   const others = visible.filter((b) => b.id !== open?.id)
-  // 快照前只标记交换的两本。过场结束后保留标记，避免重建的封面和书脊再放一次入场动画。
-  const swapName = (id: string) => (id === swap?.to ? 'book-unfold' : id === swap?.from ? 'book-fold' : undefined)
   const pick = (book: Book) => {
     if (!open) return
-    flushSync(() => setSwap({ from: open.id, to: book.id }))
-    swapView(() => {
-      setShelf({ order: swapSpines(order, book.id, open.id) })
-      setSettings({ openBookId: book.id })
-    })
+    setSwap(prefersReducedMotion() || document.hidden ? null : { from: open.id, to: book.id })
+    setShelf({ order: swapSpines(order, book.id, open.id) })
+    setSettings({ openBookId: book.id })
   }
   return (
     <Page testId={ids.shelf.page} state={current ? 'ready' : 'empty'} scrollRef={keep}>
@@ -66,13 +91,12 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
           <Title>{t('common:nav.shelf')}</Title>
           <StandaloneHint />
           {open && (
-            <Top aria-label={t('reading')} data-shelf-swapped={swap ? '' : undefined}>
-              <OpenBook key={open.id} book={open} swapName={swapName(open.id)} />
-              <Spines books={others.slice(0, SPINES)} onPick={pick} swapName={swapName} />
+            <Top ref={top} aria-label={t('reading')} data-shelf-swapped={swap !== undefined ? '' : undefined} data-shelf-changing={previous ? '' : undefined}>
+              <OpenBook book={open} previous={previous} />
+              <Spines books={others.slice(0, SPINES)} onPick={pick} replaced={previous?.id} picked={open} />
             </Top>
           )}
-          <Library />
-          <SavedSection />
+          <ShelfContents />
         </>
       ) : (
         <EmptyShelf />

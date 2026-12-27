@@ -115,7 +115,7 @@ function WordRow({ v, query, picking, quote, source, display }: Shown & { quote:
       )}
       {!picking && (
         <span className="sound">
-          <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={20} />
+          <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} iconSize={20} />
         </span>
       )}
     </>

@@ -17,7 +17,8 @@ export const globalStyles: CSSObject = {
   ':root[data-theme=dark]': { colorScheme: 'dark' },
   // 刚打开页面时不渐变，免得深色模式下先闪一下白
   // 合书时也不渐变：渐变的每一帧，整章的字都要重算一遍样式，过场就卡了
-  ':root[data-ready]:not([data-passage])': { transition: FADING.map((r) => `--${r} .5s`).join(',') },
+  // 书架原位换书只淡出旧画，整页继承的主题变量一次更新，避免每一帧重绘整个书架。
+  ':root[data-ready]:not([data-passage]):not(:has([data-shelf-changing]))': { transition: FADING.map((r) => `--${r} .5s`).join(',') },
   // 提示浮在导航、播放条或选择栏的上面。只写在用得到的几样东西（data-toast-room）上：
   // 写在 :root 上会往下传，换一次位置，一整章的字都要重算样式、重新排版（WebKit 上 50 到 150 毫秒）
   ':root[data-toast=page] [data-toast-room]': { '--toast-base': '24px' },
@@ -61,14 +62,6 @@ export const globalStyles: CSSObject = {
   '::view-transition-new(book)': { animation: 'arrive .12s both', mixBlendMode: 'normal' },
   // 停在正文中间打开时没有扉页可长，封面自己淡掉，不能一直盖在字上
   '::view-transition-old(book):only-child': { animation: 'gone .14s both' },
-  // 换摊开的书也一样：书脊和封面取景不同，新的很快盖上去，不叠出两个影子
-  ':root[data-swap]::view-transition-old(*)': { animation: 'none', mixBlendMode: 'normal' },
-  ':root[data-swap]::view-transition-new(*)': { animation: 'arrive .14s both', mixBlendMode: 'normal' },
-  ':root[data-swap]::view-transition-old(*):only-child': { animation: 'gone .14s both' },
-  // 新书先在纸页上方摊开，快盖住原来的封面时旧书再合回去，左边不会突然空一块。
-  '::view-transition-group(book-unfold)': { zIndex: 2, animationDuration: '.3s' },
-  '::view-transition-group(book-fold)': { zIndex: 1, animationDuration: '.22s', animationDelay: '.16s', animationFillMode: 'both' },
-  ':root[data-swap]::view-transition-new(book-fold)': { animationDelay: '.2s' },
   // 播放条和书眉一直在封面上面，不会先被盖住再跳出来
   '::view-transition-group(reader-bar), ::view-transition-group(reader-head)': { zIndex: 3 },
   // 合书时飞着的封面（passage.ts）。里面是照原样画的一份，按原来那个画面的宽度排
@@ -89,7 +82,7 @@ export const globalStyles: CSSObject = {
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {
     '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' },
-    ':root[data-ready]:not([data-passage])': { transition: 'none' },
+    ':root[data-ready]': { transition: 'none !important' },
   },
 }
 export const enterAnimation = `enter .32s ${motion.ease}`

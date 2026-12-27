@@ -16,6 +16,8 @@ export const Top = styled('section')(({ theme }) => ({
   gap: 12,
   gridTemplateColumns: 'minmax(0,1fr)',
   '--book-height': 'clamp(400px,60dvh,640px)',
+  '&[data-shelf-changing] + * .MuiInputBase-root': { transition: 'none' },
+  'html[data-opening] & [data-previous-face]': { display: 'none' },
   [theme.containerQueries('page').up(620)]: { gap: 24 },
   [theme.containerQueries('page').up(940)]: { gridTemplateColumns: 'minmax(0,1fr) auto' },
   '@media (max-height:560px) and (min-width:600px)': { '--book-height': 'calc(100dvh - 48px)' },

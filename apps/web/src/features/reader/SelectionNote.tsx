@@ -301,7 +301,7 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
       <Entries>{selection.tapped && one ? <TappedWord key={one.s.id} book={book} s={one.s} n={one.n} word={one.word} auto={auto} /> : sentences.map((s) => <SelectedIn key={s.id} book={book} s={s} near={auto && !many && !one?.word.meaning} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />)}</Entries>
       {!selection.tapped && (
         <Foot>
-          {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} text={t('speakSelection')} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
+          {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} text={t('speakSelection')} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text) } : {}) }} />}
           {many && (
             <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
               {t('explainPart')}

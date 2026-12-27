@@ -38,6 +38,7 @@ export function SpeechDialog() {
   return (
     <Dialog
       testId={ids.player.askDialog}
+      abovePopup
       open={open}
       title={t('ask.title')}
       onClose={() => answer(null)}

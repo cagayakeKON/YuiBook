@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
-import { fadeView, swapView } from '../../navigation.ts'
+import { fadeView } from '../../navigation.ts'
 import { createAudio, soundWave } from './audio.ts'
 import { stayAwake } from './awake.ts'
 import { fitImage, keepStorage, shortOf } from './files.ts'
@@ -66,11 +66,11 @@ it('保持唤醒被拒绝时有诊断记录且不干扰阅读', async () => {
   release()
   expect(diagnostics.notices.getState()).toEqual([])
 })
-it.each([fadeView, swapView])('页面过渡 %s 无法启动时仍更新一次并清除样式', async (transition) => {
+it('页面淡入淡出无法启动时仍更新一次并清除样式', async () => {
   const dataset = {}
   vi.stubGlobal('document', { documentElement: { dataset }, startViewTransition: denied })
   const update = vi.fn()
-  transition(update)
+  fadeView(update)
   await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
   expect(dataset).toEqual({})
   expect(diagnostics.export()).toContain('app.transition')

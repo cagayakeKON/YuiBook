@@ -168,7 +168,7 @@ export function WordCell({ book, ex, item, testId = ids.reader.wordItem, name, r
     kept: save && <Kept on={on} draft={draft} />,
     sound: (
       <span className="sound">
-        <SpeakWord testId={ids.reader.speakWord} lang={lang.code} word={tagged} unusual={!!dictionaryReading} iconSize={SPEAKER} />
+        <SpeakWord testId={ids.reader.speakWord} lang={lang.code} word={tagged} iconSize={SPEAKER} />
       </span>
     ),
     acts: <Acts on={on} draft={draft} save={save} lookUp={{ lemma, open }} />,

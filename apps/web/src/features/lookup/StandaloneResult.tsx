@@ -197,7 +197,7 @@ export function TopActions({ r, writing = false, hideSpeak = false, inBar = fals
     <>
       {!hideSpeak &&
         (r.kind === 'word' ? (
-          <SpeakWord testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} unusual={r.unusual} />
+          <SpeakWord testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} />
         ) : (
           <SpeakButton testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
         ))}

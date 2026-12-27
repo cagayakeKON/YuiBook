@@ -105,6 +105,8 @@ interface Closes {
 interface Common {
   testId: string
   open: boolean
+  /** 从浮层里发起的确认，要能盖住浮层和它的遮罩。 */
+  abovePopup?: boolean
   title: string
   description?: ReactNode
   onClose(): void
@@ -122,7 +124,7 @@ const NativeDialogTransition = forwardRef(function NativeDialogTransition(props:
   return <Grow ref={ref} easing={{ enter: motion.arrive, exit: motion.leave }} {...props} />
 })
 
-export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
+export function Dialog({ testId, open, abovePopup, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
   const id = useId()
   const { t } = useTranslation()
   useBackLayer(open, onClose)
@@ -136,7 +138,15 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
     onSubmit?.()
   }
   return (
-    <MuiDialog open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} {...(size === 'card' && { transitionDuration: { enter: 280, exit: 180 }, slots: { transition: NativeDialogTransition }, slotProps: { backdrop: { transitionDuration: { enter: 220, exit: 150 } } } })}>
+    <MuiDialog
+      open={open}
+      onClose={onClose}
+      size={size}
+      aria-labelledby={id}
+      data-testid={testId}
+      sx={abovePopup ? (theme) => ({ zIndex: theme.zIndex.snackbar + 2 }) : undefined}
+      {...(size === 'card' && { transitionDuration: { enter: 280, exit: 180 }, slots: { transition: NativeDialogTransition }, slotProps: { backdrop: { transitionDuration: { enter: 220, exit: 150 } } } })}
+    >
       <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
         {aside && <div className="aside">{aside}</div>}
         <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>

@@ -104,8 +104,6 @@ export interface FavoriteView {
   lang: string
   text: string
   reading: string
-  /** 书上的读音和词典不同，朗读时要送读音 */
-  unusual: boolean
   meaning: string
   detail: string
   /** 在书里的哪一句。书移除了、句子删掉了就是 null */
@@ -204,7 +202,6 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     lang: f.lang,
     text,
     reading: f.own.reading ?? (f.reading || readingInBooks() || ''),
-    unusual: !!here?.dictionaryReading,
     meaning: f.own.meaning ?? (f.kind === 'sentence' ? live?.translation || (live && !same ? '' : f.meaning) : f.meaning || now.meaning),
     detail: f.kind === 'sentence' ? live?.structure || (live && !same ? '' : f.detail) : f.detail || now.detail,
     place,
@@ -275,7 +272,6 @@ export function encounterView(v: FavoriteView, p: ReturnType<typeof wordEncounte
     reading: word.lemmaReading || v.reading,
     meaning: word.meaning,
     detail: word.note,
-    unusual: !!word.dictionaryReading,
     record: { ...v.record, pos: word.pos, type: word.type, form: word.form },
   }
 }

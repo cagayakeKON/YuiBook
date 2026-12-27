@@ -138,7 +138,7 @@ export function Heading({ v, phoneStudy = false, query = false }: { v: FavoriteV
         <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && !lang.space && Array.from(v.text).length >= 6) ? '' : undefined}>
           {v.text}
         </BookText>
-        {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={phoneStudy ? 23 : 20} />}
+        {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} iconSize={phoneStudy ? 23 : 20} />}
         {query && !isWord && <SpeakButton testId={ids.lookup.speak} clip={{ text: v.text, lang: v.lang }} iconSize={23} />}
       </div>
       {form && form !== v.text && (

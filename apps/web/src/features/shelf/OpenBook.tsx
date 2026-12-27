@@ -17,12 +17,17 @@ const Art = styled(Pressable)(({ theme }) => ({
   ...holdable,
   position: 'relative',
   overflow: 'hidden',
-  containerType: 'size',
   height: 'clamp(138px,calc(56dvh - 180px),280px)',
   borderRadius: `${radius.outer}px ${radius.outer}px 0 0`,
+  [theme.containerQueries('page').up(620)]: { height: '100%', borderRadius: `${radius.outer}px 0 0 ${radius.outer}px` },
+}))
+const Painting = styled('span')(({ theme }) => ({
+  position: 'absolute',
+  inset: 0,
+  containerType: 'size',
+  pointerEvents: 'none',
   background: `74% 50%/cover no-repeat ${role('hero')}`,
   color: '#fff',
-  'html[data-swap] &': { viewTransitionName: 'var(--swap-name, none)' },
   '&::before': { content: '""', position: 'absolute', inset: 0, background: 'linear-gradient(100deg,#0007,transparent 46%)' },
   '& > b': { position: 'absolute', left: 24, top: 24, fontWeight: 600, textShadow: '0 2px 20px #0009', overflow: 'hidden' },
   '& > i': { position: 'absolute', right: 20, bottom: 14, maxWidth: '85%', ...ellipsis, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 500, letterSpacing: '.06em', textShadow: '0 1px 10px #000c' },
@@ -56,8 +61,6 @@ const Art = styled(Pressable)(({ theme }) => ({
     },
   },
   [theme.containerQueries('page').up(620)]: {
-    height: '100%',
-    borderRadius: `${radius.outer}px 0 0 ${radius.outer}px`,
     '& > b': { left: '7%', top: '7%' },
     '& > i': { right: '7%', bottom: '5%', fontSize: typeSize.body },
     '&[data-title=vertical] > b, &[data-title=bottom] > b': { fontSize: 'max(4.6cqh,min(11cqh,calc(60cqh/var(--len))))', maxHeight: '76%' },
@@ -67,6 +70,21 @@ const Art = styled(Pressable)(({ theme }) => ({
 }))
 /** 整张封面最大能放多大 */
 const WHOLE = 'min(100cqw,calc(100cqh*2/3))'
+function PaintingOf({ book, previous }: { book: Book; previous?: boolean }) {
+  const face = faceOf(book)
+  return (
+    <Painting aria-hidden="true" data-previous-face={previous ? 'cover' : undefined} data-title={titleStyle(face)} style={{ ...faceStyle(face), ...artStyle(face), '--len': titleLength(face), fontFamily: bookFont(book.lang) } as CSSProperties}>
+      {face.cover === 'image' ? (
+        <Cover face={face} style={{ width: WHOLE }} />
+      ) : (
+        <>
+          <b lang={book.lang.code}>{book.title}</b>
+          <i lang={book.lang.code}>{book.author}</i>
+        </>
+      )}
+    </Painting>
+  )
+}
 /** 控件只按纸页内容区的宽度布局。再窄也是一排，时长一直写在播放按钮上，只是说得短一点。 */
 const Controls = styled('div')(({ theme }) => ({
   container: 'reading-actions / inline-size',
@@ -133,41 +151,25 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
   [theme.containerQueries('page').up(940)]: { fontSize: 'clamp(19px,1.9cqi,27px)' },
 }))
 /** 摊开的那本书：左边是画，右边是停下来的那一段正文 */
-export function OpenBook({ book, swapName }: { book: Book; swapName: string | undefined }) {
+export function OpenBook({ book, previous }: { book: Book; previous: Book | undefined }) {
   const { t } = useTranslation(['shelf', 'common'])
   const sheet = useMenu()
   const action = usePaperAction()
   const { at, saved, playing, here, many, total, open, play, left, length, progress } = useBookPreview(book)
-  const face = faceOf(book)
   const { lang } = book
   const hold = useLongPress()
   const text = useRef<HTMLButtonElement>(null)
-  const last = useRef(at)
+  const last = useRef({ id: book.id, at })
   // 正在播放时，读到下一句就轻轻换过去
   useEffect(() => {
-    if (last.current !== at && playing && !prefersReducedMotion()) text.current?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 350, easing: 'cubic-bezier(.2,0,0,1)' })
-    last.current = at
-  }, [at, playing])
+    if (last.current.id === book.id && last.current.at !== at && playing && !prefersReducedMotion()) text.current?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 350, easing: 'cubic-bezier(.2,0,0,1)' })
+    last.current = { id: book.id, at }
+  }, [book.id, at, playing])
   return (
     <Spread data-testid={ids.shelf.openBook} data-id={book.id} data-anchor="open">
-      <Art
-        title={[book.title, book.author].filter(Boolean).join(' · ')}
-        data-testid={ids.shelf.art}
-        data-morph={book.id}
-        data-title={titleStyle(face)}
-        aria-label={t('open', { title: book.title })}
-        style={{ ...faceStyle(face), ...artStyle(face), '--swap-name': swapName, '--len': titleLength(face), fontFamily: bookFont(lang) } as CSSProperties}
-        onClick={open}
-        {...hold(bookActions.at(book.id))}
-      >
-        {face.cover === 'image' ? (
-          <Cover face={face} style={{ width: WHOLE }} />
-        ) : (
-          <>
-            <b lang={lang.code}>{book.title}</b>
-            <i lang={lang.code}>{book.author}</i>
-          </>
-        )}
+      <Art title={[book.title, book.author].filter(Boolean).join(' · ')} data-testid={ids.shelf.art} data-morph={book.id} aria-label={t('open', { title: book.title })} onClick={open} {...hold(bookActions.at(book.id))}>
+        <PaintingOf key={book.id} book={book} />
+        {previous && <PaintingOf key={previous.id} book={previous} previous />}
       </Art>
       <RightPage>
         {book.record.sample && <Sample>{t(!book.explanationState && book.sentences[Math.max(at, 0)]?.translation ? 'sampleReady' : 'sample')}</Sample>}

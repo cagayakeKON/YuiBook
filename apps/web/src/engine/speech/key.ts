@@ -12,9 +12,7 @@ export interface Wanted {
   voice: string
   /** 送去念的文字 */
   text: string
-  /** 换一种送法：汉字换成假名。重新念单词时用 */
-  other: string | null
-  /** 存着的念的是别的文字时，要不要重新念。单词的钥匙里已经有文字了，不用再看 */
+  /** 句子逐字核对，单词允许平假名、片假名等写法差异。 */
   strict: boolean
   bookId: string | null
 }
@@ -49,7 +47,6 @@ export function sentenceWanted(book: { id: string; lang: { code: string } }, s: 
     lang: book.lang.code,
     voice,
     text: spoken(book.lang.code, s),
-    other: null,
     strict: true,
     bookId: book.id,
   }
@@ -60,15 +57,13 @@ export interface ShortText {
   lang: string
   /** 读音。写法一样、读音不同的分开存 */
   reading?: string | undefined
-  /** 书上的读音和词典不同，汉字多半会念错，直接送读音 */
-  unusual?: boolean | undefined
 }
 /** 单词，和别的没有句子编号的短文字。所有的书共用 */
-export function wordWanted({ text, lang, reading = '', unusual = false }: ShortText, voice: string): Wanted {
+export function wordWanted({ text, lang, reading = '' }: ShortText, voice: string): Wanted {
   const { plain, sayable } = language(lang).speech
   const [form, sound] = [plain(text), plain(reading)]
-  const kana = sayable && sound && sound !== form ? clean(reading) : null
-  const written = clean(text)
+  // 日语按卡片上的注音念。写法留在缓存键里，避免同音的不同词共用录音。
+  const ruby = sayable ? clean(reading) : ''
   const key = `${WORDS}${lang}/${voice}/${form}/${sound === form ? '' : sound}`
-  return { key, file: `words/${hash(key).toString(36)}`, lang, voice, text: unusual && kana ? kana : written, other: kana && (unusual ? written : kana), strict: false, bookId: null }
+  return { key, file: `words/${hash(key).toString(36)}`, lang, voice, text: ruby || clean(text), strict: false, bookId: null }
 }

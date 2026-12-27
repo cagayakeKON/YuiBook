@@ -100,7 +100,7 @@ test('以前收藏的单词也有标签和朗读按钮；查不到重音就不�
   expect(Math.min(...more)).toBeGreaterThanOrEqual(44)
 })
 
-test('同一个词在阅读、收藏、详情里念，只请求一次，念的是原形', async ({ app, services }) => {
+test('阅读、收藏、详情共用一份朗读，给 Gemini 发送原形的注音', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.openBook('yume')
@@ -108,9 +108,9 @@ test('同一个词在阅读、收藏、详情里念，只请求一次，念的�
   await open(app, '敷いて')
   await app.reader.speakWord('敷く').click()
   await app.speech.ai.click()
-  const said = () => services.said.filter((s) => s.input.startsWith('敷')).map((s) => s.input)
+  const said = () => services.said.map((s) => s.input)
   const heard = async () => (await app.heard()).filter((h) => h.startsWith('AI')).length
-  await expect.poll(said).toEqual(['敷く'])
+  await expect.poll(said).toEqual(['しく'])
   await expect.poll(heard).toBeGreaterThan(0)
 
   const once = await heard()
@@ -122,7 +122,7 @@ test('同一个词在阅读、收藏、详情里念，只请求一次，念的�
   expect(await heard()).toBe(0)
   await app.favorites.speak('敷く').click()
   await expect.poll(heard).toBeGreaterThan(0)
-  expect(said()).toEqual(['敷く'])
+  expect(said()).toEqual(['しく'])
 })
 
 /** 粘贴一段文字当成一本书，点一句就解释。services 是假的 AI，要了才有 */

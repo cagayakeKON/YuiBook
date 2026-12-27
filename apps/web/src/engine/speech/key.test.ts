@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { isSilent, sentenceWanted, spoken, wordWanted } from './key.ts'
 
-const word = (text: string, reading = '', more = {}) => wordWanted({ text, lang: 'ja', reading, ...more }, 'Kore')
+const word = (text: string, reading = '') => wordWanted({ text, lang: 'ja', reading }, 'Kore')
 const same = (a: { key: string }, b: { key: string }) => a.key === b.key
 
 describe('单词的钥匙', () => {
@@ -20,9 +20,17 @@ describe('单词的钥匙', () => {
 })
 
 describe('送去念的文字', () => {
-  test('单词先送汉字，重新念时送假名', () => expect(word('人気', 'にんき')).toMatchObject({ text: '人気', other: 'にんき' }))
-  test('书上的读音和词典不同，先送假名', () => expect(word('本気', 'マジ', { unusual: true })).toMatchObject({ text: 'マジ', other: '本気' }))
-  test('音标不能念，不送', () => expect(wordWanted({ text: 'rain', lang: 'en', reading: 'reɪn' }, 'Kore')).toMatchObject({ text: 'rain', other: null }))
+  test('日语单词按注音念，同形词不让模型猜读音', () => {
+    expect(word('人気', 'にんき').text).toBe('にんき')
+    expect(word('人気', 'ひとけ').text).toBe('ひとけ')
+    expect(word('本気', 'マジ').text).toBe('マジ')
+    expect(word('敷く', 'しく').text).toBe('しく')
+  })
+  test('日语没有注音时念原文，英语不念音标', () => {
+    expect(word('雨').text).toBe('雨')
+    expect(word('雨', '  ').text).toBe('雨')
+    expect(wordWanted({ text: 'rain', lang: 'en', reading: 'reɪn' }, 'Kore').text).toBe('rain')
+  })
   test('句子里只把读音特别的词换成假名', () => {
     const words = [
       { at: [0, 1] as [number, number], reading: 'きみ' },

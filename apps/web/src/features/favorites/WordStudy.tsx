@@ -14,7 +14,9 @@ import { FollowUps, type PhoneTextProps, SavedTalks, useAnswerRows, useOpenResul
 import { SpeakButton } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { openSettings } from '../settings/index.ts'
+import { SpeakWord } from '../word/index.ts'
 import { RULE } from './look.ts'
+import { formReading } from './markedLine.ts'
 
 const Form = styled('div')({
   padding: '4px 0 18px',
@@ -255,7 +257,7 @@ export function WordStudy({ v, shown, formMenu, study, children, wide }: { wide?
             <BookText as="b" lang={shown.lang}>
               {surface === shown.text ? shown.text : `${shown.text} → ${surface}`}
             </BookText>
-            <SpeakButton testId={ids.favorites.wordFormPlay} clip={{ text: surface, lang: shown.lang }} iconSize={20} />
+            <SpeakWord testId={ids.favorites.wordFormPlay} lang={shown.lang} word={{ lemma: surface, reading: formReading(shown, surface), pos: shown.record.pos, type: shown.record.type }} iconSize={20} />
             <IconButton testId={ids.favorites.wordFormClose} icon="close" label={t('common:action.close')} onClick={formMenu.close} />
           </header>
           {[...new Set([form, shown.meaning, shown.detail, ...details].filter(Boolean))].map((x) => (

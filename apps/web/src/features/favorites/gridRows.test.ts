@@ -13,7 +13,6 @@ function item(id: string, kind: 'word' | 'sentence' | 'grammar', source: { from:
     detail: '',
     sentence: '',
     bookTitle: source.from === 'book' ? `Book ${source.bookId}` : '',
-    unusual: false,
     notesDiffer: false,
     record: {
       id,

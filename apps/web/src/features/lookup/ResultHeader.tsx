@@ -48,11 +48,7 @@ function ResultActions({ r, writing = false }: { r: ResultView; writing?: boolea
       <Button testId={ids.lookup.save} variant="accent" size="large" icon="bookmark" disabled={writing} pressed={saved} onClick={() => toggle(r.draft)}>
         {saved ? t('common:action.saved') : t('common:action.favorite')}
       </Button>
-      {r.kind === 'word' ? (
-        <SpeakWord large testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} unusual={r.unusual} />
-      ) : (
-        r.kind !== 'image' && r.kind !== 'sentence' && <SpeakButton large testId={ids.lookup.speak} clip={{ text: r.query, lang: r.lang, reading: r.reading }} />
-      )}
+      {r.kind === 'word' ? <SpeakWord large testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} /> : r.kind !== 'image' && r.kind !== 'sentence' && <SpeakButton large testId={ids.lookup.speak} clip={{ text: r.query, lang: r.lang, reading: r.reading }} />}
       {place && sentence && !narrow && r.kind !== 'sentence' && (
         <Button className="to-book" testId={ids.lookup.toBook} variant="tonal" size="large" icon="book" onClick={toBook}>
           {t('action.toBook')}

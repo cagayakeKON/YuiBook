@@ -117,7 +117,7 @@ export function WordFace({ lang, native, word, name, meaning, spots = [], speakI
           </Reading>
           <Head>
             {name}
-            <SpeakWord testId={speakId} lang={lang.code} word={{ lemma, reading: lemmaReading, pos, type }} unusual={!!dictionaryReading} />
+            <SpeakWord testId={speakId} lang={lang.code} word={{ lemma, reading: lemmaReading, pos, type }} />
           </Head>
         </div>
         {action}

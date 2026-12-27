@@ -65,7 +65,14 @@ export function createSounds(tools: SoundTools) {
     { area: 'speech', code: 'storage.read', level: 'warning', recovering: true },
   )
   const nameOf = (w: Wanted) => `${w.key}\n${w.strict ? w.text : ''}`
-  const fits = (row: SoundRow | undefined, w: Wanted): row is SoundRow => !!row && (!w.strict || row.text === w.text)
+  const fits = (row: SoundRow | undefined, w: Wanted): row is SoundRow => {
+    if (!row) return false
+    if (row.text === w.text) return true
+    if (w.strict) return false
+    // 旧版的单词键虽然含有读音，实际送去念的却可能是汉字。
+    const { plain } = language(w.lang).speech
+    return plain(row.text) === plain(w.text)
+  }
 
   const keepUrl = (file: string, sound: Blob) => {
     const url = URL.createObjectURL(sound)
@@ -113,7 +120,8 @@ export function createSounds(tools: SoundTools) {
   }
 
   /** 请求一次，存好。钱已经花了的都记下来，坏的也记 */
-  async function request(w: Wanted, text: string, patient: boolean): Promise<{ row: SoundRow; back: () => Promise<void> }> {
+  async function request(w: Wanted, patient: boolean): Promise<{ row: SoundRow; back: () => Promise<void> }> {
+    const { text } = w
     const { speech } = language(w.lang)
     const group = scope(w)
     let code = 'speech.bad'
@@ -190,7 +198,7 @@ export function createSounds(tools: SoundTools) {
       if (found) return found
       const wrong = hopeless.get(name)
       if (wrong) throw new Error(wrong)
-      return (await request(w, w.text, patient)).row
+      return (await request(w, patient)).row
     }).finally(() => underway.delete(name))
     underway.set(name, work)
     return work
@@ -226,11 +234,8 @@ export function createSounds(tools: SoundTools) {
     /** 重新念。新的做好以前旧的不动，没做成就还用旧的。返回换回旧的函数 */
     redo(w: Wanted): Promise<() => Promise<void>> {
       return alone(w.key, async () => {
-        const old = await table.get(w.key)
-        // 单词念得不对，多半是汉字读错了，所以换一种送法
-        const text = w.other !== null && old?.text === w.text ? w.other : w.text
         hopeless.delete(nameOf(w))
-        return (await request(w, text, false)).back
+        return (await request(w, false)).back
       })
     },
     /** 放了一次。第一次是刚买的，以后每次都是省下的 */

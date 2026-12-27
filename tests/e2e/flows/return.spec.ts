@@ -22,44 +22,67 @@ const settled = (app: App) =>
     .toEqual({ passing: false, ghosts: 0, sheet: 0, closed: 0 })
 const scroller = (app: App) => app.shelf.root.evaluate((e) => (e.closest('main') ?? e).scrollTop)
 
-test('iPad 点书脊来回换书，封面与书脊直接交换，整排不重新入场', async ({ app, page }, info) => {
+test('iPad 点书脊只移动两张旧画，连点可打断，封面和整排书脊不闪回', async ({ app, page }, info) => {
   test.skip(info.project.name !== 'ipad', '平板书架')
   await app.start()
-  await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+  const shelf = app.shelf
+  await expect(shelf.openBook).toHaveAttribute('data-id', 'yume')
   await expect.poll(() => entrances(app)).toEqual([])
-  const swaps = await app.shelf.root.evaluateHandle((root) => {
+  const positions = () =>
+    shelf.art.or(page.getByTestId(ids.shelf.spine)).evaluateAll((els) =>
+      els.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return [x, y, width, height, Number(getComputedStyle(el).opacity)]
+      }),
+    )
+  const before = await positions()
+  // 暂停在过场中间，慢机器也能检查第一帧和最后一帧之间的状态。
+  const monitor = await page.evaluateHandle(() => {
+    const starts: string[] = []
     const start = document.startViewTransition.bind(document)
-    const groups: string[][] = []
-    const replayed = new Set<string>()
-    const check = () => {
-      for (const a of root.getAnimations({ subtree: true })) {
-        if (a instanceof CSSAnimation && a.playState === 'running' && ['enter', 'rise'].includes(a.animationName)) replayed.add(a.animationName)
-      }
-    }
     document.startViewTransition = (update) => {
-      const move = start(update)
-      void move.ready.then(() => {
-        const names = document.getAnimations().map((a) => (a.effect instanceof KeyframeEffect ? a.effect.pseudoElement : null))
-        groups.push(names.flatMap((name) => (name?.startsWith('::view-transition-group(book-') ? [name] : [])).sort())
-        check()
-      })
-      void move.finished.then(() => requestAnimationFrame(check))
+      starts.push('snapshot')
+      return start(update)
+    }
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const move = animate.apply(this, args)
+      if (this.hasAttribute('data-previous-face')) {
+        move.pause()
+        move.currentTime = Number(move.effect?.getTiming().duration) / 2
+      }
       return move
     }
-    return { groups, replayed }
+    return starts
   })
-  for (const id of ['ginga', 'yume']) {
-    await app.shelf.spine(id).tap()
-    await expect(app.shelf.openBook).toHaveAttribute('data-id', id)
-    await expect(page.locator('html[data-swap]')).toHaveCount(0)
+  for (const id of ['ginga', 'yume', 'oz']) {
+    await shelf.spine(id).tap()
+    await expect(shelf.openBook).toHaveAttribute('data-id', id)
+    expect(await positions()).toEqual(before)
+    expect(await entrances(app)).toEqual([])
+    const state = await shelf.root.evaluate((root) => {
+      const moving = [...root.querySelectorAll<HTMLElement>('[data-previous-face]')]
+      return {
+        faces: moving.map((el) => el.dataset.previousFace),
+        covered: moving.every((el) => {
+          const base = el.previousElementSibling
+          return base && getComputedStyle(base).opacity === '1' && getComputedStyle(el).transform !== 'none' && el.getAnimations()[0]?.playState === 'paused'
+        }),
+        colors: document.documentElement.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty.startsWith('--')).length,
+      }
+    })
+    expect(state).toEqual({ faces: ['cover', 'spine'], covered: true, colors: 0 })
   }
-  const result = await swaps.evaluate(async ({ groups, replayed }) => {
-    await new Promise(requestAnimationFrame)
-    return { groups, replayed: [...replayed] }
+  expect(await monitor.jsonValue()).toEqual([])
+  await shelf.root.evaluate((el) => {
+    for (const layer of el.querySelectorAll('[data-previous-face]')) for (const move of layer.getAnimations()) move.finish()
   })
-  expect(result.replayed).toEqual([])
-  expect(result.groups).toHaveLength(2)
-  for (const groups of result.groups) expect(groups).toEqual(['::view-transition-group(book-fold)', '::view-transition-group(book-unfold)'])
+  await expect.poll(() => shelf.root.evaluate((el) => el.querySelectorAll('[data-shelf-changing], [data-previous-face]').length)).toBe(0)
+  expect(await positions()).toEqual(before)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await shelf.spine('yume').tap()
+  await expect(shelf.openBook).toHaveAttribute('data-id', 'yume')
+  expect(await shelf.root.evaluate((el) => el.querySelectorAll('[data-previous-face]').length)).toBe(0)
 })
 
 test('回来的还是那个书架：封面停在屏幕上同一个地方，焦点在刚才点的那一本，书脊不再升起来一次', async ({ app, page }) => {

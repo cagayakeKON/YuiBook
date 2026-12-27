@@ -157,7 +157,7 @@ export function listen(book: Book, position: number): void {
 export const clipOf = (book: Book, index: number, text = ''): Clip => ({ bookId: book.id, index, text: book.sentences[index]?.text ?? text, lang: book.lang.code })
 /** 单独念一小段，念完就停 */
 export const playClip = (clip: Clip): void => player.playClip(clip)
-const same = (a: Clip | null, b: Clip): boolean => !!a && a.text === b.text && a.lang === b.lang && a.bookId === b.bookId && a.index === b.index && (a.voice ?? '') === (b.voice ?? '')
+const same = (a: Clip | null, b: Clip): boolean => !!a && a.text === b.text && a.lang === b.lang && (a.reading ?? '') === (b.reading ?? '') && a.bookId === b.bookId && a.index === b.index && (a.voice ?? '') === (b.voice ?? '')
 /** 点了这一段，声音还没有拿到 */
 export const useIsMaking = (clip: Clip): boolean => usePlayer((s) => s.making && same(s.clip, clip))
 /** 这一段真的在出声。还在生成、停下了、没有念成，都不算 */

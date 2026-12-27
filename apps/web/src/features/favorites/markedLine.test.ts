@@ -1,12 +1,20 @@
 import { expect, test } from 'vitest'
 import type { FavoriteView } from '../../data/index.ts'
-import { markedLine, summaryLine } from './markedLine.ts'
+import { formReading, markedLine, summaryLine } from './markedLine.ts'
 
 const view = (v: Partial<FavoriteView>) => ({ kind: 'word', text: '', reading: '', sentence: '', line: [], place: null, ...v }) as unknown as FavoriteView
 const marked = (v: Partial<FavoriteView>) => markedLine(view(v)).flatMap((s) => (s.mark ? [s.text] : []))
 const text = '輪郭の柔らかな瓜実顔をその中に横たえている。'
 /** 书里现在的那一句，词已经拆好 */
-const place = (words: { at: [number, number]; lemma: string; lemmaReading?: string }[], now = text) => ({ index: 0, book: { sentences: [{ text: now, words }] } }) as unknown as NonNullable<FavoriteView['place']>
+const place = (words: { at: [number, number]; lemma: string; lemmaReading?: string; reading?: string }[], now = text) => ({ index: 0, book: { sentences: [{ text: now, words }] } }) as unknown as NonNullable<FavoriteView['place']>
+
+test('原句变形读自己的注音，找不到原句时不借用原形的读音', () => {
+  const v = view({ text: '敷く', reading: 'しく', sentence: '敷いて。', place: place([{ lemma: '敷く', reading: 'しいて', at: [0, 3] }], '敷いて。') })
+  expect(formReading(v, '敷いて')).toBe('しいて')
+  expect(formReading(v, '敷く')).toBe('しく')
+  expect(formReading({ ...v, place: null }, '敷いて')).toBeUndefined()
+  expect(formReading({ ...v, sentence: '敷いて。敷いて。' }, '敷いて')).toBeUndefined()
+})
 
 test('列表里已经标好的照用，变了形的也是书里那几个字', () => {
   expect(marked({ text: '横たえる', sentence: text, line: [{ text: '輪郭の柔らかな瓜実顔をその中に' }, { text: '横たえている', mark: true }, { text: '。' }] })).toEqual(['横たえている'])

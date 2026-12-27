@@ -2,6 +2,7 @@ import { styled } from '@mui/material/styles'
 import { defaultLanguage, languages } from '@yuibook/languages'
 import { type CSSProperties, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { around, type Book, faceOf, findBooks, markText, percentOf, positionOf, recentBooks, removedSamples, restoreSamples, run, setSettings, stripLengths, useData, useDataShallow, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
@@ -122,7 +123,7 @@ export function Library({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
   const go = useGo()
   const ask = useAsk()
-  const { filter, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list } = useShelf()
+  const { filter, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list } = useShelf(useShallow(({ filter, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list }) => ({ filter, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list })))
   const books = useData((s) => s.library.books)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow(recentBooks)
