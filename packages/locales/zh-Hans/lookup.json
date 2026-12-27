@@ -33,7 +33,6 @@
     "enterHint": "按 Enter 查询"
   },
   "phone": {
-    "notConnected": "还没有接上 AI。你可以查书里已有的词和收藏过的内容。",
     "language": "{{language}}解释",
     "languageLabel": "默认解释语言",
     "source": "全部来源",
@@ -79,17 +78,6 @@
     "favorite": "收藏",
     "undated": "较早记录 · 日期未知"
   },
-  "examples": {
-    "first": "这些都可以查",
-    "more": "这些也可以查",
-    "heading": "查询示例",
-    "ready": "可直接查看",
-    "kind": {
-      "phrase": "短语",
-      "sentence": "句子",
-      "image": "图片"
-    }
-  },
   "waiting": {
     "text": "AI 正在查",
     "image": "AI 正在看这张图片"
@@ -97,7 +85,7 @@
   "error": {
     "retry": "再查一次",
     "write": "自己写一条",
-    "notConnected": "还没有接上 AI，现在只能查书里的词、收藏过的内容和下面的例子。",
+    "notConnected": "还没有接上 AI。你可以查书里已有的词和收藏过的内容。",
     "askKey": "接上 AI 才能接着问。",
     "noLocal": "当前解释语言下没有本地记录",
     "failed": "查询未完成"

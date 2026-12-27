@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { GOOD } from '../../fakes/services.ts'
-import { expect, test } from '../test.ts'
+import { expect, test, text } from '../test.ts'
 
 const id = ids.lookup
 test.beforeEach(async ({ page }) => {
@@ -13,8 +13,8 @@ test('未连接时从查询直达手机服务密钥，返回保留查询，再�
   const query = '雨上がりの小さな水たまり'
   await app.lookup.ask(query)
   await expect(app.lookup.error).toBeVisible()
-  await expect(page.getByTestId(id.example)).toHaveCount(0)
-  await expect(app.lookup.error).not.toContainText('下面的例子')
+  await expect(app.lookup.error).not.toContainText('名残')
+  await expect(app.lookup.error).toContainText(text('lookup', 'error.notConnected'))
   await expect(page.getByTestId(id.write)).toBeVisible()
   const setup = page.getByTestId(ids.explain.settings)
   await setup.click()
@@ -93,7 +93,7 @@ test('只展示真实记录，可按来源、读音和释义找回，返回保�
   const q = app.lookup
   await expect(q.historyItems).toHaveCount(0)
   await expect(q.input).not.toBeFocused()
-  await expect(by(id.example)).toHaveCount(0)
+  await expect(q.home).not.toContainText('名残')
   await q.options.click()
   await expect(page.getByRole('menuitem')).toHaveCount(1)
   await q.manage.click()

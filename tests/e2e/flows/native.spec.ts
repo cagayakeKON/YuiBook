@@ -151,14 +151,13 @@ for (const lang of ['en', 'ja'] as const) {
       expect(services.chats).toHaveLength(0)
     })
   }
-  test(`断网切换到 ${lang}，四种示例和追问不请求 AI`, async ({ app, services }) => {
+  test(`断网切换到 ${lang}，输入原文查看四种预置答案和追问不请求 AI`, async ({ app, services }) => {
     await app.start()
     await app.goOffline(true)
     await native(app, lang)
     await app.nav.lookup.click()
     for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {
       await app.lookup.openPreset(kind)
-      await expect(app.lookup.result).toHaveAttribute('data-kind', kind)
       await expect(app.lookup.meaning).not.toBeEmpty()
       if (kind === 'image') {
         const img = app.lookup.result.locator('img').first()

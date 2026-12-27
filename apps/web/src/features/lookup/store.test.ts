@@ -79,7 +79,7 @@ test('独立查询发出后切换母语，缓存和结果保留发出时的语�
   pending.resolve(null)
   await work
   expect(mocks.stored).toHaveBeenLastCalledWith('印', null, 'en')
-  expect(mocks.examples).toHaveBeenLastCalledWith('en', true)
+  expect(mocks.examples).toHaveBeenLastCalledWith('en')
   expect(mocks.paid).toHaveBeenLastCalledWith('印', null, false, 'en')
   expect(useLookup.getState()).toMatchObject({ status: 'result', key: 'en', ref: { result: { explainLang: 'en' } } })
 })

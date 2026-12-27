@@ -12,7 +12,6 @@ import { BookText, Button, Seal, SkeletonLines } from '../../ui/index.ts'
 import { inSettings, troubleOf, useSlow } from '../explain/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { Actions, HeroCard, Label, lengthStyle, Meaning, OwnPicture, Picture, PictureCard, SentenceCard, Sheet, TwoColumns } from './Cards.tsx'
-import { Examples } from './Examples.tsx'
 import { lookup, useLookup } from './store.ts'
 
 const Turning = styled('span')({
@@ -150,9 +149,7 @@ export function Waiting({ book }: { book: Book | undefined }) {
           </div>
         </HeroCard>
       )}
-      {failed ? (
-        <Examples first native={native ?? preferred} />
-      ) : (
+      {!failed && (
         <TwoColumns
           main={
             <Sheet>

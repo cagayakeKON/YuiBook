@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { brief, hasLetters, type PartView, partRef, type ResultView, resolveResult, spotsOf, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { fonts, radius, role, typeSize, wordColors } from '../../theme/index.ts'
-import { Bone, BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
+import { BookText, Gloss, GlossRow, GlossText, IconButton } from '../../ui/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { WordFace } from '../word/index.ts'
 import { lookup, useLookup } from './store.ts'
@@ -22,17 +22,14 @@ const Row = styled(GlossRow)(({ theme }) => ({
 const cell: CSSObject = { padding: '4px 8px 6px', minWidth: 36, maxWidth: '100%', '& > b': { whiteSpace: 'normal' }, '& > i': { maxWidth: '7em' }, '&[data-plain] > small': { fontFamily: fonts.ui } }
 const Item = styled(Gloss)(cell)
 const Still = styled(GlossText)(cell)
-type Part = Pick<PartView, 'n' | 'text' | 'before' | 'after' | 'reading' | 'meaning' | 'pos' | 'type' | 'bare'>
 
-/** 逐词对照。live 时点一个词看它的解释，不然只是给人看的 */
-export function PartGlosses({ parts, lang: code, live = false, fromBook = false, asking = false }: { parts: Part[]; lang: string; live?: boolean; fromBook?: boolean; asking?: boolean }) {
+/** 逐词对照。点有解释的词查看详情。 */
+export function PartGlosses({ parts, lang: code }: { parts: PartView[]; lang: string }) {
   const lang = language(code)
   const on = useLookup((s) => s.part)
   return (
     <Row lang={code} data-spaced={lang.space ? '' : undefined}>
       {parts.map((p, index) => {
-        const small = isFunctionWord(p)
-        const meaning = brief(p.meaning)
         const look = { 'data-follow': index === 1 && (parts[0]?.text.length ?? 0) < 5 && p.text.includes(' ') ? '' : undefined, 'data-class': wordClass(p), 'data-plain': lang.readingAbove ? undefined : '' }
         const inside = (
           <>
@@ -44,10 +41,10 @@ export function PartGlosses({ parts, lang: code, live = false, fromBook = false,
               {p.text}
               {p.after}
             </BookText>
-            <i>{small && fromBook && p.meaning.length > 3 ? '' : meaning || (asking && !small && p.pos !== 'X' ? <Bone width={2.4} /> : '')}</i>
+            <i>{brief(p.meaning)}</i>
           </>
         )
-        if (!live || p.bare)
+        if (p.bare)
           return (
             <Still key={p.n} {...look}>
               {inside}

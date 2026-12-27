@@ -66,7 +66,6 @@ export class Lookup extends Base {
   readonly historyView = this.get(ids.lookup.historyView)
   history = (query: string) => this.get(ids.lookup.history, query)
   historyRemove = (query: string) => this.get(ids.lookup.historyRemove, query)
-  example = (kind: 'word' | 'phrase' | 'sentence' | 'image') => this.get(ids.lookup.example, kind)
   part = (n: number) => this.get(ids.lookup.part, String(n))
   readonly partDetail = this.get(ids.lookup.partDetail)
   readonly partSpeak = this.get(ids.lookup.partSpeak)
@@ -91,12 +90,11 @@ export class Lookup extends Base {
     await this.imageFile.setInputFiles(file)
     await this.confirmImage.click()
   }
-  /** 手机不展示示例。按原文查询预置的本机解释，宽屏仍验证示例入口。 */
+  /** 通过输入框按原文查找本机预置的解释。 */
   async openPreset(kind: 'word' | 'phrase' | 'sentence' | 'image') {
-    if (!this.phone) return this.example(kind).click()
-    await expect(this.example(kind)).toHaveCount(0)
     const query = { word: '名残', phrase: '腑に落ちない', sentence: 'She had half a mind to tell him the truth.', image: '本日は都合により臨時休業いたします。またのお越しをお待ちしております。店主' }
     await this.ask(query[kind])
+    await expect(this.result).toHaveAttribute('data-kind', kind)
   }
   async ask(query: string) {
     if (this.phone && (await this.newSearch.isVisible())) await this.newSearch.click()

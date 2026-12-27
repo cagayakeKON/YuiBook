@@ -1,5 +1,4 @@
 import { styled } from '@mui/material/styles'
-import useMediaQuery from '@mui/material/useMediaQuery'
 import { detectLanguage } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -12,7 +11,6 @@ import { BookText, Button, Seal, SkeletonLines } from '../../ui/index.ts'
 import { inSettings, troubleOf, useSlow } from '../explain/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { OwnPicture } from './Cards.tsx'
-import { StandaloneExamples } from './StandaloneExamples.tsx'
 import { lookup, useLookup } from './store.ts'
 import { OtherLanguages } from './Waiting.tsx'
 
@@ -74,7 +72,6 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
   const { t } = useTranslation(['lookup', 'explain'])
   const { query, image, status, error, key, native } = useLookup()
   const preferred = useNativeLang()
-  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const since = useStore(answering, (all) => (key ? (all[key]?.since ?? null) : null))
   const slow = useSlow(status === 'waiting' ? since : null)
   const failed = status === 'error' && error ? troubleOf(error) : null
@@ -109,7 +106,7 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
         )}
         {failed ? (
           <>
-            <Message>{failed === 'key' ? t(phone ? 'phone.notConnected' : 'error.notConnected') : t(`explain:trouble.${failed}`)}</Message>
+            <Message>{failed === 'key' ? t('error.notConnected') : t(`explain:trouble.${failed}`)}</Message>
             {!image && query && (
               <div style={{ marginTop: 12 }}>
                 <OtherLanguages key={query} query={query} native={native ?? preferred} />
@@ -138,9 +135,7 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
           </div>
         )}
       </Sheet>
-      {failed ? (
-        !phone && <StandaloneExamples native={native ?? preferred} />
-      ) : (
+      {!failed && (
         <Sheet sx={{ mt: 2 }}>
           <SkeletonLines widths={[36, 92, 64]} />
           <div style={{ marginTop: 18 }}>

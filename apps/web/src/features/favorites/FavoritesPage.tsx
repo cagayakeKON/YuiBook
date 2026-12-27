@@ -155,6 +155,7 @@ export function FavoritesPage() {
   const concealed = override === false || (override === null && !display.meaning)
   const rowDisplay = useMemo(() => (override === true ? { ...display, meaning: true } : display), [display, override])
   const picking = picked !== null
+  const reviewing = display.meaning && concealed && !picking
   const reading = picking ? null : (shown.find((v) => v.id === open) ?? all.find((v) => v.id === open) ?? null)
   const beside = useMediaQuery(BESIDE)
   const full = reading !== null && !beside
@@ -337,8 +338,8 @@ export function FavoritesPage() {
       </div>
       <Body className="body" ref={measure}>
         <Paper ref={paper} inert={full} {...pager.handlers}>
-          <ReviewScope active={display.meaning && concealed && !picking}>
-            <PagerTrack data-pager-track="" style={trackStyle}>
+          <ReviewScope active={reviewing}>
+            <PagerTrack data-pager-track="" data-review-tags={reviewing && display.tags ? '' : undefined} style={trackStyle}>
               <Scroller ref={scroller} data-scroller="">
                 <KeepPlace
                   layout={[reading !== null, picking, layout, columns, JSON.stringify(rowDisplay)].join()}

@@ -156,7 +156,7 @@ export const lookup = {
         async () => {
           const cached = await storedAnswer(query, at, native)
           if (cached || at || mine !== job) return cached
-          return (await loadExamples(native, true)).find((e) => e.query === query)
+          return (await loadExamples(native)).find((e) => e.query === query)
         },
         { area: 'lookup', code: 'storage.answer', level: 'error', visible: true },
       )

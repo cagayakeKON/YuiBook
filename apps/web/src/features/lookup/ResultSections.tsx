@@ -195,7 +195,7 @@ export function Parts({ r }: { r: ResultView }) {
   return (
     <Part title={image ? t('section.words') : t('section.parts')} hint={image ? t('section.wordsHint') : undefined}>
       <Sheet data-large={image ? undefined : ''}>
-        <PartGlosses parts={r.parts} lang={r.lang} live />
+        <PartGlosses parts={r.parts} lang={r.lang} />
         <PartDetail r={r} />
       </Sheet>
     </Part>

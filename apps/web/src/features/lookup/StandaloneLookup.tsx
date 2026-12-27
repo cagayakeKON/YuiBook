@@ -12,9 +12,9 @@ import { ids } from '../../testids.ts'
 import { ellipsis, enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Icon, IconButton, Pick, useBackLayers, useWidth } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
+import { LandscapeArt } from './LandscapeArt.tsx'
 import { Passages, PhoneLookupHome, type SearchPosition } from './PhoneLookupHome.tsx'
 import { CompactAskForm, HomeComposer } from './StandaloneComposer.tsx'
-import { LandscapeArt, StandaloneExamples } from './StandaloneExamples.tsx'
 import { AllHistoryView, HistoryRail, HistorySource, RecentHistoryCard } from './StandaloneHistory.tsx'
 import { PhoneResultExtras, StandaloneFollowUpDock, StandaloneResultBody, TopActions, useStandaloneFollowUp } from './StandaloneResult.tsx'
 import { StandaloneWaiting } from './StandaloneWaiting.tsx'
@@ -509,7 +509,6 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
                 </div>
                 {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
                 {draft.trim() && source !== 'text' && source !== 'image' && <Passages key={draft + source} query={draft.trim()} source={source} />}
-                <StandaloneExamples native={preferred} desktopHome={desktop} />
               </HomeFlow>
             )
           ) : (

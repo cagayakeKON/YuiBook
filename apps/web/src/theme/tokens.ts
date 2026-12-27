@@ -77,7 +77,5 @@ export const typeSize = {
   displaySmall: 36,
   display: 38,
   displayLarge: 40,
-  example: 76,
-  exampleWide: 104,
 } as const
 export const corner = { ...radius, compactControl: 13, compactPanel: 19, phoneButton: 23, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36, bookSmall: 5, action: 40, capsule: 99 } as const

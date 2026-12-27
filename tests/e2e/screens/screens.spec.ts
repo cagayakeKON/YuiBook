@@ -685,6 +685,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.reader.menu('Edit')
     },
   },
+  lookupSheetHome: {
+    path: '/read/oz',
+    go: async (app) => {
+      await app.reader.openLookUp()
+      await expect(app.lookup.input).toBeVisible()
+      await expect(app.lookup.home).not.toContainText('名残')
+    },
+  },
   lookupSheet: {
     path: '/read/yume',
     go: async (app) => {
@@ -865,6 +873,7 @@ test.describe('英语界面', () => {
     'importFile',
     'importPaste',
     'editBook',
+    'lookupSheetHome',
     'lookupSheet',
     'settings',
     'settingsLook',

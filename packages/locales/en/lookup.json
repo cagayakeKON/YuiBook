@@ -33,7 +33,6 @@
     "enterHint": "Press Enter to look up"
   },
   "phone": {
-    "notConnected": "AI is not connected yet. You can still look up words in your books and favorites.",
     "language": "In {{language}}",
     "languageLabel": "Default explanation language",
     "source": "All sources",
@@ -80,17 +79,6 @@
     "favorite": "Favorites",
     "undated": "Date unavailable"
   },
-  "examples": {
-    "first": "You can look up all of these",
-    "more": "You can also look up these",
-    "heading": "Examples",
-    "ready": "Ready to view",
-    "kind": {
-      "phrase": "Phrase",
-      "sentence": "Sentence",
-      "image": "Image"
-    }
-  },
   "waiting": {
     "text": "AI is looking it up",
     "image": "AI is reading the picture"
@@ -98,7 +86,7 @@
   "error": {
     "retry": "Try again",
     "write": "Write it yourself",
-    "notConnected": "AI is not connected yet. For now you can look up words in your books, your favorites and the examples below.",
+    "notConnected": "AI is not connected yet. You can still look up words in your books and favorites.",
     "askKey": "Connect AI to ask more.",
     "noLocal": "No local result in this language",
     "failed": "Lookup failed"

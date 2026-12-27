@@ -778,7 +778,6 @@ export const ids = {
     historyAll: 'lookup-history-all',
     historyEmpty: 'lookup-history-empty',
     historyView: 'lookup-history-panel',
-    example: 'lookup-example-card',
     waiting: 'lookup-waiting-panel',
     error: 'lookup-error-panel',
     retry: 'lookup-retry-button',

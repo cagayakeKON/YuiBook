@@ -33,7 +33,7 @@ try {
   await by(ids.app.navLookup).filter({ visible: true }).click()
   await expect(by(id.input)).toBeVisible()
   await expect(by(id.file)).toHaveCount(0)
-  await expect(by(id.example)).toHaveCount(0)
+  await expect(by(id.home)).not.toContainText('名残')
   await choose()
   adb('input', 'keyevent', 'KEYCODE_BACK')
   await expect

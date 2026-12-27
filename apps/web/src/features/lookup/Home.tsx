@@ -2,13 +2,12 @@ import { styled } from '@mui/material/styles'
 import { nativeLanguages } from '@yuibook/languages'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, useData, useNativeLang } from '../../data/index.ts'
+import { type Book, useNativeLang } from '../../data/index.ts'
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, heroSurface, radius, typeSize } from '../../theme/index.ts'
 import { AskForm } from './AskForm.tsx'
 import { BookBackdrop } from './BookBackdrop.tsx'
-import { Examples } from './Examples.tsx'
 import { History } from './History.tsx'
 import { useLookup } from './store.ts'
 
@@ -57,12 +56,11 @@ const Hero = styled('div')(({ theme }) => ({
   '&[data-sheet]': { minHeight: 300, margin: 0, borderRadius: corner.surface, '& > .ask > h1': { fontSize: typeSize.heading, lineHeight: '36px' } },
 }))
 
-/** 还没有查什么的时候：一个大输入框，查过的，和几个例子 */
+/** 查询输入框和查过的记录。 */
 export function Home({ book, sheet }: { book: Book | undefined; sheet: boolean }) {
   const { t } = useTranslation('lookup')
   const input = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState(() => useLookup.getState().query)
-  const first = useData((s) => s.records.lookups.size === 0)
   const native = useNativeLang()
   // 查询首页上的书只是背景。阅读侧栏才沿用这本书的解释语言。
   const reading = sheet ? book : undefined
@@ -81,7 +79,6 @@ export function Home({ book, sheet }: { book: Book | undefined; sheet: boolean }
         <AskForm hero bookId={reading?.id ?? null} value={text} onChange={setText} inputRef={input} />
       </Hero>
       <History query={text} few={sheet ? 5 : 12} />
-      <Examples first={first} native={reading?.record.explainLang ?? native} />
     </div>
   )
 }

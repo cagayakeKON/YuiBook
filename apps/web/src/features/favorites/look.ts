@@ -59,6 +59,9 @@ export const rowLook: CSSObject = {
   '& .reading': { fontSize: typeSize.captionSmall, lineHeight: '18px', color: quiet },
   '& .word': { fontSize: typeSize.titleMedium, lineHeight: '26px', fontWeight: 600, color: `var(--word, ${role('on-surface')})`, hyphens: 'auto' },
   '& .gloss': { ...lineClamp(2), minWidth: 0, fontSize: typeSize.bodySmall, lineHeight: '24px' },
+  // 长释义仍按原文占位，连同截断的省略号一起隐藏。灰条始终只有一行高。
+  '& button.gloss': { color: 'transparent' },
+  '& .gloss::before': { top: '50%', bottom: 'auto', height: 20, marginTop: -10 },
   '& .missing': { color: quiet },
   '& .flag': { marginRight: 6, fontSize: typeSize.captionSmall, fontWeight: 500, color: role('error') },
   '& .origin': { display: 'flex', gridColumn: '1 / -1', alignItems: 'center', gap: 8, minWidth: 0, fontSize: typeSize.captionSmall, lineHeight: '20px', color: quiet },
@@ -69,6 +72,21 @@ export const rowLook: CSSObject = {
   '& .open': { gridArea: 'open', position: 'relative', justifySelf: 'end', minWidth: 44, height: 40, padding: '0 0 0 5px', fontSize: typeSize.captionSmall, lineHeight: '20px', '&::after': { inset: '-2px 0' }, gap: 1, '& > .MuiButton-endIcon': { margin: '0 -3px 0 0', '& > svg': { width: 16, height: 16 } } },
   '&[data-kind=word]': word,
   '&:not([data-kind=word])': piece,
+  // 复习时给标签独立留位。没有标签或已经揭晓的行也沿用相同的排法。
+  '@container favorite (min-width: 213px)': {
+    '[data-review-tags] &[data-kind=word] .meaning': {
+      display: 'grid',
+      gridTemplateColumns: 'min(5.5rem, 48%) minmax(0, 1fr)',
+      '& [data-tinted]': { justifySelf: 'start', minWidth: 0, whiteSpace: 'normal' },
+      '& .gloss': { gridColumn: 2 },
+      // 多栏下，词头旁边只够把标签和释义上下排。
+      '@container favorite (290px <= width < 640px)': {
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: 'minmax(20px, auto) auto',
+        '& .gloss': { gridArea: '2 / 1' },
+      },
+    },
+  },
   [ROOMY]: {
     '&[data-kind=word]': {
       gridTemplate: '"lemma meaning sound open" auto / minmax(180px,28%) minmax(0,1fr) 44px auto',

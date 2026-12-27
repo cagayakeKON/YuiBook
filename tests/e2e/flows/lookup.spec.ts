@@ -41,6 +41,8 @@ test.describe('还没有连接 AI', () => {
     await app.start('/lookup')
     await app.lookup.ask('蜻蛉')
     await expect(app.lookup.error).toBeVisible()
+    await expect(app.lookup.error).not.toContainText('名残')
+    await expect(app.lookup.error).toContainText(text('lookup', 'error.notConnected'))
     // 查的字还在输入框里，改一改就能再查
     await expect(app.lookup.input).toHaveValue('蜻蛉')
 
@@ -97,14 +99,16 @@ test('新查询和追问都拦截空白，放大图片不发请求', async ({ ap
   expect(services.chats).toHaveLength(0)
 })
 
-test('四种预置内容可离线查询，手机没有示例入口', async ({ app }) => {
+test('独立查询首页没有示例入口，输入原文仍能离线查到四种预置内容', async ({ app, services }) => {
   await app.start('/lookup')
+  await app.goOffline(true)
+  await expect(app.lookup.home).not.toContainText(/名残|腑に落ちない|half a mind|臨時休業/)
   for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {
     await app.lookup.openPreset(kind)
-    await expect(app.lookup.result).toHaveAttribute('data-kind', kind)
     await expect(app.lookup.meaning).not.toBeEmpty()
     await app.lookup.back.click()
   }
+  expect(services.chats).toHaveLength(0)
 })
 
 test('查过的：删一条、清空，都能撤销', async ({ app }) => {
@@ -136,11 +140,32 @@ test('读书的时候查，开在旁边，关掉还在原来那一句', async ({
   await reader.showHeader()
   await reader.openLookUp()
   await expect(app.lookup.sheet).toBeVisible()
+  await expect(app.lookup.input).toBeVisible()
+  await expect(app.lookup.home).not.toContainText('名残')
   await app.lookup.ask('瓜実顔')
   await expect(app.lookup.result).toHaveAttribute('data-id', '瓜実顔')
   await app.lookup.close.click()
   await expect(app.lookup.sheet).toBeHidden()
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0001')
+})
+
+test('书内查询保留刚查的记录，首页和未查到时都不显示示例', async ({ app }) => {
+  const reader = await app.openBook('oz')
+  await reader.showHeader()
+  await reader.openLookUp()
+  const q = app.lookup
+  await q.ask('瓜実顔')
+  await expect(q.result).toHaveAttribute('data-id', '瓜実顔')
+  await q.back.click()
+  await expect(q.history('瓜実顔')).toBeVisible()
+  await expect(q.home).not.toContainText(/名残|腑に落ちない|half a mind|臨時休業/)
+  await q.ask('蜻蛉')
+  await expect(q.error).toContainText(text('lookup', 'error.notConnected'))
+  await expect(q.error).not.toContainText('名残')
+  await q.back.click()
+  await q.input.clear()
+  await q.history('瓜実顔').click()
+  await expect(q.result).toHaveAttribute('data-id', '瓜実顔')
 })
 
 /** 退一步。左上角的箭头和浏览器的返回，结果要一样 */
@@ -244,15 +269,17 @@ test.describe('桌面独立查询扉页', () => {
     await expect(app.lookup.quote).toContainText(candidates[0] ?? '')
     expect(services.chats).toHaveLength(1)
   })
-  test('默认不发起书摘请求，切换书籍，缩窄保留草稿，查看示例时收起', async ({ app, page, services }) => {
+  test('默认不发起书摘请求，切换书籍和调整窗口宽度都不显示查询示例', async ({ app, page, services }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await app.start('/lookup')
     const { quote, input } = app.lookup
     await expect(quote).toBeHidden()
+    await expect(app.lookup.home).not.toContainText('名残')
     await input.fill('名残')
     await page.setViewportSize({ width: 1239, height: 820 })
     await expect(quote).toBeHidden()
     await expect(input).toHaveValue('名残')
+    await expect(app.lookup.home).not.toContainText('臨時休業')
     await page.setViewportSize({ width: 1240, height: 820 })
     await expect(quote).toBeHidden()
     await expect(input).toHaveValue('名残')
@@ -263,19 +290,25 @@ test.describe('桌面独立查询扉页', () => {
     await expect(app.shelf.openBook).toHaveAttribute('data-id', 'alice')
     await app.nav.lookup.click()
     await expect(quote).toBeHidden()
-    await app.lookup.example('word').click()
-    await expect(app.lookup.result).toHaveAttribute('data-kind', 'word')
+    await expect(app.lookup.home).toBeVisible()
+    await expect(app.lookup.home).not.toContainText('名残')
+    await app.lookup.openPreset('word')
     await expect(quote).toBeHidden()
     await app.lookup.back.click()
+    await expect(app.lookup.history('名残')).toBeVisible()
+    await expect(app.lookup.home).not.toContainText('臨時休業')
     await expect(quote).toBeHidden()
     expect(services.chats).toHaveLength(0)
   })
 })
 
-test('移动设备即使宽于桌面断点也保留原有插画词条', async ({ app, page }) => {
+test('移动设备宽于桌面断点时保留查询输入和筛选，不显示查询示例', async ({ app, page }) => {
   await page.setViewportSize({ width: 1366, height: 1024 })
   await app.start('/lookup')
-  await expect(app.lookup.example('word')).toContainText('祭りの名残')
+  await expect(app.lookup.input).toBeVisible()
+  await expect(app.lookup.language).toBeVisible()
+  await expect(app.lookup.home.getByTestId(ids.lookup.source)).toBeVisible()
+  await expect(app.lookup.home).not.toContainText('名残')
   await expect(app.lookup.quote).toBeHidden()
 })
 

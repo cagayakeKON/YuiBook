@@ -110,7 +110,7 @@ more: 用户可能会接着问的两个问题，字符串数组
 const str=(x,n=400)=>typeof x=='string'?x.slice(0,n):typeof x=='number'?String(x):'',arr=(x,n,f)=>Array.isArray(x)?x.slice(0,n).filter(Boolean).map(f):[];
 function clean(j){const kind=['word','phrase','sentence','image'].includes(j.kind)?j.kind:'sentence';return{kind,lang:j.lang=='en'?'en':'ja',q:str(j.q,600),read:str(j.read,80),mean:str(j.mean,600),pos:str(j.pos,20)||KN[kind],note:str(j.note,500),parts:arr(j.parts,48,p=>({t:str(p.t,60),r:str(p.r,60),m:str(p.m,40),p:str(p.p,20),b:str(p.b,60)||str(p.t,60)})).filter(p=>p.t),senses:arr(j.senses,3,s=>({m:str(s.m),t:str(s.t),z:str(s.z)})),near:arr(j.near,3,s=>({t:str(s.t,60),r:str(s.r,60),m:str(s.m,80)})),gram:arr(j.gram,3,s=>({t:str(s.t,60),m:str(s.m,80),d:str(s.d)})),lines:arr(j.lines,8,s=>({t:str(s.t),m:str(s.m)})),more:arr(j.more,2,q=>({q:str(q,80)})).filter(m=>m.q)}}
 let aiP;const ai=()=>aiP??=Promise.resolve(window.claude?.use?.('sample')??null).catch(()=>null);
-const OFF='这里连不上 AI，只能查示例书里的词和下面的例子。在 claude.ai 里打开这个页面，就可以查任意内容。',why=e=>e?.code=='not_granted'?'没有允许这个页面使用 Claude，所以查不了。可以再查一次并选择允许。':e?.code=='rate_limited'?'查得太快了，过一会儿再试。':'这次没有查到，请再试一次。';
+const OFF='这里连不上 AI，可以查示例书里的词。在 claude.ai 里打开这个页面，就可以查任意内容。',why=e=>e?.code=='not_granted'?'没有允许这个页面使用 Claude，所以查不了。可以再查一次并选择允许。':e?.code=='rate_limited'?'查得太快了，过一会儿再试。':'这次没有查到，请再试一次。';
 let job=0;
 async function ask(q,blob){q=q.trim();if(!q&&!blob)return $('#fq')?.focus();const id=++job,loc=!blob&&(fav.has('q'+q)?ofK('q'+q):look(q)?ofK('w'+look(q).w.d):EX.find(r=>r.q==q)||(()=>{for(const b of books){const i=b.s.findIndex(s=>s.x==q);if(i>=0&&b.s[i].t)return ofK('s'+b.id+'-'+i)}})());if(loc)return openR(loc);
 if(Q.st=='res'&&Q.r)Q.pile.push({r:Q.r,qa:Q.qa,y:$('#find').scrollTop});Object.assign(Q,{st:'wait',r:null,q,img:blob||null,err:'',qa:[],w:null});lookup();let r=null,err='';
@@ -158,7 +158,7 @@ fav(d){const k=d.k,o=fav.has(k);if(o)fav.delete(k);else{const at=d.b?[{id:d.b},+
 $$('[data-a=fav]').forEach(b=>{const q=fav.has(b.dataset.k);b.classList.toggle('on',q);b.setAttribute('aria-pressed',q);const s=b.classList.contains('sv2')&&b.querySelector('span');if(s)s.textContent=q?'已收藏':'收藏'});
 $$('.k[data-n]').forEach(e=>e.classList.toggle('sv',fav.has('w'+yume[e.parentNode.dataset.i].w[e.dataset.n].d)));if(S.v!='read')side();if(Q.r&&!$('#find').hidden&&keyR(Q.r)==k){lookup(1);$('.sv2')?.focus({preventScroll:true})}toast(o?'已取消收藏':'已收藏')},
 /* 查询 */
-res(d){openR(ofK(d.k))},ent(d){openR(ofK(d.k))},q(d){ask(d.t)},ex(d){openR(EX[+d.n])},his(d){const x=Q.his[+d.n];openR(x.k?ofK(x.k):x.res)},qfile(){$('#qfile').click()},ask2(d){ask2(d.q)},
+res(d){openR(ofK(d.k))},ent(d){openR(ofK(d.k))},q(d){ask(d.t)},his(d){const x=Q.his[+d.n];openR(x.k?ofK(x.k):x.res)},qfile(){$('#qfile').click()},ask2(d){ask2(d.q)},
 part(d){Q.w=Q.w==+d.n?null:+d.n;lookup(1);$(`#find [data-a=part][data-n="${d.n}"]`)?.focus({preventScroll:true})},
 lback(){job++;quiet();const p=Q.pile.pop();if(p){Object.assign(Q,{st:'res',r:p.r,qa:p.qa,w:null,err:''});lookup();$('#find').scrollTop=p.y;return}if(Q.from&&S.v=='lookup'){const v=Q.from,y=Q.y;Q.from='';go2(v);setTimeout(()=>$('#'+v).scrollTop=y,30);return}Object.assign(Q,{st:'home',q:Q.err?Q.q:'',r:null,err:''});lookup();$('#fq')?.focus({preventScroll:true})},
 /* 声音 */
