@@ -42,6 +42,10 @@ export const joinedRows = (outer: number, joint: number, child = '> *'): CSSObje
   [`& ${child}:last-of-type`]: { borderBottomLeftRadius: outer, borderBottomRightRadius: outer },
 })
 /** 白底上再垫一块的底色：分段选择、小标签、一行里的加减。深色模式里要再亮一级，不然看不出来 */
+/** 手机收藏、单词详情和查询共用纸面，右上角取自当前主题的点缀色。 */
+export const phonePaper = (height: number) =>
+  `radial-gradient(ellipse 95% calc(${height}px + var(--safe-top,0px)) at 95% 0%, color-mix(in srgb,${role('accent')} 16%,transparent),transparent 94%), radial-gradient(ellipse 119% calc(${height}px + var(--safe-top,0px)) at 0% 0%, color-mix(in srgb,${role('primary-container')} 76%,transparent),transparent 98%), ${role('paper')}`
+
 export const wellColor = `light-dark(${role('surface-container')}, ${role('surface-container-high')})`
 /** 停在上面的一条，下面接一小段渐变：内容滚到它下面时慢慢变淡，不被一刀切断。写在 ::after 里 */
 export const fadeBelow = (ground: string, side = 0) => ({ content: '""', position: 'absolute', inset: `100% ${side}px auto`, height: 12, pointerEvents: 'none', background: `linear-gradient(${ground},transparent)` }) as const

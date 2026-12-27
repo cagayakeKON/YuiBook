@@ -9,6 +9,7 @@ import { shrinkImage } from '../../platform/index.ts'
 import { loadExamples } from './examples.ts'
 
 interface Snapshot {
+  localOnly: boolean
   ref: ResultRef
   scroll: number
   from: string | null
@@ -17,8 +18,11 @@ interface OpenOptions {
   direct?: boolean
   from?: string
   history?: LookupRecord
+  localOnly?: boolean
 }
 export interface LookupState {
+  /** 手机记录和已读原句只回看已有解释，补充需手动触发。 */
+  localOnly: boolean
   status: 'home' | 'waiting' | 'result' | 'error'
   query: string
   /** 这次查询的解释语言。发出后不受设置同步、换书的影响 */
@@ -45,12 +49,12 @@ export interface LookupState {
   /** 换一次内容加一。查好了接着显示，不算换 */
   turn: number
 }
-const HOME: LookupState = { status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], direct: false, from: null, turn: 0 }
+const HOME: LookupState = { localOnly: false, status: 'home', query: '', native: null, bookId: null, image: null, at: null, key: null, ref: null, part: null, error: null, pile: [], direct: false, from: null, turn: 0 }
 export const useLookup = create<LookupState>(() => HOME)
 const { getState: get, setState: set } = useLookup
 
 /** 送去看的图片最长的一边 */
-const IMAGE_SIZE = 1568
+export const IMAGE_SIZE = 1568
 let job = 0
 let pendingRef: { ref: ResultRef; options: OpenOptions; job: number } | null = null
 /** 显示结果的那一块，返回时要回到原来的位置。同一时间只有一块 */
@@ -63,7 +67,7 @@ const show = (next: Partial<LookupState>) => {
 }
 const push = (): Snapshot[] => {
   const { status, ref, pile } = get()
-  return status === 'result' && ref ? [...pile, { ref, from: get().from, scroll: scroller()?.scrollTop ?? 0 }] : pile
+  return status === 'result' && ref ? [...pile, { ref, localOnly: get().localOnly, from: get().from, scroll: scroller()?.scrollTop ?? 0 }] : pile
 }
 const remember = (ref: ResultRef) => {
   const found = resolveResult(getData(), ref)
@@ -117,7 +121,7 @@ export const lookup = {
       }
       return far !== null
     }
-    show({ status: 'result', ref: found.ref, pile: direct ? [] : push(), ...origin })
+    show({ status: 'result', localOnly: !!options.localOnly, ref: found.ref, pile: direct ? [] : push(), ...origin })
     // 换了语言时重看的是快照。保留原位置，切回来仍可回到原书。
     if (history && found.ref.type === 'free' && found.ref.saved) run(rememberLookup(history))
     else remember(found.ref)
@@ -213,7 +217,7 @@ export const lookup = {
     const { pile, error, query, direct, turn } = get()
     const last = pile.at(-1)
     if (last) {
-      set({ ...HOME, status: 'result', ref: last.ref, pile: pile.slice(0, -1), direct, from: last.from, turn: turn + 1 })
+      set({ ...HOME, status: 'result', localOnly: last.localOnly, ref: last.ref, pile: pile.slice(0, -1), direct, from: last.from, turn: turn + 1 })
       requestAnimationFrame(() => scroller()?.scrollTo({ top: last.scroll }))
       return true
     }

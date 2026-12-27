@@ -10,13 +10,13 @@ const FLICK_MIN_X = 38
 const FLICK_VELOCITY = 0.55 // px/ms
 const RUBBER_DAMP = 0.28
 
-export interface PagerState {
+export interface PagerState<Key extends string = FavoriteFilter['kind']> {
   /** 当前拖拽或动画的水平位移（CSS px） */
   offsetPx: number
   /** 相对一页宽度的进度：(-1, 1)，左滑向下一类为正，右滑向上一类为负 */
   progress: number
   /** 当前正在露出的相邻分类（按需挂载，静止时为 null） */
-  neighbor: FavoriteFilter['kind'] | null
+  neighbor: Key | null
   /** 相邻分类位于右侧（1）还是左侧（-1） */
   neighborSide: -1 | 1
   /** 当前过渡时长（ms），拖拽中或减少动画时为 0 */
@@ -49,12 +49,13 @@ export function settleDurationMs(remainingPx: number, width: number, velocityPxP
   return Math.max(140, Math.min(335, raw))
 }
 
-const IDLE: PagerState = { offsetPx: 0, progress: 0, neighbor: null, neighborSide: 1, durationMs: 0, dragging: false }
+const IDLE = { offsetPx: 0, progress: 0, neighbor: null, neighborSide: 1, durationMs: 0, dragging: false } as const
 
-export function usePager({ enabled, kind, container, onCommit }: { enabled: boolean; kind: FavoriteFilter['kind']; container: RefObject<HTMLElement | null>; onCommit(next: FavoriteFilter['kind']): void }) {
-  const [state, setState] = useState<PagerState>(IDLE)
+export function usePager<Key extends string>({ enabled, kind, container, onCommit, pages }: { enabled: boolean; kind: Key; container: RefObject<HTMLElement | null>; onCommit(next: Key): void; pages: readonly Key[] }) {
+  const [state, setState] = useState<PagerState<Key>>(IDLE)
   const timer = useRef<number | null>(null)
-  const pendingCommit = useRef<FavoriteFilter['kind'] | null>(null)
+  const pendingCommit = useRef<Key | null>(null)
+  const frame = useRef(0)
   const drag = useRef<{
     id: number
     startX: number
@@ -67,6 +68,7 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
   } | null>(null)
 
   const clearTimer = useCallback(() => {
+    cancelAnimationFrame(frame.current)
     if (timer.current !== null) {
       window.clearTimeout(timer.current)
       timer.current = null
@@ -98,17 +100,18 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
 
   /** 点击分类标签时的平滑分页过渡 */
   const goToKind = useCallback(
-    (next: FavoriteFilter['kind']) => {
+    (next: Key) => {
       if (next === kind) return
       clearTimer()
+      pendingCommit.current = null
       drag.current = null
       if (!enabled || prefersReducedMotion()) {
         setState(IDLE)
         onCommit(next)
         return
       }
-      const curIdx = PAGER_KINDS.indexOf(kind)
-      const nextIdx = PAGER_KINDS.indexOf(next)
+      const curIdx = pages.indexOf(kind)
+      const nextIdx = pages.indexOf(next)
       const width = container.current?.clientWidth || window.innerWidth || 390
       if (curIdx < 0 || nextIdx < 0 || width <= 0) {
         onCommit(next)
@@ -118,7 +121,7 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
       pendingCommit.current = next
       // 先在 0 位挂载目标页，下一帧平滑滑入
       setState({ offsetPx: 0, progress: 0, neighbor: next, neighborSide: side, durationMs: 0, dragging: false })
-      requestAnimationFrame(() => {
+      frame.current = requestAnimationFrame(() => {
         setState({ offsetPx: -side * width, progress: side, neighbor: next, neighborSide: side, durationMs: 290, dragging: false })
         timer.current = window.setTimeout(() => {
           const target = pendingCommit.current
@@ -129,12 +132,12 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
         }, 295)
       })
     },
-    [enabled, kind, container, onCommit, clearTimer],
+    [enabled, kind, container, onCommit, clearTimer, pages],
   )
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
-      if (!enabled) return
+      if (!enabled || window.getSelection()?.isCollapsed === false || container.current?.querySelector('textarea:focus')) return
       // 多指触控时取消已有拖动，避免干扰缩放
       if (drag.current !== null) {
         reset()
@@ -173,7 +176,7 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
     (e: ReactPointerEvent<HTMLElement>) => {
       const d = drag.current
       if (!d || d.id !== e.pointerId) return
-      if (window.visualViewport && window.visualViewport.scale > 1.02) {
+      if (window.getSelection()?.isCollapsed === false || (window.visualViewport && window.visualViewport.scale > 1.02)) {
         reset()
         return
       }
@@ -204,14 +207,14 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
       d.lastX = e.clientX
       d.lastT = now
 
-      const curIdx = PAGER_KINDS.indexOf(kind)
+      const curIdx = pages.indexOf(kind)
       const side: -1 | 1 = dx < 0 ? 1 : -1
-      const neighbor = PAGER_KINDS[curIdx + side] ?? null
+      const neighbor = pages[curIdx + side] ?? null
       const offsetPx = neighbor ? Math.max(-d.width, Math.min(d.width, dx)) : dx * RUBBER_DAMP
       const progress = neighbor ? -offsetPx / d.width : 0
       setState({ offsetPx, progress, neighbor, neighborSide: side, durationMs: 0, dragging: true })
     },
-    [kind, reset],
+    [kind, reset, pages],
   )
 
   const finishDrag = useCallback(
@@ -227,9 +230,9 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
       if (d.locked !== 'x') return
 
       const dx = e.clientX - d.startX
-      const curIdx = PAGER_KINDS.indexOf(kind)
+      const curIdx = pages.indexOf(kind)
       const side: -1 | 1 = dx < 0 ? 1 : -1
-      const neighbor = PAGER_KINDS[curIdx + side] ?? null
+      const neighbor = pages[curIdx + side] ?? null
       const reduced = prefersReducedMotion()
 
       if (!cancelled && neighbor && shouldCommitSwipe(dx, d.vx, d.width)) {
@@ -262,7 +265,7 @@ export function usePager({ enabled, kind, container, onCommit }: { enabled: bool
         }, duration + 16)
       }
     },
-    [kind, onCommit],
+    [kind, onCommit, pages],
   )
 
   const onPointerUp = useCallback((e: ReactPointerEvent<HTMLElement>) => finishDrag(e, false), [finishDrag])

@@ -10,7 +10,7 @@ import { clock } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, Pressable, Segmented } from '../../ui/index.ts'
-import { Card, Group } from './parts.tsx'
+import { Card, Group, onPhone, rule } from './parts.tsx'
 import { ReadFailure, StoredCard } from './StoredContent.tsx'
 import { tidyStored } from './store.ts'
 import { useModelName, useNumbers, type useUsage } from './useUsage.ts'
@@ -18,8 +18,24 @@ import { useModelName, useNumbers, type useUsage } from './useUsage.ts'
 const StackedBars = lazy(() => import('../../ui/Chart.tsx'))
 const COLORS: Record<ModelUse, string> = { speech: role('chart-1'), hear: role('chart-2'), text: role('chart-3'), decide: role('chart-4') }
 
-const Top = styled('div')({ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px 16px' })
+const Top = styled('div')({
+  [onPhone]: {
+    gap: 8,
+    '& > .MuiToggleButtonGroup-root': { flex: 'auto', background: `color-mix(in srgb, ${role('primary-container')} 42%, transparent)` },
+    '& .MuiToggleButton-root.MuiToggleButtonGroup-grouped': { minWidth: 44, paddingInline: 7, fontSize: typeSize.captionSmall },
+  },
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'space-between',
+  gap: '8px 16px',
+})
 const Total = styled('div')({
+  [onPhone]: {
+    margin: '8px 0 4px',
+    '& .what': { color: role('on-surface-variant'), fontWeight: 500 },
+    '& b': { fontWeight: 600, fontSize: typeSize.headingLarge, lineHeight: '42px' },
+    '&[data-blank]': { marginTop: 0 },
+  },
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'flex-end',
@@ -35,8 +51,27 @@ const Total = styled('div')({
 const Part = styled('section')({ marginTop: 28 })
 const Plot = styled('div')({ minHeight: 220 })
 /** 算的是哪几天、哪些设备。日期只在中间换行 */
-const Scope = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 16px', '& > div': { flex: '1 1 200px', minWidth: 0 }, '& span': { whiteSpace: 'nowrap' }, '& > button': { marginInline: -10 } })
+const Scope = styled('div')({
+  [onPhone]: { marginBottom: 10, '& > button': { minHeight: 44 } },
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '0 16px',
+  '& > div': { flex: '1 1 200px', minWidth: 0 },
+  '& span': { whiteSpace: 'nowrap' },
+  '& > button': { marginInline: -10 },
+})
 const Quiet = styled('div')({
+  [onPhone]: {
+    background: 'transparent',
+    borderRadius: 0,
+    borderTop: rule,
+    padding: '40px 10px 28px',
+    gap: 9,
+    '& > i': { display: 'grid', placeItems: 'center', width: 48, height: 48, borderRadius: corner.pill, background: role('primary-container'), color: role('on-primary-container'), marginBottom: 4 },
+    '& > b': { fontWeight: 600 },
+  },
   display: 'grid',
   placeContent: 'center',
   justifyItems: 'center',
@@ -55,6 +90,11 @@ const Quiet = styled('div')({
   '& > span': { maxWidth: '32em' },
 })
 const Uses = styled('div')({
+  [onPhone]: {
+    '& > button': { padding: '10px 12px', gap: '3px 6px', background: `color-mix(in srgb, ${role('primary-container')} 22%, ${role('paper')})`, borderRadius: corner.control },
+    '& > button[aria-pressed=true]': { background: role('primary-container'), boxShadow: `inset 0 0 0 1.5px ${role('primary')}`, color: role('on-primary-container') },
+    '& i': { width: 9, height: 9, borderRadius: '50%' },
+  },
   display: 'grid',
   gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
   gap: 8,
@@ -68,6 +108,7 @@ const Uses = styled('div')({
   '@container pane (min-width:640px)': { gridTemplateColumns: 'repeat(4,1fr)' },
 })
 const Row = styled('div')({
+  [onPhone]: { '& > .line': { height: 5, background: role('surface-container') } },
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr) auto',
   gap: '2px 16px',
@@ -113,14 +154,18 @@ function Nothing({ blank, free, onTokens }: { blank: boolean; free: number; onTo
   if (blank)
     return (
       <Quiet data-testid={ids.settings.usageEmpty} data-state="empty">
-        <Icon name="chart" size={28} />
+        <i>
+          <Icon name="chart" size={28} />
+        </i>
         <b>{t('summary.unused')}</b>
         <span>{t('usage.empty')}</span>
       </Quiet>
     )
   return (
     <Quiet data-testid={ids.settings.usageEmpty} data-state={free ? 'free' : 'none'}>
-      <Icon name="chart" size={28} />
+      <i>
+        <Icon name="chart" size={28} />
+      </i>
       <span>{free ? t('usage.free', { count: free }) : t('usage.nothing')}</span>
       {free > 0 && (
         <Button testId={ids.settings.usageTokens} variant="tonal" onClick={onTokens}>
@@ -132,7 +177,7 @@ function Nothing({ blank, free, onTokens }: { blank: boolean; free: number; onTo
 }
 
 /** 花了多少钱、用了多少 token。每种用途一个颜色，点一天或一种用途，数字跟着变 */
-export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> }) {
+export function UsageSettings({ usage, active = true }: { usage: ReturnType<typeof useUsage>; active?: boolean }) {
   const { t } = useTranslation(['settings', 'common'])
   const { rows, failed, retry } = usage
   const num = useNumbers()
@@ -148,6 +193,8 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
   const here = useAccount((s) => s.here)
   const { at, trouble, waiting } = useSync()
   const report = useMemo(() => rows && reportOf(rows, { span, by, use, slot, now }), [rows, span, by, use, slot, now])
+  // 进入整理页时保留筛选条件。返回时重新读取已存内容，避免沿用删除前的统计。
+  if (!active) return null
   if (failed) return <ReadFailure retry={retry} usage />
   if (!rows || !report) return null
   /** 一次都没有用过：画面和平时一样，图的位置写明以后这里有什么。没有东西可以换着看，就不放那些开关 */
@@ -228,7 +275,7 @@ export function UsageSettings({ usage }: { usage: ReturnType<typeof useUsage> })
           {here && trouble && <FootNote>{t('usage.offline')}</FootNote>}
         </div>
         {!blank && (
-          <Button testId={ids.settings.storedShortcut} size="small" onClick={() => tidyStored(true)}>
+          <Button testId={ids.settings.storedShortcut} data-return="stored:usage" size="small" onClick={() => tidyStored(true)}>
             {t('usage.stored.title')}
           </Button>
         )}

@@ -246,20 +246,27 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   expect(cards()).toBe(1)
 })
 
-test('收藏里点、开详情、一条条往下看、听一句，一次都不问 AI，也没有催着问的按钮', async ({ app, services }) => {
+test('收藏里点、开详情、一条条往下看、听一句，都不自动问 AI', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.start('/favorites')
   const f = app.favorites
-  for (let n = 0; n < 6; n++) await f.items.nth(n).click({ position: { x: 20, y: 20 } })
+  // 手机左边是朗读按钮，点词条正文不进入详情，也不触发声音。
+  for (let n = 0; n < 6; n++) await f.items.nth(n).click()
   await expect(f.detail.root).toHaveCount(0)
+  await expect(app.speech.ask).toBeHidden()
+  expect(await app.heard()).toEqual([])
+  await f.speak('瓜実顔').click()
+  await app.speech.system.click()
+  await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)
+  expect(services.count.said).toBe(0)
   for (const kind of ['word', 'sentence', 'grammar'] as const) {
     await f.kind(kind).click()
     await f.open((await f.items.first().getAttribute('data-id')) ?? '')
     for (let n = 0; n < 2; n++) await f.detail.next.click()
     await expect(f.detail.count).toHaveText(/^3 /)
     await app.page.waitForTimeout(400)
-    // 能按的都是收藏自己的，没有一个会去问 AI
+    // 翻词不触发补充或自动展开追问。
     const named = await f.detail.root.locator('button').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
     expect(named.filter((id) => !id.startsWith('favorites-'))).toEqual([])
     for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
@@ -268,13 +275,13 @@ test('收藏里点、开详情、一条条往下看、听一句，一次都不�
   expect(services.chats).toHaveLength(0)
 })
 
-test('没有连接 AI 时，收藏的详情照样看得全，不催人连接', async ({ app }) => {
+test('没有连接 AI 时单词详情保留原句和释义，只有手机显示设置入口', async ({ app, page }) => {
   await app.start('/favorites')
   const f = app.favorites
   await f.open('瓜実顔')
   await expect(f.detail.meaning).toContainText('瓜子脸')
   await expect(f.detail.source).toContainText('夢十夜')
-  await app.page.waitForTimeout(400)
+  await expect(page.getByTestId(ids.favorites.wordSetup)).toHaveCount((page.viewportSize()?.width ?? 0) < 600 ? 1 : 0)
   for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
 })
 
@@ -302,7 +309,7 @@ test('查询：打字、图片都能问，问过的不再请求；接着问的�
   await app.lookup.back.click()
 
   const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 200, height: 300 }).toDataURL('image/png').split(',')[1] ?? '')
-  await app.lookup.imageFile.setInputFiles({ name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
+  await app.lookup.selectImage({ name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
   await expect(app.lookup.meaning).toContainText('今天休息')
   await app.lookup.save.click()
   await app.lookup.back.click()

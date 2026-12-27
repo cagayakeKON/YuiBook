@@ -11,6 +11,8 @@ export class Favorites extends Base {
   readonly showReading = this.get(ids.favorites.showReading)
   readonly showTags = this.get(ids.favorites.showTags)
   readonly showMeaning = this.get(ids.favorites.showMeaning)
+  readonly conceal = this.get(ids.favorites.conceal)
+  reveal = (text: string) => this.get(ids.favorites.reveal, text)
   readonly showQuote = this.get(ids.favorites.showQuote)
   readonly compact = this.get(ids.favorites.density, 'compact')
   readonly columnButtons = this.get(ids.favorites.columns)
@@ -43,7 +45,7 @@ export class Favorites extends Base {
       .locator('ul[data-columns]')
       .first()
       .evaluate((list) =>
-        getComputedStyle(list)
+        getComputedStyle(list.closest('[data-dual-pair]') ?? list)
           .gridTemplateColumns.split(' ')
           .map((w) => Math.round(Number.parseFloat(w))),
       )
@@ -60,6 +62,9 @@ export class Favorites extends Base {
   /** 标题旁边的来源。一项的名字写成 all、book:编号、from:own、by:谁、tag:编号 */
   readonly filter = {
     button: this.get(ids.favorites.filter),
+    searchToggle: this.get(ids.favorites.filterSearchToggle),
+    allTags: this.get(ids.favorites.filterTagAll),
+    tagBack: this.get(ids.favorites.filterTagBack),
     panel: this.get(ids.favorites.filterPanel),
     searchSource: this.get(ids.favorites.searchSource),
     searchTag: this.get(ids.favorites.searchTag),

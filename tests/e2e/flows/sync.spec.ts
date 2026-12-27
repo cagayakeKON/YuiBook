@@ -250,7 +250,12 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     await app.settings.dismiss()
 
     await expect.poll(other.color, { timeout: 15_000 }).toBe(crimsonColor)
-    await other.shelf.spine('oz').click()
+    if (await other.shelf.expand.isVisible()) {
+      // 手机上只露出相邻书籍，从完整书库选远处的一本。
+      await other.shelf.expand.click()
+      await other.shelf.openMenu('oz')
+      await other.shelf.preview.click()
+    } else await other.shelf.spine('oz').click()
     await expect(other.shelf.openBook).toHaveAttribute('data-id', 'oz')
     expect(await other.color()).toBe(crimsonColor)
 

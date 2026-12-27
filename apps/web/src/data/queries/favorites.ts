@@ -1,10 +1,12 @@
 import { NATIVE } from '@yuibook/languages'
 import { type FavoriteKind, type FavoriteRecord, favoriteId, type GrammarPoint, type LookupResult, type RecordOf, type Word, wordClass } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
+import type { Found } from '../find.ts'
 import type { Book, DictionaryEntry, Library, Place, Sentence } from '../library.ts'
 import { wordKey, wordText } from '../library.ts'
 import type { DataState } from '../store.ts'
 import { markText, markWord, type Segment } from './segments.ts'
+import { positionOf } from './shelf.ts'
 
 export type Tag = RecordOf['tags']
 
@@ -200,6 +202,60 @@ const splitAt = (text: string, part: string): Segment[] => {
 
 export const allFavorites = (state: Pick<DataState, 'library' | 'records'>): FavoriteView[] => [...state.records.favorites.values()].sort((a, b) => b.createdAt - a.createdAt).map((f) => favoriteView(state, f))
 export const allTags = (records: DataState['records']): Tag[] => [...records.tags.values()].sort((a, b) => a.order - b.order)
+
+/** 当前已装入本机的词索引。仅列阅读进度内的原文，收藏出处即使回读过也单独保留。 */
+export function wordEncounters(state: Pick<DataState, 'library' | 'records'>, v: FavoriteView, far: readonly Found[] = []) {
+  const positions = new Map<Book, number>()
+  const seen = new Set<string>()
+  const out: (Place & { key: string } & ({ word: Word } | { excerpt: string }))[] = []
+  const entry = state.library.words.get(wordKey(v.lang, v.text))
+  for (const p of entry?.places ?? []) {
+    const { book, index, word } = p
+    if (v.place?.book.id === book.id && v.place.index === index) continue
+    if (book.record.explainLang !== (v.record.explainLang ?? NATIVE)) continue
+    if (v.reading && word.lemmaReading && v.reading !== word.lemmaReading) continue
+    if (!positions.has(book)) positions.set(book, positionOf(state, book))
+    if (index > (positions.get(book) ?? -1)) continue
+    const sentence = book.sentences[index]
+    if (!sentence) continue
+    const key = `${book.id}/${sentence.id}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ ...p, key })
+  }
+  for (const { book, index, id, text } of far) {
+    if (book.record.explainLang !== (v.record.explainLang ?? NATIVE) || (v.place?.book.id === book.id && v.place.index === index)) continue
+    if (!positions.has(book)) positions.set(book, positionOf(state, book))
+    const key = `${book.id}/${id}`
+    if (index > (positions.get(book) ?? -1) || seen.has(key) || book.sentences[index]) continue
+    seen.add(key)
+    out.push({ book, index, key, excerpt: text })
+  }
+  return out
+}
+
+/** 生成只用于展示的上下文。编辑、标签、笔记仍绑定收藏原件。 */
+export function encounterView(v: FavoriteView, p: ReturnType<typeof wordEncounters>[number]): FavoriteView {
+  const { book, index } = p
+  if ('excerpt' in p) return { ...v, book, bookTitle: book.title, place: { book, index }, line: markText(p.excerpt, v.text), sentence: p.excerpt, translation: '', meaning: '', detail: '' }
+  const { word } = p
+  const s = book.sentences[index]
+  if (!s) return v
+  return {
+    ...v,
+    book,
+    bookTitle: book.title,
+    place: { book, index },
+    line: markWord(s, v.text, word.lemmaReading),
+    sentence: s.text,
+    translation: s.translation,
+    reading: word.lemmaReading || v.reading,
+    meaning: word.meaning,
+    detail: word.note,
+    unusual: !!word.dictionaryReading,
+    record: { ...v.record, pos: word.pos, type: word.type, form: word.form },
+  }
+}
 
 export function favoriteMatch(v: FavoriteView, query: string) {
   const q = query.trim().toLowerCase()

@@ -154,7 +154,7 @@ for (const lang of ['en', 'ja'] as const) {
     await native(app, lang)
     await app.nav.lookup.click()
     for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {
-      await app.lookup.example(kind).click()
+      await app.lookup.openPreset(kind)
       await expect(app.lookup.result).toHaveAttribute('data-kind', kind)
       await expect(app.lookup.meaning).not.toBeEmpty()
       if (kind === 'image') {

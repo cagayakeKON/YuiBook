@@ -1,20 +1,25 @@
 import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
 import { wordClass } from '@yuibook/shared'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteView, loadChapters, unread, useData } from '../../data/index.ts'
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, role, SAFE_TOP, typeSize, wordColors } from '../../theme/index.ts'
-import { ActionMenu, BookText, IconButton, Term, useMenu } from '../../ui/index.ts'
+import { corner, ellipsis, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden, wordColors } from '../../theme/index.ts'
+import { ActionMenu, BookText, IconButton, Marked, Pressable, Term, useMenu } from '../../ui/index.ts'
+import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { PANE } from './columns.ts'
 import { Excerpt } from './Excerpt.tsx'
 import { Extras } from './Extras.tsx'
-import { RULE } from './look.ts'
+import { phonePaper, RULE } from './look.ts'
+import { markedLine } from './markedLine.ts'
 import { Noting } from './Noting.tsx'
+import { usePager } from './usePager.ts'
 import { useRowActions } from './useRowActions.ts'
+import { useWordPlaces, WordPlaces } from './WordPlaces.tsx'
+import { WordStudy } from './WordStudy.tsx'
 
 /** 宽的时候在列表右边；窄的时候盖住整个画面。是同一个元素，转过屏幕时正在写的不会丢 */
 const Root = styled('section')({
@@ -28,6 +33,24 @@ const Root = styled('section')({
   background: role('paper'),
   color: role('on-surface'),
   outline: 'none',
+  '&[data-word-page]': {
+    background: phonePaper(325),
+    // 只有正文滚动。展开释义、定位输入框时，浏览器不能把顶栏一起滚走。
+    overflow: 'clip',
+    paddingInline: `${SAFE_LEFT} ${SAFE_RIGHT}`,
+    '& > header': {
+      minHeight: `calc(58px + ${SAFE_TOP})`,
+      paddingInline: 12,
+      border: 0,
+      gap: 3,
+      '& .name': visuallyHidden,
+      '& small': { margin: 0, fontSize: typeSize.caption, textAlign: 'center', minWidth: 47, color: role('on-surface-variant') },
+      '& small b': { fontSize: typeSize.body, color: role('on-surface') },
+      '& .pinned + small': visuallyHidden,
+      '& > button:last-child svg': { transform: 'rotate(90deg)' },
+      '& .pinned': { minHeight: 44, minWidth: 44, justifyContent: 'center', maxWidth: '38%', display: 'flex', alignItems: 'center', fontSize: typeSize.subtitle, fontWeight: 600, '& span': ellipsis },
+    },
+  },
   '&[data-full]': { position: 'absolute', zIndex: 2, inset: 0, width: 'auto', marginLeft: 0, borderRadius: 0 },
 })
 const Bar = styled('header')({
@@ -46,6 +69,16 @@ const Bar = styled('header')({
   '[data-full] > &': { paddingTop: SAFE_TOP, minHeight: `calc(54px + ${SAFE_TOP})`, paddingLeft: 4 },
 })
 const Body = styled('div')({ flex: 1, minHeight: 0, padding: '0 21px 24px', overflow: 'hidden auto', overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollbarColor: `${role('outline-variant')} transparent`, scrollPaddingBlock: '16px 30px', '& > div': { maxWidth: 680, margin: '0 auto' } })
+const Track = styled('div')({
+  flex: 1,
+  minHeight: 0,
+  display: 'flex',
+  position: 'relative',
+  '[data-word-page] &': { touchAction: 'pan-y pinch-zoom' },
+  // Android WebView 按手指遇到的第一个滚动容器判断手势，只给外层设会在横滑时收到 pointercancel。
+  '[data-word-page] & > div': { minWidth: 0, touchAction: 'pan-y pinch-zoom', padding: '0 clamp(19px,6.4vw,30px) 24px' },
+  '& > [data-neighbor]': { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' },
+})
 const Head = styled('div')({
   padding: '17px 0 18px',
   overflowWrap: 'anywhere',
@@ -55,15 +88,41 @@ const Head = styled('div')({
   '& > .meaning': { margin: '8px 0 0', fontSize: typeSize.body, lineHeight: '26px', textWrap: 'pretty', '& > :not(:last-child)': { marginRight: 9, verticalAlign: 1 }, '&[data-state=none]': { color: role('on-surface-variant') } },
   '& > .usage': { margin: '5px 0 0', fontSize: typeSize.captionSmall, lineHeight: 1.7, whiteSpace: 'pre-line', color: role('on-surface-variant'), textWrap: 'pretty' },
   '& > .word > h2[data-kind=grammar]': { color: role('primary') },
+  '[data-word-page] &': {
+    textAlign: 'left',
+    padding: '10px 0 14px',
+    '& > .reading': { fontSize: typeSize.body, letterSpacing: '.11em', color: role('primary'), lineHeight: 1.55 },
+    '& > .word': {
+      minHeight: 56,
+      margin: '4px 0 0',
+      justifyContent: 'space-between',
+      gap: 12,
+      '& > h2': {
+        fontSize: 'clamp(38px,12.3vw,48px)',
+        color: `color-mix(in srgb,${role('on-surface')} 84%,${role('primary')})`,
+        lineHeight: 1.2,
+        letterSpacing: '.035em',
+        textWrap: 'balance',
+        '&:lang(en)': { fontSize: 'clamp(28px,9.5vw,40px)', letterSpacing: 0 },
+        '&[data-long]': { fontSize: typeSize.headingSmall, letterSpacing: 0 },
+      },
+      '& button': { width: 44, height: 44, background: `color-mix(in srgb,${role('paper')} 85%,transparent)`, '--icon-fg': role('primary'), '&::after': { inset: 0 } },
+    },
+    '& > .meaning': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px 11px', fontSize: typeSize.titleSmall, fontWeight: 600, marginTop: 10, lineHeight: 1.48, '& > :not(:last-child)': { marginRight: 0 }, '& > :last-child': { order: -1 } },
+    '& > .usage': { fontSize: typeSize.caption, marginTop: 5, textWrap: 'pretty' },
+    '& > .inflection': { fontSize: typeSize.bodySmall, color: role('on-surface-variant'), marginTop: 7, '& mark': { background: role('primary-container'), color: role('on-primary-container') } },
+  },
 })
 
-function Heading({ v }: { v: FavoriteView }) {
+export function Heading({ v, wordPage = false, query = false }: { v: FavoriteView; wordPage?: boolean; query?: boolean }) {
   const { t } = useTranslation(['favorites', 'common'])
   const lang = language(v.lang)
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
   const facts = useWordFacts(v.lang, word)
   if (v.kind === 'sentence') return <Head sx={{ py: '9px' }} />
   const isWord = v.kind === 'word'
+  const line = wordPage ? markedLine(v) : []
+  const form = line.find((part) => part.mark)?.text
   const reading = isWord ? v.reading || facts.reading || '' : ''
   return (
     <Head>
@@ -73,14 +132,20 @@ function Heading({ v }: { v: FavoriteView }) {
         </BookText>
       )}
       <div className="word">
-        <BookText as="h2" lang={lang} data-testid={ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 ? '' : undefined}>
+        <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && lang.code === 'ja' && Array.from(v.text).length >= 6) ? '' : undefined}>
           {v.text}
         </BookText>
-        {isWord && <SpeakWord testId={ids.favorites.detailSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={20} />}
+        {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={wordPage ? 23 : 20} />}
+        {query && !isWord && <SpeakButton testId={ids.lookup.speak} clip={{ text: v.text, lang: v.lang }} iconSize={23} />}
       </div>
+      {form && form !== v.text && (
+        <BookText as="p" lang={lang} className="inflection">
+          <Marked parts={[{ text: form, mark: true }]} />
+        </BookText>
+      )}
       <p className="meaning" data-testid={ids.favorites.detailMeaning} data-state={v.meaning ? undefined : 'none'}>
         {isWord ? <WordTags lang={v.lang} native={v.record.explainLang} word={word} /> : <Term id="grammar">{t('common:kind.grammar')}</Term>}
-        <span>{v.meaning || t('noMeaning')}</span>
+        <span data-testid={query ? ids.lookup.meaning : undefined}>{v.meaning || t('noMeaning')}</span>
       </p>
       {v.detail && v.detail !== v.meaning && <p className="usage">{v.detail}</p>}
     </Head>
@@ -89,6 +154,8 @@ function Heading({ v }: { v: FavoriteView }) {
 
 export interface DetailProps {
   v: FavoriteView
+  phone: boolean
+  list: FavoriteView[]
   /** 在现在这个列表里是第几条，已经不在里面的是 -1 */
   at: number
   total: number
@@ -97,12 +164,14 @@ export interface DetailProps {
   onClose(): void
   onStep(by: 1 | -1): void
 }
-export function Detail({ v, at, total, full, onClose, onStep }: DetailProps) {
+export function Detail({ v, phone, list, at, total, full, onClose, onStep }: DetailProps) {
   const { t } = useTranslation(['favorites', 'common'])
   const more = useMenu()
+  const formMenu = useMenu()
   const actions = useRowActions()
   const root = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const [pinned, setPinned] = useState(false)
   // 那一章还没有读进来的，读进来，出处和高亮才是书里现在的样子
   const book = useData((s) => unread(s, { type: 'favorite', id: v.id })?.bookId)
   const chapter = useData((s) => unread(s, { type: 'favorite', id: v.id })?.chapter)
@@ -113,6 +182,7 @@ export function Detail({ v, at, total, full, onClose, onStep }: DetailProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 换一条就从头看起
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
+    setPinned(false)
   }, [v.id])
   // 占满画面的，读屏软件和键盘从这里接着走；在旁边的，焦点留在列表里
   useEffect(() => {
@@ -125,33 +195,79 @@ export function Detail({ v, at, total, full, onClose, onStep }: DetailProps) {
       if (document.activeElement === document.body) root.current?.focus({ preventScroll: true })
     })
   }
+  const wordPage = phone && v.kind === 'word'
+  const encounters = useWordPlaces(v, wordPage)
+  const shown = wordPage ? encounters.shown : v
+  const pages = useMemo(() => list.slice(Math.max(0, at - 1), at + 2).map((item) => item.id), [list, at])
+  const pager = usePager({
+    enabled: wordPage && at >= 0,
+    kind: v.id,
+    pages,
+    container: root,
+    onCommit: (id) => {
+      if (list[at + 1]?.id === id) step(1)
+      else if (list[at - 1]?.id === id) step(-1)
+    },
+  })
+  const { offsetPx, neighbor, neighborSide, durationMs } = pager.state
+  const adjacent = neighbor ? list[at + neighborSide] : null
+  const move = (by: 1 | -1) => {
+    const id = list[at + by]?.id
+    if (wordPage && id) pager.goToKind(id)
+    else step(by)
+  }
   const { edit, copy, remove } = actions(v)
   // 占满画面时，这就是这一页的标题
   const Name = full ? 'h1' : 'h2'
   return (
-    <Root ref={root} tabIndex={-1} data-testid={ids.favorites.detail} data-id={v.text} data-full={full ? '' : undefined} aria-label={t(`detailTitle.${v.kind}`)}>
+    <Root data-word-page={wordPage ? '' : undefined} ref={root} tabIndex={-1} data-testid={ids.favorites.detail} data-id={v.text} data-full={full ? '' : undefined} aria-label={t(`detailTitle.${v.kind}`)}>
       <Bar>
         {full && <IconButton testId={ids.favorites.detailBack} icon="back" label={t('detailBack')} onClick={onClose} />}
         <Name className="name">{t(`detailTitle.${v.kind}`)}</Name>
-        {at >= 0 && <small data-testid={ids.favorites.detailCount}>{`${at + 1} / ${total}`}</small>}
+        {!wordPage && at >= 0 && <small data-testid={ids.favorites.detailCount}>{`${at + 1} / ${total}`}</small>}
         <i />
-        <IconButton testId={ids.favorites.detailPrevious} icon="chevronUp" label={t('previous')} disabled={at <= 0} onClick={() => step(-1)} />
-        <IconButton testId={ids.favorites.detailNext} icon="chevronDown" label={t('next')} disabled={at < 0 || at >= total - 1} onClick={() => step(1)} />
+        <IconButton testId={ids.favorites.detailPrevious} icon={wordPage ? 'chevronLeft' : 'chevronUp'} label={t('previous')} disabled={at <= 0} onClick={() => move(-1)} />
+        {wordPage && pinned && (
+          <Pressable className="pinned" data-testid={ids.favorites.detailTop} aria-label={t('study.top', { text: v.text })} onClick={() => body.current?.scrollTo({ top: 0 })}>
+            <BookText as="span" lang={v.lang}>
+              {v.text}
+            </BookText>
+          </Pressable>
+        )}
+        {wordPage && at >= 0 && (
+          <small data-testid={ids.favorites.detailCount} aria-live="polite">
+            <b>{at + 1}</b>
+            {` / ${total}`}
+          </small>
+        )}
+        <IconButton testId={ids.favorites.detailNext} icon={wordPage ? 'chevronRight' : 'chevronDown'} label={t('next')} disabled={at < 0 || at >= total - 1} onClick={() => move(1)} />
+        {wordPage && <i />}
         <IconButton testId={ids.favorites.detailMore} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
         {!full && <IconButton testId={ids.favorites.detailClose} icon="close" label={t('detailClose')} onClick={onClose} />}
       </Bar>
-      <Body ref={body}>
-        <Colored data-class={v.kind === 'word' ? wordClass(v.record) : undefined}>
-          <Heading v={v} />
-          <Excerpt v={v} />
-          <Noting key={v.id} v={v} />
-          <Extras v={v} />
-          {v.record.sample && <Sample>{t('sample')}</Sample>}
-        </Colored>
-      </Body>
+      <Track {...(wordPage ? pager.handlers : {})} style={wordPage && (offsetPx || durationMs) ? { transform: `translate3d(${offsetPx}px,0,0)`, transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.22,1,.36,1)` : 'none' } : undefined}>
+        <Body ref={body} data-word-scroll={wordPage ? '' : undefined} onScroll={wordPage ? (e) => setPinned(e.currentTarget.scrollTop > 109) : undefined}>
+          <Colored data-class={shown.kind === 'word' ? wordClass(shown.record) : undefined}>
+            <Heading v={shown} wordPage={wordPage} />
+            <Excerpt key={v.id} v={shown} wordPage={wordPage} onForm={formMenu.open} />
+            <Noting key={v.id} v={v} wordPage={wordPage} places={wordPage ? <WordPlaces v={v} view={encounters} /> : null} />
+            {wordPage ? <WordStudy key={v.id} v={v} shown={shown} formMenu={formMenu} /> : <Extras v={v} />}
+            {v.record.sample && <Sample data-hidden={wordPage ? '' : undefined}>{t('sample')}</Sample>}
+          </Colored>
+        </Body>
+        {wordPage && adjacent && (
+          <Body inert aria-hidden="true" data-neighbor="" style={{ transform: `translate3d(${neighborSide * 100}%,0,0)` }}>
+            <Colored data-class={adjacent.kind === 'word' ? wordClass(adjacent.record) : undefined}>
+              <Heading v={adjacent} wordPage={adjacent.kind === 'word'} />
+              <Excerpt v={adjacent} wordPage={adjacent.kind === 'word'} />
+              <Noting v={adjacent} wordPage={adjacent.kind === 'word'} />
+            </Colored>
+          </Body>
+        )}
+      </Track>
       <ActionMenu control={more} label={t('common:action.more')} groups={[[edit, copy], [remove]]} />
     </Root>
   )
 }
 const Colored = styled('div')(wordColors())
-const Sample = styled('p')({ margin: '14px 0 0', fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant') })
+const Sample = styled('p')({ '&[data-hidden]': visuallyHidden, margin: '14px 0 0', fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant') })

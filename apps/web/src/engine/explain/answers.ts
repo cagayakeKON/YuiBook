@@ -155,9 +155,20 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
       const key = cardKey(want)
       return once(key, fresh, async (show) => {
         const have = await findCard(want)
-        if (have?.result && !fresh) return { result: have.result, undo: nothing }
+        // 排到本次请求时，别的标签页可能已经把旧词条补充好了。
+        if (have?.result && !fresh && (!want.study || have.result.collocations !== undefined)) return { result: have.result, undo: nothing }
         const known: Known = { kind: want.kind, query: want.text, lang: want.lang, native: want.native, reading: want.reading || (want.said ?? ''), pos: want.pos, type: want.type }
         const { result, answer } = await request(cardPrompt(want), known, ABOUT.card, bookId, (part) => show({ part }))
+        if (want.study) {
+          // 空数组表示已查过但没有合适搭配。补齐旧词条时保留原有例句和近义词。
+          result.collocations ??= []
+          const previous = have?.result
+          if (previous) {
+            result.senses = [...previous.senses, ...result.senses.filter((s) => !previous.senses.some((p) => p.text === s.text))]
+            result.related.push(...previous.related.filter((p) => !result.related.some((s) => s.text === p.text)))
+            result.note = result.note || previous.note
+          }
+        }
         // 问的时候不知道读音的，按回答里的读音存
         const at = have?.key ?? cardKey({ ...want, reading: want.reading || readingFor(want.kind, result) })
         show({ part: result })

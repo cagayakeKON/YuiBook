@@ -52,8 +52,10 @@ function Editor({ open }: { open: boolean }) {
       if (same) merged[r.id] = same.id
       else tags.push({ id: r.id, name })
     }
-    run(saveTags({ tags, merged }))
-    toast(t('tag.saved'))
+    const undo = run(saveTags({ tags, merged }))
+    // 重命名和新增只提示成功，删除或合并既有标签时保留恢复入口。
+    const removed = start.some((old) => !tags.some((tag) => tag.id === old.id))
+    toast(t('tag.saved'), removed ? { label: t('common:action.undo'), run: undo } : undefined)
   }
   const remove = (n: number) => {
     setRows((r) => r.filter((_, i) => i !== n))

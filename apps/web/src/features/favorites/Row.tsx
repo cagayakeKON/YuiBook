@@ -12,6 +12,7 @@ import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
 import { phoneWordLook, rowLook } from './look.ts'
 import { summaryLine } from './markedLine.ts'
+import { Answer } from './Review.tsx'
 import { useFavorites } from './store.ts'
 
 /** 一条。都在同一张纸上，条和条之间只有一道细线，不各画各的卡片 */
@@ -90,10 +91,10 @@ function WordRow({ v, query, picking, quote, source, display }: Shown & { quote:
           <span className="meaning">
             {display.tags && <WordTags lang={v.lang} native={v.record.explainLang} word={word} />}
             {display.meaning && (
-              <span className="gloss">
+              <Answer className="gloss" v={v}>
                 <Flag v={v} />
                 {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
-              </span>
+              </Answer>
             )}
           </span>
         )}
@@ -131,10 +132,10 @@ function PieceRow({ v, query, picking, mixed, display }: Shown & { mixed: boolea
           <Found text={v.text} query={query} />
         </BookText>
         {display.meaning && (
-          <span className="translation">
+          <Answer className="translation" v={v}>
             <Flag v={v} />
             {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
-          </span>
+          </Answer>
         )}
       </span>
       {!picking && v.kind === 'sentence' && (

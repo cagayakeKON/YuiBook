@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { language } from '@yuibook/languages'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
 import { useRef, useState } from 'react'
@@ -31,6 +32,7 @@ import { OtherLanguages } from './Waiting.tsx'
 const wordsHere = (r: ResultView): Word[] => (r.here && r.place ? (r.place.book.sentences[r.place.index]?.words.filter((w) => w.lemma === r.query && (!r.reading || !w.lemmaReading || w.lemmaReading === r.reading)) ?? []) : [])
 
 const Sheet = styled('div')({
+  '@media (max-width:599.95px)': { background: 'transparent', borderRadius: 0, overflow: 'visible' },
   background: role('paper'),
   borderRadius: corner.surface,
   overflow: 'hidden',
@@ -46,6 +48,7 @@ const SecHead = styled('div')({
   '& > small': { fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant') },
 })
 const CardPad = styled('div')({
+  '@media (max-width:599.95px)': { padding: '10px 7px 15px' },
   padding: '18px 18px 18px',
   '@container lookup-main (min-width: 560px)': { padding: '20px 24px 22px' },
 })
@@ -57,6 +60,7 @@ const TopRow = styled('div')({
   '& > .head': { flex: 1, minWidth: 0 },
 })
 const HeadActions = styled('div')({
+  '@media (max-width:599.95px)': { margin: 0, '& .more svg': { transform: 'rotate(90deg)' }, '&[data-voice]': { borderRadius: '50%', background: role('paper'), alignSelf: 'center', marginLeft: 8, boxShadow: `0 2px 10px color-mix(in srgb,${role('primary')} 8%,transparent)` } },
   display: 'flex',
   alignItems: 'center',
   flex: 'none',
@@ -66,6 +70,7 @@ const HeadActions = styled('div')({
   '& .more': { color: role('on-surface-variant') },
 })
 const ReadingLine = styled('div')({
+  '@media (max-width:599.95px)': { color: role('primary'), fontSize: typeSize.body, marginBottom: 7 },
   display: 'block',
   fontSize: typeSize.caption,
   lineHeight: '20px',
@@ -74,6 +79,7 @@ const ReadingLine = styled('div')({
   marginBottom: 4,
 })
 const HeadWord = styled('h1')({
+  '@media (max-width:599.95px)': { fontSize: 'clamp(36px,10.6vw,45px)', '&[data-long]': { fontSize: 27 } },
   display: 'block',
   fontSize: 'clamp(28px, 6.4cqi, 38px)',
   lineHeight: 1.32,
@@ -130,6 +136,7 @@ const Spots = styled('div')({ marginTop: 10, display: 'grid', gap: 6 })
 
 /** 嵌入顶部结果卡底部的原书例句，突出显示来源与回书入口 */
 const MatchedSource = styled('div')({
+  '@media (max-width:599.95px)': { padding: '14px 7px', background: 'transparent' },
   borderTop: `1px solid ${role('outline-variant')}`,
   padding: '10px 18px 18px',
   '@container lookup-main (min-width: 560px)': { padding: '12px 24px 20px' },
@@ -174,7 +181,8 @@ const SourceButton = styled(Button)({
 })
 
 /** 右上角动作：朗读、收藏、更多 */
-function TopActions({ r, writing = false, hideSpeak = false }: { r: ResultView; writing?: boolean; hideSpeak?: boolean }) {
+export function TopActions({ r, writing = false, hideSpeak = false, inBar = false }: { r: ResultView; writing?: boolean; hideSpeak?: boolean; inBar?: boolean }) {
+  const voiceOnly = useMediaQuery((theme) => theme.breakpoints.down('sm')) && !writing && !inBar
   const { t } = useTranslation(['lookup', 'explain', 'common'])
   const go = useGo()
   const menu = useMenu()
@@ -192,14 +200,20 @@ function TopActions({ r, writing = false, hideSpeak = false }: { r: ResultView; 
     const head = r.reading ? t('copyWithReading', { text: r.query, reading: r.reading }) : r.query
     toast((await copyText([head, r.meaning, r.note].filter(Boolean).join('\n'))) ? t('common:message.copied') : t('common:message.copyFailed'))
   }
-  return (
-    <HeadActions>
+  const voice = (
+    <>
       {!hideSpeak &&
         (r.kind === 'word' ? (
           <SpeakWord testId={ids.lookup.speak} lang={r.lang} word={{ lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }} unusual={r.unusual} />
         ) : (
           <SpeakButton testId={ids.lookup.speak} clip={place && r.kind === 'sentence' ? clipOf(place.book, place.index) : { text: r.query, lang: r.lang, reading: r.reading }} />
         ))}
+    </>
+  )
+  if (voiceOnly) return hideSpeak ? null : <HeadActions data-voice="">{voice}</HeadActions>
+  return (
+    <HeadActions>
+      {voice}
       <IconButton testId={ids.lookup.save} icon="bookmark" size="medium" disabled={writing} pressed={saved} label={saved ? t('common:action.saved') : t('common:action.favorite')} onClick={() => toggle(r.draft)} />
       <IconButton className="more" testId={ids.lookup.more} icon="more" size="medium" disabled={writing} label={t('common:action.more')} aria-haspopup="menu" onClick={menu.open} />
       <ActionMenu
@@ -1071,6 +1085,7 @@ export function useStandaloneFollowUp(r: ResultView) {
 }
 
 const FollowDock = styled('div')({
+  '@media (max-width:599.95px)': { background: role('paper') },
   flex: 'none',
   background: role('surface'),
   borderTop: `1px solid color-mix(in srgb, ${role('outline-variant')} 55%, transparent)`,
@@ -1163,6 +1178,25 @@ const WideBody = styled('div')({
     alignItems: 'start',
   },
 })
+
+/** 手机文字详情中只有查询独有的交互留在这里。 */
+export function PhoneResultExtras({ whole }: { whole: Whole }) {
+  const { t } = useTranslation('lookup')
+  const { r } = whole
+  const sentence = r.kind === 'sentence'
+  return (
+    <>
+      {sentence && <SentenceAnswerCard whole={whole} writing={false} />}
+      {!sentence && !whole.study && <StandaloneSenses whole={whole} />}
+      {whole.meaning === 'none' && !!r.query && <OtherLanguages query={r.query} native={nativeOf(r)} />}
+      {r.parts.length >= (sentence ? 1 : 2) && <TokenBreakdown r={r} asking={whole.asking} title={t(sentence ? 'section.tokens' : 'section.parts')} />}
+      {!sentence && <MoreSources r={r} />}
+      <StandaloneSurroundings r={r} />
+      <StandaloneGrammar r={r} />
+      {sentence && <StandaloneRelated r={r} />}
+    </>
+  )
+}
 
 export function StandaloneResultBody({ whole, writing = false, followUp }: { whole: Whole; writing?: boolean; followUp: ReturnType<typeof useStandaloneFollowUp> }) {
   const { t } = useTranslation(['lookup', 'favorites'])

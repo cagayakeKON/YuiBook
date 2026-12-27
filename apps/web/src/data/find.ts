@@ -18,6 +18,21 @@ export function findSentences(books: readonly Book[], query: string): Found[] {
   return books.flatMap((book) => book.sentences.flatMap((s) => (s && (hit(s.text, q) || hit(s.translation, q)) ? [{ book, index: s.index, id: s.id, text: s.text, translation: s.translation }] : [])))
 }
 
+/** 查询首页只查阅读进度以内的句子。不为联想加载正文或生成解释。 */
+export function readPassages(book: Book, through: number, query: string): Found[] {
+  const q = query.trim().toLowerCase()
+  if (!q || through < 0) return []
+  const found: Found[] = []
+  for (let index = 0; index <= through && index < book.sentences.length; index++) {
+    const s = book.sentences[index]
+    if (!s) continue
+    if (hit(s.text, q) || hit(s.translation, q) || s.words.some((w) => hit(w.lemma, q) || hit(w.reading ?? '', q) || hit(w.lemmaReading ?? '', q) || hit(w.meaning, q))) {
+      found.push({ book, index, id: s.id, text: s.text, translation: s.translation })
+    }
+  }
+  return found
+}
+
 /** 找东西用的那一份很小，只保留最近用过的 64 份 */
 export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
   const packs = new Map<string, Promise<FindPack | null>>()
@@ -40,9 +55,10 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
   const waiting = (book: Book) => book.chapters.filter((c) => !c.blocks && c.done && c.count)
   const numberOf = (id: string) => Number(id.slice(id.indexOf('-') + 1)) - 1
   /** 一章里还没有读进来的句子，交给 pick 挑 */
-  async function scan(book: Book, pick: (pack: FindPack, n: number) => boolean, failed?: (error?: unknown) => void): Promise<Found[]> {
+  async function scan(book: Book, pick: (pack: FindPack, n: number) => boolean, failed?: (error?: unknown) => void, through = Infinity): Promise<Found[]> {
     const found: Found[] = []
     for (const c of waiting(book)) {
+      if (c.from > through) continue
       const request = load(book.id, c.id)
       let pack: FindPack | null
       let error: unknown
@@ -59,7 +75,7 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
         failed?.(error)
         continue
       }
-      for (let index = c.from; index < c.from + c.count; index++) {
+      for (let index = c.from; index <= through && index < c.from + c.count; index++) {
         const id = book.ids[index]
         if (!id || book.sentences[index]) continue
         const n = numberOf(id)
@@ -69,6 +85,23 @@ export function createFinder(files: Pick<ContentStore, 'loadFind'>) {
     return found
   }
   return {
+    async read(book: Book, through: number, query: string, failed?: (error?: unknown) => void) {
+      const q = query.trim().toLowerCase()
+      if (!q || through < 0) return []
+      const seen = new WeakMap<FindPack, Set<number>>()
+      return scan(
+        book,
+        (p, n) => {
+          if (hit(p.texts[n] ?? '', q)) return true
+          if (!Object.hasOwn(p.words, q)) return false
+          const positions = seen.get(p) ?? new Set(p.words[q])
+          seen.set(p, positions)
+          return positions.has(n)
+        },
+        failed,
+        through,
+      )
+    },
     text(book: Book, query: string, failed?: (error?: unknown) => void) {
       const q = query.trim().toLowerCase()
       return q ? scan(book, (p, n) => hit(p.texts[n] ?? '', q), failed) : Promise.resolve([])

@@ -12,6 +12,9 @@ const Page = styled('div')({
   minHeight: '100%',
   padding: `${SAFE_TOP} 14px calc(24px + ${SAFE_BOTTOM})`,
   '& > header': { position: 'sticky', top: 0, zIndex: 1, background: 'inherit', display: 'flex', alignItems: 'center', gap: 6, paddingBlock: 8, marginInline: -6 },
+  '& .MuiToggleButtonGroup-root > .MuiToggleButton-root': { whiteSpace: 'normal', overflowWrap: 'anywhere', height: 'auto', minHeight: 44, lineHeight: 1.4, minWidth: 0 },
+  // 限制 MUI 隐形输入框的横向溢出，保留开关上下的扩展点击区。
+  '& .MuiSwitch-root': { overflow: 'clip', overflowClipMargin: '6px' },
   '& h1': { flex: 1, fontSize: typeSize.titleMedium, margin: 0, fontWeight: 600 },
   '& > h2': { fontSize: typeSize.caption, color: role('primary'), margin: '18px 14px 7px' },
   '& > header + h2': { marginTop: 8 },

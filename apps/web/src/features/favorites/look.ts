@@ -1,6 +1,8 @@
 import type { CSSObject } from '@mui/material/styles'
 import { corner, ellipsis, fonts, lineClamp, role, typeSize, wordColors } from '../../theme/index.ts'
 
+export { phonePaper } from '../../theme/index.ts'
+
 /**
  * 一条照它自己的宽度排，一屏排几栏都一样：
  * 够宽时单词还写出自哪本书；平时词、意思、喇叭、「详情」左右排；窄一点意思到下一行；
@@ -187,7 +189,6 @@ export const phoneWordLook: CSSObject = {
   '&[aria-pressed]': {
     cursor: 'pointer',
     borderRadius: corner.row,
-    gridTemplate: '"line1 open" auto "line2 open" auto "excerpt open" auto / minmax(0,1fr) 36px',
   },
   '& .main': { display: 'contents' },
   '& .lemma': { gridArea: 'line1', display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', minWidth: 0 },
@@ -232,7 +233,7 @@ export const phoneWordLook: CSSObject = {
     '& .word': { order: 1, fontSize: typeSize.titleMedium, lineHeight: '26px', fontWeight: 700 },
     '& .reading': { order: 0, fontSize: typeSize.labelSmall, lineHeight: '17px' },
     '& .meaning': { gridArea: 'meaning', flexDirection: 'column', alignItems: 'start', gap: 3, margin: 0, padding: '6px 0 0', alignSelf: 'start' },
-    '& .gloss': { fontSize: typeSize.bodySmall, lineHeight: '22px', maxWidth: '100%', whiteSpace: 'normal', ...lineClamp(2) },
+    '& .gloss': { flex: 'none', fontSize: typeSize.bodySmall, lineHeight: '22px', maxWidth: '100%', whiteSpace: 'normal', ...lineClamp(2) },
     '& .sound': { gridArea: 'sound', justifySelf: 'end', transform: 'translateX(6px)' },
     '& .sound button': { padding: 0, '--icon-fg': quiet },
     '& .open': { gridArea: 'open', alignSelf: 'start', transform: 'translateX(6px)' },

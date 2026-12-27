@@ -107,13 +107,15 @@ async function openApps(app: App) {
   await page.goto(claude.address)
   await app.consent.yes.click()
   await claude.finish(page)
-  for (const word of ['硝子戸', '石段', '水瓜', '蜻蛉', '夕立']) await claude.save(word)
-  await claude.save('風鈴', '縁側')
   await app.start()
   await Outside.register(page, 'Gemini', 'https://oauth-redirect.googleusercontent.com/r/x')
   await app.settings.go('account')
+  // 在设置内准备历史，避免首页收到新收藏时的“查看”提示盖住记录。提示及跳转由 apps.spec.ts 验证。
+  for (const word of ['硝子戸', '石段', '水瓜', '蜻蛉', '夕立']) await claude.save(word)
+  await claude.save('風鈴', '縁側')
   await app.apps.open.click()
   await expect(app.apps.changes).toHaveCount(5)
+  await expect(app.toast).toBeHidden()
 }
 /** Claude 来连接，打开授权的那一页。假语言的那一遍，地址后面也带上，再从问服务器的话里去掉 */
 async function asking(app: App, name = 'Claude', redirect?: string) {
@@ -417,7 +419,13 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await expect(app.account.emailInput).toBeVisible()
     },
   },
-  settingsLook: { path: '/', go: (app) => app.settings.go('look') },
+  settingsLook: {
+    path: '/',
+    go: async (app) => {
+      await app.settings.go('look')
+      if (await app.settings.page.isVisible()) await app.settings.colors.click()
+    },
+  },
   pwaInstall: {
     path: '/',
     go: async (app) => {
@@ -698,7 +706,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   },
   favorites: { path: '/favorites', shot: true, fill: true },
   favoritesFilter: { path: '/favorites', go: (app) => app.favorites.filter.button.click() },
-  favoritesSort: { path: '/favorites', go: (app) => app.favorites.sort.click() },
+  favoritesSort: { path: '/favorites', go: (app) => ((app.page.viewportSize()?.width ?? 0) < 600 ? app.favorites.display : app.favorites.sort).click() },
   favoritesAll: { path: '/favorites', go: (app) => app.favorites.kind('all').click(), fill: true },
   favoritesColumns: {
     path: '/favorites',
@@ -732,9 +740,9 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   tags: { path: '/favorites', go: (app) => app.favorites.menu('Tags') },
   lookup: { path: '/lookup', shot: true, fill: true },
   lookupWord: { path: '/lookup', go: (app) => app.lookup.ask('瓜実顔'), shot: true, fill: true },
-  lookupPhrase: { path: '/lookup', go: (app) => app.lookup.example('phrase').click() },
-  lookupSentence: { path: '/lookup', go: (app) => app.lookup.example('sentence').click() },
-  lookupImage: { path: '/lookup', go: (app) => app.lookup.example('image').click() },
+  lookupPhrase: { path: '/lookup', go: (app) => app.lookup.openPreset('phrase') },
+  lookupSentence: { path: '/lookup', go: (app) => app.lookup.openPreset('sentence') },
+  lookupImage: { path: '/lookup', go: (app) => app.lookup.openPreset('image') },
   lookupError: { path: '/lookup', go: (app) => app.lookup.ask('蜻蛉') },
   // 接上 AI 以后：正在查、查好了、没有查到
   explainKey: { path: '/', go: (app) => openRain(app).then(() => app.reader.openQuietly('c002-0002')) },
@@ -779,7 +787,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await connected(app)
       await app.start('/lookup')
-      await app.lookup.imageFile.setInputFiles(await picture(app))
+      await app.lookup.selectImage(await picture(app))
       await expect(app.lookup.meaning).toContainText('今天休息')
     },
   },
@@ -793,6 +801,20 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await expect(app.settings.trial).toHaveAttribute('data-state', 'done')
     },
   },
+}
+
+/** 首页默认收起的选择面板也要独立检查；色板由 settingsLook 覆盖。 */
+async function settingsSheets(app: App, mode: 'light' | 'dark' | 'pseudo' | 'en') {
+  if (!(await app.settings.page.isVisible())) return
+  for (const key of ['native', 'language', 'displayMode'] as const) {
+    await app.settings[key].click()
+    await expect(app.settings.sheet).toBeVisible()
+    await app.page.evaluate(() => document.fonts.ready)
+    if (mode === 'light' || mode === 'dark') expect.soft(await axeProblems(app.page), key).toEqual([])
+    expect.soft(await layoutProblems(app.page, { pseudo: mode === 'pseudo' }), key).toEqual([])
+    await app.settings.sheetClose.click()
+    await expect(app.settings[key]).toBeFocused()
+  }
 }
 
 for (const [name, screen] of Object.entries(SCREENS))
@@ -817,6 +839,7 @@ for (const [name, screen] of Object.entries(SCREENS))
         await page.screenshot({ path: pathOf(folder, device, `${name}-${colorScheme}.png`), scale: 'css', animations: 'disabled', mask, maskColor: '#959594' })
       }
       expect.soft(await axeProblems(page), `${colorScheme}：无障碍`).toEqual([])
+      if (name === 'settings') await settingsSheets(app, colorScheme)
       if (screen.shot && info.project.use.browserName === 'chromium') await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`)
     }
     expect.soft(await layoutProblems(page), '尺寸和排版').toEqual([])
@@ -824,6 +847,7 @@ for (const [name, screen] of Object.entries(SCREENS))
 
     await open('?pseudo')
     expect.soft(await layoutProblems(page, { pseudo: true }), '假语言').toEqual([])
+    if (name === 'settings') await settingsSheets(app, 'pseudo')
   })
 
 test.describe('英语界面', () => {
@@ -907,6 +931,7 @@ test.describe('英语界面', () => {
       await screen?.go?.(app)
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
       expect(await layoutProblems(page)).toEqual([])
+      if (name === 'settings') await settingsSheets(app, 'en')
     })
 })
 

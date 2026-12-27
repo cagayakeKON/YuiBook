@@ -72,9 +72,9 @@ test.describe('收藏里一次只念一条', () => {
     const { menuSelect, menuCopyAll, menuTags, mine, clearSamples, menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
     // 列表以外能按的，一样样都认得
     const head = new Set(await named(f.root.locator('header')))
-    const { kind, filter, sort, columns, searchOpen, more, add } = ids.favorites
-    const layout = head.has(ids.favorites.display) ? ids.favorites.display : columns
-    expect([...head].filter((id) => id !== searchOpen).sort()).toEqual([kind, filter, sort, layout, more, add].sort())
+    const { kind, filter, sort, conceal, display, searchOpen, more, add } = ids.favorites
+    const tools = (page.viewportSize()?.width ?? 0) < 600 ? [searchOpen, conceal] : [sort]
+    expect([...head].sort()).toEqual([kind, filter, ...tools, display, more, add].sort())
     await page.getByTestId(more).click()
     await expect(page.getByTestId(menuSelect)).toBeVisible()
     expect(await named(page.getByRole('menu'))).toEqual([menuSelect, menuCopyAll, menuTags, mine, clearSamples])

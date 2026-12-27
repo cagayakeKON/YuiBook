@@ -7,13 +7,17 @@ interface ShelfState {
   order: string[]
   filter: ShelfFilter
   sort: 'recent' | 'title'
+  phoneSort: 'recent' | 'title' | 'author' | 'progress'
+  phoneStatus: 'all' | 'ongoing' | 'unread' | 'finished'
+  list: boolean
+  translation: boolean
   query: string
   searching: boolean
   limit: number
   beforeSearch: number
   quote: number
 }
-export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
+export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', phoneSort: 'recent', phoneStatus: 'all', list: false, translation: true, query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
 export const setShelf = (change: Partial<ShelfState>): void => useShelf.setState(change)
 
 /** 书架先展示八条摘要，展开后按两百句追加，保留后面的命中。 */
@@ -24,6 +28,8 @@ export function shelfResults<T>(hits: readonly T[], limit: number) {
 
 export const endShelfSearch = () => setShelf({ searching: false, query: '', limit: 8 })
 export const startShelfSearch = () => setShelf({ searching: true, beforeSearch: document.querySelector('main')?.scrollTop ?? 0 })
+/** 首页点搜索要能找到所有书，包括上次在书库里筛掉的。 */
+export const startPhoneSearch = () => setShelf({ searching: true, filter: 'all', phoneStatus: 'all', query: '', limit: 8, beforeSearch: document.querySelector('main')?.scrollTop ?? 0 })
 
 /** 新来的书放最前面，移除了的去掉 */
 export const spineOrder = (order: string[], books: Book[], recent: Book[]): string[] => {

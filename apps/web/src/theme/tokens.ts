@@ -33,7 +33,7 @@ export const proseFont = (native: string): string => ({ ja: fonts.mincho, en: fo
 /** 导航栏的宽度。画面从它右边开始 */
 export const rail = { phone: 0, narrow: 88, slim: 104, wide: 256 } as const
 /** 手机底部仅图标导航条的高度（不含底部安全区） */
-export const PHONE_TABS = 56
+export const PHONE_TABS = 68
 export const SAFE_TOP = 'var(--safe-top, env(safe-area-inset-top, 0px))'
 export const SAFE_BOTTOM = 'var(--safe-bottom, env(safe-area-inset-bottom, 0px))'
 export const SAFE_LEFT = 'var(--safe-left, env(safe-area-inset-left, 0px))'
@@ -56,6 +56,7 @@ export const miniPlayerSpace = {
 
 /** 功能界面的字号和圆角。保留现有书页的排版尺寸。 */
 export const typeSize = {
+  labelTiny: 11,
   labelSmall: 12,
   captionSmall: 13,
   caption: 14,
@@ -79,4 +80,4 @@ export const typeSize = {
   example: 76,
   exampleWide: 104,
 } as const
-export const corner = { ...radius, compactControl: 13, compactPanel: 19, phoneButton: 23, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36 } as const
+export const corner = { ...radius, compactControl: 13, compactPanel: 19, phoneButton: 23, tick: 2, indicator: 3, chip: 10, pillSmall: 11, control: 14, panel: 18, pill: 22, surface: 24, surfaceLarge: 26, large: 30, player: 34, round: 36, bookSmall: 5, action: 40, capsule: 99 } as const

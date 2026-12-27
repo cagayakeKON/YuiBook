@@ -10,8 +10,10 @@ import { troubleOf } from '../../i18n/trouble.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button } from '../../ui/index.ts'
+import { onPhone } from './parts.tsx'
 
 const Root = styled('section')({
+  [onPhone]: { marginBottom: 16, padding: 14, background: `color-mix(in srgb, ${role('primary-container')} 28%, ${role('paper')})` },
   marginBottom: 24,
   padding: '14px 12px 14px 18px',
   borderRadius: radius.field,

@@ -9,7 +9,12 @@ import { Icon } from '../ui/index.ts'
 import { PHONE_NAV } from './navigation.ts'
 import { useNav } from './useNav.ts'
 
-const Root = styled(BottomNavigation)(({ theme }) => ({ position: 'absolute', zIndex: 11, inset: 'auto 0 0', [theme.breakpoints.up('sm')]: { display: 'none' } }))
+const Root = styled(BottomNavigation)(({ theme }) => ({
+  position: 'absolute',
+  zIndex: 11,
+  inset: 'auto 0 0',
+  [theme.breakpoints.up('sm')]: { display: 'none' },
+}))
 const Indicator = styled('span')({
   position: 'relative',
   isolation: 'isolate',
@@ -17,12 +22,12 @@ const Indicator = styled('span')({
   placeItems: 'center',
   width: 60,
   height: 30,
-  '&[data-alert]::after': { content: '""', position: 'absolute', top: 2, right: 15, width: 8, height: 8, borderRadius: '50%', background: role('error'), boxShadow: `0 0 0 2px ${role('surface')}` },
+  '&[data-alert]::after': { content: '""', position: 'absolute', top: 2, right: 15, width: 8, height: 8, borderRadius: '50%', background: role('error'), boxShadow: `0 0 0 2px ${role('paper')}` },
   '.Mui-selected > &': { color: role('on-secondary-container'), '& svg': { strokeWidth: 2.1 } },
   '.Mui-selected > &::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, borderRadius: 16, background: role('secondary-container'), animation: 'indicator .32s cubic-bezier(.2,0,0,1)' },
 })
 
-/** 手机下面的仅图标导航 */
+/** 手机一级页面共用图标底栏，栏目名称供读屏使用。 */
 export function Tabs() {
   const { t } = useTranslation()
   const nav = useNav(PHONE_NAV)

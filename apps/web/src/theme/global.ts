@@ -2,7 +2,7 @@ import marks from '@fontsource-variable/noto-sans-sc/files/noto-sans-sc-latin-wg
 import type { CSSObject } from '@mui/material/styles'
 import { chartVars, colorVars, type Role, role, DEFAULT_SEED as SEED, schemeOf } from './roles.ts'
 import { shapeVars } from './shapes.ts'
-import { fonts, motion, radius } from './tokens.ts'
+import { fonts, miniPlayer, motion, PHONE_TABS, radius } from './tokens.ts'
 
 /** 换书时渐变的颜色。登记成颜色类型，浏览器才会算中间色 */
 const FADING: Role[] = ['hero', 'hero-2', 'accent', 'on-accent', 'primary', 'primary-container', 'on-primary-container', 'secondary-container', 'paper', 'surface', 'surface-container', 'surface-container-low']
@@ -33,8 +33,8 @@ export const globalStyles: CSSObject = {
   ':root[data-toast=dialog] [data-toast-room]': { '--toast-base': 'calc((100dvh - min(900px,100dvh - 32px))/2 + 20px)', '--toast-lift': '0px' },
   ':root[data-toast=reader-top] [data-toast-room]': { '--toast-top': '16px', '--toast-bottom': 'auto' },
   '@media (max-width:599.95px)': {
-    ':root[data-toast=page] [data-toast-room]': { '--toast-base': '72px' },
-    ':root[data-toast=page-bar] [data-toast-room]': { '--toast-base': '144px' },
+    ':root[data-toast=page] [data-toast-room]': { '--toast-base': `${PHONE_TABS + 16}px` },
+    ':root[data-toast=page-bar] [data-toast-room]': { '--toast-base': `${miniPlayer.phone.bottom + miniPlayer.phone.height + 16}px` },
     ':root[data-keyboard][data-toast=page] [data-toast-room], :root[data-keyboard][data-toast=page-bar] [data-toast-room]': { '--toast-base': '16px' },
   },
   '@media (max-width:719.95px)': { ':root[data-toast=dialog] [data-toast-room]': { '--toast-base': '20px' } },

@@ -85,7 +85,8 @@ export async function coverImage(file: Blob): Promise<{ image: string; pixels: U
 export const prefersReducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** 有鼠标才拖得了文件 */
 export const canDrop = (): boolean => matchMedia('(hover: hover)').matches
-let lastKey = 0
+// 还没按过键时，不能把页面启动后的前 500ms 当成键盘输入。
+let lastKey = Number.NEGATIVE_INFINITY
 if (typeof addEventListener === 'function') addEventListener('keydown', () => (lastKey = performance.now()), true)
 /** 打开输入框时要不要直接放上光标。平板和手机会弹出键盘，所以只在有鼠标，或者刚按过实体键盘时放 */
 export const shouldFocus = (): boolean => matchMedia('(hover: hover)').matches || performance.now() - lastKey < 500

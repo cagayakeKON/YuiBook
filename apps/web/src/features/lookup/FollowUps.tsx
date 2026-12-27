@@ -8,7 +8,7 @@ import { type Answering, answering, askMore, dropTalk, forgetAnswer, keepTalk, t
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
-import { Button, Icon, IconButton, Pressable, TextInput, toast, withUndo } from '../../ui/index.ts'
+import { Button, Icon, IconButton, Pressable, SkeletonLines, TextInput, toast, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Part } from './Cards.tsx'
 import { useAnswerRows } from './useWhole.ts'
@@ -78,7 +78,7 @@ function Answered({ r, talk }: { r: ResultView; talk: Talk }) {
   )
 }
 /** 正在问的，边写边看；没有做成的说明原因 */
-function Asked({ question, now, onRetry }: { question: string; now: Answering; onRetry(): void }) {
+function Asked({ question, now, onRetry, inline }: { question: string; now: Answering; onRetry(): void; inline: boolean }) {
   const { t } = useTranslation(['lookup', 'explain'])
   const slow = useSlow(now.code || now.text ? null : now.since)
   const trouble = now.code ? troubleOf(now.code) : null
@@ -92,6 +92,10 @@ function Asked({ question, now, onRetry }: { question: string; now: Answering; o
           <p>{trouble === 'key' ? t('error.askKey') : t(`explain:trouble.${trouble}`)}</p>
           <TroubleButtons trouble={trouble} onRetry={onRetry} />
         </>
+      ) : inline && !now.text ? (
+        <div aria-busy="true">
+          <SkeletonLines widths={[88, 67, 48]} />
+        </div>
       ) : (
         <p>{now.text || <Asking slow={slow} what="thinking" />}</p>
       )}
@@ -99,8 +103,16 @@ function Asked({ question, now, onRetry }: { question: string; now: Answering; o
   )
 }
 
+/** 没有密钥的设备也能读、整理已同步的追问。 */
+export function SavedTalks({ r }: { r: ResultView }) {
+  const key = talkKey(nativeOf(r), r)
+  const rows = useAnswerRows(key)
+  const talks = rows?.find((x) => x.key === key)?.talks
+  return talks?.map((talk) => <Answered key={talk.question} r={r} talk={talk} />) ?? null
+}
+
 /** 接着问。问过的留着，下次打开同样的内容还在 */
-export function FollowUps({ r }: { r: ResultView }) {
+export function FollowUps({ r, inline = false }: { r: ResultView; inline?: boolean }) {
   const { t } = useTranslation('lookup')
   const [text, setText] = useState('')
   const rows = useAnswerRows(talkKey(nativeOf(r), r))
@@ -129,8 +141,8 @@ export function FollowUps({ r }: { r: ResultView }) {
       { area: 'lookup', level: 'error', code: 'lookup.failed', visible: true },
     )
   }
-  return (
-    <Part title={t('section.followUp')}>
+  const content = (
+    <>
       <div aria-live="polite">
         {talks.map((x) => (
           <Answered key={x.question} r={r} talk={x} />
@@ -140,6 +152,7 @@ export function FollowUps({ r }: { r: ResultView }) {
             key={a.key}
             question={a.question}
             now={a.now}
+            inline={inline}
             onRetry={() => {
               forgetAnswer(a.key)
               ask(a.question)
@@ -178,6 +191,7 @@ export function FollowUps({ r }: { r: ResultView }) {
           endAdornment={<IconButton testId={ids.lookup.askMore} disabled={!text.trim() || known.has(text.trim()) || asked.some((a) => a.question === text.trim() && !a.now.code)} icon="send" type="submit" label={t('followUp.submit')} />}
         />
       </form>
-    </Part>
+    </>
   )
+  return inline ? content : <Part title={t('section.followUp')}>{content}</Part>
 }

@@ -8,7 +8,7 @@ import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
 import { usePwa, usePwaController } from '../features/pwa/index.ts'
 import { openInstallGuide, settingsVisible, useAttention } from '../features/settings/index.ts'
-import { startShelfSearch } from '../features/shelf/index.ts'
+import { startPhoneSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
 import { miniPlayerSpace, rail, role } from '../theme/index.ts'
 import { IconButton, PhoneBar, Ring, toast, toastOpen, useToastPlace, Wordmark } from '../ui/index.ts'
@@ -107,7 +107,7 @@ export function ShelfBar() {
       <Wordmark />
       {attention && <IconButton testId={attention.testId} label={attention.label} glyph={<Ring percent={100} icon={attention.icon} bad size={28} />} onClick={attention.open} />}
       {jobs && <IconButton testId={ids.jobs.open} data-state={jobs.state} label={jobs.label} glyph={<Ring {...jobs.ring} size={28} />} onClick={openJobs} />}
-      {hasBooks && <IconButton testId={ids.shelf.phoneSearch} icon="search" label={t('shelf:search')} onClick={startShelfSearch} />}
+      {hasBooks && <IconButton testId={ids.shelf.phoneSearch} icon="search" label={t('shelf:search')} onClick={startPhoneSearch} />}
       <IconButton testId={ids.app.import} icon="plus" label={t('nav.import')} onClick={() => openImport()} />
     </PhoneBar>
   )

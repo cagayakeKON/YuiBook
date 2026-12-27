@@ -25,6 +25,89 @@ const reach = (button: Locator) =>
   })
 const kindsOf = (app: App) => app.favorites.items.evaluateAll((list) => list.map((e) => (e as HTMLElement).dataset.kind))
 
+test.describe('手机复习与单词详情', () => {
+  test.beforeEach(({ page }) => test.skip(!phone(page), '手机布局'))
+
+  test('逐词揭晓不改长期显示设置，详情和工具栏随主题变化', async ({ app, page }) => {
+    const f = app.favorites
+    const bg = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundImage)
+    const light = await bg(f.root)
+    expect(light).toContain('gradient')
+    const before = await top(app, '判然')
+    await f.conceal.click()
+    await f.reveal('瓜実顔').click()
+    await expect(f.reveal('瓜実顔')).toHaveCount(0)
+    await expect(f.reveal('判然')).toBeVisible()
+    expect(Math.abs((await top(app, '判然')) - before)).toBeLessThan(1)
+    await f.display.click()
+    await expect(f.showMeaning).toBeChecked()
+    await f.doneDisplay.click()
+    await f.conceal.click()
+    await expect(f.reveal('判然')).toHaveCount(0)
+    await f.open('瓜実顔')
+    const d = f.detail
+    const paper = await bg(d.root)
+    expect(paper).toContain('gradient')
+    await expect(d.root.locator('img,svg[viewBox="0 0 400 72"]')).toHaveCount(0)
+    await expect(d.toBook).toContainText('夢十夜')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => bg(d.root)).not.toBe(paper)
+    await f.leave()
+    await expect.poll(() => bg(f.root)).not.toBe(light)
+    const dark = await bg(f.root)
+    await app.nav.shelf.click()
+    await app.shelf.spine('rasho').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    await app.nav.favorites.click()
+    await expect.poll(() => bg(f.root)).not.toBe(dark)
+    await app.settings.go('look')
+    await app.settings.colors.click()
+    await app.settings.themeColorCustom.fill('#2a6f8a')
+    await app.settings.dismiss()
+    await app.nav.favorites.click()
+    const custom = await bg(f.root)
+    await f.open('瓜実顔')
+    const customWord = await bg(d.root)
+    await f.leave()
+    await app.nav.shelf.click()
+    await app.shelf.spine('yume').click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+    await app.nav.favorites.click()
+    await expect.poll(() => bg(f.root)).toBe(custom)
+    await f.open('瓜実顔')
+    await expect.poll(() => bg(d.root)).toBe(customWord)
+  })
+
+  test('详情左右滑按列表顺序翻词，边缘返回区和中断的拖动不翻词', async ({ app, page, services }) => {
+    const f = app.favorites
+    await f.open('瓜実顔')
+    const d = f.detail
+    const swipe = async (start: number, end: number, cancel = false) => {
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        const y = 350
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y }] })
+        for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start + ((end - start) * i) / 8, y }] })
+        await cdp.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] })
+      } finally {
+        await cdp.detach()
+      }
+    }
+    await swipe(385, 65)
+    await expect(d.text).toHaveText('瓜実顔')
+    await swipe(300, 60, true)
+    await expect(d.text).toHaveText('瓜実顔')
+    await swipe(300, 60)
+    await expect(d.text).toHaveText('判然')
+    await swipe(60, 300)
+    await expect(d.text).toHaveText('瓜実顔')
+    expect(services.count).toEqual({ asked: 0, said: 0, heard: 0 })
+    await page.goBack()
+    await expect(d.root).toBeHidden()
+    await expect(f.item('瓜実顔')).toBeInViewport()
+  })
+})
+
 /** 每一条里的勾，都没有压在字上 */
 const clearOfText = (app: App) =>
   app.favorites.items.evaluateAll((list) =>
@@ -76,6 +159,7 @@ test.describe('自己加', () => {
     await edit.text.fill('〜ざるを得ない')
     await edit.meaning.fill('不得不')
     await edit.usage.fill('接在动词未然形后面，带有不情愿的语气。')
+    await edit.extras.click()
     await edit.example.fill('行かざるを得ない。')
     await edit.again.click()
     // 马上是一张空的，种类接着用
@@ -389,12 +473,18 @@ test.describe('来源和先后', () => {
     await f.kind('all').click()
     const filter = f.filter
     await filter.button.click()
+    await expect(filter.searchSource).toHaveCount(0)
+    await filter.searchToggle.click()
     await filter.searchSource.fill('十夜')
     await filter.option('夢十夜').click()
-    await filter.searchTag.fill('动作')
-    await filter.option('动作').click()
-    await filter.searchTag.clear()
     await filter.searchSource.clear()
+    await filter.searchSource.fill('动作')
+    await filter.option('动作').click()
+    await filter.searchSource.clear()
+    await filter.searchSource.fill('夢')
+    await filter.searchSource.clear()
+    await expect(filter.option('夢十夜')).toHaveAttribute('aria-pressed', 'true')
+    await expect(filter.option('动作')).toHaveAttribute('aria-pressed', 'true')
     await expect(filter.done).toBeInViewport({ ratio: 1 })
     await filter.done.click()
     await expect(f.items).toHaveCount(4)

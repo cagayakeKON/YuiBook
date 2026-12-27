@@ -9,8 +9,22 @@ import { Icon, Pressable, setThemeColorPreview, useThemeColorPreview } from '../
 const PickerRoot = styled('div')({
   width: '100%',
   display: 'grid',
-  gap: 8,
+  gap: 14,
   containerType: 'inline-size',
+  '& [data-actions]': { display: 'contents' },
+  '& [data-follow], & label': {
+    justifyContent: 'flex-start',
+    minHeight: 48,
+    borderRadius: corner.control,
+    padding: '8px 12px',
+    fontSize: typeSize.bodySmall,
+    gap: 10,
+  },
+  '& label': { order: 1 },
+  '& small': { fontSize: typeSize.captionSmall, color: role('on-surface-variant'), marginLeft: 'auto', textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere' },
+  '& [role=radiogroup]': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px 5px', margin: 0, alignItems: 'start' },
+  '& [role=radio]': { width: '100%', height: 'auto', minHeight: 64, padding: '6px 0', borderRadius: corner.control, gap: 6 },
+  '& [role=radio] > em': { fontSize: typeSize.captionSmall, lineHeight: '18px', overflowWrap: 'anywhere', fontStyle: 'normal', fontWeight: 500, textAlign: 'center', maxWidth: '100%' },
 })
 
 const TopActions = styled('div')({
@@ -167,7 +181,7 @@ export function useThemeColorDisplay(): { activeColor: string | null; isFollow: 
 }
 
 /** 紧凑主题色选择：跟随当前书、八组命名色板与自定义取色，实时预览并立即保存 */
-export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; onDone?(): void }) {
+export function ThemeColorPicker({ split = false }: { split?: boolean }) {
   const { t } = useTranslation('settings')
   const { activeColor, isFollow } = useThemeColorDisplay()
   const currentBook = useCurrentBook()
@@ -189,7 +203,6 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
       const hex = parseThemeColor(input.value)
       setThemeColorPreview(null)
       if (hex) setSettings({ themeColor: hex })
-      onDone?.()
     }
     const cancel = () => setThemeColorPreview(null)
     input.addEventListener('change', commit)
@@ -199,7 +212,7 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
       input.removeEventListener('cancel', cancel)
       cancel()
     }
-  }, [onDone])
+  }, [])
 
   const onSwatchKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -230,20 +243,11 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
   const customLabel = isCustom ? t('themeColor.customValue', { color: activeColor.toUpperCase() }) : t('themeColor.customColor')
 
   const actions = (
-    <TopActions>
-      <FollowButton
-        type="button"
-        data-testid={ids.settings.themeColor}
-        data-id="book"
-        aria-pressed={isFollow}
-        data-active={isFollow ? '' : undefined}
-        onClick={() => {
-          selectPreset(null)
-          onDone?.()
-        }}
-      >
+    <TopActions data-actions="">
+      <FollowButton type="button" data-testid={ids.settings.themeColor} data-id="book" data-follow="" aria-pressed={isFollow} data-active={isFollow ? '' : undefined} onClick={() => selectPreset(null)}>
         {isFollow && <Icon name="check" size={16} />}
         <span>{t('themeColor.followBook')}</span>
+        {!split && currentBook && <small>{currentBook.record.title}</small>}
       </FollowButton>
       <CustomLabel data-active={isCustom ? '' : undefined} title={customLabel}>
         <CustomInput
@@ -261,6 +265,7 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
           {isCustom && <Icon name="check" size={13} />}
         </CustomDot>
         <span>{t('themeColor.custom')}</span>
+        {!split && <small>{customInputValue.toUpperCase()}</small>}
       </CustomLabel>
     </TopActions>
   )
@@ -294,12 +299,10 @@ export function ThemeColorPicker({ split = false, onDone }: { split?: boolean; o
                   '--on-swatch': `light-dark(${scheme['on-primary'][0]},${scheme['on-primary'][1]})`,
                 } as CSSProperties
               }
-              onClick={() => {
-                selectPreset(swatch.seed[0])
-                onDone?.()
-              }}
+              onClick={() => selectPreset(swatch.seed[0])}
             >
               <span aria-hidden="true">{selected && <Icon name="check" size={18} />}</span>
+              {!split && <em>{name}</em>}
             </SwatchButton>
           )
         })}

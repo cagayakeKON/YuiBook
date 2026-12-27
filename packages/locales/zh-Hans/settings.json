@@ -298,19 +298,28 @@
   },
   "phone": {
     "previewLabel": "阅读预览",
-    "themeLabel": "外观",
+    "themeLabel": "显示模式",
+    "done": "完成",
     "systemLanguage": "跟随系统",
     "explainLabel": "默认解释语言",
     "languageHint": "只改变菜单和按钮的语言，不影响书里的译文和解释。",
     "explainHint": "用于新书、独立查询和模型试句。已有书籍保留各自的解释语言，可在书架点“编辑”修改。",
     "groups": {
+      "language": "语言",
+      "appearance": "外观",
       "ai": "AI 服务",
       "accountData": "账号与数据",
+      "library": "书架",
+      "sync": "同步服务",
+      "appAccess": "已登记的应用",
+      "appChanges": "最近的修改",
+      "manageAccount": "账号管理",
+      "records": "记录摘要",
       "manageServices": "服务管理"
     },
     "home": {
-      "modelsTitle": "模型与密钥",
-      "modelsSummary": "解释与查询、朗读、录音对齐",
+      "modelsTitle": "解释、朗读与对齐",
+      "monthCost": "近 30 天 · ${{cost, fine}}",
       "usageTitle": "用量与费用",
       "noUsage": "暂无用量",
       "loadFailed": "读取失败",
@@ -326,13 +335,11 @@
       "noErrors": "暂无错误"
     },
     "keys": {
-      "oneLinked": "已连接 1 项",
-      "connected": "已连接",
-      "notConnected": "尚未配置 {{service}} 密钥，请在下方的“服务密钥”中填写。",
+      "oneLinked": "1 项已连接",
+      "connected": "2 项已连接",
+      "notConnected": "{{service}} 未连接",
       "checkKeys": "需检查密钥",
-      "serviceKeys": "服务密钥",
-      "count": "{{connected, number}} / {{total, number}}",
-      "sharedNote": "同一服务的密钥可用于多项功能，只保存在这台设备上。"
+      "serviceKeys": "服务密钥"
     },
     "ai": {
       "title": "AI 设置",
@@ -353,6 +360,7 @@
       "decideHint": "可选 · 拿不准时辅助判断"
     },
     "saved": {
+      "total": "存储占用",
       "syncNotice": "删除已同步内容时，所有同步设备上的副本都会一起删除。书籍、收藏和笔记会保留。"
     }
   }

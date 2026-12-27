@@ -1,15 +1,41 @@
 import { styled } from '@mui/material/styles'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteView, useData } from '../../data/index.ts'
 import { tagDialog } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, role, typeSize } from '../../theme/index.ts'
+import { corner, ellipsis, role, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { Button, Field, IconButton } from '../../ui/index.ts'
 import { TwoNotes, useNote } from '../saving/index.ts'
 
 const Root = styled('section')({
   marginTop: 6,
+  '&[data-word-notes]': {
+    marginTop: 12,
+    '& > .tools': {
+      display: 'flex',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 2,
+      marginRight: -8,
+      '& > button': { width: 44, height: 44, '--icon-fg': role('on-surface-variant') },
+      '& > .tags': {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'end',
+        flexWrap: 'wrap',
+        maxWidth: '100%',
+        margin: 0,
+        gap: 0,
+        marginLeft: 'auto',
+        '& > button': { height: 44, padding: '0 5px', marginLeft: 0, minWidth: 44, color: role('on-surface-variant'), background: 'transparent', '&::after': { inset: 0 } },
+        '& .add': { width: 44, '& .tag-name': visuallyHidden },
+        '& .own .label': { maxWidth: 100 },
+        '& .own .MuiButton-startIcon': { margin: 0 },
+      },
+    },
+    '& > .text': { marginTop: 6, padding: '10px 13px', borderRadius: corner.row, background: role('surface-container-low') },
+  },
   '& > header': { display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, '& > h2': { margin: 0, fontSize: typeSize.bodySmall, lineHeight: '24px', fontWeight: 600 } },
   '& > .text': { margin: '0 0 4px', fontSize: typeSize.caption, lineHeight: 1.8, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   '& .MuiInputBase-root': { minHeight: 92, margin: '2px 0 6px', padding: '11px 13px', alignItems: 'flex-start', borderRadius: corner.row, fontSize: typeSize.bodySmall, lineHeight: 1.75, background: role('surface-container-low') },
@@ -78,7 +104,7 @@ function Writing({ v, onDone }: { v: FavoriteView; onDone(): void }) {
   )
 }
 /** 自己的笔记和标签。平时是一段字，点了铅笔才变成输入框，写着就在存 */
-export function Noting({ v }: { v: FavoriteView }) {
+export function Noting({ v, wordPage = false, places }: { v: FavoriteView; wordPage?: boolean; places?: ReactNode }) {
   const { t } = useTranslation('favorites')
   const [editing, setEditing] = useState(false)
   const both = useData((s) => s.records.notes.get(v.id))
@@ -91,20 +117,42 @@ export function Noting({ v }: { v: FavoriteView }) {
   }
   const write = () => setEditing(true)
   const two = both?.others?.length ? both.others : null
+  const tags = (
+    <Tags className="tags">
+      {v.tags.map((tag) => (
+        <Button key={tag.id} className="own" testId={ids.favorites.detailTag} data-id={tag.name} icon="tag" onClick={() => tagDialog.open({ ids: [v.id] })}>
+          <span className="label">{tag.name}</span>
+        </Button>
+      ))}
+      <Button className="add" testId={ids.favorites.detailAddTag} icon={wordPage && !v.tags.length ? 'tag' : 'plus'} aria-label={t('pick.tag')} onClick={() => tagDialog.open({ ids: [v.id] })}>
+        <span className="tag-name">{t('tag.one')}</span>
+      </Button>
+    </Tags>
+  )
   return (
-    <Root>
-      <header>
-        <h2 style={{ overflowWrap: 'anywhere' }}>{both?.by && !two ? t('note.author', { by: both.by }) : t('note.mine')}</h2>
-        {!two &&
-          !editing &&
-          (v.note ? (
-            <IconButton ref={edit} testId={ids.favorites.noteEdit} icon="edit" iconSize={18} edge="end" label={t('note.edit')} onClick={write} />
-          ) : (
-            <Button ref={edit} testId={ids.favorites.noteEdit} edge="end" icon="edit" sx={{ fontSize: typeSize.captionSmall, '& > .MuiButton-startIcon > svg': { width: 16, height: 16 } }} onClick={write}>
-              {t('note.write')}
-            </Button>
-          ))}
-      </header>
+    <Root data-word-notes={wordPage ? '' : undefined} data-blank={!v.note && !editing && !two && !both?.by ? '' : undefined}>
+      {wordPage && (
+        <div className="tools">
+          {places}
+          {tags}
+          {!editing && !two && <IconButton ref={edit} testId={ids.favorites.noteEdit} icon="edit" iconSize={18} label={t(v.note ? 'note.edit' : 'note.write')} onClick={write} />}
+        </div>
+      )}
+      {(!wordPage || !!both?.by || !!two) && (
+        <header>
+          <h2 style={{ overflowWrap: 'anywhere' }}>{both?.by && !two ? t('note.author', { by: both.by }) : t('note.mine')}</h2>
+          {!wordPage &&
+            !two &&
+            !editing &&
+            (v.note ? (
+              <IconButton ref={edit} testId={ids.favorites.noteEdit} icon="edit" iconSize={18} edge="end" label={t('note.edit')} onClick={write} />
+            ) : (
+              <Button ref={edit} testId={ids.favorites.noteEdit} edge="end" icon="edit" sx={{ fontSize: typeSize.captionSmall, '& > .MuiButton-startIcon > svg': { width: 16, height: 16 } }} onClick={write}>
+                {t('note.write')}
+              </Button>
+            ))}
+        </header>
+      )}
       {two ? (
         <TwoNotes id={v.id} text={both?.text ?? ''} others={two} />
       ) : editing ? (
@@ -116,16 +164,7 @@ export function Noting({ v }: { v: FavoriteView }) {
           </p>
         )
       )}
-      <Tags>
-        {v.tags.map((tag) => (
-          <Button key={tag.id} className="own" testId={ids.favorites.detailTag} data-id={tag.name} icon="tag" onClick={() => tagDialog.open({ ids: [v.id] })}>
-            <span className="label">{tag.name}</span>
-          </Button>
-        ))}
-        <Button testId={ids.favorites.detailAddTag} icon="plus" aria-label={t('pick.tag')} onClick={() => tagDialog.open({ ids: [v.id] })}>
-          {t('tag.one')}
-        </Button>
-      </Tags>
+      {!wordPage && tags}
     </Root>
   )
 }

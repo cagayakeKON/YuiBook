@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { useAccount } from '../../data/account.ts'
 import { diagnostics } from '../../diagnostics.ts'
 import { ids } from '../../testids.ts'
-import { corner, radius, role, typeSize } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon } from '../../ui/index.ts'
 import { useLogDownload } from '../../ui/LogDownload.tsx'
-import { Card, Lead, Line } from './parts.tsx'
+import { Card, Lead, Line, onPhone, PhoneGroup, StatusMark } from './parts.tsx'
 
 /** 设置入口只提醒尚未查看的错误，查看历史不改变日志本身。 */
 export function useLogStatus(empty: string, open = true) {
@@ -27,7 +27,8 @@ const Status = styled('div')({
   padding: '14px 18px 14px 16px',
   borderRadius: radius.field,
   background: role('paper'),
-  '& > i': { display: 'grid', placeItems: 'center', width: 44, height: 44, borderRadius: corner.pill, background: role('secondary-container'), color: role('on-secondary-container') },
+  [onPhone]: { padding: '6px 0 12px', gridTemplateColumns: '46px minmax(0,1fr)', background: 'transparent', '& b': { fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600 }, '& small': { marginTop: 3 } },
+  '& > i[data-dialog]': { width: 44, height: 44, background: role('secondary-container'), color: role('on-secondary-container') },
   '& b': { display: 'block', fontSize: typeSize.subtitle, lineHeight: '26px', fontWeight: 500 },
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
 })
@@ -36,7 +37,7 @@ const Actions = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: '
 const Time = styled('span')({ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' })
 
 /** 设置里的“诊断日志”：有没有错误、有多少条、下载。细节在下面 */
-export function Diagnostics() {
+export function Diagnostics({ phone = false }: { phone?: boolean }) {
   const { t, i18n } = useTranslation(['settings', 'common', 'account'])
   const here = useAccount((s) => s.here)
   const [scope, setScope] = useState(diagnostics.summary)
@@ -49,9 +50,9 @@ export function Diagnostics() {
     <>
       <div data-testid={ids.settings.logSummary} data-count={count} aria-live="polite">
         <Status>
-          <i>
-            <Icon name={errors ? 'clock' : 'check'} size={22} />
-          </i>
+          <StatusMark data-dialog={phone ? undefined : ''} data-bad={phone && errors ? '' : undefined}>
+            <Icon name={errors ? (phone ? 'warning' : 'clock') : 'check'} size={phone ? 24 : 22} />
+          </StatusMark>
           <div>
             <b>{errors ? t('logs.errors', { count: errors }) : t('logs.none')}</b>
             <small>{t('logs.scope', { count })}</small>
@@ -72,6 +73,7 @@ export function Diagnostics() {
           {t('common:diagnostics.failed')}
         </Lead>
       )}
+      {phone && <PhoneGroup>{t('phone.groups.records')}</PhoneGroup>}
       <Card>
         {lastError && (
           <Line title={t('logs.recent')} hint={lastError.code}>

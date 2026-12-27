@@ -1,15 +1,17 @@
 import { styled } from '@mui/material/styles'
-import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteColumns, type FavoriteDisplay, type FavoriteView, faceOf, favoriteMatch, favoriteQuoteKey } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, typeSize } from '../../theme/index.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { BookText, type Point } from '../../ui/index.ts'
 import { MiniCover } from './covers.tsx'
-import { buildDualBlocks, dualVisualRows, segmentBySource, stepInRows } from './gridRows.ts'
+import { buildDualBlocks, dualVisualRows, sourceKeyOf, stepInRows } from './gridRows.ts'
 import { RULE } from './look.ts'
 import { step } from './move.ts'
+import { focusOf, reveal } from './place.ts'
 import { Row } from './Row.tsx'
+import { Windowed } from './Windowed.tsx'
 
 const PairRow = styled('div')({
   display: 'grid',
@@ -33,10 +35,10 @@ const PairRow = styled('div')({
 })
 
 const Section = styled('section')({
-  background: role('paper'),
-  borderRadius: corner.inner,
-  padding: '0 15px 3px',
-  marginBottom: 10,
+  padding: '0 15px',
+  '&[data-last]': { paddingBottom: 3, marginBottom: 10 },
+  '&[data-continued] > ul': { '--rule': RULE },
+  '&[data-continued] > ul[data-tail]': { '--rule': 'transparent' },
   '& > h2': {
     margin: 0,
     paddingTop: 6,
@@ -81,20 +83,30 @@ interface GridProps {
   onMenu(v: FavoriteView, place: Point): void
   onRemove(v: FavoriteView): void
 }
-export function Grid({ phone, display, list, columns, query, mixed, current, picked, onOpen, onMenu, onRemove }: GridProps) {
+export const Grid = memo(function Grid({ phone, display, list, columns, query, mixed, current, picked, onOpen, onMenu, onRemove }: GridProps) {
   const { t } = useTranslation('favorites')
   // 只在原句、笔记里才找得到的，一条里看不出为什么找到它，说一声
-  const found = query.trim() ? new Set(list.map((v) => favoriteMatch(v, query))) : null
+  const found = useMemo(() => (query.trim() ? new Set(list.map((v) => favoriteMatch(v, query))) : null), [list, query])
   const hint = found?.has('sentence') ? 'sentence' : found?.has('note') || found?.has('tag') ? 'note' : null
   const dual = phone && columns === 2
-  const dualBlocks = dual ? buildDualBlocks(list) : null
-  const visualRows = dualBlocks ? dualVisualRows(dualBlocks) : null
+  const visualRows = useMemo(() => (!phone ? null : dual ? dualVisualRows(buildDualBlocks(list)) : list.map((_, i) => [i])), [phone, dual, list])
+  const windowed = phone && list.length > 48
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
     if (!target) return
     const at = list.findIndex((v) => v.id === target.dataset.key)
-    const go = (n: number) => e.currentTarget.querySelectorAll<HTMLElement>('[data-key]')[n]?.focus()
-    const next = visualRows ? stepInRows(e.key, at, visualRows) : step(e.key, at, columns, list.length)
+    const go = (n: number) => {
+      const scroller = e.currentTarget.closest<HTMLElement>('[data-scroller]')
+      const id = list[n]?.id
+      if (!id || !scroller) return
+      const el = focusOf(id, scroller)
+      if (el) el.focus()
+      else {
+        reveal(scroller, id)
+        requestAnimationFrame(() => focusOf(id, scroller)?.focus())
+      }
+    }
+    const next = dual && visualRows ? stepInRows(e.key, at, visualRows) : step(e.key, at, columns, list.length)
     if (next !== null) {
       e.preventDefault()
       go(next)
@@ -113,7 +125,7 @@ export function Grid({ phone, display, list, columns, query, mixed, current, pic
       phone={phone}
       display={display}
       v={v}
-      lazy={index >= 12 && index < list.length - EAGER_TAIL}
+      lazy={!phone && index >= 12 && index < list.length - EAGER_TAIL}
       mixed={mixed}
       quote={display[favoriteQuoteKey(columns)]}
       source={!phone && columns === 1}
@@ -132,85 +144,53 @@ export function Grid({ phone, display, list, columns, query, mixed, current, pic
       </h2>
     ) : null
 
-  if (dual && dualBlocks) {
-    return (
-      <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }} onKeyDown={onKeyDown} aria-label={t('title')}>
-        {hint && <Hint data-testid={ids.favorites.hint}>{t(`hint.${hint}`)}</Hint>}
-        {dualBlocks.map((block) => {
-          if (block.type === 'pair-single') {
-            const left = block.left.items[0]
-            const right = block.right.items[0]
-            if (!left || !right) return null
-            return (
-              <PairRow key={`${left.id}:${right.id}`} data-dual-pair="">
-                <Section data-paired="">
-                  {renderHead(left)}
-                  <Rows data-dense={display.compact || undefined} data-columns="2" data-single-card="" style={{ '--columns': 1 } as CSSProperties}>
-                    {renderRow(left, block.left.start)}
-                  </Rows>
-                </Section>
-                <Section data-paired="">
-                  {renderHead(right)}
-                  <Rows data-dense={display.compact || undefined} data-columns="2" data-single-card="" style={{ '--columns': 1 } as CSSProperties}>
-                    {renderRow(right, block.right.start)}
-                  </Rows>
-                </Section>
-              </PairRow>
-            )
-          }
-          if (block.type === 'full-single') {
-            const only = block.segment.items[0]
-            if (!only) return null
-            return (
-              <Section key={only.id} data-full-span="">
-                {renderHead(only)}
-                <Rows data-dense={display.compact || undefined} data-columns="1" style={{ '--columns': 1 } as CSSProperties}>
-                  {renderRow(only, block.segment.start)}
-                </Rows>
-              </Section>
-            )
-          }
-          const first = block.segment.items[0]
-          if (!first) return null
-          return (
-            <Section key={first.id}>
-              {renderHead(first)}
-              <Rows data-dense={display.compact || undefined} data-columns="2" style={{ '--columns': 2 } as CSSProperties}>
-                {block.pairs.map((v, i) => renderRow(v, block.segment.start + i))}
+  const renderLine = (indices: number[]) => {
+    const index = indices[0] ?? -1
+    const first = list[index]
+    if (!first) return null
+    const next = list[index + 1]
+    const pair = indices.length === 2 && next && sourceKeyOf(first) !== sourceKeyOf(next)
+    if (pair && next) {
+      return (
+        <PairRow key={first.id} data-dual-pair="">
+          {[first, next].map((v, i) => (
+            <Section key={v.id} data-paired="">
+              {renderHead(v)}
+              <Rows data-dense={display.compact || undefined} data-columns="2" data-single-card="" style={{ '--columns': 1 } as CSSProperties}>
+                {renderRow(v, index + i)}
               </Rows>
-              {block.tail && (
-                <Rows data-dense={display.compact || undefined} data-columns="1" data-tail="" style={{ '--columns': 1 } as CSSProperties}>
-                  {renderRow(block.tail, block.segment.start + block.pairs.length)}
-                </Rows>
-              )}
             </Section>
-          )
-        })}
-      </fieldset>
+          ))}
+        </PairRow>
+      )
+    }
+    const before = list[index - 1]
+    const after = list[index + indices.length]
+    const start = !before || sourceKeyOf(first) !== sourceKeyOf(before)
+    const last = !after || sourceKeyOf(first) !== sourceKeyOf(after)
+    return (
+      <Section key={first.id} data-continued={start ? undefined : ''} data-last={last ? '' : undefined} data-full-span={dual && start && indices.length === 1 ? '' : undefined}>
+        {start && renderHead(first)}
+        <Rows data-dense={display.compact || undefined} data-columns={indices.length} data-tail={dual && !start && indices.length === 1 ? '' : undefined} style={{ '--columns': indices.length } as CSSProperties}>
+          {indices.map((n) => list[n] && renderRow(list[n], n))}
+        </Rows>
+      </Section>
     )
   }
-
-  // 单列与宽屏：仅合并相邻同来源（手机端分卡片），绝不改变排序。
-  const groups = phone ? segmentBySource(list) : [{ start: 0, source: '', items: list }]
   return (
     <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }} onKeyDown={onKeyDown} aria-label={t('title')}>
       {hint && <Hint data-testid={ids.favorites.hint}>{t(`hint.${hint}`)}</Hint>}
-      {groups.map(({ items, start }) => {
-        const first = items[0]
-        if (!first) return null
-        const grid = (
-          <Rows key={first.id} data-dense={display.compact || undefined} data-columns={columns} style={{ '--columns': columns } as CSSProperties}>
-            {items.map((v, i) => renderRow(v, start + i))}
-          </Rows>
-        )
-        if (!phone) return grid
-        return (
-          <Section key={first.id}>
-            {renderHead(first)}
-            {grid}
-          </Section>
-        )
-      })}
+      {!visualRows ? (
+        <Rows data-dense={display.compact || undefined} data-columns={columns} style={{ '--columns': columns } as CSSProperties}>
+          {list.map(renderRow)}
+        </Rows>
+      ) : windowed ? (
+        <Windowed list={list} rows={visualRows} estimate={dual ? (display.compact ? 104 : 124) : display.compact ? 70 : 92}>
+          {renderLine}
+        </Windowed>
+      ) : (
+        visualRows.map(renderLine)
+      )}
     </fieldset>
   )
-}
+})

@@ -111,6 +111,24 @@ async function run() {
     }
     expect(tabsInfo.buttons.some((b) => b.ariaCurrent === 'page')).toBe(true)
 
+    // 真机手势路径经过 WebView，浏览器模拟的触摸事件无法覆盖系统对 pointercancel 的处理。
+    const shelf = by(ids.shelf.openBook)
+    const swipeCover = async (direction) => {
+      const box = await by(ids.shelf.art).boundingBox()
+      if (!box) throw new Error('书架中央封面不可见')
+      const px = (n) => String(Math.round(n * initial.native.density))
+      const start = box.x + box.width / 2
+      const center = px(box.y + box.height / 2)
+      adb('input', 'swipe', px(start), center, px(start + direction * initial.innerWidth * 0.34), center, '240')
+    }
+    await swipeCover(1)
+    await expect(shelf).toHaveAttribute('data-id', 'alice')
+    await expect(by(ids.shelf.art)).toHaveAttribute('data-id', 'alice')
+    await swipeCover(-1)
+    await expect(shelf).toHaveAttribute('data-id', 'yume')
+    await expect(by(ids.reader.page)).toBeHidden()
+    console.log('已保存手机主页截图:', capture('shelf-home'))
+
     // 3. 场景一：书架搜索 + 真实软键盘
     await by(ids.shelf.phoneSearch).click()
     await expect(by(ids.shelf.search)).toBeVisible()
@@ -179,6 +197,29 @@ async function run() {
     const favListShot = capture('favorites-list')
     console.log('已保存收藏列表截图:', favListShot)
 
+    // 详情与列表共用系统返回栈。用真实手势翻词，确认详情没有书封或装饰画。
+    const words = by(ids.favorites.item)
+    const first = await words.first().getAttribute('data-id')
+    const second = await words.nth(1).getAttribute('data-id')
+    await by(ids.favorites.conceal).click()
+    await by(ids.favorites.reveal).first().click()
+    await expect(words.first().getByTestId(ids.favorites.reveal)).toHaveCount(0)
+    await expect(words.nth(1).getByTestId(ids.favorites.reveal)).toBeVisible()
+    await by(ids.favorites.conceal).click()
+    await by(ids.favorites.details).first().click()
+    const detail = by(ids.favorites.detail)
+    await expect(detail).toHaveAttribute('data-id', first)
+    await expect(detail.locator('img,svg[viewBox="0 0 400 72"]')).toHaveCount(0)
+    await expect(by(ids.favorites.detailToBook)).toBeVisible()
+    console.log('单词详情截图:', capture('favorites-word'))
+    const size = await page.evaluate(() => ({ w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio }))
+    const y = String(Math.round(size.h * 0.44))
+    adb('input', 'swipe', String(Math.round(size.w * 0.78)), y, String(Math.round(size.w * 0.22)), y, '250')
+    await expect(detail).toHaveAttribute('data-id', second)
+    adb('input', 'keyevent', 'KEYCODE_BACK')
+    await expect(detail).toBeHidden()
+    await expect(words.nth(1)).toBeInViewport()
+
     // 打开齿轮设置：第一项为排序方式，并切到双列验证手机双列配对布局
     await by(ids.favorites.display).click()
     await expect(by(ids.favorites.displayPage)).toBeVisible()
@@ -211,7 +252,8 @@ async function run() {
       return el ? Math.round(el.getBoundingClientRect().width) : 0
     }, ids.favorites.filterPanel)
     console.log('全部来源底部面板宽度(CSS px):', sheetWidth)
-    expect(sheetWidth).toBeGreaterThanOrEqual(380)
+    expect(sheetWidth).toBeGreaterThanOrEqual(Math.min(380, initial.innerWidth))
+    expect(sheetWidth).toBeLessThanOrEqual(initial.innerWidth)
     const sourceShot = capture('favorites-source-sheet')
     console.log('已保存来源底部面板截图:', sourceShot)
     await by(ids.favorites.filterSearchToggle).click()
@@ -224,6 +266,9 @@ async function run() {
     const m = sizeOut.match(/(\d+)x(\d+)/)
     const devW = m ? Number(m[1]) : 1080
     const devH = m ? Number(m[2]) : 2400
+    // 320px 时系统会把靠右的空白也判成点朗读按钮。手势从词条正文起，避开两边点击区。
+    const left = String(Math.round(devW * 0.32))
+    const right = String(Math.round(devW * 0.66))
     const midY = Math.round(devH * 0.52)
     const activeKind = () =>
       page.evaluate((kindId) => {
@@ -234,18 +279,18 @@ async function run() {
     await page.locator(`[data-testid="${ids.favorites.kind}"][data-id="all"]`).click()
     await expect.poll(activeKind).toBe('all')
     await expect(by(ids.favorites.tabIndicator)).toBeVisible()
-    adb('input', 'swipe', String(Math.round(devW * 0.78)), String(midY), String(Math.round(devW * 0.22)), String(midY), '180')
+    adb('input', 'swipe', right, String(midY), left, String(midY), '180')
     await expect.poll(activeKind).toBe('word')
-    adb('input', 'swipe', String(Math.round(devW * 0.78)), String(midY), String(Math.round(devW * 0.22)), String(midY), '180')
+    adb('input', 'swipe', right, String(midY), left, String(midY), '180')
     await expect.poll(activeKind).toBe('sentence')
-    adb('input', 'swipe', String(Math.round(devW * 0.78)), String(midY), String(Math.round(devW * 0.22)), String(midY), '180')
+    adb('input', 'swipe', right, String(midY), left, String(midY), '180')
     await expect.poll(activeKind).toBe('grammar')
     // 首尾停住：再左滑仍停在 grammar
-    adb('input', 'swipe', String(Math.round(devW * 0.78)), String(midY), String(Math.round(devW * 0.22)), String(midY), '180')
+    adb('input', 'swipe', right, String(midY), left, String(midY), '180')
     await page.waitForTimeout(350)
     expect(await activeKind()).toBe('grammar')
     // 右滑回 sentence，再回到 all
-    adb('input', 'swipe', String(Math.round(devW * 0.22)), String(midY), String(Math.round(devW * 0.78)), String(midY), '180')
+    adb('input', 'swipe', left, String(midY), right, String(midY), '180')
     await expect.poll(activeKind).toBe('sentence')
     await page.locator(`[data-testid="${ids.favorites.kind}"][data-id="all"]`).click()
     await expect.poll(activeKind).toBe('all')

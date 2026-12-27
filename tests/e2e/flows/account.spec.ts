@@ -48,7 +48,7 @@ test('不放进去：账号从空的开始，设置和收藏也是另一套；�
   const samples = await app.shelf.books.count()
   await addBook(app)
   await app.settings.go('look')
-  await app.settings.theme('dark').click()
+  await app.settings.chooseMode('dark')
   await expect.poll(dark).toBe('dark')
   await join(app, someone())
   await reloaded(app.page, () => app.account.separate.click())

@@ -158,13 +158,13 @@ const AllTop = styled('div')({
   '& > h1': { flex: 1, minWidth: 0, fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600, ...ellipsis },
 })
 
-function itemMeta(item: LookupRecord): { book: Book | undefined; kind: 'word' | 'phrase' | 'sentence' | 'grammar' | 'image'; reading: string } {
+export function itemMeta(item: LookupRecord): { saved: boolean; book: Book | undefined; kind: 'word' | 'phrase' | 'sentence' | 'grammar' | 'image'; reading: string } {
   const data = getData()
   const resolved = resolveResult(data, historyRef(data, item))
   const book = resolved?.place?.book ?? (item.ref.type === 'word' || item.ref.type === 'sentence' || item.ref.type === 'grammar' ? data.library.book(item.ref.bookId) : undefined)
   const kind = resolved?.kind ?? item.snapshot?.kind ?? (item.ref.type === 'free' ? item.ref.result.kind : item.ref.type === 'sentence' ? 'sentence' : 'word')
   const reading = resolved?.reading || item.snapshot?.reading || (item.ref.type === 'free' ? item.ref.result.reading : '') || ''
-  return { book, kind, reading: reading !== item.query ? reading : '' }
+  return { saved: !!resolved && data.records.favorites.has(resolved.draft.id), book, kind, reading: reading !== item.query ? reading : '' }
 }
 
 function HistoryEntryRow({ item, rail = false, active = false, preferredNative, onOpened }: { item: LookupRecord; rail?: boolean; active?: boolean; preferredNative: string; onOpened?: (() => void) | undefined }) {

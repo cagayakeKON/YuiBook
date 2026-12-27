@@ -1,13 +1,17 @@
-import { type CSSObject, styled } from '@mui/material/styles'
-import { corner, elevation, ellipsis, fadeBelow, hideScrollbar, hitArea, motion, PHONE_TABS_SPACE, role, SAFE_TOP, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
+import { styled } from '@mui/material/styles'
+import { corner, elevation, ellipsis, hideScrollbar, hitArea, motion, PHONE_TABS_SPACE, phonePaper, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
 import { Pressable } from '../../../ui/index.ts'
+import { phoneHeading, rule } from '../parts.tsx'
 
 export const PhoneRoot = styled('div')({
   display: 'flex',
   flexDirection: 'column',
   height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
   minHeight: 0,
-  background: role('surface'),
+  paddingLeft: SAFE_LEFT,
+  paddingRight: SAFE_RIGHT,
+  '--inset': 'clamp(17px, 5.5vw, 24px)',
+  background: phonePaper(252),
   color: role('on-surface'),
   containerType: 'inline-size',
 })
@@ -21,13 +25,12 @@ export const PhoneHeader = styled('header')({
   display: 'flex',
   alignItems: 'center',
   gap: 6,
-  padding: `calc(12px + ${SAFE_TOP}) 19px 4px`,
-  minHeight: `calc(58px + ${SAFE_TOP})`,
-  '&::after': { ...fadeBelow(role('surface')), height: 6 },
+  padding: `calc(6px + ${SAFE_TOP}) var(--inset) 1px`,
+  minHeight: `calc(63px + ${SAFE_TOP})`,
   '&[data-sub]': {
-    padding: `calc(6px + ${SAFE_TOP}) 12px 2px 4px`,
-    gap: 3,
-    minHeight: `calc(54px + ${SAFE_TOP})`,
+    padding: `calc(6px + ${SAFE_TOP}) var(--inset) 2px calc(var(--inset) - 13px)`,
+    gap: 2,
+    minHeight: `calc(60px + ${SAFE_TOP})`,
   },
 })
 
@@ -35,17 +38,17 @@ export const HomeTitle = styled('h1')({
   flex: 1,
   fontSize: typeSize.pageTitle,
   lineHeight: '36px',
-  fontWeight: 650,
+  fontWeight: 700,
   letterSpacing: '.01em',
   ...ellipsis,
 })
 
 export const SubTitle = styled('h2')({
   flex: 1,
-  fontSize: typeSize.titleSmall,
-  lineHeight: '28px',
-  fontWeight: 600,
-  ...ellipsis,
+  fontSize: typeSize.title,
+  lineHeight: '30px',
+  fontWeight: 650,
+  overflowWrap: 'anywhere',
 })
 
 export const HeaderBack = styled(Pressable)({
@@ -85,18 +88,16 @@ export const PhoneMain = styled('main')({
   overflowX: 'hidden',
   outline: 'none',
   overscrollBehavior: 'contain',
-  padding: '8px 16px 24px',
+  padding: '0 var(--inset) 12px',
   container: 'pane / inline-size',
   ...hideScrollbar,
-  '&[data-toast]': {
+  '&[data-settings-detail]': { paddingBlock: '10px 32px', overflowWrap: 'anywhere' },
+  '&&[data-toast]': {
     paddingBottom: 108,
     scrollPaddingBottom: 108,
   },
-  '@media (max-width: 362px)': {
-    paddingInline: 12,
-  },
   '@media (prefers-reduced-motion: no-preference)': {
-    '&[data-enter]': {
+    '&[data-settings-detail]': {
       animation: `phone-settings-in .18s ${motion.ease}`,
     },
   },
@@ -106,21 +107,7 @@ export const PhoneMain = styled('main')({
   },
 })
 
-export const GroupSection = styled('section')({
-  marginTop: 16,
-  '&:first-of-type': { marginTop: 0 },
-})
-
-const groupLabelStyle: CSSObject = {
-  fontSize: typeSize.captionSmall,
-  lineHeight: '20px',
-  fontWeight: 600,
-  letterSpacing: '.015em',
-  color: role('primary'),
-  padding: '0 0 7px 5px',
-}
-export const GroupLabel = styled('h2')(groupLabelStyle)
-export const SubGroupLabel = styled('h3')(groupLabelStyle)
+export const GroupLabel = styled('h2')({ ...phoneHeading, padding: '7px 0 0', minHeight: 34 })
 
 export const GroupBody = styled('div')({
   overflow: 'hidden',
@@ -130,73 +117,65 @@ export const GroupBody = styled('div')({
 
 const insetRule = `color-mix(in srgb, ${role('outline-variant')} 60%, transparent)`
 
-const rowBase: CSSObject = {
-  display: 'flex',
-  alignItems: 'center',
-  position: 'relative',
-  width: '100%',
-  margin: 0,
-  gap: 12,
-  padding: '10px 15px',
-  minHeight: 52,
-  borderRadius: 0,
-  '& > .row-icon': {
-    color: role('primary'),
-    flex: 'none',
-    display: 'grid',
-    placeItems: 'center',
-  },
-  '&.Mui-focusVisible': {
-    outline: `2px solid ${role('primary')}`,
-    outlineOffset: -2,
-  },
-  '@media (max-width: 362px)': {
-    gap: 9,
-    paddingInline: 12,
-  },
-}
-
-const dividerBefore: CSSObject = {
-  '&::before': {
-    content: '""',
-    position: 'absolute',
-    top: 0,
-    left: 48,
-    right: 14,
-    height: 1,
-    background: insetRule,
-  },
-  '@media (max-width: 362px)': {
-    '&::before': { left: 42, right: 12 },
-  },
-}
-
-export const RowStatic = styled('div')({
-  ...rowBase,
-  flexWrap: 'wrap',
-  justifyContent: 'space-between',
-  rowGap: 8,
-  '& + [data-row]': dividerBefore,
+export const HomeGroup = styled('section')({
+  // 十行分享标题、四个分组名和底部留白之外的空间。矮屏和大字号允许滚动。
+  '--row-height': `clamp(50px, calc((100dvh - ${SAFE_TOP} - 63px - 4 * 34px - 12px - ${PHONE_TABS_SPACE} - var(--bar-space, 0px)) / 10), 56px)`,
 })
 
-export const RowButton = styled(Pressable)({
+export const HomeRow = styled(Pressable)({
   '&&': {
-    ...rowBase,
+    display: 'flex',
+    width: '100%',
+    position: 'relative',
+    alignItems: 'center',
+    minHeight: 'var(--row-height, 54px)',
+    paddingBlock: 7,
+    gap: 13,
+    fontSize: typeSize.body,
+    lineHeight: '22px',
+    fontWeight: 500,
+    overflowWrap: 'anywhere',
     textAlign: 'left',
   },
-  '[data-row] + &, [data-inline] + &': dividerBefore,
-  '&[aria-expanded=true] .row-title': {
-    color: role('primary'),
+  '& + &::before': { content: '""', position: 'absolute', inset: '0 0 auto 34px', height: 1, background: insetRule },
+  '& > svg:first-of-type': { color: `color-mix(in srgb, ${role('on-surface')} 54%, ${role('primary')})` },
+  '& > svg:last-of-type': { color: role('outline'), marginLeft: -7 },
+  '& .content': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', flex: 1, minWidth: 0, gap: '3px 9px' },
+  '& .value': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 7,
+    marginLeft: 'auto',
+    fontSize: typeSize.caption,
+    lineHeight: '20px',
+    fontWeight: 400,
+    color: role('on-surface-variant'),
+    textAlign: 'right',
+    fontVariantNumeric: 'tabular-nums',
   },
+  '& [data-bad]': { color: role('error'), fontWeight: 500 },
+  '& [data-linked]::before': { content: '""', width: 6, height: 6, flex: 'none', background: role('chart-3'), borderRadius: '50%' },
+  '&.Mui-focusVisible': { outline: `2px solid ${role('primary')}`, outlineOffset: -2 },
+})
+
+export const Swatches = styled('i')({
+  display: 'block',
+  width: 16,
+  height: 16,
+  borderRadius: '50%',
+  flex: 'none',
+  marginInline: 12,
+  background: `color-mix(in srgb,${role('primary')} 58%,${role('paper')})`,
+  boxShadow: `0 0 0 1.5px ${role('paper')}, -12px 0 ${role('primary')}, 12px 0 ${role('accent')}`,
 })
 
 export const RowName = styled('span')({
   display: 'block',
   minWidth: 0,
   flex: '1 1 110px',
-  fontSize: typeSize.bodySmall,
+  fontSize: typeSize.body,
   fontWeight: 500,
-  lineHeight: '21px',
+  lineHeight: '23px',
   textWrap: 'pretty',
   overflowWrap: 'anywhere',
   '& > small': {
@@ -210,31 +189,6 @@ export const RowName = styled('span')({
   },
   '& > small[data-bad]': {
     color: role('error'),
-    fontWeight: 500,
-  },
-})
-
-export const RowTail = styled('span')({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'flex-end',
-  gap: 5,
-  color: role('on-surface-variant'),
-  fontSize: typeSize.captionSmall,
-  lineHeight: '19px',
-  minWidth: 0,
-  maxWidth: '52%',
-  textAlign: 'right',
-  flexShrink: 1,
-  '& > span': {
-    overflowWrap: 'anywhere',
-  },
-  '&[data-bad]': {
-    color: role('error'),
-    fontWeight: 500,
-  },
-  '&[data-accent]': {
-    color: role('primary'),
     fontWeight: 500,
   },
 })
@@ -291,20 +245,6 @@ export const SegButton = styled(Pressable)({
   },
 })
 
-export const InlinePickerBox = styled('div')({
-  padding: '2px 14px 13px',
-  '@media (max-width: 362px)': {
-    paddingInline: 12,
-  },
-  '@media (prefers-reduced-motion: no-preference)': {
-    animation: 'phone-soft-in .16s ease-out',
-  },
-  '@keyframes phone-soft-in': {
-    from: { opacity: 0.35 },
-    to: { opacity: 1 },
-  },
-})
-
 export const PhoneNote = styled('p')({
   display: 'block',
   color: role('on-surface-variant'),
@@ -314,47 +254,28 @@ export const PhoneNote = styled('p')({
   textWrap: 'pretty',
 })
 
-export const InlineNote = styled('p')({
-  display: 'block',
-  color: role('on-surface-variant'),
-  fontSize: typeSize.labelSmall,
-  lineHeight: '18px',
-  margin: '8px 4px 0',
-  textWrap: 'pretty',
+/** 展开一个用途，只给可调整的选项铺底色。折叠时直接列出当前选择。 */
+export const AiSection = styled('section')({
+  '& + &': { borderTop: rule },
+  '&:has([aria-expanded=true])': { paddingBottom: 14 },
 })
 
-/* ---------- AI settings expandable purpose cards ---------- */
-export const AiCard = styled('div')({
-  overflow: 'hidden',
-  background: role('paper'),
-  borderRadius: corner.compactPanel,
-  marginBottom: 14,
-})
-
-export const AiHeaderRow = styled(Pressable)({
-  '&&': {
-    ...rowBase,
-    minHeight: 64,
-    paddingBlock: 12,
-    textAlign: 'left',
-  },
-  '&[aria-expanded=true] .row-title': {
-    color: role('primary'),
-    fontWeight: 600,
-  },
-  '&[aria-expanded=true] .row-chevron': {
-    color: role('primary'),
-  },
+export const AiHeaderRow = styled(HomeRow)({
+  '&&': { minHeight: 60, paddingBlock: 13 },
+  '&[aria-expanded=true] .row-title': { color: role('primary'), fontWeight: 600 },
+  '&[aria-expanded=true] > svg': { color: role('primary') },
 })
 
 export const AiInnerBox = styled('div')({
-  margin: '0 11px 11px',
-  borderRadius: corner.compactControl,
-  padding: '2px 4px',
-  background: `light-dark(color-mix(in srgb, ${role('surface')} 82%, ${role('paper')}), color-mix(in srgb, ${role('surface')} 54%, ${role('paper')}))`,
-  border: `1px solid light-dark(transparent, color-mix(in srgb, ${role('outline-variant')} 28%, transparent))`,
+  borderRadius: corner.control,
+  padding: '2px 14px',
+  background: `color-mix(in srgb, ${role('primary-container')} 25%, ${role('paper')})`,
   '@media (prefers-reduced-motion: no-preference)': {
     animation: 'phone-soft-in .16s ease-out',
+  },
+  '@keyframes phone-soft-in': {
+    from: { opacity: 0.35 },
+    to: { opacity: 1 },
   },
 })
 
@@ -366,7 +287,7 @@ export const AiInnerRow = styled(Pressable)({
     width: '100%',
     gap: 8,
     minHeight: 50,
-    padding: '9px 10px',
+    padding: '11px 0',
     borderRadius: corner.chip,
     textAlign: 'left',
   },
@@ -374,8 +295,8 @@ export const AiInnerRow = styled(Pressable)({
     content: '""',
     position: 'absolute',
     top: 0,
-    left: 10,
-    right: 10,
+    left: 0,
+    right: 0,
     height: 1,
     background: insetRule,
   },
@@ -434,29 +355,16 @@ export const AiInnerTail = styled('span')({
 })
 
 export const AiVoiceSwitch = styled('div')({
-  padding: '8px 6px 7px',
+  padding: '10px 0 3px',
 })
 
 export const AiDeviceHint = styled('p')({
-  padding: '10px 10px 14px',
-  fontSize: typeSize.caption,
-  lineHeight: '21px',
-  color: role('on-surface-variant'),
-  textWrap: 'pretty',
-})
-
-/* ---------- Saved data sync-impact banner ---------- */
-export const SyncImpactNote = styled('p')({
-  marginBottom: 14,
-  padding: '12px 14px',
-  borderRadius: corner.control,
-  background: `light-dark(color-mix(in srgb, ${role('primary-container')} 55%, ${role('paper')}), ${role('surface-container')})`,
-  color: role('on-surface'),
+  padding: '6px 0 11px',
   fontSize: typeSize.captionSmall,
   lineHeight: '20px',
+  color: role('on-surface-variant'),
   textWrap: 'pretty',
-})
-
-export const SubpageBody = styled('div')({
-  paddingTop: 6,
+  '&[data-provider]': { display: 'flex', alignItems: 'center', gap: 7, paddingTop: 0 },
+  '&[data-provider]::before': { content: '""', flex: 'none', width: 6, height: 6, borderRadius: '50%', background: role('outline') },
+  '& + button': { borderTop: rule, borderRadius: 0 },
 })

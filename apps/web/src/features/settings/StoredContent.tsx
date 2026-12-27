@@ -5,9 +5,10 @@ import { useAccount } from '../../data/account.ts'
 import { cleanup, explainTable, type Spent, soundTable, useData } from '../../data/index.ts'
 import { attempt } from '../../errors.ts'
 import { ids } from '../../testids.ts'
-import { role, typeSize } from '../../theme/index.ts'
-import { Button, Dialog, Notice, Pick, toast } from '../../ui/index.ts'
-import { Card, Group, Lead, Line } from './parts.tsx'
+import { corner, role, typeSize } from '../../theme/index.ts'
+import { Button, Dialog, Icon, Notice, Pick, toast } from '../../ui/index.ts'
+import { Card, Group, Lead, Line, onPhone, rule, StatusMark } from './parts.tsx'
+import { PhoneIcon } from './phone/icons.tsx'
 import { tidyStored } from './store.ts'
 
 const KINDS = ['explain', 'speech'] as const
@@ -87,15 +88,92 @@ const Row = styled('div')({
   gridTemplateColumns: 'minmax(0,1fr) auto',
   gap: '0 12px',
   alignItems: 'center',
+  [onPhone]: {
+    '& small': { display: 'block', marginTop: 3, fontSize: typeSize.captionSmall },
+    '& > button': { minHeight: 44, marginRight: -8 },
+  },
   padding: '12px 10px 12px 18px',
   background: role('paper'),
   '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, overflowWrap: 'anywhere' },
   // 只在隔开的点那里换行，数字和单位不拆开
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums', wordBreak: 'keep-all', overflowWrap: 'anywhere' },
 })
+const Breakdown = styled('div')({
+  fontSize: typeSize.caption,
+  lineHeight: '21px',
+  fontVariantNumeric: 'tabular-nums',
+  color: role('on-surface-variant'),
+  '& b': { display: 'block', marginTop: 3, fontSize: typeSize.headingLarge, lineHeight: '42px', fontWeight: 600, color: role('on-surface') },
+  '& .bar': { display: 'flex', height: 9, borderRadius: corner.pill, overflow: 'hidden', gap: 2, marginBlock: '14px 10px' },
+  '& .bar > i': { minWidth: 3 },
+  '& .legend': { display: 'flex', flexWrap: 'wrap', gap: '4px 20px' },
+  '& .legend > span': { display: 'flex', alignItems: 'center', gap: 6 },
+  '& .legend i': { width: 9, height: 9, borderRadius: corner.pill },
+})
+const EmptyStorage = styled('section')({
+  padding: '16px 0 24px',
+  borderBottom: rule,
+  display: 'grid',
+  gridTemplateColumns: '46px minmax(0,1fr)',
+  alignItems: 'center',
+  gap: '6px 14px',
+  '& > i': { gridRow: '1/3' },
+  '& h3': { fontSize: typeSize.subtitle, lineHeight: '24px', fontWeight: 600 },
+  '& p': { fontSize: typeSize.caption, lineHeight: '21px', color: role('on-surface-variant'), textWrap: 'pretty' },
+})
+const Filters = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 8,
+  borderBlock: rule,
+  marginBlock: '14px',
+  '& > .MuiInputBase-root': { minWidth: 0, minHeight: 48, maxWidth: '60%', color: role('primary') },
+  '& > .MuiInputBase-root:last-child': { flexShrink: 0, maxWidth: '48%' },
+})
+const Caution = styled('p')({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 8,
+  marginBottom: 18,
+  fontSize: typeSize.captionSmall,
+  lineHeight: '20px',
+  textWrap: 'pretty',
+  color: role('on-surface-variant'),
+})
+function StoredSummary({ rows }: { rows: Kept[] }) {
+  const { t } = useTranslation('settings')
+  const parts = KINDS.map((kind) => ({
+    kind,
+    bytes: rows.reduce((n, row) => (row.kind === kind ? n + row.bytes : n), 0),
+    color: kind === 'explain' ? role('chart-3') : role('primary'),
+  })).filter(({ bytes }) => bytes > 0)
+  const total = parts.reduce((n, part) => n + part.bytes, 0)
+  if (!total) return null
+  return (
+    <Breakdown data-testid={ids.settings.storedSummary} data-bytes={total} aria-live="polite">
+      {t('phone.saved.total')}
+      <b>{t('usage.stored.size', { size: total })}</b>
+      <div className="bar" aria-hidden="true">
+        {parts.map(({ kind, bytes, color }) => (
+          <i key={kind} style={{ flexGrow: bytes, background: color }} />
+        ))}
+      </div>
+      <div className="legend">
+        {parts.map(({ kind, bytes, color }) => (
+          <span key={kind} data-testid={ids.settings.storedKind} data-id={kind} data-bytes={bytes}>
+            <i style={{ background: color }} />
+            {t(`usage.stored.${kind}.title`)} {t('usage.stored.size', { size: bytes })}
+          </span>
+        ))}
+      </div>
+    </Breakdown>
+  )
+}
+
 const idOf = ({ kind, bookId }: Kept) => `${kind}/${bookId ?? ''}`
 /** 整理：一本一本删。是花钱买的，所以先问一次 */
-export function StoredContent() {
+export function StoredContent({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation('settings')
   const [all, look] = useStored()
   const [target, setTarget] = useState<Kept | null>(null)
@@ -103,37 +181,61 @@ export function StoredContent() {
   const [order, setOrder] = useState('large')
   const books = useData((s) => s.records.books)
   if (all === 'failed') return <ReadFailure retry={look} />
+  if (phone && all?.length === 0)
+    return (
+      <EmptyStorage data-testid={ids.settings.storedEmpty}>
+        <StatusMark>
+          <PhoneIcon name="store" size={24} />
+        </StatusMark>
+        <h3>{t('phone.home.savedEmpty')}</h3>
+        <p>{t('usage.stored.hint')}</p>
+      </EmptyStorage>
+    )
   const titleOf = ({ kind, bookId }: Kept) => (bookId === null ? t(`usage.stored.${kind}.rest`) : (books.get(bookId)?.title ?? t('usage.goneBook')))
   const options = [...new Map(all?.map((row) => [row.bookId ?? '-', row.bookId === null ? t('usage.noBook') : titleOf(row)] as const)).entries()].map(([value, label]) => ({ value, label }))
   const filter = options.some((o) => o.value === book) ? book : '*'
+  const visible = all?.filter((s) => filter === '*' || filter === (s.bookId ?? '-')) ?? []
+  const bookPicker = <Pick testId={ids.settings.storedBook} label={t('usage.stored.book')} value={filter} groups={[{ options: [{ value: '*', label: t('usage.all') }, ...options] }]} onChange={setBook} />
+  const orderPicker = (
+    <Pick
+      testId={ids.settings.storedOrder}
+      label={t('usage.stored.order')}
+      value={order}
+      groups={[
+        {
+          options: [
+            { value: 'large', label: t('usage.stored.large') },
+            { value: 'small', label: t('usage.stored.small') },
+          ],
+        },
+      ]}
+      onChange={setOrder}
+    />
+  )
   return (
     <>
-      <Lead>{t('usage.stored.lead')}</Lead>
-      {!!all?.length && (
-        <Card sx={{ mb: 3, '& .MuiInputBase-root': { maxWidth: '100%' } }}>
-          <Line title={t('usage.stored.book')}>
-            <Pick testId={ids.settings.storedBook} label={t('usage.stored.book')} value={filter} groups={[{ options: [{ value: '*', label: t('usage.all') }, ...options] }]} onChange={setBook} />
-          </Line>
-          <Line title={t('usage.stored.order')}>
-            <Pick
-              testId={ids.settings.storedOrder}
-              label={t('usage.stored.order')}
-              value={order}
-              groups={[
-                {
-                  options: [
-                    { value: 'large', label: t('usage.stored.large') },
-                    { value: 'small', label: t('usage.stored.small') },
-                  ],
-                },
-              ]}
-              onChange={setOrder}
-            />
-          </Line>
-        </Card>
+      {phone && <StoredSummary rows={visible} />}
+      <Lead sx={phone ? { fontSize: typeSize.captionSmall, lineHeight: '20px', mt: 3 } : undefined}>{t('usage.stored.lead')}</Lead>
+      {!!all?.length &&
+        (phone ? (
+          <Filters>
+            {bookPicker}
+            {orderPicker}
+          </Filters>
+        ) : (
+          <Card sx={{ mb: 3, '& .MuiInputBase-root': { maxWidth: '100%' } }}>
+            <Line title={t('usage.stored.book')}>{bookPicker}</Line>
+            <Line title={t('usage.stored.order')}>{orderPicker}</Line>
+          </Card>
+        ))}
+      {phone && !!all?.length && (
+        <Caution>
+          <Icon name="warning" size={18} />
+          {t('phone.saved.syncNotice')}
+        </Caution>
       )}
       {KINDS.map((kind) => {
-        const mine = all?.filter((s) => s.kind === kind && (filter === '*' || filter === (s.bookId ?? '-'))).sort((a, b) => (order === 'large' ? b.bytes - a.bytes : a.bytes - b.bytes)) ?? []
+        const mine = visible.filter((s) => s.kind === kind).sort((a, b) => (order === 'large' ? b.bytes - a.bytes : a.bytes - b.bytes))
         if (!mine.length) return null
         return (
           <section key={kind}>

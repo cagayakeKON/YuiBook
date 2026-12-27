@@ -1,5 +1,5 @@
 import type { AnswerRow, ExplainRow, SoundRow, UsageRow } from '@yuibook/web/src/data/index.ts'
-import { ids } from '@yuibook/web/src/testids.ts'
+import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
 type Use = UsageRow['use']
@@ -18,6 +18,12 @@ export class Usage extends Base {
   readonly shortcut = this.get(ids.settings.storedShortcut)
   readonly dialog = this.get(ids.settings.storedDialog)
   readonly cancel = this.get(ids.settings.storedCancel)
+  readonly summary = this.get(ids.settings.storedSummary)
+  readonly storedBook = this.get(ids.settings.storedBook)
+  readonly storedOrder = this.get(ids.settings.storedOrder)
+  storedKind = (id: 'explain' | 'speech') => this.get(ids.settings.storedKind, id)
+  filterOption = (id: string) => this.get(partOf.option(ids.settings.storedBook), id)
+  orderOption = (id: 'large' | 'small') => this.get(partOf.option(ids.settings.storedOrder), id)
   readonly rows = this.get(ids.settings.storedRow)
   readonly models = this.get(ids.settings.usageModel)
   readonly submit = this.get(ids.settings.storedSubmit)

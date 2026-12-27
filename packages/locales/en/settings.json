@@ -311,19 +311,28 @@
   },
   "phone": {
     "previewLabel": "Reading preview",
-    "themeLabel": "Theme",
+    "themeLabel": "Display mode",
+    "done": "Done",
     "systemLanguage": "System",
     "explainLabel": "Explanations",
     "languageHint": "Only changes menus and controls, not book translations or explanations.",
     "explainHint": "Default for new books, lookups and model trials. Existing books keep their own language under Edit.",
     "groups": {
+      "language": "Language",
+      "appearance": "Appearance",
       "ai": "AI services",
       "accountData": "Account & data",
+      "library": "Library",
+      "sync": "Sync service",
+      "appAccess": "Registered apps",
+      "appChanges": "Recent changes",
+      "manageAccount": "Manage account",
+      "records": "Log details",
       "manageServices": "Manage services"
     },
     "home": {
-      "modelsTitle": "Models & keys",
-      "modelsSummary": "Lookup, reading and alignment",
+      "modelsTitle": "Explanations, narration & alignment",
+      "monthCost": "Last 30d · ${{cost, fine}}",
       "usageTitle": "Usage & costs",
       "noUsage": "No usage",
       "loadFailed": "Load failed",
@@ -339,13 +348,11 @@
       "noErrors": "No errors"
     },
     "keys": {
-      "oneLinked": "1 linked",
-      "connected": "Connected",
-      "notConnected": "No {{service}} key configured. Add it under Service keys below.",
+      "oneLinked": "1 connected",
+      "connected": "2 connected",
+      "notConnected": "{{service}} disconnected",
       "checkKeys": "Check keys",
-      "serviceKeys": "Service keys",
-      "count": "{{connected, number}} / {{total, number}}",
-      "sharedNote": "A key is shared by features using that service and stays on this device."
+      "serviceKeys": "Service keys"
     },
     "ai": {
       "title": "AI settings",
@@ -366,6 +373,7 @@
       "decideHint": "Optional check for ambiguous matches"
     },
     "saved": {
+      "total": "Storage used",
       "syncNotice": "Deleting synced data removes it from every synced device. Books, favorites and notes are kept."
     }
   }

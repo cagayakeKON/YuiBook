@@ -10,6 +10,9 @@
   "fromOwn": "Added by you",
   "fromApp": "Saved by {{by, before}}",
   "notFound": "Nothing in favorites matches “{{query}}”",
+  "conceal": "Hide meanings for review",
+  "unmask": "Show all meanings",
+  "reveal": "Show meaning of {{word}}",
   "noMeaning": "No meaning yet",
   "noTranslation": "No translation yet",
   "none": {
@@ -194,6 +197,27 @@
     "laterClose_other": "{{count}} columns saved. They return when you close the details.",
     "laterWide_one": "{{count}} column saved. It returns in a wider window.",
     "laterWide_other": "{{count}} columns saved. They return in a wider window."
+  },
+  "study": {
+    "form": "How “{{text}}” is used",
+    "places": "In books · {{count}}",
+    "at": "Passage {{n}} / {{count}}",
+    "original": "Saved passage",
+    "more": "More passages",
+    "top": "Back to “{{text}}”",
+    "senses": "Meanings and examples",
+    "pairs": "Common phrases",
+    "compare": "Similar words",
+    "usage": "Word forms and usage",
+    "ask": "Ask a follow-up",
+    "save": "Save or unsave “{{text}}”",
+    "missing": "Set up OpenRouter for examples, phrases and comparisons.",
+    "resume": "Set up OpenRouter to ask a follow-up.",
+    "setup": "Set up API",
+    "load": "Get examples and usage with AI",
+    "complete": "Add phrases and comparisons with AI",
+    "loading": "Loading word details",
+    "reveal": "Show translation"
   },
   "detailTitle": {
     "word": "Word",

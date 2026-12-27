@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings } from '../../data/index.ts'
@@ -10,6 +11,7 @@ import { StandaloneHint } from '../pwa/index.ts'
 import { EmptyShelf } from './EmptyShelf.tsx'
 import { Library } from './Library.tsx'
 import { OpenBook } from './OpenBook.tsx'
+import { PhoneShelf } from './PhoneShelf.tsx'
 import { SavedSection } from './Saved.tsx'
 import { Spines } from './Spines.tsx'
 import { Top } from './spread.ts'
@@ -24,6 +26,7 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   const books = useData((s) => s.library.books)
   const recent = useDataShallow(recentBooks)
   const known = useShelf((s) => s.order)
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
   const keep = useKeepScroll('shelf')
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const current = useCurrentBook()
@@ -34,10 +37,15 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
   useEffect(() => {
     if (order.join() !== known.join()) setShelf({ order })
   }, [order, known])
-  const others = order.flatMap((id) => {
-    const other = books.find((b) => b.id === id)
-    return other && id !== open?.id && (!hideSamples || !other.record.sample) ? [other] : []
-  })
+  const visible = useMemo(() => {
+    const map = new Map(books.map((b) => [b.id, b]))
+    return order.flatMap((id) => {
+      const b = map.get(id)
+      return b && (!hideSamples || !b.record.sample) ? [b] : []
+    })
+  }, [order, books, hideSamples])
+  if (phone && current) return <PhoneShelf bar={bar} books={visible} open={open} />
+  const others = visible.filter((b) => b.id !== open?.id)
   const pick = (book: Book) =>
     swapView(() => {
       if (open) setShelf({ order: swapSpines(order, book.id, open.id) })

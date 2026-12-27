@@ -1,7 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AccountDialog, LinkPage, ServerDialog } from '../features/account/index.ts'
-import { FavoritesPage, useArrivals } from '../features/favorites/index.ts'
+import { FavoritesPage, QueryStudyContent, useArrivals } from '../features/favorites/index.ts'
 import { closeImport, ImportDialog } from '../features/import/index.ts'
 import { JobsDialog, openJobs } from '../features/jobs/index.ts'
 import { LookupPage } from '../features/lookup/index.ts'
@@ -77,7 +77,7 @@ const router = createBrowserRouter([
         children: [
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
-          { path: paths.lookup, element: <LookupPage /> },
+          { path: paths.lookup, element: <LookupPage textDetail={QueryStudyContent} /> },
           { path: paths.settings, element: <SettingsPage desktop={<ShelfPage bar={<ShelfBar />} />} onOpenJobs={openJobs} /> },
           { path: paths.link, element: <LinkPage /> },
         ],

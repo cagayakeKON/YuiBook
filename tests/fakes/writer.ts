@@ -56,6 +56,14 @@ export function write(asked: Asked): string {
       senses: [{ m: say(`${name}的第一种意思`, 'First meaning', '最初の意味'), u: / VERB$/m.test(text) ? ['transitive'] : [], e: `これは${name}の例です。`, t: say('这是例句的译文。', 'This is an example.', 'これは例です。') }],
       note: say(`${name}的用法说明。`, 'Usage notes.', '使い方の説明です。'),
       related: [{ t: '似た言葉', r: 'にたことば', m: say('相近的词', 'Similar word', '似ている言葉') }],
+      ...(system.includes('collocations:') && {
+        related: [{ t: '面長', r: 'おもなが', m: '强调脸型较长。', e: '姉は面長だ。', x: '姐姐的脸偏长。' }],
+        formation: '瓜実と顔。复合后「かお」发生连浊。',
+        collocations: [
+          { t: `${name}の人`, m: '长着瓜子脸的人' },
+          { t: `${name}の女性`, m: '瓜子脸的女性' },
+        ],
+      }),
     })
   }
   if (kind === 'answer') {

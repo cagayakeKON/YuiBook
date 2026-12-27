@@ -18,20 +18,40 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
   }
 
   const buttons = app.tabs.getByRole('button')
-  const labels = ['shelf', 'favorites', 'lookup', 'settings']
-  await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`)))
-  await expect(app.nav.settings).toHaveAccessibleName(text('common', 'nav.settings'))
+  const labels = ['shelf', 'favorites', 'lookup', 'settings'] as const
+  const checkLabels = async (lang: 'zh-Hans' | 'en') => {
+    await expect(buttons).toHaveText(['', '', '', ''])
+    for (const key of labels) await expect(app.nav[key]).toHaveAccessibleName(text('common', `nav.${key}`, {}, lang))
+  }
+  await checkLabels('zh-Hans')
   await page.setViewportSize({ width: 360, height: 800 })
-  await app.nav.settings.click()
+  // 换栏目时只移动选中标记，底栏的尺寸、底色、分隔线和四个图标保持一致。
+  const appearance = () =>
+    app.tabs.evaluate((bar) => ({
+      top: bar.getBoundingClientRect().top,
+      height: bar.clientHeight,
+      background: getComputedStyle(bar).backgroundColor,
+      divider: getComputedStyle(bar, '::before').height,
+      icons: [...bar.querySelectorAll('svg path')].map((path) => path.getAttribute('d')),
+    }))
+  const shelfBar = await appearance()
+  expect(shelfBar.icons).toHaveLength(4)
+  expect(shelfBar.divider).toBe('1px')
+  for (const key of ['favorites', 'lookup', 'settings'] as const) {
+    await app.nav[key].click()
+    await expect(app.nav[key]).toHaveAttribute('aria-current', 'page')
+    await checkLabels('zh-Hans')
+    expect(await appearance()).toEqual(shelfBar)
+  }
   await expect(app.settings.page).toBeVisible()
   await expect(app.settings.dialog).toBeHidden()
   await expect(app.settings.close).toBeHidden()
   await expect(app.settings.back).toBeHidden()
   await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
-  await expect(app.settings.preview).toBeVisible()
+  await expect(app.settings.displayMode).toBeVisible()
   await app.settings.language.click()
   await app.settings.languageOption('en').click()
-  await expect(buttons).toHaveText(labels.map((key) => text('common', `nav.${key}`, {}, 'en')))
+  await checkLabels('en')
   const sizes = await buttons.evaluateAll((els) =>
     els.map((el) => {
       const { left, right, width, height } = el.getBoundingClientRect()
@@ -46,7 +66,7 @@ test('设置在手机底栏第四位，平板仍用侧栏弹窗', async ({ app, 
     expect(size.fits).toBe(true)
   }
   await app.nav.settings.click()
-  await expect(app.settings.preview).toBeVisible()
+  await expect(app.settings.displayMode).toBeVisible()
   await app.settings.section('diagnostics').click()
   await app.nav.lookup.click()
   await expect(app.lookup.root).toBeVisible()
@@ -92,21 +112,23 @@ test('手机从收藏进入设置，返回逐层退出，再点设置直接回�
 
 test('换成英语，整个界面都换；关掉再打开还是英语，再换回中文', async ({ app, page }) => {
   await app.start()
-  await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf'))
+  await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf'))
   await app.settings.go('look')
   await app.settings.language.click()
   await app.settings.languageOption('en').click()
   await app.settings.dismiss()
 
-  await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf', {}, 'en'))
+  await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf', {}, 'en'))
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await app.reopen()
-  await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf', {}, 'en'))
+  await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf', {}, 'en'))
 
   await app.settings.go('look')
   await app.settings.language.click()
   await app.settings.languageOption('zh-Hans').click()
-  await expect(app.nav.shelf).toContainText(text('common', 'nav.shelf'))
+  // iPad 的设置弹窗会把身后的侧栏移出无障碍树。
+  await app.settings.dismiss()
+  await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf'))
 })
 
 test('解释语言预览随母语变化，不请求 AI', async ({ app, services }) => {
@@ -115,7 +137,15 @@ test('解释语言预览随母语变化，不请求 AI', async ({ app, services 
   for (const code of ['en', 'ja', 'zh-Hans'] as const) {
     await app.settings.native.click()
     await app.settings.nativeOption(code).click()
+    const phone = await app.settings.page.isVisible()
+    if (phone) {
+      await expect(app.settings.sheet).toBeHidden()
+      await expect(app.settings.native).toBeFocused()
+      await app.settings.native.click()
+      await expect(app.settings.nativeOption(code)).toHaveAttribute('aria-pressed', 'true')
+    }
     await expect(app.settings.preview).toContainText(readingPreview.meanings[code])
+    if (phone) await app.settings.sheetClose.click()
   }
   expect(services.urls).toEqual([])
 })
@@ -124,14 +154,14 @@ test('选深色，关掉再打开还是深色；跟随系统时听系统的', as
   const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
   await app.start()
   await app.settings.go('look')
-  await app.settings.theme('dark').click()
+  await app.settings.chooseMode('dark')
   await app.settings.dismiss()
   expect(await scheme()).toBe('dark')
   await app.reopen()
   expect(await scheme()).toBe('dark')
 
   await app.settings.go('look')
-  await app.settings.theme('system').click()
+  await app.settings.chooseMode('system')
   expect(await scheme()).toBe('light dark')
 })
 
@@ -162,12 +192,17 @@ test.describe('手动主题色', () => {
     expect(await scheme()).toBe('light dark')
 
     // 切换深浅外观不影响手动主题色
-    await app.settings.theme('dark').click()
+    const phone = await app.settings.page.isVisible()
+    if (phone) await app.settings.sheetClose.click()
+    await app.settings.chooseMode('dark')
+    if (phone) await app.settings.colors.click()
     expect(await scheme()).toBe('dark')
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     const forestDark = await app.color()
     expect(forestDark).not.toBe(forestLight)
-    await app.settings.theme('light').click()
+    if (phone) await app.settings.sheetClose.click()
+    await app.settings.chooseMode('light')
+    if (phone) await app.settings.colors.click()
     expect(await scheme()).toBe('light')
     expect(await app.color()).toBe(forestLight)
 
@@ -271,7 +306,7 @@ test.describe('手动主题色', () => {
     if ((page.viewportSize()?.width ?? 0) >= 600) return
     await page.setViewportSize({ width: 360, height: 800 })
     await app.start('/settings')
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
     await app.settings.colors.click()
 
     const checkGeometry = async () => {
@@ -306,6 +341,7 @@ test.describe('手动主题色', () => {
     await expect(app.settings.themeColor('forest')).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => app.settings.preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(beforePreview)
 
+    await app.settings.sheetClose.click()
     await app.settings.language.click()
     await app.settings.languageOption('en').click()
     await expect(app.settings.themeColorValue).toHaveText(text('settings', 'themeColor.swatches.forest', {}, 'en'))
@@ -435,19 +471,15 @@ test.describe('模型', () => {
     await expect(model('text')).toContainText('Maker: Writer 1')
   })
   test('没有密钥时只提示，在密钥页填写；填好以后，选了的模型下线了会说', async ({ app, services }) => {
-    const { modelOption, modelNotice, modelKeys, revealModel } = app.settings
+    const { modelOption, modelNotice, revealModel } = app.settings
     await app.start()
     await app.settings.go('models')
     if (await modelNotice.isVisible()) await expect(modelNotice).toContainText(text('settings', 'models.noKeys'))
     await (await revealModel('decide')).click()
     await modelOption('typesafe/jev-1.16').click()
     await app.settings.back.click()
-    if (await modelNotice.isVisible()) {
-      await expect(modelKeys).toHaveCount(0)
-      await app.settings.section('keys').click()
-    } else {
-      await modelKeys.click()
-    }
+    if (await app.settings.page.isVisible()) await app.settings.back.click()
+    await app.settings.section('keys').click()
     await app.settings.key('openrouter').enter.click()
     await app.settings.typeKey.fill(GOOD.openrouter)
     await app.settings.connect.click()
@@ -528,19 +560,57 @@ test.describe('手机独立设置新界面', () => {
 
     await expect(app.settings.aiProvider('openrouter')).toBeVisible()
     await expect(app.settings.aiProvider('openrouter')).not.toHaveRole('button')
-    await app.settings.modelKeys.click()
+    await expect(app.settings.aiProvider('openrouter')).toContainText(text('settings', 'phone.keys.notConnected', { service: 'OpenRouter' }))
+    await expect(app.settings.section('keys')).toHaveCount(0)
+    await app.settings.back.click()
+    await expect(app.settings.section('keys')).toHaveCount(1)
+    await app.settings.section('keys').click()
     await app.settings.key('openrouter').enter.click()
     await app.settings.typeKey.fill(GOOD.openrouter)
     await app.settings.connect.click()
     await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
     await app.settings.back.click()
+    await expect(app.settings.section('keys')).toBeFocused()
+    await expect(app.settings.section('keys')).toContainText(text('settings', 'phone.keys.oneLinked'))
+    await app.settings.section('models').click()
+    await app.settings.aiGroup('align').click()
     await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
     await expect(app.settings.aiProvider('deepgram')).toBeVisible()
-    await expect(app.settings.modelKeys).toContainText('1 / 2')
     await app.settings.aiGroup('text').click()
     await expect(app.settings.aiProvider('openrouter')).toHaveCount(0)
     await app.settings.back.click()
-    await expect(app.settings.section('models')).toContainText(text('settings', 'phone.keys.oneLinked'))
+    await expect(app.settings.section('keys')).toContainText(text('settings', 'phone.keys.oneLinked'))
+  })
+
+  test('从 AI 设置查看用量和已存内容，返回恢复原分组及用量入口', async ({ app, page }) => {
+    if ((page.viewportSize()?.width ?? 0) >= 600) return
+    await app.start()
+    await app.usage.pretend()
+    await app.settings.go('models')
+    await app.settings.aiGroup('speech').click()
+    await app.settings.aiUsage.click()
+    await app.usage.span('week').click()
+    await app.usage.by('tokens').click()
+    await app.usage.use('speech').click()
+    await app.usage.toggle.click()
+    await app.usage.table.getByTestId(ids.settings.usageDay).first().click()
+    await expect(app.usage.chosen).toHaveCount(1)
+    const total = await app.usage.total.innerText()
+    await app.usage.shortcut.click()
+    await expect(app.usage.rows).toHaveCount(5)
+    await page.goBack()
+    await expect(app.usage.shortcut).toBeVisible()
+    await expect(app.usage.shortcut).toBeFocused()
+    await expect(app.usage.span('week')).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.usage.by('tokens')).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.usage.use('speech')).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.usage.chosen).toHaveCount(1)
+    await expect(app.usage.total).toHaveText(total)
+    await page.goBack()
+    await expect(app.settings.aiGroup('speech')).toHaveAttribute('aria-expanded', 'true')
+    await expect(app.settings.aiUsage).toBeFocused()
+    await page.goBack()
+    await expect(app.settings.section('models')).toBeFocused()
   })
 
   test('已存内容从首页直达，返回直接回首页，明确提示同步影响，播放条不遮挡底栏内容', async ({ app, page }) => {
@@ -555,24 +625,71 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.page).toBeVisible()
     await expect(app.mini.bar).toBeVisible()
     // 滚动到底部确认最后一项完整避让迷你播放条
-    await app.settings.section('diagnostics').scrollIntoViewIfNeeded()
-    const [diagBox, miniBox] = await Promise.all([app.settings.section('diagnostics').boundingBox(), app.mini.bar.boundingBox()])
-    if (diagBox && miniBox) expect(diagBox.y + diagBox.height).toBeLessThanOrEqual(miniBox.y + 1)
+    await app.settings.displayMode.scrollIntoViewIfNeeded()
+    const [lastBox, miniBox] = await Promise.all([app.settings.displayMode.boundingBox(), app.mini.bar.boundingBox()])
+    expect(lastBox && miniBox && lastBox.y + lastBox.height <= miniBox.y + 1).toBe(true)
 
     await app.settings.section('stored').click()
     await expect(app.settings.page).toContainText(text('settings', 'phone.saved.syncNotice'))
     await expect(app.usage.rows).toHaveCount(5)
     await app.settings.back.click()
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
     await expect(app.settings.section('stored')).toBeVisible()
   })
 
-  test('手机与 iPad 分屏直接打开窄屏设置时都显示阅读预览', async ({ app, page }) => {
+  test('手机与 iPad 分屏直接打开窄屏设置，外观靠后且预览按需展开', async ({ app, page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await app.start('/settings')
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
     await expect(app.settings.section('stored')).toBeVisible()
     await expect(app.settings.section('look')).toHaveCount(0)
+    await expect(app.settings.preview).toHaveCount(0)
+    await expect(app.settings.theme('system')).toHaveCount(0)
+    const rows = [app.settings.native, app.settings.language, app.settings.section('keys'), app.settings.section('models'), app.settings.section('usage'), app.settings.section('account'), app.settings.section('stored'), app.settings.section('diagnostics'), app.settings.colors, app.settings.displayMode]
+    let bottom = 0
+    for (const row of rows) {
+      await expect(row).toBeInViewport({ ratio: 1 })
+      const rect = await row.boundingBox()
+      if (!rect) throw new Error('missing settings row')
+      expect(rect.y).toBeGreaterThanOrEqual(bottom - 0.1)
+      expect(rect.height).toBeGreaterThanOrEqual(44)
+      bottom = rect.y + rect.height
+    }
+    await app.settings.colors.click()
+    await expect(app.settings.preview).toBeVisible()
+    await page.goBack()
+    await expect(app.settings.sheet).toBeHidden()
+    await expect(app.settings.colors).toBeFocused()
+    await app.settings.displayMode.click()
+    await expect(app.settings.theme('system')).toHaveAttribute('aria-pressed', 'true')
+    await app.settings.theme('system').press('ArrowRight')
+    await expect(app.settings.theme('light')).toHaveAttribute('aria-pressed', 'true')
+    const paper = (mode: 'light' | 'dark') => app.settings.theme(mode).evaluate((el) => getComputedStyle(el.firstElementChild?.firstElementChild ?? el).backgroundColor)
+    const light = await paper('light')
+    const dark = await paper('dark')
+    expect(light).not.toBe(dark)
+    await app.settings.theme('dark').click()
+    await expect(app.settings.theme('dark')).toHaveAttribute('aria-pressed', 'true')
+    expect(await paper('light')).toBe(light)
+    expect(await paper('dark')).toBe(dark)
+    await page.keyboard.press('Escape')
+    await expect(app.settings.sheet).toBeHidden()
+    await expect(app.settings.displayMode).toBeFocused()
+    await expect(app.settings.displayMode).toContainText(text('settings', 'dark'))
+    await app.settings.language.click()
+    const handle = await app.settings.sheetHandle.boundingBox()
+    if (!handle) throw new Error('missing sheet handle')
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 6)
+    await page.mouse.down()
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 95)
+    await page.mouse.up()
+    await expect(app.settings.sheet).toBeHidden()
+    await expect(app.settings.language).toBeFocused()
+    await app.settings.section('keys').click()
+    await expect(app.settings.key('openrouter').row).toBeVisible()
+    await expect(app.settings.key('deepgram').row).toBeVisible()
+    await page.goBack()
+    await expect(app.settings.section('keys')).toBeFocused()
   })
 })
 
@@ -583,7 +700,7 @@ test.describe('桌面浏览器调整窗口', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await app.start()
     await app.nav.settings.click()
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
     await expect(app.settings.section('stored')).toBeVisible()
     await page.setViewportSize({ width: 600, height: 844 })
     await expect(app.tabs).toBeHidden()
@@ -592,7 +709,7 @@ test.describe('桌面浏览器调整窗口', () => {
     await page.setViewportSize({ width: 599, height: 844 })
     await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
     await expect(app.settings.dialog).toBeHidden()
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
   })
 
   test('从侧栏打开设置后缩窄，保留当前分类，再放宽关闭仍回到原栏目', async ({ app, page }) => {
@@ -604,7 +721,7 @@ test.describe('桌面浏览器调整窗口', () => {
     await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
     await expect(app.settings.aiGroup('text')).toBeVisible()
     await app.settings.back.click()
-    await expect(app.settings.preview).toBeVisible()
+    await expect(app.settings.displayMode).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 850 })
     await expect(app.settings.dialog).toBeVisible()
     await app.settings.close.click()

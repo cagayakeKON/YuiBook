@@ -33,7 +33,11 @@ export class KeepPlace extends Component<KeepPlaceProps> {
     // 在详情里取消了收藏，焦点跟着那一栏没有了
     if (before.anchor && !anchor && document.activeElement === document.body) refocus.current = true
     const row = putBack(scroller.current, was.rows, was.top ? NEAR : 0)
-    if (refocus.current && row) focusOf(row.id)?.focus({ preventScroll: true })
+    if (refocus.current && row) {
+      const focus = () => focusOf(row.id, scroller.current)?.focus({ preventScroll: true })
+      if (focusOf(row.id, scroller.current)) focus()
+      else requestAnimationFrame(focus)
+    }
     refocus.current = false
   }
   override render(): ReactNode {

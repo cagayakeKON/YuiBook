@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { defaultLanguage, languages } from '@yuibook/languages'
 import { type CSSProperties, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { around, type Book, faceOf, findBooks, markText, positionOf, recentBooks, removedSamples, restoreSamples, run, setSettings, stripLengths, useData, useDataShallow, useSettings } from '../../data/index.ts'
+import { around, type Book, faceOf, findBooks, markText, percentOf, positionOf, recentBooks, removedSamples, restoreSamples, run, setSettings, stripLengths, useData, useDataShallow, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
@@ -15,6 +15,8 @@ import { useAsk } from '../lookup/index.ts'
 import { bookActions } from './actions.ts'
 import { shelfColumns } from './columns.ts'
 import { ImportState } from './ImportState.tsx'
+import { PhoneFilters, PhoneGrid, PhoneTile, readingStatus } from './PhoneLibrary.tsx'
+import { SavedSection } from './Saved.tsx'
 import { endShelfSearch, type ShelfFilter, setShelf, shelfResults, startShelfSearch, useShelf } from './store.ts'
 
 const matches = (filter: ShelfFilter) => (book: Book) => filter === 'all' || (filter === 'audio' ? book.recording !== null : book.lang.code === filter)
@@ -62,7 +64,7 @@ const Found = styled('div')({
   '&[data-below]': { marginTop: 44 },
   '& ul': { maxWidth: 960 },
   '& li > button > small': { gridColumn: 2, gridRow: 3, marginTop: 3, fontSize: typeSize.captionSmall, display: 'flex', gap: 8, '& > span': { ...lineClamp(1), whiteSpace: 'normal', minWidth: 0, overflowWrap: 'anywhere' }, '& > em': { fontStyle: 'normal', flexShrink: 0 } },
-  '& > h3': { fontWeight: 500, fontSize: typeSize.bodyLarge, lineHeight: '24px', marginBottom: 8, '& > small': { fontSize: typeSize.caption, fontWeight: 400, color: role('on-surface-variant'), marginLeft: 12 } },
+  '& > h2, & > h3': { fontWeight: 500, fontSize: typeSize.bodyLarge, lineHeight: '24px', marginBottom: 8, '& > small': { fontSize: typeSize.caption, fontWeight: 400, color: role('on-surface-variant'), marginLeft: 12 } },
   '& > button': { marginTop: 12 },
 })
 
@@ -111,23 +113,34 @@ function BookItem({ book }: { book: Book }) {
 }
 
 /** 全部小说：封面自己说话。搜索时下面接着列出正文里找到的句子 */
-export function Library() {
+export function Library({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
   const go = useGo()
   const ask = useAsk()
-  const { filter, sort, query, searching, limit, beforeSearch } = useShelf()
+  const { filter, sort, query, searching, limit, beforeSearch, phoneSort, phoneStatus, list } = useShelf()
   const books = useData((s) => s.library.books)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
   const recent = useDataShallow(recentBooks)
   const removed = useData(removedSamples)
   const [grid, width] = useWidth('shelf-library')
+  const order = phone ? phoneSort : sort
+  const status = phone ? phoneStatus : 'all'
+  const positions = useDataShallow((s) => (status !== 'all' || order === 'progress' ? s.library.books.map((b) => positionOf(s, b)) : []))
   const listed = useMemo(() => {
-    const rank = (b: Book) => (recent.includes(b) ? recent.indexOf(b) : recent.length)
+    const ranks = new Map(recent.map((b, i) => [b, i]))
+    const rank = (b: Book) => ranks.get(b) ?? recent.length
+    const byBook = new Map(books.map((b, i) => [b, positions[i] ?? -1]))
+    const at = (b: Book) => byBook.get(b) ?? -1
     return books
       .filter((b) => !hideSamples || !b.record.sample)
       .filter(matches(filter))
-      .sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title, defaultLanguage.code) : rank(a) - rank(b)))
-  }, [books, filter, sort, recent, hideSamples])
+      .filter((b) => status === 'all' || readingStatus(b, at(b)) === status)
+      .sort((a, b) => {
+        if (order === 'title' || order === 'author') return a[order].localeCompare(b[order], defaultLanguage.code)
+        if (order === 'progress') return percentOf(b, at(b)) - percentOf(a, at(a))
+        return rank(a) - rank(b)
+      })
+  }, [books, filter, order, status, positions, recent, hideSamples])
   const shown = findBooks(listed, query)
   const { list: sentences, incomplete, retry } = useFound(listed, query)
   const { rows, next } = shelfResults(sentences, limit)
@@ -152,47 +165,78 @@ export function Library() {
   }, [seeking, searching, beforeSearch])
   const setQuery = (q: string) => setShelf({ query: q, limit: 8 })
   const visible = books.filter((b) => !hideSamples || !b.record.sample)
+  const search = <SearchField onEscape={endShelfSearch} inputRef={input} testId={ids.shelf.search} size="small" label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={query} onChange={setQuery} />
+  const reset = () => setShelf({ filter: 'all', phoneStatus: 'all', query: '', limit: 8 })
+  const FoundHeading = phone ? 'h2' : 'h3'
   return (
-    <Section ref={section} style={seeking ? { minHeight: '100dvh', scrollMarginTop: `calc(12px + ${SAFE_TOP})` } : undefined}>
-      <Head>
-        <h2>{t('all')}</h2>
-        <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f, limit: 8 })} options={filters.map((f) => ({ ...f, count: visible.filter(matches(f.value)).length }))} />
-        <div className="search" data-open={searching || query !== ''}>
-          <SearchField onEscape={endShelfSearch} inputRef={input} testId={ids.shelf.search} size="small" label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={query} onChange={setQuery} />
-        </div>
-        <IconButton className="toggle" testId={ids.shelf.searchToggle} icon={searching ? 'close' : 'search'} label={searching ? t('common:action.close') : t('search')} aria-expanded={searching} onClick={searching ? endShelfSearch : startShelfSearch} />
-        <Pick
-          className="sort"
-          testId={ids.shelf.sort}
-          label={t('sort')}
-          value={sort}
-          onChange={(v) => setShelf({ sort: v as typeof sort })}
-          groups={[
-            {
-              options: [
-                { value: 'recent', label: t('sortRecent') },
-                { value: 'title', label: t('sortTitle') },
-              ],
-            },
-          ]}
-        />
-      </Head>
+    <Section
+      ref={section}
+      data-testid={phone ? ids.shelf.library : undefined}
+      style={phone ? { scrollSnapAlign: 'start', minHeight: 'var(--view)', marginTop: 0, padding: '14px clamp(16px,5cqw,28px) 32px', background: 'var(--ground)' } : seeking ? { minHeight: '100dvh', scrollMarginTop: `calc(12px + ${SAFE_TOP})` } : undefined}
+    >
+      {phone ? (
+        <>
+          {seeking && <div style={{ display: 'grid', marginBottom: 10 }}>{search}</div>}
+          <PhoneFilters filters={filters} count={shown.length} />
+        </>
+      ) : (
+        <Head>
+          <h2>{t('all')}</h2>
+          <Segmented testId={ids.shelf.filter} label={t('filter')} value={filter} onChange={(f) => setShelf({ filter: f, limit: 8 })} options={filters.map((f) => ({ ...f, count: visible.filter(matches(f.value)).length }))} />
+          <div className="search" data-open={searching || query !== ''}>
+            {search}
+          </div>
+          <IconButton className="toggle" testId={ids.shelf.searchToggle} icon={searching ? 'close' : 'search'} label={searching ? t('common:action.close') : t('search')} aria-expanded={searching} onClick={searching ? endShelfSearch : startShelfSearch} />
+          <Pick
+            className="sort"
+            testId={ids.shelf.sort}
+            label={t('sort')}
+            value={sort}
+            onChange={(v) => setShelf({ sort: v as typeof sort })}
+            groups={[
+              {
+                options: [
+                  { value: 'recent', label: t('sortRecent') },
+                  { value: 'title', label: t('sortTitle') },
+                ],
+              },
+            ]}
+          />
+        </Head>
+      )}
       <div ref={grid}>
         {query.trim() && shown.length > 0 && <FootNote sx={{ mb: 2 }}>{t('titleMatches', { count: shown.length })}</FootNote>}
-        {(shown.length > 0 || !query) && (
-          <Grid style={{ '--columns': columns, '--gap': `${gap}px` } as CSSProperties}>
-            {shown.map((b) => (
-              <BookItem key={b.id} book={b} />
-            ))}
-            {!shown.length && <FootNote>{filter === 'audio' ? t('noAudiobooks') : t('noBooks')}</FootNote>}
-          </Grid>
-        )}
+        {(shown.length > 0 || !query) &&
+          (phone ? (
+            <PhoneGrid data-list={list ? '' : undefined}>
+              {shown.map((b) => (
+                <PhoneTile key={b.id} book={b} list={list} />
+              ))}
+              {!shown.length && (
+                <FootNote>
+                  {filter === 'audio' ? t('noAudiobooks') : t('noBooks')}
+                  {(filter !== 'all' || status !== 'all') && (
+                    <Button testId={ids.shelf.clearFilters} onClick={reset}>
+                      {t('resetFilters')}
+                    </Button>
+                  )}
+                </FootNote>
+              )}
+            </PhoneGrid>
+          ) : (
+            <Grid style={{ '--columns': columns, '--gap': `${gap}px` } as CSSProperties}>
+              {shown.map((b) => (
+                <BookItem key={b.id} book={b} />
+              ))}
+              {!shown.length && <FootNote>{filter === 'audio' ? t('noAudiobooks') : t('noBooks')}</FootNote>}
+            </Grid>
+          ))}
         {sentences.length > 0 && (
           <Found data-below={shown.length ? '' : undefined}>
-            <h3>
+            <FoundHeading>
               {t('foundTitle', { query })}
               <small>{t('foundCount', { count: sentences.length, shown: rows.length })}</small>
-            </h3>
+            </FoundHeading>
             <IndexList>
               {rows.map((s) => {
                 const { book, index } = s
@@ -226,7 +270,7 @@ export function Library() {
         {query && !incomplete && !shown.length && !sentences.length && (
           <Nothing>
             <p>{t('notFound', { query })}</p>
-            <Button testId={ids.shelf.clearFilters} onClick={() => setShelf({ filter: 'all', query: '', limit: 8 })}>
+            <Button testId={ids.shelf.clearFilters} onClick={reset}>
               {t('resetFilters')}
             </Button>
             <Button testId={ids.shelf.importHere} onClick={() => openImport()}>
@@ -237,9 +281,10 @@ export function Library() {
             </Button>
           </Nothing>
         )}
+        {phone && !seeking && filter === 'all' && status === 'all' && <SavedSection phone />}
         {/* 示例书收起来还是放出来，不常用，放在封面的后面，不挡在标题和书中间 */}
         {!query && books.some((b) => b.record.sample) && (
-          <FootNote sx={{ mt: shown.length ? 7 : 2 }}>
+          <FootNote sx={{ mt: shown.length && !phone ? 7 : 2 }}>
             <Button
               testId={ids.shelf.samples}
               edge="start"

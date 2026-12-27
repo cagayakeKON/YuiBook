@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { Button, Icon, IconButton, TextInput } from '../../ui/index.ts'
-import { useAskImage } from './AskForm.tsx'
 import { lookup } from './store.ts'
+import { useLookupPhoto } from './useLookupPhoto.tsx'
 
 const HomeForm = styled('form')({
   width: '100%',
@@ -147,8 +147,7 @@ export function HomeComposer({ value, onChange, inputRef }: HomeComposerProps) {
   const { t } = useTranslation('lookup')
   const wide = useMediaQuery('(min-width: 600px) and (hover: hover)')
   const internalRef = useRef<HTMLTextAreaElement>(null)
-  const file = useRef<HTMLInputElement>(null)
-  const askImage = useAskImage(null)
+  const photo = useLookupPhoto()
   const submit = () => {
     if (value.trim()) void lookup.ask(value, { bookId: null })
   }
@@ -188,7 +187,7 @@ export function HomeComposer({ value, onChange, inputRef }: HomeComposerProps) {
           />
         </WritingArea>
         <ActionRow>
-          <ImagePick testId={ids.lookup.image} icon="photo" onClick={() => file.current?.click()}>
+          <ImagePick testId={ids.lookup.image} icon="photo" onClick={photo.pick}>
             {t('ask.imageLabel')}
           </ImagePick>
           <Spacer />
@@ -202,18 +201,7 @@ export function HomeComposer({ value, onChange, inputRef }: HomeComposerProps) {
         <Icon name="shield" size={15} />
         <span>{t('ask.imageHint')}</span>
       </Disclosure>
-      <input
-        ref={file}
-        type="file"
-        accept="image/*"
-        hidden
-        data-testid={ids.lookup.file}
-        onChange={(e) => {
-          const picked = e.target.files?.[0]
-          if (picked) askImage(picked)
-          e.target.value = ''
-        }}
-      />
+      {photo.nodes}
     </HomeForm>
   )
 }
@@ -275,8 +263,7 @@ interface CompactAskFormProps {
 /** 结果页顶部的紧凑新查询框 */
 export function CompactAskForm({ value, onChange, onFocusChange }: CompactAskFormProps) {
   const { t } = useTranslation('lookup')
-  const file = useRef<HTMLInputElement>(null)
-  const askImage = useAskImage(null)
+  const photo = useLookupPhoto()
   const submit = () => {
     if (value.trim()) void lookup.ask(value, { bookId: null })
   }
@@ -307,21 +294,10 @@ export function CompactAskForm({ value, onChange, onFocusChange }: CompactAskFor
           placeholder={t('ask.other')}
           input={{ autoCapitalize: 'off', spellCheck: false, enterKeyHint: 'search' }}
         />
-        <IconButton testId={ids.lookup.image} icon="photo" size="medium" label={t('ask.image')} hint={t('ask.imageHint')} onClick={() => file.current?.click()} />
+        <IconButton testId={ids.lookup.image} icon="photo" size="medium" label={t('ask.image')} hint={t('ask.imageHint')} onClick={photo.pick} />
         <CompactSubmit testId={ids.lookup.submit} disabled={!value.trim()} icon="send" type="submit" label={t('ask.submit')} />
       </CompactPill>
-      <input
-        ref={file}
-        type="file"
-        accept="image/*"
-        hidden
-        data-testid={ids.lookup.file}
-        onChange={(e) => {
-          const picked = e.target.files?.[0]
-          if (picked) askImage(picked)
-          e.target.value = ''
-        }}
-      />
+      {photo.nodes}
     </CompactForm>
   )
 }

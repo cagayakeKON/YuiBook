@@ -4,6 +4,18 @@ export interface HeldRow {
   top: number
 }
 
+/** 先把屏外目标滚到虚拟窗口内，再按真实行高细调。预览和当前列表的索引相互独立。 */
+const windows = new WeakMap<HTMLElement, (row: HeldRow) => boolean>()
+export function bindWindow(scroller: HTMLElement, seek: (row: HeldRow) => boolean) {
+  windows.set(scroller, seek)
+  return () => {
+    windows.delete(scroller)
+  }
+}
+function seek(scroller: HTMLElement, row: HeldRow) {
+  return windows.get(scroller)?.(row) ?? false
+}
+
 /** 放回去时，至少要露出这么多 */
 const LEAST = 44
 
@@ -68,8 +80,9 @@ let stop = () => {}
  */
 export function putBack(scroller: HTMLElement | null, rows: HeldRow[], slack = 0): HeldRow | null {
   stop()
-  const row = rows.find((r) => cardOf(r.id, scroller))
-  if (!row || !scroller) return null
+  if (!scroller) return null
+  const row = rows.find((r) => cardOf(r.id, scroller) || seek(scroller, r))
+  if (!row) return null
   if (slack && scroller.scrollTop <= 1) {
     const now = (cardOf(row.id, scroller)?.getBoundingClientRect().top ?? 0) - scroller.getBoundingClientRect().top
     if (Math.abs(now - row.top) <= slack) return row
@@ -84,7 +97,12 @@ export function putBack(scroller: HTMLElement | null, rows: HeldRow[], slack = 0
   const settle = () => {
     if (!live) return
     const box = cardOf(row.id, scroller)?.getBoundingClientRect()
-    if (!box || !scroller.isConnected) return off()
+    if (!scroller.isConnected) return off()
+    if (!box) {
+      if (performance.now() < until && windows.has(scroller)) requestAnimationFrame(settle)
+      else off()
+      return
+    }
     const area = scroller.getBoundingClientRect()
     const gap = box.top - area.top - within(row.top, box.height, area.height)
     if (Math.abs(gap) > 0.5) scroller.scrollTop += gap
@@ -99,6 +117,22 @@ export function putBack(scroller: HTMLElement | null, rows: HeldRow[], slack = 0
   return row
 }
 
+/** 相邻分类在滑入前也定位到自己的锚点，不影响主列表的焦点和恢复计时。 */
+export function primePreview(scroller: HTMLElement | null, rows: HeldRow[]) {
+  if (!scroller) return
+  const row = rows.find((r) => cardOf(r.id, scroller) || seek(scroller, r))
+  if (!row) {
+    scroller.scrollTop = 0
+    return
+  }
+  const align = () => {
+    const box = cardOf(row.id, scroller)?.getBoundingClientRect()
+    if (box) scroller.scrollTop += box.top - scroller.getBoundingClientRect().top - row.top
+  }
+  align()
+  const frame = requestAnimationFrame(align)
+  return () => cancelAnimationFrame(frame)
+}
 /** 离开前记下翻到了哪里。在最上面就不记哪一条：回来时新加的也在眼前 */
 export const spotOf = (scroller: HTMLElement | null): HeldRow[] => (scroller && scroller.scrollTop > 1 ? look(scroller, null) : [])
 /** 回到记下的地方 */
@@ -110,8 +144,15 @@ export function backTo(scroller: HTMLElement | null, spot: HeldRow[]): void {
 /** 不在眼前的翻到眼前，已经看得见的不动 */
 export function reveal(scroller: HTMLElement | null, id: string): void {
   const card = cardOf(id, scroller)
-  if (!card || !scroller) return
+  if (!scroller) return
   stop()
+  if (!card) {
+    if (seek(scroller, { id, top: 8 }))
+      requestAnimationFrame(() => {
+        if (cardOf(id, scroller)) reveal(scroller, id)
+      })
+    return
+  }
   held = null
   const [box, area] = [card.getBoundingClientRect(), scroller.getBoundingClientRect()]
   if (box.top < area.top) scroller.scrollTop += box.top - area.top - 8

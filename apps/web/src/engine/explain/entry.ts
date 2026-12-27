@@ -7,6 +7,8 @@ import { grammarId, isBad, posIn, wordsIn } from './read.ts'
 
 /** 要一个词条时，已经知道的 */
 export interface CardAsk extends CardName {
+  /** 收藏单词详情的完整用法，仅由用户主动请求。 */
+  study?: boolean
   pos: PosCode
   type?: string | undefined
   /** 词表里查到的读音。不算在钥匙里 */
@@ -36,6 +38,8 @@ const FIELDS = {
   senses: listOf(shape({ m: text, u: listOf(choice([...new Set(languages.flatMap((l) => l.explain.uses.codes))])), e: text, t: text })),
   grammar: listOf(shape({ title: text, m: text, detail: text })),
   related: listOf(shape({ t: text, r: text, m: text })),
+  collocations: listOf(shape({ t: text, m: text })),
+  formation: text,
 }
 type Field = keyof typeof FIELDS
 const format = (name: string, fields: readonly Field[]) => ({ name, schema: shape(Object.fromEntries(fields.map((f) => [f, FIELDS[f]]))) })
@@ -49,7 +53,7 @@ const RELATED = 'related: up to four words or expressions that are close in mean
 const partsNote = (lang: string) => `parts: every word in order with nothing left out, punctuation too. t is the word exactly as written, r its reading ${language(lang).explain.reading} (empty if it is written the same), l its dictionary form, p its part of speech, m what it means here in a few characters.`
 
 /** 一个词条：这个词、词组、语法一般有哪些意思 */
-export function cardPrompt({ native: code, lang, kind, text: name, reading: given, said, pos, seen }: CardAsk): Prompt {
+export function cardPrompt({ native: code, lang, kind, text: name, reading: given, said, pos, seen, study }: CardAsk): Prompt {
   const book = language(lang).explain
   const reading = given || said
   const what = { word: 'word', phrase: 'expression', grammar: 'grammar pattern' }[kind]
@@ -64,9 +68,17 @@ export function cardPrompt({ native: code, lang, kind, text: name, reading: give
     `- ${sensesNote(lang)}`,
     kind === 'grammar' ? '- note: how it is formed and what nuance it carries, in at most three short sentences.' : '- note: tone, what it usually goes with, or where it comes from, in at most three short sentences. Empty when there is nothing worth saying.',
     `- ${RELATED}`,
+    ...(study
+      ? [
+          '- related: for each word contrast its nuance with the entry. Include a short example e in the target language and its translation x. Prefer parallel sentences that make the distinction clear.',
+          '- collocations: up to four natural combinations using the entry, t in the target language, m its translation. Use an empty array when none is useful.',
+          '- formation: one concise inflection or word-formation explanation, in the reader’s native language. Use an empty string if uncertain. Never invent an etymology.',
+        ]
+      : []),
   ].join('\n')
   const user = [`${what[0]?.toUpperCase()}${what.slice(1)}: ${oneLine(name)}${reading ? ` (${reading})` : ''}${kind === 'word' && pos !== 'X' ? `, ${pos}` : ''}`, ...(seen ? [`Seen in: ${oneLine(seen)}`] : [])].join('\n')
-  return { system, user, format: format('entry', fields) }
+  const response = study ? { name: 'entry', schema: shape({ ...Object.fromEntries(fields.map((f) => [f, FIELDS[f]])), related: listOf(shape({ t: text, r: text, m: text, e: text, x: text })), collocations: FIELDS.collocations, formation: text }) } : format('entry', fields)
+  return { system, user, format: response }
 }
 
 /** 打字问的：单词、短语、句子都可能 */
@@ -184,7 +196,23 @@ export function readEntry(written: string, known: Known): { result: LookupResult
         const uses = Array.isArray(s.u) ? codes.filter((c) => (s.u as unknown[]).includes(c)) : []
         return wordsIn(s.e) ? [{ meaning: wordsIn(s.m), text: wordsIn(s.e), translation: wordsIn(s.t), ...(uses.length && { uses }) }] : []
       }),
-      related: finished(value.related).flatMap((r) => (wordsIn(r.t) && wordsIn(r.t) !== query ? [{ text: wordsIn(r.t), reading: readingIn(r.r, wordsIn(r.t), lang), meaning: wordsIn(r.m) }] : [])),
+      related: finished(value.related).flatMap((r) => {
+        const text = wordsIn(r.t)
+        const example = wordsIn(r.e)
+        const translation = wordsIn(r.x)
+        return text && text !== query ? [{ text, reading: readingIn(r.r, text, lang), meaning: wordsIn(r.m), ...(example && translation ? { example, translation } : {}) }] : []
+      }),
+      ...(Array.isArray(value.collocations) && {
+        collocations: finished(value.collocations)
+          .flatMap((v) => {
+            const text = wordsIn(v.t)
+            const meaning = wordsIn(v.m)
+            return text && meaning && text !== query ? [{ text, meaning }] : []
+          })
+          .filter((v, i, all) => all.findIndex((other) => other.text === v.text) === i)
+          .slice(0, 4),
+      }),
+      ...(wordsIn(value.formation) && { formation: wordsIn(value.formation) }),
       grammar: finished(value.grammar).flatMap((g) => (wordsIn(g.title) ? [{ id: grammarId(lang, wordsIn(g.title)), title: wordsIn(g.title), meaning: wordsIn(g.m), detail: wordsIn(g.detail), example: '' }] : [])),
       // 同样的一行字只列一次
       lines: finished(value.lines)

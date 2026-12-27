@@ -156,7 +156,7 @@ const mustConnect = () => {
 const aroundOf = (place: Place | null, before: number, after: number): string[] => place?.book.sentences.slice(Math.max(0, place.index - before), place.index + after + 1).flatMap((s) => (s ? [s.text] : [])) ?? []
 
 /** 要这个结果的词条。fresh 是重新解释 */
-export async function askCard(r: ResultView, fresh = false): ReturnType<Answerer['card']> {
+export async function askCard(r: ResultView, mode: boolean | 'study' = false): ReturnType<Answerer['card']> {
   const name = cardOf(r)
   if (!name) throw new Error('explain.bad')
   mustConnect()
@@ -165,7 +165,7 @@ export async function askCard(r: ResultView, fresh = false): ReturnType<Answerer
   const seen = source?.book.sentences[source.index]?.text ?? r.senses[0]?.text ?? ''
   // 词表里有读音的用词表的，和卡片上写的才一样
   const said = name.kind === 'word' ? wordFacts(r.lang, { lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }).reading : undefined
-  return answerer.card({ ...name, pos: r.pos, type: r.type, said: r.reading && !name.reading && r.reading !== r.query ? r.reading : said, seen }, { bookId: source?.book.id ?? null, fresh })
+  return answerer.card({ ...name, study: mode === 'study', pos: r.pos, type: r.type, said: r.reading && !name.reading && r.reading !== r.query ? r.reading : said, seen }, { bookId: source?.book.id ?? null, fresh: mode === true })
 }
 export type Picked = { bookId: string; sentenceId: string }
 const placeAt = (at: Picked | null): Place | null => {

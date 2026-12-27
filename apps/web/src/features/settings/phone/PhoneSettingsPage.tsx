@@ -21,8 +21,8 @@ import { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
 import { type AiGroup, PhoneAiSettings } from './PhoneAiSettings.tsx'
 import { PhoneHearSheet } from './PhoneAiSheets.tsx'
-import { type InlinePicker, PhoneSettingsHome } from './PhoneSettingsHome.tsx'
-import { HeaderAction, HeaderBack, HiddenPageTitle, HomeTitle, PhoneHeader, PhoneMain, PhoneRoot, SubpageBody, SubTitle, SyncImpactNote } from './styles.ts'
+import { PhoneSettingsHome } from './PhoneSettingsHome.tsx'
+import { HeaderAction, HeaderBack, HiddenPageTitle, HomeTitle, PhoneHeader, PhoneMain, PhoneRoot, SubTitle } from './styles.ts'
 
 export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJobs?(): void }) {
   const { t } = useTranslation(['settings', 'account', 'apps', 'common', 'pwa'])
@@ -32,7 +32,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const { models } = useSettings()
   const usage = useUsage(open)
 
-  const [inlinePicker, setInlinePicker] = useState<InlinePicker>(null)
   const [aiGroup, setAiGroup] = useState<AiGroup | null>('text')
   const [fromAi, setFromAi] = useState(false)
 
@@ -80,7 +79,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     if (pwaOpen) return () => openPwaSettings(false)
     if (tidying) return () => tidyStored(false)
     if (managing) return () => manage(null)
-    if (effectiveSection === 'keys' || effectiveSection === 'usage') {
+    if (effectiveSection === 'usage') {
       return () => {
         if (fromAi) {
           setFromAi(false)
@@ -96,7 +95,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
 
   const onBack = backAction()
 
-  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && (effectiveSection === 'keys' || effectiveSection === 'usage') ? 1 : 0) + (tidying ? 1 : 0) + (pwaOpen ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0)
+  const layerCount = !open ? 0 : (effectiveSection !== null ? 1 : 0) + (fromAi && effectiveSection === 'usage' ? 1 : 0) + (tidying ? 1 : 0) + (pwaOpen ? 1 : 0) + (managing ? 1 : 0) + (picking ? 1 : 0)
 
   useBackLayers(layerCount, () => onBack?.())
 
@@ -111,9 +110,13 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     const scroller = mainRef.current
     if (!scroller) return
 
-    if (viewKey === 'models' && (prev.startsWith('pick:') || prev === 'keys' || prev === 'usage')) {
+    if (viewKey === 'models' && (prev.startsWith('pick:') || prev === 'usage')) {
       scroller.scrollTop = aiScrollRef.current
       if (!restoreFocusTo('data-return', aiFocusRef.current)) backRef.current?.focus({ preventScroll: true })
+      return
+    }
+    if (restoreFocusTo('data-return', prev)) {
+      document.activeElement?.scrollIntoView({ block: 'nearest' })
       return
     }
     if (prev === 'pwa' && viewKey.startsWith('stored:') && restoreFocusTo('data-id', 'pwa')) {
@@ -129,20 +132,19 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     backRef.current?.focus({ preventScroll: true })
   }, [viewKey, restoreFocusTo])
 
-  // 展开行内语言选择或 AI 用途卡时，如底部超出视口则轻滚补足可见空间
+  // 展开 AI 用途分组时，如底部超出视口则轻滚补足可见空间
   useEffect(() => {
     const scroller = mainRef.current
     if (!scroller) return
-    const target = inlinePicker ? scroller.querySelector<HTMLElement>('[data-inline]') : effectiveSection === 'models' && aiGroup ? scroller.querySelector<HTMLElement>(`[data-id="${aiGroup}"]`)?.parentElement : null
+    const target = effectiveSection === 'models' && aiGroup ? scroller.querySelector<HTMLElement>(`[data-id="${aiGroup}"]`)?.parentElement : null
     if (!target) return
     const diff = target.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 12
     if (diff > 0) scroller.scrollTop += diff
-  }, [inlinePicker, aiGroup, effectiveSection])
+  }, [aiGroup, effectiveSection])
 
   const openSectionFromHome = (next: Section) => {
     homeScrollRef.current = mainRef.current?.scrollTop ?? 0
     homeFocusRef.current = next
-    setInlinePicker(null)
     setFromAi(false)
     showSection(next)
   }
@@ -150,7 +152,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const openSavedFromHome = () => {
     homeScrollRef.current = mainRef.current?.scrollTop ?? 0
     homeFocusRef.current = 'stored'
-    setInlinePicker(null)
     setFromAi(false)
     tidyStored(true)
   }
@@ -159,13 +160,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
     aiScrollRef.current = mainRef.current?.scrollTop ?? 0
     aiFocusRef.current = returnKey
     pickModel(use)
-  }
-
-  const openKeysFromAi = (returnKey: string) => {
-    aiScrollRef.current = mainRef.current?.scrollTop ?? 0
-    aiFocusRef.current = returnKey
-    setFromAi(true)
-    showSection('keys')
   }
 
   const openUsageFromAi = (returnKey: string) => {
@@ -185,7 +179,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const subTitle = (() => {
     if (fullPicking) return t(`models.${fullPicking}.name`)
     if (pwaOpen) return t('pwa:group')
-    if (tidying) return effectiveSection === null ? t('phone.home.savedTitle') : t('usage.stored.title')
+    if (tidying) return t('phone.home.savedTitle')
     if (managing) return managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
     if (effectiveSection === 'models') return t('phone.ai.title')
     if (effectiveSection === 'keys') return t('phone.keys.serviceKeys')
@@ -199,61 +193,32 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   const showReset = effectiveSection === 'models' && !fullPicking && !tidying && !managing && hasChangedModels
 
   const body = (() => {
-    if (fullPicking) {
-      return (
-        <SubpageBody>
-          <ModelPicker key={fullPicking} use={fullPicking} />
-        </SubpageBody>
-      )
-    }
-    if (pwaOpen) {
-      return (
-        <SubpageBody>
-          <PwaDetails phone onOpenJobs={onOpenJobs} />
-        </SubpageBody>
-      )
-    }
-    if (tidying) {
-      return (
-        <SubpageBody>
-          <SyncImpactNote>{t('phone.saved.syncNotice')}</SyncImpactNote>
-          <StoredContent />
-          <PwaLink />
-        </SubpageBody>
-      )
-    }
-    if (managing) {
-      const managed = { apps: <AppSettings />, cloud: <CloudSettings />, people: <PeopleSettings /> }
-      return <SubpageBody>{managed[managing]}</SubpageBody>
-    }
-    if (effectiveSection === 'models') {
-      return <PhoneAiSettings usage={usage} expanded={aiGroup} onExpanded={setAiGroup} onPickModel={pickModelFromAi} onOpenKeys={openKeysFromAi} onOpenUsage={openUsageFromAi} />
-    }
-    if (effectiveSection === 'keys')
-      return (
-        <SubpageBody>
-          <KeySettings />
-        </SubpageBody>
-      )
+    if (fullPicking) return <ModelPicker key={fullPicking} use={fullPicking} />
+    const nested = pwaOpen ? (
+      <PwaDetails phone onOpenJobs={onOpenJobs} />
+    ) : tidying ? (
+      <>
+        <StoredContent phone />
+        <PwaLink />
+      </>
+    ) : null
     if (effectiveSection === 'usage')
       return (
-        <SubpageBody>
-          <UsageSettings usage={usage} />
-        </SubpageBody>
+        <>
+          <UsageSettings usage={usage} active={!nested} />
+          {nested}
+        </>
       )
-    if (effectiveSection === 'account')
-      return (
-        <SubpageBody>
-          <AccountSettings />
-        </SubpageBody>
-      )
-    if (effectiveSection === 'diagnostics')
-      return (
-        <SubpageBody>
-          <Diagnostics />
-        </SubpageBody>
-      )
-    return <PhoneSettingsHome usage={usage} inlinePicker={inlinePicker} onInlinePicker={setInlinePicker} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+    if (nested) return nested
+    if (managing) {
+      const managed = { apps: <AppSettings phone />, cloud: <CloudSettings />, people: <PeopleSettings /> }
+      return managed[managing]
+    }
+    if (effectiveSection === 'models') return <PhoneAiSettings usage={usage} expanded={aiGroup} onExpanded={setAiGroup} onPickModel={pickModelFromAi} onOpenUsage={openUsageFromAi} />
+    if (effectiveSection === 'keys') return <KeySettings phone />
+    if (effectiveSection === 'account') return <AccountSettings phone />
+    if (effectiveSection === 'diagnostics') return <Diagnostics phone />
+    return <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
   })()
 
   return (
@@ -262,11 +227,6 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
       data-page=""
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return
-        if (inlinePicker && !isSubpage) {
-          e.preventDefault()
-          setInlinePicker(null)
-          return
-        }
         if (onBack) {
           e.preventDefault()
           onBack()
@@ -291,7 +251,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
           <HomeTitle id={titleId}>{t('title')}</HomeTitle>
         )}
       </PhoneHeader>
-      <PhoneMain ref={mainRef} aria-labelledby={titleId} data-toast={withToast ? '' : undefined} data-enter={isSubpage ? '' : undefined} tabIndex={-1}>
+      <PhoneMain ref={mainRef} aria-labelledby={titleId} data-toast={withToast ? '' : undefined} data-settings-detail={isSubpage ? viewKey : undefined} tabIndex={-1}>
         {body}
       </PhoneMain>
       {hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}

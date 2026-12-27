@@ -9,7 +9,7 @@ import { saveText as webSaveText } from './web/files.ts'
 import { onVoices as webOnVoices, silence as webSilence, speak as webSpeak, voiceName as webVoiceName } from './web/speech.ts'
 
 export { hasNativeAudioTranscoder, nativeConcatAndCompress, nativeReadAudioBlob, nativeRemuxVbrMp3 } from './android/audio.ts'
-export { bindAndroidBackButton, isAndroidNative, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
+export { bindAndroidBackButton, isAndroidNative, pickNativeLookupImage, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
 export { requestBackgroundNotificationPermission, showNativeNotification } from './android/notify.ts'
 export { hasNativePlayer, nativePlayer } from './android/player.ts'
 export { hasNativeAiQueue, type NativeAiBatchItem, type NativeAiUnackedSummary, nativeAiQueue } from './android/requests.ts'

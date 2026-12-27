@@ -16,13 +16,20 @@ test('最近在读在四项导航下面，和它们对齐；矮的窗口先缩�
   await app.start()
   const recent = app.rail.getByTestId(ids.app.recent)
   await expect(recent).toHaveCount(0)
+  // 在同一窗口从书架依次打开两本书。连续 goto 会在首本阅读记录写完之前卸载应用。
   for (const id of ['rasho', 'yume']) {
-    await app.start(`/read/${id}`)
+    await app.shelf.spine(id).click()
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', id)
+    await app.shelf.read.click()
+    await expect(app.reader.root).toHaveAttribute('data-id', id)
     await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
     await app.reader.showHeader()
     await app.reader.back.click()
     await expect(app.shelf.root).toBeVisible()
+    await expect(recent.first()).toHaveAttribute('data-id', id)
   }
+  await expect(recent).toHaveCount(2)
+  await app.reopen()
   await expect(recent).toHaveCount(2)
   await expect(recent.first()).toHaveAttribute('data-id', 'yume')
   await expect(recent.first()).toContainText('%')

@@ -7,6 +7,46 @@ export class Shelf extends Base {
   readonly openBook = this.get(ids.shelf.openBook)
   readonly playPreview = this.get(ids.shelf.play)
   readonly read = this.get(ids.shelf.read)
+  readonly art = this.get(ids.shelf.art)
+  readonly passage = this.get(ids.shelf.text)
+  readonly translate = this.get(ids.shelf.translate)
+  readonly translation = this.get(ids.shelf.translation)
+  readonly excerpt = this.get(ids.shelf.excerpt)
+  readonly excerptRead = this.get(ids.shelf.excerptRead)
+  readonly more = this.get(ids.shelf.more)
+  readonly expand = this.get(ids.shelf.expand)
+  readonly collapse = this.get(ids.shelf.collapse)
+  readonly view = this.get(ids.shelf.view)
+  readonly preview = this.get(ids.shelf.preview)
+  readonly quote = this.get(ids.shelf.quote)
+  readonly next = this.get(ids.shelf.quoteNext)
+  readonly quoteText = this.get(ids.shelf.quoteText)
+  bookTitle = (id: string) => this.get(ids.shelf.bookTitle, id)
+  async select(kind: 'filter' | 'status' | 'sort', value: string) {
+    await this.get(ids.shelf[kind]).click()
+    await this.get(partOf.option(ids.shelf[kind]), value).click()
+  }
+  /** 手机 Chromium 下从封面或抓手中间拖动，包含浏览器对触摸滚动与点击的判定。 */
+  async swipe(direction: 'left' | 'right' | 'up') {
+    const start = direction === 'up' ? this.expand : this.art
+    // 弹层收起和撤销提示期间，手指应等到按钮真正能接收事件。
+    await start.tap({ trial: true })
+    const box = await start.boundingBox()
+    if (!box) throw new Error('书架按钮不可见')
+    const cdp = await this.page.context().newCDPSession(this.page)
+    try {
+      const x = box.x + box.width / 2,
+        y = box.y + box.height / 2
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let i = 1; i <= 8; i++) {
+        const d = i * 15
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (direction === 'left' ? -d : direction === 'right' ? d : 0), y: y - (direction === 'up' ? d : 0) }] })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await cdp.detach()
+    }
+  }
   readonly empty = this.get(ids.shelf.empty)
   /** 空书架上点了就导入的那一块 */
   readonly dropZone = this.get(ids.shelf.drop)

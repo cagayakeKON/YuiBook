@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { nativeLanguages } from '@yuibook/languages'
-import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ComponentType, createContext, memo, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type Book, lookupId, nativeOf, type ResultView, resolveResult, type Sentence, screenOf, useData, useNativeLang, withSentence } from '../../data/index.ts'
@@ -9,13 +9,14 @@ import { answering } from '../../engine/explain/index.ts'
 import { useQuotes } from '../../engine/quotes.ts'
 import { deviceKind, shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
+import { ellipsis, enterAnimation, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Icon, IconButton, useBackLayers, useWidth } from '../../ui/index.ts'
 import { useAutoAsk, useConnected, useExplain } from '../explain/index.ts'
+import { PhoneLookupHome, type SearchPosition } from './PhoneLookupHome.tsx'
 import { CompactAskForm, HomeComposer } from './StandaloneComposer.tsx'
 import { LandscapeArt, StandaloneExamples } from './StandaloneExamples.tsx'
 import { AllHistoryView, HistoryRail, RecentHistoryCard } from './StandaloneHistory.tsx'
-import { StandaloneFollowUpDock, StandaloneResultBody, useStandaloneFollowUp } from './StandaloneResult.tsx'
+import { PhoneResultExtras, StandaloneFollowUpDock, StandaloneResultBody, TopActions, useStandaloneFollowUp } from './StandaloneResult.tsx'
 import { StandaloneWaiting } from './StandaloneWaiting.tsx'
 import { lookup, lookupScroll, useLookup } from './store.ts'
 import { useCard, type Whole } from './useWhole.ts'
@@ -24,6 +25,7 @@ import { useCard, type Whole } from './useWhole.ts'
 export const STANDALONE_RAIL_MIN_WIDTH = 820
 
 const Shell = styled('div')({
+  '@media (max-width:599.95px)': { background: 'transparent' },
   display: 'flex',
   height: '100%',
   width: '100%',
@@ -43,6 +45,7 @@ const CenterMain = styled('main')({
   flexDirection: 'column',
   overflow: 'hidden',
   container: 'lookup-main / inline-size',
+  '@media (max-width:599.95px)': { background: 'transparent' },
   background: role('surface'),
   '&[data-scroll]': {
     display: 'block',
@@ -150,6 +153,10 @@ const LangBadge = styled('span')({
   '& > svg': { flex: 'none', width: 17, height: 17 },
 })
 const ResultTopBar = styled('div')({
+  '& > .pinned': { ...ellipsis, flex: 1, textAlign: 'left', order: 0, minWidth: 0, paddingInline: 4, height: 44, color: role('on-surface'), fontSize: typeSize.subtitle, fontWeight: 600, background: 'none', border: 0, cursor: 'pointer' },
+  '&:has(.pinned) > .source': { display: 'none' },
+  '&:has(.pinned) > :nth-child(n+3):not(.pinned)': { order: 1 },
+  '@media (max-width:599.95px)': { background: 'transparent', gap: 0, padding: '7px 10px', minHeight: 60, '& > .source': { flex: 1, minWidth: 0, paddingInline: '4px 7px', ...ellipsis, fontSize: typeSize.caption, color: role('on-surface-variant') } },
   flex: 'none',
   display: 'flex',
   alignItems: 'center',
@@ -209,12 +216,57 @@ const RightRail = styled('section')({
 
 const plain = { asking: false, slow: false, trouble: null, offer: false, ask: () => undefined }
 
-function ResultWithDock({ whole, writing = false, header, scrollRef }: { whole: Whole; writing?: boolean; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
-  const followUp = useStandaloneFollowUp(whole.r)
+/** 独立查询详情只共享学习内容，页面导航和操作始终由查询页负责。 */
+export interface PhoneTextProps {
+  result: ResultView
+  study: Whole['study']
+  children: ReactNode
+}
+export const PhoneTextSlot = createContext<ComponentType<PhoneTextProps> | null>(null)
+type Presentation = { whole: Whole; writing?: boolean; header: ReactNode; scrollRef(el: HTMLElement | null): void }
+function ResultWithDock(props: Presentation) {
+  const { whole, header, scrollRef, writing } = props
+  const { r } = whole
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  const TextDetail = useContext(PhoneTextSlot)
+  const { t } = useTranslation('favorites')
+  const [pinned, setPinned] = useState(false)
+  if (!phone || writing || r.kind === 'image' || !TextDetail) return <WithComposer {...props} />
   return (
     <>
-      <ResultScroll ref={scrollRef}>
+      <ResultTopBar>
         {header}
+        <TopActions r={r} hideSpeak inBar />
+        {pinned && (
+          <button type="button" data-testid={ids.lookup.resultTop} aria-label={t('study.top', { text: r.query })} className="pinned" onClick={() => lookupScroll.current?.scrollTo({ top: 0 })}>
+            {r.query}
+          </button>
+        )}
+      </ResultTopBar>
+      <ResultScroll data-word-page="" data-word-scroll="" ref={scrollRef} onScroll={(e) => setPinned(e.currentTarget.scrollTop > 109)} sx={{ padding: '0 clamp(19px,6.4vw,30px) 24px', scrollPaddingBlock: '16px 30px' }}>
+        <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={whole.asking ? 'waiting' : 'done'}>
+          <TextDetail result={r} study={whole.study}>
+            <PhoneResultExtras whole={whole} />
+          </TextDetail>
+        </div>
+      </ResultScroll>
+    </>
+  )
+}
+
+function WithComposer({ whole, writing = false, header, scrollRef }: Presentation) {
+  const followUp = useStandaloneFollowUp(whole.r)
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm')) && !writing
+  return (
+    <>
+      {phone && (
+        <ResultTopBar>
+          {header}
+          <TopActions r={whole.r} hideSpeak inBar />
+        </ResultTopBar>
+      )}
+      <ResultScroll ref={scrollRef}>
+        {!phone && header}
         <StandaloneResultBody whole={whole} writing={writing} followUp={followUp} />
       </ResultScroll>
       {!writing && <StandaloneFollowUpDock r={whole.r} state={followUp} />}
@@ -223,12 +275,15 @@ function ResultWithDock({ whole, writing = false, header, scrollRef }: { whole: 
 }
 
 function StandaloneCard({ r, header, scrollRef }: { r: ResultView; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
-  const whole = useCard(r)
+  const whole = useCard(
+    r,
+    useLookup((s) => s.localOnly),
+  )
   return <ResultWithDock whole={whole} header={header} scrollRef={scrollRef} />
 }
 
 function StandaloneBookSentence({ r, book, s, header, scrollRef }: { r: ResultView; book: Book; s: Sentence; header: ReactNode; scrollRef(el: HTMLElement | null): void }) {
-  const [wanted, setWanted] = useState(r.ref.type !== 'favorite')
+  const [wanted, setWanted] = useState(r.ref.type !== 'favorite' && !useLookup.getState().localOnly)
   const auto = useAutoAsk(
     useLookup((state) => state.turn),
     book,
@@ -286,6 +341,8 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const asking = useLookup((s) => (s.status === 'waiting' || s.status === 'error' ? s.query : ''))
   const preferred = useNativeLang()
 
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  const position = useRef<SearchPosition>({ source: 'all', top: 0, limit: 40 })
   const [containerRef, measuredWidth] = useWidth()
   const wide = useMediaQuery((theme) => theme.breakpoints.up('lg'), { noSsr: true })
   const desktop = wide && screenOf(deviceKind()) === 'computer'
@@ -299,11 +356,20 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const [compactFocused, setCompactFocused] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  // 从出错页退回首页、或外部调用 lookup.home(keepQuery) 时同步草稿
+  const lastHome = useRef(home)
+  const newSearch = useRef(false)
+  // 手机从历史或原句退回保留关键词与来源。重新搜索和外部快捷键才清空。
   // biome-ignore lint/correctness/useExhaustiveDependencies: turn 变化表示主动回到首页，需要重置为最新 storeQuery
   useEffect(() => {
-    if (home) setDraft(storeQuery)
-  }, [home, turn, storeQuery])
+    if (home && (!phone || lastHome.current || storeQuery || newSearch.current)) {
+      setDraft(storeQuery)
+      if (newSearch.current) {
+        newSearch.current = false
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
+    }
+    lastHome.current = home
+  }, [home, turn, storeQuery, phone])
   useEffect(() => setAgain(asking), [asking])
   useEffect(() => {
     if (showRail || !home) setShowAll(false)
@@ -341,7 +407,26 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   const languageSource = r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('explainIn', { language })
   const currentHistoryId = !home && status === 'result' && r ? lookupId(r.lang, r.query) : null
 
-  const resultHeader = (
+  const phoneResult = phone && status === 'result' && !!r
+  const resultHeader = phoneResult ? (
+    <>
+      <IconButton testId={ids.lookup.back} icon="back" label={t('back')} onClick={back} />
+      <span className="source" data-testid={ids.lookup.language}>
+        {r.place ? `${r.place.book.title} · ${language}` : languageSource}
+      </span>
+      <IconButton
+        testId={ids.lookup.searchNew}
+        icon="search"
+        label={t('ask.other')}
+        onClick={() => {
+          newSearch.current = true
+          position.current = { source: 'all', top: 0, limit: 40 }
+          setDraft('')
+          lookup.home()
+        }}
+      />
+    </>
+  ) : (
     <>
       {!showRail && again.trim() && again.trim() !== asking.trim() && (
         <div style={{ marginBottom: 12 }}>
@@ -366,9 +451,11 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
 
   return (
     <Shell ref={containerRef}>
-      <CenterMain data-scroll={home && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
+      <CenterMain data-scroll={home && !phone && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
         {home ? (
-          showAll ? (
+          phone ? (
+            <PhoneLookupHome draft={draft} setDraft={setDraft} inputRef={inputRef} position={position} />
+          ) : showAll ? (
             <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
           ) : (
             <HomeFlow data-testid={ids.lookup.home} data-desktop={desktop ? '' : undefined}>
@@ -392,11 +479,13 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
           )
         ) : (
           <>
-            <ResultTopBar>
-              <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
-              <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
-            </ResultTopBar>
-            {compactFocused && (
+            {!phoneResult && (
+              <ResultTopBar>
+                <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
+                <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
+              </ResultTopBar>
+            )}
+            {!phone && compactFocused && (
               <CompactDisclosure>
                 <Icon name="shield" size={14} />
                 <span>{t('ask.imageHint')}</span>

@@ -6,7 +6,7 @@ import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData, us
 import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, heroSurface, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
+import { corner, ellipsis, heroSurface, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
 import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead, useThemeColorPreview } from '../../ui/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
@@ -61,8 +61,17 @@ const Bottom = styled('div')({
   '& p > span': { fontSize: typeSize.bodySmall, marginRight: 12, opacity: 0.86 },
 })
 
-function QuoteCard({ list }: { list: FavoriteView[] }) {
+const PaperQuote = styled('article')({
+  paddingBlock: 14,
+  borderBlock: `1px solid color-mix(in srgb, ${role('outline-variant')} 58%, transparent)`,
+  '& h2': { fontSize: typeSize.body, marginRight: 'auto' },
+  '& q mark': { backgroundColor: role('primary-container'), color: role('on-primary-container'), borderRadius: corner.joint, padding: '2px 0' },
+  '& button > q': { display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: typeSize.bodyLarge, lineHeight: 1.7 },
+  '& small': { display: 'block', fontSize: typeSize.labelSmall, lineHeight: 1.6, color: role('on-surface-variant'), marginTop: 6 },
+})
+function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
   const { t } = useTranslation(['shelf', 'favorites'])
+  const go = useGo()
   const open = useOpenResult()
   const card = useRef<HTMLElement>(null)
   const quote = useShelf((s) => s.quote)
@@ -86,6 +95,30 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
   }
   const { place } = v
   const from = v.bookTitle || (v.record.source.from === 'own' ? t('fromOwn') : t('fromLookup'))
+  const arrows = (
+    <>
+      <IconButton testId={ids.shelf.quotePrevious} icon="chevronLeft" label={t('previousSaved')} onClick={() => turn(-1)} />
+      <IconButton testId={ids.shelf.quoteNext} icon="chevronRight" label={t('nextSaved')} onClick={() => turn(1)} />
+    </>
+  )
+  if (phone)
+    return (
+      <PaperQuote ref={card} data-testid={ids.shelf.quote} data-id={v.id} data-anchor="saved">
+        <Top>
+          <h2>{t('favoritesTitle')}</h2>
+          {place && <IconButton testId={ids.shelf.quotePlay} icon="headphones" label={t('listenSaved')} onClick={() => playClip(clipOf(place.book, place.index))} />}
+          {arrows}
+        </Top>
+        <Quote data-testid={ids.shelf.quoteText} style={{ display: 'block', width: '100%', padding: '8px 0' }} onClick={() => (place ? go(paths.read(place.book.id), { state: { sentenceId: place.book.sentences[place.index]?.id } }) : open({ type: 'favorite', id: v.id }))}>
+          <BookText as="q" lang={lang}>
+            <Marked parts={v.line} />
+          </BookText>
+          <small>
+            {from} · {v.meaning}
+          </small>
+        </Quote>
+      </PaperQuote>
+    )
   return (
     <Card ref={card} data-testid={ids.shelf.quote} data-id={v.id} data-anchor="saved" style={!fixedColor && v.book ? faceStyle(faceOf(v.book)) : undefined}>
       <Top>
@@ -97,8 +130,7 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
         <small>
           {n + 1} / {list.length}
         </small>
-        <IconButton testId={ids.shelf.quotePrevious} icon="chevronLeft" label={t('previousSaved')} onClick={() => turn(-1)} />
-        <IconButton testId={ids.shelf.quoteNext} icon="chevronRight" label={t('nextSaved')} onClick={() => turn(1)} />
+        {arrows}
       </Top>
       <Quote data-testid={ids.shelf.quoteText} style={{ '--len': Math.max(2, lang.width(v.sentence)).toFixed(1) } as CSSProperties} onClick={() => open({ type: 'favorite', id: v.id })}>
         <BookText as="q" lang={lang} data-loose={lang.justify ? undefined : ''}>
@@ -124,7 +156,7 @@ function QuoteCard({ list }: { list: FavoriteView[] }) {
 }
 
 /** 书架下面的收藏：一句放大的原句，旁边几个最近收藏的词 */
-export function SavedSection() {
+export function SavedSection({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation(['shelf', 'favorites'])
   const go = useGo()
   const open = useOpenResult()
@@ -150,6 +182,7 @@ export function SavedSection() {
   if (!quotes.length) return null
   return (
     <Section>
+      {phone && <QuoteCard list={quotes} phone />}
       <SectionHead>
         <h2>{t('saved')}</h2>
         {samples > 0 && samples < total && <small>{t('favorites:samples', { count: samples })}</small>}
@@ -158,7 +191,7 @@ export function SavedSection() {
         </Button>
       </SectionHead>
       <Layout>
-        <QuoteCard list={quotes} />
+        {!phone && <QuoteCard list={quotes} phone={false} />}
         {words.length > 0 && (
           <IndexList>
             {words.map((v) => (

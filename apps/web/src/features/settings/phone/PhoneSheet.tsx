@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
-import { corner, elevation, motion, role, SAFE_BOTTOM, typeSize } from '../../../theme/index.ts'
+import { corner, elevation, motion, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, typeSize } from '../../../theme/index.ts'
 import { Pressable, useToastPlace } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
@@ -23,15 +23,13 @@ const SheetPanel = styled('div')({
   maxHeight: '88dvh',
   overflowY: 'auto',
   overscrollBehavior: 'contain',
-  background: role('surface'),
+  background: role('paper'),
   color: role('on-surface'),
-  borderRadius: '26px 26px 0 0',
+  borderRadius: `${corner.surfaceLarge}px ${corner.surfaceLarge}px 0 0`,
   boxShadow: elevation.float,
-  padding: `10px 16px calc(22px + ${SAFE_BOTTOM})`,
+  padding: `8px calc(20px + ${SAFE_RIGHT}) calc(22px + ${SAFE_BOTTOM}) calc(20px + ${SAFE_LEFT})`,
   outline: 'none',
-  '@media (max-width: 362px)': {
-    paddingInline: 12,
-  },
+  '@media (max-width: 362px)': { paddingInline: `calc(15px + ${SAFE_LEFT}) calc(15px + ${SAFE_RIGHT})` },
   '@media (prefers-reduced-motion: no-preference)': {
     animation: `phone-sheet-rise .2s ${motion.ease}`,
   },
@@ -46,7 +44,8 @@ const SheetHead = styled('div')({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 8,
-  margin: '2px 0 10px 4px',
+  touchAction: 'none',
+  margin: '2px 0 10px',
 })
 
 const SheetTitle = styled('h2')({
@@ -60,7 +59,8 @@ const SheetTitle = styled('h2')({
 
 const CloseBtn = styled(Pressable)({
   '&&': {
-    width: 44,
+    minWidth: 44,
+    '&[data-done]': { color: role('primary'), fontSize: typeSize.bodySmall, fontWeight: 600 },
     height: 44,
     display: 'grid',
     placeItems: 'center',
@@ -70,10 +70,17 @@ const CloseBtn = styled(Pressable)({
   },
 })
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'button:not([disabled],[tabindex="-1"]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function PhoneSheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
-  const { t } = useTranslation('common')
+const Handle = styled('div')({
+  padding: '1px 0 5px',
+  touchAction: 'none',
+  '&::before': { content: '""', display: 'block', margin: '0 auto', width: 38, height: 4, borderRadius: corner.tick, background: role('outline-variant') },
+})
+
+export function PhoneSheet({ title, onClose, children, done }: { title: string; onClose(): void; children: ReactNode; done?: boolean }) {
+  const { t } = useTranslation(['common', 'settings'])
+  const drag = useRef<number | null>(null)
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -82,7 +89,7 @@ export function PhoneSheet({ title, onClose, children }: { title: string; onClos
   useToastPlace('dialog')
 
   useEffect(() => {
-    const target = panelRef.current?.querySelector<HTMLElement>('input:not([disabled])') ?? closeRef.current ?? panelRef.current
+    const target = panelRef.current?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]') ?? closeRef.current ?? panelRef.current
     target?.focus({ preventScroll: true })
   }, [])
 
@@ -118,12 +125,29 @@ export function PhoneSheet({ title, onClose, children }: { title: string; onClos
       }}
     >
       <SheetPanel ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid={ids.settings.sheet} tabIndex={-1}>
-        <SheetHead>
-          <SheetTitle id={titleId}>{title}</SheetTitle>
-          <CloseBtn ref={closeRef} data-testid={ids.settings.sheetClose} aria-label={t('action.close')} onClick={onClose}>
-            <PhoneIcon name="close" />
-          </CloseBtn>
-        </SheetHead>
+        <div
+          data-testid={ids.settings.sheetHandle}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || (event.target as Element).closest('button')) return
+            drag.current = event.clientY
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onPointerCancel={() => {
+            drag.current = null
+          }}
+          onPointerUp={(event) => {
+            if (drag.current !== null && event.clientY - drag.current > 56) onClose()
+            drag.current = null
+          }}
+        >
+          <Handle aria-hidden="true" />
+          <SheetHead>
+            <SheetTitle id={titleId}>{title}</SheetTitle>
+            <CloseBtn ref={closeRef} data-testid={ids.settings.sheetClose} data-done={done || undefined} aria-label={done ? t('settings:phone.done') : t('action.close')} onClick={onClose}>
+              {done ? t('settings:phone.done') : <PhoneIcon name="close" />}
+            </CloseBtn>
+          </SheetHead>
+        </div>
         {children}
       </SheetPanel>
     </Shade>,

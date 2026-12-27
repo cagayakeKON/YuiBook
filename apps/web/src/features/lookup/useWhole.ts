@@ -20,6 +20,8 @@ export function useAnswerRows(prefix: string | null): AnswerRow[] | null {
 /** 一个结果补全以后的样子，和还缺的那部分怎样了 */
 export interface Whole {
   r: ResultView
+  /** 手机学习区沿用查询页的原始词条和缓存订阅，不反复合并已经展开的例句。 */
+  study?: { source: ResultView; rows: AnswerRow[] | null }
   /** 正在查“意思和例句”这些 */
   asking: boolean
   slow: boolean
@@ -32,7 +34,7 @@ export interface Whole {
   meaning: 'here' | 'waiting' | 'none'
 }
 /** 单词、词组、语法：存着词条就放进来，没有就去要。收藏列表不挂载详情，打开详情即表示要看完整词条 */
-export function useCard(r: ResultView): Whole {
+export function useCard(r: ResultView, localOnly = false): Whole {
   const name = cardOf(r)
   const prefix = name && cardPrefix(name)
   const key = name && cardKey(name)
@@ -47,7 +49,7 @@ export function useCard(r: ResultView): Whole {
     useLookup((s) => s.turn),
     r.place?.book,
   )
-  const still = !auto
+  const still = !auto || localOnly
   const loading = r.place?.book.explanationState
   const want = need && rows !== null && !row && !now && !still && !loading && connected === true
   // biome-ignore lint/correctness/useExhaustiveDependencies: 每次换了样子都是新的对象，只看是不是同一个词
@@ -74,10 +76,11 @@ export function useCard(r: ResultView): Whole {
   }
   return {
     r: merged,
+    study: { source: r, rows },
     asking: busy || want,
     slow,
-    trouble: now?.code && !now.redo ? troubleOf(now.code) : missing && !still && connected === false ? 'key' : null,
-    offer: missing && still && !now?.code,
+    trouble: now?.code && !now.redo ? troubleOf(now.code) : missing && (localOnly || !still) && connected === false ? 'key' : null,
+    offer: missing && still && (!localOnly || connected === true) && !now?.code,
     ask,
     meaning: merged.meaning ? 'here' : waitsFor || busy || want ? 'waiting' : 'none',
   }

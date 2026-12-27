@@ -1,6 +1,7 @@
 package app.yuibook.reader;
 
 import android.content.ContentResolver;
+import android.content.Intent;
 import android.content.ContentValues;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -11,11 +12,15 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.webkit.WebView;
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,6 +32,35 @@ import java.util.UUID;
 
 @CapacitorPlugin(name = "YuiBook")
 public class YuiBookPlugin extends Plugin implements TextToSpeech.OnInitListener {
+
+    // 单选系统照片，旧设备由 AndroidX 回退到系统文档选择器。只临时读取用户选中的 URI。
+    @PluginMethod
+    public void pickLookupImage(PluginCall call) {
+        try {
+            PickVisualMediaRequest request = new PickVisualMediaRequest.Builder()
+                .setMediaType(PickVisualMedia.ImageOnly.INSTANCE)
+                .build();
+            Intent intent = new PickVisualMedia().createIntent(getContext(), request);
+            startActivityForResult(call, intent, "lookupImagePicked");
+        } catch (RuntimeException error) {
+            call.reject("Image picker unavailable", error);
+        }
+    }
+
+    @ActivityCallback
+    private void lookupImagePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri uri = new PickVisualMedia().parseResult(result.getResultCode(), result.getData());
+        if (uri == null) {
+            call.resolve(new JSObject());
+        } else if (ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            JSObject selected = new JSObject();
+            selected.put("uri", uri.toString());
+            call.resolve(selected);
+        } else {
+            call.reject("Invalid image URI");
+        }
+    }
 
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;

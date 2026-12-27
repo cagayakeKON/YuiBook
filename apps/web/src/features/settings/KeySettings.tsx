@@ -7,11 +7,17 @@ import { type KeyProblem, keyStatus, openrouter } from '../../engine/openrouter/
 import { attempt, background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
-import { Bar, Button, Field, FootNote, LinkButton, toast } from '../../ui/index.ts'
-import { Card, Lead } from './parts.tsx'
+import { Bar, Button, Field, FootNote, Icon, LinkButton, toast } from '../../ui/index.ts'
+import { Card, Lead, onPhone, rule } from './parts.tsx'
 import { NAMES, useSettingsView } from './store.ts'
 
 const Row = styled('div')({
+  [onPhone]: {
+    paddingBlock: 20,
+    '& > .head b': { fontSize: typeSize.subtitle, fontWeight: 600, marginBottom: 3 },
+    '& > .head button': { minHeight: 44, maxWidth: '44vw', whiteSpace: 'normal' },
+    '& > .use': { margin: '10px 0 0', lineHeight: '22px' },
+  },
   padding: '14px 12px 14px 18px',
   background: role('paper'),
   '& > .head': { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 12, alignItems: 'center', '& b': { display: 'block', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500 }, '& > div > small': { display: 'flex', alignItems: 'center', gap: 8 } },
@@ -30,6 +36,14 @@ const Entry = styled('div')(({ theme }) => ({
   padding: '12px 6px 0 0',
   '& > button': { height: 48 },
   '& > .wide': { gridColumn: '1/-1' },
+  [onPhone]: {
+    gridTemplateColumns: 'minmax(0,1fr) auto',
+    padding: '14px 0 0',
+    gap: '10px 8px',
+    '& input': { fontSize: typeSize.body, scrollMarginBlock: 70 },
+    '& > .wide:last-child': { marginTop: -6 },
+    '@container pane (max-width:315px)': { gridTemplateColumns: 'minmax(0,1fr)' },
+  },
   [theme.breakpoints.down(420)]: { gridTemplateColumns: 'minmax(0,1fr)' },
 }))
 
@@ -191,16 +205,19 @@ function KeyRow({ id }: { id: Id }) {
 }
 
 /** 用户自己的两把密钥。只存在这台设备上，画面上只看得到最后四个字 */
-export function KeySettings() {
+export function KeySettings({ phone = false }: { phone?: boolean }) {
   const { t } = useTranslation('settings')
   return (
     <>
-      <Lead>{t('keys.lead')}</Lead>
+      <Lead sx={phone ? { mb: 0 } : undefined}>{t('keys.lead')}</Lead>
       <Card>
         <KeyRow id="openrouter" />
         <KeyRow id="deepgram" />
       </Card>
-      <FootNote sx={{ mt: 4 }}>{t('keys.note')}</FootNote>
+      <FootNote sx={phone ? { display: 'flex', alignItems: 'flex-start', gap: '8px', borderTop: rule, paddingTop: '16px', textWrap: 'balance' } : { mt: 4 }}>
+        {phone && <Icon name="shield" size={20} />}
+        {t('keys.note')}
+      </FootNote>
     </>
   )
 }

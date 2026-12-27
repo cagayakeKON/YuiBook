@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { favoriteKinds } from '@yuibook/shared'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FavoriteColumns, FavoriteFilter, FavoriteLayout, FavoriteOrder, FavoriteView } from '../../data/index.ts'
 import { editFavoriteDialog, manageTagsDialog } from '../../dialogs.tsx'
@@ -24,7 +24,15 @@ const Top = styled('div')(({ theme }) => ({
   '& > i': { flex: 1 },
   '& > .count': { minWidth: 0, margin: 0, fontSize: typeSize.body, lineHeight: '22px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', '& > small': { display: 'block', fontSize: typeSize.captionSmall, lineHeight: '18px', fontWeight: 400, color: role('on-surface-variant'), ...ellipsis } },
   [theme.breakpoints.up('lg')]: { paddingTop: 22, minHeight: 70 },
-  [theme.breakpoints.down('sm')]: { gap: 1, minHeight: 56, padding: '8px 0 0 6px', '& > h1': { margin: '0 2px 0 0', fontSize: typeSize.title } },
+  [theme.breakpoints.down('sm')]: {
+    gap: 2,
+    minHeight: 64,
+    padding: '6px 0 0 var(--inset)',
+    '& > h1': { margin: '0 4px 0 0', fontWeight: 710, fontSize: 'clamp(23px,6.95vw,27px)', lineHeight: 1.3 },
+    '&:not(:lang(zh)) > h1': { fontSize: 'clamp(18px,5.9vw,25px)', flexShrink: 1, minWidth: 0, ...ellipsis },
+    '& .horizontal svg': { transform: 'rotate(90deg)' },
+    '&[role=toolbar]': { minHeight: 64 },
+  },
 }))
 const Search = styled(SearchField)(({ theme }) => ({
   '&&': { flex: '0 1 32%', minWidth: 150, maxWidth: 480, minHeight: 40, height: 40, gap: 9, padding: '0 4px 0 13px', background: role('paper'), boxShadow: `inset 0 0 0 1px ${role('outline-variant')}`, fontSize: typeSize.caption },
@@ -50,7 +58,15 @@ const Tools = styled('div')(({ theme }) => ({
   minHeight: 44,
   margin: '3px 0 11px',
   '& > i': { flex: 1 },
-  [theme.breakpoints.down('sm')]: { gap: 0, margin: '1px -4px 7px 6px' },
+  [theme.breakpoints.down('sm')]: {
+    position: 'relative',
+    gap: 0,
+    minHeight: 51,
+    margin: '0 0 2px var(--inset)',
+    '&::after': { content: '""', position: 'absolute', inset: 'auto var(--inset) 1px 0', height: 1, background: `color-mix(in srgb,${role('on-surface')} 12%,transparent)`, pointerEvents: 'none' },
+    '& > i': { flex: '0 0 clamp(8px,3.4vw,18px)' },
+    '& > .eye': { position: 'relative', '--icon-fg': role('primary'), '&::before': { content: '""', position: 'absolute', left: -1, height: 18, width: 1, background: role('outline-variant') } },
+  },
 }))
 /** 四种内容各是一个词，选中的下面有一道线；手机端由同步插值的滑块指示线接管 */
 const Kinds = styled('div')(({ theme }) => ({
@@ -84,15 +100,17 @@ const Kinds = styled('div')(({ theme }) => ({
   '& > button[aria-pressed=true]': { color: role('primary'), fontWeight: 650, '& > small': { fontWeight: 550 }, '&::before': { content: '""', position: 'absolute', inset: 'auto 2px 1px', height: 3, borderRadius: corner.joint, background: 'currentColor' } },
   '&[data-slider] > button[aria-pressed=true]::before': { display: 'none' },
   [theme.breakpoints.down('sm')]: {
-    gap: 17,
-    marginLeft: -10,
-    padding: '0 0 0 10px',
-    '& > button': { gap: 3, fontSize: typeSize.caption, '&::after': { inset: '0 -8px' } },
-    '& > button:first-of-type::after': { left: -10 },
-    // 字母写的名字长，四个词和旁边齿轮图标要放在一行里
-    '&:not(:lang(zh))': { gap: 10, '& > button': { minWidth: 29 }, '& > button:not(:first-of-type)::after': { left: -5 }, '& > button:not(:last-of-type)::after': { right: -5 } },
-    // 有几条也只写选中的那一种
-    '&:not(:lang(zh)) > button[aria-pressed=false] > small': { width: 1, marginLeft: -4, overflow: 'hidden', opacity: 0 },
+    gap: 3,
+    flex: '1 1 auto',
+    alignSelf: 'stretch',
+    justifyContent: 'space-between',
+    marginLeft: -2,
+    padding: 0,
+    '& > button': { gap: 4, minWidth: 44, padding: '12px 2px 14px', fontSize: 'clamp(14px,4.08vw,16px)', fontWeight: 440, '&::after': { inset: 0 }, '& > small': { fontSize: typeSize.labelSmall, color: role('primary'), fontWeight: 620 } },
+    '& > button[aria-pressed=true]': { color: role('on-surface') },
+    '& > button[aria-pressed=false] > small': { position: 'absolute', width: 1, overflow: 'hidden', opacity: 0 },
+    '&:not(:lang(zh))': { gap: 3, '& > button': { paddingInline: 0, gap: 2, fontSize: 'clamp(12px,3.4vw,15px)' } },
+    '& > span': { zIndex: 1 },
   },
 }))
 const TabIndicator = styled('span')({
@@ -110,6 +128,8 @@ const Hidden = styled('h1')({ '&&': visuallyHidden })
 const ORDERS: FavoriteOrder[] = ['recent', 'oldest', 'book']
 
 export interface HeaderProps {
+  concealed: boolean
+  onConceal(): void
   all: FavoriteView[]
   /** 只差种类没有筛 */
   found: FavoriteView[]
@@ -127,7 +147,7 @@ export interface HeaderProps {
   /** 正在选多条时，选了几条、其中几条现在看不见 */
   picking: { count: number; hidden: number; every: boolean; onAll(): void; onExit(): void } | null
 }
-export function Header({ all, found, shown, filter, samples, layout, chosen, columns, onColumns, onKind, onOrder, pager, picking }: HeaderProps) {
+export function Header({ concealed, onConceal, all, found, shown, filter, samples, layout, chosen, columns, onColumns, onKind, onOrder, pager, picking }: HeaderProps) {
   const { t } = useTranslation(['favorites', 'common'])
   const more = useMenu()
   const sort = useMenu()
@@ -174,9 +194,31 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
   const source = <Source all={all} filter={filter} count={shown.length} brief={phone && picking !== null} />
   const order = t(`order.${filter.order}`)
   const display = useMenu()
+  const counts = useMemo(() => {
+    const result = { all: found.length, word: 0, sentence: 0, grammar: 0 }
+    for (const item of found) result[item.kind]++
+    return result
+  }, [found])
   const every = picking?.every
   const kindsRef = useRef<HTMLDivElement>(null)
   const [bar, setBar] = useState<{ left: number; width: number } | null>(null)
+  useLayoutEffect(() => {
+    const root = kindsRef.current
+    if (!phone || !root) return
+    const update = () => {
+      const button = root.querySelector<HTMLElement>(`[data-id="${filter.kind}"]`)
+      if (!button) return
+      const left = button.offsetLeft
+      const right = left + button.offsetWidth
+      if (left < root.scrollLeft) root.scrollLeft = left
+      if (right > root.scrollLeft + root.clientWidth) root.scrollLeft = right - root.clientWidth
+      setBar({ left: left + 2, width: Math.max(12, button.offsetWidth - 4) })
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(root)
+    for (const button of root.querySelectorAll('button')) observer.observe(button)
+    return () => observer.disconnect()
+  }, [phone, filter.kind])
   const measureBar = () => {
     const root = kindsRef.current
     if (!phone || !root) {
@@ -232,7 +274,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
             {source}
             <i />
             {phone ? openSearch : field}
-            <IconButton testId={ids.favorites.more} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
+            <IconButton className="horizontal" testId={ids.favorites.more} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
             {phone ? (
               <IconButton testId={ids.favorites.add} icon="plus" label={t('add')} onClick={add} />
             ) : (
@@ -257,7 +299,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
             return (
               <Pressable key={kind} data-testid={ids.favorites.kind} data-id={kind} aria-pressed={filter.kind === kind} style={blend !== null ? { color: `color-mix(in srgb, ${role('primary')} ${blend}%, ${role('on-surface-variant')})` } : undefined} onClick={() => onKind(kind)}>
                 {t(`common:kind.${kind}`)}
-                <small>{kind === 'all' ? found.length : found.filter((v) => v.kind === kind).length}</small>
+                <small>{counts[kind]}</small>
               </Pressable>
             )
           })}
@@ -280,6 +322,7 @@ export function Header({ all, found, shown, filter, samples, layout, chosen, col
                 {order}
               </Sort>
             )}
+            {phone && <IconButton className="eye" testId={ids.favorites.conceal} icon={concealed ? 'eyeOff' : 'eye'} pressed={concealed} iconSize={22} label={t(concealed ? 'unmask' : 'conceal')} onClick={onConceal} />}
             <IconButton testId={ids.favorites.display} icon={phone ? 'gear' : 'twoColumns'} iconSize={20} label={t(phone ? 'display.settingsTitle' : 'display.title')} aria-haspopup="dialog" aria-expanded={display.place !== null} onClick={display.open} />
           </>
         )}

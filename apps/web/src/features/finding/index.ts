@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { type Book, type Found, finder, findSentences, useData } from '../../data/index.ts'
+import { type Book, type Found, finder, findSentences, positionOf, readPassages, useData } from '../../data/index.ts'
 import { handleFailure } from '../../errors.ts'
 
 const PAUSE = 160
@@ -58,6 +58,18 @@ export function useFarPlaces(lang: string, lemma: string | null) {
   const all = useData((s) => s.library.books)
   const books = useMemo(() => all.filter((b) => b.lang.code === lang), [all, lang])
   return useFar(lemma ? `${lang}/${lemma}` : '', books, (book, failed) => finder.word(book, lemma ?? '', failed))
+}
+
+/** 先等输入停下来。只查已经读到的范围，切换书、关键词或进度立即丢掉旧结果。 */
+export function useReadPassages(query: string, source: string) {
+  const all = useData((s) => s.library.books)
+  const records = useData((s) => s.records)
+  const books = useMemo(() => all.filter((b) => source === 'all' || source === `book/${b.id}`), [all, source])
+  const through = useMemo(() => new Map(books.map((book) => [book, positionOf({ records }, book)])), [books, records])
+  const key = query.trim() ? JSON.stringify([query, ...through.values()]) : ''
+  const { list: far, incomplete, retry } = useFar(key, books, (book, failed) => finder.read(book, through.get(book) ?? -1, query, failed))
+  const near = useMemo(() => books.flatMap((b) => readPassages(b, through.get(b) ?? -1, query)), [books, through, query])
+  return { list: useMemo(() => [...near, ...far], [near, far]), incomplete, retry }
 }
 
 export { Incomplete } from './Incomplete.tsx'

@@ -20,7 +20,7 @@ test.describe('查书里有的', () => {
   })
   test('点结果里的一个词，再点一下看它自己，后退一层层回来', async ({ app }) => {
     await app.start('/lookup')
-    await app.lookup.example('sentence').click()
+    await app.lookup.openPreset('sentence')
     const first = (await app.lookup.result.getAttribute('data-id')) ?? ''
     await app.lookup.part(0).click()
     await expect(app.lookup.partDetail).toBeVisible()
@@ -45,6 +45,7 @@ test.describe('还没有连接 AI', () => {
 
     await expect(app.lookup.result).toHaveAttribute('data-id', '蜻蛉')
     await expect(app.lookup.meaning).toHaveText('蜻蜓')
+    if (app.lookup.phone) await app.lookup.newSearch.click()
     await expect(app.lookup.input).toHaveValue('')
   })
   test('图片也一样；打不开的图片说一声', async ({ app, page }) => {
@@ -53,12 +54,12 @@ test.describe('还没有连接 AI', () => {
     await expect(app.toast).toContainText(text('common', 'message.badImage'))
 
     const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png').split(',')[1] ?? '')
-    await app.lookup.imageFile.setInputFiles({ name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
+    await app.lookup.selectImage({ name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
     await expect(app.lookup.error).toBeVisible()
   })
   test('接着问：准备好的问题有回答，自己写的说明还不能答', async ({ app }) => {
     await app.start('/lookup')
-    await app.lookup.example('word').click()
+    await app.lookup.openPreset('word')
     await app.lookup.suggestions.first().click()
     await expect(app.lookup.answers.first()).toHaveAttribute('data-state', 'done')
     await app.lookup.question.fill('还有别的读法吗')
@@ -71,11 +72,12 @@ test.describe('还没有连接 AI', () => {
 test('新查询和追问都拦截空白，放大图片不发请求', async ({ app, services }) => {
   await app.start('/lookup')
   await app.lookup.input.fill('  \n  ')
-  await expect(app.lookup.submit).toBeDisabled()
+  if (app.lookup.phone) await expect(app.lookup.submit).toHaveCount(0)
+  else await expect(app.lookup.submit).toBeDisabled()
   await app.lookup.input.press('Enter')
   await expect(app.lookup.home).toBeVisible()
   await app.lookup.input.fill('')
-  await app.lookup.example('image').click()
+  await app.lookup.openPreset('image')
   await app.lookup.zoom.click()
   await expect(app.lookup.enlarged).toBeVisible()
   await app.lookup.zoomClose.click()
@@ -89,10 +91,10 @@ test('新查询和追问都拦截空白，放大图片不发请求', async ({ ap
   expect(services.chats).toHaveLength(0)
 })
 
-test('四种例子都打得开：单词、短语、句子、图片', async ({ app }) => {
+test('四种预置内容可离线查询，手机没有示例入口', async ({ app }) => {
   await app.start('/lookup')
   for (const kind of ['word', 'phrase', 'sentence', 'image'] as const) {
-    await app.lookup.example(kind).click()
+    await app.lookup.openPreset(kind)
     await expect(app.lookup.result).toHaveAttribute('data-kind', kind)
     await expect(app.lookup.meaning).not.toBeEmpty()
     await app.lookup.back.click()
@@ -106,12 +108,17 @@ test('查过的：删一条、清空，都能撤销', async ({ app }) => {
     await expect(app.lookup.result).toHaveAttribute('data-id', q)
     await app.lookup.back.click()
   }
+  if (app.lookup.phone) {
+    await app.lookup.options.click()
+    await app.lookup.manage.click()
+  }
   await app.lookup.historyRemove('女').click()
   await expect(app.lookup.history('女')).toHaveCount(0)
-  await expect(app.lookup.historyClear).toHaveCount(0)
+  if (!app.lookup.phone) await expect(app.lookup.historyClear).toHaveCount(0)
   await app.undo.click()
   await expect(app.lookup.history('女')).toBeVisible()
   await app.lookup.historyClear.click()
+  if (app.lookup.phone) await app.lookup.confirmClear.click()
   await expect(app.lookup.historyItems).toHaveCount(0)
   await app.undo.click()
   await expect(app.lookup.historyItems).toHaveCount(2)
@@ -274,7 +281,11 @@ test('独立查询：输入实时筛选本机历史、Shift+Enter 换行、Enter
     await app.lookup.back.click()
   }
   await expect(app.lookup.home).toBeVisible()
-  // 手机首页只展示最近 3 条和全部入口；宽屏右侧栏展示全部记录
+  // 手机返回保留搜索内容。清空输入后直接显示完整日期分组。
+  if (app.lookup.phone) {
+    await expect(app.lookup.input).toHaveValue('瓜実顔')
+    await app.lookup.searchClear.click()
+  }
   if (await app.lookup.historyAll.isVisible()) {
     await expect(app.lookup.historyItems).toHaveCount(3)
     await app.lookup.input.fill('羅生')
@@ -315,15 +326,15 @@ test('独立查询：同一张图片可重复选择，句子词块可直接朗�
   await app.start('/lookup')
   const picture = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).toDataURL('image/png').split(',')[1] ?? '')
   const file = { name: 'same.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') }
-  await app.lookup.imageFile.setInputFiles(file)
+  await app.lookup.selectImage(file)
   await expect(app.lookup.error).toBeVisible()
   await app.lookup.back.click()
   await expect(app.lookup.home).toBeVisible()
-  await app.lookup.imageFile.setInputFiles(file)
+  await app.lookup.selectImage(file)
   await expect(app.lookup.error).toBeVisible()
   await app.lookup.back.click()
 
-  await app.lookup.example('sentence').click()
+  await app.lookup.openPreset('sentence')
   await expect(app.lookup.tokenSpeak.first()).toBeVisible()
   await app.lookup.tokenSpeak.first().click()
   await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(0)

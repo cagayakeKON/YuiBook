@@ -23,7 +23,8 @@ export function Popup({
   /** 和按钮的哪一边对齐 */
   align?: 'left' | 'right'
   width?: number
-  phoneSheet?: boolean
+  /** content 只占内容所需的高度，长列表在抽屉里滚动。 */
+  phoneSheet?: boolean | 'content'
   onExited?: () => void
   children: ReactNode
 }) {
@@ -70,6 +71,7 @@ export function Popup({
               width: '100%',
               maxWidth: '100%',
               maxHeight: `${Math.max(240, Math.round(viewHeight * 0.88))}px`,
+              ...(phoneSheet === 'content' && { '&&': { inset: 'auto 0 0', height: 'auto', maxHeight: `${Math.round(viewHeight * 0.88)}px` } }),
               '--popup-height': `${Math.max(200, Math.round(viewHeight * 0.88) - 24)}px`,
               borderRadius: '25px 25px 0 0',
               backgroundColor: role('paper'),

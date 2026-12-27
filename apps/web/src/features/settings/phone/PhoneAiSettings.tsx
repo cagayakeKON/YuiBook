@@ -8,11 +8,12 @@ import { catalog, keyStatus, loadCatalog, openrouter } from '../../../engine/ope
 import { ids } from '../../../testids.ts'
 import { openVoices, useVoiceLabel } from '../../player/index.ts'
 import { LISTED } from '../ModelSettings.tsx'
+import { PhoneGroup } from '../parts.tsx'
 import { QuoteSwitch } from '../QuoteSwitch.tsx'
 import { NAMES } from '../store.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
-import { AiCard, AiDeviceHint, AiHeaderRow, AiInnerBox, AiInnerName, AiInnerRow, AiInnerTail, AiVoiceSwitch, GroupBody, GroupSection, PhoneNote, RowButton, RowName, RowTail, SegButton, SegGroup, SubGroupLabel } from './styles.ts'
+import { AiDeviceHint, AiHeaderRow, AiInnerBox, AiInnerName, AiInnerRow, AiInnerTail, AiSection, AiVoiceSwitch, HomeRow, RowName, SegButton, SegGroup } from './styles.ts'
 
 export type AiGroup = 'text' | 'speech' | 'align'
 
@@ -30,11 +31,10 @@ interface AiSettingsProps {
   expanded: AiGroup | null
   onExpanded(next: AiGroup | null): void
   onPickModel(use: ModelUse, returnKey: string): void
-  onOpenKeys(returnKey: string): void
   onOpenUsage(returnKey: string): void
 }
 
-export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOpenKeys, onOpenUsage }: AiSettingsProps) {
+export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOpenUsage }: AiSettingsProps) {
   const { t } = useTranslation('settings')
   const { models, voice } = useSettings()
   const hasBook = !!useCurrentBook()
@@ -68,10 +68,6 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
   const hearName = modelName(hearModel, systemLabel)
   const decideName = modelName(decideModel, systemLabel)
 
-  const connectedCount = [orStatus, dgStatus].filter((s) => s === 'ready').length
-  const hasKeyError = [orStatus, dgStatus].some((s) => s === 'replace' || s === 'storage')
-  const keysTail = hasKeyError ? { text: t('phone.keys.checkKeys'), bad: true } : { text: t('phone.keys.count', { connected: connectedCount, total: 2 }), bad: false }
-
   const usageTail = usage.failed ? { text: t('phone.home.loadFailed'), bad: true } : usage.spent !== null ? { text: t('usage.dollars', { cost: usage.spent }), bad: false } : { text: '', bad: false }
 
   const toggle = (group: AiGroup) => onExpanded(expanded === group ? null : group)
@@ -90,7 +86,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
     const name = NAMES[service]
     const message = status === 'none' ? t('phone.keys.notConnected', { service: name }) : `${name} · ${t(`keys.state.${status}`)}`
     return (
-      <AiDeviceHint data-testid={ids.settings.aiProvider} data-id={service}>
+      <AiDeviceHint data-provider="" data-testid={ids.settings.aiProvider} data-id={service}>
         {message}
       </AiDeviceHint>
     )
@@ -98,11 +94,9 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
 
   return (
     <>
-      <AiCard>
+      <AiSection>
         <AiHeaderRow data-testid={ids.settings.aiGroup} data-id="text" aria-expanded={expanded === 'text'} onClick={() => toggle('text')}>
-          <span className="row-icon">
-            <PhoneIcon name="ask" />
-          </span>
+          <PhoneIcon name="ask" />
           <RowName className="row-title">
             {t('phone.ai.textTitle')}
             {expanded !== 'text' && (
@@ -112,9 +106,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
               </>
             )}
           </RowName>
-          <RowTail className="row-chevron">
-            <PhoneIcon name={expanded === 'text' ? 'up' : 'down'} size={16} />
-          </RowTail>
+          <PhoneIcon name={expanded === 'text' ? 'up' : 'down'} size={16} />
         </AiHeaderRow>
         {expanded === 'text' && (
           <AiInnerBox>
@@ -132,13 +124,11 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
             {keyHint('openrouter')}
           </AiInnerBox>
         )}
-      </AiCard>
+      </AiSection>
 
-      <AiCard>
+      <AiSection>
         <AiHeaderRow data-testid={ids.settings.aiGroup} data-id="speech" aria-expanded={expanded === 'speech'} onClick={() => toggle('speech')}>
-          <span className="row-icon">
-            <PhoneIcon name="voice" />
-          </span>
+          <PhoneIcon name="voice" />
           <RowName className="row-title">
             {t('phone.ai.speechTitle')}
             {expanded !== 'speech' && (
@@ -148,9 +138,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
               </>
             )}
           </RowName>
-          <RowTail className="row-chevron">
-            <PhoneIcon name={expanded === 'speech' ? 'up' : 'down'} size={16} />
-          </RowTail>
+          <PhoneIcon name={expanded === 'speech' ? 'up' : 'down'} size={16} />
         </AiHeaderRow>
         {expanded === 'speech' && (
           <AiInnerBox>
@@ -193,13 +181,11 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
             )}
           </AiInnerBox>
         )}
-      </AiCard>
+      </AiSection>
 
-      <AiCard>
+      <AiSection>
         <AiHeaderRow data-testid={ids.settings.aiGroup} data-id="align" aria-expanded={expanded === 'align'} onClick={() => toggle('align')}>
-          <span className="row-icon">
-            <PhoneIcon name="align" />
-          </span>
+          <PhoneIcon name="align" />
           <RowName className="row-title">
             {t('phone.ai.alignTitle')}
             {expanded !== 'align' && (
@@ -209,9 +195,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
               </>
             )}
           </RowName>
-          <RowTail className="row-chevron">
-            <PhoneIcon name={expanded === 'align' ? 'up' : 'down'} size={16} />
-          </RowTail>
+          <PhoneIcon name={expanded === 'align' ? 'up' : 'down'} size={16} />
         </AiHeaderRow>
         {expanded === 'align' && (
           <AiInnerBox>
@@ -239,39 +223,23 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
             {keyHint('openrouter')}
           </AiInnerBox>
         )}
-      </AiCard>
+      </AiSection>
 
-      <AiCard>
-        <QuoteSwitch />
-      </AiCard>
-
-      <GroupSection>
-        <SubGroupLabel>{t('phone.groups.manageServices')}</SubGroupLabel>
-        <GroupBody>
-          <RowButton data-row="" data-testid={ids.settings.modelKeys} data-return="keys" onClick={() => onOpenKeys('keys')}>
-            <span className="row-icon">
-              <PhoneIcon name="key" />
+      <PhoneGroup>{t('phone.groups.library')}</PhoneGroup>
+      <QuoteSwitch />
+      <PhoneGroup>{t('phone.groups.manageServices')}</PhoneGroup>
+      <HomeRow data-testid={ids.settings.aiUsage} data-return="usage" onClick={() => onOpenUsage('usage')}>
+        <PhoneIcon name="usage" />
+        <span className="content">
+          <span>{t('phone.home.usageTitle')}</span>
+          {usageTail.text && (
+            <span className="value" data-bad={usageTail.bad || undefined}>
+              {usageTail.text}
             </span>
-            <RowName>{t('phone.keys.serviceKeys')}</RowName>
-            <RowTail data-bad={keysTail.bad ? '' : undefined}>
-              <span>{keysTail.text}</span>
-              <PhoneIcon name="right" size={16} />
-            </RowTail>
-          </RowButton>
-          <RowButton data-row="" data-testid={ids.settings.aiUsage} data-return="usage" onClick={() => onOpenUsage('usage')}>
-            <span className="row-icon">
-              <PhoneIcon name="usage" />
-            </span>
-            <RowName>{t('phone.home.usageTitle')}</RowName>
-            <RowTail data-bad={usageTail.bad ? '' : undefined}>
-              {usageTail.text && <span>{usageTail.text}</span>}
-              <PhoneIcon name="right" size={16} />
-            </RowTail>
-          </RowButton>
-        </GroupBody>
-      </GroupSection>
-
-      <PhoneNote>{t('phone.keys.sharedNote')}</PhoneNote>
+          )}
+        </span>
+        <PhoneIcon name="right" size={16} />
+      </HomeRow>
     </>
   )
 }

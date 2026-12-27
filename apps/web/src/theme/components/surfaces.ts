@@ -223,8 +223,8 @@ export const surfaces: Components<Theme> = {
       root: {
         height: PHONE_TABS_HEIGHT,
         padding: `0 12px ${SAFE_BOTTOM}`,
-        backgroundColor: `color-mix(in srgb, ${role('surface')} 88%, transparent)`,
-        backdropFilter: 'blur(20px)',
+        backgroundColor: role('paper'),
+        '&::before': { content: '""', position: 'absolute', inset: '0 20px auto', height: 1, background: role('outline-variant'), opacity: 0.45 },
       },
     },
   },

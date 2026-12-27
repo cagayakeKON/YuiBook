@@ -49,7 +49,7 @@ const HandleArea = styled('div')({
   padding: '10px 0 4px',
   touchAction: 'none',
   cursor: 'grab',
-  '& > span': { width: 36, height: 4, borderRadius: 99, background: role('outline-variant') },
+  '& > span': { width: 36, height: 4, borderRadius: corner.capsule, background: role('outline-variant') },
 })
 const SheetHead = styled('div')({
   flex: 'none',
@@ -73,7 +73,7 @@ const ScrollArea = styled('div')({
   overscrollBehavior: 'contain',
   scrollbarWidth: 'thin',
 })
-const List = styled('div')({ margin: '0 -6px' })
+const List = styled('div')({ marginInline: 0 })
 const Item = styled(Pressable)({
   display: 'flex',
   alignItems: 'center',
@@ -183,11 +183,32 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
   const active = open ? draft : filter
   const records = useData((s) => s.records)
   const origins = useOrigins(all)
-  const tags = allTags(records)
+  const tags = useMemo(() => allTags(records), [records])
   const now = origins.find((o) => same(o.part, active)) ?? (origins[0] as Origin)
-  const countOf = (part: Origin['part']) => filterFavorites(all, { ...active, ...part }).length
-  const tagCountOf = (tagId: string) => filterFavorites(all, { ...active, tagId }).length
-  const covers = [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()].slice(0, 3)
+  // 关闭时不遍历收藏。展开时按同一份草稿统计，避免为每个来源和标签重复搜索、排序整库。
+  const counts = useMemo(() => {
+    const perSource = new Map<string, number>()
+    const perTag = new Map<string, number>()
+    const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1)
+    if (open) {
+      const candidates = filterFavorites(all, { ...active, ...NOWHERE, tagId: '', order: 'recent' })
+      for (const v of candidates) {
+        const source = v.record.source.from
+        if ((!active.bookId || v.book?.id === active.bookId) && (!active.by || v.record.by === active.by) && (!active.from || (!v.record.by && source === active.from))) {
+          add(perTag, '')
+          for (const tag of v.tags) add(perTag, tag.id)
+        }
+        if (active.tagId && !v.tags.some((tag) => tag.id === active.tagId)) continue
+        add(perSource, 'all')
+        if (v.book) add(perSource, `book:${v.book.id}`)
+        if (v.record.by) add(perSource, `by:${v.record.by}`)
+        else if (source !== 'book') add(perSource, `from:${source}`)
+      }
+    }
+    return { perSource, perTag }
+  }, [active, all, open])
+  const tagCountOf = (tagId: string) => counts.perTag.get(tagId) ?? 0
+  const covers = useMemo(() => (phone ? [] : [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()].slice(0, 3)), [phone, all])
   const narrowed = now.id !== 'all' || !!active.tagId
 
   const openPanel = (e: Parameters<typeof menu.open>[0]) => {
@@ -257,7 +278,7 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
     return [...filtered].sort((a, b) => Number(b.id === active.tagId) - Number(a.id === active.tagId))
   }, [tags, tagQuery, active.tagId])
 
-  const totalMatches = open ? filterFavorites(all, active).length : count
+  const totalMatches = open ? tagCountOf(active.tagId) : count
 
   return (
     <>
@@ -301,7 +322,7 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
                     >
                       <Icon name="tag" />
                       <span className="name">{t('source.anyTag')}</span>
-                      <small>{filterFavorites(all, { ...active, tagId: '' }).length}</small>
+                      <small>{tagCountOf('')}</small>
                       {!active.tagId && <Icon name="check" />}
                     </Item>
                   )}
@@ -356,7 +377,7 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
                     <Item key={o.id} data-testid={ids.favorites.filterOption} data-id={o.id} aria-pressed={o === now} onClick={() => change({ ...active, ...o.part })}>
                       {o.mark}
                       <span className="name">{o.label}</span>
-                      <small>{countOf(o.part)}</small>
+                      <small>{counts.perSource.get(o.id) ?? 0}</small>
                       {o === now && <Icon name="check" />}
                     </Item>
                   ))}

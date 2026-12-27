@@ -1,14 +1,49 @@
-import { styled } from '@mui/material/styles'
+import { type CSSObject, styled } from '@mui/material/styles'
 import type { ReactNode } from 'react'
-import { joinedRows, radius, role, typeSize } from '../../theme/index.ts'
+import { corner, joinedRows, radius, role, typeSize } from '../../theme/index.ts'
 import { Icon, Pressable } from '../../ui/index.ts'
+
+// 只作用于底栏的独立设置页。桌面和阅读时打开的快捷弹窗仍用原来的成组卡片。
+export const onPhone = '[data-settings-detail] &'
+export const rule = `1px solid color-mix(in srgb, ${role('outline-variant')} 60%, transparent)`
+export const phoneHeading: CSSObject = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  fontSize: typeSize.captionSmall,
+  lineHeight: '20px',
+  fontWeight: 600,
+  letterSpacing: '.015em',
+  color: role('primary'),
+  '&::after': { content: '""', flex: 1, height: 1, background: `color-mix(in srgb, ${role('outline-variant')} 54%, transparent)` },
+}
+export const StatusMark = styled('i')({
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  width: 46,
+  height: 46,
+  borderRadius: corner.pill,
+  background: `color-mix(in srgb, ${role('primary-container')} 70%, ${role('paper')})`,
+  color: role('on-primary-container'),
+  '&[data-bad]': { color: role('error'), background: `color-mix(in srgb, ${role('error')} 10%, ${role('paper')})` },
+})
+export const PhoneGroup = styled('h3')({ ...phoneHeading, margin: '24px 0 5px' })
 
 export const Lead = styled('p')({ fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', marginBottom: 16 })
 /** 前面还有别的东西的一组，隔开一点 */
 export const Block = styled('section')({ marginTop: 24 })
 /** 几行连成一张卡 */
-export const Card = styled('div')(joinedRows(radius.field, radius.joint))
-export const Group = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '24px 0 8px', '&:first-of-type': { marginTop: 0 } })
+export const Card = styled('div')({
+  ...joinedRows(radius.field, radius.joint),
+  [onPhone]: {
+    gap: 0,
+    gridTemplateColumns: 'minmax(0,1fr)',
+    '& > *': { borderRadius: 0, paddingInline: 0, background: 'transparent' },
+    '& > * + *': { borderTop: rule },
+  },
+})
+export const Group = styled('h3')({ fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant'), margin: '24px 0 8px', '&:first-of-type': { marginTop: 0 }, [onPhone]: { ...phoneHeading, marginBottom: 4 } })
 
 const Root = styled('div')({
   display: 'flex',
@@ -47,6 +82,13 @@ export const Line = ({ title, hint, children, ...rest }: LineProps) => (
 )
 
 const Tap = styled(Pressable)({
+  [onPhone]: {
+    minHeight: 54,
+    paddingBlock: 12,
+    '& > svg:first-child': { color: `color-mix(in srgb, ${role('on-surface')} 54%, ${role('primary')})` },
+    '& > svg:last-child': { color: role('outline') },
+    '& small': { marginTop: 2, textWrap: 'pretty' },
+  },
   display: 'flex',
   alignItems: 'center',
   gap: 12,
@@ -63,8 +105,9 @@ const Tap = styled(Pressable)({
   '& small': { display: 'block', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 400, color: role('on-surface-variant'), overflowWrap: 'anywhere' },
 })
 /** 点了去别处的一行 */
-export const TapLine = ({ testId, title, hint, bad, onClick }: { testId: string; title: string; hint?: string; bad?: boolean; onClick(): void }) => (
-  <Tap data-testid={testId} data-bad={bad ? '' : undefined} onClick={onClick}>
+export const TapLine = ({ testId, title, hint, bad, icon, returnTo, onClick }: { testId: string; title: string; hint?: string; bad?: boolean; icon?: ReactNode; returnTo?: string; onClick(): void }) => (
+  <Tap data-testid={testId} data-return={returnTo} data-bad={bad ? '' : undefined} onClick={onClick}>
+    {icon}
     <span>
       {title}
       {hint && <small>{hint}</small>}

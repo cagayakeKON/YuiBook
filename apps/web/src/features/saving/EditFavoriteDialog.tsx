@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { allTags, draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, nativeLang, run, saveFavorite, useData } from '../../data/index.ts'
 import { type EditFavorite, editFavoriteDialog, SaveActions } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
-import { ellipsis, role, typeSize, wellColor } from '../../theme/index.ts'
+import { corner, ellipsis, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, Button, Dialog, Field, Icon, Pressable, Seal, Segmented, toast, useBackLayer } from '../../ui/index.ts'
 import { TAG_LENGTH, tagNamed } from './Tags.tsx'
 
@@ -26,13 +26,15 @@ const AddBody = styled('div')({
     margin: '0 0 16px',
     padding: 4,
     gap: 3,
-    borderRadius: 26,
+    borderRadius: corner.surfaceLarge,
     '& button': {
-      borderRadius: 24,
+      borderRadius: corner.surface,
       background: 'none',
       minWidth: 0,
       minHeight: 38,
       height: 'auto',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
       color: role('on-surface-variant'),
       padding: '7px 4px',
       fontSize: typeSize.caption,
@@ -63,7 +65,7 @@ const AddBody = styled('div')({
     '& .MuiInputBase-root': {
       boxSizing: 'border-box',
       background: wellColor,
-      borderRadius: 13,
+      borderRadius: corner.compactControl,
       border: 0,
       minHeight: 48,
       padding: '11px 13px',
@@ -107,7 +109,7 @@ const AdditionRow = styled(Pressable)({
   width: '100%',
   minHeight: 49,
   padding: '6px 1px',
-  borderRadius: 10,
+  borderRadius: corner.chip,
   fontSize: typeSize.bodySmall,
   color: role('on-surface'),
   textAlign: 'left',
@@ -122,7 +124,7 @@ const AdditionRow = styled(Pressable)({
   '&[aria-expanded=true] > svg:last-child': { transform: 'rotate(180deg)' },
   '& > i': { width: 7, height: 7, borderRadius: '50%', background: role('primary'), flex: 'none' },
   '& > strong': { fontSize: typeSize.caption, flex: '0 1 auto', maxWidth: '58%', minWidth: 0, fontWeight: 500, color: role('primary'), ...ellipsis },
-  '& > b': { fontSize: 12, lineHeight: '22px', color: role('primary'), borderRadius: 20, padding: '0 7px', background: role('primary-container'), flex: 'none' },
+  '& > b': { fontSize: typeSize.labelSmall, lineHeight: '22px', color: role('primary'), borderRadius: corner.inner, padding: '0 7px', background: role('primary-container'), flex: 'none' },
 })
 
 const ExtraBody = styled('div')({
@@ -143,7 +145,7 @@ const TagPickerRoot = styled('div')({
 const LookTags = styled('div')({
   flex: 'none',
   minHeight: 46,
-  borderRadius: 14,
+  borderRadius: corner.control,
   padding: '0 8px 0 13px',
   display: 'flex',
   alignItems: 'center',
@@ -246,7 +248,7 @@ const TagCloud = styled('div')({
     display: 'inline-flex',
     alignItems: 'center',
     maxWidth: '100%',
-    borderRadius: 22,
+    borderRadius: corner.pill,
     padding: '7px 18px',
     border: 0,
     background: wellColor,

@@ -10,13 +10,21 @@ import { isNetwork } from '../../data/sync/server.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
-import { Button, dismissNotice, Email, FootNote, Notice, toast } from '../../ui/index.ts'
+import { Button, dismissNotice, Email, FootNote, IconButton, Notice, toast } from '../../ui/index.ts'
 import { accountDialog, accountRequest, serverDialog, whyNot } from '../account/index.ts'
-import { Block, Card, Group, Line, TapLine } from './parts.tsx'
+import { Block, Card, Group, Line, onPhone, PhoneGroup, StatusMark, TapLine } from './parts.tsx'
+import { PhoneIcon } from './phone/icons.tsx'
 import { manage } from './store.ts'
 
 /** 没有登录：先说现在就能读，再说登录多了什么。登录是主要的，邀请链接在旁边 */
 const Guest = styled('div')({
+  [onPhone]: {
+    padding: '8px 0 4px',
+    background: 'transparent',
+    '& > h3': { display: 'flex', alignItems: 'center', gap: 12, fontSize: typeSize.titleSmall, fontWeight: 600, marginBottom: 16 },
+    '& > p + p': { marginTop: 6 },
+    '& > div': { marginTop: 20 },
+  },
   padding: '20px 18px 14px',
   borderRadius: radius.field,
   background: role('paper'),
@@ -24,12 +32,19 @@ const Guest = styled('div')({
   '& > p': { maxWidth: '40em', fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty' },
   '& > div': { display: 'flex', flexWrap: 'wrap', gap: '4px 8px', marginTop: 18 },
 })
+const Identity = styled('span')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  '& > span': { minWidth: 0, fontSize: typeSize.bodyLarge, fontWeight: 600 },
+  '& small': { display: 'block', fontSize: typeSize.caption, fontWeight: 400, color: role('on-surface-variant') },
+})
 /** 刚用过。服务器五分钟才记一次，太细了不准 */
 const JUST = 6 * 60_000
 
 /** 设置里的“账号”：没有登录时说清楚有什么用；登录以后看设备、改密码、退出 */
-export function AccountSettings() {
-  const { t } = useTranslation(['account', 'apps', 'common'])
+export function AccountSettings({ phone = false }: { phone?: boolean }) {
+  const { t } = useTranslation(['account', 'apps', 'common', 'settings'])
   const { here, account, trouble } = useAccount()
   const full = useCloud((s) => s.full)
   useEffect(() => void refreshAccount(), [])
@@ -40,7 +55,14 @@ export function AccountSettings() {
     return (
       <>
         <Guest>
-          <h3>{t('out.title')}</h3>
+          <h3>
+            {phone && (
+              <StatusMark>
+                <PhoneIcon name="person" size={25} />
+              </StatusMark>
+            )}
+            {t('out.title')}
+          </h3>
           <p>{t('out.lead')}</p>
           <p>{t('out.gain')}</p>
           <div>
@@ -52,23 +74,46 @@ export function AccountSettings() {
             </Button>
           </div>
         </Guest>
+        {phone && <PhoneGroup>{t('settings:phone.groups.sync')}</PhoneGroup>}
         <Card sx={{ mt: 2 }}>
-          <ServerLine />
+          <ServerLine phone={phone} />
         </Card>
         <FootNote sx={{ mt: 2 }}>{t('out.keys')}</FootNote>
       </>
     )
   const expired = needsSignIn(trouble)
+  const copyEmail = async () => toast((await copyText(here.email)) ? t('common:message.copied') : t('common:message.copyFailed'))
   return (
     <>
       <Card data-testid={ids.account.email} data-id={here.email}>
-        <Line title={<Email>{here.email}</Email>} {...(account?.admin && { hint: t('admin') })}>
-          <Button testId={ids.account.copyEmail} icon="copy" onClick={async () => toast((await copyText(here.email)) ? t('common:message.copied') : t('common:message.copyFailed'))}>
-            {t('copyEmail')}
-          </Button>
+        <Line
+          title={
+            phone ? (
+              <Identity>
+                <StatusMark>
+                  <PhoneIcon name="person" size={24} />
+                </StatusMark>
+                <span>
+                  <Email>{here.email}</Email>
+                  {account?.admin && <small>{t('admin')}</small>}
+                </span>
+              </Identity>
+            ) : (
+              <Email>{here.email}</Email>
+            )
+          }
+          {...(!phone && account?.admin && { hint: t('admin') })}
+        >
+          {phone ? (
+            <IconButton testId={ids.account.copyEmail} label={t('copyEmail')} size="medium" icon="copy" iconSize={20} onClick={copyEmail} />
+          ) : (
+            <Button testId={ids.account.copyEmail} icon="copy" onClick={copyEmail}>
+              {t('copyEmail')}
+            </Button>
+          )}
         </Line>
         <SyncLine expired={expired} />
-        <ServerLine />
+        <ServerLine phone={phone} />
       </Card>
       <Elsewhere />
       {expired && (
@@ -95,21 +140,22 @@ export function AccountSettings() {
           </Card>
         </Block>
       )}
-      <Card sx={{ mt: 6 }}>
-        {!expired && <TapLine testId={ids.account.cloud} title={t('cloud.title')} hint={t(full ? 'cloud.full' : 'cloud.hint')} onClick={() => manage('cloud')} />}
-        {!expired && <TapLine testId={ids.apps.open} title={t('apps:title')} hint={t('apps:hint')} onClick={() => manage('apps')} />}
-        {account?.admin && <TapLine testId={ids.account.people} title={t('people.title')} hint={t('people.hint')} onClick={() => manage('people')} />}
-        {!expired && <TapLine testId={ids.account.change} title={t('change.title')} onClick={() => accountDialog.open({ at: 'password' })} />}
+      {phone && <PhoneGroup>{t('settings:phone.groups.manageAccount')}</PhoneGroup>}
+      <Card sx={{ mt: phone ? 0 : 6 }}>
+        {!expired && <TapLine testId={ids.account.cloud} icon={phone && <PhoneIcon name="cloud" />} title={t('cloud.title')} hint={t(full ? 'cloud.full' : 'cloud.hint')} returnTo="manage:cloud" onClick={() => manage('cloud')} />}
+        {!expired && <TapLine testId={ids.apps.open} icon={phone && <PhoneIcon name="link" />} title={t('apps:title')} hint={t('apps:hint')} returnTo="manage:apps" onClick={() => manage('apps')} />}
+        {account?.admin && <TapLine testId={ids.account.people} icon={phone && <PhoneIcon name="person" />} title={t('people.title')} hint={t('people.hint')} returnTo="manage:people" onClick={() => manage('people')} />}
+        {!expired && <TapLine testId={ids.account.change} icon={phone && <PhoneIcon name="key" />} title={t('change.title')} onClick={() => accountDialog.open({ at: 'password' })} />}
         <TapLine testId={ids.account.leave} title={t('leave.title')} bad onClick={() => accountDialog.open({ at: 'leave' })} />
       </Card>
     </>
   )
 }
 /** 登录和同步用哪一台服务器。没有登录也看得到、能改 */
-function ServerLine() {
+function ServerLine({ phone }: { phone: boolean }) {
   const { t } = useTranslation('account')
   const server = useAccount((s) => s.server)
-  return <TapLine testId={ids.server.open} title={t('server.title')} hint={t(server ? 'server.customAt' : 'server.hereAt', { host: hostOf(server) })} onClick={() => serverDialog.open({})} />
+  return <TapLine testId={ids.server.open} icon={phone && <PhoneIcon name="globe" />} title={t('server.title')} hint={t(server ? 'server.customAt' : 'server.hereAt', { host: hostOf(server) })} onClick={() => serverDialog.open({})} />
 }
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {

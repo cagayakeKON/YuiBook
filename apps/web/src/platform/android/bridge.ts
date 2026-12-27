@@ -16,6 +16,7 @@ export interface ListenerHandle {
 }
 
 export interface YuiBookNativePlugin {
+  pickLookupImage?(): Promise<{ uri?: string }>
   saveFile(options: { name: string; content: string; mimeType: string }): Promise<{ saved: boolean; fileName: string; uri: string }>
   getVoices(): Promise<{ ready: boolean; voices: NativeVoice[] }>
   speak(options: { text: string; lang: string; rate: number }): Promise<{ started: boolean; id?: string; reason?: string }>
@@ -32,6 +33,7 @@ export interface CapacitorAppPlugin {
 }
 
 export interface CapacitorRuntime {
+  convertFileSrc?(uri: string): string
   isNativePlatform?: () => boolean
   getPlatform?: () => string
   Plugins?: {
@@ -56,6 +58,21 @@ export function isAndroidNative(): boolean {
 
 export function nativeBridge(): YuiBookNativePlugin | null {
   return isAndroidNative() ? (getCapacitor()?.Plugins?.YuiBook ?? null) : null
+}
+
+/** 通过 Capacitor 本地流读取照片，避免把大图编码后塞进桥接消息。取消时不读文件。 */
+export async function pickNativeLookupImage(): Promise<Blob | null> {
+  const plugin = nativeBridge()
+  const cap = getCapacitor()
+  if (!plugin?.pickLookupImage || !cap?.convertFileSrc) throw new Error('Image picker unavailable')
+  const { uri } = await plugin.pickLookupImage()
+  if (!uri) return null
+  if (!uri.startsWith('content://')) throw new Error('Invalid image URI')
+  const src = new URL(cap.convertFileSrc(uri))
+  if (src.origin !== location.origin || !src.pathname.startsWith('/_capacitor_content_/')) throw new Error('Invalid image location')
+  const response = await fetch(src, { cache: 'no-store', credentials: 'omit', redirect: 'error' })
+  if (!response.ok) throw new Error('Cannot read selected image')
+  return response.blob()
 }
 
 /** 通过安卓原生插件保存文本文件，解决 Android WebView 中 blob 下载静默失败 */

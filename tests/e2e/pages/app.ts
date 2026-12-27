@@ -149,6 +149,7 @@ export class App extends Base {
     root: this.get(ids.settings.dialog).or(this.get(ids.settings.page)),
     /** 由底栏进入的设置从底栏离开，快捷入口仍关弹窗。 */
     dismiss: async () => {
+      if (await this.settings.sheet.isVisible()) await this.settings.sheetClose.click()
       if (await this.settings.page.isVisible()) await this.nav.shelf.click()
       else await this.settings.close.click()
       await expect(this.settings.root).toBeHidden()
@@ -156,6 +157,13 @@ export class App extends Base {
     language: this.get(ids.settings.language),
     native: this.get(ids.settings.nativeLanguage),
     preview: this.get(ids.settings.preview),
+    displayMode: this.get(ids.settings.displayMode),
+    chooseMode: async (mode: 'system' | 'light' | 'dark') => {
+      const phone = await this.settings.page.isVisible()
+      if (phone) await this.settings.displayMode.click()
+      await this.settings.theme(mode).click()
+      if (phone) await this.settings.sheetClose.click()
+    },
     nativeOption: (code: string) => this.get(partOf.option(ids.settings.nativeLanguage), code),
     languageOption: (code: string) => this.get(partOf.option(ids.settings.language), code),
     theme: (v: 'system' | 'light' | 'dark') => this.get(ids.settings.theme, v),
@@ -167,25 +175,13 @@ export class App extends Base {
     close: this.get(ids.settings.close),
     back: this.get(ids.settings.back),
     section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => this.get(ids.settings.section, id),
-    /** 打开设置，走到这一类。手机独立页里外观和语言就在首页，密钥在 AI 设置的服务管理里。 */
+    /** 打开设置，走到这一类。窄屏设置首页直接列出语言、外观和服务密钥。 */
     go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => {
       await this.settings.open.click()
       if (id === 'look') {
         const row = this.settings.section('look')
-        await expect(row.or(this.settings.preview).first()).toBeVisible()
+        await expect(row.or(this.settings.displayMode).first()).toBeVisible()
         if (await row.isVisible()) await row.click()
-        return
-      }
-      if (id === 'keys') {
-        const row = this.settings.section('keys')
-        const models = this.settings.section('models')
-        await expect(row.or(models).first()).toBeVisible()
-        if (await row.isVisible()) {
-          await row.click()
-        } else {
-          await models.click()
-          await this.settings.modelKeys.click()
-        }
         return
       }
       await this.settings.section(id).click()
@@ -195,6 +191,7 @@ export class App extends Base {
     aiProvider: (id: 'openrouter' | 'deepgram') => this.get(ids.settings.aiProvider, id),
     aiUsage: this.get(ids.settings.aiUsage),
     sheet: this.get(ids.settings.sheet),
+    sheetHandle: this.get(ids.settings.sheetHandle),
     sheetClose: this.get(ids.settings.sheetClose),
     /** 手机 AI 设置按用途折叠，必要时先展开对应用途再返回模型行。 */
     revealModel: async (use: 'text' | 'speech' | 'hear' | 'decide') => {
@@ -210,7 +207,6 @@ export class App extends Base {
     modelCount: this.get(ids.settings.modelCount),
     modelRetry: this.get(ids.settings.modelRetry),
     modelNotice: this.get(ids.settings.modelNotice),
-    modelKeys: this.get(ids.settings.modelKeys),
     modelReset: this.get(ids.settings.modelReset),
     trial: this.get(ids.settings.trial),
     trialRun: this.get(ids.settings.trialRun),

@@ -6,7 +6,7 @@ import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, Dialog, FootNote, Switch, toast } from '../../ui/index.ts'
 import { accountRequest } from '../account/index.ts'
-import { Block, Card, Lead, Line } from './parts.tsx'
+import { Block, Card, Lead, Line, PhoneGroup } from './parts.tsx'
 import { RegisterDialog, registerDialog } from './RegisterDialog.tsx'
 
 /** 刚用过的不写“1 分钟前” */
@@ -16,8 +16,8 @@ const FIRST = 5
 const scopes = { 'records:read': 'read', 'records:add': 'add', 'records:edit': 'edit', 'text:read': 'text' } as const
 
 /** 连接的应用：总开关、要填的地址、谁连着、它改了什么 */
-export function AppSettings() {
-  const { t } = useTranslation(['apps', 'common'])
+export function AppSettings({ phone = false }: { phone?: boolean }) {
+  const { t } = useTranslation(['apps', 'common', 'settings'])
   const { t: account } = useTranslation('account')
   const [view, setView] = useState<AppsView | null>(null)
   const [why, setWhy] = useState('')
@@ -107,6 +107,7 @@ export function AppSettings() {
       {!view.open && view.apps.length > 0 && <FootNote sx={{ mt: 3 }}>{t('door.off')}</FootNote>}
       {view.apps.length > 0 && (
         <Block>
+          {phone && <PhoneGroup>{t('settings:phone.groups.appAccess')}</PhoneGroup>}
           <Card>
             {view.apps.map((app) => (
               <Line key={app.id} data-testid={ids.apps.app} data-id={app.name} title={app.name} hint={usage(app)}>
@@ -131,6 +132,7 @@ export function AppSettings() {
       {view.apps.some((app) => !app.waiting) && <FootNote sx={{ mt: 2 }}>{t('app.reauthorize')}</FootNote>}
       {view.changes.length > 0 && (
         <Block>
+          {phone && <PhoneGroup>{t('settings:phone.groups.appChanges')}</PhoneGroup>}
           <Card>
             {view.changes.slice(0, all ? undefined : FIRST).map((change) => (
               <Line key={change.id} data-testid={ids.apps.change} data-id={change.kind} title={t(`change.${change.kind}`, { by: change.by, count: change.count })} hint={`${change.app ? `${change.app.slice(-8)} · ` : ''}${change.items[0] ?? t('change.unavailable')} · ${t('change.at', { at: change.at })}`}>

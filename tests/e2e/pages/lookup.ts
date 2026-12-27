@@ -68,7 +68,29 @@ export class Lookup extends Base {
   readonly twoNotes = this.get(ids.lookup.twoNotes)
   useNote = (which: 'late' | 'early') => this.get(ids.lookup.useNote, which)
   readonly joinNotes = this.get(ids.lookup.joinNotes)
+  get phone() {
+    return (this.page.viewportSize()?.width ?? 0) < 600
+  }
+  readonly options = this.get(ids.lookup.historyOptions)
+  readonly manage = this.get(ids.lookup.historyManage)
+  readonly confirmClear = this.get(ids.lookup.historyClearConfirm)
+  readonly newSearch = this.get(ids.lookup.searchNew)
+  readonly searchClear = this.get(ids.lookup.searchClear)
+  readonly preview = this.get(ids.lookup.imagePreview)
+  readonly confirmImage = this.get(ids.lookup.imageConfirm)
+  async selectImage(file: Parameters<typeof this.imageFile.setInputFiles>[0]) {
+    await this.imageFile.setInputFiles(file)
+    if (this.phone) await this.confirmImage.click()
+  }
+  /** 手机不展示示例。按原文查询预置的本机解释，宽屏仍验证示例入口。 */
+  async openPreset(kind: 'word' | 'phrase' | 'sentence' | 'image') {
+    if (!this.phone) return this.example(kind).click()
+    await expect(this.example(kind)).toHaveCount(0)
+    const query = { word: '名残', phrase: '腑に落ちない', sentence: 'She had half a mind to tell him the truth.', image: '本日は都合により臨時休業いたします。またのお越しをお待ちしております。店主' }
+    await this.ask(query[kind])
+  }
   async ask(query: string) {
+    if (this.phone && (await this.newSearch.isVisible())) await this.newSearch.click()
     await this.input.fill(query)
     await this.submit.click()
   }

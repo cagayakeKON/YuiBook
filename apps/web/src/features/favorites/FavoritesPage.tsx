@@ -26,14 +26,16 @@ import { EmptyFavorites } from './EmptyFavorites.tsx'
 import { Grid } from './Grid.tsx'
 import { Header } from './Header.tsx'
 import { KeepPlace, useKeepOnResize } from './KeepPlace.tsx'
+import { phonePaper } from './look.ts'
 import { NothingFound } from './NothingFound.tsx'
 import { PickBar } from './PickBar.tsx'
-import { backTo, focusOf, reveal, spotOf } from './place.ts'
+import { backTo, focusOf, primePreview, reveal, spotOf } from './place.ts'
+import { ReviewScope } from './Review.tsx'
 import { RowMenu } from './RowMenu.tsx'
 import { Narrowed } from './Source.tsx'
 import { favorites, useFavorites } from './store.ts'
 import { useList } from './useList.ts'
-import { usePager } from './usePager.ts'
+import { PAGER_KINDS, usePager } from './usePager.ts'
 
 /** 标题和工具一直在上面，只有下面的纸滚动。--bar-space 由外壳给：下面有播放条时让出来 */
 const Root = styled('main')(({ theme }) => ({
@@ -49,6 +51,8 @@ const Root = styled('main')(({ theme }) => ({
   [theme.breakpoints.up('lg')]: { padding: `${SAFE_TOP} calc(28px + ${SAFE_RIGHT}) 0 8px` },
   [theme.breakpoints.down('sm')]: {
     height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space,0px))`,
+    background: phonePaper(249),
+    '--inset': 'clamp(6px, 2.7vw, 14px)',
     padding: `${SAFE_TOP} calc(10px + ${SAFE_RIGHT}) 0 calc(10px + ${SAFE_LEFT})`,
   },
   // 详情占满画面时，列表还在下面，位置、栏数、写着的字都不动，只是看不见、也点不到
@@ -74,7 +78,7 @@ const Paper = styled('div')(({ theme }) => ({
   [theme.breakpoints.down('sm')]: {
     background: 'transparent',
     borderRadius: 0,
-    touchAction: 'pan-y',
+    touchAction: 'pan-y pinch-zoom',
     '&::after': { display: 'none' },
   },
 }))
@@ -82,7 +86,7 @@ const PagerTrack = styled('div')({
   position: 'relative',
   height: '100%',
   width: '100%',
-  touchAction: 'pan-y',
+  touchAction: 'pan-y pinch-zoom',
   willChange: 'transform',
 })
 const Scroller = styled('div')(({ theme }) => ({
@@ -95,7 +99,8 @@ const Scroller = styled('div')(({ theme }) => ({
   [theme.breakpoints.down('sm')]: {
     padding: '0 0 28px',
     scrollbarWidth: 'none',
-    touchAction: 'pan-y',
+    overflowAnchor: 'none',
+    touchAction: 'pan-y pinch-zoom',
   },
 }))
 const PreviewPane = styled('div')(({ theme }) => ({
@@ -134,6 +139,16 @@ export function FavoritesPage() {
     if (!returned) favorites.show(null)
   }, [])
   const open = useFavorites((s) => s.open)
+  const layout = useMediaQuery((theme) => theme.breakpoints.down('sm')) ? 'phone' : 'wide'
+  const display = useFavoriteDisplay((state) => state[layout])
+  const [override, setOverride] = useState<boolean | null>(null)
+  const previousMeaning = useRef(display.meaning)
+  useLayoutEffect(() => {
+    if (previousMeaning.current !== display.meaning) setOverride(null)
+    previousMeaning.current = display.meaning
+  }, [display.meaning])
+  const concealed = override === false || (override === null && !display.meaning)
+  const rowDisplay = useMemo(() => (layout === 'phone' && override === true ? { ...display, meaning: true } : display), [display, layout, override])
   const picking = picked !== null
   const reading = picking ? null : (all.find((v) => v.id === open) ?? null)
   const beside = useMediaQuery(BESIDE)
@@ -141,8 +156,6 @@ export function FavoritesPage() {
   const close = useCallback(() => favorites.show(null), [])
   useBackLayer(reading !== null, close)
 
-  const layout = useMediaQuery((theme) => theme.breakpoints.down('sm')) ? 'phone' : 'wide'
-  const display = useFavoriteDisplay((state) => state[layout])
   const wanted = chosenColumns(
     useFavoriteColumns((s) => s.choice),
     layout,
@@ -174,6 +187,7 @@ export function FavoritesPage() {
     favorites.kind(next)
   }, [])
   const pager = usePager({
+    pages: PAGER_KINDS,
     enabled: layout === 'phone' && !picking && !full,
     kind: filter.kind,
     container: paper,
@@ -194,6 +208,12 @@ export function FavoritesPage() {
     if (!neighborKind) return null
     return neighborKind === 'all' ? found : found.filter((v) => v.kind === neighborKind)
   }, [neighborKind, found])
+
+  const preview = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (neighborKind) return primePreview(preview.current, favorites.spotOf(neighborKind))
+    return undefined
+  }, [neighborKind])
 
   // 换了筛选以后不在里面的，不接着看；它自己改了、取消了标签，还开着
   const view = `${filter.kind}\n${narrow}`
@@ -293,6 +313,8 @@ export function FavoritesPage() {
           shown={shown}
           filter={filter}
           samples={samples}
+          concealed={concealed}
+          onConceal={() => setOverride(concealed)}
           layout={layout}
           chosen={wanted}
           columns={columns}
@@ -310,63 +332,66 @@ export function FavoritesPage() {
       </div>
       <Body className="body" ref={measure}>
         <Paper ref={paper} inert={full} {...pager.handlers}>
-          <PagerTrack data-pager-track="" style={trackStyle}>
-            <Scroller ref={scroller} data-scroller="">
-              <KeepPlace
-                layout={[reading !== null, picking, layout, columns, JSON.stringify(display)].join()}
-                anchor={anchor}
-                scroller={scroller}
-                refocus={refocus}
-              >
-                {shown.length ? (
-                  <Grid
-                    list={shown}
-                    columns={columns}
-                    query={filter.query}
-                    mixed={filter.kind === 'all'}
-                    phone={layout === 'phone'}
-                    display={display}
-                    current={reading?.id ?? null}
-                    picked={picked}
-                    onOpen={onOpen}
-                    onMenu={onMenu}
-                    onRemove={remove}
-                  />
-                ) : (
-                  <NothingFound filter={filter} others={found.length} />
-                )}
-              </KeepPlace>
-            </Scroller>
-            {neighborKind && neighborShown && (
-              <PreviewPane
-                inert
-                aria-hidden="true"
-                data-scroller=""
-                data-preview={neighborKind}
-                style={{ transform: `translate3d(${pager.state.neighborSide * 100}%, 0, 0)` }}
-              >
-                {neighborShown.length ? (
-                  <Grid
-                    list={neighborShown}
-                    columns={columns}
-                    query={filter.query}
-                    mixed={neighborKind === 'all'}
-                    phone={layout === 'phone'}
-                    display={display}
-                    current={null}
-                    picked={null}
-                    onOpen={noop}
-                    onMenu={noop}
-                    onRemove={noop}
-                  />
-                ) : (
-                  <NothingFound filter={{ ...filter, kind: neighborKind }} others={found.length} />
-                )}
-              </PreviewPane>
-            )}
-          </PagerTrack>
+          <ReviewScope active={layout === 'phone' && display.meaning && concealed && !picking}>
+            <PagerTrack data-pager-track="" style={trackStyle}>
+              <Scroller ref={scroller} data-scroller="">
+                <KeepPlace
+                  layout={[reading !== null, picking, layout, columns, JSON.stringify(rowDisplay)].join()}
+                  anchor={anchor}
+                  scroller={scroller}
+                  refocus={refocus}
+                >
+                  {shown.length ? (
+                    <Grid
+                      list={shown}
+                      columns={columns}
+                      query={filter.query}
+                      mixed={filter.kind === 'all'}
+                      phone={layout === 'phone'}
+                      display={rowDisplay}
+                      current={reading?.id ?? null}
+                      picked={picked}
+                      onOpen={onOpen}
+                      onMenu={onMenu}
+                      onRemove={remove}
+                    />
+                  ) : (
+                    <NothingFound filter={filter} others={found.length} />
+                  )}
+                </KeepPlace>
+              </Scroller>
+              {neighborKind && neighborShown && (
+                <PreviewPane
+                  ref={preview}
+                  inert
+                  aria-hidden="true"
+                  data-scroller=""
+                  data-preview={neighborKind}
+                  style={{ transform: `translate3d(${pager.state.neighborSide * 100}%, 0, 0)` }}
+                >
+                  {neighborShown.length ? (
+                    <Grid
+                      list={neighborShown}
+                      columns={columns}
+                      query={filter.query}
+                      mixed={neighborKind === 'all'}
+                      phone={layout === 'phone'}
+                      display={rowDisplay}
+                      current={null}
+                      picked={null}
+                      onOpen={noop}
+                      onMenu={noop}
+                      onRemove={noop}
+                    />
+                  ) : (
+                    <NothingFound filter={{ ...filter, kind: neighborKind }} others={found.length} />
+                  )}
+                </PreviewPane>
+              )}
+            </PagerTrack>
+          </ReviewScope>
         </Paper>
-        {reading && <Detail v={reading} at={at} total={keys.length} full={full} onClose={close} onStep={onStep} />}
+        {reading && <Detail v={reading} phone={layout === 'phone'} list={shown} at={at} total={keys.length} full={full} onClose={close} onStep={onStep} />}
       </Body>
       {picking && <PickBar chosen={chosen} hidden={pick.hidden} onExit={stopPicking} />}
       <RowMenu v={target} control={menu} onOpen={onOpen} onSelect={startPicking} />

@@ -25,7 +25,10 @@ export const lookupResult = z.object({
   parts: z.array(resultPart).default([]),
   /** uses 是这个意思时的用法：transitive、intransitive、countable、uncountable。以前查的没有 */
   senses: z.array(z.object({ meaning: z.string(), text: z.string(), translation: z.string(), uses: z.array(z.string()).optional() })).default([]),
-  related: z.array(z.object({ text: z.string(), reading: z.string(), meaning: z.string() })).default([]),
+  related: z.array(z.object({ text: z.string(), reading: z.string(), meaning: z.string(), example: z.string().optional(), translation: z.string().optional() })).default([]),
+  /** 手机收藏详情主动补查的词条。旧卡片、普通查询可以没有这些字段。 */
+  collocations: z.array(z.object({ text: z.string(), meaning: z.string() })).optional(),
+  formation: z.string().optional(),
   grammar: z.array(grammarPoint.partial({ id: true })).default([]),
   lines: z.array(z.object({ text: z.string(), meaning: z.string(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() })).default([]),
   followUps: z.array(z.object({ question: z.string(), answer: z.string().default('') })).default([]),
