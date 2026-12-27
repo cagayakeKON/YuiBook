@@ -1,1 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#2b2a4c"/><path d="M32 21c-5.500-3.800-12-4.500-18.500-3.500v28.500c6.500-1 13-.3 18.500 3.500 5.500-3.800 12-4.500 18.500-3.500V17.500C44 16.500 37.500 17.200 32 21z" fill="#fcf8ff"/><path d="M32 21v28.500" stroke="#2b2a4c" stroke-width="2.500"/><circle cx="41" cy="30" r="5.500" fill="#f4b740"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254">
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="340" y1="309" x2="290" y2="787">
+      <stop stop-color="#9676c2"/>
+      <stop offset=".37" stop-color="#d287b1"/>
+      <stop offset=".69" stop-color="#fc9799"/>
+      <stop offset="1" stop-color="#ffbba1"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffcf64"/>
+      <stop offset=".56" stop-color="#ffb254"/>
+      <stop offset="1" stop-color="#ff9060"/>
+    </linearGradient>
+    <linearGradient id="distance" x2=".3" y2="1">
+      <stop stop-color="#8987e2"/>
+      <stop offset=".58" stop-color="#a79aeb"/>
+      <stop offset="1" stop-color="#8b7fde"/>
+    </linearGradient>
+    <linearGradient id="wave" x2=".16" y2="1">
+      <stop stop-color="#5565cf"/>
+      <stop offset="1" stop-color="#8a74d7"/>
+    </linearGradient>
+    <linearGradient id="binding">
+      <stop stop-color="#391660" stop-opacity="0"/>
+      <stop offset="1" stop-color="#391660" stop-opacity=".19"/>
+    </linearGradient>
+    <linearGradient id="underleaf" gradientUnits="userSpaceOnUse" x1="878" y1="852" x2="966" y2="968">
+      <stop stop-color="#9569af"/>
+      <stop offset=".5" stop-color="#bf94d0"/>
+      <stop offset="1" stop-color="#d2afe2"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="1" y2=".17">
+      <stop stop-color="#f2c69f"/>
+      <stop offset=".12" stop-color="#fce3ca"/>
+      <stop offset=".39" stop-color="#fef0e0"/>
+      <stop offset=".88" stop-color="#fff1e1"/>
+      <stop offset="1" stop-color="#fce8d3"/>
+    </linearGradient>
+    <clipPath id="left">
+      <path d="M96 405Q96 388 107 377C213 258 555 294 626 446V1061C526 965 292 930 128 1010Q96 1024 96 985Z"/>
+    </clipPath>
+  </defs>
+  <rect id="background" width="1254" height="1254" rx="276" fill="#1e1943"/>
+  <g id="book">
+    <g clip-path="url(#left)">
+      <path fill="url(#sky)" d="M96 300H626V1061H96Z"/>
+      <circle fill="url(#sun)" cx="360" cy="554" r="117"/>
+      <path fill="url(#distance)" d="M96 716C309 640 418 863 626 807V1061H96Z"/>
+      <path fill="url(#wave)" d="M96 839C241 769 431 874 626 964V1061H96Z"/>
+      <path fill="url(#binding)" d="M520 300H626V1061H520Z"/>
+    </g>
+    <path fill="url(#underleaf)" d="M625 570L1136 428V982Q1136 1019 1109 1006C964 939 721 949 625 1061Z"/>
+    <path fill="url(#paper)" d="M625 446C670 355 777 313 909 301C1032 291 1102 268 1140 202Q1154 183 1159 218C1181 361 1127 684 946 835C843 921 656 934 625 1061Z"/>
+  </g>
+</svg>
