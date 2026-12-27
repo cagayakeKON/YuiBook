@@ -1,4 +1,4 @@
-import { isAndroidNative, type ListenerHandle } from './bridge.ts'
+import { bytesToBase64, isAndroidNative, type ListenerHandle } from './bridge.ts'
 import { requestBackgroundNotificationPermission } from './notify.ts'
 
 export interface NativeTransferRequest {
@@ -75,7 +75,7 @@ export interface YuiBookTransferPlugin {
   resume(options: { space?: string; jobId: string }): Promise<{ ok: boolean }>
   cancel(options: { space?: string; jobId: string }): Promise<{ ok: boolean }>
   pauseSpace(options: { space?: string }): Promise<{ ok: boolean }>
-  getStatus(options: { space?: string; jobId: string }): Promise<NativeTransferSummary>
+  getStatus(options: { space?: string; jobId: string; recoverDigest?: string }): Promise<NativeTransferSummary>
   listJobs(options?: { space?: string }): Promise<{ jobs: NativeTransferSummary[] }>
   listUnacked(options?: { space?: string }): Promise<{ jobs: NativeTransferSummary[] }>
   ack(options: { space?: string; jobId: string }): Promise<{ ok: boolean }>
@@ -88,14 +88,6 @@ function transferPlugin(): YuiBookTransferPlugin | null {
 }
 
 const STAGE_CHUNK_BYTES = 512 * 1024
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  }
-  return btoa(binary)
-}
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64)
@@ -168,10 +160,10 @@ export const nativeTransfer = {
   async pauseSpace(space = ''): Promise<void> {
     await transferPlugin()?.pauseSpace({ space })
   },
-  async getStatus(jobId: string, space = ''): Promise<NativeTransferSummary | null> {
+  async getStatus(jobId: string, space = '', recoverDigest?: string): Promise<NativeTransferSummary | null> {
     const p = transferPlugin()
     if (!p) return null
-    return p.getStatus({ space, jobId })
+    return p.getStatus({ space, jobId, ...(recoverDigest && { recoverDigest }) })
   },
   async listJobs(space?: string): Promise<NativeTransferSummary[]> {
     const p = transferPlugin()

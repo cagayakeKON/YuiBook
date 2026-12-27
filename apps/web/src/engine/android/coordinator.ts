@@ -284,7 +284,8 @@ export async function handoffNativeTransfer(params: {
   const nativeJobId = existing?.inputDigest === inputDigest ? existing.nativeJobId : `${params.direction}_${params.bookId}_${inputDigest}`
 
   if (existing && existing.inputDigest === inputDigest) {
-    const st = await nativeTransfer.getStatus(existing.nativeJobId, SPACE)
+    if (existing.space !== SPACE || existing.accountId !== accountId || existing.server !== server) return { state: 'failed' }
+    const st = await nativeTransfer.getStatus(existing.nativeJobId, SPACE, inputDigest)
     if (st?.exists) {
       if (st.status === 'paused') return { state: 'paused', nativeJobId: existing.nativeJobId }
       if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
@@ -352,9 +353,15 @@ export async function handoffNativeTransfer(params: {
   return { state: 'waiting', nativeJobId }
 }
 
-export function waitNativeTransfer(nativeJobId: string, running: () => boolean): Promise<NativeTransferSummary | { status: 'lost' | 'paused' }> {
+export function waitNativeTransfer(nativeJobId: string, running: () => boolean, progress?: (done: number) => void): Promise<NativeTransferSummary | { status: 'lost' | 'paused' }> {
   return new Promise((resolve) => {
     let settled = false
+    let last = 0
+    const reportProgress = (done: number) => {
+      if (settled || !running() || !Number.isFinite(done) || done <= last) return
+      last = done
+      progress?.(done)
+    }
     const finish = (val: NativeTransferSummary | { status: 'lost' | 'paused' }) => {
       if (settled) return
       settled = true
@@ -364,12 +371,14 @@ export function waitNativeTransfer(nativeJobId: string, running: () => boolean):
     }
     const inspect = async () => {
       const st = await nativeTransfer.getStatus(nativeJobId, SPACE)
+      if (settled) return
       if (!st?.exists) {
         const h = await getHandoff(nativeJobId)
         // 只有交接记录已消费删除或标为 settled 才算完成，否则明确返回 lost
         finish(!h || h.phase === 'settled' ? ({ status: 'done', errorCode: '' } as NativeTransferSummary) : { status: 'lost' })
         return
       }
+      if (st.status === 'running') reportProgress(st.doneBytes)
       if (st.status === 'paused') {
         finish({ status: 'paused' })
         return
@@ -381,6 +390,7 @@ export function waitNativeTransfer(nativeJobId: string, running: () => boolean):
     }
     const off = nativeTransfer.onEvent((ev) => {
       if (ev.space !== SPACE || ev.jobId !== nativeJobId) return
+      if (ev.state === 'running') reportProgress(ev.doneBytes)
       if (ev.state === 'done' || ev.state === 'failed' || ev.state === 'cancelled' || ev.state === 'paused') void inspect()
     })
     const timer = setInterval(() => {

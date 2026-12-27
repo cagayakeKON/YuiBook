@@ -30,74 +30,51 @@ export function awayOf(book: Pick<Book, 'id' | 'record'>, cloud: BookInCloud | u
 }
 
 /** 传文件时的错换成任务认得的代码；Android 原生可用时大文件交给原生 UIDT/WorkManager 队列 */
-function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean): Runner {
+function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean, initialTotal: number): Runner {
   const sleep = stayAwake()
   const businessJobId = direction === 'download' ? downloadJob(bookId) : uploadJob(bookId)
+  let completed = 0
   return {
-    async step() {
+    async step(preview) {
       try {
         if (hasNativeTransfer()) {
-          const title = getData().library.book(bookId)?.record.title || 'YuiBook'
-          if (direction === 'download') {
-            const spec = nextNativeDownload(bookId)
-            if (spec) {
-              const handed = await handoffNativeTransfer({
-                direction: 'download',
-                businessJobId,
-                bookId,
-                title,
-                remotePath: spec.path,
-                mimeType: spec.type,
-                totalBytes: spec.size,
-                parts: spec.parts,
-                epoch: spec.epoch,
-                seq: spec.seq,
-              })
-              if (handed.state === 'failed') throw new Error('cloud.broken')
-              if (handed.state === 'paused') return null
-              if (handed.state === 'waiting' && handed.nativeJobId) {
-                const done = await waitNativeTransfer(handed.nativeJobId, running)
-                if (done.status === 'paused') return null
-                if (done.status === 'lost') throw new Error('cloud.broken')
-                if (done.status === 'cancelled') return null
-                if (done.status === 'failed') throw new Error(done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
+          const upload = direction === 'upload' ? await nextNativeUpload(bookId) : null
+          const spec = direction === 'download' ? nextNativeDownload(bookId) : upload
+          if (spec) {
+            // 用仍在队列里的文件还原已完成的部分，续传时不能把当前文件的分片再加一遍。
+            const total = Math.max(1, initialTotal, completed + spec.remaining)
+            const base = total - spec.remaining
+            const progress = (bytes: number) => preview?.({ done: base + Math.min(spec.size, bytes), total })
+            progress(0)
+            const handed = await handoffNativeTransfer({
+              direction,
+              businessJobId,
+              bookId,
+              title: getData().library.book(bookId)?.record.title || 'YuiBook',
+              remotePath: spec.path,
+              mimeType: spec.type,
+              totalBytes: spec.size,
+              parts: spec.parts,
+              epoch: spec.epoch,
+              seq: spec.seq,
+              ...(upload && { unsentId: upload.unsentId, unsentMark: upload.unsentMark, blob: upload.blob }),
+            })
+            if (handed.state === 'failed') throw new Error('cloud.broken')
+            if (handed.state === 'paused') return null
+            if (handed.state === 'waiting' && handed.nativeJobId) {
+              const done = await waitNativeTransfer(handed.nativeJobId, running, progress)
+              if (done.status === 'paused' || done.status === 'cancelled') return null
+              if (done.status === 'lost') throw new Error('cloud.broken')
+              if (done.status === 'failed' && !(direction === 'upload' && done.errorCode === 'other')) {
+                throw new Error(done.errorCode === 'full' ? 'cloud.full' : done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
               }
-              return { done: spec.size, total: Math.max(1, spec.size) }
             }
-          } else {
-            const spec = await nextNativeUpload(bookId)
-            if (spec) {
-              const handed = await handoffNativeTransfer({
-                direction: 'upload',
-                businessJobId,
-                bookId,
-                title,
-                remotePath: spec.path,
-                mimeType: spec.type,
-                totalBytes: spec.size,
-                parts: spec.parts,
-                epoch: spec.epoch,
-                seq: spec.seq,
-                unsentId: spec.unsentId,
-                unsentMark: spec.unsentMark,
-                blob: spec.blob,
-              })
-              if (handed.state === 'failed') throw new Error('cloud.broken')
-              if (handed.state === 'paused') return null
-              if (handed.state === 'waiting' && handed.nativeJobId) {
-                const done = await waitNativeTransfer(handed.nativeJobId, running)
-                if (done.status === 'paused') return null
-                if (done.status === 'lost') throw new Error('cloud.broken')
-                if (done.status === 'cancelled') return null
-                if (done.status === 'failed' && done.errorCode !== 'other') {
-                  throw new Error(done.errorCode === 'full' ? 'cloud.full' : done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
-                }
-              }
-              return { done: spec.size, total: Math.max(1, spec.size) }
-            }
+            completed = base + spec.size
+            return { done: completed, total }
           }
         }
-        return await transfer.step()
+        const step = await transfer.step()
+        return step && completed ? { done: completed + step.done, total: completed + step.total } : step
       } catch (e) {
         const code = transferCode(e)
         throw code ? new Error(code) : e
@@ -110,9 +87,9 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
   }
 }
 /** 没有登录时没有东西可以传，等登录了再说 */
-const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean): Promise<Runner> => {
+const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number): Promise<Runner> => {
   try {
-    return runnerOf(direction, bookId, open(), running)
+    return runnerOf(direction, bookId, open(), running, total)
   } catch (e) {
     throw new Error(transferCode(e) || 'unknown')
   }
@@ -130,8 +107,8 @@ function enqueue(big: ReadonlyMap<string, number>): void {
 /** 登记“上传”“下载”怎么做。要在 queue.start() 以前 */
 export function registerCloud(): void {
   const hopeless = (code: string) => code === 'cloud.gone'
-  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId }, running) => opened('upload', bookId, () => uploadBook(bookId), running) })
-  queue.register('download', { lane: 'net', hopeless, open: ({ bookId }, running) => opened('download', bookId, () => downloadBook(bookId), running) })
+  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId, total }, running) => opened('upload', bookId, () => uploadBook(bookId), running, total) })
+  queue.register('download', { lane: 'net', hopeless, open: ({ bookId, total }, running) => opened('download', bookId, () => downloadBook(bookId), running, total) })
 }
 /** 要在 queue.start() 以后 */
 export function startCloudWork(): void {

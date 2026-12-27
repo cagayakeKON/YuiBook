@@ -348,6 +348,10 @@ class TransferPlugin : Plugin() {
             }
         }
 
+        enqueueWorker(spec, ExistingWorkPolicy.REPLACE)
+    }
+
+    private fun enqueueWorker(spec: TransferJobSpec, policy: ExistingWorkPolicy) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (spec.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
@@ -356,7 +360,19 @@ class TransferPlugin : Plugin() {
             .setInputData(workDataOf(TransferWorker.KEY_SPACE to spec.space, TransferWorker.KEY_JOB_ID to spec.jobId))
             .build()
         WorkManager.getInstance(context)
-            .enqueueUniqueWork(SpaceScope.workName("transfer", spec.space, spec.jobId), ExistingWorkPolicy.REPLACE, req)
+            .enqueueUniqueWork(SpaceScope.workName("transfer", spec.space, spec.jobId), policy, req)
+    }
+
+    // 覆盖安装可能清掉系统任务，但磁盘清单仍显示 running。只在业务队列重新接手时补调度。
+    private fun recoverIfMissing(spec: TransferJobSpec, digest: String) {
+        if (!spec.canRecover(digest)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            val id = NotifyManager.notificationIdFor(SpaceScope.uidtTag(spec.space, spec.jobId))
+            if (scheduler?.getPendingJob(id) != null) return
+        }
+        // 恢复时应用未必在前台。保留系统现有的运行、排队和等待网络的工作。
+        enqueueWorker(spec, ExistingWorkPolicy.KEEP)
     }
 
     private fun stopScheduledTransfer(space: String, jobId: String) {
@@ -433,6 +449,7 @@ class TransferPlugin : Plugin() {
             call.resolve(JSObject().put("exists", false))
             return
         }
+        call.getString("recoverDigest")?.let { recoverIfMissing(spec, it) }
         call.resolve(spec.toSummaryJs().put("exists", true))
     }
 

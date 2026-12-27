@@ -90,7 +90,7 @@ export function decidePendingProgressMerge(pending: { bookId: string; sentenceId
  * 在 Android APK 环境下，用 Media3 YuiBookPlaybackService 作为统一播放与发声引擎；
  * 在普通浏览器与 iPad 下回退为标准 <audio>。
  */
-export function createPlatformAudio(currentBookId: () => string | null): AudioPlayer {
+export function createPlatformAudio(currentBookId: () => string | null, localRecording: (url: string) => Blob | undefined): AudioPlayer {
   if (!hasNativePlayer()) return createAudio()
 
   let position = 0
@@ -111,6 +111,7 @@ export function createPlatformAudio(currentBookId: () => string | null): AudioPl
     position = state.position
     ended = Boolean(state.ended)
     if (state.error) {
+      loadedSource = null
       for (const listener of brokenListeners) listener(new Error(state.error))
     }
     const snapshot: NativePlaybackSyncState = {
@@ -151,7 +152,7 @@ export function createPlatformAudio(currentBookId: () => string | null): AudioPl
     }
   }
 
-  async function stageBlobWithVerify(bookId: string, fileKey: string, urlOrBlob: string | Blob, mySeq: number): Promise<string> {
+  async function stageBlobWithVerify(bookId: string, fileKey: string, urlOrBlob: string | Blob, mySeq: number, progressive = false): Promise<string> {
     if (typeof urlOrBlob === 'string' && !urlOrBlob.startsWith('blob:')) return urlOrBlob
     const cacheKey = `${fileKey}|${typeof urlOrBlob === 'string' ? urlOrBlob : 'blob'}`
     const cached = stagedUris.get(cacheKey)
@@ -162,10 +163,10 @@ export function createPlatformAudio(currentBookId: () => string | null): AudioPl
       stagedUris.delete(cacheKey)
     }
 
-    const blob = typeof urlOrBlob === 'string' ? await (await fetch(urlOrBlob)).blob() : urlOrBlob
+    const blob = typeof urlOrBlob === 'string' ? (localRecording(urlOrBlob) ?? (await (await fetch(urlOrBlob)).blob())) : urlOrBlob
     if (mySeq !== requestSeq) throw new Error('player.stale')
 
-    const staged = await nativePlayer.stageAudioBlob({ space: SPACE, bookId, fileKey, blob }, () => mySeq !== requestSeq)
+    const staged = await nativePlayer.stageAudioBlob({ space: SPACE, bookId, fileKey, blob, progressive }, () => mySeq !== requestSeq)
     if (mySeq !== requestSeq) throw new Error('player.stale')
     if (!staged) throw new Error('player.blocked')
 
@@ -273,7 +274,7 @@ export function createPlatformAudio(currentBookId: () => string | null): AudioPl
           const fileId = meta?.fileId ?? book?.recording?.audio?.id ?? url
           const version = meta?.version ?? book?.recording?.audio?.file ?? 'v1'
           const fileKey = buildAudioHandle(SPACE, ownerBookId, category, fileId, version)
-          const uri = await stageBlobWithVerify(ownerBookId, fileKey, url, mySeq)
+          const uri = await stageBlobWithVerify(ownerBookId, fileKey, url, mySeq, category === 'recording' && !meta?.isClip)
           files = [uri]
           fileKeys = [fileKey]
           sentences = buildRecordingSentences(meta?.isClip ? undefined : book, from, meta)

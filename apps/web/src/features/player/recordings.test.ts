@@ -2,6 +2,15 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createRecordingUrls } from './recordings.ts'
 
 afterEach(() => vi.restoreAllMocks())
+test('本地录音直接切片读取，换书时随对象地址释放引用', async () => {
+  const urls = createRecordingUrls(() => undefined)
+  const audio = new Blob(['local audio'])
+  const url = await urls.get('book', async () => urls.localUrl(audio))
+  expect(urls.blob(String(url))).toBe(audio)
+  await urls.get('next', async () => null)
+  expect(urls.blob(String(url))).toBeUndefined()
+})
+
 test('播放云端录音期间下载完成，停下再播时应读取本机地址', async () => {
   let active: string | undefined = 'book'
   const urls = createRecordingUrls(() => active)

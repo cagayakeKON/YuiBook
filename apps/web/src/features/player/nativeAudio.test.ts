@@ -20,10 +20,13 @@ describe('Android 原生音频句柄、队列映射与跨设备进度合并', ()
       for (const l of listeners) l(s)
     }
     const onSentence = vi.fn()
+    let cue: string | null = null
     const fakeAudio: AudioPlayer = {
       isNativeTimeline: true,
       hold: () => undefined,
-      play: async () => undefined,
+      play: async (_url, _from, _rate, meta) => {
+        cue = meta?.sentenceId ?? null
+      },
       resume: () => undefined,
       pause: () => undefined,
       seek: () => undefined,
@@ -74,9 +77,22 @@ describe('Android 原生音频句柄、队列映射与跨设备进度合并', ()
     pb.playClip({ text: '夢', lang: 'ja' })
     fireSync({ ...paused, ended: true })
     expect(usesVolumeKeys(pb.getState())).toBe(true)
-    fireSync({ bookId: '__clip__', sentenceIndex: 0, sentenceId: 'clip-0', position: 0.2, playing: true, waitingGap: false, ended: false })
+    const first = { bookId: '__clip__', sentenceIndex: 0, sentenceId: cue, position: 0.2, playing: true, waitingGap: false, ended: false }
+    fireSync(first)
+    fireSync({ ...first, playing: false, ended: true })
+    expect(pb.getState().clip).toBeNull()
+    pb.playClip({ text: '夢', lang: 'ja' })
+    expect(cue).not.toBe(first.sentenceId)
+    fireSync({ ...first, playing: false, ended: true, pauseReason: 'user' })
+    expect(pb.getState().clip?.text).toBe('夢')
+    const replay = { ...first, sentenceId: cue }
+    fireSync(replay)
+    pb.playClip({ text: '空', lang: 'ja' })
+    fireSync({ ...replay, playing: false, ended: true })
+    expect(pb.getState().clip?.text).toBe('空')
+    fireSync({ ...first, sentenceId: cue })
     expect(onSentence).not.toHaveBeenCalled()
-    fireSync({ bookId: '__clip__', sentenceIndex: 0, sentenceId: 'clip-0', position: 0.3, playing: false, waitingGap: false, ended: false, pauseReason: 'user' })
+    fireSync({ ...first, sentenceId: cue, playing: false, pauseReason: 'user' })
     expect(pb.getState().clip).toBeNull()
   })
 

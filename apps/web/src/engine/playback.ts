@@ -141,8 +141,8 @@ export function createPlayback(ports: PlaybackPorts) {
   ports.audio.onNativeSync?.((native) => {
     const cur = get()
     if (cur.clip) {
-      // 旧队列在试听载入时也会发送暂停，只有这段短音开始后才响应它的暂停。
-      if (native.bookId && native.bookId !== '__clip__') return
+      // 切词或重播时，上一段的 pause() 仍会回传 ended。只处理本次点读的事件。
+      if (native.bookId !== '__clip__' || native.sentenceId !== `clip-${turn}`) return
       if (native.playing) audible(true)
       if (native.ended || native.error || (cur.sounding && !native.playing && !native.waitingGap && !native.buffering && native.pauseReason)) stop()
       return
@@ -429,7 +429,7 @@ export function createPlayback(ports: PlaybackPorts) {
     const from = t.starts[index] ?? 0
     const to = sound ? from + sound.to - sound.from : span(t, index).to
     if (!on && paused) return paused.time
-    if (!on || making || (sound && !onTick)) return from
+    if (!on || making || (sound && !onTick && !ports.audio.isNativeTimeline)) return from
     if (waiting) return to
     // 时间轴是按长短估计的，念的时候按念到这一句的几分之几来画
     if (piece) return from + (to - from) * Math.max(0, Math.min(1, (ports.audio.time() - piece.from) / Math.max(0.01, piece.to - piece.from)))
@@ -442,7 +442,9 @@ export function createPlayback(ports: PlaybackPorts) {
   let restart: Point | null = null
   function remember() {
     const state = get()
-    if (state.playing && !state.one && !state.clip) paused = { time: time(), url: onTick ? playing : null, at: ports.audio.time(), index: state.index }
+    // Media3 直接上报位置，没有网页播放器的 onTick 轮询。
+    const started = onTick || (ports.audio.isNativeTimeline && state.sounding)
+    if (state.playing && !state.one && !state.clip) paused = { time: time(), url: started ? playing : null, at: ports.audio.time(), index: state.index }
     restart = null
   }
   function stop() {
@@ -466,6 +468,7 @@ export function createPlayback(ports: PlaybackPorts) {
         version,
         playOnly: true,
         isClip: true,
+        sentenceId: `clip-${me}`,
         endAt: to,
       })
     const aloud = () =>

@@ -47,7 +47,7 @@ class TransferWorker(
         val space = inputData.getString(KEY_SPACE) ?: ""
         val jobId = inputData.getString(KEY_JOB_ID) ?: return Result.failure()
         val spec = TransferStore.load(applicationContext, space, jobId) ?: return Result.success()
-        if (spec.status == "cancelled" || spec.status == "paused" || spec.status == "done") return Result.success()
+        if (spec.status == "cancelled" || spec.status == "paused" || spec.status == "done" || spec.status == "failed") return Result.success()
 
         try {
             setForeground(foregroundInfo(spec, 0))

@@ -1,3 +1,13 @@
+/** 新版 WebView 直接编码字节，避免每个音频块先展开成几十万个字符。 */
+export function bytesToBase64(bytes: Uint8Array): string {
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') return bytes.toBase64()
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
 export interface ListenerHandle {
   remove: () => Promise<void> | void
 }

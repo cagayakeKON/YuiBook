@@ -27,14 +27,15 @@ class TransferJobService : JobService() {
         val spec = TransferStore.load(this, space, jobId) ?: return false
         if (spec.status == "cancelled" || spec.status == "paused" || spec.status == "done") return false
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        fun showProgress(percent: Int) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
             val notification = NotifyManager.buildProgressNotification(
                 context = this,
                 jobId = spec.jobId,
                 kind = "transfer",
                 title = spec.title,
                 body = if (spec.direction == "download") "Downloading..." else "Uploading...",
-                done = 0,
+                done = percent,
                 total = 100,
                 allowPause = true,
                 space = spec.space,
@@ -47,6 +48,7 @@ class TransferJobService : JobService() {
             )
         }
 
+        showProgress(0)
         val job = scope.launch {
             val session = SecureVault.getInstance(this@TransferJobService).getSession(spec.server, spec.space)
             val mismatch = session == null ||
@@ -65,6 +67,15 @@ class TransferJobService : JobService() {
             TransferStore.updateStatus(this@TransferJobService, spec.space, spec.jobId, status = "running", errorCode = "")
             val auth = TransferAuth(spec.server, session!!.accountId, session.token)
             val engine = TransferEngine()
+            var lastPercent = 0
+            val onProgress: (Long, Long) -> Unit = { done, total ->
+                TransferStore.emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", done, total, space = spec.space))
+                val percent = (done * 100 / total.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    showProgress(percent)
+                }
+            }
             val outcome = if (spec.direction == "download") {
                 engine.download(
                     spec = spec,
@@ -72,9 +83,7 @@ class TransferJobService : JobService() {
                     piecesDir = TransferStore.piecesDir(this@TransferJobService, spec.space, spec.jobId),
                     isCancelled = { TransferStore.isCancelled(this@TransferJobService, spec.space, spec.jobId) },
                     isPaused = { TransferStore.isPaused(this@TransferJobService, spec.space, spec.jobId) },
-                    onProgress = { done, total ->
-                        TransferStore.emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", done, total, space = spec.space))
-                    },
+                    onProgress = onProgress,
                 )
             } else {
                 engine.upload(
@@ -82,9 +91,7 @@ class TransferJobService : JobService() {
                     auth = auth,
                     isCancelled = { TransferStore.isCancelled(this@TransferJobService, spec.space, spec.jobId) },
                     isPaused = { TransferStore.isPaused(this@TransferJobService, spec.space, spec.jobId) },
-                    onProgress = { done, total ->
-                        TransferStore.emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", done, total, space = spec.space))
-                    },
+                    onProgress = onProgress,
                 )
             }
 

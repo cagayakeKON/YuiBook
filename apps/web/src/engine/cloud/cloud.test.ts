@@ -1,7 +1,11 @@
 import 'fake-indexeddb/auto'
 import type { BookRecord } from '@yuibook/shared'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import * as data from '../../data/index.ts'
+import * as sync from '../../data/sync/index.ts'
 import { type BookInCloud, useCloud, useSync } from '../../data/sync/index.ts'
+import * as platform from '../../platform/index.ts'
+import * as android from '../android/index.ts'
 import { queue } from '../queue/index.ts'
 import { awayOf, registerCloud, startCloudWork, startDownload } from './index.ts'
 
@@ -32,6 +36,47 @@ describe('自己排队', () => {
     registerCloud()
     await queue.start()
     startCloudWork()
+  })
+  test('安卓上传一本书的多个文件时，首个文件和后续分片共用全书进度', async () => {
+    const id = 'upload/parts'
+    const seen: number[][] = []
+    const off = queue.jobs.subscribe((jobs) => {
+      const job = jobs[id]
+      if (job?.state === 'running') seen.push([job.done / MB, job.total / MB])
+    })
+    try {
+      vi.spyOn(data, 'getData').mockReturnValue({ library: { book: () => undefined } } as unknown as ReturnType<typeof data.getData>)
+      vi.spyOn(platform, 'hasNativeTransfer').mockReturnValue(true)
+      vi.spyOn(platform, 'stayAwake').mockReturnValue(() => {})
+      vi.spyOn(sync, 'uploadBook').mockReturnValue({ step: async () => null, close: () => {} })
+      const file = (path: string, size: number, remaining: number) => ({ path, size: size * MB, remaining: remaining * MB, type: 'audio/mp4', parts: [], epoch: 'e', seq: 0, blob: new Blob(), unsentId: path, unsentMark: 1 })
+      vi.spyOn(sync, 'nextNativeUpload')
+        .mockResolvedValueOnce(file('first', 9, 509))
+        .mockResolvedValueOnce(file('second', 500, 500))
+        .mockResolvedValue(null)
+      vi.spyOn(android, 'handoffNativeTransfer').mockImplementation(async (job) => ({ state: 'waiting', nativeJobId: job.remotePath }))
+      vi.spyOn(android, 'waitNativeTransfer').mockImplementation(async (path, _running, report) => {
+        if (path === 'second') {
+          report?.(4 * MB)
+          report?.(40 * MB)
+        }
+        return { status: 'done' } as platform.NativeTransferSummary
+      })
+      await queue.add({ id, kind: 'upload', bookId: 'parts', done: 0, total: 509 * MB })
+      expect(seen).toEqual(
+        expect.arrayContaining([
+          [9, 509],
+          [13, 509],
+          [49, 509],
+          [509, 509],
+        ]),
+      )
+      expect(seen.every(([, total]) => total === 509)).toBe(true)
+      expect(queue.jobs.getState()[id]).toBeUndefined()
+    } finally {
+      off()
+      vi.restoreAllMocks()
+    }
   })
   test('有大的录音就自己排上去；没有登录时停下来等，登录好、同步过一遍就接着做', async () => {
     useCloud.setState({ big: new Map([['rain', 300 * MB]]) })

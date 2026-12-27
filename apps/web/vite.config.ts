@@ -7,7 +7,7 @@ import { pwaPlugin } from './pwa.ts'
  */
 const syncSources = (dev: boolean, path: string) => [`https://*:*${path}`, ...(dev ? [`http://localhost:*${path}`, `http://127.0.0.1:*${path}`] : [])].join(' ')
 
-export const contentSecurityPolicy = (dev: boolean) =>
+export const contentSecurityPolicy = (dev: boolean, apk = false) =>
   [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval'${dev ? " 'unsafe-inline'" : ''}`,
@@ -16,7 +16,8 @@ export const contentSecurityPolicy = (dev: boolean) =>
     "img-src 'self' blob: data:",
     `media-src 'self' blob: data: ${syncSources(dev, '/api/files/listen/')}`,
     "font-src 'self' data:",
-    `connect-src 'self' https://openrouter.ai https://api.deepgram.com ${syncSources(dev, '/api/')}${dev ? ' ws:' : ''}`,
+    // APK 用 fetch 读取本地录音和朗读的对象 URL，再交给 Media3。网页直接用 <audio>。
+    `connect-src 'self'${apk ? ' blob:' : ''} https://openrouter.ai https://api.deepgram.com ${syncSources(dev, '/api/')}${dev ? ' ws:' : ''}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -28,7 +29,7 @@ const policy = (dev: boolean): Plugin => ({
     {
       tag: 'meta',
       injectTo: 'head-prepend',
-      attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(dev) },
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(dev, process.env.YUIBOOK_APK_DEBUG !== undefined) },
     },
   ],
 })

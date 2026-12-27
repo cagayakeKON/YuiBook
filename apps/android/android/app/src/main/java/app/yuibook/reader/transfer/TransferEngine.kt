@@ -20,6 +20,10 @@ data class TransferAuth(
     val sessionToken: String,
 )
 
+internal fun TransferJobSpec.canRecover(digest: String): Boolean =
+    digest.isNotEmpty() && digest == inputDigest &&
+        (status == "pending" || status == "running" || status == "waiting_network")
+
 data class TransferJobSpec(
     val jobId: String,
     val direction: String, // "download" | "upload"
@@ -284,8 +288,7 @@ class TransferEngine(
 
         val server = auth.server.trimEnd('/')
         val hashes = chunks.map { it.hash }
-        val byHash = chunks.associateBy { it.hash }
-        var uploadedBytes = 0L
+        val byHash = chunks.groupBy { it.hash }
 
         for (attempt in 0 until 3) {
             if (isCancelled()) return TransferOutcome.Cancelled
@@ -327,7 +330,7 @@ class TransferEngine(
                         )
                         "missing" -> {
                             val arr = json.optJSONArray("parts") ?: JSONArray()
-                            List(arr.length()) { idx -> arr.getString(idx) }
+                            List(arr.length()) { idx -> arr.getString(idx) }.toSet()
                         }
                         "other" -> return TransferOutcome.Conflict(bodyStr)
                         else -> return TransferOutcome.Failed("conflict", "Server rejected file manifest", retryable = false)
@@ -337,11 +340,15 @@ class TransferEngine(
                 return TransferOutcome.Failed("network", e.message ?: "Network error", retryable = true)
             }
 
+            // 续传以服务端仍缺的分片为准。内容相同的分片只传一次，但每个位置都计入文件大小。
+            var uploadedBytes = chunks.sumOf { if (it.hash in missingHashes) 0L else it.length.toLong() }
+            if (uploadedBytes > 0) onProgress(uploadedBytes, totalSize)
             RandomAccessFile(localFile, "r").use { raf ->
                 for (hash in missingHashes) {
                     if (isCancelled()) return TransferOutcome.Cancelled
                     if (isPaused()) return TransferOutcome.Paused
-                    val meta = byHash[hash] ?: continue
+                    val equalChunks = byHash[hash] ?: continue
+                    val meta = equalChunks.first()
                     val chunkBytes = ByteArray(meta.length)
                     raf.seek(meta.offset)
                     raf.readFully(chunkBytes)
@@ -362,7 +369,7 @@ class TransferEngine(
                     } catch (e: IOException) {
                         return TransferOutcome.Failed("network", e.message ?: "Network error", retryable = true)
                     }
-                    uploadedBytes += meta.length
+                    uploadedBytes += equalChunks.sumOf { it.length.toLong() }
                     onProgress(uploadedBytes.coerceAtMost(totalSize), totalSize)
                 }
             }

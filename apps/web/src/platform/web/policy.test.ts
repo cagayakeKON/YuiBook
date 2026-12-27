@@ -18,6 +18,11 @@ describe('安全策略里的同步服务器', () => {
     expect(read(contentSecurityPolicy(true)).get('connect-src')).toContain('http://localhost:*/api/')
     expect(contentSecurityPolicy(false)).not.toContain('http:')
   })
+  test('只有 APK 允许播放器 fetch 本机录音的 blob 地址，其他策略与网站一致', () => {
+    const apk = contentSecurityPolicy(false, true)
+    expect(read(apk).get('connect-src')).toContain('blob:')
+    expect(apk.replace("connect-src 'self' blob:", "connect-src 'self'")).toBe(contentSecurityPolicy(false))
+  })
 })
 test('打包设置用到的文件，都交给了 Docker', () => {
   const read = (path: string) => readFileSync(new URL(`../../../../../${path}`, import.meta.url), 'utf8')

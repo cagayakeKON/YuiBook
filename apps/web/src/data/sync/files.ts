@@ -579,22 +579,23 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     upload,
     download,
     /** 为 Android 原生后台传输提供待下载大文件清单（仅读取元数据，不改变 Web 执行路径） */
-    nextBigDownload(bookId: string): { path: string; seq: number; epoch: string; size: number; type: string; parts: string[] } | null {
-      const target = awayIn(bookId)
-        .filter((e) => e.file.size > PART)
-        .sort((a, b) => orderOf(a.path) - orderOf(b.path) || a.file.size - b.file.size)[0]
+    nextBigDownload(bookId: string): { path: string; seq: number; epoch: string; size: number; remaining: number; type: string; parts: string[] } | null {
+      const left = awayIn(bookId)
+      const target = left.filter((e) => e.file.size > PART).sort((a, b) => orderOf(a.path) - orderOf(b.path) || a.file.size - b.file.size)[0]
       if (!target) return null
-      return { path: target.path, seq: target.seq, epoch: epoch ?? '', size: target.file.size, type: target.file.type, parts: [...target.file.parts] }
+      const remaining = left.reduce((sum, e) => sum + e.file.size, 0)
+      return { path: target.path, seq: target.seq, epoch: epoch ?? '', size: target.file.size, remaining, type: target.file.type, parts: [...target.file.parts] }
     },
     /** 为 Android 原生后台传输提供待上传大文件清单、原始 unsent 标记与分片摘要 */
-    async nextBigUpload(bookId: string): Promise<{ path: string; seq: number; epoch: string; size: number; type: string; blob: Blob; unsentId: string; unsentMark: number; parts: string[] } | null> {
+    async nextBigUpload(bookId: string): Promise<{ path: string; seq: number; epoch: string; size: number; remaining: number; type: string; blob: Blob; unsentId: string; unsentMark: number; parts: string[] } | null> {
       const [path] = [...(big.get(bookId)?.keys() ?? [])].sort((a, b) => orderOf(a) - orderOf(b))
       if (!path || !isLive(bookId)) return null
       const u = await db.unsent.get(unsentId('files', path))
       const found = u && (await read(path))
       if (!u || !found) return null
       const parts = await partsOf(found.blob)
-      return { path, seq: entries.get(path)?.seq ?? 0, epoch: epoch ?? '', size: found.blob.size, type: found.type, blob: found.blob, unsentId: u.id, unsentMark: u.mark, parts }
+      const remaining = [...(big.get(bookId) ?? [])].reduce((sum, [p, n]) => sum + (p === path ? 0 : n), found.blob.size)
+      return { path, seq: entries.get(path)?.seq ?? 0, epoch: epoch ?? '', size: found.blob.size, remaining, type: found.type, blob: found.blob, unsentId: u.id, unsentMark: u.mark, parts }
     },
     /** 原生下载完成并核对大小、版本、epoch 与全部分片 SHA-256 后，写入本机内容库并标记离线可用 */
     async commitNativeDownload(path: string, opts: { expectedSeq: number; expectedEpoch?: string; expectedParts?: readonly string[]; blob: Blob }): Promise<boolean> {

@@ -310,8 +310,9 @@ describe('有录音', () => {
     player.place('other', 0)
     expect(player.pausedIndex('other')).toBe(-1)
   })
-  test('连续定位后暂停，冻结时间并从最后一次定位的实际偏移继续', async () => {
+  test.each([false, true])('连续定位后暂停，冻结时间并从最后一次定位的实际偏移继续（原生时间线 %s）', async (isNativeTimeline) => {
     const { player, audio, reach } = setup()
+    Object.assign(audio, { isNativeTimeline })
     player.playBook('book', 0)
     player.playBook('book', 2)
     player.playBook('book', 1)

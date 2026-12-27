@@ -17,14 +17,17 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.yuibook.reader.BuildConfig
 import app.yuibook.reader.MainActivity
+import app.yuibook.reader.R
 import app.yuibook.reader.SpaceScope
 import app.yuibook.reader.notify.NotifyManager
 import app.yuibook.reader.vault.SecureVault
@@ -154,6 +157,9 @@ class YuiBookPlaybackService : MediaSessionService() {
         super.onCreate()
         activeInstance = this
         NotifyManager.ensureChannels(this)
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply {
+            setSmallIcon(R.drawable.ic_book)
+        })
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -285,7 +291,32 @@ class YuiBookPlaybackService : MediaSessionService() {
                 }
             }
         }
-        return DefaultDataSource.Factory(this, upstream)
+        val sources = DefaultDataSource.Factory(this, upstream)
+        return DataSource.Factory {
+            val source = sources.createDataSource()
+            object : DataSource by source {
+                private var pending: ProgressiveAudio? = null
+                private var cursor = 0L
+
+                override fun open(dataSpec: DataSpec): Long {
+                    val uri = dataSpec.uri
+                    val audio = if (uri.scheme == "file") uri.path?.let { ProgressiveAudio.find(it) } else null
+                    pending = audio
+                    cursor = dataSpec.position
+                    return audio?.open { file -> source.open(dataSpec.withUri(Uri.fromFile(file))) }
+                        ?: source.open(dataSpec)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val audio = pending ?: return source.read(buffer, offset, length)
+                    if (length == 0) return 0
+                    if (cursor >= audio.size) return C.RESULT_END_OF_INPUT
+                    val n = source.read(buffer, offset, audio.readable(cursor, length))
+                    if (n > 0) cursor += n
+                    return n
+                }
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession

@@ -11,7 +11,7 @@ export type Progress = Pick<Job, 'done' | 'total'> & { /** 这一份花了多少
 /** 正在做的一件事。一份一份做，每一份做完都要存好，这样随时可以停 */
 export interface Runner {
   /** 做下一份，返回做到哪里了。都做完了就是 null */
-  step(): Promise<Progress | null>
+  step(preview?: (progress: Pick<Progress, 'done' | 'total'>) => void): Promise<Progress | null>
   /** 交给下一页以前，等已经发出的请求存完，报上最后的进度和费用。 */
   close: (() => void) | (() => Promise<Progress | undefined>)
 }
@@ -259,7 +259,11 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           if (!job) return
           runner ??= await kind.open(job, going)
           if (!going()) return
-          const step = await runner?.step()
+          // 分片传输由原生任务落盘。这里只刷新当前画面，整份提交后再存正式进度。
+          const step = await runner?.step(({ done, total }) => {
+            const current = get(id)
+            if (current && going() && (current.done !== done || current.total !== total)) show(id, { ...current, done, total })
+          })
           tries = 0
           if (!step) break
           await progress(step)

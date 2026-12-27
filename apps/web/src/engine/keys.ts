@@ -34,7 +34,7 @@ export interface Keyed {
   /** 刚打开应用时：只看这台设备上存了没有，不问对方 */
   look(): Promise<void>
   /** 重新看一遍用了多少、密钥还在不在 */
-  refresh(): Promise<void>
+  refresh(visit?: 'initial' | 'keys'): Promise<void>
   /** 发请求时才取，不要存起来，也不要写进错误信息 */
   secret(): Promise<string | null>
 }
@@ -60,7 +60,7 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
   const keyFailure = { area: 'settings', level: 'warning', code: 'keys.failed', visible: true } as const
   const stored = () => fallback(async () => (await vault.tails())[service], null, keyFailure)
   const read = () => fallback(() => vault.read(service), null, keyFailure)
-  const refresh = async () => {
+  const verify = async () => {
     const mine = ++turn
     const tail = await stored()
     if (mine !== turn) return
@@ -71,6 +71,18 @@ export function keyed(service: Service, check: (secret: string) => Promise<Check
     const secret = await read()
     const found: Checked = secret ? await check(secret) : { problem: 'storage' }
     if (mine === turn) connection.setState({ pending: false, ...('problem' in found ? { problem: found.problem } : { usage: found.usage, problem: null }) })
+  }
+  // 首次打开手机设置才验证本机读出的密钥。切到密钥页时可共用仍在途的验证。
+  let checking: { turn: number; promise: Promise<void> } | undefined
+  const refresh = (visit?: 'initial' | 'keys') => {
+    if (visit && checking?.turn === turn) return checking.promise
+    const state = connection.getState()
+    if (visit === 'initial' && state.state !== 'loading' && !state.pending) return Promise.resolve()
+    const promise = verify().finally(() => {
+      if (checking?.promise === promise) checking = undefined
+    })
+    checking = { turn, promise }
+    return promise
   }
   others?.addEventListener('message', () => void refresh())
   return {

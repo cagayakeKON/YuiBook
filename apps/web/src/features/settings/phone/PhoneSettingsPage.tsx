@@ -42,9 +42,10 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
   const aiFocusRef = useRef<string | null>(null)
   const homeFocusRef = useRef<string | null>(null)
 
+  const visitingKeys = section === 'keys'
   useEffect(() => {
-    if (open) for (const it of [openrouter, deepgram]) void it.refresh()
-  }, [open])
+    if (open) for (const it of [openrouter, deepgram]) void it.refresh(visitingKeys ? 'keys' : 'initial')
+  }, [open, visitingKeys])
 
   // 再点底栏“设置”或回到首页时，清理局部弹层和展开状态
   useEffect(() => {

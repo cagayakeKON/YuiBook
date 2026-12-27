@@ -28,6 +28,8 @@ data class TransferProgressEvent(
  * 所有清单、分片与目标文件均按 (space, jobId) 复合键隔离；终态结果保留至前端显式 ack()，避免 WebView 销毁后丢失。
  */
 object TransferStore {
+    // 前台页面重连时可立即读到分片进度。进程重启后由服务端清单或已校验的本地分片恢复。
+    private val runningBytes = ConcurrentHashMap<String, Long>()
     private val pausedJobs = ConcurrentHashMap.newKeySet<String>()
     private val cancelledJobs = ConcurrentHashMap.newKeySet<String>()
     private val listeners = CopyOnWriteArrayList<(TransferProgressEvent) -> Unit>()
@@ -41,6 +43,8 @@ object TransferStore {
     }
 
     fun emit(event: TransferProgressEvent) {
+        val k = key(event.space, event.jobId)
+        if (event.state == "running") runningBytes[k] = event.doneBytes else runningBytes.remove(k)
         for (l in listeners) {
             try {
                 l(event)
@@ -64,6 +68,7 @@ object TransferStore {
 
     fun save(context: Context, spec: TransferJobSpec) {
         val k = key(spec.space, spec.jobId)
+        runningBytes.remove(k)
         pausedJobs.remove(k)
         cancelledJobs.remove(k)
         specFile(context, spec.space, spec.jobId).writeText(spec.toJson().toString())
@@ -100,7 +105,9 @@ object TransferStore {
         if (!f.exists()) return null
         return try {
             val spec = TransferJobSpec.fromJson(JSONObject(f.readText()))
-            if (spec.space != space) null else spec
+            if (spec.space != space) return null
+            val done = if (spec.status == "running") runningBytes[key(space, jobId)] else null
+            if (done == null) spec else spec.copy(doneBytes = done)
         } catch (_: Exception) {
             null
         }
@@ -125,6 +132,7 @@ object TransferStore {
         val spec = load(context, space, jobId) ?: return false
         if (spec.space != space) return false
         val k = key(space, jobId)
+        runningBytes.remove(k)
         specFile(context, space, jobId).delete()
         piecesDir(context, space, jobId).deleteRecursively()
         pausedJobs.remove(k)

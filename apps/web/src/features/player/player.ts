@@ -23,7 +23,7 @@ function recordingUrl(book: Book): Sound['url'] {
   const audio = book.recording?.audio
   if (!audio || !usesRecording(book)) return null
   const key = `${book.id}/${audio.id}`
-  return urls.get(key, () => contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file))
+  return urls.get(key, () => contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file, urls.localUrl))
 }
 /** 录音下载好了，或者刚刚才在云端找到：下次重新取地址。正在播放的不换 */
 useCloud.subscribe(({ books }, old) => {
@@ -58,7 +58,7 @@ export const onPlaybackContext = (listener: () => void): (() => void) => {
   return () => void contextListeners.delete(listener)
 }
 
-const audio = createPlatformAudio(() => player.getState().bookId)
+const audio = createPlatformAudio(() => player.getState().bookId, urls.blob)
 /** 点了按钮、声音还要等一会儿才有的，在点的那一下先叫它，不然 iPad 不让出声 */
 export const holdAudio = (): void => audio.hold()
 /** 还在连续播放这本书，才往后做 */

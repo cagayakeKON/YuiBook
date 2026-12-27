@@ -22,6 +22,20 @@ class TransferEngineTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun recoverOnlyMatchingUnfinishedTransfer() {
+        val spec = TransferJobSpec("upload1", "upload", "a", "a", "https://example.org",
+            "books/a/audio/a", "audio", "audio/mp4", 1, emptyList(), inputDigest = "version1")
+        for (status in listOf("running", "pending", "waiting_network")) {
+            assertTrue(spec.copy(status = status).canRecover("version1"))
+        }
+        for (status in listOf("paused", "failed", "done", "cancelled")) {
+            assertTrue(!spec.copy(status = status).canRecover("version1"))
+        }
+        assertTrue(!spec.canRecover("version2"))
+        assertTrue(!spec.copy(inputDigest = "").canRecover(""))
+    }
+
+    @Test
     fun downloadVerifiesSha256AndAssemblesFile() {
         val part1 = "hello-yuibook-part-1".toByteArray()
         val part2 = "-and-part-2".toByteArray()
@@ -117,6 +131,32 @@ class TransferEngineTest {
             assertEquals(42L, completed.seq)
             assertEquals(41L, completed.fromSeq)
             assertEquals(3, uploaded.size)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun resumedUploadCountsStoredAndDuplicatePartsOncePerPosition() {
+        val localFile = File(tempFolder.root, "resume.bin").apply { writeText("AAAABBBBAAAACC") }
+        val hash = TransferEngine.sha256Hex("AAAA".toByteArray())
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"state":"missing","parts":["$hash","$hash"]}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setBody("""{"state":"saved","seq":8,"from":7}"""))
+        server.start()
+        try {
+            val url = server.url("/").toString().trimEnd('/')
+            val spec = TransferJobSpec("resume", "upload", "a", "a", url, "books/a/audio/a",
+                localFile.absolutePath, "audio/mp4", localFile.length(), emptyList())
+            val progress = mutableListOf<Long>()
+            val outcome = TransferEngine(partSize = 4).upload(spec, TransferAuth(url, "a", "tok"), { false }, { done, total ->
+                assertEquals(14L, total)
+                progress.add(done)
+            })
+            assertTrue(outcome is TransferOutcome.Completed)
+            assertEquals(listOf(6L, 14L), progress)
+            assertEquals(3, server.requestCount)
         } finally {
             server.shutdown()
         }

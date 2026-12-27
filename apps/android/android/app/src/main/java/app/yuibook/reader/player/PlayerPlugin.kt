@@ -25,6 +25,7 @@ private data class AudioStageSession(
     val tempFile: File,
     val targetFile: File,
     val expectedSize: Long,
+    val progressive: ProgressiveAudio? = null,
     var writtenBytes: Long = 0L,
 )
 
@@ -46,7 +47,7 @@ class PlayerPlugin : Plugin() {
         YuiBookPlaybackService.removeStateListener(listener)
         for (sess in stageSessions.values) {
             try {
-                sess.tempFile.delete()
+                sess.progressive?.abort() ?: sess.tempFile.delete()
             } catch (_: Exception) {}
         }
         stageSessions.clear()
@@ -203,8 +204,19 @@ class PlayerPlugin : Plugin() {
             val temp = SpaceScope.resolveInSpace(context, space, "audio_tmp/${SpaceScope.safeId(bookId)}", "${SpaceScope.safeId(fileKey)}_${SpaceScope.safeId(sessionId)}.part")
             if (temp.exists()) temp.delete()
             temp.createNewFile()
-            stageSessions[sessionId] = AudioStageSession(space, bookId, fileKey, temp, target, expectedSize)
-            call.resolve(JSObject().put("sessionId", sessionId))
+            val chunkSize = call.data.optInt("progressiveChunkSize", 0)
+            val progressive = if (chunkSize > 0) {
+                try {
+                    ProgressiveAudio(temp, target, expectedSize, chunkSize)
+                } catch (e: Exception) {
+                    temp.delete()
+                    throw e
+                }
+            } else null
+            stageSessions[sessionId] = AudioStageSession(space, bookId, fileKey, temp, target, expectedSize, progressive)
+            val result = JSObject().put("sessionId", sessionId)
+            if (progressive != null) result.put("uri", "file://${target.absolutePath}")
+            call.resolve(result)
         } catch (e: Exception) {
             call.reject("Failed to begin audio staging", e)
         }
@@ -222,9 +234,12 @@ class PlayerPlugin : Plugin() {
         }
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
-            FileOutputStream(sess.tempFile, true).use { it.write(bytes) }
+            val next = sess.progressive?.write(call.data.optLong("offset", -1L), bytes)
+            if (next == null) FileOutputStream(sess.tempFile, true).use { it.write(bytes) }
             sess.writtenBytes += bytes.size
-            call.resolve(JSObject().put("ok", true).put("writtenBytes", sess.writtenBytes))
+            val result = JSObject().put("ok", true).put("writtenBytes", sess.writtenBytes)
+            if (next != null) result.put("nextOffset", next)
+            call.resolve(result)
         } catch (e: Exception) {
             call.reject("Failed to write audio chunk", e)
         }
@@ -234,25 +249,22 @@ class PlayerPlugin : Plugin() {
     fun commitStageAudio(call: PluginCall) {
         val space = call.getString("space", "") ?: ""
         val sessionId = call.getString("sessionId")?.trim().orEmpty()
-        val sess = stageSessions.remove(sessionId)
-        if (sess == null || sess.space != space) {
+        val sess = stageSessions[sessionId]
+        if (sess == null || sess.space != space || !stageSessions.remove(sessionId, sess)) {
             call.reject("Invalid audio staging session")
             return
         }
         try {
-            if (sess.expectedSize > 0L && sess.tempFile.length() != sess.expectedSize) {
-                sess.tempFile.delete()
-                call.reject("Staged audio size mismatch")
-                return
-            }
-            if (sess.targetFile.exists()) sess.targetFile.delete()
-            if (!sess.tempFile.renameTo(sess.targetFile)) {
+            check(sess.expectedSize <= 0L || sess.writtenBytes == sess.expectedSize) { "Staged audio size mismatch" }
+            if (sess.progressive != null) {
+                sess.progressive.commit()
+            } else if (!sess.tempFile.renameTo(sess.targetFile)) {
                 sess.tempFile.copyTo(sess.targetFile, overwrite = true)
                 sess.tempFile.delete()
             }
             call.resolve(JSObject().put("ok", true).put("uri", "file://${sess.targetFile.absolutePath}").put("sizeBytes", sess.targetFile.length()))
         } catch (e: Exception) {
-            sess.tempFile.delete()
+            sess.progressive?.abort() ?: sess.tempFile.delete()
             call.reject("Failed to commit staged audio", e)
         }
     }
@@ -264,7 +276,7 @@ class PlayerPlugin : Plugin() {
         val sess = stageSessions[sessionId]
         if (sess != null && sess.space == space) {
             stageSessions.remove(sessionId)
-            sess.tempFile.delete()
+            sess.progressive?.abort() ?: sess.tempFile.delete()
         }
         call.resolve(JSObject().put("ok", true))
     }

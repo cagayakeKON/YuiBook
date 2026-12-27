@@ -22,6 +22,36 @@ afterEach(() => {
 })
 
 describe('安卓原生后台模块前端桥接', () => {
+  test('长录音复制完以前就能播，跳句时优先传目标块，暂停续播复用同一份缓存', async () => {
+    const chunk = 512 * 1024
+    const options = { space: 's1', bookId: 'book', fileKey: 'file', blob: new Blob([new Uint8Array(chunk * 2 + 1)]), progressive: true }
+    const first = Promise.withResolvers<void>()
+    const order: number[] = []
+    const beginStageAudio = vi.fn(async () => ({ sessionId: 'sess', uri: 'file:///book' }))
+    const commitStageAudio = vi.fn(async () => ({ ok: true, uri: 'file:///book' }))
+    const writeStageAudioChunk = async ({ offset }: { offset: number }) => {
+      order.push(offset)
+      if (!offset) await first.promise
+      return { ok: true, nextOffset: offset === 0 ? chunk * 2 : offset === chunk * 2 ? chunk : -1 }
+    }
+    stubAndroidPlugins({ YuiBookPlayer: { hasLocalAudio: async () => ({ exists: false }), beginStageAudio, writeStageAudioChunk, commitStageAudio } })
+    expect(await nativePlayer.stageAudioBlob(options)).toBe('file:///book')
+    expect(commitStageAudio).not.toHaveBeenCalled()
+    expect(await nativePlayer.stageAudioBlob(options)).toBe('file:///book')
+    expect(beginStageAudio).toHaveBeenCalledTimes(1)
+    first.resolve()
+    await vi.waitFor(() => expect(commitStageAudio).toHaveBeenCalledOnce())
+    expect(order).toEqual([0, 2 * chunk, chunk])
+  })
+
+  test('恢复上传时传递清单摘要，常规查询状态不触发调度', async () => {
+    const getStatus = vi.fn(async () => ({ exists: true, status: 'running' }))
+    stubAndroidPlugins({ YuiBookTransfer: { getStatus } })
+    await nativeTransfer.getStatus('job', 's1', 'input')
+    await nativeTransfer.getStatus('job', 's1')
+    expect(getStatus.mock.calls).toEqual([[{ jobId: 'job', space: 's1', recoverDigest: 'input' }], [{ jobId: 'job', space: 's1' }]])
+  })
+
   test('通知权限仅首次弹窗申请，后续改为静默检查', async () => {
     const requestPermission = vi.fn().mockResolvedValue({ granted: true })
     const checkPermission = vi.fn().mockResolvedValue({ granted: true })
