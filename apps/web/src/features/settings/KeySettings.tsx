@@ -72,7 +72,7 @@ function KeyRow({ id, desktop = false }: { id: Id; desktop?: boolean }) {
   useLayoutEffect(() => {
     const stop = () => request.current?.abort()
     const unsubscribe = useSettingsView.subscribe((s) => {
-      if (!s.open || s.section !== 'keys') stop()
+      if (!s.keyShortcut && (!s.open || s.section !== 'keys')) stop()
     })
     window.addEventListener('pagehide', stop)
     return () => {

@@ -11,7 +11,7 @@ export const PhoneRoot = styled('div')({
   paddingLeft: SAFE_LEFT,
   paddingRight: SAFE_RIGHT,
   '--inset': 'clamp(17px, 5.5vw, 24px)',
-  background: phonePaper(252),
+  ...phonePaper(252),
   color: role('on-surface'),
   containerType: 'inline-size',
 })
@@ -19,6 +19,7 @@ export const PhoneRoot = styled('div')({
 export const HiddenPageTitle = styled('h1')(visuallyHidden)
 
 export const PhoneHeader = styled('header')({
+  backgroundColor: 'var(--phone-header, transparent)',
   position: 'relative',
   zIndex: 1,
   flex: 'none',

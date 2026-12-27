@@ -19,6 +19,10 @@ function atOnce(change?: () => void) {
 export function useAppearance(): void {
   const theme = useSettings((s) => s.theme)
   const themeColor = useSettings((s) => s.themeColor)
+  const phoneBackground = useSettings((s) => s.phoneBackground)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.phoneBackground = phoneBackground
+  }, [phoneBackground])
   const language = useSettings((s) => s.uiLanguage)
   const pageLook = usePageLook((s) => s.look)
   const previewColor = useThemeColorPreview((s) => s.color)

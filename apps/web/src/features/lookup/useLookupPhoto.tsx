@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { attempt } from '../../errors.ts'
 import { isAndroidNative, pickNativeLookupImage, shrinkImage } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
+import { radius, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, SkeletonLines, toast } from '../../ui/index.ts'
 import { useAskImage } from './AskForm.tsx'
 import { IMAGE_SIZE, lookup, useLookup } from './store.ts'
@@ -106,13 +107,13 @@ export function useLookupPhoto() {
         }
       >
         {preview ? (
-          <img alt={t('phone.imageTitle')} src={preview} style={{ display: 'block', width: '100%', maxHeight: '40dvh', objectFit: 'contain', borderRadius: 12 }} />
+          <img alt={t('phone.imageTitle')} src={preview} style={{ display: 'block', width: '100%', maxHeight: '40dvh', objectFit: 'contain', borderRadius: radius.row }} />
         ) : (
           <div role="status" aria-label={t('phone.imagePreparing')}>
             <SkeletonLines widths={[86, 65, 94]} />
           </div>
         )}
-        <p style={{ margin: '12px 0 0', fontSize: 14, lineHeight: 1.6 }}>{t('phone.imageNotice')}</p>
+        <p style={{ margin: '12px 0 0', fontSize: typeSize.caption, lineHeight: 1.6 }}>{t('phone.imageNotice')}</p>
       </Dialog>
     </>
   )

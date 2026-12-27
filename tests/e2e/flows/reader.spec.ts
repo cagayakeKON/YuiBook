@@ -1,3 +1,4 @@
+import { ids } from '@yuibook/web/src/testids.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test, text } from '../test.ts'
 
@@ -109,7 +110,7 @@ test.describe('点一句，看解释', () => {
 })
 
 test.describe('选一段字', () => {
-  test('选几个词，看到这几个词的意思，可以拿去查', async ({ app }) => {
+  test('选几个词，看到这几个词的意思，可以拿去查', async ({ app, page }) => {
     const reader = await app.openBook('yume')
     await reader.select('c001-0003', 0, 2)
     await expect(reader.selection.note).toBeVisible()
@@ -120,6 +121,15 @@ test.describe('选一段字', () => {
     await expect(app.lookup.sheet).toBeVisible()
     // 书里没有这个词组，AI 又还没有接上
     await expect(app.lookup.error).toContainText('女は長い')
+    if ((page.viewportSize()?.width ?? 0) < 600) {
+      await app.lookup.sheet.getByTestId(ids.explain.settings).click()
+      await expect(app.settings.page).toBeVisible()
+      await expect(app.settings.dialog).toHaveCount(0)
+      await app.settings.back.click()
+      await expect(app.settings.root).toHaveCount(0)
+      await expect(app.lookup.sheet).toBeVisible()
+      await expect(app.lookup.error).toContainText('女は長い')
+    }
   })
   for (const [what, letters, on] of [
     ['词开头的一个字', '瓜', '瓜'],

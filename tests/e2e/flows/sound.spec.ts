@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { file } from '../../files/rain.ts'
@@ -13,6 +14,86 @@ async function openForm(app: App, id = 'rasho') {
   await expect(app.recording.dialog).toBeVisible()
   return reader
 }
+
+test('书架添加录音只打开所选书的对话框，取消、保存、管理和撤销均留在书架', async ({ app, page }) => {
+  const shelf = app.shelf
+  const phone = (page.viewportSize()?.width ?? 0) < 600
+  await app.start()
+  const url = page.url()
+  const checkShelf = async () => {
+    await expect(page).toHaveURL(url)
+    await expect(shelf.root).toBeVisible()
+    await expect(app.reader.root).toHaveCount(0)
+    await expect(app.reader.sound.panel).toHaveCount(0)
+    await expect(shelf.openBook).toHaveAttribute('data-id', 'yume')
+  }
+  const capture = async (name: string) => {
+    if (process.env.YUIBOOK_REVIEW) await page.screenshot({ path: join(process.env.YUIBOOK_REVIEW, `${phone ? 'phone' : 'wide'}-${name}.png`), animations: 'disabled', scale: 'css' })
+  }
+  if (phone) {
+    await shelf.more.click()
+    await shelf.menuItem('Audio').click()
+    await expect(app.recording.dialog).toContainText('夢十夜')
+    await expect(app.reader.sound.replace).toBeVisible()
+    await checkShelf()
+    await page.goBack()
+    await expect(app.recording.dialog).toBeHidden()
+    await expect(shelf.art).toBeInViewport()
+    await shelf.swipe('left')
+    await expect(shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    await shelf.more.click()
+    await shelf.menuItem('Audio').click()
+    await expect(app.recording.dialog).toContainText('羅生門')
+    await expect(app.recording.submit).toBeDisabled()
+    await capture('cover-recording')
+    await page.goBack()
+    await expect(app.recording.dialog).toBeHidden()
+    await expect(shelf.openBook).toHaveAttribute('data-id', 'rasho')
+    await expect(shelf.art).toBeInViewport()
+    await shelf.swipe('right')
+    await expect(shelf.openBook).toHaveAttribute('data-id', 'yume')
+    await shelf.expand.click()
+  }
+  const audio = () => shelf.menu('rasho', 'Audio')
+  await audio()
+  await expect(app.recording.dialog).toContainText('羅生門')
+  await checkShelf()
+  await expect(app.recording.submit).toBeDisabled()
+  await capture('add-recording')
+  await app.recording.sound.setInputFiles(recording())
+  await app.recording.cancel.click()
+  await expect(app.recording.dialog).toBeHidden()
+  await checkShelf()
+  await audio()
+  await expect(app.recording.submit).toBeDisabled()
+  await app.recording.sound.setInputFiles(recording())
+  await app.recording.submit.click()
+  await expect(app.recording.dialog).toBeHidden()
+  await checkShelf()
+  await audio()
+  await expect(app.recording.dialog).toContainText('my.m4b')
+  await expect(app.reader.sound.replace).toBeVisible()
+  await expect(app.reader.sound.save).toBeVisible()
+  await checkShelf()
+  await capture('recording-settings')
+  await app.reader.sound.replace.click()
+  await app.recording.lyrics.setInputFiles(partly())
+  await expect(app.recording.fix).toBeEnabled()
+  await app.recording.fix.click()
+  await expect(app.reader.correction.line('c001-0003')).toHaveAttribute('aria-current', 'true')
+  await checkShelf()
+  await page.goBack()
+  await expect(page.getByTestId(ids.sound.correction)).toBeHidden()
+  await audio()
+  await app.reader.sound.remove.click()
+  await expect(app.recording.dialog).toBeHidden()
+  await app.undo.click()
+  await audio()
+  await expect(app.reader.sound.replace).toBeVisible()
+  await app.recording.cancel.click()
+  await checkShelf()
+  expect(await app.heard()).toEqual([])
+})
 
 test.describe('收藏里一次只念一条', () => {
   /** 出声的按钮自己换回来，就是念完了 */

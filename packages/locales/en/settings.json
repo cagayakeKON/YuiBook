@@ -334,6 +334,7 @@
     "error": "Save and show errors only"
   },
   "phone": {
+    "background": { "label": "Background", "gradient": "Gradient", "tint": "Tinted header", "flat": "Uniform" },
     "previewLabel": "Reading preview",
     "themeLabel": "Display mode",
     "done": "Done",

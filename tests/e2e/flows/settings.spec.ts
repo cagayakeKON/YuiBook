@@ -131,7 +131,7 @@ test('换成英语，整个界面都换；关掉再打开还是英语，再换�
   await expect(app.nav.shelf).toHaveAccessibleName(text('common', 'nav.shelf'))
 })
 
-test('解释语言预览随母语变化，不请求 AI', async ({ app, services }) => {
+test('手机语言原地展开，宽屏保留解释预览，不请求 AI', async ({ app, services }) => {
   await app.start()
   await app.settings.go('look')
   for (const code of ['en', 'ja', 'zh-Hans'] as const) {
@@ -143,11 +143,53 @@ test('解释语言预览随母语变化，不请求 AI', async ({ app, services 
       await expect(app.settings.native).toBeFocused()
       await app.settings.native.click()
       await expect(app.settings.nativeOption(code)).toHaveAttribute('aria-pressed', 'true')
-    }
-    await expect(app.settings.preview).toContainText(((await app.settings.desktop.isVisible()) ? dreamPreview : readingPreview).meanings[code])
-    if (phone) await app.settings.sheetClose.click()
+      await expect(app.settings.preview).toHaveCount(0)
+      await expect(app.settings.sheet).toHaveCount(0)
+      await app.settings.native.click()
+      await expect(app.settings.native).toHaveAttribute('aria-expanded', 'false')
+    } else await expect(app.settings.preview).toContainText(((await app.settings.desktop.isVisible()) ? dreamPreview : readingPreview).meanings[code])
   }
   expect(services.urls).toEqual([])
+})
+
+test('手机三种背景切换后在书架、收藏、查询和设置保持一致，宽屏不显示此选项', async ({ app, page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 600, '手机布局')
+  await app.start('/settings')
+  const mode = (value: string) => page.getByTestId(ids.settings.phoneBackground).and(page.locator(`[data-id="${value}"]`))
+  await app.settings.colors.click()
+  await expect(mode('gradient')).toHaveAttribute('aria-pressed', 'true')
+  // 手机色名铺满四列的格子，不能被共用色块的 44px 圆形按钮样式挤断。
+  const swatch = app.settings.themeColor('forest')
+  await expect(swatch).toBeVisible()
+  expect(await swatch.evaluate((el) => el.clientWidth)).toBeGreaterThan(55)
+  for (const value of ['tint', 'flat', 'gradient']) {
+    await mode(value).click()
+    await app.settings.sheetClose.click()
+    const check = async (root: import('@playwright/test').Locator) => {
+      if (value === 'gradient') await expect(root).toHaveCSS('background-image', /gradient/)
+      else await expect(root).toHaveCSS('background-image', 'none')
+    }
+    await check(app.settings.phone)
+    await app.nav.shelf.click()
+    await check(app.shelf.root.locator('.page-inner'))
+    await app.nav.lookup.click()
+    await check(page.getByTestId(ids.lookup.page))
+    await app.nav.favorites.click()
+    await check(app.favorites.root)
+    const header = app.favorites.root.locator('header').first()
+    const headColor = await header.evaluate((el) => getComputedStyle(el.parentElement ?? el).backgroundColor)
+    expect(headColor === 'rgba(0, 0, 0, 0)').toBe(value !== 'tint')
+    await app.favorites.open('瓜実顔')
+    await check(app.favorites.detail.root)
+    await app.favorites.leave()
+    await app.settings.open.click()
+    await app.reopen()
+    await app.settings.colors.click()
+    await expect(mode(value)).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.setViewportSize({ width: 600, height: 850 })
+  await expect(app.settings.desktop).toBeVisible()
+  await expect(page.getByTestId(ids.settings.phoneBackground)).toHaveCount(0)
 })
 
 test('选深色，关掉再打开还是深色；跟随系统时听系统的', async ({ app, page }) => {
@@ -727,7 +769,15 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.sheet).toBeHidden()
     await expect(app.settings.displayMode).toBeFocused()
     await expect(app.settings.displayMode).toContainText(text('settings', 'dark'))
+    await app.settings.native.click()
     await app.settings.language.click()
+    await expect(app.settings.nativeOption('en')).toHaveCount(0)
+    await expect(app.settings.languageOption('system')).toBeVisible()
+    await expect(app.settings.sheet).toHaveCount(0)
+    await page.goBack()
+    await expect(app.settings.languageOption('system')).toHaveCount(0)
+    await expect(app.settings.language).toBeFocused()
+    await app.settings.colors.click()
     const handle = await app.settings.sheetHandle.boundingBox()
     if (!handle) throw new Error('missing sheet handle')
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 6)
@@ -735,7 +785,7 @@ test.describe('手机独立设置新界面', () => {
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 95)
     await page.mouse.up()
     await expect(app.settings.sheet).toBeHidden()
-    await expect(app.settings.language).toBeFocused()
+    await expect(app.settings.colors).toBeFocused()
     await app.settings.section('keys').click()
     await expect(app.settings.key('openrouter').row).toBeVisible()
     await expect(app.settings.key('deepgram').row).toBeVisible()
@@ -746,6 +796,28 @@ test.describe('手机独立设置新界面', () => {
 
 test.describe('桌面浏览器调整窗口', () => {
   test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36', isMobile: false, hasTouch: false })
+
+  test('密钥提示在 599 像素直达手机页，600 像素及桌面宽度沿用快捷弹窗', async ({ app, page }) => {
+    for (const width of [599, 600, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      await app.start('/lookup')
+      await app.lookup.ask('夏の雨上がり')
+      const setup = page.getByTestId(ids.explain.settings)
+      await setup.click()
+      await expect(app.settings.key('openrouter').enter).toBeVisible()
+      if (width < 600) {
+        await expect(app.settings.dialog).toHaveCount(0)
+        await expect(app.settings.page).toBeVisible()
+        await page.keyboard.press('Escape')
+      } else {
+        await expect(app.settings.page).toHaveCount(0)
+        await expect(app.settings.dialog).toBeVisible()
+        await app.settings.close.click()
+      }
+      await expect(app.settings.root).toBeHidden()
+      await expect(setup).toBeVisible()
+    }
+  })
 
   test('设置与底栏在 600 像素同步切换，不需要刷新', async ({ app, page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

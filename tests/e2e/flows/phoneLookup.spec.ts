@@ -8,6 +8,33 @@ test.beforeEach(async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 600, '手机独立查询')
 })
 
+test('未连接时从查询直达手机服务密钥，返回保留查询，再从底栏进入常规设置', async ({ app, page, services }) => {
+  await app.start('/lookup')
+  const query = '雨上がりの小さな水たまり'
+  await app.lookup.ask(query)
+  await expect(app.lookup.error).toBeVisible()
+  await expect(page.getByTestId(id.example)).toHaveCount(0)
+  await expect(app.lookup.error).not.toContainText('下面的例子')
+  await expect(page.getByTestId(id.write)).toBeVisible()
+  const setup = page.getByTestId(ids.explain.settings)
+  await setup.click()
+  await expect(app.settings.dialog).toHaveCount(0)
+  await expect(app.settings.page).toBeVisible()
+  await expect(app.settings.key('openrouter').enter).toBeVisible()
+  await expect(app.nav.settings).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(app.settings.root).toHaveCount(0)
+  await expect(setup).toBeVisible()
+  await expect(page.getByTestId(id.page)).toContainText(query)
+  await setup.click()
+  await app.nav.settings.click()
+  await expect(app.settings.section('keys')).toBeVisible()
+  await app.settings.section('keys').click()
+  await app.settings.back.click()
+  await expect(app.settings.section('keys')).toBeFocused()
+  expect(services.chats).toHaveLength(0)
+})
+
 test('查询详情和收藏详情各有操作栏，保存后共享原句、标签和学习内容', async ({ app, page, services }) => {
   const q = app.lookup
   const f = ids.favorites

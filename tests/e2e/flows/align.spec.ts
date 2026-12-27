@@ -54,14 +54,22 @@ test('只有录音，用 AI 对齐：做完以后点哪句就从哪句播放，�
   await app.reader.listenAction.click()
   await expect.poll(async () => Number((await last(app)).replace('录音 ', ''))).toBeCloseTo(starts[3] ?? 0, 0)
 })
-test('没有密钥：从这里去填，填好回到这里就能开始', async ({ app, services }) => {
+test('没有密钥：从这里去填，填好回到这里就能开始', async ({ app, page, services }) => {
   await ready(app, services, [])
   await app.align.row.click()
   await expect(app.align.notice).toContainText('Deepgram')
   await expect(app.align.start).toHaveCount(0)
   await app.align.goKey.click()
   await addKey(app, 'deepgram')
-  await app.settings.close.click()
+  if ((page.viewportSize()?.width ?? 0) < 600) {
+    await expect(app.settings.dialog).toHaveCount(0)
+    await expect(app.settings.page).toBeVisible()
+    await app.settings.back.click()
+  } else {
+    await expect(app.settings.dialog).toBeVisible()
+    await app.settings.close.click()
+  }
+  await expect(app.settings.root).toBeHidden()
   await expect(app.align.notice).toContainText(text('sound', 'align.noAsk'))
   await expect(app.align.assist).toHaveAttribute('data-state', 'off')
   await app.align.start.click()

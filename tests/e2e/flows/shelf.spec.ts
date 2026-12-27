@@ -57,6 +57,53 @@ test.describe('手机书架', () => {
     await page.goBack()
     await expect(s.art).toBeInViewport()
   })
+  test('从全部小说取消搜索时每帧都停在书库，保留语言、进度和位置', async ({ app, page }) => {
+    const s = app.shelf
+    await s.expand.click()
+    await expect(s.cover('yume')).toBeInViewport()
+    await s.select('filter', 'en')
+    await s.select('status', 'unread')
+    // 等筛选面板收完，直接在吸顶搜索按钮的屏幕位置轻点，避免自动滚动到按钮的文档坐标。
+    await expect
+      .poll(() =>
+        s.phoneSearch.evaluate((el) => {
+          const b = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+        }),
+      )
+      .toBe(true)
+    await expect(s.books).toHaveCount(2)
+    const top = await s.root.evaluate((el) => el.scrollTop)
+    for (const back of [false, true]) {
+      const pos = await s.phoneSearch.boundingBox()
+      if (!pos) throw new Error('手机搜索入口不可见')
+      await page.touchscreen.tap(pos.x + pos.width / 2, pos.y + pos.height / 2)
+      await expect(s.search).toBeFocused()
+      await expect(s.books).toHaveCount(6)
+      await s.search.fill('羅生門')
+      // 只看动画结束时的 scrollTop 会漏掉闪回封面的一帧。
+      const frames = s.root.evaluate(
+        (el) =>
+          new Promise<number[]>((resolve) => {
+            const offsets: number[] = []
+            const next = () => {
+              if (!el.querySelector('header[data-search]')) offsets.push(el.scrollTop)
+              if (offsets.length === 10) resolve(offsets)
+              else requestAnimationFrame(next)
+            }
+            next()
+          }),
+      )
+      if (back) await page.goBack()
+      else await s.toggleSearch.click()
+      await expect(s.search).toHaveCount(0)
+      expect(await frames).toEqual(Array(10).fill(top))
+      await expect(s.books).toHaveCount(2)
+      await expect(s.cover('oz')).toBeInViewport()
+    }
+    await page.goBack()
+    await expect(s.art).toBeInViewport()
+  })
   test('收起书库后可重新展开，切换收藏原句并返回原书', async ({ app }) => {
     const s = app.shelf
     await s.expand.click()

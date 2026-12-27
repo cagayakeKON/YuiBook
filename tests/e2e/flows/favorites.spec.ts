@@ -28,6 +28,56 @@ const kindsOf = (app: App) => app.favorites.items.evaluateAll((list) => list.map
 test.describe('手机复习与单词详情', () => {
   test.beforeEach(({ page }) => test.skip(!phone(page), '手机布局'))
 
+  test('手机收藏搜索内置返回，设置无样张，筛选面板随内容收拢', async ({ app, page }) => {
+    const f = app.favorites
+    await f.find('判然')
+    await expect(f.search).toBeFocused()
+    expect(await f.search.evaluate((input) => input.parentElement?.firstElementChild?.getAttribute('data-testid'))).toBe(ids.favorites.searchClose)
+    await f.searchClose.click()
+    await expect(f.searchOpen).toBeVisible()
+    await f.display.click()
+    await expect(f.displayPage.getByTestId(ids.favorites.item)).toHaveCount(0)
+    await expect(f.showQuote).toBeInViewport()
+    await f.doneDisplay.click()
+    await page.setViewportSize({ width: 390, height: 950 })
+    await f.filter.button.click()
+    await expect(f.filter.done).toBeInViewport()
+    const gap = await f.filter.done.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)
+    expect(gap).toBeLessThan(38)
+    expect(gap).toBeGreaterThanOrEqual(0)
+    const rights = await f.filter.panel.locator('small').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().right))
+    expect(rights.length).toBeGreaterThan(1)
+    expect(Math.max(...rights) - Math.min(...rights)).toBeLessThan(1)
+    await f.filter.option('夢十夜').click()
+    await page.goBack()
+    await expect(f.filter.panel).toBeHidden()
+    await expect(f.filter.chips).toHaveCount(0)
+  })
+  test('句子和语法沿用手机详情，保留拆解、例句、来源和翻页', async ({ app, page }) => {
+    const f = app.favorites,
+      d = f.detail
+    for (const kind of ['sentence', 'grammar'] as const) {
+      await f.kind(kind).click()
+      await expect(f.items.first()).toHaveAttribute('data-kind', kind)
+      const name = await nameAt(app, 0)
+      await f.open(name)
+      await expect(d.root).toHaveCSS('background-image', /gradient/)
+      await expect(d.source.locator('svg[viewBox="0 0 400 72"],img')).toHaveCount(0)
+      await expect(d.toBook).toContainText('夢十夜')
+      await expect(d.play).toBeVisible()
+      await expect(d.write).toBeVisible()
+      await expect(d.extra).toBeVisible()
+      if (kind === 'grammar') await expect(d.source.locator('mark').first()).toBeVisible()
+      await expect(page.getByTestId(ids.favorites.detailForm)).toHaveCount(0)
+      await page.getByTestId(ids.favorites.detailTranslation).click()
+      await expect(page.getByTestId(ids.favorites.detailTranslation)).toHaveAttribute('aria-expanded', 'false')
+      await d.next.click()
+      await expect(d.root).not.toHaveAttribute('data-id', name)
+      await d.previous.click()
+      await expect(d.root).toHaveAttribute('data-id', name)
+      await f.leave()
+    }
+  })
   test('逐词揭晓不改长期显示设置，详情和工具栏随主题变化', async ({ app, page }) => {
     const f = app.favorites
     const bg = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundImage)
@@ -641,7 +691,10 @@ test.describe('详情', () => {
   test('系统的返回、再点一下“收藏”，都先关掉占满画面的详情，不离开收藏', async ({ app, page }) => {
     const f = app.favorites
     const name = await nameAt(app, 9)
+    // 首次访问时等书名、读音和译文的字体排好，再量进入详情前的位置。
+    await page.evaluate(() => document.fonts.ready)
     await upTo(app, name)
+    await expect(f.details(name)).toBeInViewport()
     const before = await top(app, name)
     await f.open(name)
     await page.goBack()

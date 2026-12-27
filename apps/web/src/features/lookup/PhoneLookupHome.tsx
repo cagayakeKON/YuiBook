@@ -5,7 +5,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { useTranslation } from 'react-i18next'
 import { type Book, clearLookups, faceOf, forgetLookup, getData, historyRef, lookupHistory, markText, run, setSettings, useData, useNativeLang } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
+import { ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, Cover, Dialog, Icon, IconButton, Marked, Popup, Pressable, TextInput, toast, useBackLayer, useMenu } from '../../ui/index.ts'
 import { Incomplete, useReadPassages } from '../finding/index.ts'
 import { groupHistoryByDate } from './historyGroups.ts'
@@ -24,11 +24,12 @@ const Home = styled('div')({
   '& > header': {
     display: 'flex',
     alignItems: 'center',
+    background: 'var(--phone-header, transparent)',
     padding: '10px 10px 11px 21px',
     gap: 12,
     minHeight: 66,
     flex: 'none',
-    '& h1': { margin: 0, fontSize: 27, fontWeight: 720, lineHeight: 1.35, letterSpacing: '-.03em' },
+    '& h1': { margin: 0, fontSize: typeSize.pageTitle, fontWeight: 720, lineHeight: 1.35, letterSpacing: '-.03em' },
     '& > button:last-child': { marginLeft: 'auto', '& svg': { transform: 'rotate(90deg)' } },
     '& .lang': { display: 'flex', alignItems: 'center', gap: 3, minHeight: 44, minWidth: 0, fontSize: typeSize.captionSmall, color: muted, '& span': ellipsis },
   },
@@ -41,14 +42,14 @@ const Search = styled('form')({
   gap: 2,
   minHeight: 59,
   margin: '3px clamp(12px,4.3vw,18px) 15px',
-  borderRadius: 21,
+  borderRadius: radius.inner,
   background: role('paper'),
   border: `1px solid color-mix(in srgb,${primary} 12%,transparent)`,
   boxShadow: `0 4px 14px color-mix(in srgb,${primary} 6%,transparent)`,
   '&:focus-within': { borderColor: `color-mix(in srgb,${primary} 54%,transparent)` },
   '& .MuiInputBase-root': { background: 'transparent', boxShadow: 'none', padding: 0, minWidth: 0, flex: 1 },
   '& .MuiInputBase-input': { padding: '10px 0', fontSize: typeSize.body, lineHeight: '25px', caretColor: primary, '&::placeholder': { color: muted, opacity: 0.85 } },
-  '& .choose': { borderRadius: 15, background: `color-mix(in srgb,${primary} 8%,${role('paper')})`, '--icon-fg': primary },
+  '& .choose': { borderRadius: radius.field, background: `color-mix(in srgb,${primary} 8%,${role('paper')})`, '--icon-fg': primary },
   '& .submit': { background: primary, '--icon-fg': role('on-primary') },
   '@media (max-width:350px)': { marginInline: 10 },
 })
@@ -86,12 +87,12 @@ const Item = styled('div')({
   '& > button:first-child': { display: 'flex', minWidth: 0, flex: 1, gap: 'clamp(10px,3.7vw,15px)', alignItems: 'center', padding: '10px 0', minHeight: 90, textAlign: 'left' },
   '& .copy': { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 },
   '& .main': { display: 'flex', alignItems: 'baseline', gap: 7, minWidth: 0, '& svg': { color: primary, alignSelf: 'center', flex: 'none' } },
-  '& .term': { fontSize: 21, fontWeight: 550, lineHeight: 1.45, letterSpacing: '.01em', ...ellipsis },
-  '& .long': { ...lineClamp(2), fontSize: 17, fontWeight: 550, lineHeight: 1.55, overflowWrap: 'anywhere' },
+  '& .term': { fontSize: typeSize.titleMedium, fontWeight: 550, lineHeight: 1.45, letterSpacing: '.01em', ...ellipsis },
+  '& .long': { ...lineClamp(2), fontSize: typeSize.bodyLarge, fontWeight: 550, lineHeight: 1.55, overflowWrap: 'anywhere' },
   '& .reading': { ...ellipsis, fontSize: typeSize.captionSmall, lineHeight: 1.5, color: muted },
   '& .meaning': { ...ellipsis, color: muted, fontSize: typeSize.bodySmall, lineHeight: 1.55 },
   '& .stamp': { ...ellipsis, alignSelf: 'flex-start', marginTop: 9, maxWidth: '25%', fontSize: typeSize.captionSmall, fontVariantNumeric: 'tabular-nums', color: muted },
-  '& .kind': { display: 'grid', placeItems: 'center', flex: 'none', width: 38, height: 42, borderRadius: 12, color: muted, background: `color-mix(in srgb,${muted} 6%,${role('paper')})`, '&[data-photo]': { background: `color-mix(in srgb,${role('accent')} 13%,${role('paper')})`, color: role('accent') } },
+  '& .kind': { display: 'grid', placeItems: 'center', flex: 'none', width: 38, height: 42, borderRadius: radius.row, color: muted, background: `color-mix(in srgb,${muted} 6%,${role('paper')})`, '&[data-photo]': { background: `color-mix(in srgb,${role('accent')} 13%,${role('paper')})`, color: role('accent') } },
 })
 const Thumbnail = styled(Cover)({ flex: 'none', width: 38, height: 54, borderRadius: '3px 5px 5px 3px', boxShadow: '0 2px 5px #22153520' })
 const Options = styled('div')({

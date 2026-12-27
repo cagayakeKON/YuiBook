@@ -91,7 +91,7 @@ const NUDGE = 0.2
 const GAP = 0.1
 
 /** 逐句校对：点一句试听，听着不对就把开始时间往前往后挪一点 */
-export function Correction({ book, at, onClose }: { book: Book; at: number; onClose(): void }) {
+export function Correction({ book, at, onClose, backLabel }: { book: Book; at: number; onClose(): void; backLabel?: string }) {
   const { t } = useTranslation(['sound', 'common'])
   const [line, setLine] = useState(Math.max(0, at))
   const { playing, index } = usePlayer((s) => ({ playing: s.playing && s.bookId === book.id, index: s.index }))
@@ -194,7 +194,7 @@ export function Correction({ book, at, onClose }: { book: Book; at: number; onCl
   return (
     <Root aria-label={t('correct')} data-testid={ids.sound.correction}>
       <Head>
-        <IconButton testId={ids.sound.correctionBack} size="medium" icon="back" label={t('backToReading')} onClick={onClose} />
+        <IconButton testId={ids.sound.correctionBack} size="medium" icon="back" label={backLabel ?? t('backToReading')} onClick={onClose} />
         <h2>
           {t('correct')}
           <small>{t(chapter && time.rough[chapter.index] ? 'correctHintEstimated' : time.timed.every(Boolean) ? 'correctHint' : 'correctHintPartly')}</small>

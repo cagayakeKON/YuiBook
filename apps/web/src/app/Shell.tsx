@@ -1,3 +1,4 @@
+import Modal from '@mui/material/Modal'
 import { styled } from '@mui/material/styles'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,7 @@ import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { MiniPlayer, useMiniPlayer } from '../features/player/index.ts'
 import { usePwa, usePwaController } from '../features/pwa/index.ts'
-import { openInstallGuide, settingsVisible, useAttention } from '../features/settings/index.ts'
+import { closeKeyShortcut, openInstallGuide, PhoneSettingsPage, settingsVisible, useAttention, useKeyShortcut } from '../features/settings/index.ts'
 import { startPhoneSearch } from '../features/shelf/index.ts'
 import { ids } from '../testids.ts'
 import { miniPlayerSpace, rail, role } from '../theme/index.ts'
@@ -45,7 +46,8 @@ const Main = styled('div')({ position: 'relative', flex: 1, minWidth: 0, height:
 export function Shell() {
   const bar = useMiniPlayer()
   const slim = useSettings((s) => s.slimRail)
-  const keyboard = useSoftKeyboard()
+  const shortcut = useKeyShortcut()
+  const keyboard = useSoftKeyboard(!shortcut)
   useToastPlace(bar ? 'page-bar' : 'page')
   return (
     <Root data-bar={bar ? '' : undefined} data-slim={slim ? '' : undefined} data-keyboard={keyboard ? '' : undefined}>
@@ -58,8 +60,39 @@ export function Shell() {
           <MiniPlayer />
         </div>
       )}
-      <Tabs />
+      {!shortcut && <Tabs />}
     </Root>
+  )
+}
+
+/** 保留来源画面和焦点，尤其是书里的面板及尚未提交的对齐、提前准备窗口。
+ * Modal 只隔离焦点和触摸，手机设置页自己处理唯一一层系统返回。 */
+export function PhoneKeyShortcut() {
+  const shortcut = useKeyShortcut()
+  if (!shortcut) return null
+  return (
+    <KeyPage
+      onNavigate={() => {
+        closeKeyShortcut()
+        shortcut.onNavigate?.()
+      }}
+    />
+  )
+}
+
+function KeyPage({ onNavigate }: { onNavigate(): void }) {
+  const { t } = useTranslation('settings')
+  const keyboard = useSoftKeyboard()
+  useToastPlace('page')
+  return (
+    <Modal open onClose={closeKeyShortcut}>
+      <Root role="dialog" aria-modal="true" aria-label={t('phone.keys.serviceKeys')} data-keyboard={keyboard ? '' : undefined} sx={{ outline: 'none' }}>
+        <Main>
+          <PhoneSettingsPage open shortcut />
+        </Main>
+        <Tabs onNavigate={onNavigate} />
+      </Root>
+    </Modal>
   )
 }
 

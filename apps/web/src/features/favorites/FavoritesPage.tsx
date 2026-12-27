@@ -51,7 +51,12 @@ const Root = styled('main')(({ theme }) => ({
   [theme.breakpoints.up('lg')]: { padding: `${SAFE_TOP} calc(28px + ${SAFE_RIGHT}) 0 8px` },
   [theme.breakpoints.down('sm')]: {
     height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space,0px))`,
-    background: phonePaper(249),
+    ...phonePaper(249),
+    '& > div:first-child': {
+      background: 'var(--phone-header, transparent)',
+      margin: `calc(0px - ${SAFE_TOP}) calc(-10px - ${SAFE_RIGHT}) 0 calc(-10px - ${SAFE_LEFT})`,
+      padding: `${SAFE_TOP} calc(10px + ${SAFE_RIGHT}) 0 calc(10px + ${SAFE_LEFT})`,
+    },
     '--inset': 'clamp(6px, 2.7vw, 14px)',
     padding: `${SAFE_TOP} calc(10px + ${SAFE_RIGHT}) 0 calc(10px + ${SAFE_LEFT})`,
   },

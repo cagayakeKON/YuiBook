@@ -15,7 +15,7 @@ import { ModelPicker } from '../ModelPicker.tsx'
 import { PeopleSettings } from '../PeopleSettings.tsx'
 import { PwaDetails, PwaLink } from '../PwaSettings.tsx'
 import { StoredContent } from '../StoredContent.tsx'
-import { manage, openPwaSettings, pickModel, type Section, showSection, tidyStored, useSettingsView } from '../store.ts'
+import { closeKeyShortcut, manage, openPwaSettings, pickModel, type Section, shortcutView, showSection, tidyStored, useSettingsView } from '../store.ts'
 import { UsageSettings } from '../UsageSettings.tsx'
 import { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
@@ -24,13 +24,13 @@ import { PhoneHearSheet } from './PhoneAiSheets.tsx'
 import { PhoneSettingsHome } from './PhoneSettingsHome.tsx'
 import { HeaderAction, HeaderBack, HiddenPageTitle, HomeTitle, PhoneHeader, PhoneMain, PhoneRoot, SubTitle } from './styles.ts'
 
-export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJobs?(): void }) {
+export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open: boolean; onOpenJobs?(): void; shortcut?: boolean }) {
   const { t } = useTranslation(['settings', 'account', 'apps', 'common', 'pwa'])
   const titleId = useId()
   const withToast = useToastOpen()
-  const { section, picking, tidying, pwaOpen, managing } = useSettingsView()
+  const { section, picking, tidying, pwaOpen, managing } = useSettingsView((s) => (shortcut ? shortcutView : s))
   const { models } = useSettings()
-  const usage = useUsage(open)
+  const usage = useUsage(open && !shortcut)
 
   const [aiGroup, setAiGroup] = useState<AiGroup | null>('text')
   const [fromAi, setFromAi] = useState(false)
@@ -74,6 +74,7 @@ export function PhoneSettingsPage({ open, onOpenJobs }: { open: boolean; onOpenJ
   }
 
   const backAction = (): (() => void) | undefined => {
+    if (shortcut) return closeKeyShortcut
     if (hearSheetOpen) return closeHearSheet
     if (fullPicking) return () => pickModel(null)
     if (pwaOpen) return () => openPwaSettings(false)

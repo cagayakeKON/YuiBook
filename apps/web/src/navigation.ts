@@ -14,8 +14,6 @@ export interface ReadTarget {
   /** 只有正文搜索命中遵循“点击搜索结果时”，收藏和查询回书沿用各自的动作。 */
   source?: 'search'
   word?: number
-  /** 打开以后先看声音的设置 */
-  sound?: boolean
 }
 
 const animated = () => typeof document.startViewTransition === 'function' && !prefersReducedMotion() && !document.hidden

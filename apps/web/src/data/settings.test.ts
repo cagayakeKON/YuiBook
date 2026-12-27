@@ -1,5 +1,23 @@
 import { beforeEach, expect, test } from 'vitest'
-import { mergePersistedSettings, normalizeThemeColor, readSettings, setSettings, themeFor, useSettings } from './settings.ts'
+import { mergePersistedSettings, normalizeThemeColor, placeOf, readSettings, screenOf, setSettings, themeFor, useSettings } from './settings.ts'
+
+test('Android 和 iPhone 共用手机背景偏好，与 iPad、电脑分开，主题色仍通用', () => {
+  for (const device of ['android', 'iphone', 'ipad', 'windows'] as const) {
+    const screen = screenOf(device)
+    expect(placeOf('phoneBackground', screen)).toBe(device === 'ipad' ? 'ipad' : device === 'windows' ? 'computer' : 'phone')
+    expect(placeOf('themeColor', screen)).toBe('all')
+  }
+})
+
+test('手机背景独立于主题色，旧版本和损坏偏好回到渐变', () => {
+  const initial = useSettings.getInitialState()
+  for (const phoneBackground of ['gradient', 'flat', 'tint'] as const) {
+    expect(readSettings({ phoneBackground })).toEqual({ phoneBackground })
+    expect(mergePersistedSettings({ phoneBackground, themeColor: '#589bee' }, initial)).toMatchObject({ phoneBackground, themeColor: '#589bee' })
+  }
+  expect(readSettings({ phoneBackground: 'bad' })).toEqual({})
+  for (const saved of [{}, { phoneBackground: 'bad' }]) expect(mergePersistedSettings(saved, initial).phoneBackground).toBe('gradient')
+})
 
 beforeEach(() => {
   useSettings.setState(useSettings.getInitialState())

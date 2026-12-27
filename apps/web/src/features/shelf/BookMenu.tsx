@@ -7,6 +7,7 @@ import { ActionMenu, type MenuControl, Seal, scrollToTop, toast } from '../../ui
 import { useCloudBook } from '../cloud/index.ts'
 import { player } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
+import { openShelfRecording } from '../sound/index.ts'
 import { bookActions, bookMenu, changeCover, editBook } from './actions.ts'
 import { PhoneMenu } from './PhoneMenu.tsx'
 import { useRemoveBook } from './RemoveBookDialog.tsx'
@@ -66,7 +67,7 @@ export function BookMenu() {
           saved > 0 && { testId: ids.shelf.menuFavorites, icon: 'bookmark', label: t('menu.favorites', { count: saved }), onSelect: () => go(`${paths.favorites}?book=${encodeURIComponent(book.id)}`) },
         ],
         [
-          { testId: ids.shelf.menuAudio, icon: 'audio', label: book.recording ? t('menu.audioSettings') : t('menu.uploadAudio'), onSelect: () => go(paths.read(book.id), { state: { sound: true } }) },
+          { testId: ids.shelf.menuAudio, icon: 'audio', label: book.recording ? t('menu.audioSettings') : t('menu.uploadAudio'), onSelect: () => openShelfRecording(book) },
           { testId: ids.shelf.menuPrepare, icon: 'spark', label: t('menu.prepare'), onSelect: () => openPrepare({ bookId: book.id }) },
           away?.state === 'away' && { testId: ids.shelf.menuDownload, icon: 'download', label: t('menu.download', { size: away.total }), onSelect: away.act },
         ],

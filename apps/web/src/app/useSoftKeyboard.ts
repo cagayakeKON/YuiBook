@@ -24,7 +24,7 @@ function isEditable(el: Element | null): boolean {
  * - 手机浏览器与 PWA 仅在焦点位于可编辑控件且 visualViewport 高度明显收缩时判定为软键盘展开，
  *   避免仅凭聚焦把硬件键盘误判为软键盘。
  */
-export function useSoftKeyboard(): boolean {
+export function useSoftKeyboard(active = true): boolean {
   const [open, setOpen] = useState(() => (typeof document !== 'undefined' ? document.documentElement.dataset.ime === 'open' : false))
   const baseline = useRef<{ orient: 'p' | 'l'; height: number }>({
     orient: typeof window !== 'undefined' && window.innerWidth > window.innerHeight ? 'l' : 'p',
@@ -32,6 +32,7 @@ export function useSoftKeyboard(): boolean {
   })
 
   useEffect(() => {
+    if (!active) return
     const native = isAndroidNative()
     const compute = () => {
       const phone = window.innerWidth <= PHONE_MAX_WIDTH
@@ -66,15 +67,16 @@ export function useSoftKeyboard(): boolean {
       document.removeEventListener('focusin', compute)
       document.removeEventListener('focusout', compute)
     }
-  }, [])
+  }, [active])
 
   useEffect(() => {
+    if (!active) return
     if (open) document.documentElement.dataset.keyboard = 'open'
     else delete document.documentElement.dataset.keyboard
     return () => {
       delete document.documentElement.dataset.keyboard
     }
-  }, [open])
+  }, [open, active])
 
   return open
 }

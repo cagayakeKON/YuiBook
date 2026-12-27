@@ -56,6 +56,33 @@ test('选系统朗读就不花钱，以后也不再问；在设置里能换回�
   await app.reader.openSound()
   await app.reader.sound.setup.click()
   await expect(app.settings.model('speech')).toHaveAttribute('data-model', 'system')
+  if ((app.page.viewportSize()?.width ?? 0) < 600) {
+    await app.settings.back.click()
+    await app.settings.section('keys').click()
+    await expect(app.settings.page).toBeVisible()
+    await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
+    await app.settings.back.click()
+    await expect(app.settings.page).toHaveCount(0)
+    await expect(app.settings.section('keys')).toBeVisible()
+  }
+})
+
+test('手机从声音面板直达密钥，返回保留面板，点底栏可离开阅读', async ({ app, page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 600, '手机密钥快捷入口')
+  await app.start('/read/rasho')
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  await app.reader.openSound()
+  await app.reader.sound.setup.click()
+  await expect(app.settings.dialog).toHaveCount(0)
+  await expect(app.settings.page).toBeVisible()
+  await expect(app.settings.key('openrouter').enter).toBeVisible()
+  await page.goBack()
+  await expect(app.settings.root).toHaveCount(0)
+  await expect(app.reader.sound.setup).toBeInViewport()
+  await app.reader.sound.setup.click()
+  await app.nav.shelf.click()
+  await expect(app.shelf.root).toBeVisible()
+  await expect(app.settings.root).toHaveCount(0)
 })
 
 test('连续播放时没有网：停在那一句，说为什么，可以用系统朗读接着听', async ({ app, services }) => {

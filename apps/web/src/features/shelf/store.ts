@@ -15,6 +15,7 @@ interface ShelfState {
   searching: boolean
   limit: number
   beforeSearch: number
+  phoneFilters?: Pick<ShelfState, 'filter' | 'phoneStatus' | 'phoneSort'>
   quote: number
 }
 export const useShelf = create<ShelfState>(() => ({ order: [], filter: 'all', sort: 'recent', phoneSort: 'recent', phoneStatus: 'all', list: false, translation: true, query: '', searching: false, limit: 8, beforeSearch: 0, quote: 0 }))
@@ -26,10 +27,13 @@ export function shelfResults<T>(hits: readonly T[], limit: number) {
   return { rows: hits.slice(0, limit), next: limit < hits.length ? (limit < batch ? batch : limit + batch) : null }
 }
 
-export const endShelfSearch = () => setShelf({ searching: false, query: '', limit: 8 })
+export const endShelfSearch = () => setShelf({ ...useShelf.getState().phoneFilters, phoneFilters: undefined, searching: false, query: '', limit: 8 })
 export const startShelfSearch = () => setShelf({ searching: true, beforeSearch: document.querySelector('main')?.scrollTop ?? 0 })
 /** 首页点搜索要能找到所有书，包括上次在书库里筛掉的。 */
-export const startPhoneSearch = () => setShelf({ searching: true, filter: 'all', phoneStatus: 'all', query: '', limit: 8, beforeSearch: document.querySelector('main')?.scrollTop ?? 0 })
+export const startPhoneSearch = () => {
+  const { filter, phoneStatus, phoneSort } = useShelf.getState()
+  setShelf({ searching: true, phoneFilters: { filter, phoneStatus, phoneSort }, filter: 'all', phoneStatus: 'all', query: '', limit: 8 })
+}
 
 /** 新来的书放最前面，移除了的去掉 */
 export const spineOrder = (order: string[], books: Book[], recent: Book[]): string[] => {

@@ -21,10 +21,25 @@ try {
   await expect(by(id.preview)).toHaveCount(0)
   await expect(by(id.nativeLanguage)).toBeInViewport()
   await capture('home')
-  for (const trigger of [id.nativeLanguage, id.language, id.colors, id.displayMode]) {
+  for (const trigger of [id.nativeLanguage, id.language]) {
+    await by(trigger).click()
+    await expect(by(trigger)).toHaveAttribute('aria-expanded', 'true')
+    await expect(by(id.sheet)).toHaveCount(0)
+    await expect(by(id.preview)).toHaveCount(0)
+    await capture(trigger)
+    back()
+    await expect(by(trigger)).toHaveAttribute('aria-expanded', 'false')
+    await expect(by(trigger)).toBeFocused()
+  }
+  for (const trigger of [id.colors, id.displayMode]) {
     await by(trigger).click()
     await expect(by(id.sheet)).toBeVisible()
     if (trigger === id.colors) {
+      for (const mode of ['tint', 'flat', 'gradient']) {
+        await item(id.phoneBackground, mode).click()
+        await expect(item(id.phoneBackground, mode)).toHaveAttribute('aria-pressed', 'true')
+        await expect(by(id.page)).toHaveCSS('background-image', mode === 'gradient' ? /gradient/ : 'none')
+      }
       await item(id.themeColor, 'forest').click()
       await expect(item(id.themeColor, 'forest')).toHaveAttribute('aria-checked', 'true')
       await expect(by(id.themeColorCustom)).toBeInViewport()
@@ -103,7 +118,34 @@ try {
   await by(id.displayMode).click()
   await item(id.theme, 'system').click()
   await by(id.sheetClose).click()
-  console.log('PASS  手机设置六个二级页、四个选择面板、系统返回、配色和两家服务的密钥输入')
+  await by(ids.app.tabs).getByTestId(ids.app.navLookup).click()
+  const query = '雨上がりの小さな水たまり'
+  await by(ids.lookup.input).fill(query)
+  await by(ids.lookup.submit).click()
+  const setup = by(ids.explain.settings)
+  await setup.click()
+  await expect(by(id.dialog)).toHaveCount(0)
+  await expect(by(id.page)).toBeVisible()
+  await expect(by(ids.app.tabs).getByTestId(ids.app.settings)).toHaveAttribute('aria-current', 'page')
+  await capture('shortcut')
+  await item(id.keyEnter, 'deepgram').click()
+  await by(id.keyInput).click()
+  await expect.poll(keyboard).toBe('open')
+  await expect(by(id.keyConnect)).toBeInViewport({ ratio: 0.95 })
+  back()
+  await expect.poll(keyboard).not.toBe('open')
+  await expect(by(id.keyInput)).toBeVisible()
+  back()
+  await expect(by(id.page)).toHaveCount(0)
+  await expect(setup).toBeInViewport()
+  await expect(by(ids.lookup.page)).toContainText(query)
+  await capture('shortcut-return')
+  await setup.click()
+  await by(id.back).click()
+  await expect(by(id.page)).toHaveCount(0)
+  await expect(setup).toBeVisible()
+  console.log('PASS  查询快捷进入手机服务密钥，系统返回先收键盘，系统返回和页头返回均恢复原查询')
+  console.log('PASS  手机设置六个二级页、语言行内展开、主题色和显示模式面板、系统返回、配色和两家服务的密钥输入')
 } finally {
   await device.close()
 }

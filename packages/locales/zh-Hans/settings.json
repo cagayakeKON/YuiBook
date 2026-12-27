@@ -321,6 +321,7 @@
     "error": "只保存并显示错误"
   },
   "phone": {
+    "background": { "label": "背景样式", "gradient": "渐变", "tint": "淡色页头", "flat": "统一底色" },
     "previewLabel": "阅读预览",
     "themeLabel": "显示模式",
     "done": "完成",

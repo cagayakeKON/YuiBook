@@ -126,7 +126,7 @@ test('从目录打开“提前准备”，目录先收起来；按返回只关�
   await expect(app.shelf.root).toBeVisible()
 })
 
-test('还没有接上 AI：说明原因，能去设置；接上以后自己去查', async ({ app, services }) => {
+test('还没有接上 AI：说明原因，能去设置；接上以后自己去查', async ({ app, page, services }) => {
   const reader = await start(app, { key: false })
   await reader.seeDetails('c002-0002', 0)
   await expect(reader.explain.trouble('key')).toBeVisible()
@@ -135,10 +135,35 @@ test('还没有接上 AI：说明原因，能去设置；接上以后自己去�
   await app.settings.typeKey.fill(GOOD.openrouter)
   await app.settings.connect.click()
   await expect(app.settings.key('openrouter').row).toHaveAttribute('data-state', 'on')
-  if (await app.settings.back.isVisible()) await app.settings.back.click()
-  await app.settings.close.click()
+  if ((page.viewportSize()?.width ?? 0) < 600) {
+    await expect(app.settings.page).toBeVisible()
+    await expect(app.settings.dialog).toHaveCount(0)
+    await page.goBack()
+  } else {
+    await expect(app.settings.dialog).toBeVisible()
+    await app.settings.close.click()
+  }
+  await expect(app.settings.root).toBeHidden()
   await expect(reader.translation).toContainText('的译文。')
   expect(askedIn(services)).toHaveLength(1)
+})
+
+test('手机从提前准备进入密钥，返回仍在提前准备，再返回才关闭窗口', async ({ app, page, services }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 600, '手机密钥快捷入口')
+  const reader = await start(app, { key: false })
+  await reader.showHeader()
+  await reader.contents.open.click()
+  await reader.contents.prepare('c002').click()
+  await app.prepare.setup.click()
+  await expect(app.settings.page).toBeVisible()
+  await expect(app.settings.dialog).toHaveCount(0)
+  await app.settings.back.click()
+  await expect(app.settings.root).toHaveCount(0)
+  await expect(app.prepare.setup).toBeInViewport()
+  await page.goBack()
+  await expect(app.prepare.dialog).toBeHidden()
+  await expect(reader.root).toBeVisible()
+  expect(services.chats).toHaveLength(0)
 })
 
 test('额度用完、不肯回答：各有各的说法，好了以后能再查', async ({ app, services }) => {

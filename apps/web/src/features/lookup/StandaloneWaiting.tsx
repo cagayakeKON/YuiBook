@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { detectLanguage } from '@yuibook/languages'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -18,6 +19,7 @@ import { OtherLanguages } from './Waiting.tsx'
 const Sheet = styled('div')({
   background: role('paper'),
   borderRadius: corner.surface,
+  '@media (max-width:599.95px)': { '&&': { background: 'transparent', padding: '14px 0', borderRadius: 0 }, '& h1': { fontSize: 'clamp(28px,9.5vw,40px)', lineHeight: 1.3 }, '& p': { fontSize: typeSize.body, lineHeight: 1.65 } },
   padding: '18px 18px 20px',
   '@container lookup-main (min-width: 560px)': { padding: '22px 24px 24px' },
 })
@@ -72,6 +74,7 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
   const { t } = useTranslation(['lookup', 'explain'])
   const { query, image, status, error, key, native } = useLookup()
   const preferred = useNativeLang()
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const since = useStore(answering, (all) => (key ? (all[key]?.since ?? null) : null))
   const slow = useSlow(status === 'waiting' ? since : null)
   const failed = status === 'error' && error ? troubleOf(error) : null
@@ -106,7 +109,7 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
         )}
         {failed ? (
           <>
-            <Message>{failed === 'key' ? t('error.notConnected') : t(`explain:trouble.${failed}`)}</Message>
+            <Message>{failed === 'key' ? t(phone ? 'phone.notConnected' : 'error.notConnected') : t(`explain:trouble.${failed}`)}</Message>
             {!image && query && (
               <div style={{ marginTop: 12 }}>
                 <OtherLanguages key={query} query={query} native={native ?? preferred} />
@@ -136,7 +139,7 @@ export function StandaloneWaiting({ book }: { book: Book | undefined }) {
         )}
       </Sheet>
       {failed ? (
-        <StandaloneExamples native={native ?? preferred} />
+        !phone && <StandaloneExamples native={native ?? preferred} />
       ) : (
         <Sheet sx={{ mt: 2 }}>
           <SkeletonLines widths={[36, 92, 64]} />

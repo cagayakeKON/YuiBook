@@ -186,7 +186,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
             {t('common:action.cancel')}
           </Button>
           {keyless ? (
-            <Button testId={ids.prepare.setup} variant="filled" onClick={() => openSettings('keys')}>
+            <Button testId={ids.prepare.setup} variant="filled" onClick={() => openSettings('keys', dialog.close)}>
               {t('goKey')}
             </Button>
           ) : (

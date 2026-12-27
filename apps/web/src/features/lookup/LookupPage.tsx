@@ -22,7 +22,7 @@ const StandaloneFrame = styled('div')(({ theme }) => ({
   background: role('surface'),
   color: role('on-surface'),
   [theme.breakpoints.down('sm')]: {
-    background: phonePaper(264),
+    ...phonePaper(264),
     height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
     paddingBottom: 0,
   },

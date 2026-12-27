@@ -27,6 +27,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   /** 手动指定的整个应用主题色；null 表示跟随当前书 */
   themeColor: string | null
+  phoneBackground: 'gradient' | 'tint' | 'flat'
   slimRail: boolean
   /** 字号的档位，0 是合适的大小 */
   zoom: number
@@ -93,6 +94,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   nativeLang: z.custom<NativeCode>(isNativeLang),
   theme: z.enum(['system', 'light', 'dark']),
   themeColor: themeColorSchema,
+  phoneBackground: z.enum(['gradient', 'tint', 'flat']),
   slimRail: z.boolean(),
   zoom: z.number().int().min(ZOOM.min).max(ZOOM.max),
   bookFace: z.enum(['serif', 'sans']),
@@ -128,7 +130,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['phoneBackground', 'slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -138,7 +140,8 @@ export const placeOf = (key: string, screen: Screen): string => (BY_SCREEN.inclu
 export function mergePersistedSettings(persisted: unknown, current: Settings): Settings {
   const saved = persisted && typeof persisted === 'object' ? (persisted as Partial<Settings>) : {}
   const next = { ...current, ...saved }
-  return { ...next, themeColor: normalizeThemeColor(next.themeColor) }
+  const background = checks.phoneBackground.safeParse(next.phoneBackground)
+  return { ...next, phoneBackground: background.success ? background.data : current.phoneBackground, themeColor: normalizeThemeColor(next.themeColor) }
 }
 
 export const useSettings = create<Settings>()(
@@ -148,6 +151,7 @@ export const useSettings = create<Settings>()(
       nativeLang: null,
       theme: 'system',
       themeColor: null,
+      phoneBackground: 'gradient',
       slimRail: false,
       zoom: 0,
       bookFace: 'serif',

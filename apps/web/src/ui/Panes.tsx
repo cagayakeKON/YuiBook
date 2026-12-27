@@ -2,7 +2,7 @@ import MuiDialog from '@mui/material/Dialog'
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
-import { ellipsis, fadeBelow, motion, PHONE_TABS_SPACE, radius, role, SAFE_BOTTOM, SAFE_TOP, visuallyHidden } from '../theme/index.ts'
+import { ellipsis, fadeBelow, motion, radius, role, SAFE_BOTTOM, SAFE_TOP } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
@@ -18,9 +18,7 @@ export interface Pane<K extends string> {
   summary: { text: string; bad?: boolean }[]
 }
 interface PaneDialogProps<K extends string> {
-  /** 独立页面由路由负责退出，分类和详情仍然逐层返回。 */
-  page?: boolean
-  testIds: { page?: string; dialog: string; pane: string; back: string; close: string }
+  testIds: { dialog: string; pane: string; back: string; close: string }
   labels: { back: string; close: string }
   open: boolean
   title: string
@@ -35,13 +33,13 @@ interface PaneDialogProps<K extends string> {
 }
 
 /** 分很多类的弹窗。宽的时候左边是分类，右边是内容；窄的时候占满屏幕，先看分类，再点进去 */
-export function PaneDialog<K extends string>({ page = false, testIds, labels, open, title, panes, pane, onPane, onClose, inner, children }: PaneDialogProps<K>) {
+export function PaneDialog<K extends string>({ testIds, labels, open, title, panes, pane, onPane, onClose, inner, children }: PaneDialogProps<K>) {
   const id = useId()
   const withToast = useToastOpen()
   const wide = useMediaQuery(TWO, { noSsr: true })
   const now = panes.find((p) => p.id === pane) ?? (wide ? panes[0] : undefined)
   const back = inner ? inner.onBack : !wide && now ? () => onPane(null) : undefined
-  useBackLayers(open ? (page ? 0 : 1) + (!wide && now ? 1 : 0) + (inner ? 1 : 0) : 0, back ?? onClose)
+  useBackLayers(open ? 1 + (!wide && now ? 1 : 0) + (inner ? 1 : 0) : 0, back ?? onClose)
   // 换了一层，原来的按钮没有了。让键盘停在“返回”上，没有“返回”就停在内容上，不然按 Esc 没有反应
   const backButton = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -76,34 +74,16 @@ export function PaneDialog<K extends string>({ page = false, testIds, labels, op
   )
   const header = (
     <header>
-      {/* 整页点进某一类以后，大标题只给读屏听 */}
-      {page && back && <HiddenTitle>{title}</HiddenTitle>}
       {back && <IconButton ref={backButton} testId={testIds.back} icon="back" label={labels.back} onClick={back} />}
-      {page && !back ? <PageTitle id={id}>{title}</PageTitle> : wide ? <h3>{inner?.title ?? now?.title}</h3> : <h2 id={id}>{inner?.title ?? now?.title ?? title}</h2>}
-      {!page && <IconButton testId={testIds.close} icon="close" label={labels.close} onClick={onClose} />}
+      {wide ? <h3>{inner?.title ?? now?.title}</h3> : <h2 id={id}>{inner?.title ?? now?.title ?? title}</h2>}
+      <IconButton testId={testIds.close} icon="close" label={labels.close} onClick={onClose} />
     </header>
   )
   const content = (
-    <Body as={page ? 'main' : 'div'} aria-labelledby={page ? id : undefined} data-toast={withToast ? '' : undefined} key={depth} ref={body} tabIndex={-1}>
+    <Body data-toast={withToast ? '' : undefined} key={depth} ref={body} tabIndex={-1}>
       {now ? children(now.id) : list}
     </Body>
   )
-  if (page) {
-    return (
-      <Root
-        data-testid={testIds.page}
-        data-page=""
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape' || e.defaultPrevented || !back || !e.currentTarget.contains(e.target as Node)) return
-          e.preventDefault()
-          back()
-        }}
-      >
-        {header}
-        {content}
-      </Root>
-    )
-  }
   return (
     <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog} transitionDuration={{ enter: 0, exit: 120 }}>
       <Root>
@@ -130,31 +110,12 @@ function ToastPlace() {
 }
 
 const TWO = '(min-width:720px)'
-const PageTitle = styled('h1')(({ theme }) => ({ ...theme.typography.h1, flex: 1, ...ellipsis }))
-const HiddenTitle = styled('h1')(visuallyHidden)
 const Root = styled('div')({
   display: 'flex',
   flex: 1,
   minHeight: 0,
   '& > aside': { width: 'clamp(232px, 26%, 280px)', flex: 'none', padding: '28px 12px 16px', background: role('surface-container'), overflow: 'hidden auto', '& > h2': { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '0 16px 20px' } },
-  '&:not([data-page]) > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
-  '&[data-page]': {
-    // 底栏和播放器不覆盖可滚动区域，键盘聚焦的按钮也要完整可见。
-    height: `calc(100% - ${PHONE_TABS_SPACE} - var(--bar-space, 0px))`,
-    flexDirection: 'column',
-    background: role('surface'),
-    color: role('on-surface'),
-    '& > header': {
-      padding: `${SAFE_TOP} 16px 0`,
-      minHeight: `calc(60px + ${SAFE_TOP})`,
-      '&:has(> button)': { paddingLeft: 8 },
-      '&::after': fadeBelow(role('surface')),
-    },
-    '& > main': {
-      padding: '8px 16px 24px',
-      '&[data-toast]': { paddingBottom: 108, scrollPaddingBottom: 108 },
-    },
-  },
+  '& > main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: role('surface-container-low') },
   '& header': {
     position: 'relative',
     zIndex: 1,

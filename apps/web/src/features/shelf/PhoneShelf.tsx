@@ -1,10 +1,10 @@
 import { styled } from '@mui/material/styles'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, faceOf } from '../../data/index.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, hideScrollbar, PHONE_TABS_SPACE, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden } from '../../theme/index.ts'
+import { corner, ellipsis, hideScrollbar, PHONE_TABS_SPACE, phoneBase, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden } from '../../theme/index.ts'
 import { Button, Icon, IconButton, Page, Pressable, useBackLayer, useKeepScroll } from '../../ui/index.ts'
 import { StandaloneHint } from '../pwa/index.ts'
 import { Jacket } from './Carousel.tsx'
@@ -26,6 +26,8 @@ const Screen = styled(Page)({
   '& > .page-inner > :not(header)': { scrollMarginTop: 'var(--head)' },
   scrollSnapType: 'y mandatory',
   background: `color-mix(in srgb, ${role('paper')} 68%, ${role('surface-container-low')})`,
+  ...phoneBase,
+  'html[data-phone-background=flat] & > .page-inner, html[data-phone-background=tint] & > .page-inner': { backgroundImage: 'none' },
   overscrollBehaviorY: 'contain',
   '& > .page-inner': {
     padding: 0,
@@ -38,6 +40,7 @@ const Screen = styled(Page)({
   '@media (max-height:630px)': { '--space': '5px', '--type': '17px', '--peek': '62px', '--action': '44px', '--row': '38px', '--dots': '14px' },
 })
 const Header = styled('header')({
+  backgroundColor: 'var(--phone-header, transparent)',
   position: 'sticky',
   top: 0,
   zIndex: 3,
@@ -47,7 +50,7 @@ const Header = styled('header')({
   padding: `${SAFE_TOP} var(--edge) 0`,
   '& > div': { flex: 1, minWidth: 0, '& > [role=img]': { fontSize: 'clamp(19px,6.5cqi,26px)' } },
   '& > div > button': { color: role('on-surface') },
-  '&[data-up]': { paddingInline: '12px 20px', paddingTop: `calc(14px + ${SAFE_TOP})`, backgroundColor: role('paper') },
+  '&[data-up]': { paddingInline: '12px 20px', paddingTop: `calc(14px + ${SAFE_TOP})`, backgroundColor: `var(--phone-header, ${role('paper')})` },
   '&[data-up] > div': { flex: 'none', marginLeft: 'auto', '& > [role=img]': { display: 'none' } },
   '& h1': { ...ellipsis, fontSize: typeSize.titleSmall, marginLeft: 4 },
   '&:not([data-up]) h1': visuallyHidden,
@@ -94,6 +97,30 @@ export function PhoneShelf({ bar, books, open }: { bar: ReactNode; books: Book[]
   const [up, setUp] = useState(false)
   const searching = useShelf((s) => s.searching)
   const expanded = up || !open || searching
+  // 书库的位置相对封面下沿。Android 收键盘和恢复底栏可能分两帧改变封面高度。
+  const libraryOffset = useRef(0)
+  const wasSearching = useRef(false)
+  useLayoutEffect(() => {
+    const returning = wasSearching.current && !searching
+    wasSearching.current = searching
+    const hero = home.current
+    const main = hero?.closest('main')
+    if (!returning || !hero || !main) return
+    const offset = libraryOffset.current
+    const restore = () => main.scrollTo({ top: up ? hero.offsetHeight + offset : 0, behavior: 'instant' })
+    restore()
+    if (!up) return
+    const resize = new ResizeObserver(restore)
+    resize.observe(hero)
+    // 下一次主动操作后不再校正，避免转屏时把人拉回上一次搜索的位置。
+    const stop = () => resize.disconnect()
+    const events = ['pointerdown', 'wheel', 'keydown'] as const
+    for (const event of events) main.addEventListener(event, stop, { once: true })
+    return () => {
+      stop()
+      for (const event of events) main.removeEventListener(event, stop)
+    }
+  }, [searching, up])
   const drag = useRef<number | null>(null)
   const scroll = (show: boolean) => {
     const hero = home.current
@@ -113,7 +140,9 @@ export function PhoneShelf({ bar, books, open }: { bar: ReactNode; books: Book[]
       testId={ids.shelf.page}
       scrollRef={keep}
       onScroll={(e) => {
+        if (searching) return
         const height = home.current?.offsetHeight ?? 0
+        libraryOffset.current = Math.max(0, e.currentTarget.scrollTop - height)
         setUp(height > 0 && e.currentTarget.scrollTop > height * 0.5)
       }}
       onKeyDown={(e) => {

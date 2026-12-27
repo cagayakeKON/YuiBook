@@ -808,11 +808,17 @@ async function settingsSheets(app: App, mode: 'light' | 'dark' | 'pseudo' | 'en'
   if (!(await app.settings.phone.isVisible())) return
   for (const key of ['native', 'language', 'displayMode'] as const) {
     await app.settings[key].click()
-    await expect(app.settings.sheet).toBeVisible()
+    if (key === 'displayMode') await expect(app.settings.sheet).toBeVisible()
+    else {
+      await expect(app.settings[key]).toHaveAttribute('aria-expanded', 'true')
+      await expect(app.settings.sheet).toHaveCount(0)
+      await expect(app.settings.preview).toHaveCount(0)
+    }
     await app.page.evaluate(() => document.fonts.ready)
     if (mode === 'light' || mode === 'dark') expect.soft(await axeProblems(app.page), key).toEqual([])
     expect.soft(await layoutProblems(app.page, { pseudo: mode === 'pseudo' }), key).toEqual([])
-    await app.settings.sheetClose.click()
+    if (key === 'displayMode') await app.settings.sheetClose.click()
+    else await app.settings[key].click()
     await expect(app.settings[key]).toBeFocused()
   }
 }

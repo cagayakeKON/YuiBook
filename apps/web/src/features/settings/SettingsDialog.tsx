@@ -202,7 +202,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       title={t('title')}
       panes={panes}
       pane={pwaOpen ? 'look' : section}
-      onPane={showSection}
+      onPane={(next) => (narrow && next === 'keys' ? openSettings('keys', onClose) : showSection(next))}
       onClose={onClose}
       inner={inner}
     >

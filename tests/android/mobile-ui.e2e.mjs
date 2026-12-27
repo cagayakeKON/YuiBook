@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { ids, partOf } from '../../apps/web/src/testids.ts'
-import { adb, adbHost, coldStart, ensureSerial, rootDir } from './helper.mjs'
+import { adb, adbHost, coldStart, ensureSerial, mainActivity, rootDir } from './helper.mjs'
 
 const screenshotDir = join(rootDir, 'apps/android/output/mobile-e2e-screenshots')
 mkdirSync(screenshotDir, { recursive: true })
@@ -129,6 +129,47 @@ async function run() {
     await expect(by(ids.reader.page)).toBeHidden()
     console.log('已保存手机主页截图:', capture('shelf-home'))
 
+    // 从书架打开录音对话框，系统文件选择器取消后保留弹窗，系统返回才回到书架。
+    const shelfUrl = page.url()
+    await by(ids.shelf.more).click()
+    await by(ids.shelf.menuAudio).click()
+    await expect(by(ids.sound.dialog)).toContainText('夢十夜')
+    await expect(by(ids.sound.replace)).toBeVisible()
+    adb('input', 'keyevent', 'KEYCODE_BACK')
+    await expect(by(ids.sound.dialog)).toBeHidden()
+    await swipeCover(-1)
+    await expect(shelf).toHaveAttribute('data-id', 'rasho')
+    await by(ids.shelf.more).click()
+    await by(ids.shelf.menuAudio).click()
+    await expect(by(ids.sound.dialog)).toContainText('羅生門')
+    await expect(by(ids.reader.page)).toBeHidden()
+    await expect(by(ids.sound.dialogSubmit)).toBeDisabled()
+    capture('shelf-recording')
+    await tapElement(page, by(ids.sound.pickSound))
+    // Activity 已恢复不代表窗口已能接收返回键，等实际焦点交接完成再发下一次按键。
+    const focusedWindow = () => {
+      // WindowManager 可能先列出上次 ANR 的快照，且显示器已切换时按键焦点还在交接。
+      const input = adb('dumpsys', 'input')
+      if (input.includes('FocusedWindows:')) return input.match(/FocusedWindows:\s+displayId=0, name='([^']+)'/)?.[1] ?? ''
+      return adb('dumpsys', 'window', 'displays')
+        .split('\n')
+        .find((line) => line.includes('mCurrentFocus'))
+    }
+    await expect.poll(focusedWindow, { timeout: 20000 }).toMatch(/documentsui|resolveractivity|chooseractivity/i)
+    adb('input', 'keyevent', 'KEYCODE_BACK')
+    await expect.poll(focusedWindow, { timeout: 20000 }).toContain(mainActivity)
+    await expect.poll(() => page.evaluate(() => document.visibilityState === 'visible' && document.hasFocus())).toBe(true)
+    await expect(by(ids.sound.dialog)).toBeVisible()
+    adb('input', 'keyevent', 'KEYCODE_BACK')
+    await expect(by(ids.sound.dialog)).toBeHidden()
+    await expect(by(ids.shelf.art)).toBeInViewport()
+    await expect(shelf).toHaveAttribute('data-id', 'rasho')
+    await expect(by(ids.reader.page)).toBeHidden()
+    expect(page.url()).toBe(shelfUrl)
+    await swipeCover(1)
+    await expect(shelf).toHaveAttribute('data-id', 'yume')
+    console.log('✓ 书架录音选择器、取消和系统返回')
+
     // 3. 场景一：书架搜索 + 真实软键盘
     await by(ids.shelf.phoneSearch).click()
     await expect(by(ids.shelf.search)).toBeVisible()
@@ -155,6 +196,35 @@ async function run() {
     await expect(by(ids.shelf.search)).toHaveValue('夢')
     await expect(by(ids.app.tabs)).toBeVisible()
     await by(ids.shelf.searchToggle).click()
+    await expect(by(ids.shelf.art)).toBeInViewport()
+
+    // 从全部小说进入搜索，键盘弹出时直接取消，窗口变高的过程中也不能露出封面。
+    await by(ids.shelf.expand).click()
+    const main = by(ids.shelf.page)
+    await expect(by(ids.shelf.art)).not.toBeInViewport()
+    await expect.poll(() => main.evaluate((el) => el.scrollTop >= el.querySelector('[data-anchor="open"]').parentElement.offsetHeight - 1)).toBe(true)
+    const before = await main.evaluate((el) => el.scrollTop)
+    await tapElement(page, by(ids.shelf.phoneSearch))
+    await expect(by(ids.shelf.search)).toBeVisible()
+    await tapElement(page, by(ids.shelf.search))
+    await waitForIme(page, true)
+    const frames = main.evaluate(async (el) => {
+      const visible = []
+      while (visible.length < 10) {
+        await new Promise(requestAnimationFrame)
+        const header = el.querySelector('header')
+        if (header && !header.hasAttribute('data-search')) {
+          visible.push(el.querySelector('[data-anchor="open"]').getBoundingClientRect().bottom > header.getBoundingClientRect().bottom + 1)
+        }
+      }
+      return visible
+    })
+    await tapElement(page, by(ids.shelf.searchToggle))
+    await expect(by(ids.shelf.search)).toBeHidden()
+    await waitForIme(page, false)
+    expect(await frames).toEqual(Array(10).fill(false))
+    await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBe(before)
+    console.log('✓ 搜索取消与收键盘连续十帧不露出封面，恢复书库原位')
 
     // 4. 场景二：进入收藏页，验证一栏单词行、＋按钮、齿轮设置与排序、横滑切分类
     await by(ids.app.tabs).getByTestId(ids.app.navFavorites).click()
@@ -247,13 +317,12 @@ async function run() {
     await by(ids.favorites.filter).click()
     await expect(by(ids.favorites.filterPanel)).toBeVisible()
     await expect(by(ids.favorites.searchSource)).toHaveCount(0)
-    const sheetWidth = await page.evaluate((panelId) => {
-      const el = document.querySelector(`[data-testid="${panelId}"]`)
-      return el ? Math.round(el.getBoundingClientRect().width) : 0
-    }, ids.favorites.filterPanel)
-    console.log('全部来源底部面板宽度(CSS px):', sheetWidth)
-    expect(sheetWidth).toBeGreaterThanOrEqual(Math.min(380, initial.innerWidth))
-    expect(sheetWidth).toBeLessThanOrEqual(initial.innerWidth)
+    // 1280 像素、3 倍密度时，innerWidth 截断成 426，面板实际宽 426⅔。用物理像素核对左右两边。
+    const edges = await by(ids.favorites.filterPanel).evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return [Math.round(rect.left * devicePixelRatio), Math.round(rect.right * devicePixelRatio)]
+    })
+    expect(edges).toEqual([0, initial.native.webViewWidthPx])
     const sourceShot = capture('favorites-source-sheet')
     console.log('已保存来源底部面板截图:', sourceShot)
     await by(ids.favorites.filterSearchToggle).click()

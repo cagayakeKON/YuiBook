@@ -15,7 +15,7 @@ import { Floating, Icon, IconButton, type IconName, Pressable, RadioGroup, Radio
 import { useCloudBook } from '../cloud/index.ts'
 import { openVoices, player, setGap, setLoop, setRate, useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
-import { openSettings } from '../settings/index.ts'
+import { openSettings, phoneSettings } from '../settings/index.ts'
 import { AlignRow, chaptersAligned } from './AlignRow.tsx'
 import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
@@ -92,7 +92,6 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
   const message = useToastOpen()
   const [, refresh] = useState(0)
   useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
-  const { remove, copy, save } = useRecording(book)
   const { recording } = book
   const away = useCloudBook(book)
   const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
@@ -107,6 +106,11 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
     open()
   }
   const pick = leaving(() => openRecording(book.id))
+  const setupSpeech = () => {
+    // 手机填完密钥后仍回到这个声音面板。
+    if (speech !== 'key' || !phoneSettings()) onLeave()
+    openSettings(speech === 'key' ? 'keys' : 'models')
+  }
   const about = (r: Recording) => {
     const duration = t('fileTotal', { time: clock(r.duration) })
     if (job && job.state !== 'done') return duration
@@ -150,7 +154,7 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
       </RadioGroup>
       {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
-        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={leaving(() => openSettings(speech === 'key' ? 'keys' : 'models'))} />
+        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={setupSpeech} />
       ) : (
         aloud && (
           <>
@@ -184,14 +188,30 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
         <>
           <hr />
           <h3>{t('manage')}</h3>
-          <AlignRow book={book} recording={recording} onOpen={onLeave} />
-          <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
-          <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
-          <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
-          <Action testId={ids.sound.replace} icon="swap" label={t('replace')} onClick={pick} />
-          <Action testId={ids.sound.remove} icon="delete" danger label={t('remove')} onClick={remove} />
+          <RecordingActions book={book} onLeave={onLeave} onCorrect={onCorrect} />
         </>
       )}
     </Root>
+  )
+}
+
+/** 书架和阅读共用录音操作，播放速度、循环等控制只在阅读器里显示。 */
+export function RecordingActions({ book, onLeave, onCorrect }: { book: Book; onLeave(): void; onCorrect(): void }) {
+  const { t } = useTranslation('sound')
+  const { remove, copy, save } = useRecording(book)
+  if (!book.recording) return null
+  const replace = () => {
+    onLeave()
+    openRecording(book.id)
+  }
+  return (
+    <>
+      <AlignRow book={book} recording={book.recording} onOpen={onLeave} />
+      <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
+      <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
+      <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
+      <Action testId={ids.sound.replace} icon="swap" label={t('replace')} onClick={replace} />
+      <Action testId={ids.sound.remove} icon="delete" danger label={t('remove')} onClick={remove} />
+    </>
   )
 }

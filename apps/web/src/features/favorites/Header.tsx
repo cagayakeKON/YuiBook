@@ -41,7 +41,7 @@ const Search = styled(SearchField)(({ theme }) => ({
   // 看得见的矮一点，上下各多点得到一点
   '&&::after': { content: '""', position: 'absolute', zIndex: -1, inset: '-2px 0' },
   isolation: 'isolate',
-  [theme.breakpoints.down('sm')]: { '&&': { flex: 1, maxWidth: 'none', minHeight: 44, height: 44, fontSize: typeSize.body } },
+  [theme.breakpoints.down('sm')]: { '&&': { flex: 1, maxWidth: 'none', minHeight: 46, height: 46, fontSize: typeSize.body, paddingInline: 2, gap: 2, '& > button': { width: 44, height: 44, '&::after': { inset: 0 } } } },
 }))
 const SearchRow = styled('div')({
   flex: 'none',
@@ -189,7 +189,18 @@ export function Header({ concealed, onConceal, all, found, shown, filter, sample
     })
   // 标题的位置让给了别的，读屏软件还是要知道这是哪一页
   const hiddenTitle = <Hidden>{t('title')}</Hidden>
-  const field = <Search testId={ids.favorites.search} label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={filter.query} onChange={(query) => favorites.filter({ query })} inputRef={input} {...(searching ? { onEscape: endSearch } : {})} />
+  const field = (
+    <Search
+      testId={ids.favorites.search}
+      label={t('search')}
+      placeholder={t('searchHint')}
+      clearLabel={t('common:action.clear')}
+      value={filter.query}
+      onChange={(query) => favorites.filter({ query })}
+      inputRef={input}
+      {...(searching ? { onEscape: endSearch, startAdornment: <IconButton testId={ids.favorites.searchClose} icon="back" label={t('searchEnd')} onClick={endSearch} /> } : {})}
+    />
+  )
   const openSearch = <IconButton ref={opener} testId={ids.favorites.searchOpen} icon="search" iconSize={22} label={t('search')} onClick={() => setOpened(true)} />
   const source = <Source all={all} filter={filter} count={shown.length} brief={phone && picking !== null} />
   const order = t(`order.${filter.order}`)
@@ -265,7 +276,6 @@ export function Header({ concealed, onConceal, all, found, shown, filter, sample
         ) : searching ? (
           <>
             {hiddenTitle}
-            <IconButton testId={ids.favorites.searchClose} icon="back" label={t('searchEnd')} onClick={endSearch} />
             {field}
           </>
         ) : (
@@ -285,12 +295,7 @@ export function Header({ concealed, onConceal, all, found, shown, filter, sample
           </>
         )}
       </Top>
-      {picking && searching && (
-        <SearchRow>
-          <IconButton testId={ids.favorites.searchClose} icon="back" label={t('searchEnd')} onClick={endSearch} />
-          {field}
-        </SearchRow>
-      )}
+      {picking && searching && <SearchRow>{field}</SearchRow>}
       <Tools>
         <Kinds ref={kindsRef} data-slider={phone && bar ? '' : undefined} data-testid={ids.favorites.kinds} role="group" aria-label={t('kinds')}>
           {(['all', ...favoriteKinds] as const).map((kind) => {
@@ -327,7 +332,7 @@ export function Header({ concealed, onConceal, all, found, shown, filter, sample
           </>
         )}
       </Tools>
-      <DisplaySettings control={display} layout={layout} list={shown} chosen={chosen} columns={columns} order={filter.order} onColumns={onColumns} onOrder={onOrder} />
+      <DisplaySettings control={display} layout={layout} chosen={chosen} columns={columns} order={filter.order} onColumns={onColumns} onOrder={onOrder} />
       {!phone && <ActionMenu control={sort} label={t('order.title')} groups={[ORDERS.map((o) => ({ testId: ids.favorites.order, id: o, label: t(`order.${o}`), checked: filter.order === o, onSelect: () => onOrder(o) }))]} />}
       <ActionMenu
         control={more}

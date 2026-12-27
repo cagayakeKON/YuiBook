@@ -24,7 +24,7 @@ const PickerRoot = styled('div')({
   '& label': { order: 1 },
   '& small': { fontSize: typeSize.captionSmall, color: role('on-surface-variant'), marginLeft: 'auto', textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere' },
   '& [role=radiogroup]': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px 5px', margin: 0, alignItems: 'start' },
-  '& [role=radio]': { width: '100%', height: 'auto', minHeight: 64, padding: '6px 0', borderRadius: corner.control, gap: 6 },
+  '& [role=radiogroup] [role=radio]': { width: '100%', height: 'auto', minHeight: 64, padding: '6px 0', borderRadius: corner.control, gap: 6 },
   '& [role=radio] > em': { fontSize: typeSize.captionSmall, lineHeight: '18px', overflowWrap: 'anywhere', fontStyle: 'normal', fontWeight: 500, textAlign: 'center', maxWidth: '100%' },
 })
 

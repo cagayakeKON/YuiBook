@@ -116,6 +116,7 @@ export function TextInput({ testId, label, onChange, input, ...rest }: TextInput
 }
 
 interface SearchFieldProps {
+  startAdornment?: ReactNode
   onEscape?(): void
   testId: string
   label: string
@@ -127,7 +128,7 @@ interface SearchFieldProps {
   className?: string
   inputRef?: Ref<HTMLInputElement>
 }
-export function SearchField({ testId, label, placeholder, value, onChange, size = 'medium', clearLabel, className, inputRef, onEscape }: SearchFieldProps) {
+export function SearchField({ startAdornment, testId, label, placeholder, value, onChange, size = 'medium', clearLabel, className, inputRef, onEscape }: SearchFieldProps) {
   return (
     <TextInput
       testId={testId}
@@ -146,7 +147,7 @@ export function SearchField({ testId, label, placeholder, value, onChange, size 
       placeholder={placeholder}
       {...(inputRef ? { inputRef } : {})}
       onChange={onChange}
-      startAdornment={<Icon name="search" size={size === 'small' ? 20 : 22} />}
+      startAdornment={startAdornment ?? <Icon name="search" size={size === 'small' ? 20 : 22} />}
       endAdornment={value ? <IconButton testId={partOf.clear(testId)} icon="close" iconSize={20} label={clearLabel} onClick={() => onChange('')} /> : undefined}
     />
   )

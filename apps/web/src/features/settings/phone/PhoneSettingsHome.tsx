@@ -1,15 +1,17 @@
+import { styled } from '@mui/material/styles'
 import { nativeLanguages } from '@yuibook/languages'
 import { uiLanguages } from '@yuibook/locales'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { useAccount } from '../../../data/account.ts'
-import { useNativeLang, useSettings } from '../../../data/index.ts'
+import { setSettings, useNativeLang, useSettings } from '../../../data/index.ts'
 import { useSync } from '../../../data/sync/index.ts'
 import { deepgram } from '../../../engine/deepgram/index.ts'
 import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
-import { ids } from '../../../testids.ts'
-import { useBackLayer } from '../../../ui/index.ts'
+import { ids, partOf } from '../../../testids.ts'
+import { corner, role, typeSize, wellColor } from '../../../theme/index.ts'
+import { Pressable, useBackLayer } from '../../../ui/index.ts'
 import { useLogStatus } from '../Diagnostics.tsx'
 import { useStored } from '../StoredContent.tsx'
 import type { Section } from '../store.ts'
@@ -18,7 +20,7 @@ import { useSettingsAlert } from '../useAttention.ts'
 import type { useUsage } from '../useUsage.ts'
 import { type HomeChoice, HomeSheet } from './HomeSheet.tsx'
 import { PhoneIcon, type PhoneIconName } from './icons.tsx'
-import { GroupLabel, HomeGroup, HomeRow, Swatches } from './styles.ts'
+import { GroupLabel, HomeGroup, HomeRow, PhoneNote, Swatches } from './styles.ts'
 
 interface HomeProps {
   usage: ReturnType<typeof useUsage>
@@ -26,6 +28,16 @@ interface HomeProps {
   onOpenSaved(): void
 }
 
+type Choice = HomeChoice | 'explain' | 'ui'
+const Choices = styled('div')({
+  display: 'flex',
+  gap: 3,
+  background: wellColor,
+  padding: 4,
+  borderRadius: corner.panel,
+  '& button': { flex: 1, minWidth: 0, minHeight: 44, padding: '6px 4px', textAlign: 'center', fontSize: typeSize.caption, lineHeight: 1.35, borderRadius: corner.control, overflowWrap: 'anywhere' },
+  '& button[aria-pressed=true]': { background: role('paper'), color: role('primary'), fontWeight: 650 },
+})
 interface RowProps {
   icon: PhoneIconName
   label: string
@@ -34,13 +46,14 @@ interface RowProps {
   value?: ReactNode
   bad?: boolean
   connected?: boolean
+  inline?: boolean
   expanded?: boolean
   onClick(event: MouseEvent<HTMLButtonElement>): void
 }
 
-function Row({ icon, label, testId = ids.settings.section, id, value, bad, connected, expanded, onClick }: RowProps) {
+function Row({ icon, label, testId = ids.settings.section, id, value, bad, connected, expanded, inline, onClick }: RowProps) {
   return (
-    <HomeRow data-testid={testId} data-id={id} onClick={onClick} aria-haspopup={expanded === undefined ? undefined : 'dialog'} aria-expanded={expanded}>
+    <HomeRow data-testid={testId} data-id={id} onClick={onClick} aria-haspopup={inline || expanded === undefined ? undefined : 'dialog'} aria-expanded={expanded}>
       <PhoneIcon name={icon} />
       <span className="content">
         <span>{label}</span>
@@ -50,7 +63,7 @@ function Row({ icon, label, testId = ids.settings.section, id, value, bad, conne
           </span>
         )}
       </span>
-      <PhoneIcon name="right" size={15} />
+      <PhoneIcon name={inline ? (expanded ? 'up' : 'down') : 'right'} size={15} />
     </HomeRow>
   )
 }
@@ -113,22 +126,62 @@ export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomePro
   // 诊断日志
   const logsStatus = useLogStatus(t('phone.home.noErrors'))
 
-  const [sheet, setSheet] = useState<{ choice: HomeChoice; trigger: HTMLButtonElement } | null>(null)
-  const open = (choice: HomeChoice) => (event: MouseEvent<HTMLButtonElement>) => setSheet({ choice, trigger: event.currentTarget })
+  const [sheet, setSheet] = useState<{ choice: Choice; trigger: HTMLButtonElement } | null>(null)
+  const open = (choice: Choice) => (event: MouseEvent<HTMLButtonElement>) => setSheet(sheet?.choice === choice ? null : { choice, trigger: event.currentTarget })
   const close = () => {
     setSheet(null)
     sheet?.trigger.focus({ preventScroll: true })
   }
   useBackLayer(!!sheet, close)
   const titles = { explain: t('phone.explainLabel'), ui: t('language'), colors: t('themeColor.label'), mode: t('phone.themeLabel') }
-  const choice = (key: HomeChoice) => ({ label: titles[key], expanded: sheet?.choice === key, onClick: open(key) })
+  const choice = (key: Choice) => ({ label: titles[key], expanded: sheet?.choice === key, onClick: open(key) })
 
+  const languages = (key: 'explain' | 'ui') => {
+    const explain = key === 'explain'
+    const testId = explain ? ids.settings.nativeLanguage : ids.settings.language
+    const options = explain
+      ? nativeLanguages.map(({ code, label }) => ({ id: code, label, pick: () => setSettings({ nativeLang: code }) }))
+      : [{ id: 'system', label: t('phone.systemLanguage'), pick: () => setSettings({ uiLanguage: null }) }, ...uiLanguages.map(({ code, name }) => ({ id: code, label: name, pick: () => setSettings({ uiLanguage: code }) }))]
+    return (
+      <>
+        <Row inline icon={explain ? 'language' : 'globe'} testId={testId} {...choice(key)} value={explain ? currentExplainLabel : currentUiLabel} />
+        {sheet?.choice === key && (
+          <div>
+            <Choices role="group" aria-label={titles[key]}>
+              {options.map(({ id, label, pick }) => (
+                <Pressable
+                  key={id}
+                  data-testid={partOf.option(testId)}
+                  data-id={id}
+                  aria-pressed={id === (explain ? native : (uiLanguage ?? 'system'))}
+                  onClick={() => {
+                    pick()
+                    close()
+                  }}
+                >
+                  {label}
+                </Pressable>
+              ))}
+            </Choices>
+            <PhoneNote>{t(explain ? 'phone.explainHint' : 'phone.languageHint')}</PhoneNote>
+          </div>
+        )}
+      </>
+    )
+  }
   return (
     <>
-      <HomeGroup>
+      <HomeGroup
+        onKeyDown={(e) => {
+          if (!e.defaultPrevented && e.key === 'Escape' && sheet) {
+            e.preventDefault()
+            close()
+          }
+        }}
+      >
         <GroupLabel>{t('phone.groups.language')}</GroupLabel>
-        <Row icon="language" testId={ids.settings.nativeLanguage} {...choice('explain')} value={currentExplainLabel} />
-        <Row icon="globe" testId={ids.settings.language} {...choice('ui')} value={currentUiLabel} />
+        {languages('explain')}
+        {languages('ui')}
       </HomeGroup>
       <HomeGroup>
         <GroupLabel>{t('phone.groups.ai')}</GroupLabel>
@@ -157,7 +210,7 @@ export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomePro
         />
         <Row icon="contrast" testId={ids.settings.displayMode} {...choice('mode')} value={theme === 'system' ? t('followSystem') : t(theme)} />
       </HomeGroup>
-      {sheet && <HomeSheet choice={sheet.choice} title={titles[sheet.choice]} onClose={close} />}
+      {sheet && (sheet.choice === 'colors' || sheet.choice === 'mode') && <HomeSheet choice={sheet.choice} title={titles[sheet.choice]} onClose={close} />}
     </>
   )
 }

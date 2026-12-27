@@ -48,7 +48,7 @@ const SecHead = styled('div')({
   '& > small': { fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant') },
 })
 const CardPad = styled('div')({
-  '@media (max-width:599.95px)': { padding: '10px 7px 15px' },
+  '@media (max-width:599.95px)': { '&&': { padding: '10px 0 15px' } },
   padding: '18px 18px 18px',
   '@container lookup-main (min-width: 560px)': { padding: '20px 24px 22px' },
 })
@@ -79,7 +79,7 @@ const ReadingLine = styled('div')({
   marginBottom: 4,
 })
 const HeadWord = styled('h1')({
-  '@media (max-width:599.95px)': { fontSize: 'clamp(36px,10.6vw,45px)', '&[data-long]': { fontSize: 27 } },
+  '@media (max-width:599.95px)': { fontSize: 'clamp(36px,10.6vw,45px)', '&[data-long]': { fontSize: typeSize.pageTitle } },
   display: 'block',
   fontSize: 'clamp(28px, 6.4cqi, 38px)',
   lineHeight: 1.32,
@@ -88,6 +88,7 @@ const HeadWord = styled('h1')({
   '&[data-long]': { fontSize: 'clamp(22px, 4.8cqi, 30px)', lineHeight: 1.45 },
 })
 const SentenceTitle = styled('h1')({
+  '@media (max-width:599.95px)': { fontSize: 'clamp(21px,6.2vw,25px)', lineHeight: 1.7, letterSpacing: '.015em', fontWeight: 550, textWrap: 'pretty' },
   display: 'block',
   fontSize: 'clamp(20px, 4.5cqi, 26px)',
   lineHeight: 1.6,
@@ -331,6 +332,7 @@ function WordAnswerCard({ whole, writing }: { whole: Whole; writing: boolean }) 
 }
 
 const TokenGrid = styled('div')({
+  '@media (max-width:599.95px)': { '&&': { padding: '4px 0 6px', gridTemplateColumns: 'repeat(auto-fit,minmax(min(144px,100%),1fr))' } },
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(156px, 100%), 1fr))',
   gap: '0 10px',
@@ -464,7 +466,12 @@ function SentenceAnswerCard({ whole, writing }: { whole: Whole; writing: boolean
         <SentenceTitle data-testid={ids.lookup.query}>
           <BookText lang={r.lang}>{r.query}</BookText>
         </SentenceTitle>
-        <CoreMeaning as="div" data-testid={ids.lookup.meaning} data-state={whole.meaning} sx={{ mt: 1.5 }}>
+        <CoreMeaning
+          as="div"
+          data-testid={ids.lookup.meaning}
+          data-state={whole.meaning}
+          sx={{ mt: 1.5, '@media (max-width:599.95px)': { fontSize: typeSize.body, lineHeight: 1.75, fontWeight: 400, color: role('on-surface-variant'), paddingLeft: '14px', borderLeft: `2px solid color-mix(in srgb,${role('primary')} 27%,transparent)` } }}
+        >
           {r.meaning || (asking ? <Asking slow={slow} /> : trouble ? <span data-testid={ids.explain.trouble}>{t(`explain:trouble.${trouble}`)}</span> : t('noTranslation'))}
           {trouble && <TroubleButtons trouble={trouble} onRetry={ask} />}
           {offer && (
@@ -479,6 +486,7 @@ function SentenceAnswerCard({ whole, writing }: { whole: Whole; writing: boolean
 }
 
 const PictureHead = styled('div')({
+  '@media (max-width:599.95px)': { '&&': { padding: '12px 0 8px' }, '& > h1': { fontSize: typeSize.title } },
   display: 'flex',
   alignItems: 'center',
   gap: 8,
@@ -488,6 +496,7 @@ const PictureHead = styled('div')({
   '& > small': { fontSize: typeSize.captionSmall, color: role('on-surface-variant') },
 })
 const PictureGrid = styled('div')({
+  '@media (max-width:599.95px)': { padding: '0 0 12px', gap: 20 },
   display: 'grid',
   gap: 12,
   padding: '0 16px 16px',
@@ -511,6 +520,7 @@ const PictureBox = styled('div')({
   '& .gone': { padding: 24, fontSize: typeSize.caption, color: role('on-surface-variant') },
 })
 const LineHeading = styled('h2')({
+  '@media (max-width:599.95px)': { fontSize: typeSize.body, color: role('on-surface'), marginBottom: 8 },
   fontSize: typeSize.caption,
   lineHeight: '20px',
   fontWeight: 600,
@@ -539,6 +549,7 @@ const PictureLine = styled(Pressable)({
   '&[data-on]': { backgroundColor: role('secondary-container'), '& .orig, & .tr, & > svg': { color: role('on-secondary-container') } },
 })
 const PictureSummary = styled('p')({
+  '@media (max-width:599.95px)': { '&&': { padding: '0 0 16px', fontSize: typeSize.body, lineHeight: 1.65 } },
   padding: '0 18px 14px',
   '@container lookup-main (min-width: 560px)': { padding: '0 22px 16px' },
   fontSize: typeSize.bodySmall,

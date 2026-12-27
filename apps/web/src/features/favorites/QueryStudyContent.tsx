@@ -43,7 +43,7 @@ export function QueryStudyContent({ result: r, study, children }: PhoneTextProps
   const encounters = useWordPlaces(v, word)
   const shown = encounters.shown
   const places = word ? <WordPlaces v={v} view={encounters} /> : null
-  const notes = saved || v.notesDiffer ? <Noting v={saved ? { ...v, record: saved } : v} wordPage places={places} /> : places
+  const notes = saved || v.notesDiffer ? <Noting v={saved ? { ...v, record: saved } : v} phoneStudy places={places} /> : places
   if (r.kind === 'sentence')
     return (
       <Content>
@@ -55,10 +55,10 @@ export function QueryStudyContent({ result: r, study, children }: PhoneTextProps
     )
   return (
     <Content data-class={v.kind === 'word' ? wordClass(v.record) : undefined}>
-      <Heading v={shown} wordPage query />
+      <Heading v={shown} phoneStudy query />
       {shown.sentence && (
         <div data-testid={ids.lookup.place}>
-          <Excerpt v={shown} wordPage onForm={form.open} />
+          <Excerpt v={shown} phoneStudy onForm={form.open} />
         </div>
       )}
       {notes}

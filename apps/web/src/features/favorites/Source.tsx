@@ -40,6 +40,7 @@ const SheetWrap = styled('div')({
   flex: '1 1 auto',
   minHeight: 0,
   maxHeight: 'min(620px, var(--popup-height, 78dvh))',
+  '@media (max-width:599.95px)': { flex: '0 1 auto', maxHeight: 'var(--popup-height)', '& [aria-pressed=false] > small:last-child': { marginRight: 28 } },
   willChange: 'transform',
 })
 const HandleArea = styled('div')({
@@ -88,6 +89,7 @@ const Item = styled(Pressable)({
   textAlign: 'left',
   '& > svg': { flex: 'none', width: 18, height: 18, color: role('on-surface-variant') },
   '& > .name': { flex: 1, minWidth: 0, overflowWrap: 'anywhere' },
+  '@media (max-width:599.95px)': { paddingBlock: 10, minHeight: 46, fontSize: typeSize.bodySmall, '& > small': { fontSize: typeSize.caption }, '&[aria-pressed=true] > small': { color: 'inherit' } },
   '& > small': { flex: 'none', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   '&[aria-pressed=true]': { fontWeight: 600, color: role('primary'), background: `color-mix(in srgb, ${role('primary-container')} 55%, transparent)`, '& > svg': { color: 'inherit' } },
 })
@@ -137,6 +139,7 @@ const Foot = styled('div')({
   marginTop: 8,
   paddingTop: 10,
   background: 'inherit',
+  '@media (max-width:599.95px)': { marginTop: 14, paddingTop: 12, '& > button': { minHeight: 44 }, '& > button:last-child': { minWidth: '48%' } },
   borderTop: `1px solid ${role('outline-variant')}`,
 })
 
@@ -291,7 +294,7 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
           <Icon name="chevronDown" />
         </Picker>
       )}
-      <Popup phoneSheet control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={340} onExited={resetOnExit}>
+      <Popup phoneSheet="content" control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={340} onExited={resetOnExit}>
         <SheetWrap style={phone && (dragY > 0 || dragging) ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: dragging ? 'none' : 'transform 220ms cubic-bezier(.22,1,.36,1)' } : undefined}>
           {phone && (
             <HandleArea onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleEnd} onPointerCancel={onHandleEnd}>

@@ -160,9 +160,9 @@ export function Library({ phone = false }: { phone?: boolean }) {
     handled.current = step
     if (searching) input.current?.focus({ preventScroll: true })
     if (seeking) section.current?.scrollIntoView({ block: 'start', behavior: searching || prefersReducedMotion() ? 'auto' : 'smooth' })
-    else if (wasSearching.current) section.current?.closest('main')?.scrollTo({ top: beforeSearch })
+    else if (!phone && wasSearching.current) section.current?.closest('main')?.scrollTo({ top: beforeSearch })
     wasSearching.current = searching
-  }, [seeking, searching, beforeSearch])
+  }, [seeking, searching, beforeSearch, phone])
   const setQuery = (q: string) => setShelf({ query: q, limit: 8 })
   const visible = books.filter((b) => !hideSamples || !b.record.sample)
   const search = <SearchField onEscape={endShelfSearch} inputRef={input} testId={ids.shelf.search} size="small" label={t('search')} placeholder={t('searchHint')} clearLabel={t('common:action.clear')} value={query} onChange={setQuery} />

@@ -1,14 +1,19 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, loadAround, useData } from '../../data/index.ts'
+import { create } from 'zustand'
+import { type Book, loadAround, positionOf, useData } from '../../data/index.ts'
 import type { LyricReport } from '../../engine/align/index.ts'
 import { clock } from '../../engine/time.ts'
-import { background } from '../../errors.ts'
+import { attempt, background } from '../../errors.ts'
+import { isReading } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Dialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
-import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, requestCorrection, useRecordingForm } from './store.ts'
+import { BookText, Button, closeToast, Dialog, FullPageDialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
+import { isPlaying, player } from '../player/index.ts'
+import { Correction } from './Correction.tsx'
+import { RecordingActions } from './SoundPanel.tsx'
+import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, openRecording, requestCorrection, useRecordingForm } from './store.ts'
 import { useRecording } from './useRecording.ts'
 
 const Files = styled('div')({ display: 'grid', gap: 8, marginTop: 20 })
@@ -44,10 +49,80 @@ const Bad = styled('ol')({
 /** 最多列出这么多行，再多也看不过来 */
 const SHOWN = 30
 
+/** 书架里的书不一定是正在预览、播放或上次阅读的那一本。 */
+const useShelfAudio = create<{ bookId: string; review?: number } | null>(() => null)
+const closeShelfAudio = () => useShelfAudio.setState(null, true)
+export function openShelfRecording(book: Book) {
+  closeToast()
+  if (book.recording) useShelfAudio.setState({ bookId: book.id }, true)
+  else openRecording(book.id)
+}
+
+const Options = styled('div')({
+  marginTop: 16,
+  fontSize: typeSize.bodySmall,
+  '& > p': { padding: '12px', marginBottom: 12, borderRadius: radius.field, background: role('surface-container'), overflowWrap: 'anywhere' },
+  '& small': { display: 'block', color: role('on-surface-variant'), fontSize: typeSize.captionSmall },
+})
+
+function ShelfAudio({ bookId, review }: { bookId: string; review?: number }) {
+  const { t } = useTranslation(['sound', 'shelf', 'common'])
+  const book = useData((s) => s.library.book(bookId))
+  const at = useData((s) => (book ? Math.max(0, positionOf(s, book)) : 0))
+  const recording = book?.recording
+  const chapter = review === undefined ? undefined : book?.chapterAt(review)
+  const ready = review !== undefined && !!book?.sentences[review]
+  useEffect(() => {
+    if (!recording || (review !== undefined && !chapter)) return closeShelfAudio()
+    if (!chapter || ready) return
+    let active = true
+    void attempt(() => loadAround(bookId, chapter.index), { area: 'reader', level: 'error', code: 'reader.chapter', visible: true }).then((result) => {
+      if (active && !result.ok) closeShelfAudio()
+    })
+    return () => {
+      active = false
+    }
+  }, [bookId, recording, review, chapter, ready])
+  if (!book || !recording) return null
+  if (review !== undefined) {
+    const back = () => {
+      if (isPlaying(bookId)) player.stop()
+      closeShelfAudio()
+    }
+    return (
+      <FullPageDialog testId={ids.sound.correctionDialog} label={t('correct')} onClose={back}>
+        {ready ? (
+          <Correction book={book} at={review} onClose={back} backLabel={t('common:action.back')} />
+        ) : (
+          <div style={{ margin: 'auto' }}>
+            <progress aria-label={t('correct')} />
+            <Button testId={ids.sound.correctionBack} onClick={back}>
+              {t('common:action.back')}
+            </Button>
+          </div>
+        )}
+      </FullPageDialog>
+    )
+  }
+  return (
+    <Dialog testId={ids.sound.dialog} open title={t('shelf:menu.audioSettings')} description={<BookText lang={book.lang}>{book.title}</BookText>} closeId={ids.sound.dialogCancel} onClose={closeShelfAudio}>
+      <Options>
+        <p>
+          {recording.audio.name}
+          <small>{t('fileTotal', { time: clock(recording.duration) })}</small>
+        </p>
+        <RecordingActions book={book} onLeave={closeShelfAudio} onCorrect={() => useShelfAudio.setState({ bookId, review: at }, true)} />
+      </Options>
+    </Dialog>
+  )
+}
+
 /** 选录音，歌词可有可无。选了歌词就马上和原文比，对不上时说得出是哪几行 */
 export function RecordingDialog() {
+  const shelf = useShelfAudio()
   const bookId = useRecordingForm((s) => s.bookId)
   const book = useData((s) => s.library.book(bookId))
+  if (shelf) return <ShelfAudio {...shelf} />
   return book ? <Form book={book} /> : null
 }
 function Form({ book }: { book: Book }) {
@@ -86,7 +161,10 @@ function Form({ book }: { book: Book }) {
     const undo = await confirmRecording()
     if (undo) {
       toast(t(old ? 'changed' : 'attached'), undoable(undo))
-      if (fix && first !== undefined) requestCorrection(book.id, first)
+      if (fix && first !== undefined) {
+        if (isReading(location.pathname)) requestCorrection(book.id, first)
+        else useShelfAudio.setState({ bookId: book.id, review: first }, true)
+      }
     }
   }
   const ready = step === 'idle' && (lyrics ? !!report?.ok : true) && !!(sound || (lyrics && old))

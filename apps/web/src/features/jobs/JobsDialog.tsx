@@ -78,7 +78,7 @@ function Stopped({ reason }: { reason: Shared }) {
       bad
       title={t(`stop.${what}`, { service })}
       action={
-        <Button testId={ids.jobs.openSettings} variant="tonal" onClick={() => openSettings('keys')}>
+        <Button testId={ids.jobs.openSettings} variant="tonal" onClick={() => openSettings('keys', close)}>
           {t('openSettings')}
         </Button>
       }

@@ -16,6 +16,7 @@
     "enterHint": "Press Enter to look up"
   },
   "phone": {
+    "notConnected": "AI is not connected yet. You can still look up words in your books and favorites.",
     "language": "In {{language}}",
     "languageLabel": "Default explanation language",
     "source": "All sources",

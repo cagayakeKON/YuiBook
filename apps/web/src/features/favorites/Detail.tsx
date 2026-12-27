@@ -33,12 +33,13 @@ const Root = styled('section')({
   background: role('paper'),
   color: role('on-surface'),
   outline: 'none',
-  '&[data-word-page]': {
-    background: phonePaper(325),
+  '&[data-phone-study]': {
+    ...phonePaper(325),
     // 只有正文滚动。展开释义、定位输入框时，浏览器不能把顶栏一起滚走。
     overflow: 'clip',
     paddingInline: `${SAFE_LEFT} ${SAFE_RIGHT}`,
     '& > header': {
+      background: 'var(--phone-header, transparent)',
       minHeight: `calc(58px + ${SAFE_TOP})`,
       paddingInline: 12,
       border: 0,
@@ -74,9 +75,9 @@ const Track = styled('div')({
   minHeight: 0,
   display: 'flex',
   position: 'relative',
-  '[data-word-page] &': { touchAction: 'pan-y pinch-zoom' },
+  '[data-phone-study] &': { touchAction: 'pan-y pinch-zoom' },
   // Android WebView 按手指遇到的第一个滚动容器判断手势，只给外层设会在横滑时收到 pointercancel。
-  '[data-word-page] & > div': { minWidth: 0, touchAction: 'pan-y pinch-zoom', padding: '0 clamp(19px,6.4vw,30px) 24px' },
+  '[data-phone-study] & > div': { minWidth: 0, touchAction: 'pan-y pinch-zoom', padding: '0 clamp(19px,6.4vw,30px) 24px' },
   '& > [data-neighbor]': { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' },
 })
 const Head = styled('div')({
@@ -88,7 +89,7 @@ const Head = styled('div')({
   '& > .meaning': { margin: '8px 0 0', fontSize: typeSize.body, lineHeight: '26px', textWrap: 'pretty', '& > :not(:last-child)': { marginRight: 9, verticalAlign: 1 }, '&[data-state=none]': { color: role('on-surface-variant') } },
   '& > .usage': { margin: '5px 0 0', fontSize: typeSize.captionSmall, lineHeight: 1.7, whiteSpace: 'pre-line', color: role('on-surface-variant'), textWrap: 'pretty' },
   '& > .word > h2[data-kind=grammar]': { color: role('primary') },
-  '[data-word-page] &': {
+  '[data-phone-study] &': {
     textAlign: 'left',
     padding: '10px 0 14px',
     '& > .reading': { fontSize: typeSize.body, letterSpacing: '.11em', color: role('primary'), lineHeight: 1.55 },
@@ -108,20 +109,21 @@ const Head = styled('div')({
       },
       '& button': { width: 44, height: 44, background: `color-mix(in srgb,${role('paper')} 85%,transparent)`, '--icon-fg': role('primary'), '&::after': { inset: 0 } },
     },
+    '& > .word > h2[data-kind=grammar]': { fontSize: 'clamp(29px,9vw,40px)', letterSpacing: 0, lineHeight: 1.35 },
     '& > .meaning': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px 11px', fontSize: typeSize.titleSmall, fontWeight: 600, marginTop: 10, lineHeight: 1.48, '& > :not(:last-child)': { marginRight: 0 }, '& > :last-child': { order: -1 } },
     '& > .usage': { fontSize: typeSize.caption, marginTop: 5, textWrap: 'pretty' },
     '& > .inflection': { fontSize: typeSize.bodySmall, color: role('on-surface-variant'), marginTop: 7, '& mark': { background: role('primary-container'), color: role('on-primary-container') } },
   },
 })
 
-export function Heading({ v, wordPage = false, query = false }: { v: FavoriteView; wordPage?: boolean; query?: boolean }) {
+export function Heading({ v, phoneStudy = false, query = false }: { v: FavoriteView; phoneStudy?: boolean; query?: boolean }) {
   const { t } = useTranslation(['favorites', 'common'])
   const lang = language(v.lang)
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
   const facts = useWordFacts(v.lang, word)
-  if (v.kind === 'sentence') return <Head sx={{ py: '9px' }} />
+  if (v.kind === 'sentence') return phoneStudy ? null : <Head sx={{ py: '9px' }} />
   const isWord = v.kind === 'word'
-  const line = wordPage ? markedLine(v) : []
+  const line = phoneStudy && isWord ? markedLine(v) : []
   const form = line.find((part) => part.mark)?.text
   const reading = isWord ? v.reading || facts.reading || '' : ''
   return (
@@ -132,10 +134,10 @@ export function Heading({ v, wordPage = false, query = false }: { v: FavoriteVie
         </BookText>
       )}
       <div className="word">
-        <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && lang.code === 'ja' && Array.from(v.text).length >= 6) ? '' : undefined}>
+        <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && !lang.space && Array.from(v.text).length >= 6) ? '' : undefined}>
           {v.text}
         </BookText>
-        {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={wordPage ? 23 : 20} />}
+        {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} unusual={v.unusual} iconSize={phoneStudy ? 23 : 20} />}
         {query && !isWord && <SpeakButton testId={ids.lookup.speak} clip={{ text: v.text, lang: v.lang }} iconSize={23} />}
       </div>
       {form && form !== v.text && (
@@ -195,12 +197,12 @@ export function Detail({ v, phone, list, at, total, full, onClose, onStep }: Det
       if (document.activeElement === document.body) root.current?.focus({ preventScroll: true })
     })
   }
-  const wordPage = phone && v.kind === 'word'
-  const encounters = useWordPlaces(v, wordPage)
-  const shown = wordPage ? encounters.shown : v
+  const studyingWord = phone && v.kind === 'word'
+  const encounters = useWordPlaces(v, studyingWord)
+  const shown = studyingWord ? encounters.shown : v
   const pages = useMemo(() => list.slice(Math.max(0, at - 1), at + 2).map((item) => item.id), [list, at])
   const pager = usePager({
-    enabled: wordPage && at >= 0,
+    enabled: phone && at >= 0,
     kind: v.id,
     pages,
     container: root,
@@ -213,54 +215,54 @@ export function Detail({ v, phone, list, at, total, full, onClose, onStep }: Det
   const adjacent = neighbor ? list[at + neighborSide] : null
   const move = (by: 1 | -1) => {
     const id = list[at + by]?.id
-    if (wordPage && id) pager.goToKind(id)
+    if (phone && id) pager.goToKind(id)
     else step(by)
   }
   const { edit, copy, remove } = actions(v)
   // 占满画面时，这就是这一页的标题
   const Name = full ? 'h1' : 'h2'
   return (
-    <Root data-word-page={wordPage ? '' : undefined} ref={root} tabIndex={-1} data-testid={ids.favorites.detail} data-id={v.text} data-full={full ? '' : undefined} aria-label={t(`detailTitle.${v.kind}`)}>
+    <Root data-phone-study={phone ? '' : undefined} ref={root} tabIndex={-1} data-testid={ids.favorites.detail} data-id={v.text} data-full={full ? '' : undefined} aria-label={t(`detailTitle.${v.kind}`)}>
       <Bar>
         {full && <IconButton testId={ids.favorites.detailBack} icon="back" label={t('detailBack')} onClick={onClose} />}
         <Name className="name">{t(`detailTitle.${v.kind}`)}</Name>
-        {!wordPage && at >= 0 && <small data-testid={ids.favorites.detailCount}>{`${at + 1} / ${total}`}</small>}
+        {!phone && at >= 0 && <small data-testid={ids.favorites.detailCount}>{`${at + 1} / ${total}`}</small>}
         <i />
-        <IconButton testId={ids.favorites.detailPrevious} icon={wordPage ? 'chevronLeft' : 'chevronUp'} label={t('previous')} disabled={at <= 0} onClick={() => move(-1)} />
-        {wordPage && pinned && (
+        <IconButton testId={ids.favorites.detailPrevious} icon={phone ? 'chevronLeft' : 'chevronUp'} label={t('previous')} disabled={at <= 0} onClick={() => move(-1)} />
+        {phone && pinned && (
           <Pressable className="pinned" data-testid={ids.favorites.detailTop} aria-label={t('study.top', { text: v.text })} onClick={() => body.current?.scrollTo({ top: 0 })}>
             <BookText as="span" lang={v.lang}>
               {v.text}
             </BookText>
           </Pressable>
         )}
-        {wordPage && at >= 0 && (
+        {phone && at >= 0 && (
           <small data-testid={ids.favorites.detailCount} aria-live="polite">
             <b>{at + 1}</b>
             {` / ${total}`}
           </small>
         )}
-        <IconButton testId={ids.favorites.detailNext} icon={wordPage ? 'chevronRight' : 'chevronDown'} label={t('next')} disabled={at < 0 || at >= total - 1} onClick={() => move(1)} />
-        {wordPage && <i />}
+        <IconButton testId={ids.favorites.detailNext} icon={phone ? 'chevronRight' : 'chevronDown'} label={t('next')} disabled={at < 0 || at >= total - 1} onClick={() => move(1)} />
+        {phone && <i />}
         <IconButton testId={ids.favorites.detailMore} icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
         {!full && <IconButton testId={ids.favorites.detailClose} icon="close" label={t('detailClose')} onClick={onClose} />}
       </Bar>
-      <Track {...(wordPage ? pager.handlers : {})} style={wordPage && (offsetPx || durationMs) ? { transform: `translate3d(${offsetPx}px,0,0)`, transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.22,1,.36,1)` : 'none' } : undefined}>
-        <Body ref={body} data-word-scroll={wordPage ? '' : undefined} onScroll={wordPage ? (e) => setPinned(e.currentTarget.scrollTop > 109) : undefined}>
+      <Track {...(phone ? pager.handlers : {})} style={phone && (offsetPx || durationMs) ? { transform: `translate3d(${offsetPx}px,0,0)`, transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.22,1,.36,1)` : 'none' } : undefined}>
+        <Body ref={body} data-word-scroll={phone ? '' : undefined} onScroll={phone ? (e) => setPinned(e.currentTarget.scrollTop > 109) : undefined}>
           <Colored data-class={shown.kind === 'word' ? wordClass(shown.record) : undefined}>
-            <Heading v={shown} wordPage={wordPage} />
-            <Excerpt key={v.id} v={shown} wordPage={wordPage} onForm={formMenu.open} />
-            <Noting key={v.id} v={v} wordPage={wordPage} places={wordPage ? <WordPlaces v={v} view={encounters} /> : null} />
-            {wordPage ? <WordStudy key={v.id} v={v} shown={shown} formMenu={formMenu} /> : <Extras v={v} />}
-            {v.record.sample && <Sample data-hidden={wordPage ? '' : undefined}>{t('sample')}</Sample>}
+            <Heading v={shown} phoneStudy={phone} />
+            <Excerpt key={v.id} v={shown} phoneStudy={phone} {...(studyingWord && { onForm: formMenu.open })} />
+            <Noting key={v.id} v={v} phoneStudy={phone} places={studyingWord ? <WordPlaces v={v} view={encounters} /> : null} />
+            {studyingWord ? <WordStudy key={v.id} v={v} shown={shown} formMenu={formMenu} /> : <Extras v={v} />}
+            {v.record.sample && <Sample data-hidden={phone ? '' : undefined}>{t('sample')}</Sample>}
           </Colored>
         </Body>
-        {wordPage && adjacent && (
+        {phone && adjacent && (
           <Body inert aria-hidden="true" data-neighbor="" style={{ transform: `translate3d(${neighborSide * 100}%,0,0)` }}>
             <Colored data-class={adjacent.kind === 'word' ? wordClass(adjacent.record) : undefined}>
-              <Heading v={adjacent} wordPage={adjacent.kind === 'word'} />
-              <Excerpt v={adjacent} wordPage={adjacent.kind === 'word'} />
-              <Noting v={adjacent} wordPage={adjacent.kind === 'word'} />
+              <Heading v={adjacent} phoneStudy />
+              <Excerpt v={adjacent} phoneStudy />
+              <Noting v={adjacent} phoneStudy />
             </Colored>
           </Body>
         )}

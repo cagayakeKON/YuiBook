@@ -156,7 +156,7 @@ const ResultTopBar = styled('div')({
   '& > .pinned': { ...ellipsis, flex: 1, textAlign: 'left', order: 0, minWidth: 0, paddingInline: 4, height: 44, color: role('on-surface'), fontSize: typeSize.subtitle, fontWeight: 600, background: 'none', border: 0, cursor: 'pointer' },
   '&:has(.pinned) > .source': { display: 'none' },
   '&:has(.pinned) > :nth-child(n+3):not(.pinned)': { order: 1 },
-  '@media (max-width:599.95px)': { background: 'transparent', gap: 0, padding: '7px 10px', minHeight: 60, '& > .source': { flex: 1, minWidth: 0, paddingInline: '4px 7px', ...ellipsis, fontSize: typeSize.caption, color: role('on-surface-variant') } },
+  '@media (max-width:599.95px)': { background: 'var(--phone-header, transparent)', gap: 0, padding: '7px 10px', minHeight: 60, '& > .source': { flex: 1, minWidth: 0, paddingInline: '4px 7px', ...ellipsis, fontSize: typeSize.caption, color: role('on-surface-variant') } },
   flex: 'none',
   display: 'flex',
   alignItems: 'center',
@@ -185,6 +185,7 @@ const ResultScroll = styled('div')({
   scrollbarWidth: 'thin',
   scrollbarColor: `${role('outline-variant')} transparent`,
   padding: '2px 16px 24px',
+  '@media (max-width:599.95px)': { '&&': { padding: '0 clamp(19px,6.4vw,30px) 24px' } },
   animation: enterAnimation,
   '@container lookup-main (min-width: 560px)': { padding: '4px 24px 28px' },
 })
@@ -243,7 +244,7 @@ function ResultWithDock(props: Presentation) {
           </button>
         )}
       </ResultTopBar>
-      <ResultScroll data-word-page="" data-word-scroll="" ref={scrollRef} onScroll={(e) => setPinned(e.currentTarget.scrollTop > 109)} sx={{ padding: '0 clamp(19px,6.4vw,30px) 24px', scrollPaddingBlock: '16px 30px' }}>
+      <ResultScroll data-phone-study="" data-word-scroll="" ref={scrollRef} onScroll={(e) => setPinned(e.currentTarget.scrollTop > 109)} sx={{ padding: '0 clamp(19px,6.4vw,30px) 24px', scrollPaddingBlock: '16px 30px' }}>
         <div data-testid={ids.lookup.result} data-id={r.query} data-kind={r.kind} data-state={whole.asking ? 'waiting' : 'done'}>
           <TextDetail result={r} study={whole.study}>
             <PhoneResultExtras whole={whole} />

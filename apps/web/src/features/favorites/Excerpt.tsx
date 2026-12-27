@@ -40,7 +40,7 @@ const Root = styled('section')({
   '& > q': { display: 'block', quotes: 'none', fontSize: typeSize.subtitle, lineHeight: 1.86, lineBreak: 'strict', overflowWrap: 'anywhere' },
   '& > p': { margin: '8px 0 0', fontSize: typeSize.caption, lineHeight: 1.8, color: role('on-surface-variant'), textWrap: 'pretty', overflowWrap: 'anywhere' },
   '& > .MuiButton-root': { minHeight: 44, height: 44, margin: '5px 0 0 -5px', padding: '0 5px', fontSize: typeSize.captionSmall, gap: 5, '& > .MuiButton-endIcon': { margin: 0, '& > svg': { width: 15, height: 15 } } },
-  '&[data-word-page]': {
+  '&[data-phone-study]': {
     background: 'transparent',
     padding: 0,
     borderRadius: 0,
@@ -68,6 +68,7 @@ const Root = styled('section')({
     },
     '& > header button:not(.MuiButton-root)': { flex: 'none', margin: '0 5px', width: 34, height: 34, background: `color-mix(in srgb,${role('primary')} 10%,${role('paper')})`, '--icon-fg': role('primary'), '&::after': { inset: -5 } },
     '& > q': { fontSize: 'clamp(19px,5.6vw,22px)', lineHeight: 1.75, letterSpacing: '.015em', textWrap: 'balance', '&:lang(en)': { textWrap: 'pretty', lineHeight: 1.65 } },
+    '&[data-kind=sentence]': { paddingTop: 8, '& > q': { fontSize: 'clamp(21px,6.2vw,25px)', lineHeight: 1.7, fontWeight: 550, textWrap: 'pretty' }, '& > .translation': { fontSize: typeSize.body } },
     '& mark': { color: role('primary'), boxShadow: 'none', background: `linear-gradient(to top,color-mix(in srgb,var(--word,${role('primary')}) 16%,transparent) 40%,transparent 40%)`, fontWeight: 600 },
     '& > q button': {
       display: 'inline',
@@ -116,7 +117,7 @@ function useFrom(v: FavoriteView): ReactNode {
 const Hidden = styled('span')(visuallyHidden)
 const Alone = styled('p')({ margin: 0, fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant') })
 
-export function Excerpt({ v, wordPage = false, onForm }: { v: FavoriteView; wordPage?: boolean; onForm?(e: MouseEvent<HTMLElement>): void }) {
+export function Excerpt({ v, phoneStudy = false, onForm }: { v: FavoriteView; phoneStudy?: boolean; onForm?(e: MouseEvent<HTMLElement>): void }) {
   const { t } = useTranslation('favorites')
   const go = useGo()
   const from = useFrom(v)
@@ -129,9 +130,9 @@ export function Excerpt({ v, wordPage = false, onForm }: { v: FavoriteView; word
     if (s && v.place) go(paths.read(v.place.book.id), { state: { sentenceId: s.id } })
   }
   return (
-    <Root data-word-page={wordPage ? '' : undefined} data-testid={ids.favorites.detailSource} data-plain={v.book ? undefined : ''} style={v.book && !wordPage ? faceStyle(faceOf(v.book)) : undefined}>
+    <Root data-kind={v.kind} data-phone-study={phoneStudy ? '' : undefined} data-testid={ids.favorites.detailSource} data-plain={v.book ? undefined : ''} style={v.book && !phoneStudy ? faceStyle(faceOf(v.book)) : undefined}>
       <header>
-        {wordPage && v.place && s ? (
+        {phoneStudy && v.place && s ? (
           <Button testId={ids.favorites.detailToBook} icon="book" iconEnd="goTo" onClick={returnToBook}>
             <Hidden>{t('toBook')} </Hidden>
             <span>{from}</span>
@@ -139,11 +140,11 @@ export function Excerpt({ v, wordPage = false, onForm }: { v: FavoriteView; word
         ) : (
           <p>{from}</p>
         )}
-        {wordPage && <i aria-hidden />}
+        {phoneStudy && <i aria-hidden />}
         <SpeakButton testId={ids.favorites.detailPlay} clip={clipFor(v)} sentence iconSize={18} />
       </header>
       <BookText as="q" lang={v.lang}>
-        {wordPage && onForm ? (
+        {phoneStudy && v.kind === 'word' && onForm ? (
           markedLine(v).map((part, i) =>
             part.mark ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: 原句里同一词可能出现多次
@@ -158,7 +159,7 @@ export function Excerpt({ v, wordPage = false, onForm }: { v: FavoriteView; word
           <Marked parts={markedLine(v)} />
         )}
       </BookText>
-      {wordPage && translation ? (
+      {phoneStudy && translation ? (
         <Pressable className="translation" data-testid={ids.favorites.detailTranslation} aria-expanded={!masked} onClick={() => setMasked(!masked)}>
           {masked ? (
             <>
@@ -172,7 +173,7 @@ export function Excerpt({ v, wordPage = false, onForm }: { v: FavoriteView; word
       ) : (
         <p>{translation || t('noTranslation')}</p>
       )}
-      {!wordPage && v.place && s && (
+      {!phoneStudy && v.place && s && (
         <>
           <Button testId={ids.favorites.detailToBook} iconEnd="goTo" onClick={returnToBook}>
             {t('toBook')}

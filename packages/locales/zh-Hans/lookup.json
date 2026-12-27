@@ -16,6 +16,7 @@
     "enterHint": "按 Enter 查询"
   },
   "phone": {
+    "notConnected": "还没有接上 AI。你可以查书里已有的词和收藏过的内容。",
     "language": "{{language}}解释",
     "languageLabel": "默认解释语言",
     "source": "全部来源",

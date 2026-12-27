@@ -1,5 +1,5 @@
 export { AlignDialog } from './AlignDialog.tsx'
 export { Correction } from './Correction.tsx'
-export { RecordingDialog } from './RecordingDialog.tsx'
+export { openShelfRecording, RecordingDialog } from './RecordingDialog.tsx'
 export { SoundPanel } from './SoundPanel.tsx'
 export { isSound, openRecording, useCorrectionRequest } from './store.ts'

@@ -558,7 +558,6 @@ function enterBook(book: Book, target: ReadTarget | null) {
     if (target.source === 'search' && player.getState().playing) player.stop()
     showTarget(hit, target.word ?? null, target.source, false)
   }
-  if (target?.sound) reader.toggle('sound')
 }
 export function ReaderPage() {
   // 离开的那一下，焦点还在返回按钮上。拿走有焦点的东西时，浏览器会先把整章的样式重算一遍，所以先放开。

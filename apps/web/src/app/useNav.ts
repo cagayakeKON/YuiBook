@@ -2,7 +2,7 @@ import { useLocation } from 'react-router'
 import { favorites } from '../features/favorites/index.ts'
 import { lookup, useLookup } from '../features/lookup/index.ts'
 import { showSection } from '../features/settings/index.ts'
-import { paths, useGo } from '../navigation.ts'
+import { isReading, paths, useGo } from '../navigation.ts'
 import { prefersReducedMotion } from '../platform/index.ts'
 import { scrollToTop } from '../ui/index.ts'
 import type { NavKey } from './navigation.ts'
@@ -17,7 +17,7 @@ export function useNav() {
   const open = (key: NavKey) => {
     const target = NAV.find((n) => n.key === key)
     if (!target) return
-    if (key !== current || detail) {
+    if (key !== current || detail || isReading(pathname)) {
       if (key === 'lookup') lookup.home()
       go(target.path)
     } else if (key === 'lookup' && useLookup.getState().status !== 'home') lookup.home()

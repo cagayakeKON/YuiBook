@@ -35,6 +35,7 @@ const Root = styled('section')({
     '& > q': { display: 'block', quotes: 'none', fontSize: typeSize.body, lineHeight: 1.75 },
     '& > p': { margin: 0, fontSize: typeSize.captionSmall, lineHeight: '22px', color: role('on-surface-variant') },
   },
+  '[data-phone-study] &': { marginTop: 20, paddingTop: 16, '& > h2': { fontSize: typeSize.body, marginBottom: 6 }, '& > p, & li > p': { fontSize: typeSize.bodySmall, lineHeight: 1.7 }, '& li > q': { fontSize: typeSize.bodyLarge }, '& li + li': { borderTop: `1px solid ${RULE}` } },
   '& li:has(button)': { paddingRight: 44 },
   '& li > button, & li > span:has(> button)': { position: 'absolute', top: 6, right: -10 },
   '& li button': { width: 40, height: 40, '--icon-fg': role('on-surface-variant') },

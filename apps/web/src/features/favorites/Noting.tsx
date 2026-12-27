@@ -104,7 +104,7 @@ function Writing({ v, onDone }: { v: FavoriteView; onDone(): void }) {
   )
 }
 /** 自己的笔记和标签。平时是一段字，点了铅笔才变成输入框，写着就在存 */
-export function Noting({ v, wordPage = false, places }: { v: FavoriteView; wordPage?: boolean; places?: ReactNode }) {
+export function Noting({ v, phoneStudy = false, places }: { v: FavoriteView; phoneStudy?: boolean; places?: ReactNode }) {
   const { t } = useTranslation('favorites')
   const [editing, setEditing] = useState(false)
   const both = useData((s) => s.records.notes.get(v.id))
@@ -124,24 +124,24 @@ export function Noting({ v, wordPage = false, places }: { v: FavoriteView; wordP
           <span className="label">{tag.name}</span>
         </Button>
       ))}
-      <Button className="add" testId={ids.favorites.detailAddTag} icon={wordPage && !v.tags.length ? 'tag' : 'plus'} aria-label={t('pick.tag')} onClick={() => tagDialog.open({ ids: [v.id] })}>
+      <Button className="add" testId={ids.favorites.detailAddTag} icon={phoneStudy && !v.tags.length ? 'tag' : 'plus'} aria-label={t('pick.tag')} onClick={() => tagDialog.open({ ids: [v.id] })}>
         <span className="tag-name">{t('tag.one')}</span>
       </Button>
     </Tags>
   )
   return (
-    <Root data-word-notes={wordPage ? '' : undefined} data-blank={!v.note && !editing && !two && !both?.by ? '' : undefined}>
-      {wordPage && (
+    <Root data-word-notes={phoneStudy ? '' : undefined} data-blank={!v.note && !editing && !two && !both?.by ? '' : undefined}>
+      {phoneStudy && (
         <div className="tools">
           {places}
           {tags}
           {!editing && !two && <IconButton ref={edit} testId={ids.favorites.noteEdit} icon="edit" iconSize={18} label={t(v.note ? 'note.edit' : 'note.write')} onClick={write} />}
         </div>
       )}
-      {(!wordPage || !!both?.by || !!two) && (
+      {(!phoneStudy || !!both?.by || !!two) && (
         <header>
           <h2 style={{ overflowWrap: 'anywhere' }}>{both?.by && !two ? t('note.author', { by: both.by }) : t('note.mine')}</h2>
-          {!wordPage &&
+          {!phoneStudy &&
             !two &&
             !editing &&
             (v.note ? (
@@ -164,7 +164,7 @@ export function Noting({ v, wordPage = false, places }: { v: FavoriteView; wordP
           </p>
         )
       )}
-      {!wordPage && tags}
+      {!phoneStudy && tags}
     </Root>
   )
 }

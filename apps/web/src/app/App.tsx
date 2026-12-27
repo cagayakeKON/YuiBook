@@ -19,7 +19,7 @@ import { Alerts } from './Alerts.tsx'
 import { Problem, reportRenderError } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
 import { Screens } from './Screens.tsx'
-import { ShelfBar, Shell } from './Shell.tsx'
+import { PhoneKeyShortcut, ShelfBar, Shell } from './Shell.tsx'
 import { useAppearance } from './useAppearance.ts'
 import { useGlobalInput } from './useGlobalInput.ts'
 
@@ -58,6 +58,7 @@ function Root() {
       <PrepareDialog />
       <JobsDialog />
       <SettingsDialog onOpenJobs={openJobs} />
+      <PhoneKeyShortcut />
       <AccountDialog />
       <ServerDialog />
       <VoiceDialog />

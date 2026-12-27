@@ -225,6 +225,9 @@ test('读到中间换字号、开关注音：正在读的那句还在眼前，�
   const reader = await longChapter(app)
   await reader.wheel(1500)
   await reader.rest()
+  // 向下滚动会收起顶栏。先让设置按钮回到视口，再记录调整字号前的位置。
+  await reader.showHeader()
+  await reader.rest()
   const { id } = await reader.inMiddle()
   await reader.openSettings()
   await reader.settings.larger.click()
