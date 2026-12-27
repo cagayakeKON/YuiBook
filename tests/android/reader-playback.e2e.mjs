@@ -27,8 +27,21 @@ async function volumeFlow() {
     const height = await page.evaluate(() => innerHeight)
     await page.waitForTimeout(500)
     const start = await top()
+    // 长按命令返回时平滑滚动可能已结束，直接记录第一次滚动事件的位置。
+    const scroll = await track.evaluateHandle((el) => {
+      const seen = { first: null }
+      el.addEventListener(
+        'scroll',
+        () => {
+          seen.first = el.scrollTop
+        },
+        { once: true },
+      )
+      return seen
+    })
     adb('input', 'keyevent', '--longpress', 'KEYCODE_VOLUME_DOWN')
     await expect.poll(top).toBeGreaterThan(start + height * 0.7)
+    await expect.poll(() => scroll.evaluate((seen) => seen.first)).toBeGreaterThan(start + height * 0.7)
     expect(await top()).toBeLessThan(start + height * 0.9)
     expect(volume()).toBe(original)
     up()
@@ -54,12 +67,21 @@ async function volumeFlow() {
     await expect.poll(() => page.evaluate(() => innerWidth > innerHeight)).toBe(true)
     await expect(reader).toHaveAttribute('data-layout', /one|two/)
     await page.waitForTimeout(650)
-    const pos = () => track.evaluate((el) => el.style.transform)
+    const pos = () => track.evaluate((el) => el.getBoundingClientRect().left)
+    const transitions = await track.evaluateHandle((el) => {
+      const seen = []
+      el.addEventListener('transitionrun', (e) => {
+        if (e.target === el) seen.push(e.propertyName)
+      })
+      return seen
+    })
     const first = await pos()
+    const width = await page.evaluate(() => innerWidth)
     down()
-    await expect.poll(pos).not.toBe(first)
+    await expect.poll(pos).toBeCloseTo(first - width, 0)
     up()
-    await expect.poll(pos).toBe(first)
+    await expect.poll(pos).toBeCloseTo(first, 0)
+    expect(await transitions.jsonValue()).not.toContain('transform')
     expect(volume()).toBe(after)
     console.log('PASS  横屏分页前进和后退')
   } finally {

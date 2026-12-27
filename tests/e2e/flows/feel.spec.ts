@@ -99,6 +99,60 @@ test('PageDown 往后翻，PageUp 翻回来', async ({ app, page }) => {
   await expect(reader.plate).toBeInViewport()
 })
 
+for (const mode of ['pages', 'scroll'] as const) {
+  test(`按键翻页直接到位，开启动画也没有中间帧（${mode === 'pages' ? '分页' : '滚动'}）`, async ({ app, page }) => {
+    const reader = await app.openBook('yume')
+    if (((await reader.root.getAttribute('data-layout')) === 'scroll') !== (mode === 'scroll')) await reader.turnBy(mode)
+    await expect(reader.root).toHaveAttribute('data-state', 'ready')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    // 在同一次按键里量实际位置。等到下一次 Playwright 调用，短动画可能已经播完了。
+    for (const [key, delta] of [
+      ['PageDown', 1],
+      ['PageUp', -1],
+      ['ArrowRight', 1],
+      ['ArrowLeft', -1],
+    ] as const) {
+      const distances = await reader.scroller.evaluate(
+        async (track, { key, mode }) => {
+          const position = () => (mode === 'pages' ? -track.getBoundingClientRect().left : track.scrollTop)
+          const by = mode === 'pages' ? innerWidth : innerHeight * 0.8
+          const start = position()
+          track.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+          const first = position()
+          await new Promise(requestAnimationFrame)
+          return [(first - start) / by, (position() - start) / by]
+        },
+        { key, mode },
+      )
+      for (const distance of distances) expect(distance, key).toBeCloseTo(delta, 2)
+    }
+  })
+}
+
+test('按键直接翻页后，屏幕按钮和手指滑动仍有过渡', async ({ app, page }) => {
+  const reader = await app.openBook('yume')
+  if ((await reader.root.getAttribute('data-layout')) === 'scroll') await reader.turnBy('pages')
+  await expect(reader.root).toHaveAttribute('data-state', 'ready')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const { x, width } = await box(reader.scroller)
+  const slides = await reader.scroller.evaluateHandle((track) => {
+    const seen = { count: 0 }
+    track.addEventListener('transitionrun', (e) => {
+      if (e.target === track && e instanceof TransitionEvent && e.propertyName === 'transform') seen.count++
+    })
+    return seen
+  })
+  await page.keyboard.press('PageDown')
+  await expect.poll(async () => (await box(reader.scroller)).x).toBeCloseTo(x - width, 0)
+  expect(await slides.evaluate((s) => s.count)).toBe(0)
+  await reader.previousPage.click()
+  await expect.poll(async () => (await box(reader.scroller)).x).toBeCloseTo(x, 0)
+  expect(await slides.evaluate((s) => s.count)).toBe(1)
+  await reader.swipe('left', { by: width * 0.3 })
+  await expect.poll(async () => (await box(reader.scroller)).x).toBeCloseTo(x - width, 0)
+  expect(await slides.evaluate((s) => s.count)).toBe(2)
+})
+
 test('横屏点右边那一页的句子，解析也在右侧，点的词看得见；关掉就回到原处', async ({ app, page }) => {
   const reader = await app.openBook('yume')
   if ((await reader.root.getAttribute('data-layout')) === 'scroll') return

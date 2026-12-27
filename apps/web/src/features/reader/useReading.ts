@@ -198,7 +198,7 @@ function useVolumeTurns(bookId: string, latest: RefObject<Pick<Input, 'track' | 
       return !document.querySelector('.MuiModal-root:not([aria-hidden=true]):not(.MuiModal-hidden),[aria-modal=true]:not([aria-hidden=true])')
     }
     const keys = bindReaderVolume(++volumeSession, (delta) => {
-      if (eligible()) latest.current.position.turn(delta)
+      if (eligible()) latest.current.position.turn(delta, 'instant')
     })
     if (!keys) return
     const sync = () => keys.update(eligible())
@@ -336,8 +336,8 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
         const from = playing ? index : Math.max(0, b.indexOf(s.at))
         player.playBeside(b.id, from, d)
       }
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') p.turn(1)
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') p.turn(-1)
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') p.turn(1, 'instant')
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') p.turn(-1, 'instant')
       else if (e.key === ' ') latest.current.onToggle()
       else if (still && e.key === 'ArrowUp') step(-1)
       else if (still && e.key === 'ArrowDown') step(1)

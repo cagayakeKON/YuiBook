@@ -485,7 +485,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
     calm: active && calm,
     wake: () => setCalm(false),
     reveal,
-    turn(delta) {
+    turn(delta, style) {
       const root = track.current
       if (!root) return
       reader.move()
@@ -494,7 +494,13 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       const end = delta < 0 ? root.scrollTop < 2 && flow.from === 0 : root.scrollTop > root.scrollHeight - root.clientHeight - 2 && flow.to >= flow.runs.length
       const other = delta < 0 ? previous : next
       if (end && other) reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
-      else glide(delta * innerHeight * 0.8)
+      else if (style === 'instant') {
+        // 按键直接到位，也取消上一段平滑滚动排队的二次定位。
+        auto.current = Date.now()
+        gliding.current = null
+        clearTimeout(timer.current)
+        root.scrollBy({ top: delta * innerHeight * 0.8, behavior: 'instant' })
+      } else glide(delta * innerHeight * 0.8)
     },
     show(index) {
       flow.need(index)

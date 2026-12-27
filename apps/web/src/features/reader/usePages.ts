@@ -7,9 +7,10 @@ import { allSentences, charRect, firstChar, firstRect, indexIn, lastRect, pictur
 import { reader, useReader } from './store.ts'
 import type { Runs } from './useRuns.ts'
 
+type TurnStyle = 'instant' | 'slide'
 export interface Position {
-  /** 翻一页，1 往后，-1 往前 */
-  turn(delta: number): void
+  /** 翻一页，1 往后，-1 往前。仅键盘和安卓音量键指定 instant。 */
+  turn(delta: number, style?: TurnStyle): void
   /** 让这一句出现在眼前 */
   show(index: number): void
   /** 眼前的是哪一句：从这里开始播放，书签也夹在这里 */
@@ -68,10 +69,9 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     const { seq, ...spot } = mark.current ?? { seq: -1, at: -1 }
     return seq === s.requestSeq && spot.at === book.indexOf(s.at) ? spot : null
   }, [book])
-  /** 要翻过去的那一页还没有画好，画好了再翻 */
-  const waiting = useRef(0)
-  const stillFrame = useRef(0)
-  useEffect(() => () => cancelAnimationFrame(stillFrame.current), [])
+  /** 等下一页排好时也要记住是按键还是手势。 */
+  const waiting = useRef<{ delta: number; style: TurnStyle } | null>(null)
+  const instantChapter = useRef<string | null>(null)
 
   const pageFromLeft = useCallback((rect: DOMRect | undefined, trackLeft: number) => Math.floor(((rect?.left ?? 0) - trackLeft + 4) / width), [width])
   const pageAt = useCallback((rect: DOMRect | undefined) => pageFromLeft(rect, track.current?.getBoundingClientRect().left ?? 0), [pageFromLeft, track])
@@ -114,24 +114,17 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   }, [track, runs, anchor, marked])
 
   const move = useCallback(
-    (to: number, { still = false } = {}) => {
+    (to: number, style: TurnStyle | 'layout' = 'slide') => {
       const root = track.current
       if (!root) return
-      cancelAnimationFrame(stillFrame.current)
-      stillFrame.current = 0
       const nextPage = Math.max(flow.edges().first ?? Number.NEGATIVE_INFINITY, to)
-      const nextTransform = `translateX(${-nextPage * width}px)`
-      root.toggleAttribute('data-still', still)
-      root.style.transform = nextTransform
-      if (still) {
-        stillFrame.current = requestAnimationFrame(() => {
-          stillFrame.current = 0
-          track.current?.removeAttribute('data-still')
-        })
-      }
+      // 到下一次移动时再决定是否播放过渡，避免首帧绘制前就恢复动画。
+      root.toggleAttribute('data-still', style !== 'slide')
+      root.style.transform = `translateX(${-nextPage * width}px)`
       now.current = nextPage
       setPage((old) => (old === nextPage ? old : nextPage))
-      syncPage(nextPage, !still)
+      // 按键翻页也要预排相邻页，只有重新排版时不扩展窗口。
+      syncPage(nextPage, style !== 'layout')
     },
     [track, width, syncPage, flow.edges],
   )
@@ -198,13 +191,15 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
     const at = fast === null ? place() : undefined
     // 头尾要现在量的：换章的这一刻，画面上的还是旧的
     const { first, last } = flow.edges()
-    move(fast !== null ? fast : at ? pageAt(at) : edge === 'end' ? (last ?? 0) : edge === 'start' || arriving || !chapter.blocks ? (first ?? 0) : last === null ? now.current : Math.min(now.current, last), { still: true })
+    move(fast !== null ? fast : at ? pageAt(at) : edge === 'end' ? (last ?? 0) : edge === 'start' || arriving || !chapter.blocks ? (first ?? 0) : last === null ? now.current : Math.min(now.current, last), 'layout')
     if (edge && chapter.blocks) reader.place(...here())
-    if (arriving && !flow.apart && !prefersReducedMotion()) root.querySelector('article')?.animate([{ opacity: 0 }, { opacity: 1 }], 160)
+    const instant = waiting.current?.style === 'instant' || (edge && instantChapter.current === chapter.id)
+    if (chapter.blocks) instantChapter.current = null
+    if (arriving && !instant && !flow.apart && !prefersReducedMotion()) root.querySelector('article')?.animate([{ opacity: 0 }, { opacity: 1 }], 160)
     const from = before.current
     before.current = undefined
     const to = from ? place() : undefined
-    if (from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 240, easing: motion.page })
+    if (!instant && from && to && Math.abs(from.top - to.top) < 2 && from.left !== to.left && !prefersReducedMotion()) root.animate([{ translate: `${from.left - to.left}px 0` }, { translate: '0 0' }], { duration: 240, easing: motion.page })
   }, [layout, chapter.id, chapter.blocks, version, moves, blank])
   // 从中间排起的换到了整章的位置上：字在屏幕上一动不动，只是页码要改过来
   const epoch = useRef(flow.epoch)
@@ -212,15 +207,15 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   useLayoutEffect(() => {
     const joined = flow.epoch > epoch.current
     epoch.current = flow.epoch
-    if (joined && paged && !blank) move(now.current + flow.shift, { still: true })
+    if (joined && paged && !blank) move(now.current + flow.shift, 'layout')
   }, [flow.epoch])
   // 补好一份就看一眼：等着翻的那一页好了没有
   // biome-ignore lint/correctness/useExhaustiveDependencies: 补好一份就看一次
   useLayoutEffect(() => {
     if (!paged || blank || !waiting.current) return
-    const delta = waiting.current
-    waiting.current = 0
-    turn(delta)
+    const { delta, style } = waiting.current
+    waiting.current = null
+    turn(delta, style)
   }, [paged, blank, whole, flow.from, flow.to])
   // 记下这一页，下次打开时先只画它。解析开着时排得窄，下次用不上；等整章稳定后再量，不抢占首屏打开帧
   // biome-ignore lint/correctness/useExhaustiveDependencies: 字体变了要重新量
@@ -243,28 +238,30 @@ export function usePages({ track, book, chapter, previous, next, plate, layout, 
   const past = (to: number) => to > (flow.edges().last ?? Number.POSITIVE_INFINITY)
   const ahead = (to: number) => to < (flow.edges().first ?? Number.NEGATIVE_INFINITY)
   const beyond = (to: number) => (ahead(to) ? previous : past(to) ? next : undefined)
-  const turn = (delta: number) => {
+  const turn = (delta: number, style: TurnStyle = 'slide') => {
     const root = track.current
     if (!root || blank) {
-      waiting.current = delta
+      waiting.current = { delta, style }
       return
     }
     const to = now.current + delta
     const other = beyond(to)
     const outside = ahead(to) || past(to)
     if (!outside && !covers(to)) {
-      waiting.current = delta
+      waiting.current = { delta, style }
       flow.reach(delta)
       root.style.transform = `translateX(${-now.current * width}px)`
       return
     }
-    root.removeAttribute('data-still')
     if (closeOnMove) reader.close()
     else reader.quiet()
     reader.leave()
     reader.move()
-    if (other) return reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
-    move(outside ? now.current : to)
+    if (other) {
+      instantChapter.current = style === 'instant' ? other.id : null
+      return reader.turnTo(other.id, delta < 0 ? 'end' : 'start')
+    }
+    move(outside ? now.current : to, style)
     reader.place(...here())
   }
   return {

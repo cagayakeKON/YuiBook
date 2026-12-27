@@ -49,6 +49,8 @@ export async function coldStart(options = { clearData: false }) {
   adb('am', 'start', '-W', '-n', mainActivity)
   const devices = await _android.devices({ omitDriverInstall: true })
   const device = devices.find((item) => item.serial() === serial)
+  // 同时连着其他设备时，释放本次枚举产生的多余连接，否则测试完成后 Node 仍在等 ADB。
+  await Promise.all(devices.filter((item) => item !== device).map((item) => item.close()))
   if (!device) throw new Error(`找不到指定的模拟器：${serial}`)
   try {
     const view = await device.webView({ pkg }, { timeout: 45000 })
