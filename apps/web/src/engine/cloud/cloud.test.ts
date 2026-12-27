@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import type { BookRecord } from '@yuibook/shared'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import * as data from '../../data/index.ts'
+import * as space from '../../data/space.ts'
 import * as sync from '../../data/sync/index.ts'
 import { type BookInCloud, useCloud, useSync } from '../../data/sync/index.ts'
 import * as platform from '../../platform/index.ts'
@@ -76,6 +77,51 @@ describe('自己排队', () => {
     } finally {
       off()
       vi.restoreAllMocks()
+    }
+  })
+  test('原生上传已暂停时保留队列，自动同步不重启，明确继续时复用原任务', async () => {
+    const id = 'upload/paused'
+    const nativeJobId = 'paused-1'
+    const file = { path: 'books/paused/audio/test', size: 8 * MB, remaining: 8 * MB, type: 'audio/mp4', parts: ['a', 'b'], epoch: 'e', seq: 0, blob: new Blob(), unsentId: 'a', unsentMark: 1 }
+    const server = 'https://sync.example.com'
+    try {
+      vi.spyOn(space, 'serverHere').mockReturnValue(server)
+      vi.spyOn(space, 'accountHere').mockReturnValue({ id: 'account', email: 'test@example.com' })
+      vi.spyOn(data, 'getData').mockReturnValue({ library: { book: () => undefined } } as unknown as ReturnType<typeof data.getData>)
+      vi.spyOn(platform, 'hasNativeTransfer').mockReturnValue(true)
+      vi.spyOn(platform, 'stayAwake').mockReturnValue(() => {})
+      vi.spyOn(sync, 'uploadBook').mockReturnValue({ step: async () => null, close: () => {} })
+      vi.spyOn(sync, 'nextNativeUpload').mockResolvedValueOnce(file).mockResolvedValueOnce(file).mockResolvedValue(null)
+      await android.saveHandoff({
+        schemaVersion: android.HANDOFF_SCHEMA_VERSION,
+        nativeJobId,
+        businessJobId: id,
+        bookId: 'paused',
+        kind: 'upload',
+        phase: 'submitted',
+        accountId: 'account',
+        server,
+        space: data.SPACE,
+        consumedItems: [],
+        updatedAt: Date.now(),
+        inputDigest: android.digestStrings(['upload', file.path, file.epoch, '0', String(file.size), ...file.parts]),
+      })
+      const native = platform.nativeTransfer
+      vi.spyOn(native, 'getStatus').mockResolvedValue({ exists: true, status: 'paused' } as platform.NativeTransferSummary)
+      const resume = vi.spyOn(native, 'resume').mockResolvedValue()
+      const stage = vi.spyOn(native, 'stageUploadBlob')
+      vi.spyOn(android, 'waitNativeTransfer').mockResolvedValue({ status: 'done' } as platform.NativeTransferSummary)
+      await queue.add({ id, kind: 'upload', bookId: 'paused', done: 0, total: file.size })
+      expect(queue.jobs.getState()[id]?.state).toBe('paused')
+      useSync.setState({ at: Date.now() })
+      expect(resume).not.toHaveBeenCalled()
+      queue.resume(id)
+      await expect.poll(() => queue.jobs.getState()[id]).toBeUndefined()
+      expect(resume).toHaveBeenCalledExactlyOnceWith(nativeJobId, data.SPACE)
+      expect(stage).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+      await android.deleteHandoff(nativeJobId)
     }
   })
   test('有大的录音就自己排上去；没有登录时停下来等，登录好、同步过一遍就接着做', async () => {

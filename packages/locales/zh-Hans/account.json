@@ -82,6 +82,8 @@
     "useRemote": "保留云端版本",
     "title": "同步",
     "button": "现在同步",
+    "uploadPaused": "{{count, number}} 项上传已暂停",
+    "resumeUpload": "继续上传",
     "working": "正在同步…",
     "now": "刚刚同步过",
     "at": "{{at, ago}}同步过",

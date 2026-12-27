@@ -260,6 +260,7 @@ export function startNativeBackgroundCoordinator(): () => void {
 }
 
 export async function handoffNativeTransfer(params: {
+  resumePaused?: boolean
   direction: 'download' | 'upload'
   businessJobId: string
   bookId: string
@@ -287,7 +288,11 @@ export async function handoffNativeTransfer(params: {
     if (existing.space !== SPACE || existing.accountId !== accountId || existing.server !== server) return { state: 'failed' }
     const st = await nativeTransfer.getStatus(existing.nativeJobId, SPACE, inputDigest)
     if (st?.exists) {
-      if (st.status === 'paused') return { state: 'paused', nativeJobId: existing.nativeJobId }
+      if (st.status === 'paused') {
+        if (!params.resumePaused) return { state: 'paused', nativeJobId: existing.nativeJobId }
+        await nativeTransfer.resume(existing.nativeJobId, SPACE)
+        return { state: 'waiting', nativeJobId: existing.nativeJobId }
+      }
       if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
         await recoverNativeBackground()
         return { state: st.status === 'done' ? 'done' : 'failed', nativeJobId: existing.nativeJobId }

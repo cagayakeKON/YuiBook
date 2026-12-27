@@ -24,7 +24,7 @@ export interface Kind {
   /** 前提已变时先暂停，重启、重连和手动继续也要检查。 */
   canRun?(job: Job): boolean
   /** 准备好从上次停下的地方接着做。没有东西要做就是 null */
-  open(job: Job, running: () => boolean): Promise<Runner | null>
+  open(job: Job, running: () => boolean, manualResume?: boolean): Promise<Runner | null>
   /** 取消时还要做什么，返回撤销它的函数。不写就只是不做了 */
   cancel?(job: Job): () => void
 }
@@ -70,6 +70,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   const jobs = createStore<Record<string, Job>>(() => ({}))
   const kinds = new Map<JobKind, Kind>()
   const here = new Set<string>()
+  const manualResumes = new Set<string>()
   const elsewhere = new Set<string>()
   const waiters = new Map<string, (() => void)[]>()
   const writing = new Map<string, Promise<void>>()
@@ -106,6 +107,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     waiters.delete(id)
   }
   const show = (id: string, job: Job | null) => {
+    if (!job || atRest(job)) manualResumes.delete(id)
     jobs.setState((s) => {
       const { [id]: _old, ...rest } = s
       return job ? { ...rest, [id]: job } : rest
@@ -257,7 +259,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
         try {
           const job = get(id)
           if (!job) return
-          runner ??= await kind.open(job, going)
+          runner ??= await kind.open(job, going, manualResumes.delete(id))
           if (!going()) return
           // 分片传输由原生任务落盘。这里只刷新当前画面，整份提交后再存正式进度。
           const step = await runner?.step(({ done, total }) => {
@@ -314,9 +316,10 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       if (kind) void perform(job, kind)
     }
   }
-  const again = (list: readonly Job[]) => {
+  const again = (list: readonly Job[], manual = false) => {
     for (const j of list) {
       if (!eligible(j)) continue
+      if (manual) manualResumes.add(j.id)
       record(j.id, 'task.resume')
       void change(j.id, { state: 'waiting', error: null })
     }
@@ -360,7 +363,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     pause,
     resume(id) {
       const job = get(id)
-      if (job && (job.state === 'failed' || canResume(job, isShared(job.error) ? job.error : undefined))) again([job])
+      if (job && (job.state === 'failed' || canResume(job, isShared(job.error) ? job.error : undefined))) again([job], true)
     },
     first(id) {
       change(id, { order: place('first') })
@@ -385,7 +388,11 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       for (const j of all()) if (j.state === 'running' || j.state === 'waiting') pause(j.id)
     },
     canResume,
-    resumeAll: () => again(all().filter((j) => canResume(j))),
+    resumeAll: () =>
+      again(
+        all().filter((j) => canResume(j)),
+        true,
+      ),
     recovered: (reason) => again(all().filter((j) => canResume(j, reason))),
   }
 }

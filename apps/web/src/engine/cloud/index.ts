@@ -30,10 +30,15 @@ export function awayOf(book: Pick<Book, 'id' | 'record'>, cloud: BookInCloud | u
 }
 
 /** 传文件时的错换成任务认得的代码；Android 原生可用时大文件交给原生 UIDT/WorkManager 队列 */
-function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean, initialTotal: number): Runner {
+function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean, initialTotal: number, manualResume = false): Runner {
   const sleep = stayAwake()
   const businessJobId = direction === 'download' ? downloadJob(bookId) : uploadJob(bookId)
   let completed = 0
+  // 原生任务暂停时保留业务任务。直接返回 null 会让队列把它当成已完成并移除。
+  const paused = () => {
+    if (running()) queue.pause(businessJobId)
+    return null
+  }
   return {
     async step(preview) {
       try {
@@ -41,12 +46,14 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
           const upload = direction === 'upload' ? await nextNativeUpload(bookId) : null
           const spec = direction === 'download' ? nextNativeDownload(bookId) : upload
           if (spec) {
+            if (!running()) return null
             // 用仍在队列里的文件还原已完成的部分，续传时不能把当前文件的分片再加一遍。
             const total = Math.max(1, initialTotal, completed + spec.remaining)
             const base = total - spec.remaining
             const progress = (bytes: number) => preview?.({ done: base + Math.min(spec.size, bytes), total })
             progress(0)
             const handed = await handoffNativeTransfer({
+              resumePaused: manualResume,
               direction,
               businessJobId,
               bookId,
@@ -59,11 +66,13 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
               seq: spec.seq,
               ...(upload && { unsentId: upload.unsentId, unsentMark: upload.unsentMark, blob: upload.blob }),
             })
+            manualResume = false
             if (handed.state === 'failed') throw new Error('cloud.broken')
-            if (handed.state === 'paused') return null
+            if (handed.state === 'paused') return paused()
             if (handed.state === 'waiting' && handed.nativeJobId) {
               const done = await waitNativeTransfer(handed.nativeJobId, running, progress)
-              if (done.status === 'paused' || done.status === 'cancelled') return null
+              if (done.status === 'paused') return paused()
+              if (done.status === 'cancelled') return null
               if (done.status === 'lost') throw new Error('cloud.broken')
               if (done.status === 'failed' && !(direction === 'upload' && done.errorCode === 'other')) {
                 throw new Error(done.errorCode === 'full' ? 'cloud.full' : done.errorCode === 'signedOut' ? 'cloud.signedOut' : 'cloud.broken')
@@ -87,9 +96,9 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
   }
 }
 /** 没有登录时没有东西可以传，等登录了再说 */
-const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number): Promise<Runner> => {
+const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number, manualResume?: boolean): Promise<Runner> => {
   try {
-    return runnerOf(direction, bookId, open(), running, total)
+    return runnerOf(direction, bookId, open(), running, total, manualResume)
   } catch (e) {
     throw new Error(transferCode(e) || 'unknown')
   }
@@ -107,8 +116,8 @@ function enqueue(big: ReadonlyMap<string, number>): void {
 /** 登记“上传”“下载”怎么做。要在 queue.start() 以前 */
 export function registerCloud(): void {
   const hopeless = (code: string) => code === 'cloud.gone'
-  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId, total }, running) => opened('upload', bookId, () => uploadBook(bookId), running, total) })
-  queue.register('download', { lane: 'net', hopeless, open: ({ bookId, total }, running) => opened('download', bookId, () => downloadBook(bookId), running, total) })
+  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId, total }, running, manual) => opened('upload', bookId, () => uploadBook(bookId), running, total, manual) })
+  queue.register('download', { lane: 'net', hopeless, open: ({ bookId, total }, running, manual) => opened('download', bookId, () => downloadBook(bookId), running, total, manual) })
 }
 /** 要在 queue.start() 以后 */
 export function startCloudWork(): void {
