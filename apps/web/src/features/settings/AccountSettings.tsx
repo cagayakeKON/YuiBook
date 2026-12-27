@@ -55,7 +55,7 @@ export function AccountSettings({ phone = false, desktop = false }: { phone?: bo
   if (!here)
     return (
       <>
-        <Guest sx={desktop ? { background: role('surface-container-low'), padding: 3 } : {}}>
+        <Guest>
           <h3>
             {phone && (
               <StatusMark>
@@ -76,7 +76,7 @@ export function AccountSettings({ phone = false, desktop = false }: { phone?: bo
           </div>
         </Guest>
         {phone && <PhoneGroup>{t('settings:phone.groups.sync')}</PhoneGroup>}
-        <Card sx={{ mt: 2 }}>
+        <Card sx={{ mt: phone ? 2 : 3 }}>
           <ServerLine phone={phone} />
         </Card>
         <FootNote sx={{ mt: 2 }}>{t('out.keys')}</FootNote>

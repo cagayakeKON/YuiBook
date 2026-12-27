@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { type Ref, useRef } from 'react'
+import { type ReactNode, type Ref, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
@@ -109,6 +109,8 @@ const EnterHint = styled('span')({
   color: role('on-surface-variant'),
   whiteSpace: 'nowrap',
   '@container lookup-main (max-width: 500px)': { display: 'none' },
+  // 平板用屏幕键盘，没有必要提回车
+  '@media (hover: none)': { display: 'none' },
 })
 const SubmitPill = styled(Button)({
   height: 44,
@@ -125,8 +127,9 @@ const SubmitPill = styled(Button)({
     color: role('on-surface-variant'),
   },
 })
+/** 输入框下面一行：左边说明，右边是找哪里 */
+const Below = styled('div')({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 16px', minHeight: 44, marginTop: 4, padding: '0 4px', '& > .MuiInputBase-root': { marginRight: -8 } })
 const Disclosure = styled('p')({
-  margin: '10px 4px 0',
   display: 'flex',
   alignItems: 'flex-start',
   gap: 6,
@@ -141,9 +144,11 @@ interface HomeComposerProps {
   value: string
   onChange(value: string): void
   inputRef?: Ref<HTMLTextAreaElement>
+  /** 放在输入框右下方的筛选 */
+  scope?: ReactNode
 }
 /** 独立查询首页的输入区：无深色底、无开头问号气泡、无放大镜 */
-export function HomeComposer({ value, onChange, inputRef }: HomeComposerProps) {
+export function HomeComposer({ value, onChange, inputRef, scope }: HomeComposerProps) {
   const { t } = useTranslation('lookup')
   const wide = useMediaQuery('(min-width: 600px) and (hover: hover)')
   const internalRef = useRef<HTMLTextAreaElement>(null)
@@ -197,10 +202,13 @@ export function HomeComposer({ value, onChange, inputRef }: HomeComposerProps) {
           </SubmitPill>
         </ActionRow>
       </Surface>
-      <Disclosure>
-        <Icon name="shield" size={15} />
-        <span>{t('ask.imageHint')}</span>
-      </Disclosure>
+      <Below>
+        <Disclosure>
+          <Icon name="shield" size={15} />
+          <span>{t('ask.imageHint')}</span>
+        </Disclosure>
+        {scope}
+      </Below>
       {photo.nodes}
     </HomeForm>
   )

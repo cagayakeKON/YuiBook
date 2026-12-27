@@ -36,12 +36,15 @@ const DesktopRow = styled('div')({
   padding: '12px 0',
   borderBottom: '1px solid ' + role('outline-variant'),
   '& b': { fontSize: typeSize.bodySmall, fontWeight: 550 },
-  '& i': { marginLeft: 8, display: 'inline-block', fontStyle: 'normal', fontSize: typeSize.labelSmall, color: role('on-surface-variant'), background: role('surface-container'), padding: '2px 7px', borderRadius: corner.book },
+  '& i': { marginLeft: 0, display: 'inline-block', fontStyle: 'normal', fontSize: typeSize.labelSmall, color: role('on-surface-variant'), background: role('surface-container'), padding: '2px 7px', borderRadius: corner.book },
   '& small': { display: 'block', marginTop: 4, color: role('on-surface-variant'), fontSize: typeSize.captionSmall, lineHeight: '20px', textWrap: 'pretty' },
   '& .model': { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 46, padding: '9px 14px', borderRadius: corner.row, border: '1px solid ' + role('outline-variant'), fontSize: typeSize.caption, background: role('paper'), overflowWrap: 'anywhere' },
+  // 名字放不下时“默认”整个换到下一行，和名字从同一条线开始
+  '& .model > span': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', minWidth: 0, '& > small': { flex: '1 0 100%', marginTop: 0 } },
   '& .model:hover': { borderColor: role('primary') },
   '& .wrong': { color: role('error') },
-  '& .setup': { display: 'flex', alignItems: 'center', color: role('error'), fontSize: typeSize.captionSmall, gap: 6, minHeight: 44, paddingInline: 0, flexWrap: 'wrap' },
+  // 没填密钥是还没设置，不是出错：平常的颜色，只有“去设置”是主色。要换、读不出来才是红的
+  '& .setup': { display: 'flex', alignItems: 'center', color: role('on-surface-variant'), '& u': { color: role('primary') }, '&[data-bad], &[data-bad] u': { color: role('error') }, fontSize: typeSize.captionSmall, gap: 6, minHeight: 44, paddingInline: 0, flexWrap: 'wrap' },
 })
 
 /** 选了的模型还在不在，是不是快停用了。只有取到列表才知道 */
@@ -68,7 +71,7 @@ function UseRow({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) 
         <div>
           <b>{t(`models.${use}.name`)}</b>
           {showKey ? (
-            <Pressable data-testid={ids.settings.modelSetup} data-id={use} className="setup" onClick={() => showSection('keys')}>
+            <Pressable data-testid={ids.settings.modelSetup} data-id={use} className="setup" data-bad={state === 'replace' || state === 'storage' ? '' : undefined} onClick={() => showSection('keys')}>
               <Icon name="key" size={15} />
               {t('desktop.keyStatus', { service: NAMES[provider], state: t(`keys.state.${state}`) })}
               <u>{t('desktop.setup')}</u>
@@ -132,7 +135,7 @@ export function ModelSettings({ desktop = false }: { desktop?: boolean } = {}) {
         {USES.map((use) => (
           <UseRow key={use} use={use} desktop />
         ))}
-        <QuoteSwitch />
+        <QuoteSwitch desktop />
         <FootNote sx={{ mt: 2 }}>
           {t('models.fresh')}
           {changed && (

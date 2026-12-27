@@ -38,7 +38,7 @@ export function BookMenu() {
       control={control}
       heading={
         <>
-          <Seal face={faceOf(book)} size={32} />
+          <Seal face={faceOf(book)} size={phone ? 32 : 28} />
           <span>
             {title}
             {book.author && (

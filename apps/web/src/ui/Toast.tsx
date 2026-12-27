@@ -18,6 +18,8 @@ interface Action {
   passing?: boolean
   /** 不是用户刚做的事引起的，可能没在看，留久一点 */
   unasked?: boolean
+  /** 只是顺便一提。打开弹窗时让开，不压在弹窗上 */
+  aside?: boolean
 }
 interface Message {
   id: number
@@ -46,6 +48,11 @@ export function toast(text: string, action?: Action): () => void {
 export const useToastOpen = () => useToast((s) => s.open)
 export const toastOpen = () => useToast.getState().open
 export const closeToast = () => useToast.setState({ open: false })
+/** 打开弹窗时，顺便一提的那条让开。撤销和出错的提示留着 */
+export function withdrawAside() {
+  const { open, action } = useToast.getState()
+  if (open && action?.aside) closeToast()
+}
 /** 页面已经给出同一条信息时，只收起这条提示，不碰待撤销操作或其他消息。 */
 export function dismissNotice(text: string) {
   const current = useToast.getState()

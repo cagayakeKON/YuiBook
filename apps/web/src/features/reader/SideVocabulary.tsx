@@ -12,14 +12,13 @@ const Choice = styled('div')({
   minWidth: 0,
   display: 'flex',
   gap: 3,
-  marginRight: -4,
-  '& > button': { position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, minWidth: 62, minHeight: 31, padding: '0 9px', borderRadius: corner.chip, fontSize: size(12.5), fontWeight: 450, letterSpacing: '.02em', whiteSpace: 'nowrap', color: role('on-surface-variant') },
+  '& > button': { position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, minWidth: 62, minHeight: 32, padding: '0 9px', borderRadius: corner.chip, fontSize: size(12.5), fontWeight: 450, letterSpacing: '.02em', whiteSpace: 'nowrap', color: role('on-surface-variant') },
   '& > button[aria-pressed=true]': { background: PICKED, color: role('primary'), fontWeight: 600 },
   // 文字很长的语言写不下时用省略号
   '& > button > span:last-of-type': { overflow: 'hidden', textOverflow: 'ellipsis' },
-  // 看着小，上下多出来的一点也点得到
+  // 看着小，上下多出来的一点也点得到。手指用时也不长高：选中的底色只是一小块，不压过旁边的标题
   '& > button::after': { content: '""', position: 'absolute', inset: '-7px 0' },
-  '@media (pointer: coarse)': { '& > button': { minHeight: 44, minWidth: 66 } },
+  '@media (pointer: coarse)': { '& > button': { minWidth: 66 } },
 })
 const ALL: readonly WordColumns[] = [1, 2]
 /** 词语排一栏还是两栏。只管这里，和收藏的栏数没有关系 */
@@ -79,7 +78,7 @@ const Cell = styled('li')(cell, hovered, {
   '&[data-on] .lemma': { textDecoration: 'underline 1.5px', textUnderlineOffset: 4 },
   '& .meaning': { overflowWrap: 'anywhere', lineHeight: 1.47 },
   // 意思和书里的写法各起一行；最后空出两个按钮的宽，写到右下角之前就换行，选中时按钮不压住字
-  '& .gloss': { display: 'block', '& .form::before': { content: '"\\A"', whiteSpace: 'pre' }, '&::after': { content: '""', display: 'inline-block', width: 'calc(var(--key) * 2 - 12px)', height: 1 } },
+  '& .gloss': { display: 'block', '& .form::before': { content: '"\\A"', whiteSpace: 'pre' }, '& > .meaning:empty + .form::before': { content: 'none' }, '&::after': { content: '""', display: 'inline-block', width: 'calc(var(--key) * 2 - 12px)', height: 1 } },
   '@container reader-panel (max-width: 400px)': { '& .lemma': { fontSize: size(18) }, '& .head': { columnGap: 5 } },
 })
 

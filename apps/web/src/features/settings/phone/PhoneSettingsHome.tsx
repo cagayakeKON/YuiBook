@@ -11,7 +11,7 @@ import { deepgram } from '../../../engine/deepgram/index.ts'
 import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids, partOf } from '../../../testids.ts'
 import { corner, role, typeSize, wellColor } from '../../../theme/index.ts'
-import { Pressable, useBackLayer } from '../../../ui/index.ts'
+import { Leaving, Pressable, useBackLayer } from '../../../ui/index.ts'
 import { useLogStatus } from '../Diagnostics.tsx'
 import { useStored } from '../StoredContent.tsx'
 import type { Section } from '../store.ts'
@@ -210,7 +210,7 @@ export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomePro
         />
         <Row icon="contrast" testId={ids.settings.displayMode} {...choice('mode')} value={theme === 'system' ? t('followSystem') : t(theme)} />
       </HomeGroup>
-      {sheet && (sheet.choice === 'colors' || sheet.choice === 'mode') && <HomeSheet choice={sheet.choice} title={titles[sheet.choice]} onClose={close} />}
+      <Leaving time={180}>{sheet && (sheet.choice === 'colors' || sheet.choice === 'mode') && <HomeSheet choice={sheet.choice} title={titles[sheet.choice]} onClose={close} />}</Leaving>
     </>
   )
 }

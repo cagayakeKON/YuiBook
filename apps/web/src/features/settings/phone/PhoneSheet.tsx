@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
 import { corner, elevation, motion, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, typeSize } from '../../../theme/index.ts'
-import { Pressable, useToastPlace } from '../../../ui/index.ts'
+import { Pressable, useIsLeaving, useSheetDrag, useToastPlace } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
 const Shade = styled('div')({
@@ -15,6 +15,10 @@ const Shade = styled('div')({
   alignItems: 'flex-end',
   justifyContent: 'center',
   background: 'light-dark(rgba(23, 16, 41, 0.36), rgba(0, 0, 0, 0.56))',
+  '@keyframes shade-in': { from: { backgroundColor: 'transparent' } },
+  '@keyframes shade-out': { to: { backgroundColor: 'transparent' } },
+  animation: 'shade-in .22s linear',
+  '&[data-leaving]': { animation: 'shade-out .18s linear forwards', pointerEvents: 'none' },
 })
 
 const SheetPanel = styled('div')({
@@ -30,13 +34,11 @@ const SheetPanel = styled('div')({
   padding: `8px calc(20px + ${SAFE_RIGHT}) calc(22px + ${SAFE_BOTTOM}) calc(20px + ${SAFE_LEFT})`,
   outline: 'none',
   '@media (max-width: 362px)': { paddingInline: `calc(15px + ${SAFE_LEFT}) calc(15px + ${SAFE_RIGHT})` },
-  '@media (prefers-reduced-motion: no-preference)': {
-    animation: `phone-sheet-rise .2s ${motion.ease}`,
-  },
-  '@keyframes phone-sheet-rise': {
-    from: { transform: 'translateY(20px)', opacity: 0.3 },
-    to: { transform: 'none', opacity: 1 },
-  },
+  // 和别处的底部面板一样，从屏幕下沿滑上来，再滑回去
+  '@keyframes sheet-in': { from: { transform: 'translateY(100%)' } },
+  '@keyframes sheet-out': { to: { transform: 'translateY(100%)' } },
+  animation: `sheet-in .32s ${motion.arrive}`,
+  '[data-leaving] > &': { animation: `sheet-out .18s ${motion.leave} forwards` },
 })
 
 const SheetHead = styled('div')({
@@ -80,7 +82,8 @@ const Handle = styled('div')({
 
 export function PhoneSheet({ title, onClose, children, done }: { title: string; onClose(): void; children: ReactNode; done?: boolean }) {
   const { t } = useTranslation(['common', 'settings'])
-  const drag = useRef<number | null>(null)
+  const drag = useSheetDrag(onClose)
+  const leaving = useIsLeaving()
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -89,11 +92,16 @@ export function PhoneSheet({ title, onClose, children, done }: { title: string; 
   useToastPlace('dialog')
 
   useEffect(() => {
-    const target = panelRef.current?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]') ?? closeRef.current ?? panelRef.current
-    target?.focus({ preventScroll: true })
-  }, [])
+    const panel = panelRef.current
+    if (leaving || !panel) return
+    // 还在退场时又打开：拖下去的那一段收回来
+    panel.style.translate = ''
+    const target = panel.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]') ?? closeRef.current ?? panel
+    target.focus({ preventScroll: true })
+  }, [leaving])
 
   useEffect(() => {
+    if (leaving) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -116,30 +124,18 @@ export function PhoneSheet({ title, onClose, children, done }: { title: string; 
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  }, [leaving])
 
   return createPortal(
     <Shade
+      data-leaving={leaving ? '' : undefined}
+      inert={leaving}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
       <SheetPanel ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid={ids.settings.sheet} tabIndex={-1}>
-        <div
-          data-testid={ids.settings.sheetHandle}
-          onPointerDown={(event) => {
-            if (!event.isPrimary || (event.target as Element).closest('button')) return
-            drag.current = event.clientY
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerCancel={() => {
-            drag.current = null
-          }}
-          onPointerUp={(event) => {
-            if (drag.current !== null && event.clientY - drag.current > 56) onClose()
-            drag.current = null
-          }}
-        >
+        <div data-testid={ids.settings.sheetHandle} style={{ userSelect: 'none', WebkitUserSelect: 'none' }} {...drag}>
           <Handle aria-hidden="true" />
           <SheetHead>
             <SheetTitle id={titleId}>{title}</SheetTitle>

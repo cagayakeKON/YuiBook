@@ -5,11 +5,12 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Grow from '@mui/material/Grow'
 import { styled } from '@mui/material/styles'
 import type { TransitionProps } from '@mui/material/transitions'
-import { type FormEvent, forwardRef, type ReactElement, type ReactNode, useId } from 'react'
+import { type FormEvent, forwardRef, type ReactElement, type ReactNode, useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { partOf } from '../testids.ts'
-import { role, typeSize } from '../theme/index.ts'
+import { motion, role, SAFE_TOP, typeSize } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
+import { withdrawAside } from './Toast.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
 // 费用说明等弹窗的正文可能没有按钮，溢出时也要能用键盘把说明读完。
@@ -83,6 +84,8 @@ export const ChoiceRow = styled('div')({
   '& > :nth-child(2):last-child:not(.MuiInputBase-root)': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant') },
   '& > .MuiInputBase-root': { marginRight: -8 },
 })
+/** 右上角的叉和标题在同一条中线上。占满手机屏幕的弹窗，标题高一点，叉也跟着上去 */
+const Close = styled(IconButton)(({ theme }) => ({ position: 'absolute', top: 22, right: 18, '&[data-full]': { [theme.breakpoints.down('sm')]: { top: `calc(4px + ${SAFE_TOP})`, right: 8 } } }))
 const Space = styled('span')({ flex: 1 })
 /** 没有按钮的弹窗，下面留一点空 */
 const Foot = styled('div')({ flex: 'none', height: 12 })
@@ -116,13 +119,16 @@ interface Common {
 }
 /** Android Material 3 Emphasized 缩放淡入/淡出转场 */
 const NativeDialogTransition = forwardRef(function NativeDialogTransition(props: TransitionProps & { children: ReactElement }, ref: React.Ref<unknown>) {
-  return <Grow ref={ref} easing={{ enter: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)', exit: 'cubic-bezier(0.3, 0.0, 0.8, 0.15)' }} {...props} />
+  return <Grow ref={ref} easing={{ enter: motion.arrive, exit: motion.leave }} {...props} />
 })
 
 export function Dialog({ testId, open, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
   const id = useId()
   const { t } = useTranslation()
   useBackLayer(open, onClose)
+  useEffect(() => {
+    if (open) withdrawAside()
+  }, [open])
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // 弹窗画在别处，但事件会沿着组件往上走，不能让外面的表单也提交
@@ -130,24 +136,7 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
     onSubmit?.()
   }
   return (
-    <MuiDialog
-      open={open}
-      onClose={onClose}
-      size={size}
-      aria-labelledby={id}
-      data-testid={testId}
-      transitionDuration={size === 'card' ? { enter: 280, exit: 180 } : { enter: 0, exit: 120 }}
-      slots={size === 'card' ? { transition: NativeDialogTransition } : undefined}
-      slotProps={
-        size === 'card'
-          ? {
-              backdrop: {
-                sx: { transitionDuration: open ? '220ms !important' : '150ms !important' },
-              },
-            }
-          : undefined
-      }
-    >
+    <MuiDialog open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} {...(size === 'card' && { transitionDuration: { enter: 280, exit: 180 }, slots: { transition: NativeDialogTransition }, slotProps: { backdrop: { transitionDuration: { enter: 220, exit: 150 } } } })}>
       <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
         {aside && <div className="aside">{aside}</div>}
         <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>
@@ -181,7 +170,7 @@ export function Dialog({ testId, open, title, description, onClose, onSubmit, si
         ) : (
           <Foot />
         )}
-        {closeId && <IconButton testId={closeId} icon="close" size="medium" label={t('action.close')} onClick={onClose} sx={{ position: 'absolute', top: 22, right: 18 }} />}
+        {closeId && <Close testId={closeId} icon="close" size="medium" label={t('action.close')} data-full={size === 'form' ? '' : undefined} onClick={onClose} />}
       </Form>
     </MuiDialog>
   )

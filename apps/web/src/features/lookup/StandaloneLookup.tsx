@@ -501,17 +501,20 @@ export function StandaloneLookup({ r, book, onBack, onReturnToBook }: Standalone
                   </LangBadge>
                 </HomeTitleRow>
                 {book && <BookQuote book={book} />}
-                <HomeComposer value={draft} onChange={setDraft} inputRef={inputRef} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Icon name="clock" size={18} />
-                  <Pick
-                    testId={ids.lookup.source}
-                    label={t('phone.source')}
-                    value={source}
-                    groups={[{ options: [{ value: 'all', label: t('phone.source') }, { value: 'text', label: t('phone.text') }, { value: 'image', label: t('phone.image') }, ...books.map((b) => ({ value: 'book/' + b.id, label: b.title }))] }]}
-                    onChange={filter}
-                  />
-                </div>
+                <HomeComposer
+                  value={draft}
+                  onChange={setDraft}
+                  inputRef={inputRef}
+                  scope={
+                    <Pick
+                      testId={ids.lookup.source}
+                      label={t('phone.source')}
+                      value={source}
+                      groups={[{ options: [{ value: 'all', label: t('phone.source') }, { value: 'text', label: t('phone.text') }, { value: 'image', label: t('phone.image') }, ...books.map((b) => ({ value: 'book/' + b.id, label: b.title }))] }]}
+                      onChange={filter}
+                    />
+                  }
+                />
                 {!showRail && <RecentHistoryCard query={draft} onOpenAll={() => setShowAll(true)} />}
                 {draft.trim() && source !== 'text' && source !== 'image' && <Passages key={draft + source} query={draft.trim()} source={source} />}
               </HomeFlow>

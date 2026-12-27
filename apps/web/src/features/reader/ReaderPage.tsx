@@ -46,7 +46,7 @@ import { useFontsVersion, useKeyboardInset, useViewport } from './useViewport.ts
 import { elementBounds, revealOffset } from './visible.ts'
 
 /** 翻页时一章的字排成很宽的一条。用 clip 而不是 hidden：hidden 只是看不见，选字、按 Tab 时浏览器还是会把整个画面往左滚 */
-const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface') })
+const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface'), '&[data-beside]': { background: role('paper') } })
 const Announce = styled('span')(visuallyHidden)
 /** 开着解析时只画正文这一栏，后面的页不能从解析边缘露出来。 */
 const PageFrame = styled('div')({ position: 'absolute', inset: 0, overflow: 'clip', '&[data-beside]': { right: 'var(--panel)' } })
@@ -438,7 +438,18 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   )
   return (
     <ResultPlace value={showSheet}>
-      <Stage ref={stageRef} data-reader-stage="" data-playback={playing ? 'playing' : 'paused'} data-no-tap={sentenceAction === 'none' || undefined} data-testid={ids.reader.page} data-id={book.id} data-state={flow.whole ? 'ready' : 'opening'} data-layout={paged ? (layout.two ? 'two' : 'one') : 'scroll'} style={style}>
+      <Stage
+        ref={stageRef}
+        data-reader-stage=""
+        data-beside={beside ? '' : undefined}
+        data-playback={playing ? 'playing' : 'paused'}
+        data-no-tap={sentenceAction === 'none' || undefined}
+        data-testid={ids.reader.page}
+        data-id={book.id}
+        data-state={flow.whole ? 'ready' : 'opening'}
+        data-layout={paged ? (layout.two ? 'two' : 'one') : 'scroll'}
+        style={style}
+      >
         <PageFrame data-paper={paper} style={{ ...paperStyle(paper), ...paperInk[paper] }} ref={frame} data-beside={paged && beside ? '' : undefined}>
           <Track ref={track} data-reader-track="" data-scroll={paged ? undefined : ''} data-testid={ids.reader.scroller} tabIndex={0} aria-label={t('reader:keyboard')} role="region" aria-keyshortcuts="J K Enter" {...text}>
             {withPlate && <Plate book={book} layout={layout} shown={overCover} guide={onPlate && !pop && !toasting} page={paged ? (flow.platePage ?? 0) : 0} />}

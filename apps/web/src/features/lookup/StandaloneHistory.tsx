@@ -27,7 +27,8 @@ const RailHead = styled('div')({
   alignItems: 'center',
   gap: 6,
   minHeight: 44,
-  padding: '0 4px 4px',
+  // 标题、日期和每一条的图标从同一条线开始
+  padding: '0 10px 4px',
   '& > h2': { fontSize: typeSize.body, lineHeight: '24px', fontWeight: 600, color: role('on-surface'), marginRight: 'auto' },
 })
 const SheetCard = styled('div')({
@@ -114,7 +115,9 @@ const RowButton = styled(Pressable, { shouldForwardProp: (p) => p !== 'rail' })<
     gap: 6,
     minWidth: 0,
   },
+  // 放不下时先省略读音，查的字尽量写全
   '& .query': {
+    flex: '0 1 auto',
     fontSize: rail ? typeSize.body : typeSize.subtitle,
     lineHeight: '24px',
     fontWeight: 600,
@@ -125,7 +128,7 @@ const RowButton = styled(Pressable, { shouldForwardProp: (p) => p !== 'rail' })<
     lineHeight: '18px',
     color: role('on-surface-variant'),
     '[aria-current=true] &': { color: 'inherit', opacity: 0.85 },
-    flex: '0 1 auto',
+    flex: '1 1 0',
     ...ellipsis,
   },
   '& .meaning': {
@@ -149,6 +152,7 @@ const EmptyBox = styled('p')({
   fontSize: typeSize.caption,
   lineHeight: '22px',
   color: role('on-surface-variant'),
+  '&[data-rail]': { padding: '4px 10px', textAlign: 'left' },
 })
 const AllTop = styled('div')({
   display: 'flex',
@@ -236,7 +240,9 @@ export function RecentHistoryCard({ query, onOpenAll, hideEmpty = false }: { que
   const list = useMatching(query)
   const filtering = !!query.trim()
   const total = useData((s) => s.records.lookups.size)
-  if (!list.length && (!filtering || hideEmpty)) return null
+  const source = useContext(HistorySource)
+  // 选了来源以后一条也没有，要说一声，不能整块消失
+  if (!list.length && (hideEmpty || (!filtering && (source === 'all' || !total)))) return null
   const shown = list.slice(0, filtering ? 5 : 3)
   const clear = () => toast(t('history.cleared', { count: list.length }), { label: t('common:action.undo'), run: run(clearLookups({})) })
   return (
@@ -277,6 +283,8 @@ export function HistoryRail({ query, currentId }: { query: string; currentId: st
   const preferred = useNativeLang()
   useData((s) => s.library)
   const list = useMatching(query)
+  const source = useContext(HistorySource)
+  const total = useData((x) => x.records.lookups.size)
   const filtering = !!query.trim()
   const groups = groupHistoryByDate(list, { today: t('history.today'), yesterday: t('history.yesterday'), undated: t('history.undated'), locale: i18n.language })
   const clear = () => toast(t('history.cleared', { count: list.length }), { label: t('common:action.undo'), run: run(clearLookups({})) })
@@ -291,7 +299,9 @@ export function HistoryRail({ query, currentId }: { query: string; currentId: st
         )}
       </RailHead>
       {!list.length ? (
-        <EmptyBox data-testid={ids.lookup.historyEmpty}>{filtering ? t('history.noMatch') : t('history.empty')}</EmptyBox>
+        <EmptyBox data-rail="" data-testid={ids.lookup.historyEmpty}>
+          {filtering || (source !== 'all' && total) ? t('history.noMatch') : t('history.empty')}
+        </EmptyBox>
       ) : (
         groups.map((group) => (
           <div key={group.key}>

@@ -85,7 +85,7 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
     </Body>
   )
   return (
-    <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog} transitionDuration={{ enter: 0, exit: 120 }}>
+    <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog}>
       <Root>
         <ToastPlace />
         {wide && (

@@ -63,6 +63,8 @@ const Root = styled('main')(({ theme }) => ({
   // 详情占满画面时，列表还在下面，位置、栏数、写着的字都不动，只是看不见、也点不到
   '& > [inert], & > .body > [inert]': { visibility: 'hidden' },
 }))
+/** 还没有收藏时。手机上和有收藏时是同一张底 */
+const EmptyPage = styled(Page)(({ theme }) => ({ [theme.breakpoints.down('sm')]: phonePaper(249) }))
 const Body = styled('div')({ flex: 1, minHeight: 0, display: 'flex' })
 /** 从头到尾一张纸。最下面淡出去，看得出后面还有 */
 const Paper = styled('div')(({ theme }) => ({
@@ -299,9 +301,9 @@ export function FavoritesPage() {
   const { remove } = useFavoriteActions()
   if (!all.length)
     return (
-      <Page testId={ids.favorites.page} state="empty">
+      <EmptyPage testId={ids.favorites.page} state="empty">
         <EmptyFavorites book={book} />
-      </Page>
+      </EmptyPage>
     )
   const trackStyle =
     pager.state.offsetPx !== 0 || pager.state.durationMs > 0

@@ -13,10 +13,9 @@ export function useWidth(key?: string): [(el: HTMLElement | null) => (() => void
         if (key && rounded > 0) remembered.set(key, rounded)
         setWidth((old) => (old === rounded ? old : rounded))
       }
-      if (!key || !remembered.has(key)) {
-        // 首次尚无记录时交给 ResizeObserver 在首帧前回报，避免挂载期强制同步布局
-        if (typeof ResizeObserver !== 'function') update(el.clientWidth)
-      }
+      // 没有记录时，第一帧以前就要量好：等 ResizeObserver 的话会先画出一帧只有一栏的大封面，再跳成几栏。
+      // 有记录的（从书里回到书架）不量，免得打断过场
+      if ((!key || !remembered.has(key)) && el.clientWidth) update(el.clientWidth)
       if (typeof ResizeObserver !== 'function') return undefined
       let frame = 0
       const seen = new ResizeObserver((entries) => {

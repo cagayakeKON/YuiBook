@@ -22,22 +22,26 @@ import { endShelfSearch, type ShelfFilter, setShelf, shelfResults, startShelfSea
 const matches = (filter: ShelfFilter) => (book: Book) => filter === 'all' || (filter === 'audio' ? book.recording !== null : book.lang.code === filter)
 
 const Head = styled(SectionHead)(({ theme }) => ({
-  flexWrap: 'wrap',
-  '& > h2': { marginRight: 0 },
-  '& > .search': { width: 264, marginLeft: 'auto', '& > *': { width: '100%' } },
-  '& > .toggle': { display: 'none' },
-  '& > .toggle[aria-expanded=true]': { display: 'inline-flex' },
-  '& > .sort': { marginRight: -8 },
-  // 一行放不下时收成一个按钮，点开后占满下一行
-  [theme.containerQueries('page').down(900)]: {
-    '& > h2': { flex: 1 },
-    // 放大镜和关闭在最右边，点开以后还在原来的位置
-    '& > .sort': { order: 1, marginRight: 0 },
-    '& > .toggle': { display: 'inline-flex', order: 2, marginRight: -8 },
-    '& > .search': { display: 'none', order: 3, width: '100%' },
+  '& > h2': { marginRight: 0, whiteSpace: 'nowrap' },
+  '& > .search': { flex: '1 1 180px', maxWidth: 264, marginLeft: 'auto', '& > *': { width: '100%' } },
+  '& > .tools': { display: 'flex', alignItems: 'center', gap: 4, marginRight: -8 },
+  '& .toggle': { display: 'none' },
+  '& .toggle[aria-expanded=true]': { display: 'inline-flex' },
+  // 一行放不下时分成两行：标题和排序在上面，分类和搜索在下面。标题永远不折
+  [theme.containerQueries('page').down(1000)]: {
+    rowGap: 6,
+    '&::before': { content: '""', order: 2, flex: '0 0 100%' },
+    '& > .tools': { order: 1, marginLeft: 'auto' },
+    '& > .MuiToggleButtonGroup-root': { order: 3 },
+    '& > .search': { order: 4, maxWidth: 'none' },
+  },
+  // 再窄，搜索收成一个按钮，点开后占满下一行。放大镜和关闭在最右边，点开以后还在原来的位置
+  [theme.containerQueries('page').down(620)]: {
+    '& > .MuiToggleButtonGroup-root': { width: '100%' },
+    '& .toggle': { display: 'inline-flex' },
+    '& > .search': { display: 'none', flexBasis: '100%' },
     '& > .search[data-open=true]': { display: 'flex' },
   },
-  [theme.containerQueries('page').down(620)]: { '& > .MuiToggleButtonGroup-root': { order: 3, width: '100%' } },
 }))
 const Grid = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: '32px var(--gap)' })
 const Item = styled('article')(({ theme }) => ({
@@ -187,41 +191,42 @@ export function Library({ phone = false }: { phone?: boolean }) {
           <div className="search" data-open={searching || query !== ''}>
             {search}
           </div>
-          <IconButton className="toggle" testId={ids.shelf.searchToggle} icon={searching ? 'close' : 'search'} label={searching ? t('common:action.close') : t('search')} aria-expanded={searching} onClick={searching ? endShelfSearch : startShelfSearch} />
-          <Pick
-            testId={ids.shelf.status}
-            label={t('status')}
-            value={phoneStatus}
-            groups={[
-              {
-                options: [
-                  { value: 'all', label: t('status') },
-                  { value: 'ongoing', label: t('ongoing') },
-                  { value: 'unread', label: t('unread') },
-                  { value: 'finished', label: t('readAll') },
-                ],
-              },
-            ]}
-            onChange={(v) => setShelf({ phoneStatus: v as typeof phoneStatus, limit: 8 })}
-          />
-          <IconButton testId={ids.shelf.view} icon={list ? 'grid' : 'list'} label={t(list ? 'grid' : 'list')} onClick={() => setShelf({ list: !list })} />
-          <Pick
-            className="sort"
-            testId={ids.shelf.sort}
-            label={t('sort')}
-            value={order}
-            onChange={(v) => setShelf({ phoneSort: v as typeof order })}
-            groups={[
-              {
-                options: [
-                  { value: 'recent', label: t('sortRecent') },
-                  { value: 'title', label: t('sortTitle') },
-                  { value: 'author', label: t('sortAuthor') },
-                  { value: 'progress', label: t('sortProgress') },
-                ],
-              },
-            ]}
-          />
+          <div className="tools">
+            <Pick
+              testId={ids.shelf.status}
+              label={t('status')}
+              value={phoneStatus}
+              groups={[
+                {
+                  options: [
+                    { value: 'all', label: t('status') },
+                    { value: 'ongoing', label: t('ongoing') },
+                    { value: 'unread', label: t('unread') },
+                    { value: 'finished', label: t('readAll') },
+                  ],
+                },
+              ]}
+              onChange={(v) => setShelf({ phoneStatus: v as typeof phoneStatus, limit: 8 })}
+            />
+            <IconButton testId={ids.shelf.view} icon={list ? 'grid' : 'list'} label={t(list ? 'grid' : 'list')} onClick={() => setShelf({ list: !list })} />
+            <Pick
+              testId={ids.shelf.sort}
+              label={t('sort')}
+              value={order}
+              onChange={(v) => setShelf({ phoneSort: v as typeof order })}
+              groups={[
+                {
+                  options: [
+                    { value: 'recent', label: t('sortRecent') },
+                    { value: 'title', label: t('sortTitle') },
+                    { value: 'author', label: t('sortAuthor') },
+                    { value: 'progress', label: t('sortProgress') },
+                  ],
+                },
+              ]}
+            />
+            <IconButton className="toggle" testId={ids.shelf.searchToggle} icon={searching ? 'close' : 'search'} label={searching ? t('common:action.close') : t('search')} aria-expanded={searching} onClick={searching ? endShelfSearch : startShelfSearch} />
+          </div>
         </Head>
       )}
       {!phone && status !== 'all' && (

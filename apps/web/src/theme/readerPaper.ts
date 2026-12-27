@@ -27,7 +27,8 @@ export function paperStyle(mode: keyof typeof paperInk): CSSProperties {
     '--secondary-container': night ? '#494E49' : '#C7CDBE',
     '--noun': night ? '#ABD8FF' : '#164572',
     '--verb': night ? '#FFBDBF' : '#842138',
-    '--adjective': night ? '#DCC5FF' : '#593071',
+    // 和词表、标签里的形容词一样是绿色。偏黄一点，和选中用的青绿分得开
+    '--adjective': night ? '#B8E0A0' : '#2A5A1E',
     '--adverb': night ? '#FFD596' : '#70400A',
   } as CSSProperties
 }

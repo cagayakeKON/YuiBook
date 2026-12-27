@@ -27,6 +27,8 @@ const Sheet = styled('div')(({ theme }) => ({
   },
   '& > p': { margin: 0, fontSize: typeSize.body, lineHeight: '26px', color: role('on-surface-variant') },
   [theme.containerQueries('page').up(940)]: { padding: '36px 44px 40px', '& > .lines': { margin: '24px 0 28px' } },
+  // 手机上整页是一张纸，字和上面的标题对齐
+  [theme.breakpoints.down('sm')]: { padding: 0, background: 'none' },
 }))
 const Choice = styled(Pressable)({
   display: 'inline',

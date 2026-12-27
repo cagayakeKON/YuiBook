@@ -5,7 +5,7 @@ import { type MouseEvent, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteDisplay, type FavoriteView, favoriteMatch, markText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role } from '../../theme/index.ts'
+import { corner, pickedBar, role } from '../../theme/index.ts'
 import { BookText, Button, holdable, Icon, Marked, type Point, useLongPress } from '../../ui/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
@@ -28,7 +28,7 @@ const Cell = styled('li')({
   '&::after': { content: '""', position: 'absolute', inset: '0 8px auto', height: 1, background: 'var(--rule, transparent)' },
   '&::before': { content: '""', position: 'absolute', zIndex: -1, inset: '3px 0', borderRadius: corner.row },
   '&[data-lazy]': { contentVisibility: 'auto', containIntrinsicSize: 'auto var(--tall,77px)' },
-  '&[data-on]::before': { background: `color-mix(in srgb, ${role('primary-container')} 46%, ${role('paper')})`, boxShadow: `inset 3px 0 ${role('primary')}` },
+  '&[data-on]::before': pickedBar(`color-mix(in srgb, ${role('primary-container')} 46%, ${role('paper')})`),
   '@media (hover: hover)': { '&:not([data-on]):hover::before': { background: `color-mix(in srgb, ${role('surface')} 69%, transparent)` } },
 })
 const Body = styled('div')(rowLook)

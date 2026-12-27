@@ -1,11 +1,11 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { type ReactNode, type PointerEvent as ReactPointerEvent, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allTags, type FavoriteFilter, type FavoriteView, faceOf, filterFavorites, useData, variants } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, hitArea, role, typeSize } from '../../theme/index.ts'
-import { Button, Icon, IconButton, Popup, Pressable, SearchField, ToggleChip, useBackLayer, useMenu } from '../../ui/index.ts'
+import { Button, Icon, IconButton, Popup, Pressable, SearchField, ToggleChip, useBackLayer, useMenu, useSheetDrag } from '../../ui/index.ts'
 import { MiniCover, Stack } from './covers.tsx'
 import { favorites } from './store.ts'
 
@@ -34,6 +34,7 @@ const Picker = styled(Pressable)(({ theme }) => ({
   [theme.breakpoints.down('sm')]: { maxWidth: '40%', gap: 4, padding: '0 4px', fontSize: typeSize.captionSmall, '& > :not(.name):not(svg:last-of-type)': { display: 'none' }, '&[data-on]': { paddingInline: 8 } },
 }))
 
+const NONE = { perSource: new Map<string, number>(), perTag: new Map<string, number>() }
 const SheetWrap = styled('div')({
   display: 'flex',
   flexDirection: 'column',
@@ -41,7 +42,6 @@ const SheetWrap = styled('div')({
   minHeight: 0,
   maxHeight: 'min(620px, var(--popup-height, 78dvh))',
   '@media (max-width:599.95px)': { flex: '0 1 auto', maxHeight: 'var(--popup-height)', '& [aria-pressed=false] > small:last-child': { marginRight: 28 } },
-  willChange: 'transform',
 })
 const HandleArea = styled('div')({
   flex: 'none',
@@ -176,9 +176,7 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
   const [query, setQuery] = useState('')
   const [subpage, setSubpage] = useState<'main' | 'tags'>('main')
   const [tagQuery, setTagQuery] = useState('')
-  const [dragY, setDragY] = useState(0)
-  const [dragging, setDragging] = useState(false)
-  const dragRef = useRef<{ id: number; startY: number; startT: number } | null>(null)
+  const drag = useSheetDrag(menu.close)
 
   const open = menu.place !== null
   useBackLayer(open && subpage === 'tags', () => setSubpage('main'))
@@ -189,26 +187,29 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
   const tags = useMemo(() => allTags(records), [records])
   const now = origins.find((o) => same(o.part, active)) ?? (origins[0] as Origin)
   // 关闭时不遍历收藏。展开时按同一份草稿统计，避免为每个来源和标签重复搜索、排序整库。
-  const counts = useMemo(() => {
+  const fresh = useMemo(() => {
+    if (!open) return null
     const perSource = new Map<string, number>()
     const perTag = new Map<string, number>()
     const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1)
-    if (open) {
-      const candidates = filterFavorites(all, { ...active, ...NOWHERE, tagId: '', order: 'recent' })
-      for (const v of candidates) {
-        const sources = variants(v)
-        if ((!active.bookId || sources.some((o) => o.book?.id === active.bookId)) && (!active.by || v.record.by === active.by) && (!active.from || (!v.record.by && sources.some((o) => o.record.source.from === active.from)))) {
-          add(perTag, '')
-          for (const tag of v.tags) add(perTag, tag.id)
-        }
-        if (active.tagId && !v.tags.some((tag) => tag.id === active.tagId)) continue
-        add(perSource, 'all')
-        for (const origin of new Set(sources.flatMap((o) => (o.book ? ['book:' + o.book.id] : !o.record.by && o.record.source.from !== 'book' ? ['from:' + o.record.source.from] : [])))) add(perSource, origin)
-        if (v.record.by) add(perSource, 'by:' + v.record.by)
+    const candidates = filterFavorites(all, { ...active, ...NOWHERE, tagId: '', order: 'recent' })
+    for (const v of candidates) {
+      const sources = variants(v)
+      if ((!active.bookId || sources.some((o) => o.book?.id === active.bookId)) && (!active.by || v.record.by === active.by) && (!active.from || (!v.record.by && sources.some((o) => o.record.source.from === active.from)))) {
+        add(perTag, '')
+        for (const tag of v.tags) add(perTag, tag.id)
       }
+      if (active.tagId && !v.tags.some((tag) => tag.id === active.tagId)) continue
+      add(perSource, 'all')
+      for (const origin of new Set(sources.flatMap((o) => (o.book ? ['book:' + o.book.id] : !o.record.by && o.record.source.from !== 'book' ? ['from:' + o.record.source.from] : [])))) add(perSource, origin)
+      if (v.record.by) add(perSource, 'by:' + v.record.by)
     }
     return { perSource, perTag }
   }, [active, all, open])
+  // 面板滑下去的那一会儿还看得见，数字留着，不变成 0
+  const last = useRef(NONE)
+  if (fresh) last.current = fresh
+  const counts = fresh ?? last.current
   const tagCountOf = (tagId: string) => counts.perTag.get(tagId) ?? 0
   const covers = useMemo(() => (phone ? [] : [...new Map(all.flatMap((v) => (v.book ? [[v.book.id, v.book] as const] : []))).values()].slice(0, 3)), [phone, all])
   const narrowed = now.id !== 'all' || !!active.tagId
@@ -219,8 +220,6 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
     setQuery('')
     setSubpage('main')
     setTagQuery('')
-    setDragY(0)
-    setDragging(false)
     menu.open(e)
   }
 
@@ -229,39 +228,6 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
     setQuery('')
     setSubpage('main')
     setTagQuery('')
-    setDragY(0)
-    setDragging(false)
-  }
-
-  // 拖柄下拉关闭（不干扰下方列表滚动）
-  const onHandleDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!phone) return
-    dragRef.current = { id: e.pointerId, startY: e.clientY, startT: performance.now() }
-    setDragging(true)
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      // ignore
-    }
-  }
-  const onHandleMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current
-    if (!d || d.id !== e.pointerId) return
-    setDragY(Math.max(0, e.clientY - d.startY))
-  }
-  const onHandleEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current
-    if (!d || d.id !== e.pointerId) return
-    dragRef.current = null
-    setDragging(false)
-    const dy = Math.max(0, e.clientY - d.startY)
-    const dt = Math.max(1, performance.now() - d.startT)
-    if (dy > 72 || (dy > 32 && dy / dt > 0.45)) {
-      setDragY(0)
-      menu.close()
-    } else {
-      setDragY(0)
-    }
   }
 
   const trimmedQuery = query.trim()
@@ -294,9 +260,9 @@ export function Source({ all, filter, count, brief }: { all: FavoriteView[]; fil
         </Picker>
       )}
       <Popup phoneSheet="content" control={menu} testId={ids.favorites.filterPanel} label={t('source.title')} align="left" width={340} onExited={resetOnExit}>
-        <SheetWrap style={phone && (dragY > 0 || dragging) ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: dragging ? 'none' : 'transform 220ms cubic-bezier(.22,1,.36,1)' } : undefined}>
+        <SheetWrap>
           {phone && (
-            <HandleArea onPointerDown={onHandleDown} onPointerMove={onHandleMove} onPointerUp={onHandleEnd} onPointerCancel={onHandleEnd}>
+            <HandleArea {...drag}>
               <span />
             </HandleArea>
           )}

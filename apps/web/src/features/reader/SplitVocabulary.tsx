@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { ids } from '../../testids.ts'
-import { corner, role } from '../../theme/index.ts'
+import { corner, pickedBar } from '../../theme/index.ts'
 import { Pressable } from '../../ui/index.ts'
 import { cell, PICKED, RULE, size } from './look.ts'
 import { pairUp } from './study.ts'
@@ -21,7 +21,7 @@ const Cell = styled('li')(cell, {
   '&[data-shape=full]': { gridColumn: '1/-1' },
   // 先按半行量，放不下才占满
   '[data-measure] > &': { gridColumn: 'auto', alignSelf: 'start' },
-  '&[data-on]': { background: PICKED, boxShadow: `inset 3px 0 ${role('primary')}` },
+  '&[data-on]': pickedBar(PICKED),
   '& > .pick': { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1, minHeight: 88, padding: '9px 8px 9px 9px' },
   '& > .sound': { top: 0, right: 0 },
   '& > .acts': { bottom: 0, right: 0 },

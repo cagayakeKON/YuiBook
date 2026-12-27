@@ -113,6 +113,7 @@ function useInstallHint() {
       close = toast(safari ? t('safariHint') : t('installHint'), {
         label: canPrompt ? t('action.install') : t('action.howToShort'),
         passing: true,
+        aside: true,
         run: () => {
           if (controller.getSnapshot().canPrompt) void controller.triggerInstall()
           else openInstallGuide()

@@ -9,7 +9,7 @@ const Heading = styled('div')({
   display: 'flex',
   alignItems: 'center',
   gap: 12,
-  padding: '18px 0 10px 4px',
+  padding: '18px 0 10px 5px',
   fontSize: typeSize.subtitle,
   lineHeight: 1.35,
   fontWeight: 600,
