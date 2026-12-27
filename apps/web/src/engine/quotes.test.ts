@@ -1,11 +1,19 @@
+import { run } from '../data/index.ts'
+import { accountHere } from '../data/space.ts'
+import { askServer } from '../data/sync/server.ts'
+
+vi.mock('../data/space.ts', () => ({ accountHere: vi.fn(() => null), movedElsewhere: () => false }))
+vi.mock('../data/sync/server.ts', () => ({ askServer: vi.fn() }))
+
 import { syntaxOf } from '@yuibook/shared'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Book } from '../data/index.ts'
 import { ask } from './explain/index.ts'
 import { hasKey } from './openrouter/index.ts'
-import { candidates, enableQuotes, onExit, tier, useQuotes } from './quotes.ts'
+import { candidates, enableQuotes, latestQuote, onExit, tier, useQuotes } from './quotes.ts'
 
-vi.mock('../data/index.ts', () => ({ nameHere: (s: string) => s, getData: () => ({ library: { books: [] } }) }))
+const library = vi.hoisted(() => ({ books: [] as Book[], settings: new Map<string, { values: unknown }>() }))
+vi.mock('../data/index.ts', () => ({ positionOf: () => 1649, nameHere: (s: string) => s, run: vi.fn(), changeSettings: (x: unknown) => x, getData: () => ({ records: { settings: library.settings }, library }) }))
 vi.mock('./explain/index.ts', () => ({ ask: vi.fn() }))
 vi.mock('./openrouter/index.ts', () => ({ hasKey: vi.fn() }))
 const book = (count: number) => ({ id: 'test', chapters: [{ kind: 'body', from: 0, count }] }) as Book
@@ -26,6 +34,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  library.books.length = 0
+  library.settings.clear()
+  vi.mocked(accountHere).mockReturnValue(null)
   vi.clearAllMocks()
 })
 test('档位只取最高，回读、连续退出不补发，失败也扣一次', async () => {
@@ -97,4 +108,66 @@ test('等待密钥时关掉再开也不会发旧请求，同一档两个退出�
   onExit(book(3000), [sentence(330)])
   await exit(340)
   expect(ask).toHaveBeenCalledTimes(1)
+})
+
+test('同一账号两个退出同时争取档位，只有拿到许可的一台发送，服务确认不明时不发', async () => {
+  vi.mocked(accountHere).mockReturnValue({ id: 'one', email: 'a@example.org' })
+  try {
+    enableQuotes(true)
+    vi.mocked(askServer).mockResolvedValueOnce({ granted: true, high: 1, count: 1 }).mockResolvedValueOnce({ granted: false, high: 1, count: 1 })
+    onExit(book(3000), [sentence(329)])
+    await exit(330)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledWith({ place: 'quote-line/1/test', values: sentence(329) })
+    vi.mocked(askServer).mockRejectedValueOnce(new Error('timeout'))
+    await exit(899)
+    expect(ask).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.mocked(accountHere).mockReturnValue(null)
+  }
+})
+
+test('关闭生成或无密钥时只读同步的最高有效档，损坏的条目不会挡住之前的书摘', () => {
+  const s = library.settings
+  expect(latestQuote('test', s)).toBeUndefined()
+  s.set('quote-line/9/test', { values: { ...sentence(88), text: '' } })
+  s.set('quote-line/6/test', { values: sentence(644) })
+  s.set('quote-line/3/test', { values: sentence(329) })
+  s.set('quote-line/7/other', { values: sentence(711) })
+  expect(latestQuote('test', s)).toEqual(sentence(644))
+  expect(latestQuote('other', s)).toEqual(sentence(711))
+  expect(ask).not.toHaveBeenCalled()
+  expect(hasKey).not.toHaveBeenCalled()
+})
+test('开启只追踪以后的进度，先看同步计数，已经用过或耗尽时不请求登记', async () => {
+  vi.mocked(accountHere).mockReturnValue({ id: 'reader', email: 'a@example.org' })
+  library.books.push(book(3000), { ...book(80), id: 'short' } as Book)
+  enableQuotes(true)
+  expect(useQuotes.getState().books.test?.high).toBe(5)
+  expect(useQuotes.getState().books.short?.high).toBe(0)
+  await exit(1320)
+  library.settings.set('quote-budget/test', { values: { high: 8, count: 6 } })
+  await exit(2100)
+  library.settings.set('quote-budget/test', { values: { high: 8, count: 10 } })
+  await exit(2999)
+  expect(askServer).not.toHaveBeenCalled()
+  expect(ask).not.toHaveBeenCalled()
+})
+test('登记前后换了账号或者设备存储拒绝写入，本次都不能继续发送', async () => {
+  vi.mocked(accountHere).mockReturnValue({ id: 'before', email: 'one@example.org' })
+  enableQuotes(true)
+  vi.mocked(askServer).mockImplementationOnce(async () => {
+    vi.mocked(accountHere).mockReturnValue(null)
+    return { granted: true, count: 1, high: 1 }
+  })
+  await exit(329)
+  expect(askServer).toHaveBeenCalledTimes(1)
+  expect(ask).not.toHaveBeenCalled()
+  localStorage.setItem = () => {
+    throw new Error('full')
+  }
+  await exit(645)
+  expect(ask).not.toHaveBeenCalled()
+  enableQuotes(false)
+  expect(useQuotes.getState().on).toBe(false)
 })

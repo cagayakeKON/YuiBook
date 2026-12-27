@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { language } from '@yuibook/languages'
-import { type CSSProperties, useMemo, useRef } from 'react'
+import { type CSSProperties, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { allFavorites, brief, type FavoriteView, faceOf, interleave, useData, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
@@ -74,6 +74,7 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
   const go = useGo()
   const open = useOpenResult()
   const card = useRef<HTMLElement>(null)
+  const [translated, toggle] = useState(false)
   const quote = useShelf((s) => s.quote)
   const themeColor = useSettings((s) => s.themeColor)
   const previewColor = useThemeColorPreview((s) => s.color)
@@ -94,6 +95,9 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
       )
   }
   const { place } = v
+  const back = () => place && go(paths.read(place.book.id), { state: { sentenceId: place.book.sentences[place.index]?.id } })
+  const hear = () => playClip(place ? clipOf(place.book, place.index) : { lang: v.lang, text: v.sentence })
+  const translate = v.translation && <IconButton testId={ids.shelf.quoteTranslation} icon="translate" label={t(translated ? 'hideTranslation' : 'showTranslation')} pressed={translated} onClick={() => toggle(!translated)} />
   const from = v.bookTitle || (v.record.source.from === 'own' ? t('fromOwn') : t('fromLookup'))
   const arrows = (
     <>
@@ -106,7 +110,10 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
       <PaperQuote ref={card} data-testid={ids.shelf.quote} data-id={v.id} data-anchor="saved">
         <Top>
           <h2>{t('favoritesTitle')}</h2>
-          {place && <IconButton testId={ids.shelf.quotePlay} icon="headphones" label={t('listenSaved')} onClick={() => playClip(clipOf(place.book, place.index))} />}
+          <small>
+            {n + 1} / {list.length}
+          </small>
+          <IconButton testId={ids.shelf.quotePlay} icon="headphones" label={t('listenSaved')} onClick={hear} />
           {arrows}
         </Top>
         <Quote data-testid={ids.shelf.quoteText} style={{ display: 'block', width: '100%', padding: '8px 0' }} onClick={() => (place ? go(paths.read(place.book.id), { state: { sentenceId: place.book.sentences[place.index]?.id } }) : open({ type: 'favorite', id: v.id }))}>
@@ -114,9 +121,18 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
             <Marked parts={v.line} />
           </BookText>
           <small>
-            {from} · {v.meaning}
+            {v.record.sample && t('sample') + ' · '}
+            {from} · {v.kind !== 'sentence' && [v.text, v.reading].filter(Boolean).join(' ') + ' · '}
+            {v.meaning}
           </small>
         </Quote>
+        {translated && v.translation && <p>{v.translation}</p>}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+          {translate}
+          <Button iconEnd="chevronRight" testId={ids.shelf.quoteDetails} onClick={() => open({ type: 'favorite', id: v.id })}>
+            {t('favoritesTitle')}
+          </Button>
+        </div>
       </PaperQuote>
     )
   return (
@@ -137,6 +153,7 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
           <Marked parts={v.line} />
         </BookText>
       </Quote>
+      {translated && v.translation && <p>{v.translation}</p>}
       <Bottom>
         <p>
           {v.kind !== 'sentence' && (
@@ -149,7 +166,9 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
           )}
           {v.meaning}
         </p>
-        {place && <IconButton testId={ids.shelf.quotePlay} icon="play" size="large" tone="accent" label={t('listenSaved')} onClick={() => playClip(clipOf(place.book, place.index))} />}
+        {translate}
+        {place && <IconButton testId={ids.shelf.quoteBook} icon="book" label={t('resumeHere')} onClick={back} />}
+        <IconButton testId={ids.shelf.quotePlay} icon="play" size="large" tone="accent" label={t('listenSaved')} onClick={hear} />
       </Bottom>
     </Card>
   )

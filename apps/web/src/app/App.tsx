@@ -4,11 +4,11 @@ import { AccountDialog, LinkPage, ServerDialog } from '../features/account/index
 import { FavoritesPage, QueryStudyContent, useArrivals } from '../features/favorites/index.ts'
 import { closeImport, ImportDialog } from '../features/import/index.ts'
 import { JobsDialog, openJobs } from '../features/jobs/index.ts'
-import { LookupPage } from '../features/lookup/index.ts'
+import { LookupPage, PastePreview } from '../features/lookup/index.ts'
 import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
 import { PrepareDialog } from '../features/prepare/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
-import { EditFavoriteDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
+import { EditFavoriteDialog, LastSourceDialog, ManageTagsDialog, TagDialog } from '../features/saving/index.ts'
 import { openCloudSpace, openSettings, SettingsDialog, SettingsPage } from '../features/settings/index.ts'
 import { BookMenu, CoverDialog, EditBookDialog, RemoveBookDialog, ShelfPage } from '../features/shelf/index.ts'
 import { AlignDialog, RecordingDialog } from '../features/sound/index.ts'
@@ -36,6 +36,8 @@ function Root() {
       <RemoveBookDialog />
       <CoverDialog />
       <EditSentenceDialog />
+      <PastePreview />
+      <LastSourceDialog />
       <EditFavoriteDialog />
       <TagDialog />
       <ManageTagsDialog />

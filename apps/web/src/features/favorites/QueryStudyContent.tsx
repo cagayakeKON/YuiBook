@@ -18,7 +18,7 @@ const Content = styled('div')({
   '& > h2': { fontSize: typeSize.body, fontWeight: 600, margin: '20px 0 10px', color: role('on-surface') },
 })
 /** 只提供学习内容。查询页负责返回、收藏、语言、搜索、加载与出错，收藏页负责列表翻页。 */
-export function QueryStudyContent({ result: r, study, children }: PhoneTextProps) {
+export function QueryStudyContent({ result: r, study, children, wide }: PhoneTextProps) {
   const { t } = useTranslation('favorites')
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
@@ -44,6 +44,18 @@ export function QueryStudyContent({ result: r, study, children }: PhoneTextProps
   const shown = encounters.shown
   const places = word ? <WordPlaces v={v} view={encounters} /> : null
   const notes = saved || v.notesDiffer ? <Noting v={saved ? { ...v, record: saved } : v} phoneStudy places={places} /> : places
+  if (wide)
+    return (
+      <Content>
+        {shown.sentence && (
+          <div data-testid={ids.lookup.place}>
+            <Excerpt v={shown} phoneStudy onForm={form.open} />
+          </div>
+        )}
+        {places}
+        <WordStudy v={v} shown={shown} study={study} formMenu={form} wide />
+      </Content>
+    )
   if (r.kind === 'sentence')
     return (
       <Content>

@@ -1,6 +1,8 @@
 import { styled } from '@mui/material/styles'
 import { nativeLanguages } from '@yuibook/languages'
 import type { LookupRecord } from '@yuibook/shared'
+import { hasSource } from '@yuibook/shared'
+import { createContext, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, clearLookups, faceOf, forgetLookup, getData, historyRef, lookupHistory, resolveResult, run, useData, useDataShallow, useNativeLang } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -158,20 +160,29 @@ const AllTop = styled('div')({
   '& > h1': { flex: 1, minWidth: 0, fontSize: typeSize.titleSmall, lineHeight: '28px', fontWeight: 600, ...ellipsis },
 })
 
-export function itemMeta(item: LookupRecord): { saved: boolean; book: Book | undefined; kind: 'word' | 'phrase' | 'sentence' | 'grammar' | 'image'; reading: string } {
+export function itemMeta(item: LookupRecord): { image: boolean; saved: boolean; book: Book | undefined; kind: 'word' | 'phrase' | 'sentence' | 'grammar' | 'image'; reading: string } {
   const data = getData()
   const resolved = resolveResult(data, historyRef(data, item))
   const book = resolved?.place?.book ?? (item.ref.type === 'word' || item.ref.type === 'sentence' || item.ref.type === 'grammar' ? data.library.book(item.ref.bookId) : undefined)
   const kind = resolved?.kind ?? item.snapshot?.kind ?? (item.ref.type === 'free' ? item.ref.result.kind : item.ref.type === 'sentence' ? 'sentence' : 'word')
   const reading = resolved?.reading || item.snapshot?.reading || (item.ref.type === 'free' ? item.ref.result.reading : '') || ''
-  return { saved: !!resolved && data.records.favorites.has(resolved.draft.id), book, kind, reading: reading !== item.query ? reading : '' }
+  const favorite = resolved && data.records.favorites.get(resolved.draft.id)
+  return { image: kind === 'image' || !!resolved?.origin?.image, saved: !!favorite && !!resolved && hasSource(favorite, resolved.draft), book, kind, reading: reading !== item.query ? reading : '' }
 }
 
+export const HistorySource = createContext('all')
+export function sourceOf(meta: ReturnType<typeof itemMeta>) {
+  return meta.book ? 'book/' + meta.book.id : meta.image ? 'image' : 'text'
+}
+function useMatching(query: string) {
+  const source = useContext(HistorySource)
+  return useDataShallow((s) => lookupHistory(s, query).filter((item) => source === 'all' || sourceOf(itemMeta(item)) === source))
+}
 function HistoryEntryRow({ item, rail = false, active = false, preferredNative, onOpened }: { item: LookupRecord; rail?: boolean; active?: boolean; preferredNative: string; onOpened?: (() => void) | undefined }) {
   const { t } = useTranslation(['lookup', 'common'])
-  const { book, kind, reading } = itemMeta(item)
+  const { book, kind, reading, saved } = itemMeta(item)
   const langLabel = item.explainLang && item.explainLang !== preferredNative ? nativeLanguages.find((v) => v.code === item.explainLang)?.label : ''
-  const sub = [item.meaning, langLabel].filter(Boolean).join(' · ')
+  const sub = [item.meaning, langLabel, saved && t('common:action.saved')].filter(Boolean).join(' · ')
   return (
     <RowShell rail={rail} active={active}>
       <RowButton
@@ -222,7 +233,7 @@ export function RecentHistoryCard({ query, onOpenAll, hideEmpty = false }: { que
   const preferred = useNativeLang()
   // 订阅 books / favorites，确保书目或收藏变化时刷新元数据
   useData((s) => s.library)
-  const list = useDataShallow((s) => lookupHistory(s, query))
+  const list = useMatching(query)
   const filtering = !!query.trim()
   const total = useData((s) => s.records.lookups.size)
   if (!list.length && (!filtering || hideEmpty)) return null
@@ -265,7 +276,7 @@ export function HistoryRail({ query, currentId }: { query: string; currentId: st
   const { t, i18n } = useTranslation(['lookup', 'common'])
   const preferred = useNativeLang()
   useData((s) => s.library)
-  const list = useDataShallow((s) => lookupHistory(s, query))
+  const list = useMatching(query)
   const filtering = !!query.trim()
   const groups = groupHistoryByDate(list, { today: t('history.today'), yesterday: t('history.yesterday'), undated: t('history.undated'), locale: i18n.language })
   const clear = () => toast(t('history.cleared', { count: list.length }), { label: t('common:action.undo'), run: run(clearLookups({})) })
@@ -302,7 +313,7 @@ export function AllHistoryView({ query, onBack, onOpened }: { query: string; onB
   const { t, i18n } = useTranslation(['lookup', 'common'])
   const preferred = useNativeLang()
   useData((s) => s.library)
-  const list = useDataShallow((s) => lookupHistory(s, query))
+  const list = useMatching(query)
   const groups = groupHistoryByDate(list, { today: t('history.today'), yesterday: t('history.yesterday'), undated: t('history.undated'), locale: i18n.language })
   const clear = () => toast(t('history.cleared', { count: list.length }), { label: t('common:action.undo'), run: run(clearLookups({})) })
   return (

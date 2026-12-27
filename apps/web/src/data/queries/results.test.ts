@@ -1,10 +1,12 @@
-import { type LookupResult, lookupRecord, lookupResult, type ResultRef } from '@yuibook/shared'
+import { favoriteRecord, hasPersonalContent, type LookupResult, lookupRecord, lookupResult, merge, preserveStudy, type ResultRef, sourceKey, sourcesOf } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { openShelf, readSample, type TestShelf } from '../../testing/shelf.ts'
-import { cardIn, cardKey } from '../explains/row.ts'
-import { addFavorite, deleteSentence, draftOf, rememberLookup, removeBook } from '../index.ts'
+import { cleanablePictures, holdPictures } from '../commands/pictures.ts'
+import { cardIn, cardKey, talkKey } from '../explains/row.ts'
+import { addFavorite, deleteSentence, draftOf, fillFavorites, formOf, lookupId, rememberLookup, removeBook, removeSource, saveFavorite, selectedDraft, setNote, tagFavorites } from '../index.ts'
 import { indexLibrary } from '../library.ts'
-import { byLooked, cardOf, findLocal, grammarIn, historyRef, lookupHistory, nativeOf, needsCard, partRef, relatedRef, resolveResult, unread, withCard, withSentence } from './results.ts'
+import { allFavorites, filterFavorites, resultDraft } from './favorites.ts'
+import { byLooked, cardOf, findLocal, grammarIn, historyRef, lookupHistory, nativeOf, needsCard, partRef, pictureSentence, relatedRef, resolveResult, unread, withCard, withSentence } from './results.ts'
 
 let shelf: TestShelf
 let examples: LookupResult[]
@@ -260,7 +262,7 @@ test('历史记录按查询时间排序、忽略大小写和边缘空格、隐�
 })
 
 describe('解释语言和原文的语言分别处理', () => {
-  test('相同原文只显示最近一次查询。拆词、相近词、语法、词条、收藏都使用查询时的语言', () => {
+  test('相同原文按解释语言分别保留。拆词、相近词、语法、词条、收藏都使用查询时的语言', () => {
     const query = '瓜実顔'
     const entry = example('word')
     for (const native of ['zh-Hans', 'en']) {
@@ -268,7 +270,7 @@ describe('解释语言和原文的语言分别处理', () => {
       shelf.run(rememberLookup({ lang: result.lang, query, explainLang: native, meaning: result.meaning, ref: { type: 'free', result } }))
     }
     const list = lookupHistory(shelf.get())
-    expect(list).toHaveLength(1)
+    expect(list.map((item) => item.explainLang)).toEqual(['en', 'zh-Hans'])
     const item = list[0]
     if (!item) throw Error('没有历史记录')
     const r = open(historyRef(shelf.get(), item))
@@ -311,4 +313,116 @@ describe('解释语言和原文的语言分别处理', () => {
     expect(findLocal(shelf.get(), '瓜実顔', 'zh-Hans', at(0))).toBeNull()
     expect(findLocal(shelf.get(), shelf.sentence(2).text, 'zh-Hans', picked)).toEqual({ ...picked, type: 'sentence' })
   })
+})
+
+describe('同一内容有多个出处', () => {
+  test('书、输入和同图重复句各占一处，筛选、移除、撤销和图片保护都按出处计算', () => {
+    const r = open({ type: 'sentence', ...at(2) })
+    const view = r.draft
+    if (!view.result) throw Error()
+    const base = lookupResult.parse(view.result)
+    const unit = { text: base.query, meaning: base.meaning, parts: base.parts, grammar: base.grammar, note: base.note }
+    const photo = { ...base, kind: 'image' as const, image: 'answer:answers/test.jpg', lines: [unit, unit] }
+    const photoDraft = resultDraft(photo)
+    expect(photoDraft.id).not.toBe(view.id)
+    const first = pictureSentence(photo, 0)
+    const second = pictureSentence(photo, 1)
+    if (!first || !second) throw Error()
+    expect(talkKey('en', first)).not.toBe(talkKey('en', second))
+    expect(lookupId(first.lang, first.query, first)).not.toBe(lookupId(second.lang, second.query, second))
+    expect(lookupId(base.lang, base.query, base)).not.toBe(lookupId(base.lang, base.query, { ...base, explainLang: 'en' }))
+    const draft = resultDraft(first)
+    const another = resultDraft(second)
+    for (const item of [view, resultDraft(base), draft, another, draft]) shelf.run(addFavorite(item))
+    const current = () => favoriteRecord.parse(shelf.get().records.favorites.get(view.id))
+    expect(shelf.get().records.favorites.size).toBe(1)
+    expect(sourcesOf(current())).toHaveLength(4)
+    expect(sourcesOf(current()).map((s) => s.result?.parts)).toEqual(Array(4).fill(base.parts))
+    const filtered = filterFavorites(allFavorites(shelf.get()), { kind: 'all', bookId: 'yume', tagId: '', order: 'recent', query: '', by: '', from: '' })
+    expect(filtered.map((x) => x.place?.index)).toEqual([2])
+    const drop = (key: string) => shelf.run(removeSource({ id: view.id, key, updatedAt: current().updatedAt }))
+    const keep = () => cleanablePictures(shelf.get(), ['answers/test.jpg', 'answers/temp.jpg'])
+    expect(keep()).toEqual(['answers/temp.jpg'])
+    drop(sourceKey(another))
+    const release = holdPictures([current()])
+    const undo = drop(sourceKey(draft))
+    expect(keep()).toEqual(['answers/temp.jpg'])
+    release()
+    expect(keep()).toHaveLength(2)
+    shelf.run(setNote({ favorite: view, text: '另一台的笔记' }))
+    shelf.run(tagFavorites({ ids: [view.id], add: ['alpha'], remove: [] }))
+    undo()
+    expect(shelf.get().records.notes.get(view.id)?.text).toBe('另一台的笔记')
+    expect(hasPersonalContent(current())).toBe(true)
+    expect(sourcesOf(current())).toHaveLength(3)
+    expect(keep()).toHaveLength(1)
+    expect(current().tags).toEqual(['alpha'])
+  })
+  test('各自离线添加出处、重复合并和并发删除只影响对应来源', () => {
+    const draft = open({ type: 'sentence', ...at(1) }).draft
+    const a = favoriteRecord.parse({ ...draft, updatedAt: 10, createdAt: 2 })
+    const b = favoriteRecord.parse({ ...a, source: { from: 'lookup' }, updatedAt: 20, tags: ['review'] })
+    const v = (record: typeof a) => ({ record, at: record.updatedAt })
+    const both = merge('favorites', null, v(a), v(b))
+    expect(merge('favorites', null, v(b), v(a))).toEqual(both)
+    const saved = favoriteRecord.parse(both.record)
+    expect(sourcesOf(saved)).toHaveLength(2)
+    expect(sourcesOf(favoriteRecord.parse(merge('favorites', null, both, v(a)).record))).toHaveLength(2)
+    const concurrent = merge('favorites', v(a), { record: null, at: 30 }, both)
+    expect(sourcesOf(favoriteRecord.parse(concurrent.record)).map(sourceKey)).toEqual([sourceKey(b)])
+    expect(concurrent.record?.tags).toEqual(['review'])
+  })
+  test('相同图片的重复词位、整图和单句分开，普通重查保留已有扩展', () => {
+    const part = { text: 'Go', lemma: 'go', meaning: '去', pos: 'VERB' as const }
+    const original = lookupResult.parse({ kind: 'image', lang: 'en', image: 'answer:answers/test', query: 'Go Go', meaning: '走', lines: [{ text: 'Go Go', meaning: '走', parts: [part, part] }] })
+    const result = pictureSentence(original, 0)
+    if (!result) throw Error()
+    const sentence = open({ type: 'free', result })
+    const words = sentence.parts.map((p) => open(partRef(shelf.get(), sentence, p)))
+    expect(new Set(words.map((w) => sourceKey(w.draft))).size).toBe(2)
+    expect(new Set(words.map((w) => talkKey('en', w))).size).toBe(2)
+    const enriched = { ...result, formation: '词形', collocations: [{ text: 'Go', meaning: '去' }] }
+    expect(preserveStudy(result, enriched)).toEqual(enriched)
+    expect(preserveStudy({ ...result, lang: 'ja' }, enriched).formation).toBeUndefined()
+  })
+})
+
+test('收藏从次要出处查询、编辑和回看均保留解释语言，其他出处不变', () => {
+  const sample = example('word')
+  const chinese = resultDraft({ ...sample, explainLang: 'zh-Hans', meaning: '原来的中文' })
+  const english = resultDraft({ ...sample, explainLang: 'en', meaning: 'original gloss' })
+  shelf.run(addFavorite(chinese))
+  shelf.run(addFavorite(english))
+  const state = shelf.get()
+  const ref = findLocal(state, sample.query, 'zh-Hans')
+  expect(ref).toEqual({ type: 'favorite', id: chinese.id, key: sourceKey(chinese) })
+  expect(open(ref).meaning).toBe('原来的中文')
+  const draft = selectedDraft(state, chinese)
+  const form = formOf(state, draft)
+  expect(form.meaning).toBe('原来的中文')
+  const edited = draftOf(state, { ...form, meaning: '我的中文' }, draft)
+  shelf.run(saveFavorite({ favorite: edited, note: '共享笔记', replaces: draft.id }))
+  expect(open(ref).meaning).toBe('我的中文')
+  expect(open(findLocal(shelf.get(), sample.query, 'en')).meaning).toBe('original gloss')
+  expect(shelf.get().records.notes.get(chinese.id)?.text).toBe('共享笔记')
+  shelf.run(fillFavorites({ list: [{ id: english.id, key: sourceKey(english), meaning: 'AI', translation: '', detail: '', result: { ...sample, explainLang: 'en', formation: 'en-only', collocations: [] } }] }))
+  expect(open(findLocal(shelf.get(), sample.query, 'en')).formation).toBe('en-only')
+  expect(open(ref).formation).not.toBe('en-only')
+  const a = { type: 'word' as const, lang: 'ja', lemma: sample.query, bookId: 'a', sentenceId: '1', slot: 0 }
+  const id = (ref: ResultRef) => lookupId(sample.lang, sample.query, sample, ref)
+  expect(id(a)).not.toBe(id({ ...a, slot: 1 }))
+  expect(id(a)).not.toBe(id({ ...a, bookId: 'b' }))
+  const word = open(findLocal(shelf.get(), '瓜実顔'))
+  const duplicate = { ...word, draft: { ...word.draft, source: { from: 'book' as const, bookId: 'other', sentenceId: '1', title: '別の本' } } }
+  expect(talkKey('zh-Hans', word)).not.toBe(talkKey('zh-Hans', duplicate))
+})
+
+test('书中词补充学习内容写入该处快照，普通回填不抹除', () => {
+  const word = open(findLocal(shelf.get(), '瓜実顔'))
+  shelf.run(addFavorite(word.draft))
+  const base = lookupResult.parse({ ...word, formation: '构词示例', collocations: [] })
+  const data = { id: word.draft.id, key: sourceKey(word.draft), meaning: word.meaning, detail: word.note, translation: '' }
+  shelf.run(fillFavorites({ list: [{ ...data, result: base }] }))
+  shelf.run(fillFavorites({ list: [{ ...data, result: lookupResult.parse(word) }] }))
+  expect(open({ type: 'favorite', id: word.draft.id })).toMatchObject({ formation: '构词示例', collocations: [], meaning: word.meaning })
 })

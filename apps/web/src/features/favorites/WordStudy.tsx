@@ -86,7 +86,7 @@ const Line = styled('div')({
 })
 
 type Topic = 'examples' | 'pairs' | 'compare' | 'usage' | 'ask'
-function Group({ topic, title, hint, children, initial = false }: { topic: Topic; title: string; hint?: string | undefined; children: ReactNode; initial?: boolean }) {
+export function Group({ topic, title, hint, children, initial = false }: { topic: Topic; title: string; hint?: string | undefined; children: ReactNode; initial?: boolean }) {
   const [open, setOpen] = useState(initial)
   const [visited, setVisited] = useState(initial)
   return (
@@ -210,12 +210,12 @@ function Pairs({ r }: { r: ResultView }) {
 }
 
 /** 详情只订阅当前词。翻词、预览相邻页和读缓存都不触发付费查询。 */
-export function WordStudy({ v, shown, formMenu, study, children }: { v: FavoriteView; shown: FavoriteView; formMenu: ReturnType<typeof useMenu>; study?: PhoneTextProps['study']; children?: ReactNode }) {
+export function WordStudy({ v, shown, formMenu, study, children, wide }: { wide?: boolean; v: FavoriteView; shown: FavoriteView; formMenu: ReturnType<typeof useMenu>; study?: PhoneTextProps['study']; children?: ReactNode }) {
   const result = study?.source
   const { t } = useTranslation(['favorites', 'explain', 'common'])
   const library = useData((s) => s.library)
   const records = useData((s) => s.records)
-  const r = useMemo(() => result ?? resolveResult({ library, records }, { type: 'favorite', id: v.id }), [library, records, v.id, result])
+  const r = useMemo(() => result ?? resolveResult({ library, records }, { type: 'favorite', id: v.id }, v.record), [library, records, v.id, v.record, result])
   const connected = useConnected()
   const name = r && cardOf(r)
   const key = name && cardKey(name)
@@ -264,7 +264,7 @@ export function WordStudy({ v, shown, formMenu, study, children }: { v: Favorite
           {!!whole.related.length && <Comparison r={whole} />}
         </Form>
       </Popup>
-      {examples.length > 0 && (
+      {!wide && examples.length > 0 && (
         <Group topic="examples" title={examples.some((s) => s.meaning) ? t('study.senses') : t('extra.examples')} initial>
           {examples.map((s, i) => (
             <Example lookup={!!result} key={s.meaning + s.text} lang={whole.lang} word={whole.query} src={s.text} translation={s.translation} meaning={s.meaning} n={examples.length > 1 ? i + 1 : undefined} />
@@ -272,7 +272,7 @@ export function WordStudy({ v, shown, formMenu, study, children }: { v: Favorite
         </Group>
       )}
       <Pairs r={whole} />
-      {!!whole.related.length && <Comparison r={whole} searchable={!!result} />}
+      {!wide && !!whole.related.length && <Comparison r={whole} searchable={!!result} />}
       {(details.length > 0 || form) && (
         <Group topic="usage" title={t('study.usage')} hint={form}>
           {form && <p className="usage">{form}</p>}
@@ -286,7 +286,7 @@ export function WordStudy({ v, shown, formMenu, study, children }: { v: Favorite
       {children}
       {connected === false ? (
         <>
-          {!canTalk && <SavedTalks r={context} />}
+          {!wide && !canTalk && <SavedTalks r={context} />}
           <div className="gate" data-testid={ids.favorites.wordSetup}>
             <p>{t(enriched ? 'study.resume' : 'study.missing')}</p>
             <Button testId={ids.favorites.wordSetupOpen} icon="key" variant="tonal" onClick={() => openSettings('keys')}>
@@ -315,7 +315,7 @@ export function WordStudy({ v, shown, formMenu, study, children }: { v: Favorite
           </div>
         )
       )}
-      {canTalk && (
+      {!wide && canTalk && (
         <Group topic="ask" title={t('study.ask')} initial={!!result}>
           <FollowUps inline r={context} />
         </Group>

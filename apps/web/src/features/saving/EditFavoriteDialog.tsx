@@ -1,10 +1,10 @@
 import { styled } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { defaultLanguage, detectLanguage } from '@yuibook/languages'
-import { favoriteKinds } from '@yuibook/shared'
+import { atSource, favoriteKinds, sourceKey } from '@yuibook/shared'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allTags, draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, nativeLang, run, saveFavorite, useData } from '../../data/index.ts'
+import { allTags, draftOf, type FavoriteForm, faceOf, favoritePlace, formOf, getData, isFromBook, knownWord, nativeLang, run, saveFavorite, selectedDraft, useData } from '../../data/index.ts'
 import { type EditFavorite, editFavoriteDialog, SaveActions } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, role, typeSize, wellColor } from '../../theme/index.ts'
@@ -310,7 +310,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   const { t } = useTranslation(['favorites', 'common'])
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   // 在另一种语言的查询里点“编辑收藏”，编辑的仍是原来收藏的那一份。
-  const [draft] = useState(() => (value.draft ? (getData().records.favorites.get(value.draft.id) ?? value.draft) : undefined))
+  const [draft] = useState(() => (value.draft ? selectedDraft(getData(), value.draft) : undefined))
   const { onSaved } = value
   const state = useData((s) => s)
   const { start, form, change, native } = useForm({ ...value, draft })
@@ -330,6 +330,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   useBackLayer(open && pickingTags, () => setPickingTags(false))
 
   const fixed = isFromBook(draft)
+  const sharedText = fixed || !!draft?.otherSources?.length || !!(draft?.source.from === 'lookup' && draft.source.image)
   const target = draftOf(state, form, draft, native)
   const known = !fixed && form.text.trim() !== '' && target.id !== draft?.id && state.records.favorites.has(target.id)
   const from = !draft && isFromBook(target) ? state.library.book(target.source.from === 'book' ? target.source.bookId : undefined) : undefined
@@ -397,7 +398,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
   }
 
   const lang = form.text.trim() ? detectLanguage(form.text).code : defaultLanguage.code
-  const place = fixed && old ? favoritePlace(state.library, old) : null
+  const place = fixed && old ? favoritePlace(state.library, draft ? atSource(old, sourceKey(draft)) : old) : null
   const hint = empty ? t('edit.empty') : known ? t('edit.known') : from ? t('edit.inBook', { title: from.title }) : ''
   const hasExtraContent = Boolean(note.trim() || (!fixed && form.kind !== 'sentence' && (form.example.trim() || form.translation.trim())))
   const field = (key: 'reading' | 'meaning' | 'detail' | 'example' | 'translation', testId: string, label: string, book = false) => (
@@ -499,7 +500,7 @@ function Editor({ value, open }: { value: EditFavorite; open: boolean }) {
         </TagPickerRoot>
       ) : (
         <AddBody>
-          {fixed ? (
+          {sharedText ? (
             <Head>
               <BookText as="b" lang={lang}>
                 {form.text}

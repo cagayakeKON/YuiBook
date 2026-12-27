@@ -198,6 +198,15 @@ test.describe('声音', () => {
     const reader = await app.openBook('yume')
     await reader.openSound()
     await reader.sound.correct.click()
+    if ((app.page.viewportSize()?.width ?? 0) < 600) {
+      const info = reader.correction.info
+      await expect(info).toContainText('夢十夜')
+      await info.click()
+      const details = info.locator('..')
+      await expect(details).toContainText('こんな夢を見た。')
+      await expect(details).toContainText('梦')
+      await info.click()
+    }
     const line = reader.correction.line('c001-0001')
     await reader.correction.later('c001-0001').click()
     await expect(line).toContainText('0:00.6')

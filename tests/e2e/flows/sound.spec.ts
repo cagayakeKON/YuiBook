@@ -154,7 +154,7 @@ test.describe('收藏里一次只念一条', () => {
     // 列表以外能按的，一样样都认得
     const head = new Set(await named(f.root.locator('header')))
     const { kind, filter, sort, conceal, display, searchOpen, more, add } = ids.favorites
-    const tools = (page.viewportSize()?.width ?? 0) < 600 ? [searchOpen, conceal] : [sort]
+    const tools = (page.viewportSize()?.width ?? 0) < 600 ? [searchOpen, conceal] : [sort, conceal]
     expect([...head].sort()).toEqual([kind, filter, ...tools, display, more, add].sort())
     await page.getByTestId(more).click()
     await expect(page.getByTestId(menuSelect)).toBeVisible()

@@ -19,7 +19,7 @@ export const placeOf = (book: Book, s: Sentence): Place => ({ book, index: s.ind
 export function useWord(book: Book, s: Sentence, word: Word) {
   const library = useData((x) => x.library)
   const draft = wordDraft(library, placeOf(book, s), word)
-  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: word.meaning }, book.record.explainLang))
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, bookId: book.id, ...(draft.source.from === 'book' && draft.source.slot !== undefined && { slot: draft.source.slot }), meaning: word.meaning }, book.record.explainLang))
   return { draft, meaning }
 }
 /** 能收藏的词：助词有意思时才能 */
@@ -99,7 +99,7 @@ const PhraseRoot = styled('div')({
 export function Phrase({ book, s, phrase, className }: { book: Book; s: Sentence; phrase: NonNullable<Sentence['phrases']>[number]; className?: string }) {
   const { t } = useTranslation(['explain', 'reader'])
   const draft = phraseDraft(placeOf(book, s), phrase)
-  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, meaning: phrase.meaning }, book.record.explainLang))
+  const meaning = useData((x) => ownMeaning(x, draft.id, { id: s.id, bookId: book.id, ...(draft.source.from === 'book' && draft.source.slot !== undefined && { slot: draft.source.slot }), meaning: phrase.meaning }, book.record.explainLang))
   return (
     <PhraseRoot className={className} data-testid={ids.explain.phrase} data-id={draft.text}>
       <div>

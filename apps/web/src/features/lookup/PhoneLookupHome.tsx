@@ -9,7 +9,7 @@ import { ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.t
 import { ActionMenu, BookText, Button, Cover, Dialog, Icon, IconButton, Marked, Popup, Pressable, TextInput, toast, useBackLayer, useMenu } from '../../ui/index.ts'
 import { Incomplete, useReadPassages } from '../finding/index.ts'
 import { groupHistoryByDate } from './historyGroups.ts'
-import { itemMeta } from './StandaloneHistory.tsx'
+import { itemMeta, sourceOf } from './StandaloneHistory.tsx'
 import { lookup } from './store.ts'
 import { useLookupPhoto } from './useLookupPhoto.tsx'
 
@@ -103,7 +103,6 @@ const Options = styled('div')({
   '& > button': { borderTop: rule, display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 55, padding: '7px 0', fontSize: typeSize.body, overflowWrap: 'anywhere', '&[aria-pressed=true]': { color: primary, fontWeight: 600 }, '& svg:last-child': { marginLeft: 'auto' } },
 })
 type Entry = { item: LookupRecord; meta: ReturnType<typeof itemMeta>; source: string }
-const sourceOf = (meta: Entry['meta']) => (meta.book ? `book/${meta.book.id}` : meta.kind === 'image' ? 'image' : 'text')
 const iconOf = (key: string) => (key === 'all' ? 'list' : key === 'image' ? 'scanPhoto' : 'search')
 const matches = (e: Entry, q: string) => [e.item.query, e.meta.reading, e.item.meaning].some((text) => text.toLowerCase().includes(q))
 const HISTORY_BATCH = 40
@@ -154,7 +153,7 @@ function Row({ entry, q, editing, clock }: { entry: Entry; q: string; editing: b
   )
 }
 
-function Passages({ query, source }: { query: string; source: string }) {
+export function Passages({ query, source }: { query: string; source: string }) {
   const { t } = useTranslation('lookup')
   const [limit, setLimit] = useState(PASSAGE_BATCH)
   const [settled, setSettled] = useState('')
@@ -203,7 +202,7 @@ export interface SearchPosition {
   top: number
   limit: number
 }
-export function PhoneLookupHome({ draft, setDraft, inputRef, position }: { draft: string; setDraft(value: string): void; inputRef: RefObject<HTMLTextAreaElement | null>; position: RefObject<SearchPosition> }) {
+export function PhoneLookupHome({ draft, setDraft, inputRef, position, quote }: { quote?: import('react').ReactNode; draft: string; setDraft(value: string): void; inputRef: RefObject<HTMLTextAreaElement | null>; position: RefObject<SearchPosition> }) {
   const { t, i18n } = useTranslation(['lookup', 'common'])
   const preferred = useNativeLang()
   const language = useMenu()
@@ -366,6 +365,7 @@ export function PhoneLookupHome({ draft, setDraft, inputRef, position }: { draft
           position.current.top = e.currentTarget.scrollTop
         }}
       >
+        {!manage && !q && quote}
         {manage && (
           <h2>
             {t('phone.manage')}

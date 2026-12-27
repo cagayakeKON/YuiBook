@@ -1,4 +1,4 @@
-import { bookmarkId, chapterOf, editId, type RecordOf, type TextPack, textPack, timingEditId } from '@yuibook/shared'
+import { bookmarkId, chapterOf, editId, type RecordOf, sourcesOf, type TextPack, textPack, timingEditId, withSources } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
 import { defineCommand, drop, put } from './core.ts'
@@ -51,7 +51,11 @@ export const moveSentences = defineCommand({
     const at = records.progress.get(bookId)
     if (at?.sentenceId && !stays(at.sentenceId)) out.push(put('progress', { ...at, sentenceId: to(at.sentenceId) }))
     for (const b of records.bookmarks.values()) if (b.bookId === bookId && !stays(b.sentenceId, b.text)) rename('bookmarks', b, { ...b, id: bookmarkId(bookId, to(b.sentenceId)), sentenceId: to(b.sentenceId) })
-    for (const f of records.favorites.values()) if (f.source.from === 'book' && f.source.bookId === bookId && !stays(f.source.sentenceId, f.sentence?.text)) out.push(put('favorites', { ...f, source: { ...f.source, sentenceId: to(f.source.sentenceId) } }))
+    for (const f of records.favorites.values()) {
+      const list = sourcesOf(f)
+      const next = list.map((c) => (c.source.from === 'book' && c.source.bookId === bookId && !stays(c.source.sentenceId, c.sentence?.text) ? { ...c, source: { ...c.source, sentenceId: to(c.source.sentenceId) } } : c))
+      if (next.some((v, i) => v !== list[i])) out.push(put('favorites', withSources(f, next)))
+    }
     for (const e of records.edits.values()) if (e.bookId === bookId && !stays(e.sentenceId)) rename('edits', e, { ...e, id: editId(bookId, to(e.sentenceId)), sentenceId: to(e.sentenceId), covers: [...new Set(e.covers.map(to))], pieces: e.pieces.map((p) => ({ ...p, id: to(p.id) })) })
     for (const t of records.timing_edits.values()) if (t.bookId === bookId && !stays(t.sentenceId)) rename('timing_edits', t, { ...t, id: timingEditId(bookId, t.audioId, to(t.sentenceId)), sentenceId: to(t.sentenceId) })
     for (const w of records.words.values()) if (w.bookId === bookId && !stays(w.sentenceId)) out.push(put('words', { ...w, sentenceId: to(w.sentenceId) }))

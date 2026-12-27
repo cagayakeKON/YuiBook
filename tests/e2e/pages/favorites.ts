@@ -95,6 +95,7 @@ export class Favorites extends Base {
   readonly hint = this.get(ids.favorites.hint)
   /** 宽的时候在列表右边，窄的时候占满画面 */
   readonly detail = {
+    origins: this.get(ids.favorites.origin),
     root: this.get(ids.favorites.detail),
     back: this.get(ids.favorites.detailBack),
     close: this.get(ids.favorites.detailClose),

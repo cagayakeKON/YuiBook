@@ -844,3 +844,30 @@ describe('文件', () => {
     expect([await phone.read(at('text/c001.json')), await phone.read(at('text/c002.json'))]).toEqual([{ n: 1 }, { n: 2 }])
   })
 })
+
+test('服务端拒绝删除次要出处引用的图片，另一台按需下载，最后一处移除才可释放', async () => {
+  const [writer, phone] = await two()
+  const path = 'answers/picture'
+  const data = 'data:image/png;base64,AAAA'
+  await writer.app.files.put({ path, data })
+  await writer.meet()
+  const files = await writer.remote.pull(null, 0)
+  const file = files.files.find((f) => f.path === path)
+  if (!file) throw Error('missing')
+  const key = { path, seq: file.seq }
+  const epoch = files.epoch
+  const id = 'same'
+  const now = Date.now()
+  const record = { id, updatedAt: now, v: 1, kind: 'sentence', lang: 'ja', text: '休業', createdAt: now, source: { from: 'own' }, otherSources: [{ source: { from: 'lookup', image: 'answer:' + path, index: 1 } }] }
+  const send = (seq: number, value: object | null) => writer.who.send('POST', '/api/sync/push', { epoch, changes: [{ collection: 'favorites', id, seq, at: now, record: value }] })
+  const pushed = await send(0, record)
+  expect(pushed.status).toBe(200)
+  expect((await writer.remote.drop(epoch, [key])).inUse).toEqual([path])
+  await phone.meet()
+  await phone.files.need([path])
+  expect(await phone.read(path)).toEqual(data)
+  const row = (pushed.body as { saved: { seq: number }[] }).saved[0]
+  if (!row) throw Error('missing')
+  expect((await send(row.seq, null)).status).toBe(200)
+  expect((await writer.remote.drop(epoch, [key])).dropped).toHaveLength(1)
+})

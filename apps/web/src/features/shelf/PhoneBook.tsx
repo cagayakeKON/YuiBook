@@ -79,11 +79,11 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
   const paperAction = usePaperAction()
   const { at, saved, playing, here, many, total, open, play, left, length, progress } = useBookPreview(book)
   const sheet = useMenu()
-  const show = useShelf((s) => s.translation)
+
   const parts = excerpt(book, at).flatMap((p) => p.parts)
   const part = parts.find((s) => s.when === 'here') ?? parts[0]
   const sentence = part && book.sentences[part.index]
-  const meaning = sentence?.translation
+
   const chapter = (many ? here?.title : book.section) || book.title
   const action = t(at < 0 ? 'start' : 'resume')
   return (
@@ -107,19 +107,7 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
             {sentence?.text}
           </BookText>
         </Passage>
-        <Meaning>
-          {meaning && (
-            <Pressable className="switch" data-testid={ids.shelf.translate} aria-pressed={show} aria-label={t(show ? 'hideTranslation' : 'showTranslation')} onClick={() => setShelf({ translation: !show })}>
-              <span>{t('translate')}</span>
-            </Pressable>
-          )}
-          {sentence && (
-            <Pressable className="translation" data-testid={ids.shelf.translation} aria-haspopup={meaning && !show ? undefined : 'dialog'} onClick={meaning && !show ? () => setShelf({ translation: true }) : sheet.open}>
-              <span>{meaning ? (show ? meaning : t('showTranslation')) : t('original')}</span>
-              {(!meaning || show) && <Icon name="chevronRight" size={16} />}
-            </Pressable>
-          )}
-        </Meaning>
+        <PreviewMeaning book={book} at={at} open={open} chapter={chapter} sheet={sheet} />
         <Actions data-action={paperAction}>
           <Button testId={ids.shelf.read} variant={paperAction} icon="book" onClick={open}>
             {action}
@@ -130,6 +118,35 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
           <IconButton testId={ids.shelf.more} icon="more" label={t('common:action.moreOf', { title: book.title })} aria-haspopup="dialog" onClick={bookActions.onButton(book.id)} />
         </Actions>
       </Info>
+    </Reading>
+  )
+}
+
+export function PreviewMeaning({ book, at, open, chapter, sheet }: { book: Book; at: number; open(): void; chapter: string; sheet: ReturnType<typeof useMenu> }) {
+  const { t } = useTranslation(['shelf', 'common'])
+  const show = useShelf((s) => s.translation)
+  const parts = excerpt(book, at).flatMap((p) => p.parts)
+  const part = parts.find((p) => p.when === 'here') ?? parts[0]
+  const sentence = part && book.sentences[part.index]
+  const meaning = sentence?.translation
+  const paperAction = usePaperAction()
+  const action = t(at < 0 ? 'start' : 'resume')
+  return (
+    <>
+      <Meaning>
+        {meaning && (
+          <Pressable className="switch" data-testid={ids.shelf.translate} aria-pressed={show} aria-label={t(show ? 'hideTranslation' : 'showTranslation')} onClick={() => setShelf({ translation: !show })}>
+            <span>{t('translate')}</span>
+          </Pressable>
+        )}
+        {sentence && (
+          <Pressable className="translation" data-testid={ids.shelf.translation} aria-haspopup={meaning && !show ? undefined : 'dialog'} onClick={meaning && !show ? () => setShelf({ translation: true }) : sheet.open}>
+            <span>{meaning ? (show ? meaning : t('showTranslation')) : t('original')}</span>
+            {(!meaning || show) && <Icon name="chevronRight" size={16} />}
+          </Pressable>
+        )}
+      </Meaning>
+
       <Popup control={sheet} label={t('original')} testId={ids.shelf.excerpt} phoneSheet="content">
         <SheetHead>
           <BookText as="b" lang={book.lang}>
@@ -154,6 +171,6 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
           {action}
         </Button>
       </Popup>
-    </Reading>
+    </>
   )
 }

@@ -78,11 +78,19 @@ async function main() {
       })
       await window.Capacitor.Plugins.YuiBookPlayer.play()
     }, stagedUri)
-    await new Promise((r) => setTimeout(r, 1200))
-    const localState = await page.evaluate(() => window.Capacitor.Plugins.YuiBookPlayer.getState())
+    // 媒体服务冷启动耗时随设备负载变化，观察真实进度，避免固定等待时刚好还在加载。
+    let position = 0
+    await expect
+      .poll(
+        async () => {
+          position = await page.evaluate(async () => (await window.Capacitor.Plugins.YuiBookPlayer.getState()).position)
+          return position
+        },
+        { timeout: 8000, intervals: [150, 250, 300] },
+      )
+      .toBeGreaterThan(0.3)
     await page.evaluate(() => window.Capacitor.Plugins.YuiBookPlayer.pause())
-    expect(localState.position).toBeGreaterThan(0.3)
-    console.log(`PASS  本地导入音频 stageLocalAudio -> Media3 播放推进 (${localState.position.toFixed(2)}s)`)
+    console.log(`PASS  本地导入音频 stageLocalAudio -> Media3 播放推进 (${position.toFixed(2)}s)`)
 
     // 4. Keystore 跨空间隔离与版本递增
     const vaultRes = await page.evaluate(async () => {

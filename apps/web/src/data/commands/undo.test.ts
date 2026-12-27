@@ -1,4 +1,4 @@
-import { bookmarkId, type CollectionName, type RecordOf, recordSchemas } from '@yuibook/shared'
+import { bookmarkId, type CollectionName, type RecordOf, recordSchemas, sourceKey } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
@@ -52,6 +52,13 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'settings.change': { call: () => commands.changeSettings({ place: 'all', values: { theme: 'dark' } }) },
   'bookmark.add': { call: () => commands.addBookmark(at(4)) },
   'bookmark.remove': { before: () => [commands.addBookmark(at(4))], call: () => commands.removeBookmarks({ ids: [bookmarkId('yume', at(4).sentenceId)] }) },
+  'favorite.removeSource': {
+    before: () => [commands.addFavorite(ownFavorite())],
+    call: () => {
+      const f = shelf.get().records.favorites.get(ownFavorite().id) as RecordOf['favorites']
+      return commands.removeSource({ id: f.id, key: sourceKey(f), updatedAt: f.updatedAt })
+    },
+  },
   'favorite.add': { call: () => commands.addFavorite(ownFavorite()) },
   'favorite.remove': { call: () => commands.removeFavorites({ ids: [firstNoted()] }) },
   'favorite.save': { before: () => [commands.setNote({ favorite: wordOf(), text: '旧笔记' })], call: () => commands.saveFavorite({ favorite: ownFavorite(), note: '新笔记', replaces: wordOf().id }) },

@@ -332,7 +332,8 @@ async function run() {
 
     // 跟手横滑切换分类：全部 -> 单词 -> 句子 -> 语法 -> 停在语法 -> 右滑回句子，且同步插值指示线存在
     const sizeOut = adb('wm', 'size')
-    const m = sizeOut.match(/(\d+)x(\d+)/)
+    // wm 同时返回物理尺寸和覆盖尺寸时，触摸坐标以实际显示的覆盖尺寸为准。
+    const m = sizeOut.match(/Override size:\s*(\d+)x(\d+)/) ?? sizeOut.match(/(\d+)x(\d+)/)
     const devW = m ? Number(m[1]) : 1080
     const devH = m ? Number(m[2]) : 2400
     // 320px 时系统会把靠右的空白也判成点朗读按钮。手势从词条正文起，避开两边点击区。

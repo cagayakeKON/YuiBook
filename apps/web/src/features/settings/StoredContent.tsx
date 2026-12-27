@@ -222,7 +222,7 @@ export function StoredContent({ phone = false, desktop = false }: { phone?: bool
     <>
       {desktop && all && (
         <div data-testid={ids.settings.storedBreakdown} style={{ marginBottom: 16 }}>
-          {all.length ? <StorageSizes rows={all} /> : <Lead>{t('desktop.empty')}</Lead>}
+          {all.length ? <StorageSizes rows={visible} /> : <Lead>{t('desktop.empty')}</Lead>}
           {signedIn && !!all.length && <Lead>{t('phone.saved.syncNotice')}</Lead>}
         </div>
       )}

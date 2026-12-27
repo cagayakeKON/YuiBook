@@ -69,7 +69,7 @@ export function useShownResult(): ResultView | null {
 function Result({ whole, writing = false }: { whole: Whole; writing?: boolean }) {
   const { t } = useTranslation('favorites')
   const { r } = whole
-  const saved = useIsSaved(r.draft.id)
+  const saved = useIsSaved(r.draft)
   const favorite = r.ref.type === 'favorite'
   const conflict = useData((s) => !!s.records.notes.get(r.draft.id)?.others?.length)
   const notes = saved && (
@@ -87,22 +87,21 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
         main={
           <>
             {favorite && <Sources r={r} />}
-            <Parts r={r} />
+            {!full && <Parts r={r} />}
             {!full && whole.trouble !== 'key' && <Senses whole={whole} />}
-            {favorite && !conflict && notes}
+            {!full && favorite && !conflict && notes}
             {!favorite && <Sources r={r} />}
             {!full && whole.trouble === 'key' && <Senses whole={whole} />}
             <Surroundings r={r} />
-            {full && <GrammarSection r={r} />}
           </>
         }
         aside={
           <>
             {!full && <GrammarSection r={r} />}
-            <Explanation r={r} />
+            {!full && <Explanation r={r} />}
             <Related r={r} />
             {!writing && <FollowUps r={r} />}
-            {!favorite && !conflict && notes}
+            {!full && !favorite && !conflict && notes}
           </>
         }
       />
@@ -110,10 +109,17 @@ function Result({ whole, writing = false }: { whole: Whole; writing?: boolean })
   )
 }
 const plain = { asking: false, slow: false, trouble: null, offer: false, ask: () => undefined }
-const Card = ({ r }: { r: ResultView }) => <Result whole={useCard(r)} />
+const Card = ({ r }: { r: ResultView }) => (
+  <Result
+    whole={useCard(
+      r,
+      useLookup((s) => s.localOnly),
+    )}
+  />
+)
 /** 书里的一句。没有解释过就去问，收藏里的只是翻看，点了才问 */
 function BookSentence({ r, book, s }: { r: ResultView; book: Book; s: Sentence }) {
-  const [wanted, setWanted] = useState(r.ref.type !== 'favorite')
+  const [wanted, setWanted] = useState(r.ref.type !== 'favorite' && !useLookup.getState().localOnly)
   const auto = useAutoAsk(
     useLookup((state) => state.turn),
     book,

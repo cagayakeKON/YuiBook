@@ -1,6 +1,7 @@
 import { detectLanguage } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
-import { askKey, type Book, cardOf, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, getData, imageKey, ledger, nativeLang, nativeOf, type Place, type ResultView, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { fingerprint, hasSource, sourceKey } from '@yuibook/shared'
+import { askKey, type Book, cardOf, cleanablePictures, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, fillFavorites, getData, imageKey, ledger, nativeLang, nativeOf, type Place, type ResultView, run, type Sentence, showExplains, useSettings } from '../../data/index.ts'
 import { fallback } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
@@ -135,7 +136,7 @@ const answerer: Answerer = createAnswerer({
   ask,
   keep: keepStorage,
   async putPicture(image) {
-    const path = `${PICTURE}${crypto.randomUUID?.() ?? `${Date.now()}`}`
+    const path = PICTURE + (await fingerprint(image))
     await contentStore.put(path, image)
     return `answer:${path}`
   },
@@ -143,7 +144,7 @@ const answerer: Answerer = createAnswerer({
 /** 词条、查询和问答全部删掉，放进来的图片也一起 */
 export async function removeAnswers(): Promise<void> {
   await explainTable.removeAnswers()
-  await contentStore.remove([...(await contentStore.list(PICTURE)), ...cloud.under(PICTURE)])
+  await contentStore.remove(cleanablePictures(getData(), [...(await contentStore.list(PICTURE)), ...cloud.under(PICTURE)]))
 }
 /** 正在查的、没有查到的词条、查询和问答 */
 export const { answering } = answerer
@@ -165,7 +166,15 @@ export async function askCard(r: ResultView, mode: boolean | 'study' = false): R
   const seen = source?.book.sentences[source.index]?.text ?? r.senses[0]?.text ?? ''
   // 词表里有读音的用词表的，和卡片上写的才一样
   const said = name.kind === 'word' ? wordFacts(r.lang, { lemma: r.query, reading: r.reading, pos: r.pos, type: r.type }).reading : undefined
-  return answerer.card({ ...name, study: mode === 'study', pos: r.pos, type: r.type, said: r.reading && !name.reading && r.reading !== r.query ? r.reading : said, seen }, { bookId: source?.book.id ?? null, fresh: mode === true })
+  const got = await answerer.card({ ...name, study: mode === 'study', pos: r.pos, type: r.type, said: r.reading && !name.reading && r.reading !== r.query ? r.reading : said, seen }, { bookId: source?.book.id ?? null, fresh: mode === true })
+  if (mode === 'study') {
+    const saved = getData().records.favorites.get(r.draft.id)
+    if (saved && hasSource(saved, r.draft)) {
+      const result = { ...got.result, query: r.query, explainLang: nativeOf(r), ...(r.origin && { origin: r.origin }) }
+      run(fillFavorites({ list: [{ id: saved.id, key: sourceKey(r.draft), meaning: r.meaning || result.meaning, detail: r.note, translation: r.draft.sentence?.translation ?? '', result }] }))
+    }
+  }
+  return got
 }
 export type Picked = { bookId: string; sentenceId: string }
 const placeAt = (at: Picked | null): Place | null => {
@@ -179,10 +188,10 @@ export const storedAnswer = (text: string, at: Picked | null, native: string = t
 export const textKey = (text: string, at: Picked | null, native: string = target(at)): string => askKey(native, text, at)
 export const pictureKey = (image: string, native: string = nativeLang()): string => imageKey(native, image)
 /** 打字、选字问的 */
-export async function askText(text: string, at: Picked | null, fresh = false, native: string = target(at)): ReturnType<Answerer['text']> {
+export async function askText(text: string, at: Picked | null, fresh = false, native: string = target(at), forced?: 'word' | 'phrase' | 'sentence'): ReturnType<Answerer['text']> {
   mustConnect()
   const place = placeAt(at)
-  return answerer.text({ text, native, around: aroundOf(place, 4, 2) }, detectLanguage(text).looksLikeSentence(text) ? 'sentence' : 'word', { place: at, bookId: at?.bookId ?? null, fresh })
+  return answerer.text({ text, native, forced, around: aroundOf(place, 4, 2) }, detectLanguage(text).looksLikeSentence(text) ? 'sentence' : 'word', { place: at, bookId: at?.bookId ?? null, fresh })
 }
 export async function askPicture(image: string, fresh = false, native: string = nativeLang()): ReturnType<Answerer['picture']> {
   if (!fresh && isConnected() === false) {

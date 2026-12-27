@@ -292,21 +292,21 @@ test('收藏里点、开详情、一条条往下看、听一句，都不自动�
     await expect(f.detail.count).toHaveText(/^3 /)
     await app.page.waitForTimeout(400)
     // 翻词不触发补充或自动展开追问。
-    const named = await f.detail.root.locator('button').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
-    expect(named.filter((id) => !id.startsWith('favorites-'))).toEqual([])
+    if (kind === 'sentence') await expect(app.lookup.studyTab('sentence')).toBeVisible()
+    await expect(f.detail.root.locator('[data-id="ask"][aria-expanded=true]')).toHaveCount(0)
     for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
     await f.leave()
   }
   expect(services.chats).toHaveLength(0)
 })
 
-test('没有连接 AI 时单词详情保留原句和释义，只有手机显示设置入口', async ({ app, page }) => {
+test('没有连接 AI 时单词详情保留原句和释义，各尺寸显示设置入口', async ({ app, page }) => {
   await app.start('/favorites')
   const f = app.favorites
   await f.open('瓜実顔')
   await expect(f.detail.meaning).toContainText('瓜子脸')
   await expect(f.detail.source).toContainText('夢十夜')
-  await expect(page.getByTestId(ids.favorites.wordSetup)).toHaveCount((page.viewportSize()?.width ?? 0) < 600 ? 1 : 0)
+  await expect(page.getByTestId(ids.favorites.wordSetup)).toBeVisible()
   for (const gone of [app.lookup.detail, app.lookup.question, app.page.getByTestId(ids.explain.trouble)]) await expect(gone).toHaveCount(0)
 })
 

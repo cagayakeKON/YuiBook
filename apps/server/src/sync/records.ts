@@ -1,4 +1,5 @@
-import { bytesOf, type CollectionName, notAhead, type Pulled, type Pushed, RECORD_MAX, type RecordChange, type RecordOf, readRecord, sameContent, withoutFuture } from '@yuibook/shared'
+import { atSource, bytesOf, type CollectionName, notAhead, type Pulled, type Pushed, quoteBudget, quoteBudgetKey, type quoteRequest, RECORD_MAX, type RecordChange, type RecordOf, readRecord, sameContent, sourceKey, sourcesOf, withoutFuture } from '@yuibook/shared'
+import type { z } from 'zod'
 import { Refused } from '../auth/accounts.ts'
 import { type Db, epochOf } from '../db/index.ts'
 
@@ -63,6 +64,16 @@ export function recordsIn(db: Db) {
 
   return {
     lastOf,
+    reserveQuote: db.transaction((account: string, request: z.infer<typeof quoteRequest>, now: number) => {
+      const id = quoteBudgetKey(request.bookId)
+      const old = one.get(account, 'settings', id)
+      const budget = old?.body ? quoteBudget.parse(JSON.parse(old.body).values) : { high: 0, count: 0 }
+      if (request.level <= budget.high || budget.count >= request.max) return { ...budget, granted: false }
+      const values = { high: request.level, count: budget.count + 1 }
+      const updatedAt = later(old, now)
+      put.run(account, 'settings', id, lastOf(account) + 1, updatedAt, bodyOf('settings', { id, v: 1, updatedAt, values } as RecordOf['settings']))
+      return { ...values, granted: true }
+    }).immediate,
     get<K extends CollectionName>(account: string, collection: K, id: string): RecordOf[K] | undefined {
       const row = one.get(account, collection, id)
       if (!row?.body) return
@@ -103,14 +114,18 @@ export function recordsIn(db: Db) {
         AND json_extract(body,'$.createdAt')>=@since
         AND (@kind IS NULL OR json_extract(body,'$.kind')=@kind)
         AND (@lang IS NULL OR json_extract(body,'$.lang')=@lang)
-        AND (@book IS NULL OR json_extract(body,'$.source.bookId')=@book)
+        AND (@book IS NULL OR json_extract(body,'$.source.bookId')=@book OR EXISTS(SELECT 1 FROM json_each(body,'$.otherSources') WHERE json_extract(value,'$.source.bookId')=@book))
         AND (@tags IS NULL OR EXISTS(SELECT 1 FROM json_each(body,'$.tags') WHERE value IN(SELECT value FROM json_each(@tags))))`
       const select = `SELECT body ${where} ORDER BY json_extract(body,'$.createdAt') DESC,id`
+      const selected = (f: RecordOf['favorites']) => {
+        const c = ask.book && f.otherSources?.find((s) => s.source.from === 'book' && s.source.bookId === ask.book)
+        return c ? atSource(f, sourceKey(c)) : f
+      }
       if (!ask.query) {
         const total = db.prepare<Params, { n: number }>(`SELECT count(*) n ${where}`).get(params)?.n ?? 0
         const rows = db.prepare<Params & { limit: number; offset: number }, { body: string }>(`${select} LIMIT @limit OFFSET @offset`)
         const items = rows.all({ ...params, limit: ask.limit, offset: ask.offset }).flatMap(({ body }) => readRecord('favorites', JSON.parse(body)) ?? [])
-        return { items, total }
+        return { items: items.map(selected), total }
       }
       // 子串采用与客户端相同的大小写规则，不把长释义和笔记全部留在内存中。
       const items: RecordOf['favorites'][] = []
@@ -119,8 +134,12 @@ export function recordsIn(db: Db) {
       for (const { body } of db.prepare<Params, { body: string }>(select).iterate(params)) {
         const f = readRecord('favorites', JSON.parse(body))
         if (!f) continue
-        if (![f.text, f.own.reading ?? f.reading, f.own.meaning ?? f.meaning, f.detail, f.sentence?.text, f.sentence?.translation].some((v) => v?.toLowerCase().includes(q)) && !this.get(account, 'notes', f.id)?.text.toLowerCase().includes(q)) continue
-        if (total++ >= ask.offset && items.length < ask.limit) items.push(f)
+        if (
+          !sourcesOf(f).some((c) => (!ask.book || (c.source.from === 'book' && c.source.bookId === ask.book)) && [f.text, c.own.reading ?? f.reading, c.own.meaning ?? c.meaning, c.detail, c.sentence?.text, c.sentence?.translation].some((v) => v?.toLowerCase().includes(q))) &&
+          !this.get(account, 'notes', f.id)?.text.toLowerCase().includes(q)
+        )
+          continue
+        if (total++ >= ask.offset && items.length < ask.limit) items.push(selected(f))
       }
       return { items, total }
     },
@@ -214,6 +233,11 @@ export function recordsIn(db: Db) {
       for (const c of changes) {
         const { collection, id } = c
         const found = one.get(account, collection, id)
+        if (collection === 'settings' && id.startsWith(quoteBudgetKey(''))) {
+          if (!found || !sameContent(changeOf(found).record, c.record)) throw new Refused('badRequest')
+          saved.push({ collection, id, seq: found.seq })
+          continue
+        }
         const there = found && changeOf(found)
         if ((there?.seq ?? 0) !== c.seq) {
           // 上一次其实收到了，只是回答没有送到，又交了一遍

@@ -8,6 +8,15 @@ export class Lookup extends Base {
   readonly home = this.get(ids.lookup.home)
   readonly quote = this.get(ids.lookup.quote)
   readonly input = this.get(ids.lookup.input)
+  readonly imageSave = this.get(ids.lookup.imageSave)
+  readonly imageOpen = this.get(ids.lookup.imageOpen)
+  readonly sourceImage = this.get(ids.lookup.sourceImage)
+  readonly syntaxPiece = this.get(ids.lookup.syntaxPiece)
+  readonly syntaxDetail = this.get(ids.lookup.syntaxDetail)
+  readonly partSave = this.get(ids.lookup.partSave)
+  readonly grammarSave = this.get(ids.lookup.grammarSave)
+  readonly studyTab = (key: string) => this.get(ids.lookup.studyTab, key)
+  readonly changeKind = (key: string) => this.get(ids.lookup.kindChoose, key)
   readonly imageLine = this.get(ids.lookup.line)
   readonly zoom = this.get(ids.lookup.zoom)
   readonly enlarged = this.get(ids.lookup.enlarged)
@@ -80,7 +89,7 @@ export class Lookup extends Base {
   readonly confirmImage = this.get(ids.lookup.imageConfirm)
   async selectImage(file: Parameters<typeof this.imageFile.setInputFiles>[0]) {
     await this.imageFile.setInputFiles(file)
-    if (this.phone) await this.confirmImage.click()
+    await this.confirmImage.click()
   }
   /** 手机不展示示例。按原文查询预置的本机解释，宽屏仍验证示例入口。 */
   async openPreset(kind: 'word' | 'phrase' | 'sentence' | 'image') {

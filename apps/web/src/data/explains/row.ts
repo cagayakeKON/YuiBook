@@ -1,4 +1,6 @@
-import { type Explained, hash, type LookupResult } from '@yuibook/shared'
+import { type Explained, hash, type LookupResult, sourceKey } from '@yuibook/shared'
+
+import type { FavoriteDraft } from '../commands/favorites.ts'
 
 /** 一句的解释。一句一行，边做边存时互不影响 */
 export interface ExplainRow extends Explained {
@@ -62,8 +64,11 @@ const brief = (text: string): string => (text.length <= 80 ? text : `${text.leng
 /** 打字问的。从书里选的字，在哪一句也算在内 */
 export const askKey = (native: string, text: string, place?: { bookId: string; sentenceId: string } | null): string => `q/${native}/${brief(text)}${place ? `//${place.bookId}/${place.sentenceId}` : ''}`
 export const imageKey = (native: string, image: string): string => `i/${native}/${brief(image)}`
-/** 接着问的，跟着问的内容走，不管是从哪里点开的。读音有时候要查到才知道，不算在内 */
-export const talkKey = (native: string, r: Pick<LookupResult, 'lang' | 'kind' | 'query'>): string => `t/${native}/${r.lang}/${r.kind}/${brief(r.query)}`
+/** 追问随实际出处，阅读、收藏和回看同一出处共用。两个同名词的不同原句不共享回答。 */
+export const talkKey = (native: string, r: Pick<LookupResult, 'lang' | 'kind' | 'query' | 'origin' | 'image'> & { draft?: FavoriteDraft }): string => {
+  const context = r.origin ? JSON.stringify([r.origin.image ?? r.origin.text, r.origin.index, r.origin.slot]) : (r.image ?? (r.draft?.source.from === 'book' ? sourceKey(r.draft) : undefined))
+  return 't/' + native + '/' + r.lang + '/' + r.kind + '/' + brief(r.query) + (context ? '//' + brief(context) : '')
+}
 
 /** 一本书的，或者一章的 */
 export const explainPrefix = (bookId: string, native: string, chapter?: string): string => `${bookId}/${native}/${chapter === undefined ? '' : `${chapter}-`}`

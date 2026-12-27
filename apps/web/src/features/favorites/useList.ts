@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { allFavorites, allTags, type FavoriteView, filterFavorites, useData, useSettings } from '../../data/index.ts'
+import { allFavorites, allTags, type FavoriteView, filterFavorites, useData, useSettings, variants } from '../../data/index.ts'
 import { useFavorites } from './store.ts'
 
 export interface PickSummary {
@@ -33,9 +33,9 @@ export function useList() {
     () => ({
       ...wanted,
       order,
-      bookId: all.some((v) => v.book?.id === wanted.bookId) ? wanted.bookId : '',
+      bookId: all.some((v) => variants(v).some((o) => o.book?.id === wanted.bookId)) ? wanted.bookId : '',
       tagId: allTags(records).some((x) => x.id === wanted.tagId) ? wanted.tagId : '',
-      from: all.some((v) => v.record.source.from === wanted.from && !v.record.by) ? wanted.from : '',
+      from: all.some((v) => variants(v).some((o) => o.record.source.from === wanted.from) && !v.record.by) ? wanted.from : '',
       by: all.some((v) => v.record.by === wanted.by) ? wanted.by : '',
     }),
     [wanted, order, all, records],

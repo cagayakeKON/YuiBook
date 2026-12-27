@@ -1,5 +1,5 @@
 import { NATIVE } from '@yuibook/languages'
-import { type FavoriteKind, type FavoriteRecord, favoriteId, type GrammarPoint, type LookupResult, type RecordOf, type Word, wordClass } from '@yuibook/shared'
+import { atSource, type FavoriteKind, type FavoriteRecord, favoriteId, type GrammarPoint, type LookupResult, type RecordOf, sourceKey, sourcesOf, type Word, wordClass } from '@yuibook/shared'
 import type { FavoriteDraft } from '../commands/favorites.ts'
 import type { Found } from '../find.ts'
 import type { Book, DictionaryEntry, Library, Place, Sentence } from '../library.ts'
@@ -19,12 +19,12 @@ export function headword(entry: DictionaryEntry, here?: Word): Word {
   return (exact ?? choices[0])?.word ?? (here as Word)
 }
 
-const source = (p: Place) => {
+const source = (p: Place, slot?: number) => {
   const s = p.book.sentences[p.index] as Sentence
   return {
     explainLang: p.book.record.explainLang,
     sentence: { text: s.text, translation: s.translation },
-    source: { from: 'book' as const, bookId: p.book.id, title: p.book.title, sentenceId: s.id },
+    source: { from: 'book' as const, bookId: p.book.id, title: p.book.title, sentenceId: s.id, ...(slot !== undefined && { slot }) },
   }
 }
 const tagOf = ({ pos, type, form }: Word) => ({ pos, ...(type ? { type } : {}), ...(form ? { form } : {}) })
@@ -49,7 +49,7 @@ export function wordDraft(library: Library, place: Place, word: Word): FavoriteD
     meaning: word.meaning,
     detail: word.note,
     ...tagOf(head),
-    ...source(place),
+    ...source(place, (place.book.sentences[place.index]?.words.filter((w) => w.lemma === word.lemma).length ?? 0) > 1 ? word.at[0] : undefined),
   }
 }
 /** 收藏一个词组，例如 気が利く */
@@ -58,10 +58,16 @@ export function phraseDraft(place: Place, phrase: { at: readonly [number, number
   const text = wordText(place.book.sentences[place.index] as Sentence, phrase)
   return { id: favoriteId('word', lang, text, ''), kind: 'word', lang, text, meaning: phrase.meaning, detail: phrase.note ?? '', pos: 'X', type: 'phrase', ...source(place) }
 }
+/** 一句可以脱离整本书独立阅读。只保留学习字段，不复制章节或文件。 */
+export function sentenceResult(s: Sentence, lang: string, explainLang: string): LookupResult {
+  const parts = s.words.map((w) => ({ text: wordText(s, w), lemma: w.lemma, ...(w.reading && { reading: w.reading }), ...(w.lemmaReading && { lemmaReading: w.lemmaReading }), meaning: w.meaning, note: w.note, ...tagOf(w), start: w.at[0] }))
+  const phrases = (s.phrases ?? []).map((p) => ({ text: wordText(s, p), lemma: wordText(s, p), meaning: p.meaning, ...(p.note && { note: p.note }), pos: 'X' as const, type: 'phrase', start: p.at[0] }))
+  return { kind: 'sentence', lang, explainLang, query: s.text, reading: '', meaning: s.translation, note: s.structure, ...(s.syntax && { syntax: s.syntax }), parts: [...parts, ...phrases].sort((a, b) => a.start - b.start), grammar: s.grammar, pos: 'X', related: [], senses: [], lines: [], followUps: [] }
+}
 export function sentenceDraft(place: Place): FavoriteDraft {
   const s = place.book.sentences[place.index] as Sentence
   const lang = place.book.lang.code
-  return { id: favoriteId('sentence', lang, s.text), kind: 'sentence', lang, text: s.text, meaning: s.translation, detail: s.structure, ...source(place) }
+  return { id: favoriteId('sentence', lang, s.text), kind: 'sentence', lang, text: s.text, meaning: s.translation, detail: s.structure, result: sentenceResult(s, lang, place.book.record.explainLang), ...source(place) }
 }
 export function grammarDraft(place: Place, g: GrammarPoint): FavoriteDraft {
   const lang = place.book.lang.code
@@ -71,8 +77,10 @@ export function grammarDraft(place: Place, g: GrammarPoint): FavoriteDraft {
 export function resultDraft(r: LookupResult, from: 'lookup' | 'own' = 'lookup'): FavoriteDraft {
   const kind: FavoriteKind = r.kind === 'grammar' ? 'grammar' : r.kind === 'sentence' || r.kind === 'image' ? 'sentence' : 'word'
   const example = r.senses[0]
+  const origin = r.origin
+  const image = r.image ?? origin?.image
   return {
-    id: favoriteId(kind, r.lang, r.query, kind === 'word' ? r.reading : ''),
+    id: r.kind === 'image' ? 'image:' + (r.image ?? favoriteId('sentence', r.lang, r.query)) : favoriteId(kind, r.lang, r.query, kind === 'word' ? r.reading : ''),
     kind,
     lang: r.lang,
     explainLang: r.explainLang ?? NATIVE,
@@ -83,12 +91,13 @@ export function resultDraft(r: LookupResult, from: 'lookup' | 'own' = 'lookup'):
     pos: r.pos,
     ...(r.type ? { type: r.type } : {}),
     sentence: kind === 'sentence' || !example ? null : { text: example.text, translation: example.translation },
-    source: { from },
+    source: from === 'own' ? { from } : { from, ...(image && { image }), ...(origin && { ...(!image && { parent: origin.text }), index: origin.index, ...(origin.slot !== undefined && { slot: origin.slot }) }) },
     result: r,
   }
 }
 
 export interface FavoriteView {
+  alternatives?: FavoriteView[]
   id: string
   record: FavoriteRecord
   kind: FavoriteKind
@@ -122,6 +131,10 @@ export function favoritePlace(library: Library, f: FavoriteRecord): Place | null
   const book = library.book(f.source.bookId)
   const index = book?.indexOf(f.source.sentenceId) ?? -1
   if (!book || index < 0) return null
+  // 收藏按原文版本区分。编号被复用时保留快照，不能把旧解释挂在另一句上。
+  const savedText = f.sentence?.text ?? (f.kind === 'sentence' ? f.text : undefined)
+  const current = book.sentences[index]
+  if (f.kind === 'sentence' && current && savedText && current.text !== savedText) return null
   // 词组按写着的字找
   const fits = (s: Sentence | undefined) => !!s && (f.kind === 'sentence' || (f.kind === 'word' ? s.words.some((w) => matchesWord(f, w)) || (f.type === 'phrase' && s.text.includes(f.text)) : s.grammar.some((g) => g.title === f.text)))
   // 那一章还没有读进来：编号还在，位置就对
@@ -129,7 +142,7 @@ export function favoritePlace(library: Library, f: FavoriteRecord): Place | null
   const group = book.sentences[index]?.group
   const near = book.sentences.find((s) => s?.group === group && fits(s))
   if (near) return { book, index: near.index }
-  if (f.kind !== 'word') return null
+  if (f.kind !== 'word' || savedText) return null
   const other = library.words.get(wordKey(f.lang, f.text))?.places.find((p) => p.book === book && matchesWord(f, p.word))
   return other ? { book, index: other.index } : null
 }
@@ -140,25 +153,34 @@ function liveOf(s: Sentence | undefined, f: FavoriteRecord): { meaning: string; 
     const g = s?.grammar.find((x) => x.title === f.text)
     return { meaning: g?.meaning ?? '', detail: g?.detail ?? '' }
   }
-  const found = f.type === 'phrase' ? s?.phrases?.find((p) => wordText(s, p) === f.text) : s?.words.find((w) => matchesWord(f, w) && w.meaning)
+  const slot = f.source.from === 'book' ? f.source.slot : undefined
+  const found = f.type === 'phrase' ? s?.phrases?.find((p) => wordText(s, p) === f.text) : s?.words.find((w) => matchesWord(f, w) && (slot === undefined || slot === w.at[0]) && w.meaning)
   return { meaning: found?.meaning ?? '', detail: found?.note ?? '' }
 }
 /** 收藏时还没有解释，现在有了的。要补上哪些 */
-export function unfilled({ library, records }: Pick<DataState, 'library' | 'records'>, bookIds: ReadonlySet<string>): { id: string; meaning: string; detail: string; translation: string }[] {
-  return [...records.favorites.values()].flatMap((f) => {
-    if (f.source.from !== 'book' || !bookIds.has(f.source.bookId) || (f.meaning && f.sentence?.translation)) return []
-    const book = library.book(f.source.bookId)
-    const s = book?.sentences[book.indexOf(f.source.sentenceId)]
-    // 原文改过的不是同一句了
-    if (book?.record.explainLang !== (f.explainLang ?? NATIVE) || !s?.translation || s.text !== f.sentence?.text) return []
-    const now = f.kind === 'sentence' ? { meaning: s.translation, detail: s.structure } : liveOf(s, f)
-    const meaning = f.meaning || now.meaning
-    const translation = f.sentence.translation || s.translation
-    return meaning === f.meaning && translation === f.sentence.translation ? [] : [{ id: f.id, meaning, detail: f.detail || now.detail, translation }]
-  })
+export function unfilled({ library, records }: Pick<DataState, 'library' | 'records'>, bookIds: ReadonlySet<string>) {
+  return [...records.favorites.values()].flatMap((record) =>
+    sourcesOf(record).flatMap((context) => {
+      const f = { ...record, ...context }
+      if (f.source.from !== 'book' || !bookIds.has(f.source.bookId) || f.manual) return []
+      const book = library.book(f.source.bookId)
+      const s = book?.sentences[book.indexOf(f.source.sentenceId)]
+      if (book?.record.explainLang !== (f.explainLang ?? NATIVE) || !s?.translation || s.text !== f.sentence?.text) return []
+      const now = f.kind === 'sentence' ? { meaning: s.translation, detail: s.structure } : liveOf(s, f)
+      const meaning = f.meaning || now.meaning
+      const translation = f.sentence.translation || s.translation
+      const result =
+        f.kind === 'sentence' &&
+        (!f.result?.meaning || (!f.result.syntax?.length && s.syntax?.length) || (!f.result.note && s.structure) || s.grammar.length > f.result.grammar.length || s.words.length + (s.phrases?.length ?? 0) > f.result.parts.length || (s.words.some((w) => w.meaning) && !f.result.parts.some((p) => p.meaning)))
+          ? sentenceResult(s, f.lang, book.record.explainLang)
+          : undefined
+      return !result && meaning === f.meaning && translation === f.sentence.translation ? [] : [{ id: f.id, key: sourceKey(f), meaning, detail: f.detail || now.detail, translation, result }]
+    }),
+  )
 }
 
-export function favoriteView({ library, records }: Pick<DataState, 'library' | 'records'>, f: FavoriteRecord): FavoriteView {
+export const variants = (v: FavoriteView) => [v, ...(v.alternatives ?? [])]
+export function favoriteView({ library, records }: Pick<DataState, 'library' | 'records'>, f: FavoriteRecord, includeOthers = true): FavoriteView {
   const place = favoritePlace(library, f)
   // 仍可跳回原文，但换过解释语言的书不能覆盖收藏时的原句和译文。
   const live = place?.book.record.explainLang === (f.explainLang ?? NATIVE) ? place.book.sentences[place.index] : undefined
@@ -177,6 +199,7 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
   return {
     id: f.id,
     record: f,
+    ...(includeOthers && f.otherSources?.length && { alternatives: f.otherSources.map((o) => favoriteView({ library, records }, atSource(f, sourceKey(o)), false)) }),
     kind: f.kind,
     lang: f.lang,
     text,
@@ -185,7 +208,7 @@ export function favoriteView({ library, records }: Pick<DataState, 'library' | '
     meaning: f.own.meaning ?? (f.kind === 'sentence' ? live?.translation || (live && !same ? '' : f.meaning) : f.meaning || now.meaning),
     detail: f.kind === 'sentence' ? live?.structure || (live && !same ? '' : f.detail) : f.detail || now.detail,
     place,
-    book: place?.book ?? null,
+    book: place?.book ?? (f.source.from === 'book' ? library.book(f.source.bookId) : null) ?? null,
     bookTitle: f.source.from === 'book' ? (place?.book.title ?? f.source.title) : '',
     line,
     sentence,
@@ -281,7 +304,14 @@ export interface FavoriteFilter {
 }
 export function filterFavorites(list: FavoriteView[], f: FavoriteFilter): FavoriteView[] {
   const q = f.query.trim().toLowerCase()
-  const found = list.filter(
+  const candidates = list.map((v) => {
+    if (!v.alternatives || (!f.bookId && !f.from && !q)) return v
+    const all = variants(v)
+    const match = all.find((o) => (!f.bookId || o.book?.id === f.bookId) && (!f.from || o.record.source.from === f.from) && (!q || favoriteMatch(o, q)))
+    if (!match || match === v) return v
+    return { ...match, alternatives: all.filter((o) => o !== match).map(({ alternatives: _, ...o }) => o) }
+  })
+  const found = candidates.filter(
     (v) => (!f.mine || !v.record.sample) && (f.kind === 'all' || v.kind === f.kind) && (!f.bookId || v.book?.id === f.bookId) && (!f.tagId || v.tags.some((t) => t.id === f.tagId)) && (!f.from || (v.record.source.from === f.from && !v.record.by)) && (!f.by || v.record.by === f.by) && (!q || favoriteMatch(v, q)),
   )
   if (f.order === 'oldest') found.reverse()
@@ -335,15 +365,18 @@ export function notedSentences({ library, records }: Pick<DataState, 'library' |
   const out = new Set<string>()
   for (const id of records.notes.keys()) {
     const f = records.favorites.get(id)
-    if (f?.kind !== 'sentence' || f.source.from !== 'book' || f.source.bookId !== book.id) continue
-    const place = favoritePlace(library, f)
-    const s = place?.book.sentences[place.index]
-    if (s) out.add(s.id)
+    if (f?.kind !== 'sentence') continue
+    for (const c of sourcesOf(f)) {
+      if (c.source.from !== 'book' || c.source.bookId !== book.id) continue
+      const place = favoritePlace(library, { ...f, ...c })
+      const s = place?.book.sentences[place.index]
+      if (s) out.add(s.id)
+    }
   }
   return out
 }
 /** 用户给收藏写过自己的意思时，在收藏它的那一句里优先用。别的句子里意思可能不同，不用 */
-export function ownMeaning({ records }: Pick<DataState, 'records'>, id: string, s: { id: string; meaning: string }, native: string = NATIVE): string {
+export function ownMeaning({ records }: Pick<DataState, 'records'>, id: string, s: { id: string; meaning: string; bookId?: string; slot?: number }, native: string = NATIVE): string {
   const f = records.favorites.get(id)
-  return (f?.source.from === 'book' && f.source.sentenceId === s.id && (f.explainLang ?? NATIVE) === native ? f.own.meaning : undefined) ?? s.meaning
+  return (f && sourcesOf(f).find((c) => c.source.from === 'book' && c.source.sentenceId === s.id && (!s.bookId || c.source.bookId === s.bookId) && c.source.slot === s.slot && (c.explainLang ?? NATIVE) === native)?.own.meaning) ?? s.meaning
 }

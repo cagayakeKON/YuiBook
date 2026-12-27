@@ -1,4 +1,21 @@
 {
+  "learn": {
+    "lines": "逐句",
+    "words": "词语",
+    "sentence": "句子结构",
+    "grammar": "语法",
+    "notes": "笔记",
+    "explain": "整句详解",
+    "show": "显示译文",
+    "hide": "隐藏译文",
+    "source": "查看原图",
+    "kind": "更改查询类型",
+    "prev": "上一句",
+    "next": "下一句",
+    "empty": "暂无这部分解释",
+    "edit": "按所选类型重新查询",
+    "diagram": "短语与句子成分"
+  },
   "title": "查询",
   "home": "想查什么？",
   "ask": {
@@ -7,7 +24,7 @@
     "hintShort": "单词、句子或图片",
     "other": "查别的",
     "image": "选择图片",
-    "imageHint": "选图即查。需要 AI 时，图片会发送给已配置的 AI 服务。",
+    "imageHint": "先预览图片，确认查询后才会按需发送给 AI 服务。",
     "imageLabel": "选图查询",
     "submit": "查询",
     "hintTiny": "词句或图片",
@@ -89,7 +106,6 @@
   "close": "关闭，回到书里",
   "image": {
     "heading": "图片查询",
-    "sample": "示例图片",
     "yours": "你放进来的图片",
     "gone": "图片已经清理掉了",
     "notice": "贴在卷帘门上的停业告示",
@@ -123,7 +139,6 @@
     "tokens": "词句拆解",
     "words": "逐词",
     "wordsHint": "点一个词看解释",
-    "lines": "逐行对照",
     "context": "前后文",
     "grammar": "语法",
     "structure": "句子结构",

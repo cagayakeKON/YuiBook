@@ -81,7 +81,7 @@ function Acts({ on, draft, save, lookUp }: SlotProps) {
 /** 没选中、但是收藏过的 */
 function Kept({ on, draft }: Pick<SlotProps, 'on' | 'draft'>) {
   const { t } = useTranslation()
-  const saved = useIsSaved(draft.id)
+  const saved = useIsSaved(draft)
   if (on || !saved) return null
   return (
     <>

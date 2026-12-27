@@ -5,10 +5,11 @@ import { type Book, bodyOf, excerpt, faceOf, percentOf, stripLengths, usesRecord
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
-import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress } from '../../ui/index.ts'
+import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress, useMenu } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
+import { PreviewMeaning } from './PhoneBook.tsx'
 import { RightPage, Spread, usePaperAction } from './spread.ts'
 import { useBookPreview } from './useBookPreview.ts'
 
@@ -134,6 +135,7 @@ const Excerpt = styled(Pressable)(({ theme }) => ({
 /** 摊开的那本书：左边是画，右边是停下来的那一段正文 */
 export function OpenBook({ book }: { book: Book }) {
   const { t } = useTranslation(['shelf', 'common'])
+  const sheet = useMenu()
   const action = usePaperAction()
   const { at, saved, playing, here, many, total, open, play, left, length, progress } = useBookPreview(book)
   const face = faceOf(book)
@@ -186,6 +188,7 @@ export function OpenBook({ book }: { book: Book }) {
             </span>
           ))}
         </Excerpt>
+        <PreviewMeaning book={book} at={at} open={open} sheet={sheet} chapter={(many ? here?.title : book.section) || book.title} />
         <Controls>
           <Track>
             <div data-strip="" role="img" aria-label={progress} title={progress}>

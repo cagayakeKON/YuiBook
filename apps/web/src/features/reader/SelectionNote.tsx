@@ -192,7 +192,7 @@ function ActionButtons({ book, s, word }: { book: Book; s: Sentence; word: numbe
   const { t } = useTranslation(['reader', 'common'])
   const toggle = useToggleSaved()
   const draft = sentenceDraft(placeOf(book, s))
-  const saved = useIsSaved(draft.id)
+  const saved = useIsSaved(draft)
   const listen = () => {
     reader.quiet()
     const current = player.getState()

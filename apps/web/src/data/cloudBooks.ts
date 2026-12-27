@@ -1,6 +1,7 @@
 import { type BookRecord, bookOf, textPack } from '@yuibook/shared'
 import { background } from '../errors.ts'
 import { movedId, moveSentences, movesBetween } from './commands/moved.ts'
+import { cleanablePictures } from './commands/pictures.ts'
 import { cloud } from './content/cloud.ts'
 import { withFiles } from './content/files.ts'
 import { type ExplainRow, explainKey } from './explains/index.ts'
@@ -13,6 +14,7 @@ const isLive = (bookId: string): boolean => getData().records.books.get(bookId)?
 /** 现在的录音用着这个文件。说明时间的、识别结果，跟着录音走 */
 const isOfAudio = ({ audio }: BookRecord, folder: string, name: string): boolean => (folder === 'audio' || folder === 'heard' || folder === 'asked' ? audio?.file === `audio/${name}` : audio?.id === name.replace(/\.lrc$/, ''))
 function isUsed(path: string): boolean {
+  if (path.startsWith('answers/')) return !cleanablePictures(getData(), [path]).length
   const book = recordOf(path)
   const [, , folder = '', name = ''] = path.split('/')
   if (!book || book.removedAt !== null || folder === 'speech') return false

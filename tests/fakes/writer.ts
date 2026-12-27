@@ -68,10 +68,12 @@ export function write(asked: Asked): string {
   }
   if (kind === 'answer') {
     const name = text.match(/^Text: (.*)$/m)?.[1] ?? ''
-    const long = /[。.!?]$/.test(name) || name.length > 8
+    const forced = system.match(/explicitly chose "(word|phrase|sentence)"/)?.[1]
+    const long = forced ? forced === 'sentence' : /[。.!?]$/.test(name) || name.length > 8
     const parts = long ? [{ t: name.slice(0, 2), r: '', l: name.slice(0, 2), p: 'NOUN', m: say('开头的词', 'First word', '最初の言葉') }] : []
     return JSON.stringify({
-      kind: long ? 'sentence' : 'word',
+      kind: forced ?? (long ? 'sentence' : 'word'),
+      syntax: long ? [{ text: name, role: say('谓语', 'Predicate', '述語'), target: 0, detail: say('陈述动作', 'The main action', '動作を表す') }] : [],
       text: name,
       pos: long ? 'X' : 'NOUN',
       reading: long ? '' : 'よみ',
@@ -88,7 +90,22 @@ export function write(asked: Asked): string {
       lang: 'ja',
       text: '本日休業',
       meaning: say('今天休息。', 'Closed today.', '今日はお休みです。'),
-      lines: [{ t: '本日休業', m: say('今天休息', 'Closed today', '今日はお休み'), box: [300, 100, 700, 900] }],
+      lines: [
+        {
+          t: '本日休業',
+          m: say('今天休息', 'Closed today', '今日はお休み'),
+          syntax: [
+            { text: '本日', role: say('时间', 'Time', '時'), target: 2, detail: say('表示时间', 'When', '時を表す') },
+            { text: '休業', role: say('谓语', 'Predicate', '述語'), target: 0, detail: '' },
+          ],
+          note: say('说明营业状态', 'Business hours', '営業状況'),
+          parts: [
+            { t: '本日', r: 'ほんじつ', l: '本日', p: 'NOUN', m: say('今天', 'Today', '今日') },
+            { t: '休業', r: 'きゅうぎょう', l: '休業', p: 'NOUN', m: say('停业', 'Closed', '休み') },
+          ],
+          grammar: [],
+        },
+      ],
       parts: [{ t: '本日', r: 'ほんじつ', l: '本日', p: 'NOUN', m: say('今天', 'Today', '今日') }],
       note: say('贴在店门口的告示。', 'A notice at the shop entrance.', '店の入口の貼り紙です。'),
       grammar: [],

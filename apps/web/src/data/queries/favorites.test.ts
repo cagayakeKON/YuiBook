@@ -111,11 +111,14 @@ describe('一条收藏的样子', () => {
     expect(after).toMatchObject({ place: null, book: null, bookTitle: '夢十夜', sentence: before.sentence, translation: before.translation })
     expect(after.line.find((s) => s.mark)?.text).toBe('瓜実顔')
   })
-  test('书里的原文改了，收藏的整句跟着改', () => {
+  test('书里的原文改了，旧版仍按原句读，不能跳到改后的另一句', () => {
     shelf.run(addFavorite(sentenceDraft({ book: shelf.book(), index: 0 })))
     const { id } = shelf.sentence(0)
-    shelf.run(editSentence({ bookId: 'yume', sentenceId: id, texts: ['あんな夢を見た。'], translations: ['那样的梦。'], structure: '', words: [] }))
-    expect(find('あんな夢を見た。').meaning).toBe('那样的梦。')
+    const undo = shelf.run(editSentence({ bookId: 'yume', sentenceId: id, texts: ['あんな夢を見た。'], translations: ['那样的梦。'], structure: '', words: [] }))
+    expect(find('こんな夢を見た。').place).toBeNull()
+    expect(find('こんな夢を見た。').meaning).not.toBe('那样的梦。')
+    undo()
+    expect(find('こんな夢を見た。').place?.index).toBe(0)
   })
 })
 

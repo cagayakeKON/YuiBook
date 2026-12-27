@@ -227,6 +227,17 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
           )}
         </Tools>
       )}
+      {!wide && (
+        <details style={{ padding: '4px 18px', maxHeight: '26dvh', overflow: 'auto', flexShrink: 0 }}>
+          <summary data-testid={ids.sound.lineInfo} style={{ cursor: 'pointer', paddingBlock: 11 }}>
+            {book.title} · {t('common:sentenceOf', { n: now + 1, total: book.sentences.length })}
+          </summary>
+          <BookText as="p" lang={book.lang}>
+            {s.text}
+          </BookText>
+          {s.translation && <p style={{ color: role('on-surface-variant'), marginBlock: 10 }}>{s.translation}</p>}
+        </details>
+      )}
       <Body data-toast={message ? '' : undefined}>
         <Now>
           <div className="where">

@@ -1,3 +1,4 @@
+import { fromBook } from '@yuibook/shared'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, cleanup, explainTable, removeBook, run, soundTable, useData } from '../../data/index.ts'
@@ -30,7 +31,7 @@ function useRemove() {
   const { t } = useTranslation(['shelf', 'common'])
   const favorites = useData((s) => s.records.favorites)
   return ({ id, title }: Book, drop = false) => {
-    const count = [...favorites.values()].filter((f) => f.source.from === 'book' && f.source.bookId === id).length
+    const count = [...favorites.values()].filter((f) => fromBook(f, id)).length
     const undo = run(removeBook({ bookId: id }))
     const pending = drop ? cleanup.defer(id, (error) => handleFailure(error, { area: 'storage', code: 'storage.cleanup', level: 'error', message: t('remove.failed') })) : null
     toast(count ? t('removedKept', { title, count }) : t('removed', { title }), {

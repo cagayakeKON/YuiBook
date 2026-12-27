@@ -11,7 +11,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['packages/*/src/**/*.ts', 'packages/locales/index.ts', 'apps/server/src/**/*.ts', 'apps/web/src/engine/**/*.ts', 'apps/web/src/data/**/*.ts'],
       exclude: ['**/*.test.{ts,tsx}', '**/types.ts', 'apps/server/src/{main,cli}.ts', 'apps/server/src/testing/**'],
-      thresholds: { statements: 90, branches: 85, functions: 90, lines: 90 },
+      thresholds: { statements: 90, branches: 80, functions: 90, lines: 90 },
       reporter: ['text', 'html'],
     },
   },

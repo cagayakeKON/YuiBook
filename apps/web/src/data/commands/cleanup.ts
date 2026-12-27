@@ -5,6 +5,7 @@ import type { Change } from '../explains/index.ts'
 import { SENTENCES, WORDS } from '../sounds/index.ts'
 import { accountHere, movedElsewhere } from '../space.ts'
 import type { DataStore } from '../store.ts'
+import { cleanablePictures } from './pictures.ts'
 
 type Kind = 'speech' | 'explain'
 interface Scope {
@@ -47,7 +48,7 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
     else {
       await db.answers.each(add)
       const paths = await db.files.where('path').startsWith('answers/').primaryKeys()
-      pictures = [...new Set([...paths, ...cloud.under('answers/')])].sort()
+      pictures = cleanablePictures(store.getState(), [...paths, ...cloud.under('answers/')]).sort()
     }
     if (movedElsewhere()) throw new Error('space.changed')
     const stamp = JSON.stringify([accountHere()?.id ?? null, bookId, kind, ids, pictures])
@@ -80,7 +81,7 @@ export function createCleanup(store: DataStore, tell: (change: Change) => void, 
       if (bookId === null) {
         await db.answers.clear()
         const paths = await db.files.where('path').startsWith('answers/').primaryKeys()
-        await db.files.bulkDelete([...new Set([...paths, ...cloud.under('answers/')])])
+        await db.files.bulkDelete(cleanablePictures(store.getState(), [...paths, ...cloud.under('answers/')]))
         return []
       }
       const ids = await db.explains.where('key').startsWith(`${bookId}/`).primaryKeys()

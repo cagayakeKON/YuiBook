@@ -1,4 +1,5 @@
 import type { BookRecord } from '@yuibook/shared'
+import { sourcesOf } from '@yuibook/shared'
 import type { Book, Chapter, Timeline } from '../library.ts'
 import type { DataState } from '../store.ts'
 
@@ -58,7 +59,7 @@ export function findBooks(books: Book[], query: string): Book[] {
 /** 这本书里收藏过东西的句子 */
 export function savedSentences({ library, records }: State, book: Book): Set<number> {
   const out = new Set<number>()
-  for (const f of records.favorites.values()) if (f.source.from === 'book' && f.source.bookId === book.id) out.add(library.book(book.id)?.indexOf(f.source.sentenceId) ?? -1)
+  for (const item of records.favorites.values()) for (const f of sourcesOf(item)) if (f.source.from === 'book' && f.source.bookId === book.id) out.add(library.book(book.id)?.indexOf(f.source.sentenceId) ?? -1)
   out.delete(-1)
   return out
 }

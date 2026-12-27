@@ -174,8 +174,8 @@ export const grammarPoint = z.object({
 export const explainWord = z.object({ at: range, meaning: z.string(), note: z.string().optional() })
 /** AI 说原形错了的词：对的原形、读音、词性。lemma 空着，是说书里这几个字不是一个词 */
 export const wordFix = z.object({ at: range, lemma: z.string(), reading: z.string().optional(), pos: grammarTag.pos })
-const syntax = z
-  .array(z.object({ text: z.string().min(1), role: z.string().trim().min(1).max(64), target: z.number().int().nonnegative().default(0) }))
+export const syntax = z
+  .array(z.object({ text: z.string().min(1), role: z.string().trim().min(1).max(64), detail: z.string().optional(), target: z.number().int().nonnegative().default(0) }))
   .min(1)
   .max(128)
 export function syntaxOf(text: string, value: unknown) {

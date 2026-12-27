@@ -1,6 +1,6 @@
 import { language, wrongTarget } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
-import { wordClass } from '@yuibook/shared'
+import { preserveStudy, wordClass } from '@yuibook/shared'
 import { createStore } from 'zustand/vanilla'
 import { type AnswerRow, askKey, type CardName, cardIn, cardKey, cardPrefix, type ExplainTable, imageKey, nameHere, type Talk, talkKey } from '../../data/index.ts'
 import { readPaid, saveLocally } from '../save.ts'
@@ -130,7 +130,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
         if (card && row === alias) {
           const old = cardIn(await table.answers(cardPrefix(card.name)), card.name)
           if (old && (!card.fresh || (retry && old.madeAt > row.madeAt))) continue
-          current.push(old ? { ...row, key: old.key } : row)
+          current.push(old ? { ...row, key: old.key, result: row.result ? preserveStudy(row.result, old.result) : null } : row)
           continue
         }
         if (retry && ((await table.answer(row.key))?.madeAt ?? 0) > row.madeAt) continue
@@ -169,6 +169,7 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
             result.note = result.note || previous.note
           }
         }
+        Object.assign(result, preserveStudy(result, have?.result))
         // 问的时候不知道读音的，按回答里的读音存
         const at = have?.key ?? cardKey({ ...want, reading: want.reading || readingFor(want.kind, result) })
         show({ part: result })
@@ -190,9 +191,10 @@ export function createAnswerer({ table, ask, keep, putPicture, now = Date.now }:
     text(want: TextAsk, kind: 'word' | 'sentence', { place, bookId, fresh = false }: { place: { bookId: string; sentenceId: string } | null; bookId: string | null; fresh?: boolean }): Promise<Got> {
       const key = askKey(want.native, want.text, place)
       return once(key, fresh, async (show) => {
-        const have = fresh ? undefined : (await find(key))?.result
-        if (have) return { result: have, undo: nothing }
-        const { result, answer } = await request(textPrompt(want), { kind, query: want.text, native: want.native }, 600 + want.text.length * 40, bookId, (part) => show({ part }))
+        const have = (await find(key))?.result
+        if (have && !fresh) return { result: have, undo: nothing }
+        const { result: incoming, answer } = await request(textPrompt(want), { kind, forced: want.forced, query: want.text, native: want.native }, 600 + want.text.length * 40, bookId, (part) => show({ part }))
+        const result = preserveStudy(incoming, have)
         show({ part: result })
         const row = rowOf(key, result, answer)
         // 单词和短语也当词条存，在书里点到时不用再问。从书里选的字说的是那一句，不算

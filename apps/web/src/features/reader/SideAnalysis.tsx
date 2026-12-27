@@ -168,7 +168,7 @@ function Study({ all, book, ex, word, phrase, span }: { /** 不是就先只画�
           </div>
         </Chapter>
       )}
-      {all && (s.structure || asking) && (
+      {all && (s.structure || s.syntax?.length || asking) && (
         <Chapter testId={ids.reader.toggleStructure} title={t('structure')} open={structure} onToggle={() => setSettings({ sideStructure: !structure })}>
           <Structure book={book} ex={ex} span={span} side />
         </Chapter>
