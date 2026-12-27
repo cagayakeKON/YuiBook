@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager 启动时，Room 通过反射调用数据库实现的无参构造方法。
+-keep class androidx.work.impl.WorkDatabase_Impl {
+    public <init>();
+}
