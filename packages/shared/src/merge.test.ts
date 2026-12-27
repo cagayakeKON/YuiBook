@@ -13,6 +13,15 @@ const note = (text: string, updatedAt: number, others?: string[]): RecordOf['not
 const progress = (change: Partial<RecordOf['progress']>): RecordOf['progress'] => ({ id: 'yume', v: 1, updatedAt: 1, sentenceId: 's1', openedAt: 1, readAt: 1, ...change })
 
 describe('两台设备改了同一条', () => {
+  test('各自首次手改时，后写的译文不覆盖先改的读音和主动清空的原形读音', () => {
+    const change = (updatedAt: number, edited: boolean, translation: string) => {
+      const original = { at: [0, 1] as [number, number], lemma: '雨', pos: 'NOUN' as const, reading: 'あめ', lemmaReading: 'あめ' }
+      const words = edited ? [{ at: original.at, lemma: original.lemma, pos: original.pos, reading: 'あま', overrides: { reading: true, lemmaReading: true } }] : [original]
+      const piece = { id: 's', text: '雨', sourceTokenHash: tokenHashOf([original]), tokenHash: tokenHashOf(words), translation, structure: '', grammar: [], words }
+      return at(recordSchemas.edits.parse({ id: 'b/s', v: 1, updatedAt, bookId: 'b', sentenceId: 's', covers: ['s'], pieces: [piece] }))
+    }
+    expect(merge('edits', null, change(1, true, ''), change(2, false, '雨水'))).toEqual(change(2, true, '雨水'))
+  })
   test('分别改读音和原形，合并后的分词指纹包含两处改动', () => {
     const change = (updatedAt: number, reading: string, lemma: string) => {
       const words = [

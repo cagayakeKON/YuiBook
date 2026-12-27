@@ -1,4 +1,4 @@
-import { type Explained, isFunctionWord, type Piece, type TextSentence, updatePieceTokens, type Word, type WordFix } from '@yuibook/shared'
+import { type Explained, isFunctionWord, type Piece, type TextSentence, type TextWord, updatePieceTokens, type Word, type WordFix } from '@yuibook/shared'
 
 /**
  * 一句解释得怎样了：
@@ -14,17 +14,79 @@ export const phraseOf = (s: Pick<Piece, 'phrases'>, w: Pick<Word, 'at'>) => s.ph
 /** 要有意思、现在没有的词 */
 export const unexplainedWords = (s: Pick<Piece, 'text' | 'words' | 'phrases'>): Word[] => s.words.filter((w) => !w.meaning && !isFunctionWord(w) && hasLetters(s.text.slice(...w.at)) && !phraseOf(s, w))
 
+/** 新旧边界交错时，只有包含手改读音、原形等的那组词沿用原来的切法。 */
+function boundaries(old: Word[], fresh: TextWord[]): TextWord[] {
+  if (!old.some((w) => w.overrides)) return fresh
+  const ranges = new Set(fresh.map((w) => w.at.join()))
+  const fixed = new Set<TextWord>(old.filter((w) => w.overrides && !ranges.has(w.at.join())))
+  if (!fixed.size) return fresh
+  const previous = new Set<TextWord>(old)
+  const all = [...old, ...fresh].sort((a, b) => a.at[0] - b.at[0])
+  const words: TextWord[] = []
+  for (let i = 0; i < all.length; ) {
+    const start = i
+    let end = all[i]?.at[1] ?? 0
+    i++
+    while (i < all.length && (all[i]?.at[0] ?? end) < end) {
+      end = Math.max(end, all[i]?.at[1] ?? end)
+      i++
+    }
+    const group = all.slice(start, i)
+    const keep = group.some((w) => fixed.has(w))
+    words.push(...group.filter((w) => previous.has(w) === keep))
+  }
+  return words
+}
+
+/** 先到的同步手改可能仍基于另一份正文。相同版本只合成一次，不在解释回填时重新计算。 */
+const refreshed = new WeakMap<Piece, Piece>()
+export function pieceInOutline(p: Piece, version: string | undefined): Piece | undefined {
+  if (!p.sourceTokenHash || !version || version.endsWith(`/${p.sourceTokenHash}`)) return p
+  const cached = refreshed.get(p)
+  return cached && version.endsWith(`/${cached.sourceTokenHash}`) ? cached : undefined
+}
+
+export function currentPiece(p: Piece, source: TextSentence): Piece {
+  if (!p.sourceTokenHash || p.sourceTokenHash === source.tokenHash || p.text !== source.text) return p
+  const cached = refreshed.get(p)
+  if (cached?.sourceTokenHash === source.tokenHash) return cached
+  const old = new Map(p.words.map((w) => [w.at.join(), w]))
+  const words = boundaries(p.words, source.words).map((w): Word => {
+    const previous = old.get(w.at.join())
+    const word: Word = { ...w, meaning: previous?.meaning ?? '', note: previous?.note ?? '' }
+    if (!previous?.overrides) return word
+    const { overrides } = previous
+    word.overrides = overrides
+    if (overrides.lemma) word.lemma = previous.lemma
+    if (overrides.pos) word.pos = previous.pos
+    for (const field of ['reading', 'lemmaReading'] as const) {
+      if (!overrides[field]) continue
+      if (previous[field] === undefined) delete word[field]
+      else word[field] = previous[field]
+    }
+    return word
+  })
+  const at = new Set(words.map((w) => w.at.join()))
+  // 原来写给整个词的意思和注释，现在可能横跨几个词。按原文范围留作词组。
+  const moved = (list: Explained['words']) => list.filter((w) => !at.has(w.at.join()) && (w.meaning || w.note)).map(({ at, meaning, note }) => ({ at, meaning, ...(note && { note }) }))
+  const extra = moved(p.words)
+  const byNative = p.byNative && Object.fromEntries(Object.entries(p.byNative).map(([key, own]) => [key, { ...own, words: own.words.filter((w) => at.has(w.at.join())), phrases: [...own.phrases, ...moved(own.words)] }]))
+  const updated = updatePieceTokens({ ...p, sourceTokenHash: source.tokenHash, words, ...(extra.length && { phrases: [...(p.phrases ?? []), ...extra] }), ...(byNative && { byNative }) }, words.some((w) => w.overrides) ? undefined : source.tokenHash)
+  refreshed.set(p, updated)
+  return updated
+}
+
 /** 旧记录的译文、词义、结构、语法和合句解释一直是中文。展示和查词只拿当前母语这一份。 */
-export function pieceFor({ byNative, ...piece }: Piece, native: string): Piece {
-  if (native === 'zh-Hans') return piece
+export function pieceFor({ byNative, joined, ...piece }: Piece, native: string): Piece {
+  if (native === 'zh-Hans') return joined?.tokenHash === piece.tokenHash ? { ...piece, joined } : piece
   const own = byNative?.[native]
   const meanings = new Map(own?.words.map((w) => [w.at.join(), w]))
   const words = piece.words.map((word) => {
     const found = meanings.get(word.at.join())
     return { ...word, meaning: found?.meaning ?? '', note: found?.note ?? '' }
   })
-  const { joined: _, phrases: _phrases, ...shared } = piece
-  return { ...shared, translation: own?.translation ?? '', ...(own?.syntax && { syntax: own.syntax }), structure: own?.structure ?? '', grammar: own?.grammar ?? [], words, ...(own?.phrases.length && { phrases: own.phrases }), ...(own?.joined && { joined: own.joined }) }
+  const { phrases: _phrases, ...shared } = piece
+  return { ...shared, translation: own?.translation ?? '', ...(own?.syntax && { syntax: own.syntax }), structure: own?.structure ?? '', grammar: own?.grammar ?? [], words, ...(own?.phrases.length && { phrases: own.phrases }), ...(own?.joined?.tokenHash === piece.tokenHash && { joined: own.joined }) }
 }
 
 /** 一起修改各语言共用的原文、分词和读音。只把其他语言的解释另存，空白不占一份。 */
@@ -52,7 +114,10 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
       byNative[native] = { ...before, translation, structure, ...(syntax && { syntax }), grammar, words: meanings, phrases, ...(joined && { joined }) }
     }
   }
-  return updatePieceTokens(Object.keys(byNative).length ? { ...result, byNative } : result, sources.length > 1)
+  const combined = Object.keys(byNative).length ? { ...result, byNative } : result
+  if (sources.length > 1) return combined
+  if (first?.text !== result.text || first.id !== result.id) delete combined.sourceTokenHash
+  return updatePieceTokens(combined)
 }
 
 /** 填好解释的一句 */
@@ -80,6 +145,7 @@ export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'w
   const at = new Map(by.words.map((w) => [w.at.join(), w]))
   const before = new Map(source?.words.map((w) => [w.at.join(), w]))
   const mine = (w: Word) => {
+    if (w.overrides) return true
     const old = before.get(w.at.join())
     return !!old && (old.reading !== w.reading || old.lemma !== w.lemma || old.lemmaReading !== w.lemmaReading || old.pos !== w.pos)
   }

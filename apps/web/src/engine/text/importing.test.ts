@@ -3,7 +3,7 @@ import { filler, makeEpub } from '@yuibook/importer/testing'
 import { testDictionary } from '@yuibook/languages/testing'
 import { explainKey, explainVersion, tokenHashOf } from '@yuibook/shared'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
-import { contentStore, dataStore, explainTable, finder, getData, loadChapters, removeBook, run, setProgress, showExplains } from '../../data/index.ts'
+import { contentStore, dataStore, editSentence, explainTable, finder, getData, loadChapters, removeBook, run, setProgress, showExplains } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { readSample } from '../../testing/shelf.ts'
 import { queue } from '../queue/index.ts'
@@ -69,6 +69,55 @@ test('看不出语言就不乱猜', () => {
 })
 
 describe('导入一本书', () => {
+  test('TXT 保留数据重导入，手写译文跟随新读音，主动改过的词只保留改过的字段', async () => {
+    const bytes = new TextEncoder().encode('鳥が飛ぶ。\n鳥が飛ぶ。\n鳥が飛ぶ。')
+    const { id, finished } = await start(bytes)
+    await finished
+    const native = book(id).record.explainLang
+    const rows = book(id).sentences.map((s) => {
+      if (!s) throw Error('没有首章')
+      return { key: explainKey(id, native, s), bookId: id, native, sentenceId: s.id, tokenHash: s.tokenHash, text: s.text, translation: '旧译文', structure: '旧结构', words: s.words.map(({ at }) => ({ at, meaning: '旧词义' })), phrases: [], grammar: [], model: 'fake', prompt: 1, flex: false, cost: 0, madeAt: 1 }
+    })
+    await explainTable.put(rows)
+    showExplains()
+    for (const i of [0, 2]) {
+      const s = book(id).sentences[i]
+      if (!s) throw Error('没有这句')
+      expect(s.translation).toBe('旧译文')
+      const words = i === 0 ? s.words : s.words.map((w, n) => (n ? w : { ...w, reading: 'わたし', meaning: '手写词义', note: '注' }))
+      run(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: ['手写译文'], structure: s.structure, words, from: { native, translation: s.translation, structure: s.structure, words: s.words } }))
+    }
+    run(removeBook({ bookId: id }))
+    const desk = newDesk()
+    const chapter = desk.chapter
+    desk.chapter = async (index) => {
+      const got = await chapter(index)
+      for (const s of got.text.sentences) {
+        const [first, second] = s.words
+        if (!first || !second) throw Error('没有分词')
+        first.reading = 'あたらしい'
+        first.lemmaReading = 'とり'
+        second.reading = 'べつ'
+        s.tokenHash = tokenHashOf(s.words)
+      }
+      return got
+    }
+    await (await start(bytes, desk)).finished
+    const [updated, plain, own] = book(id).sentences
+    expect(plain?.words[0]?.reading).toBe('あたらしい')
+    expect(updated?.translation).toBe('手写译文')
+    expect(updated?.words).toEqual(plain?.words)
+    expect(updated).toMatchObject({ tokenHash: plain?.tokenHash, structure: '', explained: 'no' })
+    expect(own?.words[0]).toMatchObject({ reading: 'わたし', meaning: '手写词义', note: '注', lemmaReading: 'とり' })
+    expect(own?.words[1]?.reading).toBe('べつ')
+    expect(own?.tokenHash).toBe(tokenHashOf(own?.words ?? []))
+    expect(own?.tokenHash).not.toBe(plain?.tokenHash)
+    const record = book(id).record
+    dataStore.setContent([[id, await contentStore.load(record)]])
+    expect(book(id).chapters[0]?.explainVersions).toEqual([updated, plain, own].map((s) => s && explainVersion(s)))
+    await loadChapters(id, ['c001'])
+    expect(book(id).sentences[2]?.words).toEqual(own?.words)
+  })
   test('原书重新导入，首章直接复用同分词的解释，另一句的旧切法不算完成', async () => {
     const bytes = new TextEncoder().encode('鳥が飛ぶ。\n雨が降った。')
     const { id, finished } = await start(bytes)

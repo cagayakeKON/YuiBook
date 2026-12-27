@@ -1,4 +1,4 @@
-import { bookmarkId, type CollectionName, type RecordOf, recordSchemas, sourceKey } from '@yuibook/shared'
+import { bookmarkId, type CollectionName, type RecordOf, recordSchemas, sourceKey, tokenHashOf } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
 import { openShelf, type TestShelf } from '../../testing/shelf.ts'
@@ -78,6 +78,14 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'word.tap': { call: () => commands.tapWord({ lang: 'ja', lemma: '女', reading: 'おんな', ...at(2) }) },
   'sentence.edit': {
     call: () => commands.editSentence({ ...at(2), texts: ['女は長い髪を枕に敷いて、', '輪郭の柔らかな顔を横たえている。'], translations: ['一', '二'], structure: '', words: shelf.sentence(2).words }),
+  },
+  'sentence.refreshTokens': {
+    before: () => [commands.editSentence({ ...at(2), texts: [shelf.sentence(2).text], translations: ['手写译文'], structure: '', words: shelf.sentence(2).words })],
+    call: () => {
+      const s = shelf.sentence(2)
+      const words = s.words.map((w, i) => (i ? w : { ...w, reading: 'べつ' }))
+      return commands.refreshSentenceTokens({ bookId: 'yume', sentences: [{ id: s.id, paragraph: 0, text: s.text, words, tokenHash: tokenHashOf(words) }] })
+    },
   },
   'sentence.merge': { before: () => [commands.mergeSentence(at(3))], call: () => commands.mergeSentence(at(2)) },
   'sentence.delete': { call: () => commands.deleteSentence(at(4)) },

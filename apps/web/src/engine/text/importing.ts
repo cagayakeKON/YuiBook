@@ -1,6 +1,6 @@
 import { LIMITS } from '@yuibook/importer'
 import { type BookCover, type BookLook, bookRecord, explainVersion, fingerprint, type Outline } from '@yuibook/shared'
-import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, nativeLang, removeBook, run, type Undo } from '../../data/index.ts'
+import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, nativeLang, refreshEditedTokens, removeBook, run, type Undo } from '../../data/index.ts'
 import { fitImage, shortOf } from '../../platform/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
 import { type Desk, PARSER, type Preview } from './desk.ts'
@@ -110,6 +110,7 @@ async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise
     // 首章直接使用 Worker 的正文，重新导入或补正文时也要接上已有解释。
     const book = getData().records.books.get(bookId)
     const cached = first && book ? await contentStore.loadExplanations(book, [text.chapter], true) : null
+    if (alive(bookId)) refreshEditedTokens(bookId, text)
     updateContent(bookId, (old) => ({
       ...old,
       outline,

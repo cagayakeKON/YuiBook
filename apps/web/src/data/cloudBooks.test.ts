@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto'
-import { type BookRecord, bookRecord, type TextPack, tokenHashOf } from '@yuibook/shared'
+import { type BookRecord, bookRecord, editId, type TextPack, tokenHashOf } from '@yuibook/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../diagnostics.ts'
 import { shelve } from '../testing/book.ts'
+import { lineOf } from '../testing/explain.ts'
 import { findCloudBooks, syncPorts } from './cloudBooks.ts'
 import { connectCloud } from './content/cloud.ts'
 import { CONTENT_DB, Files } from './content/files.ts'
-import { contentStore, dataStore, explainKey, explainTable, finder, getData, loadChapters, run, setProgress } from './index.ts'
+import { contentStore, dataStore, editSentence, explainKey, explainTable, finder, getData, loadChapters, run, setProgress } from './index.ts'
 import { createCloudTable } from './sync/cloudTable.ts'
 import { createFileSync } from './sync/files.ts'
 import { forgetBook } from './sync/index.ts'
@@ -119,6 +120,31 @@ const chapter = async (id: string) => {
   const theirs = { ...mine, sentences: [{ id: 'c001-0001', paragraph: 0, text: '春雨', words: [], tokenHash: tokenHashOf([]) }] }
   return { mine, theirs, path }
 }
+
+test('云端正文只改分词，手改读音保留对应范围，跨词的手写释义随原文保留', async () => {
+  const bookId = 'different-tokens'
+  await shelve(bookId, [['高校生 雨雲 が/ADP 来た/VERB']])
+  await loadChapters(bookId, ['c001'])
+  const s = getData().library.book(bookId)?.sentences[0]
+  if (!s) throw Error('没有第一句')
+  const words = s.words.map((w, i) => (i === 0 ? { ...w, meaning: '高中生', note: '我的注释' } : i === 1 ? { ...w, reading: 'あまぐも' } : w))
+  run(editSentence({ bookId, sentenceId: s.id, texts: [s.text], translations: ['手写译文'], structure: '手写结构', words }))
+  const path = `books/${bookId}/text/c001.json`
+  const mine = (await contentStore.read(path)) as TextPack
+  const next = lineOf(s.id, '高校 生 雨 雲 が/ADP 来た/VERB/きた')
+  const theirs = { ...mine, sentences: [{ ...next, paragraph: 0 }] }
+  const replace = () => syncPorts.keepsMine(path, mine, async () => theirs)
+  expect(await replace()).toBe(false)
+  const saved = () => getData().records.edits.get(editId(bookId, s.id))?.pieces[0]
+  const p = saved()
+  if (!p) throw Error('手改未保存')
+  expect(p).toMatchObject({ sourceTokenHash: next.tokenHash, tokenHash: tokenHashOf(p.words), structure: '手写结构', translation: '手写译文', phrases: [{ at: [0, 3], meaning: '高中生', note: '我的注释' }] })
+  expect(p.words.map((w) => w.lemma)).toEqual(['高校', '生', '雨雲', 'が', '来た'])
+  expect(p.words[2]?.reading).toBe('あまぐも')
+  expect(p.words[4]?.reading).toBe('きた')
+  await replace()
+  expect(saved()).toBe(p)
+})
 
 test('改用云端分句时，进度、解释、朗读和时间一起跟着句子走', async () => {
   const { path, mine, theirs } = await chapter('move')

@@ -237,12 +237,16 @@ export const heardPack = z.object({
 /** 问过的一句：录音里是不是在这里读的 */
 export const askedPack = z.object({ version: z.number(), model: z.string(), here: z.boolean() })
 
-/** 正文和解释合在一起以后的一个词 */
-export const word = textWord.extend({ meaning: z.string().default(''), note: z.string().default('') })
+/** 手动改过的分词字段。值留在词本身，所以清空读音也能和未修改区分。 */
+const overrides = z.partialRecord(z.enum(['at', 'lemma', 'pos', 'reading', 'lemmaReading']), z.literal(true))
+export const word = textWord.extend({ meaning: z.string().default(''), note: z.string().default(''), overrides: overrides.optional() })
+const joined = explained.extend({ tokenHash })
 /** 用户改过的一句，或者拆开后的一段 */
 export const piece = z.object({
   id: z.string(),
   tokenHash,
+  /** 仍对应原句时，记录编辑所依据的分词。改写、拆合产生的独立句子没有此项。 */
+  sourceTokenHash: tokenHash.optional(),
   text: z.string(),
   translation: z.string(),
   syntax: syntax.optional().catch(undefined),
@@ -251,9 +255,9 @@ export const piece = z.object({
   phrases: z.array(explainWord).optional(),
   grammar: z.array(grammarPoint),
   /** 合并时从原来几句接过来的解释。不是用户写的，重新解释时换掉 */
-  joined: explained.optional(),
+  joined: joined.optional(),
   /** 原有字段始终保存简体中文。其他母语只保存解释，按位置对上共用的原文和词。 */
-  byNative: z.record(z.string(), explained.extend({ joined: explained.optional() })).optional(),
+  byNative: z.record(z.string(), explained.extend({ joined: joined.optional() })).optional(),
 })
 
 export type PosCode = (typeof posCodes)[number]
@@ -284,14 +288,11 @@ export type GrammarPoint = z.infer<typeof grammarPoint>
 export type Word = z.infer<typeof word>
 export type Piece = z.infer<typeof piece>
 
-/** 只在写入手改或合并多端修改时调用。合句时拼好的解释也只适用于当时的分词。 */
-export function updatePieceTokens(p: Piece, newJoin = false): Piece {
-  const tokenHash = tokenHashOf(p.words)
-  if (tokenHash === p.tokenHash) return p
-  if (newJoin) return { ...p, tokenHash }
-  const { joined: _, byNative, ...rest } = p
-  const languages = byNative && Object.fromEntries(Object.entries(byNative).map(([key, { joined: _joined, ...own }]) => [key, own]))
-  return { ...rest, tokenHash, ...(languages && { byNative: languages }) }
+/** 多端合并后，指纹字段和不同母语的拼接解释可能来自不同设备，须逐份核对。 */
+export function updatePieceTokens(p: Piece, tokenHash = tokenHashOf(p.words)): Piece {
+  const { joined, byNative, ...rest } = p
+  const languages = byNative && Object.fromEntries(Object.entries(byNative).map(([key, { joined, ...own }]) => [key, joined?.tokenHash === tokenHash ? { ...own, joined } : own]))
+  return { ...rest, tokenHash, ...(joined?.tokenHash === tokenHash && { joined }), ...(languages && { byNative: languages }) }
 }
 
 /** 单词着色和列表分组用的五类：名、动、形、副、其他 */

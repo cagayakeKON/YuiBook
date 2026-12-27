@@ -1,7 +1,7 @@
-import { editId, type Piece, piece, timingEditId } from '@yuibook/shared'
+import { editId, type Piece, piece, textSentence, timingEditId, tokenHashOf, type Word } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
-import { carried, editLanguages, fill, pieceFor } from '../explained.ts'
+import { carried, currentPiece, editLanguages, fill, pieceFor } from '../explained.ts'
 import { type Book, createLibraryBuilder, plainPiece, type Sentence } from '../library.ts'
 import { emptyPiece, readPlainText, retokenize, tokenize } from '../text.ts'
 import { defineCommand, drop, type PlanContext, put } from './core.ts'
@@ -13,14 +13,31 @@ const bookOf = (c: PlanContext, id: string): Book => {
   return b
 }
 
-/** 这一句里用户自己写的：没有写过的地方是空的，由解释来填。只存这些，重新解释时才分得清哪些不能动 */
-function ownOf(c: PlanContext, book: Book, s: Sentence): Piece {
-  const mine = c.records.edits.get(editId(book.id, s.group))?.pieces.find((p) => p.id === s.id)
-  if (mine) return mine
+function sourceOf(c: PlanContext, book: Book, s: Sentence) {
   const pack = c.content.get(book.id)?.text.find((p) => p.chapter === book.chapters[s.chapter]?.id)
-  const source = pack?.sentences.find((x) => x.id === s.id)
-  return plainPiece(source ?? { ...s, words: s.cut ?? s.words })
+  return pack?.sentences.find((x) => x.id === s.id)
 }
+/** 这一句里用户自己写的。没有写过的地方是空的，由解释来填。 */
+function ownOf(c: PlanContext, book: Book, s: Sentence, source = sourceOf(c, book, s)): Piece {
+  const mine = c.records.edits.get(editId(book.id, s.group))?.pieces.find((p) => p.id === s.id)
+  if (mine) return source ? currentPiece(mine, source) : mine
+  return source ? { ...plainPiece(source), sourceTokenHash: source.tokenHash } : plainPiece({ ...s, words: s.cut ?? s.words })
+}
+
+/** 重导入只更新仍对应原句的修改，目录未载入正文也能使用合成后的指纹。 */
+export const refreshSentenceTokens = defineCommand({
+  name: 'sentence.refreshTokens',
+  description: '重新分词后，把手改内容叠到新的原句上',
+  input: z.object({ bookId: z.string(), sentences: z.array(textSentence) }),
+  plan(c, { bookId, sentences }) {
+    return sentences.flatMap((s) => {
+      const edit = c.records.edits.get(editId(bookId, s.id))
+      if (!edit) return []
+      const pieces = edit.pieces.map((p) => (p.id === s.id ? currentPiece(p, s) : p))
+      return pieces.some((p, i) => p !== edit.pieces[i]) ? [put('edits', { ...edit, pieces })] : []
+    })
+  },
+})
 /** 从第 from 句起，count 句换成 pieces。碰到的几条修改合成一条，记在第一句上 */
 export function planReplace(c: PlanContext, book: Book, from: number, count: number, pieces: Piece[]): Write[] {
   const touched = book.sentences.slice(from, from + count)
@@ -80,7 +97,9 @@ export const editSentence = defineCommand({
     const i = book.indexOf(x.sentenceId)
     const old = book.sentences[i]
     if (!old) return []
-    const stored = ownOf(c, book, old)
+    const source = sourceOf(c, book, old)
+    const stored = ownOf(c, book, old, source)
+    const original = new Map(source?.words.map((w) => [w.at.join(), w]))
     const active = x.from?.native ?? book.record.explainLang
     const seen = x.from ?? old
     const names = nameParts(book, old.id, x.texts.length)
@@ -92,6 +111,9 @@ export const editSentence = defineCommand({
     // 和打开时看到的一样，就是没有动过：留着用户以前写的，不把 AI 写的当成用户写的。
     const changed = lines(x.translations.join('\n')) !== lines(seen.translation)
     const shown = new Map(seen.words.map((w) => [w.at.join(), w]))
+    // 编辑框打开期间也可能换过正文。没有主动改切法时，仅在当前词位上应用手改。
+    const unchangedCut = x.words.length === seen.words.length && x.words.every((w, i) => w.at.join() === seen.words[i]?.at.join())
+    const entered = new Map(x.words.map((w) => [w.at.join(), w]))
     const same = x.texts.length === 1 && x.texts[0] === old.text
     const split = !same && x.texts.join('') === old.text
     let offset = 0
@@ -102,22 +124,30 @@ export const editSentence = defineCommand({
         const own = pieceFor(stored, native)
         const editing = native === active
         const mine = new Map(own.words.map((w) => [w.at.join(), w]))
-        const words = x.words.map((w) => {
+        const words = (unchangedCut ? own.words : x.words).map((item) => {
+          const w = entered.get(item.at.join())
+          if (!w) return item
           const kept = mine.get(w.at.join())
           const before = shown.get(w.at.join())
           const meaning = editing && before?.meaning !== w.meaning ? w.meaning : (kept?.meaning ?? '')
           const note = editing && before?.note !== w.note ? w.note : (kept?.note ?? '')
           // AI 换过的原形是解释的一部分，用户没有动这个词就不存，重新解释时才换得掉
-          if (!kept || !before) return { ...w, meaning, note }
-          return {
-            ...kept,
-            ...(before.lemma !== w.lemma && { lemma: w.lemma }),
-            ...(before.pos !== w.pos && { pos: w.pos }),
-            ...(before.reading !== w.reading && { reading: w.reading }),
-            ...(before.lemmaReading !== w.lemmaReading && { lemmaReading: w.lemmaReading }),
-            meaning,
-            note,
+          if (!kept || !before) return { ...w, meaning, note, overrides: { at: true } as const }
+          const { overrides, ...rest } = kept
+          const changed = { ...overrides }
+          const base = original.get(w.at.join())
+          const word: Word = { ...rest, meaning, note }
+          for (const field of ['lemma', 'pos', 'reading', 'lemmaReading'] as const) {
+            if (before[field] === w[field]) continue
+            if (field === 'pos') word.pos = w.pos
+            else if (field === 'lemma') word.lemma = w.lemma
+            else if (w[field] !== undefined) word[field] = w[field]
+            else delete word[field]
+            if (base && base[field] === w[field]) delete changed[field]
+            else changed[field] = true
           }
+          if (Object.keys(changed).length) word.overrides = changed
+          return word
         })
         const translations = editing && changed ? x.translations : [own.translation]
         const structure = editing && x.structure !== seen.structure ? x.structure : own.structure
@@ -156,6 +186,7 @@ export const mergeSentence = defineCommand({
     const shift = a.text.length + book.lang.space.length
     const moved = <T extends { at: [number, number] }>(list: readonly T[]): T[] => list.map((w) => ({ ...w, at: [w.at[0] + shift, w.at[1] + shift] }))
     const [mineA, mineB] = [ownOf(c, book, a), ownOf(c, book, b)]
+    const tokenHash = tokenHashOf([...mineA.words, ...moved(mineB.words)])
     const active = book.record.explainLang
     const merged = editLanguages([mineA, mineB], active, (native) => {
       const left = pieceFor(mineA, native)
@@ -165,9 +196,10 @@ export const mergeSentence = defineCommand({
       const had = native === active ? carried(a) : previous(left)
       const next = native === active ? carried(b) : previous(right)
       const wrote = !!(left.translation || right.translation)
-      const { joined: _, phrases: _phrases, ...rest } = left
+      const { joined: _, phrases: _phrases, sourceTokenHash: _source, ...rest } = left
       return {
         ...rest,
+        tokenHash,
         text: a.text + book.lang.space + b.text,
         translation: wrote && had && next ? had.translation + next.translation : native === active ? '' : left.translation + right.translation,
         structure: left.structure + right.structure,
@@ -177,6 +209,7 @@ export const mergeSentence = defineCommand({
         ...(had &&
           next && {
             joined: {
+              tokenHash,
               translation: had.translation + next.translation,
               structure: had.structure + next.structure,
               words: [...had.words, ...moved(next.words)],
@@ -281,7 +314,7 @@ export const rewriteBook = defineCommand({
         const joined = kept && carried(kept)
         if (!kept) return emptyPiece(id, text, tokenize(text, book.lang, c.library))
         const stored = ownOf({ ...c, ...state }, now, kept)
-        return editLanguages([stored], now.record.explainLang, (native) => ({ ...pieceFor(stored, native), id, ...(joined && native === now.record.explainLang && { joined }) }))
+        return editLanguages([stored], now.record.explainLang, (native) => ({ ...pieceFor(stored, native), id, ...(joined && native === now.record.explainLang && { joined: { ...joined, tokenHash: stored.tokenHash } }) }))
       })
       for (const w of planReplace({ ...c, ...state }, now, from, count, pieces)) {
         writes.set(`${w.collection}/${w.id}`, w)

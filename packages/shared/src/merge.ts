@@ -98,11 +98,32 @@ function bothEdits(a: Fields, b: Fields, base: Fields): Fields {
     const before = matches(p, previous) ? previous : undefined
     // 两边第一次各自写了一种语言时，旧格式里的中文空值是不曾写过。
     const fields = pick([], before ?? { translation: '', structure: '', grammar: [] }, earlier, p)
-    const words = p.words.map((w, n) => pick([], before?.words[n] ?? { meaning: '', note: '' }, earlier.words[n], w))
-    const byNative = pick([], before?.byNative, earlier.byNative, p.byNative)
+    const words = p.words.map((w, n) => {
+      const original = before?.words[n]
+      const old = earlier.words[n]
+      const word = { ...pick([], original ?? { meaning: '', note: '' }, old, w) }
+      const overrides = pick([], original?.overrides, old?.overrides, w.overrides)
+      // 两边首次手改或依据不同分词时，另一端随译文带来的快照不能覆盖主动修正。
+      for (const field of ['lemma', 'pos', 'reading', 'lemmaReading'] as const) {
+        if (!overrides[field] || old?.overrides?.[field] === w.overrides?.[field]) continue
+        const value = w.overrides?.[field] ? w[field] : old?.[field]
+        if (value === undefined) delete word[field]
+        else word[field] = value
+      }
+      if (Object.keys(overrides).length) word.overrides = overrides
+      else delete word.overrides
+      return word
+    })
+    const byNative = { ...pick([], before?.byNative, earlier.byNative, p.byNative) }
+    // 同一种语言里也要分开合并。清掉过期的拼接解释不能把另一端手写的译文一起抹掉。
+    for (const native of Object.keys(byNative)) {
+      const a = earlier.byNative?.[native]
+      const b = p.byNative?.[native]
+      if (a && b) byNative[native] = pick([], before?.byNative?.[native], a, b)
+    }
     const { byNative: _, ...rest } = fields
     const merged = { ...rest, words, ...(Object.keys(byNative).length ? { byNative } : {}) } as Piece
-    return earlier.tokenHash === p.tokenHash ? merged : updatePieceTokens(merged)
+    return updatePieceTokens(merged, earlier.tokenHash === p.tokenHash ? p.tokenHash : undefined)
   })
   return { covers: b.covers, pieces }
 }
