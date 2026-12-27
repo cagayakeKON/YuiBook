@@ -1,9 +1,11 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { create } from 'zustand'
-import { type Book, loadAround, positionOf, useData } from '../../data/index.ts'
+import { create, useStore } from 'zustand'
+import { type Book, firstRecordingHint, getData, loadAround, positionOf, useData } from '../../data/index.ts'
 import type { LyricReport } from '../../engine/align/index.ts'
+import { deepgram } from '../../engine/deepgram/index.ts'
+import { keyStatus } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
 import { attempt, background } from '../../errors.ts'
 import { isReading } from '../../navigation.ts'
@@ -11,6 +13,8 @@ import { ids } from '../../testids.ts'
 import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, closeToast, Dialog, FullPageDialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
 import { isPlaying, player } from '../player/index.ts'
+import { openSettings } from '../settings/index.ts'
+import { canOfferAlignment, hasServiceKey, openAlign } from './AlignDialog.tsx'
 import { Correction } from './Correction.tsx'
 import { RecordingActions } from './SoundPanel.tsx'
 import { chooseLyrics, chooseSound, clearLyrics, closeRecording, compare, confirmRecording, isPrepared, openRecording, requestCorrection, useRecordingForm } from './store.ts'
@@ -130,6 +134,29 @@ function ShelfAudio({ bookId, review }: { bookId: string; review?: number }) {
 
 /** 选录音，歌词可有可无。选了歌词就马上和原文比，对不上时说得出是哪几行 */
 export function RecordingDialog() {
+  const { t } = useTranslation(['sound', 'shelf'])
+  useEffect(
+    () =>
+      player.onRecordingStarted((bookId, audioId) => {
+        const current = () => {
+          const book = getData().library.book(bookId)
+          const form = useRecordingForm.getState()
+          if (!book || (form.open && form.bookId === bookId) || !canOfferAlignment(book, audioId)) return
+          return book
+        }
+        if (!current() || !firstRecordingHint(bookId, audioId)) return
+        toast(t('align.reminder'), {
+          label: t('shelf:menu.audioSettings'),
+          passing: true,
+          aside: true,
+          run: () => {
+            const book = current()
+            if (book) openShelfRecording(book)
+          },
+        })
+      }),
+    [t],
+  )
   const shelf = useShelfAudio()
   const bookId = useRecordingForm((s) => s.bookId)
   const book = useData((s) => s.library.book(bookId))
@@ -139,6 +166,9 @@ export function RecordingDialog() {
 function Form({ book }: { book: Book }) {
   const { t } = useTranslation(['sound', 'common'])
   const { open, step, sound, lyrics, report, message } = useRecordingForm()
+  const key = useStore(deepgram.connection, keyStatus)
+  const audioOnly = !!sound && !lyrics
+  const offer = audioOnly && !!book.lang.hearing && hasServiceKey(key)
   const { undoable } = useRecording(book)
   const soundInput = useRef<HTMLInputElement>(null)
   const lyricsInput = useRef<HTMLInputElement>(null)
@@ -154,8 +184,8 @@ function Form({ book }: { book: Book }) {
     void background(() => loadAround(book.id, chapter.index), { area: 'reader', level: 'error', code: 'reader.chapter', visible: true })
   }, [open, chapter, example, book.id])
   useEffect(() => {
-    if (open && (message || report)) status.current?.scrollIntoView({ block: 'nearest' })
-  }, [open, message, report])
+    if (open && (message || report || (audioOnly && step === 'idle'))) status.current?.scrollIntoView({ block: 'nearest' })
+  }, [open, message, report, audioOnly, step])
   const prepared = isPrepared(book)
   // 书做好了，等着的歌词就接着比
   useEffect(() => {
@@ -171,7 +201,9 @@ function Form({ book }: { book: Book }) {
   const submit = async (fix = false) => {
     const undo = await confirmRecording()
     if (undo) {
-      toast(t(old ? 'changed' : 'attached'), undoable(undo))
+      toast(t(audioOnly ? 'align.skipped' : old ? 'changed' : 'attached'), undoable(undo))
+      const saved = getData().library.book(book.id)
+      if (audioOnly && saved && hasServiceKey(keyStatus(deepgram.connection.getState()))) openAlign(saved, true)
       if (fix && first !== undefined) {
         if (isReading(location.pathname)) requestCorrection(book.id, first)
         else useShelfAudio.setState({ bookId: book.id, review: first }, true)
@@ -180,6 +212,19 @@ function Form({ book }: { book: Book }) {
   }
   const ready = step === 'idle' && (lyrics ? !!report?.ok : true) && !!(sound || (lyrics && old))
   const failed = message !== null || !!report?.problem
+  function audioHint() {
+    if (!book.lang.hearing) return t('form.lyricsOnly')
+    if (key === 'checking') return t('form.checkingKey')
+    if (offer) return t('form.autoAlign')
+    return (
+      <>
+        <p>{t('form.guess')}</p>
+        <Button testId={ids.sound.setup} variant="tonal" onClick={() => openSettings('keys', closeRecording)} sx={{ mt: 2 }}>
+          {t('form.setup')}
+        </Button>
+      </>
+    )
+  }
   return (
     <Dialog
       testId={ids.sound.dialog}
@@ -194,7 +239,7 @@ function Form({ book }: { book: Book }) {
             {t('common:action.cancel')}
           </Button>
           <Button testId={ids.sound.dialogSubmit} variant="filled" type="submit" disabled={!ready}>
-            {t(step === 'saving' ? 'form.saving' : 'form.submit')}
+            {t(step === 'saving' ? 'form.saving' : offer ? 'form.review' : 'form.submit')}
           </Button>
         </>
       }
@@ -213,7 +258,7 @@ function Form({ book }: { book: Book }) {
         </Row>
       </Files>
       <Status ref={status} role={failed ? 'alert' : 'status'} data-testid={ids.sound.dialogStatus} data-state={failed ? 'error' : step === 'idle' ? 'ready' : 'loading'} data-look={failed ? 'error' : undefined}>
-        {message ? t(`form.problem.${message.code}`, message.code === 'space' ? { size: message.size } : {}) : step !== 'idle' ? slow && t(`form.${step}`) : report ? <Report report={report} book={book} missing={gaps.length} /> : sound && t('form.guess')}
+        {message ? t(`form.problem.${message.code}`, message.code === 'space' ? { size: message.size } : {}) : step !== 'idle' ? slow && t(`form.${step}`) : report ? <Report report={report} book={book} missing={gaps.length} /> : audioOnly && audioHint()}
         {first !== undefined && step === 'idle' && !failed && (
           <>
             <p>

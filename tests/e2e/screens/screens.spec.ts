@@ -31,6 +31,24 @@ async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
   await expect(app.recording.status).not.toHaveAttribute('data-state', 'loading')
   await expect(app.recording.status).toContainText(/\d/)
 }
+async function recordingOffer(app: App) {
+  await new FakeServices().listen(app.page.context())
+  await addRecording(app)
+  await app.recording.sound.setInputFiles((await spoken()).file)
+  await expect(app.recording.submit).toBeEnabled()
+  if (await app.recording.setup.isVisible()) {
+    await app.recording.setup.click()
+    const { enter, row } = app.settings.key('deepgram')
+    await enter.click()
+    await app.settings.typeKey.fill(GOOD.deepgram)
+    await app.settings.connect.click()
+    await expect(row).toHaveAttribute('data-state', 'on')
+    if (await app.settings.phone.isVisible()) await app.settings.back.click()
+    else await app.settings.close.click()
+    await expect(app.settings.root).toBeHidden()
+  }
+  await expect(app.recording.setup).toBeHidden()
+}
 /** 配上只有录音的那种，打开声音面板。第二次来时已经配好了 */
 async function onlySound(app: App) {
   await new FakeServices().listen(app.page.context())
@@ -634,6 +652,26 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   },
   sound: { path: '/read/yume', go: (app) => app.reader.openSound() },
   recording: { path: '/read/rasho', go: (app) => addRecording(app) },
+  recordingOnly: {
+    path: '/read/rasho',
+    go: async (app) => {
+      await addRecording(app)
+      await app.recording.sound.setInputFiles(recording())
+      await expect(app.recording.setup).toBeVisible()
+    },
+  },
+  recordingOffer: { path: '/read/rasho', go: recordingOffer },
+  recordingReminder: {
+    path: '/read/rasho',
+    go: async (app) => {
+      await addRecording(app)
+      await app.recording.sound.setInputFiles(recording())
+      await app.recording.submit.click()
+      await expect(app.recording.dialog).toBeHidden()
+      await app.reader.toggleSound()
+      await expect(app.toast).toContainText('LRC')
+    },
+  },
   recordingReady: { path: '/read/rasho', go: (app) => addRecording(app, partly()) },
   recordingWrong: { path: '/read/rasho', go: (app) => addRecording(app, wrong()) },
   alignRow: { path: '/read/rasho', go: onlySound },
@@ -654,13 +692,10 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   align: {
-    path: '/',
+    path: '/read/rasho',
     go: async (app) => {
-      await addKey(app, GOOD.deepgram, 'deepgram')
-      await expect(app.settings.key('deepgram').row).toHaveAttribute('data-state', 'on')
-      await app.start('/read/rasho')
-      await onlySound(app)
-      await app.align.row.click()
+      await recordingOffer(app)
+      await app.recording.submit.click()
       await expect(app.align.start).toBeEnabled()
     },
   },
@@ -921,6 +956,9 @@ test.describe('英语界面', () => {
     'bookmarks',
     'bookmarksEmpty',
     'sound',
+    'recordingOnly',
+    'recordingOffer',
+    'recordingReminder',
     'recordingWrong',
     'alignRunning',
     'alignMissing',

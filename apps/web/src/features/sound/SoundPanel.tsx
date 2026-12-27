@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type Book, type Chapter, RATES, type Recording, run, setBackgroundPlayback, setVoice, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
-import { alignJob } from '../../engine/align/index.ts'
+import { alignable, alignJob } from '../../engine/align/index.ts'
 import { BAR_MAX } from '../../engine/layout.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
@@ -198,6 +198,7 @@ export function RecordingActions({ book, onLeave, onCorrect }: { book: Book; onL
   const { t } = useTranslation('sound')
   const { remove, copy, save } = useRecording(book)
   if (!book.recording) return null
+  const needsLyrics = alignable(book)
   const replace = () => {
     onLeave()
     openRecording(book.id)
@@ -205,10 +206,11 @@ export function RecordingActions({ book, onLeave, onCorrect }: { book: Book; onL
   return (
     <>
       <AlignRow book={book} recording={book.recording} onOpen={onLeave} />
+      {needsLyrics && <Action testId={ids.sound.replace} icon="swap" label={t('addLyrics')} onClick={replace} />}
       <Action testId={ids.sound.correct} icon="edit" label={t('correct')} onClick={onCorrect} />
       <Action testId={ids.sound.save} icon="save" label={t('saveLrc')} onClick={save} />
       <Action testId={ids.sound.copy} icon="copy" label={t('copyLrc')} onClick={copy} />
-      <Action testId={ids.sound.replace} icon="swap" label={t('replace')} onClick={replace} />
+      {!needsLyrics && <Action testId={ids.sound.replace} icon="swap" label={t('replace')} onClick={replace} />}
       <Action testId={ids.sound.remove} icon="delete" danger label={t('remove')} onClick={remove} />
     </>
   )

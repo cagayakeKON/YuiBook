@@ -31,7 +31,8 @@ export class App extends Base {
   readonly reload = this.get(ids.app.reload)
   readonly problem = this.get(ids.app.error)
   readonly toast = this.get(ids.app.toast)
-  readonly undo = this.get(partOf.action(ids.app.toast))
+  readonly toastAction = this.get(partOf.action(ids.app.toast))
+  readonly undo = this.toastAction
   readonly tabs = this.get(ids.app.tabs)
   readonly nav = { shelf: this.get(ids.app.navShelf), favorites: this.get(ids.app.navFavorites), lookup: this.get(ids.app.navLookup), settings: this.get(ids.app.settings) }
   readonly rail = this.get(ids.app.rail)
@@ -94,6 +95,7 @@ export class App extends Base {
     status: this.get(ids.sound.dialogStatus),
     problems: this.get(ids.sound.badLines),
     submit: this.get(ids.sound.dialogSubmit),
+    setup: this.get(ids.sound.setup),
     cancel: this.get(ids.sound.dialogCancel),
   }
   /** 用 AI 对齐：声音面板里的那一行，和开始以前的窗口 */
