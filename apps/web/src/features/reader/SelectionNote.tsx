@@ -13,7 +13,7 @@ import { player, SpeakButton } from '../player/index.ts'
 import { SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { canSave, LookUpWord, Phrase, placeOf, readingOf, useWord, WordInSentence } from './parts.tsx'
 import { type Box, type Placed, place, withRuby } from './placing.ts'
-import { type Pointed, type ReaderState, reader, type Selection } from './store.ts'
+import { type Pointed, type ReaderState, reader, type Selection, useReader } from './store.ts'
 import { readingArea } from './visible.ts'
 
 const Root = styled(Floating)({
@@ -71,7 +71,12 @@ function SelectedWord({ book, ex, word }: { book: Book; ex: Explaining; word: Wo
   )
 }
 /** 选中的字在这一句里的那几个词。用的是整句的解释，没有就去问整句 */
-function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence; picked: readonly number[]; near: boolean }) {
+function TappedWord({ book, s, n, word, auto }: { book: Book; s: Sentence; n: number; word: Word; auto: boolean }) {
+  const { meaning } = useWord(book, s, word)
+  return <SelectedIn book={book} s={s} picked={[n]} near={auto && !meaning} tapped />
+}
+
+function SelectedIn({ book, s: stored, picked, near, tapped }: { tapped?: boolean; book: Book; s: Sentence; picked: readonly number[]; near: boolean }) {
   const { t } = useTranslation('explain')
   const ex = useExplain(book, stored, near ? 'look' : 'still')
   const { s, trouble } = ex
@@ -80,7 +85,7 @@ function SelectedIn({ book, s: stored, picked, near }: { book: Book; s: Sentence
       {picked.map((n, i) => {
         const word = s.words[n]
         if (!word) return null
-        const phrase = phraseOf(s, word)
+        const phrase = !tapped && phraseOf(s, word)
         const before = s.words[picked[i - 1] ?? -1]
         return (
           <Fragment key={n}>
@@ -271,7 +276,7 @@ function Entries({ children }: { children: ReactNode }) {
 
 export function SelectionNote({ book, selection, onSentence }: { book: Book; selection: Selection; onSentence(): void }) {
   const { t } = useTranslation(['reader', 'common'])
-  const root = useFloatingPosition(selection, selection.at?.by === 'touch')
+  const root = useFloatingPosition(selection, !selection.tapped && selection.at?.by === 'touch')
   const ask = useAsk()
   const auto = useAutoAsk(selection, book)
   const all = selection.words.flatMap(({ sentence, n }) => {
@@ -293,32 +298,30 @@ export function SelectionNote({ book, selection, onSentence }: { book: Book; sel
   const one = !many && all[0]?.text === selection.text ? all[0] : null
   return (
     <Root ref={root} role="dialog" aria-label={t('selection')} data-testid={ids.reader.selection}>
-      <Entries>
-        {sentences.map((s) => (
-          <SelectedIn key={s.id} book={book} s={s} near={auto && !many && !one?.word.meaning} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />
-        ))}
-      </Entries>
-      <Foot>
-        {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} text={t('speakSelection')} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
-        {many && (
-          <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
-            {t('explainPart')}
+      <Entries>{selection.tapped && one ? <TappedWord key={one.s.id} book={book} s={one.s} n={one.n} word={one.word} auto={auto} /> : sentences.map((s) => <SelectedIn key={s.id} book={book} s={s} near={auto && !many && !one?.word.meaning} picked={list.flatMap((x) => (x.s === s ? [x.n] : []))} />)}</Entries>
+      {!selection.tapped && (
+        <Foot>
+          {one?.word.lemma !== selection.text && <SpeakButton testId={ids.reader.selectionSpeak} text={t('speakSelection')} clip={{ text: selection.text, lang: book.lang.code, ...(one ? { reading: readingOf(one.word, one.text), unusual: !!one.word.dictionaryReading } : {}) }} />}
+          {many && (
+            <Button testId={ids.reader.selectionAsk} onClick={() => ask(selection.text, { bookId: book.id, sentenceId: selection.id })}>
+              {t('explainPart')}
+            </Button>
+          )}
+          {many && (
+            <Button
+              testId={ids.reader.selectionCopy}
+              onClick={async () => {
+                toast((await copyText(selection.text)) ? t('common:message.copied') : t('common:message.copyFailed'))
+              }}
+            >
+              {t('actions.copy')}
+            </Button>
+          )}
+          <Button testId={ids.reader.selectionSentence} onClick={onSentence}>
+            {t('wholeSentence')}
           </Button>
-        )}
-        {many && (
-          <Button
-            testId={ids.reader.selectionCopy}
-            onClick={async () => {
-              toast((await copyText(selection.text)) ? t('common:message.copied') : t('common:message.copyFailed'))
-            }}
-          >
-            {t('actions.copy')}
-          </Button>
-        )}
-        <Button testId={ids.reader.selectionSentence} onClick={onSentence}>
-          {t('wholeSentence')}
-        </Button>
-      </Foot>
+        </Foot>
+      )}
     </Root>
   )
 }
@@ -405,6 +408,6 @@ export function readSelection(root: HTMLElement, book: Book, pointed?: Pointed):
 }
 export const clearSelection = (): void => getSelection()?.removeAllRanges()
 export const closeSelection = (): void => {
-  clearSelection()
+  if (!useReader.getState().selection?.tapped) clearSelection()
   reader.quiet()
 }

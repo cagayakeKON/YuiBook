@@ -1,0 +1,33 @@
+import type { CSSProperties } from 'react'
+import { role } from './roles.ts'
+
+/** 纸面和预览共用。跟随主题时直接继承应用的颜色，切书取色也能即时生效。 */
+export const paperInk = {
+  light: { backgroundColor: '#DCD7D1', color: '#000000' },
+  dark: { backgroundColor: '#3A3A3A', color: '#CCCCCC' },
+  theme: { backgroundColor: role('surface'), color: role('on-surface') },
+  white: { backgroundColor: '#FFFFFF', color: '#000000' },
+}
+
+export function paperStyle(mode: keyof typeof paperInk): CSSProperties {
+  if (mode === 'theme') return {}
+  const night = mode === 'dark'
+  const ink = paperInk[mode]
+  return {
+    colorScheme: night ? 'dark' : 'light',
+    '--surface': ink.backgroundColor,
+    '--on-surface': ink.color,
+    '--on-surface-variant': night ? '#C4C4C4' : '#47413D',
+    '--outline-variant': night ? '#A1ABA9' : '#736A60',
+    '--primary': night ? '#95DBD1' : '#125756',
+    '--on-primary': night ? '#162D2B' : '#FFFFFF',
+    '--accent': night ? '#EDC686' : '#8A580C',
+    '--primary-container': night ? '#264D4D' : '#B3D1C8',
+    '--on-primary-container': night ? '#E4F5F1' : '#0D3433',
+    '--secondary-container': night ? '#494E49' : '#C7CDBE',
+    '--noun': night ? '#ABD8FF' : '#164572',
+    '--verb': night ? '#FFBDBF' : '#842138',
+    '--adjective': night ? '#DCC5FF' : '#593071',
+    '--adverb': night ? '#FFD596' : '#70400A',
+  } as CSSProperties
+}

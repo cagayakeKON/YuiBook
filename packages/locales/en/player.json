@@ -11,28 +11,27 @@
   "stopWord": "Stop saying “{{word}}”",
   "error": {
     "blocked": "Playback didn’t start. Tap once more.",
-    "noVoice": "This device has no voice for this language",
     "away": "Can’t reach the recording in the cloud. Check your connection, or download it to this device"
   },
   "speech": {
     "why": {
       "read": "Saved audio is unavailable",
       "offline": "No internet connection",
-      "key": "Your OpenRouter key isn’t working",
+      "key": "An OpenRouter key is required to generate audio",
       "credit": "Your OpenRouter credit has run out",
       "busy": "OpenRouter is busy right now",
       "refused": "OpenRouter rejected the request",
       "bad": "The audio came back broken",
-      "other": "Couldn’t read it aloud"
+      "other": "Couldn’t read it aloud",
+      "recording": "Recording unavailable. Retry or choose AI in the audio panel"
     },
-    "fallback": "{{why}}. Using the system voice for now",
-    "stuck": "{{why}}. Stopped at this sentence",
-    "goOn": "Continue with system voice",
-    "space": "This device is out of space. You can listen now, but it won’t be kept",
+    "stuck": "{{why}}",
     "redo": "Read again",
     "redoing": "Reading it again…",
     "redone": "Replaced with the new one",
-    "redoFailed": "{{why}}. The old one is still here"
+    "redoFailed": "{{why}}. The old one is still here",
+    "setup": "Set up key",
+    "retry": "Retry"
   },
   "ask": {
     "title": "Read aloud with AI?",
@@ -43,9 +42,9 @@
     "onceDetail": "Audio is kept on this device. Replaying needs no request and works offline.",
     "sent": "The text to read is sent out",
     "sentDetail": "It goes to {{model}} on OpenRouter, and through no other server.",
-    "later": "This sets your default. Change it in Settings under Models. System voices are free and vary by device.",
-    "system": "Use system by default",
-    "ai": "Use AI by default"
+    "later": "Once you agree, future playback will generate missing audio automatically.",
+    "ai": "Use AI by default",
+    "cancel": "Cancel"
   },
   "voices": {
     "title": "Default voice",

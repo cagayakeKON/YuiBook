@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
+import { GOOD } from '../../fakes/services.ts'
 import { file } from '../../files/rain.ts'
 import { lyrics, partly, recording, wrong } from '../../files/recording.ts'
 import type { App } from '../pages/app.ts'
@@ -96,6 +97,11 @@ test('书架添加录音只打开所选书的对话框，取消、保存、管�
 })
 
 test.describe('收藏里一次只念一条', () => {
+  test.beforeEach(async ({ app, services }) => {
+    services.pace = 0.4
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
+  })
   /** 出声的按钮自己换回来，就是念完了 */
   const done = async (app: App, button: Locator) => {
     await expect(button).toHaveAttribute('data-state', 'sounding')
@@ -108,8 +114,9 @@ test.describe('收藏里一次只念一条', () => {
     await app.start('/favorites')
     const f = app.favorites
     await f.speak('瓜実顔').click()
+    await app.speech.ai.click()
     await done(app, f.speak('瓜実顔'))
-    expect(await app.heard()).toEqual(['朗读 瓜実顔'])
+    expect(await app.heard()).toEqual(['AI 0.0'])
     await expect(app.mini.bar).toHaveCount(0)
 
     await f.kind('sentence').click()
@@ -125,8 +132,9 @@ test.describe('收藏里一次只念一条', () => {
     const { detail } = app.favorites
     await app.favorites.open('瓜実顔')
     await detail.speak.click()
+    await app.speech.ai.click()
     await done(app, detail.speak)
-    expect(await app.heard()).toEqual(['朗读 瓜実顔'])
+    expect(await app.heard()).toEqual(['AI 0.0'])
     await detail.play.click()
     await done(app, detail.play)
     expect(await app.heard()).toHaveLength(2)
@@ -135,8 +143,8 @@ test.describe('收藏里一次只念一条', () => {
   test('念到一半换一条，前一条停下，只念新的；再点一下就停', async ({ app }) => {
     await app.start('/favorites')
     const f = app.favorites
-    await app.page.evaluate(() => Object.assign(window, { speechMs: 20_000 }))
     await f.speak('瓜実顔').click()
+    await app.speech.ai.click()
     await expect(f.speak('瓜実顔')).toHaveAttribute('data-state', 'sounding')
     await f.speak('判然').click()
     await expect(f.speak('判然')).toHaveAttribute('data-state', 'sounding')
@@ -181,12 +189,13 @@ test.describe('收藏里一次只念一条', () => {
     const place = async () => (await app.mini.bar.getAttribute('data-id')) ?? ''
     const before = await place()
     await app.favorites.speak('瓜実顔').click()
+    await app.speech.ai.click()
     // 点之前书还在往下念，停下来以后的那一句才是要留住的
     await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
     const at = await place()
     expect(at >= before).toBe(true)
     await done(app, app.favorites.speak('瓜実顔'))
-    expect(await last(app)).toBe('朗读 瓜実顔')
+    expect(await last(app)).toBe('AI 0.0')
     await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
     await expect(app.mini.bar).toHaveAttribute('data-id', at)
     await app.mini.toggle.click()

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react'
-import { faceOf, useCurrentBook, useSettings } from '../data/index.ts'
+import { appearance, faceOf, readerPaper, useCurrentBook, useSettings } from '../data/index.ts'
 import { changeLanguage } from '../i18n/index.ts'
 import { fadeView } from '../navigation.ts'
 import { syncNativeLayoutMetrics, syncNativeSystemBars } from '../platform/index.ts'
@@ -53,16 +53,30 @@ export function useAppearance(): void {
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)')
     const syncBars = () => {
-      const isDark = theme === 'dark' || (theme === 'system' && dark.matches)
-      syncNativeSystemBars(isDark)
+      if (document.hidden) return
+      const app = appearance(theme)
+      readerPaper.current(app)
+      if (!document.querySelector('[data-reader-stage] [data-paper]:not([data-paper=theme])')) syncNativeSystemBars(app === 'dark')
     }
     syncBars()
+    // Chromium 导航前可能先报告一次浅色，随后才触发 pagehide。等新明暗实际绘制后再清除纸色记忆。
+    let pending = 0
     const changed = () => {
       atOnce()
-      syncBars()
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => {
+        pending = requestAnimationFrame(syncBars)
+      })
     }
     dark.addEventListener('change', changed)
-    return () => dark.removeEventListener('change', changed)
+    document.addEventListener('visibilitychange', syncBars)
+    window.addEventListener('pageshow', syncBars)
+    return () => {
+      cancelAnimationFrame(pending)
+      document.removeEventListener('visibilitychange', syncBars)
+      window.removeEventListener('pageshow', syncBars)
+      dark.removeEventListener('change', changed)
+    }
   }, [theme])
   useEffect(() => {
     syncNativeLayoutMetrics()

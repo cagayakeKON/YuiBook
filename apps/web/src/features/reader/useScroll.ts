@@ -309,7 +309,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
             setCalm(y > last && y > 80 && !player.getState().playing)
           }
           // 在设置里换了字号，画面会自己挪一下，设置还开着
-          if (!mine && s.pop !== 'find' && s.pop !== 'sound') reader.quiet()
+          if (!mine && !s.selection?.tapped && s.pop !== 'find' && s.pop !== 'sound') reader.quiet()
           rolled.current = y
         }
         measure()

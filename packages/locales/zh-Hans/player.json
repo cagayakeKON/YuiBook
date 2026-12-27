@@ -11,28 +11,27 @@
   "stopWord": "停止朗读“{{word}}”",
   "error": {
     "blocked": "没能开始播放，再点一次试试",
-    "noVoice": "这台设备没有这种语言的声音",
     "away": "无法获取云端录音，请检查网络。下载到本机后即可离线播放"
   },
   "speech": {
     "why": {
       "read": "读不到本机保存的朗读",
       "offline": "没有网络",
-      "key": "OpenRouter 的密钥不能用",
+      "key": "需要 OpenRouter 密钥才能生成朗读",
       "credit": "OpenRouter 的额度用完了",
       "busy": "OpenRouter 现在很忙",
       "refused": "OpenRouter 不接受这个请求",
       "bad": "朗读音频损坏",
-      "other": "朗读生成失败"
+      "other": "朗读生成失败",
+      "recording": "无法读取录音，请重试或在声音面板切换到 AI 朗读"
     },
-    "fallback": "{{why}}，先用系统朗读",
-    "stuck": "{{why}}，停在这一句",
-    "goOn": "用系统朗读接着听",
-    "space": "这台设备存不下了。这次能听，下次需要重新朗读",
+    "stuck": "{{why}}",
     "redo": "重新朗读",
     "redoing": "正在重新朗读…",
     "redone": "已换成新的",
-    "redoFailed": "{{why}}，保留原朗读"
+    "redoFailed": "{{why}}，保留原朗读",
+    "setup": "设置密钥",
+    "retry": "重试"
   },
   "ask": {
     "title": "用 AI 朗读吗？",
@@ -43,9 +42,9 @@
     "onceDetail": "朗读会存到这台设备上，离线也能听。",
     "sent": "会发送朗读原文",
     "sentDetail": "发给 OpenRouter 上的 {{model}}，不经过别的服务器。",
-    "later": "本次选择会成为默认值，可在“设置 · 模型”更改。系统朗读免费，声音取决于设备。",
-    "system": "以后用系统朗读",
-    "ai": "以后用 AI 朗读"
+    "later": "确认后，后续朗读会自动生成缺少的语音。",
+    "ai": "以后用 AI 朗读",
+    "cancel": "取消"
   },
   "voices": {
     "title": "默认的声音",

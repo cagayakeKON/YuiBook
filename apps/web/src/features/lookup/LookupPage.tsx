@@ -1,5 +1,4 @@
 import { styled } from '@mui/material/styles'
-import type { ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { faceOf, useCurrentBook } from '../../data/index.ts'
 import { paths } from '../../navigation.ts'
@@ -7,7 +6,6 @@ import { ids } from '../../testids.ts'
 import { PHONE_TABS_SPACE, phonePaper, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../../theme/index.ts'
 import { Page, usePageColors } from '../../ui/index.ts'
 import { LookupView, useShownResult } from './LookupView.tsx'
-import { type PhoneTextProps, PhoneTextSlot } from './StandaloneLookup.tsx'
 import { lookupScroll, useLookup } from './store.ts'
 import { ResultPlace } from './useOpenResult.ts'
 
@@ -28,7 +26,7 @@ const StandaloneFrame = styled('div')(({ theme }) => ({
   },
 }))
 
-export function LookupPage({ textDetail }: { textDetail: ComponentType<PhoneTextProps> }) {
+export function LookupPage() {
   const book = useCurrentBook()
   const r = useShownResult()
   const navigate = useNavigate()
@@ -48,9 +46,7 @@ export function LookupPage({ textDetail }: { textDetail: ComponentType<PhoneText
   return (
     <StandaloneFrame data-testid={ids.lookup.page} data-state="ready">
       <ResultPlace value="here">
-        <PhoneTextSlot value={textDetail}>
-          <LookupView r={r} place="page" book={book} onBack={() => void navigate(-1)} />
-        </PhoneTextSlot>
+        <LookupView r={r} place="page" book={book} onBack={() => void navigate(-1)} />
       </ResultPlace>
     </StandaloneFrame>
   )

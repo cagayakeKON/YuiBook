@@ -8,6 +8,77 @@ test.beforeEach(async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 600, '手机独立查询')
 })
 
+test('阅读工具栏打开手机查询，保留本书语言、历史关键字和原句位置', async ({ app, page, services }) => {
+  const reader = await app.openBook('yume')
+  await reader.seeDetails('c001-0003', 0)
+  await reader.showHeader()
+  await reader.openLookUp()
+  const q = app.lookup
+  await expect(q.sheet).toBeVisible()
+  await expect(q.historyView).toBeVisible()
+  await expect(q.input).not.toBeFocused()
+  await expect(q.language).not.toHaveAttribute('aria-haspopup', 'dialog')
+  await expect(q.example('word')).toHaveCount(0)
+  await q.ask('瓜実顔')
+  await expect(q.result).toHaveAttribute('data-id', '瓜実顔')
+  await expect(q.newSearch).toBeVisible()
+  await q.back.click()
+  await expect(q.input).toHaveValue('瓜実顔')
+  await q.searchClear.click()
+  await q.input.fill('うりざね')
+  await q.history('瓜実顔').click()
+  await expect(q.result).toBeVisible()
+  await page.goBack()
+  await expect(q.input).toHaveValue('うりざね')
+  await q.close.click()
+  await expect(q.sheet).toBeHidden()
+  await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0003')
+  expect(services.chats).toHaveLength(0)
+})
+
+for (const mode of ['flat', 'tint'] as const) {
+  test(`阅读设置和书内查询沿用手机背景 ${mode}，从密钥设置返回仍能改查`, async ({ app, page, services }) => {
+    await app.start('/settings')
+    await app.settings.colors.click()
+    await page
+      .getByTestId(ids.settings.phoneBackground)
+      .and(page.locator(`[data-id="${mode}"]`))
+      .click()
+    await app.settings.sheetClose.click()
+    await app.nav.lookup.click()
+    const q = app.lookup
+    for (const word of ['瓜実顔', '髪', '女']) {
+      await q.ask(word)
+      await expect(q.result).toHaveAttribute('data-id', word)
+    }
+    await app.nav.shelf.click()
+    await app.shelf.menu('oz', 'Open')
+    const reader = app.reader
+    await reader.openSettings()
+    await expect(reader.settings.panel).toHaveCSS('background-image', 'none')
+    const tinted = (el: Element) => !!getComputedStyle(el).getPropertyValue('--phone-header')
+    expect(await reader.settings.panel.evaluate(tinted)).toBe(mode === 'tint')
+    await reader.settings.close.click()
+    await reader.showHeader()
+    await reader.openLookUp()
+    await expect(q.historyItems).toHaveCount(3)
+    expect(await q.home.evaluate(tinted)).toBe(mode === 'tint')
+    if (process.env.YUIBOOK_REVIEW) await page.screenshot({ path: join(process.env.YUIBOOK_REVIEW, 'phone', `reader-history-${mode}.png`), animations: 'disabled', scale: 'css' })
+    await q.ask('world of yesterday')
+    await expect(q.error).toBeVisible()
+    await q.sheet.getByTestId(ids.explain.settings).click()
+    await expect(app.settings.page).toBeVisible()
+    await app.settings.back.click()
+    await expect(q.error).toContainText('world of yesterday')
+    await q.ask('瓜実顔')
+    await expect(q.result).toHaveAttribute('data-id', '瓜実顔')
+    await q.close.click()
+    await expect(q.sheet).toBeHidden()
+    await expect(reader.root).toHaveAttribute('data-id', 'oz')
+    expect(services.chats).toHaveLength(0)
+  })
+}
+
 test('未连接时从查询直达手机服务密钥，返回保留查询，再从底栏进入常规设置', async ({ app, page, services }) => {
   await app.start('/lookup')
   const query = '雨上がりの小さな水たまり'

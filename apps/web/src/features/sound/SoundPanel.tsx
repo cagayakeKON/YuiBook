@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { type ReactNode, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type Book, type Chapter, RATES, type Recording, run, setBackgroundPlayback, setVoice, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
@@ -8,7 +8,6 @@ import { BAR_MAX } from '../../engine/layout.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { spokenIn, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
-import { onVoices, voiceName } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Floating, Icon, IconButton, type IconName, Pressable, RadioGroup, RadioOption, Segmented, Switch, useToastOpen } from '../../ui/index.ts'
@@ -90,8 +89,6 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
   const { rate, loop, gap } = useSettings()
   const background = useBackgroundPlayback((s) => s.on)
   const message = useToastOpen()
-  const [, refresh] = useState(0)
-  useEffect(() => onVoices(() => refresh((n) => n + 1)), [])
   const { recording } = book
   const away = useCloudBook(book)
   const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
@@ -108,8 +105,8 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
   const pick = leaving(() => openRecording(book.id))
   const setupSpeech = () => {
     // 手机填完密钥后仍回到这个声音面板。
-    if (speech !== 'key' || !phoneSettings()) onLeave()
-    openSettings(speech === 'key' ? 'keys' : 'models')
+    if (!phoneSettings()) onLeave()
+    openSettings('keys')
   }
   const about = (r: Recording) => {
     const duration = t('fileTotal', { time: clock(r.duration) })
@@ -150,11 +147,11 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
         ) : (
           <Action testId={ids.sound.upload} icon="plus" label={t('upload')} hint={t('uploadHint')} onClick={pick} />
         )}
-        {speech === 'on' ? option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint')) : option('ai', t('system'), voiceName(book.lang.code) ?? t('noVoice'))}
+        {option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint'))}
       </RadioGroup>
       {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
-        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t(speech === 'key' ? 'useAiKey' : 'useAiModel')} onClick={setupSpeech} />
+        <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t('useAiKey')} onClick={setupSpeech} />
       ) : (
         aloud && (
           <>

@@ -256,16 +256,17 @@ const CompactSubmit = styled(IconButton)({
 })
 
 interface CompactAskFormProps {
+  bookId: string | null
   value: string
   onChange(value: string): void
   onFocusChange?(focused: boolean): void
 }
 /** 结果页顶部的紧凑新查询框 */
-export function CompactAskForm({ value, onChange, onFocusChange }: CompactAskFormProps) {
+export function CompactAskForm({ value, onChange, onFocusChange, bookId }: CompactAskFormProps) {
   const { t } = useTranslation('lookup')
-  const photo = useLookupPhoto()
+  const photo = useLookupPhoto(bookId)
   const submit = () => {
-    if (value.trim()) void lookup.ask(value, { bookId: null })
+    if (value.trim()) void lookup.ask(value, { bookId })
   }
   return (
     <CompactForm

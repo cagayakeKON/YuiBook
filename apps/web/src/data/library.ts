@@ -74,7 +74,7 @@ export interface Book {
   sentences: readonly (Sentence | undefined)[]
   /** 每句的编号，没有读进来的也有 */
   ids: readonly string[]
-  /** 没有录音时，按句子长度估算，由系统语音来读 */
+  /** 没有录音时，按句子长度估算，由 AI 语音来读 */
   estimate: Timeline
   recording: Recording | null
   /** 编号 → 现在是第几句。句子拆开、合并过，旧编号也找得到 */

@@ -1,7 +1,7 @@
 /**
  * 模块 1、2(本地音频)、3 E2E：
  * 1. 从设置打开实时诊断日志，复制后通过 Android 系统粘贴核对内容
- * 2. Android 原生 TextToSpeech 语音列表、日语朗读与停止
+ * 2. 原生阅读翻页桥与已移除的系统语音接口
  * 3. 本地导入音频 (stageLocalAudio -> file://) 交给 Media3 播放并核对进度推进
  * 4. Android Keystore 跨空间 (s1/s2) 隔离与会话/密钥增删验证
  */
@@ -39,31 +39,11 @@ async function main() {
     console.log('PASS  实时诊断日志可见，系统剪贴板回读成功')
     if (process.argv.includes('--logs-only')) return
 
-    // 2. Android 原生 TextToSpeech（真机 TTS 引擎可能异步初始化，最多等待 3 秒；若设备未装 TTS 引擎则跳过断言）
-    const ttsCheck = await page.evaluate(async () => {
-      const y = window.Capacitor.Plugins.YuiBook
-      let voices = await y.getVoices()
-      for (let i = 0; i < 6 && !voices.ready; i++) {
-        await new Promise((r) => setTimeout(r, 500))
-        voices = await y.getVoices()
-      }
-      if (!voices.ready || voices.voices.length === 0) return { ready: voices.ready, count: voices.voices.length, started: false }
-      const hasJa = voices.voices.some((v) =>
-        String(v.lang || v.locale || '')
-          .toLowerCase()
-          .startsWith('ja'),
-      )
-      const lang = hasJa ? 'ja' : String(voices.voices[0]?.lang || voices.voices[0]?.locale || 'zh-CN')
-      const spoken = await y.speak({ text: hasJa ? 'こんな夢を見た。' : '你好', lang, rate: 1.0 })
-      await new Promise((r) => setTimeout(r, 300))
-      await y.stopSpeech()
-      return { ready: voices.ready, count: voices.voices.length, started: spoken.started, lang, spoken }
-    })
-    if (ttsCheck.ready && ttsCheck.count > 0 && ttsCheck.started) {
-      console.log(`PASS  Android 原生 TTS 正常（${ttsCheck.count} 个系统语音，lang=${ttsCheck.lang}）`)
-    } else {
-      console.log(`WARN  当前真机系统 TTS 未返回可用朗读 (ready=${ttsCheck.ready}, count=${ttsCheck.count}, started=${ttsCheck.started}, lang=${ttsCheck.lang})`)
-    }
+    // Capacitor 代理能动态生成任意方法，需要检查真正注册的插件方法。
+    const methods = await page.evaluate(() => window.Capacitor.PluginHeaders.find((plugin) => plugin.name === 'YuiBook').methods.map((m) => m.name))
+    expect(methods).toContain('setReaderVolume')
+    for (const removed of ['getVoices', 'speak', 'stopSpeech']) expect(methods).not.toContain(removed)
+    console.log('PASS  阅读翻页桥已注册，原生系统朗读已移除')
 
     // 3. 本地导入音频 stageLocalAudio -> Media3 播放推进
     const wavB64 = makeWavBase64(2.5)

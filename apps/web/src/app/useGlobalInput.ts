@@ -7,11 +7,12 @@ import { openImport } from '../features/import/index.ts'
 import { lookup, useAskImage } from '../features/lookup/index.ts'
 import { onPlaybackError, useSpeechMessages } from '../features/player/index.ts'
 import { openLookupSheet } from '../features/reader/index.ts'
+import { openSettings } from '../features/settings/index.ts'
 import { isSound, openRecording } from '../features/sound/index.ts'
 import { isReading, paths, useGo } from '../navigation.ts'
 import { undoToast } from '../ui/index.ts'
 
-const ERRORS = { 'player.blocked': 'blocked', 'player.noVoice': 'noVoice', 'player.away': 'away' } as const
+const ERRORS = { 'player.blocked': 'blocked', 'player.away': 'away' } as const
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
 const inDialog = () => document.querySelector('.MuiDialog-root') !== null
@@ -24,7 +25,7 @@ export function useGlobalInput(): void {
   const go = useGo()
   const bookId = useMatch(paths.read(':bookId'))?.params.bookId
   const askImage = useAskImage(bookId)
-  useSpeechMessages(bookId)
+  useSpeechMessages(openSettings, bookId)
   /** 图片不管在哪里放进来，都是要查它。读书时开在旁边 */
   const openLookup = (image?: File) => {
     lookup.home()

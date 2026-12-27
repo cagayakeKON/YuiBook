@@ -1,11 +1,11 @@
 import { createStore } from 'zustand/vanilla'
 import { ASIDE } from '../data/queries/shelf.ts'
-import type { AudioPlayer, SpeechError, SpeechEvents } from '../platform/index.ts'
+import type { AudioPlayer } from '../platform/index.ts'
 import type { ShortText } from './speech/key.ts'
 
 /** 一句的声音在哪个文件的哪一段 */
 export interface Sound {
-  /** Promise 是正在从本机取出来；null 找不到了，用朗读 */
+  /** Promise 是正在从本机取出来；null 表示录音丢失，停止并提示重试 */
   url: string | null | Promise<string | null>
   from: number
   to: number
@@ -23,8 +23,8 @@ export interface Piece {
   fileId?: string
   version?: string | number
 }
-/** system 用系统的声音；quiet 没有字，停一下就过去；error 念不了，null 是用户自己不念了 */
-export type Aloud = Piece | 'system' | 'quiet' | { error: string | null }
+/** quiet 没有字，停一下就过去；error 念不了，null 是用户自己不念了 */
+export type Aloud = Piece | 'quiet' | { error: string | null }
 /** 一本书能播放的样子：每句的文字、开始时间和声音 */
 export interface Track {
   lang: string
@@ -70,24 +70,22 @@ export interface PlaybackState {
   /** 正在单独念的一小段，还在等它的声音也算。书这时停着，念完也不会自己接着读 */
   clip: Clip | null
 }
+/** 连播间隙和生成中的短音都要保留调音量的操作。 */
+export const usesVolumeKeys = (s: PlaybackState): boolean => s.playing || s.clip !== null || s.making || s.waiting
+
 export interface PlaybackOptions {
   rate: number
   loop: boolean
   gap: boolean
 }
 /** away 是录音还在云端，现在拿不到 */
-export type PlaybackError = 'player.blocked' | 'player.noVoice' | 'player.away'
+export type PlaybackError = 'player.blocked' | 'player.away'
 export interface PlaybackPorts {
   audio: AudioPlayer
-  /** 开始读就返回 true；这台设备没有这种语言的声音，返回 false。实际开始出声时触发 onStart */
-  speak(text: string, lang: string, rate: number, callbacks: SpeechEvents): boolean
-  silence(): void
   track(bookId: string): Track | null
   options(): PlaybackOptions
   /** 是否允许在阅读画面之外继续或启动整书播放（后台播放策略） */
   allowOutside?: () => boolean
-  /** 一句话估计要读多久，没有声音可用时照着这个时间往下走 */
-  seconds(text: string, lang: string): number
   /** 念一句。已经在手上的马上给，要等的给 Promise。alone：只听这一句，不是一句接一句 */
   aloud(clip: Clip, alone: boolean): Aloud | Promise<Aloud>
   /** 正在念这一句，后面的可以先做好 */
@@ -124,13 +122,10 @@ export function createPlayback(ports: PlaybackPorts) {
   let ticker: ReturnType<typeof setInterval> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let onTick: (() => void) | null = null
-  let spokenAt = 0
   /** 播放器里现在是哪个文件 */
   let playing: string | null = null
-  /** 正在念的这一句。放录音、用系统的声音时是 null */
+  /** 正在念的这一句。放录音时是 null */
   let piece: Piece | null = null
-  /** 这次一直用系统的声音 */
-  let bySystem = false
   /** 正开着哪一本书的阅读画面 */
   let reading: string | null = null
   const canPlay = (bookId: string): boolean => reading === bookId || (ports.allowOutside?.() ?? true)
@@ -146,7 +141,10 @@ export function createPlayback(ports: PlaybackPorts) {
   ports.audio.onNativeSync?.((native) => {
     const cur = get()
     if (cur.clip) {
-      if (native.ended || native.error) stop()
+      // 旧队列在试听载入时也会发送暂停，只有这段短音开始后才响应它的暂停。
+      if (native.bookId && native.bookId !== '__clip__') return
+      if (native.playing) audible(true)
+      if (native.ended || native.error || (cur.sounding && !native.playing && !native.waitingGap && !native.buffering && native.pauseReason)) stop()
       return
     }
     if (!cur.bookId || (native.bookId && native.bookId !== cur.bookId)) return
@@ -185,15 +183,7 @@ export function createPlayback(ports: PlaybackPorts) {
     stop()
     ports.onError(isAway ? 'player.away' : 'player.blocked', e)
   }
-  /** 系统朗读失败或被外部打断：退出出声状态；主动/外部取消不误报弹窗 */
-  function speechFailed(error?: SpeechError) {
-    const reason = error?.reason
-    stop()
-    if (reason === 'canceled' || reason === 'interrupted') return
-    ports.onError(reason === 'voice-unavailable' || reason === 'language-unavailable' ? 'player.noVoice' : 'player.blocked', error?.cause)
-  }
-
-  /** 有没有出声变了才说一声，不然念每一句都要多通知几次 */
+  /** 声音真正开始或停止时才更新发音图标 */
   function audible(sounding: boolean) {
     if (get().sounding !== sounding) set({ sounding })
   }
@@ -203,7 +193,6 @@ export function createPlayback(ports: PlaybackPorts) {
     clearTimeout(timer)
     onTick = null
     piece = null
-    ports.silence()
     ports.audio.pause()
   }
   function watch(f: () => void) {
@@ -226,15 +215,14 @@ export function createPlayback(ports: PlaybackPorts) {
     return t.count
   }
 
-  function playBook(bookId: string, at: number, { one = false, system = false, continuing = false } = {}) {
+  function playBook(bookId: string, at: number, { one = false, continuing = false } = {}) {
     if (!canPlay(bookId)) return
     const me = ++turn
     hush()
     restart = continuing ? paused : null
     paused = null
-    bySystem = system
     const t = ports.track(bookId)
-    if (!t?.count) return
+    if (!t?.count) return stop()
     const asked = Math.max(0, Math.min(t.count - 1, at))
     const index = one ? asked : (t.from?.(asked) ?? asked)
     set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: (s.bar && s.bookId === bookId) || !one, clip: null }))
@@ -244,14 +232,21 @@ export function createPlayback(ports: PlaybackPorts) {
   function begin(t: Track, index: number, me: number) {
     const sound = t.sound?.(index)
     if (!sound) return sayBook(t, index, me)
-    withUrl(sound.url, me, (url) => (url ? record(url, sound.from, me) : sayBook(t, index, me)))
+    const { bookId, one } = get()
+    withUrl(sound.url, me, (url) =>
+      url
+        ? record(url, sound.from, me)
+        : fail('recording.missing', () => {
+            if (bookId) playBook(bookId, index, { one })
+          }),
+    )
   }
   /** 录音里没有的，念出来 */
   function sayBook(t: Track, index: number, me: number) {
     const { bookId, one } = get()
     const text = t.text(index)
     if (text === null) return whenLoaded(t, index, me)
-    if (bySystem || !bookId) return read(t, index, me)
+    if (!bookId) return stop()
     say({ text, lang: t.lang, bookId, index }, one, me, {
       piece(p) {
         // 和上一句在同一个文件里，正好放到这里：不要停下来重新开始
@@ -260,30 +255,24 @@ export function createPlayback(ports: PlaybackPorts) {
         else record(p.url, p.from, me)
         if (!one && !ports.options().loop) ports.ahead(bookId, index)
       },
-      system: () => read(t, index, me),
       quiet: () => finished(me),
-      stuck(code) {
-        const origin = context
-        stop()
-        const stuckTurn = turn
-        if (code)
-          ports.onStuck(bookId, index, code, () => {
-            if (origin !== context || stuckTurn !== turn || !canPlay(bookId)) return
-            playBook(bookId, index, { system: true })
-          })
-      },
+      stuck: (code) => fail(code, () => playBook(bookId, index, { one })),
     })
   }
-  /** 去要一句的声音，拿到以后按是哪一种来放 */
-  function say(clip: Clip, alone: boolean, me: number, then: { piece(p: Piece): void; system(): void; quiet(): void; stuck(code: string | null): void }) {
+  function fail(code: string | null, retry: () => void) {
+    const { bookId, index, clip } = get()
+    stop()
+    if (!code) return
+    const origin = context
+    const stuckTurn = turn
+    ports.onStuck(clip?.bookId ?? bookId ?? '', clip?.index ?? index, code, () => {
+      if (origin === context && stuckTurn === turn) retry()
+    })
+  }
+  function say(clip: Clip, alone: boolean, me: number, then: { piece(p: Piece): void; quiet(): void; stuck(code: string | null): void }) {
     const go = (found: Aloud) => {
       piece = null
-      if (found === 'system') {
-        clearInterval(ticker)
-        onTick = null
-        ports.audio.pause()
-        then.system()
-      } else if (found === 'quiet') {
+      if (found === 'quiet') {
         ports.audio.pause()
         timer = setTimeout(() => me === turn && then.quiet(), QUIET)
       } else if ('error' in found) then.stuck(found.error)
@@ -380,31 +369,6 @@ export function createPlayback(ports: PlaybackPorts) {
       meta,
     )
   }
-  function read(t: Track, index: number, me: number) {
-    const text = t.text(index) ?? ''
-    const expected = (ports.seconds(text, t.lang) * 1000) / ports.options().rate
-    spokenAt = Date.now()
-    const done = () => me === turn && finished(me)
-    // 有的浏览器会马上说“读完了”，这时按估计的时间等一等；仅在真正开始出声时标成 sounding
-    const spoken = ports.speak(text, t.lang, ports.options().rate, {
-      onStart() {
-        if (me !== turn) return
-        spokenAt = Date.now()
-        audible(true)
-      },
-      onEnd() {
-        if (me !== turn) return
-        audible(false)
-        const took = Date.now() - spokenAt
-        timer = setTimeout(done, took < expected * 0.4 ? expected - took : 120)
-      },
-      onError(error) {
-        if (me !== turn) return
-        speechFailed(error)
-      },
-    })
-    if (!spoken) timer = setTimeout(done, expected)
-  }
   function arrive(index: number) {
     const { bookId, index: old } = get()
     set({ index, aside: false })
@@ -469,7 +433,7 @@ export function createPlayback(ports: PlaybackPorts) {
     if (waiting) return to
     // 时间轴是按长短估计的，念的时候按念到这一句的几分之几来画
     if (piece) return from + (to - from) * Math.max(0, Math.min(1, (ports.audio.time() - piece.from) / Math.max(0.01, piece.to - piece.from)))
-    const at = from + (sound ? ports.audio.time() - sound.from : ((Date.now() - spokenAt) / 1000) * ports.options().rate)
+    const at = from + (sound ? ports.audio.time() - sound.from : 0)
     return aside ? at : Math.max(from, Math.min(to, at))
   }
 
@@ -485,7 +449,6 @@ export function createPlayback(ports: PlaybackPorts) {
     remember()
     turn++
     hush()
-    bySystem = false
     set({ playing: false, one: false, ...REST, clip: null })
   }
 
@@ -498,7 +461,7 @@ export function createPlayback(ports: PlaybackPorts) {
     const end = () => me === turn && stop()
     const play = ({ url, from, to, fileId, version }: Piece) =>
       playFrom(url, from, me, () => reached(to) && end(), {
-        category: 'ai',
+        category: sound ? 'recording' : 'ai',
         fileId,
         version,
         playOnly: true,
@@ -508,29 +471,12 @@ export function createPlayback(ports: PlaybackPorts) {
     const aloud = () =>
       say(c, true, me, {
         piece: play,
-        system() {
-          const spoken = ports.speak(c.text, c.lang, ports.options().rate, {
-            onStart() {
-              if (me !== turn) return
-              audible(true)
-            },
-            onEnd: end,
-            onError(error) {
-              if (me !== turn) return
-              speechFailed(error)
-            },
-          })
-          if (!spoken) {
-            stop()
-            ports.onError('player.noVoice')
-          }
-        },
         quiet: end,
-        stuck: stop,
+        stuck: (code) => fail(code, () => playClip(c)),
       })
     const sound = c.bookId !== undefined && c.index !== undefined ? ports.track(c.bookId)?.sound?.(c.index) : null
     if (!sound) return aloud()
-    withUrl(sound.url, me, (url) => (url ? play({ url, from: sound.from, to: sound.to }) : aloud()))
+    withUrl(sound.url, me, (url) => (url ? play({ ...sound, url }) : fail('recording.missing', () => playClip(c))))
   }
 
   /** 从第 from 句往前或往后走 delta 句，跳过没有时间的。到头了就停在头上 */
@@ -576,11 +522,11 @@ export function createPlayback(ports: PlaybackPorts) {
       paused = null
       if (!get().playing) set((s) => ({ ...s, bookId, index, bar: s.bar && s.bookId === bookId }))
     },
-    /** 换了速度、换了声音：放文件的直接变，系统的声音要从这一句重新开始 */
+    /** 换速不重启，主动换声音才重放 */
     refresh({ restart = false } = {}) {
       const { playing: on, bookId, index, one } = get()
       ports.audio.setRate(ports.options().rate)
-      if (on && bookId && (restart || (!piece && !get().making && !track()?.sound?.(index)))) playBook(bookId, index, { one, system: bySystem })
+      if (on && bookId && restart) playBook(bookId, index, { one })
     },
     /** 听到一半，每句的时间变准了：声音不动，只改正现在读到哪一句 */
     follow() {

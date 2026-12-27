@@ -19,7 +19,6 @@
   },
   "explainDetail": "Translations, word meanings and grammar in {{language}}, using {{model}}.",
   "speechDetail": "Not needed for chapters with a recording. Voice: {{voice}}",
-  "speechSystem": "You’re using the system voice, so there’s nothing to prepare",
   "quick": {
     "here": "This chapter",
     "onward": "From here on",

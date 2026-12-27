@@ -46,18 +46,6 @@ export interface AudioPlayer {
   onNativeSync?(listener: (state: NativePlaybackSyncState) => void): () => void
 }
 
-/** 系统朗读出错信息 */
-export interface SpeechError {
-  reason?: string | undefined
-  cause?: unknown
-}
-/** 系统朗读生命周期回调：仅在真实开始出声时触发 onStart */
-export interface SpeechEvents {
-  onStart?: () => void
-  onEnd: () => void
-  onError?: (error?: SpeechError) => void
-}
-
 export type InstallGuideKind = 'ios-safari' | 'ios-other' | 'desktop-chrome' | 'desktop-edge' | 'android-chrome' | 'mac-safari' | 'shortcut-only' | 'embedded'
 export type OfflineStatus = 'disabled' | 'unsupported' | 'preparing' | 'ready' | 'failed'
 

@@ -22,7 +22,6 @@
   "settingsScope": "Applies to all books",
   "tabLook": "Text & layout",
   "tabTap": "Tap & listen",
-  "wholeApp": "Whole app",
   "contents": "Contents",
   "contentsTabs": "Contents and bookmarks",
   "elsewhere": {
@@ -71,9 +70,11 @@
   "mincho": "Mincho",
   "serif": "Serif",
   "sans": "Sans",
-  "paper": "Appearance",
-  "white": "Light",
-  "night": "Dark",
+  "paper": "Reading colors",
+  "day": "Day",
+  "followTheme": "App theme",
+  "white": "White",
+  "night": "Night",
   "ruby": "Show readings",
   "turnTall": "Pages in portrait",
   "turnWide": "Pages in landscape",
@@ -176,7 +177,7 @@
     "empty": "Nothing saved from this book yet. Tap a sentence and save it, and it shows up here."
   },
   "sentenceAction": {
-    "label": "When tapping a sentence",
+    "label": "When tapping the text",
     "actions": "Actions",
     "explain": "Explain",
     "listen": "Listen",
@@ -186,7 +187,9 @@
     "listenHint": "Play without opening an explanation. Tap the playing sentence to pause.",
     "noneHint": "Taps do nothing. You can still select a word for its meaning.",
     "both": "Listen & explain",
-    "bothHint": "Open the explanation and play at the same time. Tap the playing sentence to pause."
+    "bothHint": "Open the explanation and play at the same time. Tap the playing sentence to pause.",
+    "word": "Look up a word",
+    "wordHint": "See the meaning beside the word. If needed, AI explains this sentence in context."
   },
   "bar": {
     "label": "Playback bar",

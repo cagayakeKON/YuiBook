@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type ModelChoice, type ModelUse, useSettings } from '../../data/index.ts'
-import { chooseModel, chosenModel, costOf, defaultModel, MODELS, modelName, type Suggested, SYSTEM_VOICE } from '../../engine/models.ts'
+import { chooseModel, chosenModel, costOf, defaultModel, MODELS, modelName, type Suggested } from '../../engine/models.ts'
 import { type Catalog, catalog, type Listable, type Listed, loadCatalog } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag, toast } from '../../ui/index.ts'
@@ -31,7 +31,7 @@ function Option({ use, model, listed }: { use: ModelUse; model: ModelChoice & Pa
       value={model.id}
       title={
         <>
-          {modelName(model, t('models.system'))}
+          {modelName(model)}
           {model.id === defaultModel(use).id && <Tag>{t('models.default')}</Tag>}
         </>
       }
@@ -92,7 +92,7 @@ export function ModelPicker({ use, desktop = false }: { use: ModelUse; desktop?:
   const fits = (m: ModelChoice) => {
     if (seen.has(m.id)) return false
     seen.add(m.id)
-    const text = `${modelName(m, t('models.system'))} ${m.id} ${listed(m.id)?.name ?? ''}`.toLowerCase()
+    const text = `${modelName(m)} ${m.id} ${listed(m.id)?.name ?? ''}`.toLowerCase()
     return words.every((word) => text.includes(word))
   }
   const showMine = mine && fits(mine)
@@ -107,7 +107,7 @@ export function ModelPicker({ use, desktop = false }: { use: ModelUse; desktop?:
   return (
     <>
       <Lead>{t(`models.${use}.about`)}</Lead>
-      {use === 'speech' && now.id !== SYSTEM_VOICE && (
+      {use === 'speech' && (
         <Card sx={{ marginBottom: '20px' }}>
           <Line title={t('voice')} hint={voiceLabel(voice)}>
             <Button testId={ids.settings.voice} variant="tonal" onClick={() => openVoices()}>
@@ -116,7 +116,7 @@ export function ModelPicker({ use, desktop = false }: { use: ModelUse; desktop?:
           </Line>
         </Card>
       )}
-      {use === 'text' && <TryModel model={now.id} name={modelName(now, t('models.system'))} />}
+      {use === 'text' && <TryModel model={now.id} name={modelName(now)} />}
       <SearchField testId={ids.settings.modelSearch} label={t('models.search')} placeholder={t('models.search')} clearLabel={t('common:action.clear')} size="small" value={typed} onChange={setTyped} />
       <div style={{ height: 12 }} />
       {!showMine && !matches.length && !others.length && (

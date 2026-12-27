@@ -7,7 +7,7 @@ import { type Book, cloud, firstChapter, getData, loadAround, positionOf, type S
 import { explainCost, priceOf, secondsFor, startExplain } from '../../engine/explain/index.ts'
 import { modelFor } from '../../engine/models.ts'
 import { percentDone, queue } from '../../engine/queue/index.ts'
-import { hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
+import { confirmSpeech, hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { background, fallback } from '../../errors.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
@@ -16,7 +16,7 @@ import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
 import { useConnected, useExplanationProgress } from '../explain/index.ts'
 import { openJobs } from '../jobs/index.ts'
-import { useSpeechOn, useSpokenProgress, useVoiceLabel } from '../player/index.ts'
+import { useSpokenProgress, useVoiceLabel } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { costOf, type Kind, type Row, rowsOf, secondsOf, todoIn, workOf } from './plan.ts'
 import { dialog, type Prepare } from './store.ts'
@@ -77,7 +77,6 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const { open } = dialog.use()
   const titleOf = useChapterTitle()
   const connected = useConnected()
-  const speechOn = useSpeechOn()
   const voiceLabel = useVoiceLabel()
   const menu = useMenu()
   const [speed, setSpeed] = useState(() => useSettings.getState().prepareSpeed)
@@ -98,7 +97,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
     if (anchor) void background(() => loadAround(book.id, anchor.index), { area: 'reader', level: 'warning', code: 'reader.chapter', recovering: true })
   }, [book.id, anchor])
 
-  const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k] && (k === 'explain' || speechOn !== 'system'))
+  const kinds: Kind[] = again ? [again.kind] : (['explain', 'speech'] as const).filter((k) => want[k])
   const pending = connected === null || (kinds.includes('explain') && (!explained || !!book.explanationState)) || (kinds.includes('speech') && !spoken)
   const rows = useMemo(() => rowsOf(book, { explained: explained ?? new Set(), spoken: spoken ?? new Set() }, jobs, again?.kind), [book, explained, spoken, jobs, again])
   const can = (r: Row) => todoIn(r, kinds).length > 0
@@ -137,6 +136,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
   const start = () => {
     if (pending || !connected || !prices || !picked.length || getData().records.books.get(book.id)?.explainLang !== book.record.explainLang) return
     dialog.close()
+    if (speech.left) confirmSpeech()
     const since = again?.since ?? 0
     for (const r of picked) {
       const aim = { bookId: book.id, chapterId: r.chapter.id, since }
@@ -144,7 +144,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       if (todo.includes('explain')) void startExplain({ ...aim, native: book.record.explainLang, speed: pace }, r.explain)
       if (todo.includes('speech') && r.speech) void startSpeech({ ...aim, voice }, r.speech)
     }
-    if (speech.left || (explain.left && flex)) setSettings({ ...(speech.left && { speechAgreed: true }), ...(explain.left && flex && { prepareSpeed: speed }) })
+    if (explain.left && flex) setSettings({ prepareSpeed: speed })
     toast(t('started', { count: picked.length }), { label: t('see'), passing: true, run: openJobs })
   }
   const redo = (kind: Kind) => () => {
@@ -205,7 +205,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       {!again && (
         <Section>
           <CheckRow testId={ids.prepare.kind} id="explain" title={t('kind.explain')} detail={t('explainDetail', { language, model: modelFor('text').name })} checked={want.explain} onChange={(on) => setWant({ ...want, explain: on })} />
-          <CheckRow testId={ids.prepare.kind} id="speech" title={t('kind.speech')} detail={speechOn === 'system' ? t('speechSystem') : t('speechDetail', { voice: voiceLabel(voice) })} checked={want.speech && speechOn !== 'system'} disabled={speechOn === 'system'} onChange={(on) => setWant({ ...want, speech: on })} />
+          <CheckRow testId={ids.prepare.kind} id="speech" title={t('kind.speech')} detail={t('speechDetail', { voice: voiceLabel(voice) })} checked={want.speech} onChange={(on) => setWant({ ...want, speech: on })} />
         </Section>
       )}
       <Section>
@@ -224,7 +224,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
               <ActionMenu
                 control={menu}
                 label={t('common:action.more')}
-                groups={[[some('explain') && { testId: ids.prepare.againExplain, icon: 'spark', label: t('again.explain'), onSelect: redo('explain') }, some('speech') && speechOn !== 'system' && { testId: ids.prepare.againSpeech, icon: 'speak', label: t('again.speech'), onSelect: redo('speech') }]]}
+                groups={[[some('explain') && { testId: ids.prepare.againExplain, icon: 'spark', label: t('again.explain'), onSelect: redo('explain') }, some('speech') && { testId: ids.prepare.againSpeech, icon: 'speak', label: t('again.speech'), onSelect: redo('speech') }]]}
               />
             </>
           )}

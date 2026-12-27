@@ -1,7 +1,7 @@
-import { type Book, cleanup, dataStore, getData, ledger, loadAround, soundTable, useSettings } from '../../data/index.ts'
+import { type Book, cleanup, dataStore, getData, ledger, loadAround, run, setSettings, setVoice, soundTable, useSettings } from '../../data/index.ts'
 import { attempt } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
-import { costOf, modelFor, SYSTEM_VOICE } from '../models.ts'
+import { costOf, modelFor } from '../models.ts'
 import { catalog, loadCatalog, openrouter, speak, spentOn } from '../openrouter/index.ts'
 import type { Aloud, Clip, PlaybackState } from '../playback.ts'
 import { createAhead, type Next } from './ahead.ts'
@@ -15,16 +15,6 @@ import { press } from './worker.ts'
 export { type Aim, readSpeechJob, type SpeechPlan, speechJob, spokenIn, startSpeech } from './chapter.ts'
 export { sentencePrefix, type Wanted } from './key.ts'
 export { MANNERS, type Manner, VOICES, voicesOf } from './voices.ts'
-
-/** 说一声：存不下了，或者换成了系统的声音。画面那边来听 */
-const listeners = new Set<(code: string) => void>()
-export const onSpeechTrouble = (listener: (code: string) => void): (() => void) => {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
-const tell = (code: string) => {
-  for (const f of listeners) f(code)
-}
 
 const settle = createSettler({ ledger, table: soundTable, ask: spentOn })
 /** 上次没有问完实际花了多少的，接着问 */
@@ -100,45 +90,41 @@ const keyKnown = () =>
       done(found)
     })
   })
-export const bySystemVoice = (): boolean => modelFor('speech').id === SYSTEM_VOICE
-/** 现在是不是用 AI 朗读：有密钥，也没有选系统的声音 */
-export const speechIsOn = (): boolean => keyState() === true && !bySystemVoice()
-
+export const speechIsOn = (): boolean => keyState() === true
+export const hasSpeechConsent = (): boolean => {
+  const { models, speechAgreed } = useSettings.getState()
+  return speechAgreed && models.speech?.id !== 'system'
+}
+/** 只有主动同意才可以把过去的设备声音选择换为 AI。 */
+export function confirmSpeech() {
+  const { models } = useSettings.getState()
+  const { speech, ...other } = models
+  setSettings({ speechAgreed: true, ...(speech?.id === 'system' ? { models: other } : {}) })
+}
 /** 问用户要不要用 AI 朗读。弹窗在 features/player */
-let asker: () => Promise<'ai' | 'system' | null> = async () => 'ai'
+let asker: () => Promise<'ai' | null> = async () => null
 export const askWith = (ask: typeof asker): void => {
   asker = ask
 }
 /** 答应过的不再问 */
-export const agree = async (): Promise<'ai' | 'system' | null> => (useSettings.getState().speechAgreed ? 'ai' : asker())
+export async function agree(bookId?: string | null): Promise<'ai' | null> {
+  // 旧书可能单独选了免费声音，不能直接沿用其他书的付费许可。
+  if (bookId && getData().records.books.get(bookId)?.voice === 'system') {
+    if ((await asker()) !== 'ai') return null
+    if (getData().records.books.get(bookId)?.voice !== 'system') return null
+    run(setVoice({ bookId, voice: 'ai' }))
+    return 'ai'
+  }
+  return hasSpeechConsent() ? 'ai' : asker()
+}
 
-/** 原因变了才再说一次，不然每个单词都说一遍 */
-let said = ''
-const sayIt = createAloud({
-  sounds: {
-    ...sounds,
-    async get(w) {
-      const piece = await sounds.get(w)
-      said = ''
-      return piece
-    },
-  },
-  wanted: wantedOf,
-  bySystem: bySystemVoice,
-  keyKnown,
-  agree,
-  onFallback(code) {
-    if (code !== said) tell(code)
-    said = code
-  },
-})
-
+const sayIt = createAloud({ sounds, wanted: wantedOf, keyKnown, agree })
 /** 念一段。收藏里的句子，那一章可能还没有读进来，读进来才知道书上的注音 */
 export function aloud(clip: Clip, alone: boolean): Aloud | Promise<Aloud> {
   const chapter = clip.index === undefined ? undefined : getData().library.book(clip.bookId)?.chapterAt(clip.index)
   if (!clip.bookId || !chapter?.done || chapter.blocks) return sayIt(clip, alone)
   // 章节读不到时不能把句子当作单词，再用另一个缓存编号付费。
-  return attempt(loadAround(clip.bookId, chapter.index), { area: 'speech', level: 'warning', code: 'storage.cache', visible: !alone }).then((read) => (read.ok ? sayIt(clip, alone) : alone ? 'system' : { error: 'storage.cache' }))
+  return attempt(loadAround(clip.bookId, chapter.index), { area: 'speech', level: 'warning', code: 'storage.cache', visible: !alone }).then((read) => (read.ok ? sayIt(clip, alone) : { error: 'storage.cache' }))
 }
 
 /** 连续播放会预读下一章，单独听一句时只保留当前章。 */
@@ -162,12 +148,12 @@ export const createAheadFor = (going: (bookId: string) => boolean) =>
   createAhead({
     sounds,
     going,
-    allowed: () => speechIsOn() && useSettings.getState().speechAgreed,
+    allowed: () => speechIsOn() && hasSpeechConsent(),
     rate: () => useSettings.getState().rate,
     next(bookId, index): Next {
       const book = getData().library.book(bookId)
       const chapter = book?.chapterAt(index)
-      if (!book || !chapter?.done || index >= book.sentences.length) return 'end'
+      if (!book || book.record.voice === 'system' || !chapter?.done || index >= book.sentences.length) return 'end'
       const { recording } = book
       if (recording && book.record.voice === 'recording' && recording.heard[chapter.index]) return 'end'
       const s = book.sentences[index]

@@ -473,12 +473,12 @@ export class Reader extends Base {
     close: this.get(ids.reader.settingsClose),
     larger: this.get(ids.reader.larger),
     face: (v: 'serif' | 'sans') => this.get(ids.reader.face, v),
-    paper: (v: 'light' | 'dark') => this.get(ids.reader.paper, v),
+    paper: (v: 'light' | 'dark' | 'theme' | 'white') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
     /** 字和版面，轻点和朗读，各在一页 */
     tab: (v: 'look' | 'tap') => this.get(ids.reader.settingsTab, v),
-    action: (v: 'actions' | 'none' | 'listen' | 'explain' | 'both') => this.get(ids.reader.sentenceAction, v),
+    action: (v: 'actions' | 'word' | 'none' | 'listen' | 'explain' | 'both') => this.get(ids.reader.sentenceAction, v),
     bar: (v: 'always' | 'auto' | 'hidden') => this.get(ids.reader.barMode, v),
     tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.reader.tap, v),
   }

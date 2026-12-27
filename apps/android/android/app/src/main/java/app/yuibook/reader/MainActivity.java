@@ -9,6 +9,8 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.KeyEvent;
+import app.yuibook.reader.player.YuiBookPlaybackService;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.widget.Button;
@@ -41,6 +43,41 @@ public class MainActivity extends BridgeActivity {
     private volatile int lastImeBottom = 0;
     private volatile boolean lastImeVisible = false;
     private volatile Boolean explicitDarkBars = null;
+
+    private final ReaderVolumeKeys volumeKeys = new ReaderVolumeKeys();
+    private YuiBookPlugin readerPlugin;
+    private long readerSession;
+
+    void setReaderVolume(long session, boolean enabled, YuiBookPlugin plugin) {
+        if (!enabled && readerSession != session) return;
+        readerSession = session;
+        readerPlugin = enabled ? plugin : null;
+    }
+
+    @Override
+    public void onPause() {
+        readerPlugin = null;
+        super.onPause();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        boolean minus = event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN;
+        if (!minus && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (volumeKeys.up(minus)) return true;
+        } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int width = getResources().getConfiguration().smallestScreenWidthDp;
+            boolean enabled = readerPlugin != null && width > 0 && width < 600 && hasWindowFocus() &&
+                !lastImeVisible && !event.isCanceled() && !YuiBookPlaybackService.ownsVolume();
+            int delta = volumeKeys.down(minus, event.getRepeatCount() > 0, enabled);
+            if (delta != ReaderVolumeKeys.SYSTEM) {
+                if (delta != 0 && readerPlugin != null) readerPlugin.turnPage(readerSession, delta);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -123,9 +160,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void applySystemBarAppearance(boolean dark, String backgroundHex) {
-        if (backgroundHex != null) {
-            explicitDarkBars = dark;
-        }
+        explicitDarkBars = backgroundHex != null ? dark : null;
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (controller != null) {
             controller.setAppearanceLightStatusBars(!dark);

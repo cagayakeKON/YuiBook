@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { createPlayback } from '../../engine/playback.ts'
+import { createPlayback, usesVolumeKeys } from '../../engine/playback.ts'
 import type { AudioPlayer, NativePlaybackSyncState } from '../../platform/index.ts'
 import { buildAudioHandle, decidePendingProgressMerge } from './nativeAudio.ts'
 
@@ -40,11 +40,8 @@ describe('Android 原生音频句柄、队列映射与跨设备进度合并', ()
     const ids = ['c001-0001', 'c001-0002', 'c001-0003', 'c001-0004']
     const pb = createPlayback({
       audio: fakeAudio,
-      speak: () => false,
-      silence: () => undefined,
       track: () => ({ lang: 'ja', count: ids.length, text: (i) => `s${i}`, starts: [0, 1, 2, 3], duration: 4 }),
       options: () => ({ rate: 1, loop: false, gap: false }),
-      seconds: () => 1,
       aloud: () => ({ url: 'blob:1', from: 0, to: 1, fileId: 'f1', version: 1 }),
       ahead: () => undefined,
       onSentence,
@@ -62,11 +59,25 @@ describe('Android 原生音频句柄、队列映射与跨设备进度合并', ()
     expect(pb.getState().index).toBe(3)
     expect(onSentence).toHaveBeenLastCalledWith('yume', 3)
 
+    const paused = { bookId: 'yume', sentenceIndex: 0, sentenceId: 'c001-0004', position: 0.6, playing: false, waitingGap: false, ended: false }
+    fireSync({ ...paused, buffering: true })
+    expect(usesVolumeKeys(pb.getState())).toBe(true)
+    fireSync({ ...paused, waitingGap: true })
+    expect(usesVolumeKeys(pb.getState())).toBe(true)
+    fireSync({ ...paused, pauseReason: 'user' })
+    expect(usesVolumeKeys(pb.getState())).toBe(false)
+    fireSync({ ...paused, playing: true })
+    fireSync({ ...paused, ended: true })
+    expect(usesVolumeKeys(pb.getState())).toBe(false)
     // 独立试听 playClip 不得修改书的阅读进度
     onSentence.mockClear()
     pb.playClip({ text: '夢', lang: 'ja' })
+    fireSync({ ...paused, ended: true })
+    expect(usesVolumeKeys(pb.getState())).toBe(true)
     fireSync({ bookId: '__clip__', sentenceIndex: 0, sentenceId: 'clip-0', position: 0.2, playing: true, waitingGap: false, ended: false })
     expect(onSentence).not.toHaveBeenCalled()
+    fireSync({ bookId: '__clip__', sentenceIndex: 0, sentenceId: 'clip-0', position: 0.3, playing: false, waitingGap: false, ended: false, pauseReason: 'user' })
+    expect(pb.getState().clip).toBeNull()
   })
 
   test('P1-4/进度冲突: 安卓旧后台进度（第100句）不会覆盖 iPad 较新进度（第200句）', () => {

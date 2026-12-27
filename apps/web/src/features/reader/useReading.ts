@@ -1,10 +1,12 @@
-import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useRef } from 'react'
-import { type Book, bodyOf, firstChapter, getData, keepLastPicture, openBook, positionOf, restartBook, run, setProgress, useBackgroundPlayback, useSettings } from '../../data/index.ts'
+import { type MouseEvent, type PointerEvent, type RefObject, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { type Book, bodyOf, firstChapter, getData, hasLetters, keepLastPicture, openBook, positionOf, restartBook, run, setProgress, useBackgroundPlayback, useSettings, wordText } from '../../data/index.ts'
+import { usesVolumeKeys } from '../../engine/playback.ts'
 import { loadWordTable } from '../../engine/text/facts.ts'
 import { takePlay } from '../../navigation.ts'
-import { deviceKind } from '../../platform/index.ts'
+import { bindReaderVolume, deviceKind } from '../../platform/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
+import { wordOf } from './dom.ts'
 import { withRuby } from './placing.ts'
 import { completeWord, type Held, heldAt, readSelection } from './SelectionNote.tsx'
 import { type ReaderState, reader, useReader } from './store.ts'
@@ -183,10 +185,82 @@ interface Finger {
   speed: number
 }
 
+let volumeSession = Date.now()
+
+/** 把翻页资格预先同步给 Android。按键到达时再核对一次，防止操作已切走的书。 */
+function useVolumeTurns(bookId: string, latest: RefObject<Pick<Input, 'track' | 'position'>>) {
+  useEffect(() => {
+    const eligible = () => {
+      const s = useReader.getState()
+      const track = latest.current.track.current
+      if (!track?.isConnected || s.bookId !== bookId || s.pop || s.correcting || s.lookingUp || s.menu || s.actions || s.open || s.selection) return false
+      if (document.hidden || typing(document.activeElement) || usesVolumeKeys(player.getState()) || getSelection()?.isCollapsed === false) return false
+      return !document.querySelector('.MuiModal-root:not([aria-hidden=true]):not(.MuiModal-hidden),[aria-modal=true]:not([aria-hidden=true])')
+    }
+    const keys = bindReaderVolume(++volumeSession, (delta) => {
+      if (eligible()) latest.current.position.turn(delta)
+    })
+    if (!keys) return
+    const sync = () => keys.update(eligible())
+    const refresh = () => keys.update(eligible(), true)
+    const unbind = [player.subscribe(sync), useReader.subscribe(sync)]
+    const modals = new MutationObserver(sync)
+    modals.observe(document.body, { childList: true })
+    document.addEventListener('visibilitychange', refresh)
+    document.addEventListener('selectionchange', sync)
+    document.addEventListener('focusin', sync)
+    document.addEventListener('focusout', sync)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('native-insets', refresh)
+    sync()
+    return () => {
+      keys.dispose()
+      for (const off of unbind) off()
+      modals.disconnect()
+      document.removeEventListener('visibilitychange', refresh)
+      document.removeEventListener('selectionchange', sync)
+      document.removeEventListener('focusin', sync)
+      document.removeEventListener('focusout', sync)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('native-insets', refresh)
+    }
+  }, [bookId, latest])
+}
+
 /** 在正文上点、选字、翻页，和键盘上的操作 */
 export function useReadingInput({ track, book, paged, swipes, position, drag, onToggle, onMark, onEscape, onPlain }: Input) {
+  const tapped = useReader((s) => (s.selection?.tapped ? s.selection : null))
+  useLayoutEffect(() => {
+    const hit = tapped?.words[0]
+    const root = track.current
+    if (!root || !hit) return
+    const token = wordOf(root, hit.sentence, hit.n)
+    if (!token) return void reader.quiet()
+    token.dataset.tapped = ''
+    const close = () => {
+      if (useReader.getState().selection === tapped) reader.quiet()
+    }
+    const visible = new IntersectionObserver(([entry]) => {
+      if (entry && !entry.isIntersecting) close()
+    })
+    visible.observe(token)
+    // 点击前一帧尚未派发的 scroll 事件，不能收起刚点开的词。
+    const top = root.scrollTop
+    const moved = () => {
+      if (Math.abs(root.scrollTop - top) > 1) close()
+    }
+    root.addEventListener('scroll', moved)
+    window.addEventListener('resize', close)
+    return () => {
+      delete token.dataset.tapped
+      visible.disconnect()
+      root.removeEventListener('scroll', moved)
+      window.removeEventListener('resize', close)
+    }
+  }, [track, tapped])
   const latest = useRef({ track, book, paged, position, onToggle, onMark, onEscape, onPlain })
   latest.current = { track, book, paged, position, onToggle, onMark, onEscape, onPlain }
+  useVolumeTurns(book.id, latest)
   const touch = useRef<Finger | null>(null)
   const pointer = useRef('')
   /** 最后点在哪里。拖系统的手柄时收不到，就用按下去的地方 */
@@ -288,11 +362,23 @@ export function useReadingInput({ track, book, paged, swipes, position, drag, on
     }
     const s = book.sentences[Number(el.dataset.sentence)]
     if (!s) return
-    const w = target.closest<HTMLElement>('[data-word]')?.dataset.word
+    const token = target.closest<HTMLElement>('[data-word]')
+    const w = token?.dataset.word
     const word = w === undefined ? null : Number(w)
     const { playing, index, bookId } = player.getState()
     const { tap, sentenceAction } = useSettings.getState()
     const mine = playing && bookId === book.id
+    if (sentenceAction === 'word') {
+      const prev = useReader.getState().selection
+      const same = prev?.tapped && prev.id === s.id && prev.words[0]?.n === word
+      const text = word !== null && s.words[word] ? wordText(s, s.words[word]) : ''
+      onPlain()
+      if (same || !token || word === null || !hasLetters(text)) return reader.quiet()
+      const rects = [...token.getClientRects()].filter((r) => r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight)
+      const ruby = [...token.querySelectorAll('rt')].flatMap((rt) => [...rt.getClientRects()])
+      if (rects.length) reader.select({ tapped: true, id: s.id, text, words: [{ sentence: s.index, n: word }], rects: withRuby(rects, ruby), at: { x: e.clientX, y: e.clientY, by: pointer.current === 'touch' ? 'touch' : 'mouse' } })
+      return
+    }
     reader.quiet()
     onPlain()
     if (sentenceAction === 'none') return

@@ -89,7 +89,7 @@ export function PhoneHearSheet({ onClose }: { onClose(): void }) {
               }}
             >
               <span className="choice-text">
-                <b>{modelName(m, t('models.system'))}</b>
+                <b>{modelName(m)}</b>
                 {details.length > 0 && <small>{details.join(' · ')}</small>}
               </span>
               {selected && (

@@ -22,7 +22,6 @@
   "settingsScope": "所有书一起变",
   "tabLook": "字和版面",
   "tabTap": "轻点和朗读",
-  "wholeApp": "整个应用",
   "contents": "目录",
   "contentsTabs": "目录和书签",
   "elsewhere": {
@@ -70,9 +69,11 @@
   "mincho": "明朝体",
   "serif": "衬线体",
   "sans": "黑体",
-  "paper": "外观",
-  "white": "浅色",
-  "night": "深色",
+  "paper": "阅读配色",
+  "day": "日间",
+  "followTheme": "跟随主题",
+  "white": "白色",
+  "night": "夜间",
   "ruby": "显示注音",
   "turnTall": "竖屏翻页方式",
   "turnWide": "横屏翻页方式",
@@ -169,7 +170,7 @@
     "empty": "这本书里还没有收藏。点一句话，再点收藏，它就会出现在这里。"
   },
   "sentenceAction": {
-    "label": "轻点句子时",
+    "label": "轻点正文时",
     "actions": "操作栏",
     "explain": "看详解",
     "listen": "仅朗读",
@@ -179,7 +180,9 @@
     "listenHint": "只播放声音，不打开解释。再点正在读的句子可暂停。",
     "noneHint": "轻点正文不触发操作，仍可选词查看释义。",
     "both": "朗读且详解",
-    "bothHint": "打开详解，同时按下方范围朗读。再点正在读的句子可暂停。"
+    "bothHint": "打开详解，同时按下方范围朗读。再点正在读的句子可暂停。",
+    "word": "查单词",
+    "wordHint": "在原词旁显示释义。缺少解析时，AI 会结合上下文解释这一句。"
   },
   "bar": {
     "label": "播放条",

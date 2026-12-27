@@ -9,7 +9,7 @@ import { type CSSObject, styled } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import type { ReactNode } from 'react'
-import { ellipsis, lineClamp, radius, role, stateLayer } from '../theme/index.ts'
+import { ellipsis, lineClamp, paperInk, radius, role, stateLayer } from '../theme/index.ts'
 import { Icon } from './Icon.tsx'
 
 /* ---------- 大方块：每个选项直接画成选了以后的样子 ---------- */
@@ -17,8 +17,7 @@ const TileGroup = styled(ToggleButtonGroup)({ display: 'grid', gridTemplateColum
 const Tile = styled(ToggleButton)({
   '&&&': { height: 88, borderRadius: 18, flexDirection: 'column', gap: 4, padding: 0, backgroundColor: role('surface-container'), color: role('on-surface'), boxShadow: 'none' },
   '&&&.Mui-selected': { boxShadow: `inset 0 0 0 3px ${role('primary')}` },
-  '&&&[data-look=light]': { backgroundColor: '#fff', color: '#1b1a20', '&:not(.Mui-selected)': { boxShadow: `inset 0 0 0 1px ${role('outline-variant')}` } },
-  '&&&[data-look=dark]': { backgroundColor: '#17161b', color: '#e7e2ea' },
+  '&&&[data-look]:not(.Mui-selected)': { boxShadow: `inset 0 0 0 1px ${role('outline-variant')}` },
   '& > b': { fontSize: 28, lineHeight: '34px', fontWeight: 600 },
   '@media (max-height:480px)': { '&&&': { height: 72 } },
 })
@@ -26,14 +25,19 @@ interface TilesProps<V extends string> {
   testId: string
   label: string
   value: V
-  options: { value: V; label: ReactNode; sample: ReactNode; look?: 'light' | 'dark' }[]
+  options: { value: V; label: ReactNode; sample: ReactNode; look?: keyof typeof paperInk }[]
   onChange(value: V): void
 }
 export function Tiles<V extends string>({ testId, label, value, options, onChange }: TilesProps<V>) {
   return (
     <TileGroup data-tiles="" exclusive value={value} aria-label={label} onChange={(_, v: V | null) => v !== null && onChange(v)}>
       {options.map((o) => (
-        <Tile key={o.value} value={o.value} data-testid={testId} data-id={o.value} data-look={o.look}>
+        <Tile key={o.value} value={o.value} data-testid={testId} data-id={o.value} data-look={o.look} style={o.look ? paperInk[o.look] : undefined}>
+          {o.look && value === o.value && (
+            <span style={{ position: 'absolute', right: 10, top: 6 }}>
+              <Icon name="check" size={18} />
+            </span>
+          )}
           {o.sample}
           {o.label}
         </Tile>

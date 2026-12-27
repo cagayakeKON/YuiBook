@@ -1,16 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { soundTable, useSettings } from '../../data/index.ts'
-import { chosenModel, SYSTEM_VOICE } from '../../engine/models.ts'
+import { soundTable } from '../../data/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { sentencePrefix, VOICES } from '../../engine/speech/index.ts'
 
-/** on 用 AI 朗读；key 还没有密钥；system 用户选了系统的声音 */
-export function useSpeechOn(): 'on' | 'key' | 'system' {
-  const connected = useStore(openrouter.connection, (c) => c.state === 'on')
-  const model = useSettings((s) => chosenModel('speech', s.models).id)
-  return model === SYSTEM_VOICE ? 'system' : connected ? 'on' : 'key'
+export function useSpeechOn(): 'on' | 'key' {
+  return useStore(openrouter.connection, (c) => (c.state === 'on' ? 'on' : 'key'))
 }
 /** 这种声音听起来怎么样。别家的模型不知道，是空的 */
 export function useMannerOf(): (voice: string) => string {

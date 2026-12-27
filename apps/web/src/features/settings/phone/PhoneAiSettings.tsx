@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type ModelChoice, type ModelUse, useCurrentBook, useSettings } from '../../../data/index.ts'
+import { type ModelUse, useCurrentBook, useSettings } from '../../../data/index.ts'
 import { deepgram } from '../../../engine/deepgram/index.ts'
-import { chooseModel, chosenModel, defaultModel, modelName, SYSTEM_VOICE } from '../../../engine/models.ts'
+import { chosenModel, defaultModel, modelName } from '../../../engine/models.ts'
 import { catalog, keyStatus, loadCatalog, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
 import { openVoices, useVoiceLabel } from '../../player/index.ts'
@@ -13,14 +13,14 @@ import { QuoteSwitch } from '../QuoteSwitch.tsx'
 import { NAMES } from '../store.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
-import { AiDeviceHint, AiHeaderRow, AiInnerBox, AiInnerName, AiInnerRow, AiInnerTail, AiSection, AiVoiceSwitch, HomeRow, RowName, SegButton, SegGroup } from './styles.ts'
+import { AiDeviceHint, AiHeaderRow, AiInnerBox, AiInnerName, AiInnerRow, AiInnerTail, AiSection, HomeRow, RowName } from './styles.ts'
 
 export type AiGroup = 'text' | 'speech' | 'align'
 
 function useModelTrouble(use: ModelUse, id: string): string | null {
   const { t } = useTranslation('settings')
   const { state, all, models } = useStore(catalog[use === 'hear' ? 'text' : use])
-  if (use === 'hear' || state !== 'ready' || id === SYSTEM_VOICE) return null
+  if (use === 'hear' || state !== 'ready') return null
   if (!all.has(id)) return t('models.gone')
   const ends = models.find((m) => m.id === id)?.ends
   return ends ? t('models.ends', { date: new Date(`${ends}T00:00`) }) : null
@@ -54,31 +54,18 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
   const hearModel = chosenModel('hear', models)
   const decideModel = chosenModel('decide', models)
 
-  const lastAiSpeech = useRef<ModelChoice | null>(speechModel.id !== SYSTEM_VOICE ? speechModel : null)
-  if (speechModel.id !== SYSTEM_VOICE) lastAiSpeech.current = speechModel
-
   const textTrouble = useModelTrouble('text', textModel.id)
   const speechTrouble = useModelTrouble('speech', speechModel.id)
   const decideTrouble = useModelTrouble('decide', decideModel.id)
 
-  const systemLabel = t('models.system')
-  const textName = modelName(textModel, systemLabel)
-  const isDeviceVoice = speechModel.id === SYSTEM_VOICE
-  const speechName = modelName(speechModel, systemLabel)
-  const hearName = modelName(hearModel, systemLabel)
-  const decideName = modelName(decideModel, systemLabel)
+  const textName = modelName(textModel)
+  const speechName = modelName(speechModel)
+  const hearName = modelName(hearModel)
+  const decideName = modelName(decideModel)
 
   const usageTail = usage.failed ? { text: t('phone.home.loadFailed'), bad: true } : usage.spent !== null ? { text: t('usage.dollars', { cost: usage.spent }), bad: false } : { text: '', bad: false }
 
   const toggle = (group: AiGroup) => onExpanded(expanded === group ? null : group)
-
-  const setVoiceMode = (mode: 'ai' | 'system') => {
-    if (mode === 'system') {
-      if (!isDeviceVoice) chooseModel('speech', { id: SYSTEM_VOICE, name: '' })
-      return
-    }
-    if (isDeviceVoice) chooseModel('speech', lastAiSpeech.current ?? defaultModel('speech'))
-  }
 
   const keyHint = (service: 'openrouter' | 'deepgram') => {
     const status = service === 'openrouter' ? orStatus : dgStatus
@@ -133,7 +120,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
             {t('phone.ai.speechTitle')}
             {expanded !== 'speech' && (
               <>
-                <small>{isDeviceVoice ? t('phone.ai.deviceVoiceSummary') : speechName}</small>
+                <small>{speechName}</small>
                 {speechTrouble && <small data-bad="">{speechTrouble}</small>}
               </>
             )}
@@ -142,43 +129,27 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
         </AiHeaderRow>
         {expanded === 'speech' && (
           <AiInnerBox>
-            <AiVoiceSwitch>
-              <SegGroup data-full="" role="group" aria-label={t('phone.ai.voiceMode')}>
-                <SegButton data-testid={ids.settings.aiVoiceMode} data-id="ai" aria-pressed={!isDeviceVoice} onClick={() => setVoiceMode('ai')}>
-                  {t('phone.ai.aiVoice')}
-                </SegButton>
-                <SegButton data-testid={ids.settings.aiVoiceMode} data-id="system" aria-pressed={isDeviceVoice} onClick={() => setVoiceMode('system')}>
-                  {t('phone.ai.deviceVoice')}
-                </SegButton>
-              </SegGroup>
-            </AiVoiceSwitch>
-            {isDeviceVoice ? (
-              <AiDeviceHint>{t('phone.ai.deviceVoiceHint')}</AiDeviceHint>
-            ) : (
-              <>
-                <AiInnerRow data-testid={ids.settings.model} data-id="speech" data-model={speechModel.id} data-return="model:speech" onClick={() => onPickModel('speech', 'model:speech')}>
-                  <AiInnerName>
-                    {t('phone.ai.speechModel')}
-                    {speechModel.id === defaultModel('speech').id && !speechTrouble && <small>{t('models.default')}</small>}
-                    {speechTrouble && <small data-bad="">{speechTrouble}</small>}
-                  </AiInnerName>
-                  <AiInnerTail>
-                    <span>{speechName}</span>
-                    <PhoneIcon name="right" size={16} />
-                  </AiInnerTail>
-                </AiInnerRow>
-                {hasBook && (
-                  <AiInnerRow data-testid={ids.settings.voice} data-return="voice" onClick={() => openVoices()}>
-                    <AiInnerName>{t('phone.ai.voiceLabel')}</AiInnerName>
-                    <AiInnerTail>
-                      <span>{voiceLabel(voice)}</span>
-                      <PhoneIcon name="right" size={16} />
-                    </AiInnerTail>
-                  </AiInnerRow>
-                )}
-                {keyHint('openrouter')}
-              </>
+            <AiInnerRow data-testid={ids.settings.model} data-id="speech" data-model={speechModel.id} data-return="model:speech" onClick={() => onPickModel('speech', 'model:speech')}>
+              <AiInnerName>
+                {t('phone.ai.speechModel')}
+                {speechModel.id === defaultModel('speech').id && !speechTrouble && <small>{t('models.default')}</small>}
+                {speechTrouble && <small data-bad="">{speechTrouble}</small>}
+              </AiInnerName>
+              <AiInnerTail>
+                <span>{speechName}</span>
+                <PhoneIcon name="right" size={16} />
+              </AiInnerTail>
+            </AiInnerRow>
+            {hasBook && (
+              <AiInnerRow data-testid={ids.settings.voice} data-return="voice" onClick={() => openVoices()}>
+                <AiInnerName>{t('phone.ai.voiceLabel')}</AiInnerName>
+                <AiInnerTail>
+                  <span>{voiceLabel(voice)}</span>
+                  <PhoneIcon name="right" size={16} />
+                </AiInnerTail>
+              </AiInnerRow>
             )}
+            {keyHint('openrouter')}
           </AiInnerBox>
         )}
       </AiSection>

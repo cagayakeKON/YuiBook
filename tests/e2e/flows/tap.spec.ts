@@ -1,26 +1,34 @@
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test } from '../test.ts'
 
-const spoken = (heard: string[]) => heard.filter((h) => h.startsWith('朗读')).length
+const spoken = (heard: string[]) => heard.filter((h) => h.startsWith('AI')).length
 
-test('选了朗读且详解：点一句显示详解并只读这一句', async ({ app }) => {
+test('选了朗读且详解：点一句显示详解并只读这一句', async ({ app, services }) => {
+  services.pace = 0.1
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
   const reader = await app.openBook('rasho')
   await reader.tapTo('once')
   await reader.turnTo('c001-0001')
   await reader.word('c001-0001', 0).click()
   await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0001')
+  await app.speech.ai.click()
   await expect.poll(async () => spoken(await app.heard())).toBe(1)
   await expect(reader.root).toHaveAttribute('data-playback', 'paused')
   expect(spoken(await app.heard())).toBe(1)
 })
 
-test('朗读且详解选连续朗读：点一句就看解释，并从那里一直往下读；关掉再打开还是这样', async ({ app }) => {
+test('朗读且详解选连续朗读：点一句就看解释，并从那里一直往下读；关掉再打开还是这样', async ({ app, services }) => {
+  services.pace = 0.1
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
   const reader = await app.openBook('rasho')
   await reader.tapTo('onward')
   await app.reopen()
   await reader.turnTo('c001-0001')
   await reader.word('c001-0001', 0).click()
   await expect(reader.analysis).toBeVisible()
+  await app.speech.ai.click()
   await expect.poll(async () => spoken(await app.heard())).toBeGreaterThan(1)
   if (await reader.quickPause.isVisible()) await reader.quickPause.click()
   else await reader.toggleSound()

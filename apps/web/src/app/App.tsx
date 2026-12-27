@@ -4,7 +4,7 @@ import { AccountDialog, LinkPage, ServerDialog } from '../features/account/index
 import { FavoritesPage, QueryStudyContent, useArrivals } from '../features/favorites/index.ts'
 import { closeImport, ImportDialog } from '../features/import/index.ts'
 import { JobsDialog, openJobs } from '../features/jobs/index.ts'
-import { LookupPage, PastePreview } from '../features/lookup/index.ts'
+import { LookupPage, PastePreview, PhoneTextSlot } from '../features/lookup/index.ts'
 import { SpeechDialog, VoiceDialog } from '../features/player/index.ts'
 import { PrepareDialog } from '../features/prepare/index.ts'
 import { EditSentenceDialog, ReaderPage } from '../features/reader/index.ts'
@@ -30,7 +30,9 @@ function Root() {
   useArrivals()
   return (
     <>
-      <Screens />
+      <PhoneTextSlot value={QueryStudyContent}>
+        <Screens />
+      </PhoneTextSlot>
       <BookMenu />
       <EditBookDialog />
       <RemoveBookDialog />
@@ -80,7 +82,7 @@ const router = createBrowserRouter([
         children: [
           { path: paths.shelf, element: <ShelfPage bar={<ShelfBar />} /> },
           { path: paths.favorites, element: <FavoritesPage /> },
-          { path: paths.lookup, element: <LookupPage textDetail={QueryStudyContent} /> },
+          { path: paths.lookup, element: <LookupPage /> },
           { path: paths.settings, element: <SettingsPage onOpenJobs={openJobs} /> },
           { path: paths.link, element: <LinkPage /> },
         ],

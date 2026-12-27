@@ -52,7 +52,7 @@ export const bookRecord = z.looseObject({
   look: bookLook,
   cover: bookCover,
   audio: audioTrack.nullable().default(null),
-  /** 听录音，还是听朗读。system 是有 AI 朗读以前存的，当成 ai */
+  /** 只写录音或 AI。读取到旧的 system 值时，首次生成前须明确同意，禁止自动预读 */
   voice: z.enum(['recording', 'ai', 'system']).default('recording'),
   /** 这本书另选的朗读声音。没有就用设置里的 */
   speech: z.object({ voice: z.string() }).nullish(),

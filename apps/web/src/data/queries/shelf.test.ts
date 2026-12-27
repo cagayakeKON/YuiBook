@@ -32,7 +32,7 @@ describe('找', () => {
 })
 
 describe('时间轴', () => {
-  test('有录音就用录音，选了系统朗读就按长度估算', () => {
+  test('有录音就用录音，选了 AI 朗读就按长度估算', () => {
     expect(timelineOf(shelf.book())).toBe(shelf.book().recording)
     const undo = shelf.run(setVoice({ bookId: 'yume', voice: 'ai' }))
     expect(usesRecording(shelf.book())).toBe(false)

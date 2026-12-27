@@ -154,6 +154,7 @@ const LangBadge = styled('span')({
   '& > svg': { flex: 'none', width: 17, height: 17 },
 })
 const ResultTopBar = styled('div')({
+  '& > .back-to-book': { order: 2 },
   '& > .pinned': { ...ellipsis, flex: 1, textAlign: 'left', order: 0, minWidth: 0, paddingInline: 4, height: 44, color: role('on-surface'), fontSize: typeSize.subtitle, fontWeight: 600, background: 'none', border: 0, cursor: 'pointer' },
   '&:has(.pinned) > .source': { display: 'none' },
   '&:has(.pinned) > :nth-child(n+3):not(.pinned)': { order: 1 },
@@ -343,9 +344,11 @@ interface StandaloneLookupProps {
   r: ResultView | null
   book: Book | undefined
   onBack?(): void
+  onReturnToBook?(): void
 }
-/** 独立查询页（place === 'page' 且非收藏详情）：首页、历史、结果与等待状态 */
-export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
+/** 独立查询页与手机阅读器的手动查询共用首页、历史、结果与等待状态。 */
+export function StandaloneLookup({ r, book, onBack, onReturnToBook }: StandaloneLookupProps) {
+  const reading = book && onReturnToBook ? { book, close: onReturnToBook } : undefined
   const { t } = useTranslation('lookup')
   const status = useLookup((s) => s.status)
   const depth = useLookup((s) => s.pile.length)
@@ -420,11 +423,12 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
     lookupScroll.current = el
   }, [])
 
-  const code = r ? nativeOf(r) : (native ?? preferred)
+  const code = r ? nativeOf(r) : (native ?? reading?.book.record.explainLang ?? preferred)
   const language = nativeLanguages.find((x) => x.code === code)?.label ?? code
-  const languageSource = r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('explainIn', { language })
+  const languageSource = reading?.book.record.explainLang === code ? t('bookLanguage', { language }) : r?.ref.type === 'favorite' || code !== preferred ? t('recordLanguage', { language }) : t('explainIn', { language })
   const currentHistoryId = !home && status === 'result' && r ? lookupId(r.lang, r.query, r) : null
 
+  const close = reading && <IconButton className="back-to-book" testId={ids.lookup.close} icon="close" label={t('toReading')} onClick={reading.close} />
   const phoneResult = phone && status === 'result' && !!r
   const resultHeader = phoneResult ? (
     <>
@@ -443,6 +447,7 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
           lookup.home()
         }}
       />
+      {close}
     </>
   ) : (
     <>
@@ -470,10 +475,10 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
   return (
     <HistorySource value={source}>
       <Shell ref={containerRef}>
-        <CenterMain data-scroll={home && !phone && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
+        <CenterMain as={reading ? 'div' : 'main'} data-scroll={home && !phone && !showAll ? '' : undefined} ref={home && !showAll ? setScrollEl : undefined}>
           {home ? (
             phone ? (
-              <PhoneLookupHome draft={draft} setDraft={setDraft} inputRef={inputRef} position={position} quote={book && <BookQuote book={book} />} />
+              <PhoneLookupHome reading={reading} draft={draft} setDraft={setDraft} inputRef={inputRef} position={position} quote={book && <BookQuote book={book} />} />
             ) : showAll ? (
               <AllHistoryView query={draft} onBack={() => setShowAll(false)} onOpened={() => setShowAll(false)} />
             ) : (
@@ -517,7 +522,8 @@ export function StandaloneLookup({ r, book, onBack }: StandaloneLookupProps) {
               {!phoneResult && (
                 <ResultTopBar>
                   <IconButton testId={ids.lookup.back} icon="back" size="medium" label={t('back')} onClick={back} />
-                  <CompactAskForm value={again} onChange={setAgain} onFocusChange={setCompactFocused} />
+                  <CompactAskForm value={again} onChange={setAgain} bookId={reading?.book.id ?? null} onFocusChange={setCompactFocused} />
+                  {close}
                 </ResultTopBar>
               )}
               {!phone && compactFocused && (

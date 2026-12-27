@@ -10,19 +10,88 @@ import { adb, coldStart, ensureSerial, mainActivity, pkg } from './helper.mjs'
 const serviceRunning = () => adb('dumpsys', 'activity', 'services', pkg).includes('YuiBookPlaybackService')
 const mediaSessionActive = () => adb('dumpsys', 'media_session').includes(pkg)
 
+async function volumeFlow() {
+  const { device, page, by } = await coldStart({ clearData: true })
+  const volume = () => Number(adb('cmd', 'media_session', 'volume', '--stream', '3', '--get').match(/volume is (\d+)/)?.[1])
+  const original = volume()
+  const reader = by(ids.reader.page)
+  const track = by(ids.reader.scroller)
+  const top = () => track.evaluate((el) => el.scrollTop)
+  const pause = () => by(ids.sound.toggle).click()
+  const down = () => adb('input', 'keyevent', 'KEYCODE_VOLUME_DOWN')
+  const up = () => adb('input', 'keyevent', 'KEYCODE_VOLUME_UP')
+  try {
+    await by(ids.shelf.read).click()
+    await expect(reader).toHaveAttribute('data-state', 'ready', { timeout: 25000 })
+    await expect(reader).toHaveAttribute('data-layout', 'scroll')
+    const height = await page.evaluate(() => innerHeight)
+    await page.waitForTimeout(500)
+    const start = await top()
+    adb('input', 'keyevent', '--longpress', 'KEYCODE_VOLUME_DOWN')
+    await expect.poll(top).toBeGreaterThan(start + height * 0.7)
+    expect(await top()).toBeLessThan(start + height * 0.9)
+    expect(volume()).toBe(original)
+    up()
+    await expect.poll(top).toBeLessThan(start + 5)
+    expect(volume()).toBe(original)
+    console.log('PASS  竖屏音量减长按只前进一次，音量加退回，系统音量保持不变')
+    await by(ids.reader.barToggle).click()
+    await pause()
+    await expect(reader).toHaveAttribute('data-playback', 'playing')
+    await expect.poll(() => page.evaluate(async () => (await window.Capacitor.Plugins.YuiBookPlayer.getState()).playing), { timeout: 15000 }).toBe(true)
+    if (original > 0) down()
+    else up()
+    await expect.poll(volume).not.toBe(original)
+    await pause()
+    await expect(reader).toHaveAttribute('data-playback', 'paused')
+    const paused = await top()
+    const after = volume()
+    down()
+    await expect.poll(top).toBeGreaterThan(paused + height * 0.6)
+    expect(volume()).toBe(after)
+    console.log('PASS  播放录音时音量键交给系统，手动暂停后直接翻页')
+    adb('wm', 'user-rotation', 'lock', '1')
+    await expect.poll(() => page.evaluate(() => innerWidth > innerHeight)).toBe(true)
+    await expect(reader).toHaveAttribute('data-layout', /one|two/)
+    await page.waitForTimeout(650)
+    const pos = () => track.evaluate((el) => el.style.transform)
+    const first = await pos()
+    down()
+    await expect.poll(pos).not.toBe(first)
+    up()
+    await expect.poll(pos).toBe(first)
+    expect(volume()).toBe(after)
+    console.log('PASS  横屏分页前进和后退')
+  } finally {
+    adb('wm', 'user-rotation', 'free')
+    if (Number.isFinite(original)) adb('cmd', 'media_session', 'volume', '--stream', '3', '--set', String(original))
+    await device.close()
+  }
+}
+
 async function readAndBackFlow() {
-  const { device, page, by } = await coldStart()
+  // 翻页用例会留下录音进度和方向，独立验证系统返回与续播。
+  const { device, page, by } = await coldStart({ clearData: true })
   try {
     await by(ids.shelf.read).click()
     const reader = by(ids.reader.page)
     await expect(reader).toHaveAttribute('data-id', 'yume', { timeout: 20000 })
+    await expect(reader).toHaveAttribute('data-layout', 'scroll')
+    await expect(reader).toHaveAttribute('data-state', 'ready')
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const target = 'c001-0012'
     const sentence = by(ids.reader.sentence)
       .and(page.locator(`[data-id="${target}"]`))
       .last()
     const word = sentence.getByTestId(ids.reader.word).and(page.locator('[data-id="0"]'))
     await word.waitFor({ state: 'attached' })
-    await word.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    // 目标句放在书眉下面，等滚动和字体稳定后再点，避免把上文当成首句。
+    await word.evaluate((el) => {
+      const track = el.closest('[data-reader-track]')
+      const head = document.querySelector('[data-reader-header]')
+      track.scrollTop += el.getBoundingClientRect().top - (head?.getBoundingClientRect().bottom ?? 72) - 16
+    })
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
     await expect(word).toBeInViewport({ ratio: 0.9 })
     const text = await sentence.evaluate((el) => {
       const c = el.cloneNode(true)
@@ -38,6 +107,8 @@ async function readAndBackFlow() {
     // 第 1 次返回：关闭详解面板，留在阅读页
     adb('input', 'keyevent', 'KEYCODE_BACK')
     await expect(by(ids.reader.analysis)).toBeHidden()
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
+    await expect(word).toBeInViewport()
     await expect(reader).toBeVisible()
 
     // 第 2 次返回：退回书架并核对阅读进度
@@ -116,6 +187,8 @@ async function backgroundPlaybackAndMediaKeys({ text, target }) {
 
 async function main() {
   ensureSerial()
+  if (!process.argv.includes('--media-only')) await volumeFlow()
+  if (process.argv.includes('--volume-only')) return
   await backgroundPlaybackAndMediaKeys(await readAndBackFlow())
 }
 

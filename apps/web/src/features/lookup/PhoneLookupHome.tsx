@@ -29,6 +29,12 @@ const Home = styled('div')({
     gap: 12,
     minHeight: 66,
     flex: 'none',
+    '&[data-reading]': {
+      gap: 6,
+      paddingInline: 8,
+      '& h1': { fontSize: typeSize.title, fontWeight: 650, letterSpacing: 0, flex: 'none' },
+      '& .book-language': { paddingInline: 4, fontSize: typeSize.captionSmall, lineHeight: '18px', color: muted, overflowWrap: 'anywhere' },
+    },
     '& h1': { margin: 0, fontSize: typeSize.pageTitle, fontWeight: 720, lineHeight: 1.35, letterSpacing: '-.03em' },
     '& > button:last-child': { marginLeft: 'auto', '& svg': { transform: 'rotate(90deg)' } },
     '& .lang': { display: 'flex', alignItems: 'center', gap: 3, minHeight: 44, minWidth: 0, fontSize: typeSize.captionSmall, color: muted, '& span': ellipsis },
@@ -202,13 +208,24 @@ export interface SearchPosition {
   top: number
   limit: number
 }
-export function PhoneLookupHome({ draft, setDraft, inputRef, position, quote }: { quote?: import('react').ReactNode; draft: string; setDraft(value: string): void; inputRef: RefObject<HTMLTextAreaElement | null>; position: RefObject<SearchPosition> }) {
+interface PhoneLookupHomeProps {
+  reading: { book: Book; close(): void } | undefined
+  quote?: import('react').ReactNode
+  draft: string
+  setDraft(value: string): void
+  inputRef: RefObject<HTMLTextAreaElement | null>
+  position: RefObject<SearchPosition>
+}
+export function PhoneLookupHome({ draft, setDraft, inputRef, position, quote, reading }: PhoneLookupHomeProps) {
   const { t, i18n } = useTranslation(['lookup', 'common'])
   const preferred = useNativeLang()
   const language = useMenu()
   const sources = useMenu()
   const menu = useMenu()
-  const photo = useLookupPhoto()
+  const bookId = reading?.book.id ?? null
+  const code = reading?.book.record.explainLang ?? preferred
+  const languageName = nativeLanguages.find((l) => l.code === code)?.label ?? code
+  const photo = useLookupPhoto(bookId)
   const [focused, setFocused] = useState(false)
   const [manage, setManage] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -275,7 +292,7 @@ export function PhoneLookupHome({ draft, setDraft, inputRef, position, quote }: 
   }
   useBackLayer(!!draft || manage, exit)
   const submit = () => {
-    if (q) void lookup.ask(q)
+    if (q) void lookup.ask(q, { bookId })
   }
   const control = (
     <Pressable data-testid={ids.lookup.source} aria-haspopup="dialog" onClick={sources.open}>
@@ -295,12 +312,19 @@ export function PhoneLookupHome({ draft, setDraft, inputRef, position, quote }: 
   }
   return (
     <Home data-testid={ids.lookup.home}>
-      <header>
+      <header data-reading={reading ? '' : undefined}>
+        {reading && <IconButton testId={ids.lookup.close} icon="back" label={t('toReading')} onClick={reading.close} />}
         <h1>{t('title')}</h1>
-        <Pressable data-testid={ids.lookup.language} className="lang" aria-haspopup="dialog" aria-label={t('explainIn', { language: nativeLanguages.find((l) => l.code === preferred)?.label ?? preferred })} onClick={language.open}>
-          <span>{t('phone.language', { language: nativeLanguages.find((l) => l.code === preferred)?.label ?? preferred })}</span>
-          <Icon name="chevronDown" size={14} />
-        </Pressable>
+        {reading ? (
+          <span className="book-language" data-testid={ids.lookup.language}>
+            {t('bookLanguage', { language: languageName })}
+          </span>
+        ) : (
+          <Pressable data-testid={ids.lookup.language} className="lang" aria-haspopup="dialog" aria-label={t('explainIn', { language: languageName })} onClick={language.open}>
+            <span>{t('phone.language', { language: languageName })}</span>
+            <Icon name="chevronDown" size={14} />
+          </Pressable>
+        )}
         {manage ? (
           <Button testId={ids.lookup.historyDone} onClick={exit}>
             {t('phone.done')}

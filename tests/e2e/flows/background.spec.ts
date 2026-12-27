@@ -33,9 +33,14 @@ test.describe('关着后台播放', () => {
     await expect(reader.sentence('c001-0002')).toBeInViewport()
     expect(await plays(app)).toBe(before)
   })
-  test('书架上点播放就进书，从上次的地方念一次；不打开解释和设置，后退、前进、刷新都不会再念', async ({ app, page }) => {
+  test('书架上点播放就进书，从上次的地方念一次；不打开解释和设置，后退、前进、刷新都不会再念', async ({ app, page, services }) => {
+    services.pace = 0.4
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
     const reader = await app.openBook('rasho')
     await reader.toggleSound()
+    await app.speech.ai.click()
+    await expect.poll(() => plays(app)).toBe(1)
     await reader.sound.next.click()
     await reader.sound.next.click()
     await expect(reader.sentence('c001-0003')).toHaveAttribute('data-on', 'true')
@@ -47,7 +52,7 @@ test.describe('关着后台播放', () => {
     await app.shelf.playPreview.dblclick()
     await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await expect(reader.sentence('c001-0003')).toHaveAttribute('data-on', 'true')
-    expect((await app.heard()).slice(before)).toHaveLength(1)
+    await expect.poll(async () => (await app.heard()).slice(before)).toHaveLength(1)
     await expect(reader.analysis).toBeHidden()
     await expect(reader.sound.panel).toBeHidden()
 
@@ -63,8 +68,9 @@ test.describe('关着后台播放', () => {
     await expect(reader.root).toHaveAttribute('data-playback', 'paused')
     expect(await plays(app)).toBe(0)
   })
-  test('没有读过的书，从正文第一句开始念', async ({ app }) => {
+  test('没有读过的书，从正文第一句开始念', async ({ app, services }) => {
     await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
     await app.shelf.cover('oz').scrollIntoViewIfNeeded()
     const reader = await app.openBook('oz')
     await reader.back.click()
@@ -72,6 +78,9 @@ test.describe('关着后台播放', () => {
     await app.shelf.playPreview.click()
     await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await expect(reader.spoken).toHaveAttribute('data-on', 'true')
+    await app.speech.ai.click()
+    await expect.poll(() => plays(app)).toBeGreaterThan(0)
+    expect(services.count.said).toBeGreaterThan(0)
   })
   test('AI 朗读断网后在提示消失前离开书或换书，过时继续提示立即失效，书架不会播放或出现小播放条', async ({ app, page, services }) => {
     await app.start()
@@ -93,13 +102,14 @@ test.describe('关着后台播放', () => {
     expect(await app.heard()).toEqual([])
     await expect(app.mini.bar).toHaveCount(0)
 
-    // 正常留在书里点击“用系统朗读接着听”仍可使用，暂停和离开后再次保持安静
+    // 正常留在书里恢复网络后可以重试，暂停和离开后再次保持安静
     await app.shelf.read.click()
     await expect(reader.root).toHaveAttribute('data-id', 'rasho')
     await reader.toggleSound()
     await expect(app.undo).toBeVisible()
+    services.down = false
     await app.undo.click()
-    await expect.poll(async () => (await app.heard()).filter((x) => x.startsWith('朗读')).length).toBeGreaterThan(0)
+    await expect.poll(async () => (await app.heard()).filter((x) => x.startsWith('AI')).length).toBeGreaterThan(0)
     await expect(reader.root).toHaveAttribute('data-playback', 'playing')
     await reader.back.click()
     await expect(app.shelf.root).toBeVisible()
@@ -159,12 +169,16 @@ test.describe('开着后台播放', () => {
     await app.shelf.playPreview.click()
     await expect(app.mini.bar).toHaveAttribute('data-state', 'paused')
   })
-  test('书念完了，播放条自己收起来', async ({ app }) => {
+  test('书念完了，播放条自己收起来', async ({ app, services }) => {
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
+    services.pace = 0.04
     const reader = await app.openBook('oz')
     await reader.playInBackground()
     await reader.back.click()
     await app.shelf.menu('oz', 'Finish')
     await app.shelf.playPreview.click()
+    await app.speech.ai.click()
     await expect(app.mini.bar).toBeVisible()
     await expect(app.mini.bar).toBeHidden({ timeout: 15_000 })
   })

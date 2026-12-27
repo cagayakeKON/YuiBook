@@ -110,7 +110,7 @@ export class App extends Base {
   readonly speech = {
     ask: this.get(ids.player.askDialog),
     ai: this.get(ids.player.askAi),
-    system: this.get(ids.player.askSystem),
+    cancel: this.get(ids.player.askCancel),
     voices: this.get(ids.player.voiceDialog),
     voice: (name: string) => this.get(ids.player.voiceOption, name),
     trial: (name: string) => this.get(ids.player.voiceTrial, name),
@@ -205,7 +205,6 @@ export class App extends Base {
       await this.settings.section(id).click()
     },
     aiGroup: (id: 'text' | 'speech' | 'align') => this.get(ids.settings.aiGroup, id),
-    aiVoiceMode: (id: 'ai' | 'system') => this.get(ids.settings.aiVoiceMode, id),
     aiProvider: (id: 'openrouter' | 'deepgram') => this.get(ids.settings.aiProvider, id),
     aiUsage: this.get(ids.settings.aiUsage),
     sheet: this.get(ids.settings.sheet),

@@ -126,7 +126,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
       },
     }
   }
-  /** 念不了的几句。播放时用系统的声音，不因为它们停下 */
+  /** 准备时记下未能生成的句子，实际播放时按缺少音频处理 */
   let refused = ''
   let made = done
   const going = new Map<Wanted, Promise<{ w: Wanted; cost?: number; error?: unknown }>>()

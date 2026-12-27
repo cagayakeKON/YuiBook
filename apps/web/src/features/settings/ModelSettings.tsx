@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { type ModelUse, setSettings, useSettings } from '../../data/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
-import { chosenModel, defaultModel, modelName, SYSTEM_VOICE, USES } from '../../engine/models.ts'
+import { chosenModel, defaultModel, modelName, USES } from '../../engine/models.ts'
 import { catalog, keyStatus, loadCatalog, openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
@@ -48,7 +48,7 @@ const DesktopRow = styled('div')({
 function useTrouble(use: ModelUse, id: string): string | null {
   const { t } = useTranslation('settings')
   const { state, all, models } = useStore(catalog[use === 'hear' ? 'text' : use])
-  if (use === 'hear' || state !== 'ready' || id === SYSTEM_VOICE) return null
+  if (use === 'hear' || state !== 'ready') return null
   if (!all.has(id)) return t('models.gone')
   const ends = models.find((m) => m.id === id)?.ends
   return ends ? t('models.ends', { date: new Date(`${ends}T00:00`) }) : null
@@ -62,7 +62,7 @@ function UseRow({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) 
   const provider = use === 'hear' ? 'deepgram' : 'openrouter'
   const state = useStore(provider === 'deepgram' ? deepgram.connection : openrouter.connection, keyStatus)
   if (desktop) {
-    const showKey = state !== 'ready' && state !== 'checking' && id !== SYSTEM_VOICE
+    const showKey = state !== 'ready' && state !== 'checking'
     return (
       <DesktopRow>
         <div>
@@ -79,7 +79,7 @@ function UseRow({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) 
         </div>
         <Pressable className="model" data-testid={ids.settings.model} data-id={use} data-model={id} data-return={`model:${use}`} onClick={() => pickModel(use)}>
           <span>
-            {modelName(model, t('models.system'))}
+            {modelName(model)}
             {id === defaultModel(use).id && <i>{t('models.default')}</i>}
             {trouble && <small className="wrong">{trouble}</small>}
           </span>
@@ -97,7 +97,7 @@ function UseRow({ use, desktop = false }: { use: ModelUse; desktop?: boolean }) 
         <span className="what">
           <b>{t(`models.${use}.name`)}</b>
           <span className="now">
-            {modelName(model, t('models.system'))}
+            {modelName(model)}
             {id === defaultModel(use).id && <i>{`\u00a0·\u00a0${t('models.default')}`}</i>}
           </span>
           {trouble && <small className="wrong">{trouble}</small>}
