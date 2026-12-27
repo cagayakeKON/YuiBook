@@ -49,6 +49,8 @@ data class TransferJobSpec(
     val handle: String = "",
     val inputDigest: String = "",
     val otherJson: String = "",
+    val progressBase: Long = 0,
+    val bookBytes: Long = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("jobId", jobId)
@@ -71,6 +73,8 @@ data class TransferJobSpec(
         put("status", status)
         put("errorCode", errorCode)
         put("doneBytes", doneBytes)
+        put("progressBase", progressBase)
+        put("bookBytes", bookBytes)
         put("updatedAt", updatedAt)
         if (handle.isNotEmpty()) put("handle", handle)
         if (inputDigest.isNotEmpty()) put("inputDigest", inputDigest)
@@ -108,6 +112,8 @@ data class TransferJobSpec(
                 status = obj.optString("status", "pending"),
                 errorCode = obj.optString("errorCode", ""),
                 doneBytes = obj.optLong("doneBytes", 0L),
+                progressBase = obj.optLong("progressBase", 0L).coerceAtLeast(0L),
+                bookBytes = obj.optLong("bookBytes", 0L).coerceAtLeast(0L),
                 updatedAt = obj.optLong("updatedAt", 0L),
                 handle = obj.optString("handle", ""),
                 inputDigest = obj.optString("inputDigest", ""),

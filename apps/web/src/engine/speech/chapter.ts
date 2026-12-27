@@ -2,8 +2,8 @@ import { type Book, type Chapter, cloud, getData, loadAround, type SoundTable } 
 import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
 import { bookTitleOf, buildNativeSpeechRequestItem, currentSpeechModelId, handoffNativeAiBatch, type SerializableSpeechItem, speechResponseFormatOf, speechStyleOf } from '../android/index.ts'
 import { costOf, type Price } from '../models.ts'
-import { type Progress, queue, type Runner } from '../queue/index.ts'
-import { codeOf } from '../send.ts'
+import { type Preview, type Progress, queue, type Runner } from '../queue/index.ts'
+import { codeOf, retrySchedule } from '../send.ts'
 import { isSilent, sentencePrefix, sentenceWanted, speechFolder, type Wanted } from './key.ts'
 import { isOwnFault, type Sounds } from './sounds.ts'
 
@@ -69,7 +69,7 @@ export interface ChapterTools {
   stayAwake(): () => void
 }
 /** 从还没有的那几句接着做 */
-export async function openChapter(id: string, { sounds, table, stayAwake }: ChapterTools, running: () => boolean = () => true): Promise<Runner | null> {
+export async function openChapter(id: string, { sounds, table, stayAwake }: ChapterTools, running: () => boolean = () => true, manualResume?: boolean): Promise<Runner | null> {
   const aim = readSpeechJob(id)
   const found = aim && (await linesOf(aim.bookId, aim.chapterId, aim.voice))
   if (!aim || !found?.lines.length) return null
@@ -87,7 +87,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
       async close() {
         sleep()
       },
-      async step() {
+      async step(preview) {
         if (phase === 'done' || !running()) return null
         const model = currentSpeechModelId()
         const responseFormat = speechResponseFormatOf(model)
@@ -116,6 +116,9 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
           items: nativeItems,
           speechItems,
           running,
+          manualResume,
+          progressBase: done,
+          progress: (activity, received) => preview?.({ done: done + received, total: all.length, activity }),
         })
         if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('speech.bad')
         if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
@@ -129,6 +132,12 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
   /** 准备时记下未能生成的句子，实际播放时按缺少音频处理 */
   let refused = ''
   let made = done
+  let report: Preview | undefined
+  let retryAt: number | undefined
+  const onRetry = retrySchedule((time) => {
+    retryAt = time
+    report?.({ activity: { stage: 'speech', retryAt } })
+  })
   const going = new Map<Wanted, Promise<{ w: Wanted; cost?: number; error?: unknown }>>()
   const sleep = stayAwake()
   const progress = (cost = 0): Progress => ({ done, total: all.length, cost })
@@ -140,14 +149,16 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
       done += rest.filter((r) => r.cost !== undefined).length
       return progress(rest.reduce((sum, r) => sum + (r.cost ?? 0), 0))
     },
-    async step() {
+    async step(preview) {
       if (getData().library.book(bookId)?.record.removedAt !== null) return null
+      report = preview
+      preview?.({ done, total: all.length, activity: { stage: 'speech', retryAt } })
       while (going.size < AT_ONCE) {
         const w = todo.shift()
         if (!w) break
         going.set(
           w,
-          sounds.store(w, since).then(
+          sounds.store(w, since, onRetry).then(
             (cost) => ({ w, cost }),
             (error) => ({ w, error }),
           ),
@@ -169,6 +180,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
       }
       if (!made) throw new Error(refused)
       await table.markQuiet(found.quiet)
+      preview?.({ activity: { stage: 'join' } })
       // 都有了，接成一个文件。锁屏时才能一直放下去
       await table.join(
         all.map((w) => w.key),
@@ -182,7 +194,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
 
 /** 登记“生成一章”怎么做。要在 queue.start() 以前 */
 export function registerSpeech(tools: Omit<ChapterTools, 'stayAwake'> & Partial<ChapterTools>): void {
-  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }, running) => openChapter(id, { stayAwake, ...tools }, running) })
+  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }, running, manual) => openChapter(id, { stayAwake, ...tools }, running, manual) })
 }
 export const startSpeech = (aim: Aim, plan: Pick<SpeechPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: speechJob(aim), kind: 'speech', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 

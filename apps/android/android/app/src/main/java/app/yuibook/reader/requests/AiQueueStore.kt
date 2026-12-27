@@ -18,6 +18,7 @@ data class AiQueueEvent(
     val total: Int,
     val reason: String = "",
     val space: String = "",
+    val activity: AiActivity = AiActivity(),
 )
 
 /**
@@ -29,6 +30,10 @@ data class AiQueueEvent(
 object AiQueueStore {
     private val pausedJobs = ConcurrentHashMap.newKeySet<String>()
     private val cancelledJobs = ConcurrentHashMap.newKeySet<String>()
+    private val active = ConcurrentHashMap<String, AiActivity>()
+    fun activity(manifest: AiBatchManifest): AiActivity =
+        if (manifest.status == "running") active[key(manifest.space, manifest.jobId)] ?: AiActivity() else AiActivity()
+
     private val listeners = CopyOnWriteArrayList<(AiQueueEvent) -> Unit>()
 
     fun addListener(listener: (AiQueueEvent) -> Unit) {
@@ -40,6 +45,8 @@ object AiQueueStore {
     }
 
     fun emit(event: AiQueueEvent) {
+        val k = key(event.space, event.jobId)
+        if (event.state == "running") active[k] = event.activity else active.remove(k)
         for (l in listeners) {
             try {
                 l(event)
@@ -73,8 +80,10 @@ object AiQueueStore {
     private fun manifestFile(context: Context, space: String, jobId: String): File =
         File(jobDir(context, space, jobId), "manifest.json")
 
+    @Synchronized
     fun saveManifest(context: Context, manifest: AiBatchManifest) {
         val k = key(manifest.space, manifest.jobId)
+        active.remove(k)
         pausedJobs.remove(k)
         cancelledJobs.remove(k)
         val existing = loadManifest(context, manifest.space, manifest.jobId)
@@ -96,6 +105,7 @@ object AiQueueStore {
         manifestFile(context, manifest.space, manifest.jobId).writeText(manifest.toJson().toString())
     }
 
+    @Synchronized
     fun updateStatus(
         context: Context,
         space: String,
@@ -106,6 +116,8 @@ object AiQueueStore {
     ) {
         val current = loadManifest(context, space, jobId) ?: return
         if (current.space != space) return
+        if (status != "pending" && (current.status == "cancelled" || (current.status == "paused_user" && status != "cancelled"))) return
+        if (status != "running") active.remove(key(space, jobId))
         val next = current.copy(
             status = status,
             errorReason = errorReason,
@@ -115,6 +127,7 @@ object AiQueueStore {
         manifestFile(context, space, jobId).writeText(next.toJson().toString())
     }
 
+    @Synchronized
     fun loadManifest(context: Context, space: String, jobId: String): AiBatchManifest? {
         val f = try {
             manifestFile(context, space, jobId)
@@ -130,6 +143,7 @@ object AiQueueStore {
         }
     }
 
+    @Synchronized
     fun listManifests(context: Context, space: String? = null): List<AiBatchManifest> =
         rootDir(context).listFiles { f -> f.isDirectory }
             ?.mapNotNull { dir ->
@@ -164,6 +178,7 @@ object AiQueueStore {
 
     fun drop(context: Context, space: String, jobId: String) {
         val k = key(space, jobId)
+        active.remove(k)
         pausedJobs.remove(k)
         cancelledJobs.remove(k)
         try {

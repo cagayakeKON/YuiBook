@@ -294,6 +294,8 @@ class TransferPlugin : Plugin() {
             localPath = targetFile.absolutePath,
             mimeType = mimeType,
             totalBytes = totalBytes,
+            progressBase = call.data.optLong("progressBase", 0L).coerceAtLeast(0L),
+            bookBytes = call.data.optLong("bookBytes", 0L).coerceAtLeast(0L),
             parts = parts,
             epoch = epoch,
             seq = seq,
@@ -478,6 +480,7 @@ class TransferPlugin : Plugin() {
         val space = call.getString("space", "") ?: ""
         val jobId = call.getString("jobId")?.trim().orEmpty()
         val ok = jobId.isNotEmpty() && TransferStore.ack(context, space, jobId)
+        if (ok) NotifyManager.cancel(context, jobId, space, "result:transfer")
         call.resolve(JSObject().put("ok", ok))
     }
 

@@ -3,9 +3,9 @@ import { handleFailure } from '../../errors.ts'
 import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
 import { bookTitleOf, buildNativeExplainRequestItem, currentExplainModelId, handoffNativeAiBatch, type SerializableExplainItem, toSerializableExplainItem } from '../android/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
-import { type Progress, queue, type Runner } from '../queue/index.ts'
+import { type Preview, type Progress, queue, type Runner } from '../queue/index.ts'
 import { readPaid, explanationWrites as writes } from '../save.ts'
-import { codeOf } from '../send.ts'
+import { codeOf, retrySchedule } from '../send.ts'
 import type { Ask } from './ask.ts'
 import { makeBatch, optionalWords, refusedRow } from './make.ts'
 import type { Names } from './names.ts'
@@ -98,7 +98,7 @@ const bookNow = (bookId: string) => {
   return book?.record.removedAt === null ? book : undefined
 }
 /** 从还没有的那几句接着做：正在读的地方往后，最后补前面的 */
-export async function openExplain(id: string, { ask: request, table, names, keep, stayAwake, now = Date.now }: ExplainChapterTools, running: () => boolean = () => true): Promise<Runner | null> {
+export async function openExplain(id: string, { ask: request, table, names, keep, stayAwake, now = Date.now }: ExplainChapterTools, running: () => boolean = () => true, manualResume?: boolean): Promise<Runner | null> {
   const aim = readExplainJob(id)
   if (!aim) return null
   const { bookId, native, speed, since } = aim
@@ -156,11 +156,12 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         release()
         sleep()
       },
-      async step() {
+      async step(preview) {
         if (phase === 'done' || !running()) return null
         const book = bookNow(bookId)
         if (!book || book.record.explainLang !== native) return null
         const model = currentExplainModelId()
+        preview?.({ activity: { stage: 'names' } })
         const nativeItems = []
         const explainItems: SerializableExplainItem[] = []
         for (let i = 0; i < todo.length; i++) {
@@ -190,6 +191,8 @@ export async function openExplain(id: string, { ask: request, table, names, keep
           items: nativeItems,
           explainItems,
           running,
+          manualResume,
+          progress: (activity, done, total) => preview?.({ activity: { ...activity, units: { done, total } } }),
         })
         if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('explain.bad')
         if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
@@ -222,10 +225,16 @@ export async function openExplain(id: string, { ask: request, table, names, keep
     return book?.record.explainLang === native && !book.explanationState
   }
   const active = () => !closed && running() && current() && !writes.blocked(group)
+  let report: Preview | undefined
+  let retryAt: number | undefined
+  const onRetry = retrySchedule((time) => {
+    retryAt = time
+    report?.({ activity: { stage: 'explain', retryAt } })
+  })
   const ask: Ask = async (prompt, how, onText) => {
     writes.check(group)
     if (!active()) throw new Error('stopped')
-    return request(prompt, { ...how, running: active }, onText)
+    return request(prompt, { ...how, running: active, onRetry }, onText)
   }
   const news: News[] = []
   let wake: (() => void) | null = null
@@ -349,12 +358,13 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       for (const it of news) done += it.done
       return progress(news.reduce((sum, it) => sum + it.cost, 0))
     },
-    async step() {
+    async step(preview) {
       const latest = bookNow(bookId)
       if (!running() || latest?.record.explainLang !== native) return null
       if (latest.explanationState) throw new Error('storage.cache')
       if (!news.length) writes.check(group)
       if (!named && todo.length) {
+        preview?.({ activity: { stage: 'names' } })
         named = true
         const book = bookNow(bookId)
         // 问不到也不要紧，前面几句里多半看得出是谁
@@ -369,6 +379,8 @@ export async function openExplain(id: string, { ask: request, table, names, keep
             : 0,
         )
       }
+      report = preview
+      preview?.({ activity: { stage: 'explain', retryAt } })
       while (!news.length && busy.size < AT_ONCE && todo.length && active()) {
         const batch = todo.shift()
         if (!batch) break
@@ -393,6 +405,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       }
       if (busy.size || todo.length) return progress(0)
       if (reason && (!made || reason !== 'content')) throw new Error(reason)
+      preview?.({ activity: { stage: 'save' } })
       // 没有字的句子也记一行，不用读正文就数得清一章做完没有
       const quiet = all.filter((s) => !hasLetters(s.text) && !have.has(keyOf(s)))
       if (quiet.length) await table.put(quiet.map((s) => ({ key: keyOf(s), bookId, native, sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, translation: s.text, structure: '', words: [], phrases: [], grammar: [], model: '', prompt: 0, flex: false, cost: 0, madeAt: now() })))
@@ -430,7 +443,7 @@ export function registerExplain(tools: Omit<ExplainChapterTools, 'stayAwake'> & 
       if (!matchesLanguage(job)) queue.pause(job.id)
     }
   })
-  queue.register('explain', { lane: 'paid', canRun: matchesLanguage, hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running) => openExplain(id, { stayAwake, ...tools }, running) })
+  queue.register('explain', { lane: 'paid', canRun: matchesLanguage, hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running, manual) => openExplain(id, { stayAwake, ...tools }, running, manual) })
 }
 export const startExplain = (aim: ExplainAim, plan: Pick<ExplainPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: explainJob(aim), kind: 'explain', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 /** 弹性档没有空位时，换成快的接着做。做好的都还在 */

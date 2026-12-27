@@ -8,6 +8,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import app.yuibook.reader.BuildConfig
 import app.yuibook.reader.notify.NotifyManager
+import app.yuibook.reader.notify.TaskText
 import app.yuibook.reader.vault.SecureVault
 
 /**
@@ -29,22 +30,10 @@ class AiQueueWorker(
             status == "pending" || status == "waiting_network" || status == "running"
     }
 
-    private fun foregroundInfo(manifest: AiBatchManifest, done: Int, total: Int): ForegroundInfo {
-        val label = when (manifest.kind) {
-            "speech" -> "Generating audio ($done/$total)"
-            "align" -> "Aligning audiobook ($done/$total)"
-            else -> "Analyzing book ($done/$total)"
-        }
+    private fun foregroundInfo(manifest: AiBatchManifest, done: Int, activity: AiActivity): ForegroundInfo {
         val notification = NotifyManager.buildProgressNotification(
-            context = applicationContext,
-            jobId = manifest.jobId,
-            kind = "ai",
-            title = manifest.title,
-            body = label,
-            done = done,
-            total = total.coerceAtLeast(1),
-            allowPause = true,
-            space = manifest.space,
+            applicationContext, manifest.jobId, "ai", manifest.title,
+            TaskText.of(applicationContext).ai(manifest, done, activity), space = manifest.space,
         )
         val id = NotifyManager.notificationIdFor(NotifyManager.scopedTag("ai", manifest.space, manifest.jobId))
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -62,7 +51,7 @@ class AiQueueWorker(
 
         val initialDone = AiQueueStore.countDone(manifest)
         try {
-            setForeground(foregroundInfo(manifest, initialDone, manifest.items.size))
+            setForeground(foregroundInfo(manifest, initialDone, AiActivity()))
         } catch (_: Exception) {}
 
         AiQueueStore.updateStatus(applicationContext, space, jobId, status = "running", errorReason = "")
@@ -77,7 +66,18 @@ class AiQueueWorker(
         } else {
             AiEndpoints::resolve
         }
+        var completed = initialDone
+        var current = AiActivity()
+        val lock = Any()
+        fun update(count: Int? = null, activity: AiActivity? = null) = synchronized(lock) {
+            if (isStopped) return@synchronized
+            if (count != null) completed = maxOf(completed, count)
+            if (activity != null) current = activity
+            AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "running", completed, 0, manifest.items.size, space = manifest.space, activity = current))
+            setForegroundAsync(foregroundInfo(manifest, completed, current))
+        }
         val runner = AiBatchRunner(
+            onActivity = { update(activity = it) },
             keyProvider = { service ->
                 val rec = vault.getSecretRecord(service, manifest.space)
                 val expectedVer = manifest.expectedCredentialVersion(service)
@@ -85,47 +85,33 @@ class AiQueueWorker(
             },
             endpointResolver = resolver,
         )
-        var lastReported = -1
 
         val result = runner.run(
             manifest = manifest,
             isPaused = { AiQueueStore.isPaused(applicationContext, space, jobId) },
             isCancelled = { AiQueueStore.isCancelled(applicationContext, space, jobId) },
             isTimedOut = { isStopped },
-            onProgress = { done, total ->
-                AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "running", done, 0, total, space = manifest.space))
-                if (done != lastReported) {
-                    lastReported = done
-                    setForegroundAsync(foregroundInfo(manifest, done, total))
-                }
-            },
+            onProgress = { done, _ -> update(count = done) },
         )
 
+        // 手动暂停与取消已由入口落盘。迟到的请求仍保留输出，不能把停止状态改成完成。
+        if (isStopped || AiQueueStore.isPaused(applicationContext, space, jobId) || AiQueueStore.isCancelled(applicationContext, space, jobId)) return Result.success()
+        fun alert(key: String) = NotifyManager.taskResult(applicationContext, jobId, manifest.title, key, space, "ai")
         return when (result.reason) {
             AiStopReason.COMPLETED -> {
                 AiQueueStore.updateStatus(applicationContext, space, jobId, status = "done", errorReason = "", failedCount = 0)
+                alert(when (manifest.kind) {
+                    "align" -> "notify.align"
+                    "speech" -> "notify.speech"
+                    else -> "notify.explain"
+                })
                 AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "done", result.done, 0, result.total, space = manifest.space))
-                NotifyManager.showResult(
-                    applicationContext,
-                    jobId,
-                    manifest.title,
-                    if (manifest.kind == "speech") "Audio generation complete" else "Analysis complete",
-                    space = manifest.space,
-                    kind = "ai",
-                )
                 Result.success()
             }
             AiStopReason.PARTIAL_FAILED -> {
                 AiQueueStore.updateStatus(applicationContext, space, jobId, status = "failed", errorReason = "partial", failedCount = result.failed)
+                alert("notify.partial")
                 AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "failed", result.done, result.failed, result.total, "partial", space = manifest.space))
-                NotifyManager.showResult(
-                    applicationContext,
-                    jobId,
-                    manifest.title,
-                    "Paused: some items failed (${result.failed}/${result.total})",
-                    space = manifest.space,
-                    kind = "ai",
-                )
                 Result.failure()
             }
             AiStopReason.PAUSED -> {
@@ -145,19 +131,19 @@ class AiQueueWorker(
             }
             AiStopReason.AUTH_FAILED -> {
                 AiQueueStore.updateStatus(applicationContext, space, jobId, status = "failed", errorReason = "auth", failedCount = result.failed)
+                alert("notify.auth")
                 AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "failed", result.done, result.failed, result.total, "auth", space = manifest.space))
-                NotifyManager.showResult(applicationContext, jobId, manifest.title, "Paused: API key error", space = manifest.space, kind = "ai")
                 Result.failure()
             }
             AiStopReason.BALANCE_EXHAUSTED -> {
                 AiQueueStore.updateStatus(applicationContext, space, jobId, status = "failed", errorReason = "balance", failedCount = result.failed)
+                alert("notify.balance")
                 AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "failed", result.done, result.failed, result.total, "balance", space = manifest.space))
-                NotifyManager.showResult(applicationContext, jobId, manifest.title, "Paused: API balance exhausted", space = manifest.space, kind = "ai")
                 Result.failure()
             }
             AiStopReason.NETWORK_RETRY -> {
-                AiQueueStore.updateStatus(applicationContext, space, jobId, status = "waiting_network", errorReason = "network", failedCount = result.failed)
-                AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "waiting_network", result.done, result.failed, result.total, "network", space = manifest.space))
+                AiQueueStore.updateStatus(applicationContext, space, jobId, status = "waiting_network", errorReason = result.message, failedCount = result.failed)
+                AiQueueStore.emit(AiQueueEvent(jobId, manifest.bookId, manifest.kind, "waiting_network", result.done, result.failed, result.total, result.message, space = manifest.space))
                 Result.retry()
             }
         }

@@ -130,7 +130,8 @@
     "startAssisted": "识别并辅助判断",
     "assist": "OpenRouter 辅助判断（可选）",
     "assistDetail": "仅在本次任务遇到模糊片段时，将该句、相邻原文和相关识别词发给 {{model}}。不发录音。按实际用量另付，金额暂时未知。",
-    "progress": "总进度 {{percent, percent}} · 识别 {{heard}}/{{pieces}} 段 · 对齐 {{count}}/{{total}} 章 · 看任务"
+    "progress": "{{detail}} · 看任务",
+    "resumeAndroid": "请保持应用打开，直到录音分段准备好。交给系统的语音识别可以在锁屏后继续，回来后会接着比对正文。"
   },
   "ai": "AI 朗读",
   "aiHint": "读过的存到本机，重听不收费",

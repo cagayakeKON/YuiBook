@@ -1,6 +1,7 @@
 import { isAndroidNative } from './bridge.ts'
 
 export interface YuiBookNotifyPlugin {
+  setLanguage?(options: { language: string }): Promise<void>
   checkPermission(): Promise<{ granted: boolean }>
   requestPermission(): Promise<{ granted: boolean }>
   showResult(options: { tag: string; title: string; body: string }): Promise<{ ok: boolean }>
@@ -10,6 +11,11 @@ export interface YuiBookNotifyPlugin {
 function notifyPlugin(): YuiBookNotifyPlugin | null {
   if (!isAndroidNative() || typeof window === 'undefined') return null
   return (window as unknown as { Capacitor?: { Plugins?: { YuiBookNotify?: YuiBookNotifyPlugin } } }).Capacitor?.Plugins?.YuiBookNotify ?? null
+}
+
+/** 也供进程重启后的 Worker 使用。旧版本没有这个方法。 */
+export async function setNotificationLanguage(language: string): Promise<void> {
+  await notifyPlugin()?.setLanguage?.({ language })
 }
 
 let askedOnce = false

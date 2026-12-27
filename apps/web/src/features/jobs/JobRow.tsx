@@ -4,10 +4,10 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { faceOf, type Job, type JobKind, useData } from '../../data/index.ts'
 import { hurry, readExplainJob } from '../../engine/explain/index.ts'
-import { isShared, percentDone, queue } from '../../engine/queue/index.ts'
+import { queue } from '../../engine/queue/index.ts'
 import { readSpeechJob } from '../../engine/speech/index.ts'
-import { chaptersOf } from '../../engine/text/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
+import { describeJob } from '../../i18n/job.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
@@ -61,22 +61,9 @@ function whyFailed(code: string, t: TFunction<'jobs'>): string {
   if ((who === 'openrouter' || who === 'deepgram') && (what === 'refused' || what === 'busy')) return t(`failed.${what}`, { service: serviceNames[who] })
   return t('failed.other')
 }
-/** 做到哪里了，或者为什么停着 */
-function detailOf(job: Job, t: TFunction<'jobs'>): string {
-  const percent = percentDone(job)
-  if (job.state === 'waiting') return t('next')
-  if (job.state === 'paused') return t(isShared(job.error) ? 'waitingForService' : 'stoppedAt', { percent })
-  if (job.state === 'failed') return whyFailed(job.error ?? '', t)
-  if (job.state === 'done') return t('finished')
-  if (job.kind === 'upload' || job.kind === 'download') return t('moving', { done: job.done, total: job.total })
-  if (job.kind !== 'import') return t('at', { percent })
-  const chapters = chaptersOf(job)
-  return chapters.done < chapters.total ? t('importAt', { percent, ...chapters }) : t('importPictures', { percent })
-}
-
 /** 一件事：哪本书、在做什么、做到哪里、花了多少 */
 export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
-  const { t } = useTranslation(['jobs', 'common'])
+  const { t, i18n } = useTranslation(['jobs', 'common'])
   const go = useGo()
   const menu = useMenu()
   const book = useData((s) => s.library.book(job.bookId))
@@ -88,6 +75,7 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
   const chapter = aim && book && book.chapters.length > 1 ? book.chapters.find((c) => c.id === aim.chapterId) : undefined
   const chapterTitle = useChapterTitle()
   const { id, kind, state, cost } = job
+  const status = describeJob(job, t as unknown as TFunction<'jobs'>, i18n.language)
   const cancel = (what: Exclude<JobKind, 'upload'>) => {
     const undo = queue.cancel(id)
     toast(t(`cancelled.${what}`), { label: t('common:action.undo'), run: undo })
@@ -114,11 +102,19 @@ export function JobRow({ job, onLeave }: { job: Job; onLeave(): void }) {
         {state === 'done' ? <IconButton testId={ids.jobs.clear} size="medium" icon="close" label={t('clear')} onClick={() => queue.drop(id)} /> : <IconButton testId={ids.jobs.more} size="medium" icon="more" label={t('common:action.moreOf', { title: t(`kind.${kind}`) })} onClick={menu.open} />}
       </div>
       <div className="detail">
-        {state !== 'waiting' && state !== 'done' && <Bar percent={percentDone(job)} idle={state !== 'running'} />}
         <small>
-          <span className="state">{detailOf(job, t as unknown as TFunction<'jobs'>)}</span>
+          <span className="state" data-testid={ids.jobs.stage} data-stage={state === 'running' ? job.activity?.stage : state}>
+            {status.label}
+          </span>
           {cost > 0 && <span style={{ whiteSpace: 'nowrap' }}>{t('spent', { cost })}</span>}
         </small>
+        {(state === 'running' || (state !== 'done' && status.percent !== null)) && <Bar percent={status.percent} idle={state !== 'running'} />}
+        {status.detail && (
+          <small data-testid={ids.jobs.progress} data-percent={status.percent ?? undefined}>
+            {status.detail}
+          </small>
+        )}
+        {state === 'failed' && <small data-testid={ids.jobs.reason}>{whyFailed(job.error ?? '', t as unknown as TFunction<'jobs'>)}</small>}
         {mismatch && state !== 'done' && <small>{t('switchBack', { language: label ?? native })}</small>}
         {!mismatch && job.error === 'explain.full' && (
           <Button testId={ids.jobs.hurry} variant="tonal" onClick={() => hurry(id)} sx={{ justifySelf: 'start' }}>

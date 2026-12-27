@@ -93,3 +93,13 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// 和应用共用任务文案。系统单独唤醒 Worker 时 WebView 可能尚未启动。
+def taskLocales = tasks.register("copyTaskLocales", Copy) {
+    from("../../../../packages/locales") {
+        include "zh-Hans/jobs.json", "en/jobs.json"
+    }
+    into layout.buildDirectory.dir("generated/taskLocales")
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir("generated/taskLocales").get().asFile)
+preBuild.dependsOn(taskLocales)

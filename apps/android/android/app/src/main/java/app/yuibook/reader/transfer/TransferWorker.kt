@@ -7,6 +7,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import app.yuibook.reader.notify.NotifyManager
+import app.yuibook.reader.notify.TaskText
 import app.yuibook.reader.vault.SecureVault
 
 /**
@@ -23,16 +24,14 @@ class TransferWorker(
         const val KEY_JOB_ID = "jobId"
     }
 
-    private fun foregroundInfo(spec: TransferJobSpec, donePercent: Int): ForegroundInfo {
+    private fun foregroundInfo(spec: TransferJobSpec, bytes: Long): ForegroundInfo {
         val notification = NotifyManager.buildProgressNotification(
             context = applicationContext,
             jobId = spec.jobId,
             kind = "transfer",
             title = spec.title,
-            body = if (spec.direction == "download") "Downloading ($donePercent%)" else "Uploading ($donePercent%)",
-            done = donePercent,
-            total = 100,
-            allowPause = true,
+            progress = TaskText.of(applicationContext).transfer(spec, bytes),
+            allowCancel = spec.direction != "upload",
             space = spec.space,
         )
         val id = NotifyManager.notificationIdFor(NotifyManager.scopedTag("transfer", spec.space, spec.jobId))
@@ -50,7 +49,7 @@ class TransferWorker(
         if (spec.status == "cancelled" || spec.status == "paused" || spec.status == "done" || spec.status == "failed") return Result.success()
 
         try {
-            setForeground(foregroundInfo(spec, 0))
+            setForeground(foregroundInfo(spec, spec.doneBytes))
         } catch (_: Exception) {}
 
         val session = SecureVault.getInstance(applicationContext).getSession(spec.server, spec.space)
@@ -62,22 +61,14 @@ class TransferWorker(
             TransferStore.emit(
                 TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "failed", 0, spec.totalBytes, errorCode = "signedOut", space = spec.space),
             )
-            NotifyManager.showResult(applicationContext, spec.jobId, spec.title, "Sign-in required to continue transfer", space = spec.space, kind = "transfer")
+            NotifyManager.taskResult(applicationContext, spec.jobId, spec.title, "notify.signedOut", spec.space, "transfer")
             return Result.failure()
         }
 
         TransferStore.updateStatus(applicationContext, spec.space, spec.jobId, status = "running", errorCode = "")
         val auth = TransferAuth(spec.server, session!!.accountId, session.token)
         val engine = TransferEngine()
-        var lastPct = -1
-        val onProgress: (Long, Long) -> Unit = { done, total ->
-            TransferStore.emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", done, total, space = spec.space))
-            val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
-            if (pct != lastPct) {
-                lastPct = pct
-                setForegroundAsync(foregroundInfo(spec, pct))
-            }
-        }
+        val onProgress = TransferStore.reporter(applicationContext, spec) { bytes -> setForegroundAsync(foregroundInfo(spec, bytes)) }
 
         val outcome = if (spec.direction == "download") {
             engine.download(
@@ -127,7 +118,7 @@ class TransferWorker(
                     ),
                 )
                 if (spec.direction == "download") {
-                    NotifyManager.showResult(applicationContext, spec.jobId, spec.title, "Download complete", space = spec.space, kind = "transfer")
+                    NotifyManager.taskResult(applicationContext, spec.jobId, spec.title, "notify.download", spec.space, "transfer")
                 }
                 Result.success()
             }
@@ -167,7 +158,11 @@ class TransferWorker(
                     TransferStore.emit(
                         TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "failed", 0, spec.totalBytes, errorCode = outcome.code, space = spec.space),
                     )
-                    NotifyManager.showResult(applicationContext, spec.jobId, spec.title, outcome.message, space = spec.space, kind = "transfer")
+                    NotifyManager.taskResult(applicationContext, spec.jobId, spec.title, when (outcome.code) {
+                        "full" -> "notify.full"
+                        "signedOut" -> "notify.signedOut"
+                        else -> "notify.transfer"
+                    }, spec.space, "transfer")
                     Result.failure()
                 }
             }

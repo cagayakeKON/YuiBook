@@ -50,7 +50,15 @@ function checkLocales() {
   }
   problems.push(...checkTerms(read('terms'), holes))
   const keys = Object.entries(base).flatMap(([ns, entries]) => entries.map(([key]) => `${ns}:${key}`))
-  problems.push(...checkTranslations(web, keys))
+  // Android 通知从 jobs.json 生成。直接检查 Kotlin 引用，漏翻和闲置文案同样报错。
+  const native = join(root, 'apps/android/android/app/src/main/java/app/yuibook/reader')
+  const notifications = new Set()
+  for (const file of readdirSync(native, { recursive: true })) {
+    if (!file.endsWith('.kt')) continue
+    const source = readFileSync(join(native, file), 'utf8')
+    for (const [, key] of source.matchAll(/"(notify\.\w+)"/g)) notifications.add(`jobs:${key}`)
+  }
+  problems.push(...checkTranslations(web, keys, notifications))
   return problems
 }
 

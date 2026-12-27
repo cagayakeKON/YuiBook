@@ -8,6 +8,7 @@ import { deepgram } from '../../engine/deepgram/index.ts'
 import { modelFor } from '../../engine/models.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { clock } from '../../engine/time.ts'
+import { hasNativeAiQueue } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { BookText, Button, CheckRow, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
@@ -117,7 +118,7 @@ function Form({ book }: { book: Book }) {
           <Assist>
             <CheckRow testId={ids.sound.alignAssist} id="assist" title={t('align.assist')} detail={t('align.assistDetail', { model: modelFor('decide').name })} disabled={askKey !== 'on'} checked={asks} onChange={setAssist} />
           </Assist>
-          <FootNote sx={{ mt: 4 }}>{t('align.resume')}</FootNote>
+          <FootNote sx={{ mt: 4 }}>{t(hasNativeAiQueue() ? 'align.resumeAndroid' : 'align.resume')}</FootNote>
         </>
       )}
     </Dialog>

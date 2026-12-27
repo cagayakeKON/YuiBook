@@ -7,11 +7,12 @@ import { isShared, type Lane, nextJobs, type Shared } from './order.ts'
 
 export * from './order.ts'
 
-export type Progress = Pick<Job, 'done' | 'total'> & { /** 这一份花了多少 */ cost?: number }
+export type Preview = (update: Partial<Pick<Job, 'done' | 'total' | 'activity'>>) => void
+export type Progress = Pick<Job, 'done' | 'total' | 'activity'> & { /** 这一份花了多少 */ cost?: number }
 /** 正在做的一件事。一份一份做，每一份做完都要存好，这样随时可以停 */
 export interface Runner {
   /** 做下一份，返回做到哪里了。都做完了就是 null */
-  step(preview?: (progress: Pick<Progress, 'done' | 'total'>) => void): Promise<Progress | null>
+  step(preview?: Preview): Promise<Progress | null>
   /** 交给下一页以前，等已经发出的请求存完，报上最后的进度和费用。 */
   close: (() => void) | (() => Promise<Progress | undefined>)
 }
@@ -24,7 +25,7 @@ export interface Kind {
   /** 前提已变时先暂停，重启、重连和手动继续也要检查。 */
   canRun?(job: Job): boolean
   /** 准备好从上次停下的地方接着做。没有东西要做就是 null */
-  open(job: Job, running: () => boolean, manualResume?: boolean): Promise<Runner | null>
+  open(job: Job, running: () => boolean, manualResume?: boolean, preview?: Preview): Promise<Runner | null>
   /** 取消时还要做什么，返回撤销它的函数。不写就只是不做了 */
   cancel?(job: Job): () => void
 }
@@ -248,24 +249,30 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
       const job = get(id)
       return job?.state === 'running' && allowed(job)
     }
-    const progress = (step: Progress) => change(id, { done: step.done, total: step.total, cost: (get(id)?.cost ?? 0) + (step.cost ?? 0) })
+    const progress = ({ cost, ...step }: Progress) => change(id, { ...step, cost: (get(id)?.cost ?? 0) + (cost ?? 0) })
     if (kind.lane === 'paid') await writing.get(id)
     const ready = get(id)
     if (!ready || atRest(ready) || !allowed(ready)) return
     if (!eligible(ready)) return pause(id)
-    await change(id, { state: 'running', error: null })
+    await change(id, { state: 'running', error: null, activity: { stage: 'checking', alignment: ready.activity?.alignment } })
+    let closed = false
+    // open 也可能要等整批后台请求。只广播变化的字段，暂停和取消后不接受迟到的预览。
+    const preview: Preview = (part) => {
+      const current = get(id)
+      if (closed || !current || !going()) return
+      const countsChanged = (part.done !== undefined && current.done !== part.done) || (part.total !== undefined && current.total !== part.total)
+      if (!countsChanged && (!part.activity || JSON.stringify(current.activity) === JSON.stringify(part.activity))) return
+      if (countsChanged || part.activity?.units?.done !== current.activity?.units?.done) void change(id, part)
+      else publish({ id, part })
+    }
     try {
       while (going()) {
         try {
           const job = get(id)
           if (!job) return
-          runner ??= await kind.open(job, going, manualResumes.delete(id))
+          runner ??= await kind.open(job, going, manualResumes.delete(id), preview)
           if (!going()) return
-          // 分片传输由原生任务落盘。这里只刷新当前画面，整份提交后再存正式进度。
-          const step = await runner?.step(({ done, total }) => {
-            const current = get(id)
-            if (current && going() && (current.done !== done || current.total !== total)) show(id, { ...current, done, total })
-          })
+          const step = await runner?.step(preview)
           tries = 0
           if (!step) break
           await progress(step)
@@ -275,16 +282,20 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           if (!going()) return
           const localFailure = code === 'space' || code === 'storage' || code.startsWith('storage.') || code === 'ai.response'
           const pause = kind.lane !== 'local' && !localFailure && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
-          if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code }, error)
+          if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code, activity: get(id)?.activity }, error)
+          const previous = get(id)?.activity
+          preview({ activity: { ...previous, stage: 'retry', retryAt: Date.now() + pause } })
           await wait(pause)
+          preview({ activity: previous ?? { stage: 'checking' } })
         }
       }
     } finally {
+      closed = true
       const last = await runner?.close()
       if (last) await progress(last)
     }
     // 等最后一批在途请求与本机写入都收完，才显示完成或从列表移除。
-    if (going()) await (kind.lane === 'paid' ? change(id, { state: 'done', done: get(id)?.total ?? 0 }) : write(id, null))
+    if (going()) await (kind.lane === 'paid' ? change(id, { state: 'done', activity: undefined, done: get(id)?.total ?? 0 }) : write(id, null))
   }
   async function perform(job: Job, kind: Kind): Promise<void> {
     const { id } = job
@@ -327,7 +338,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   }
   const pause = (id: string) => {
     record(id, 'task.pause')
-    void change(id, { state: 'paused', error: null })
+    void change(id, { state: 'paused', error: null, activity: get(id)?.activity })
   }
   const place = (at: 'first' | 'last') => (at === 'first' ? Math.min(0, ...all().map((j) => j.order)) - 1 : Math.max(0, ...all().map((j) => j.order)) + 1)
 
@@ -355,7 +366,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     add(job, at = 'last') {
       record(job.id, 'task.add')
       const old = get(job.id)
-      if (!old || atRest(old)) write(job.id, { cost: 0, ...old, ...job, state: 'waiting', error: null, order: place(at) })
+      if (!old || atRest(old)) write(job.id, { cost: 0, ...old, ...job, activity: undefined, state: 'waiting', error: null, order: place(at) })
       const rest = new Promise<void>((done) => waiters.set(job.id, [...(waiters.get(job.id) ?? []), done]))
       pump()
       return rest

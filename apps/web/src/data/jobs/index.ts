@@ -3,6 +3,19 @@ import Dexie, { type Table } from 'dexie'
 /** 加一种时，在 jobs.json 里写上名字，在 features/jobs 里配一个图标 */
 export type JobKind = 'import' | 'align' | 'speech' | 'explain' | 'upload' | 'download'
 export type JobState = 'waiting' | 'running' | 'paused' | 'failed' | 'done'
+/** 只记录进度，不用来决定是否重发请求。原生返回的是请求数，解释的一次请求包含多句。 */
+export interface Activity {
+  stage: 'checking' | 'queued' | 'network' | 'retry' | 'timeout' | 'cut' | 'stage' | 'recognize' | 'receive' | 'match' | 'assist' | 'timing' | 'review' | 'save' | 'names' | 'explain' | 'speech' | 'join' | 'tokenize' | 'pictures' | 'prepareUpload' | 'upload' | 'download' | 'verify'
+  /** 当前处理的章节或录音段（从 1 开始），与已完成数量分开 */
+  index?: number
+  /** 本步骤的工作量（本机暂存、插图、最终复核或原生解释批次） */
+  units?: { done: number; total: number }
+  alignment?: { heard: number; pieces: number; written: number; chapters: number }
+  sending?: number
+  waiting?: number
+  retryAt?: number
+  failed?: number
+}
 /** 一件要做很久的事。只记做到哪里，做出来的东西存在各自的地方 */
 export interface Job {
   /** 种类和书合起来，同一件事不会排两次 */
@@ -10,6 +23,7 @@ export interface Job {
   kind: JobKind
   bookId: string
   state: JobState
+  activity?: Activity
   /** 做好了几份，一共几份 */
   done: number
   total: number

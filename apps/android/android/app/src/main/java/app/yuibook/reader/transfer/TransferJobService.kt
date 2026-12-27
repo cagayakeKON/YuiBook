@@ -4,6 +4,7 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import android.os.Build
 import app.yuibook.reader.notify.NotifyManager
+import app.yuibook.reader.notify.TaskText
 import app.yuibook.reader.vault.SecureVault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,17 +28,15 @@ class TransferJobService : JobService() {
         val spec = TransferStore.load(this, space, jobId) ?: return false
         if (spec.status == "cancelled" || spec.status == "paused" || spec.status == "done") return false
 
-        fun showProgress(percent: Int) {
+        fun showProgress(bytes: Long) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
             val notification = NotifyManager.buildProgressNotification(
                 context = this,
                 jobId = spec.jobId,
                 kind = "transfer",
                 title = spec.title,
-                body = if (spec.direction == "download") "Downloading..." else "Uploading...",
-                done = percent,
-                total = 100,
-                allowPause = true,
+                progress = TaskText.of(this@TransferJobService).transfer(spec, bytes),
+                allowCancel = spec.direction != "upload",
                 space = spec.space,
             )
             setNotification(
@@ -48,7 +47,7 @@ class TransferJobService : JobService() {
             )
         }
 
-        showProgress(0)
+        showProgress(spec.doneBytes)
         val job = scope.launch {
             val session = SecureVault.getInstance(this@TransferJobService).getSession(spec.server, spec.space)
             val mismatch = session == null ||
@@ -59,7 +58,7 @@ class TransferJobService : JobService() {
                 TransferStore.emit(
                     TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "failed", 0, spec.totalBytes, errorCode = "signedOut", space = spec.space),
                 )
-                NotifyManager.showResult(this@TransferJobService, spec.jobId, spec.title, "Sign-in required to continue transfer", space = spec.space, kind = "transfer")
+                NotifyManager.taskResult(this@TransferJobService, spec.jobId, spec.title, "notify.signedOut", spec.space, "transfer")
                 jobFinished(params, false)
                 return@launch
             }
@@ -67,15 +66,7 @@ class TransferJobService : JobService() {
             TransferStore.updateStatus(this@TransferJobService, spec.space, spec.jobId, status = "running", errorCode = "")
             val auth = TransferAuth(spec.server, session!!.accountId, session.token)
             val engine = TransferEngine()
-            var lastPercent = 0
-            val onProgress: (Long, Long) -> Unit = { done, total ->
-                TransferStore.emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", done, total, space = spec.space))
-                val percent = (done * 100 / total.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-                if (percent != lastPercent) {
-                    lastPercent = percent
-                    showProgress(percent)
-                }
-            }
+            val onProgress = TransferStore.reporter(this@TransferJobService, spec) { bytes -> showProgress(bytes) }
             val outcome = if (spec.direction == "download") {
                 engine.download(
                     spec = spec,
@@ -124,7 +115,7 @@ class TransferJobService : JobService() {
                         ),
                     )
                     if (spec.direction == "download") {
-                        NotifyManager.showResult(this@TransferJobService, spec.jobId, spec.title, "Download complete", space = spec.space, kind = "transfer")
+                        NotifyManager.taskResult(this@TransferJobService, spec.jobId, spec.title, "notify.download", spec.space, "transfer")
                     }
                     jobFinished(params, false)
                 }
@@ -161,7 +152,11 @@ class TransferJobService : JobService() {
                         jobFinished(params, true)
                     } else {
                         TransferStore.updateStatus(this@TransferJobService, spec.space, spec.jobId, status = "failed", errorCode = outcome.code)
-                        NotifyManager.showResult(this@TransferJobService, spec.jobId, spec.title, outcome.message, space = spec.space, kind = "transfer")
+                        NotifyManager.taskResult(this@TransferJobService, spec.jobId, spec.title, when (outcome.code) {
+                        "full" -> "notify.full"
+                        "signedOut" -> "notify.signedOut"
+                        else -> "notify.transfer"
+                    }, spec.space, "transfer")
                         TransferStore.emit(
                             TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "failed", 0, spec.totalBytes, errorCode = outcome.code, space = spec.space),
                         )

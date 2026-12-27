@@ -9,6 +9,7 @@ import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useConflicts, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
 import { queue } from '../../engine/queue/index.ts'
+import { describeJob } from '../../i18n/job.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
@@ -165,6 +166,7 @@ function ServerLine({ phone }: { phone: boolean }) {
 function SyncLine({ expired }: { expired: boolean }) {
   const { t } = useTranslation(['account', 'jobs'])
   const { at, working, trouble, waiting: queued, held } = useSync()
+  const { t: tasks, i18n } = useTranslation('jobs')
   const uploads = Object.values(useStore(queue.jobs)).filter((job) => job.kind === 'upload' && job.state !== 'done')
   const paused = uploads.filter((job) => queue.canResume(job))
   const active = uploads.find((job) => job.state === 'running')
@@ -178,7 +180,10 @@ function SyncLine({ expired }: { expired: boolean }) {
   const status = () => {
     if (expired) return waiting ? t('sync.expired', { count: waiting }) : t('sync.stopped')
     if (canContinue) return t('sync.uploadPaused', { count: paused.length })
-    if (active && !trouble) return [t('jobs:kind.upload'), t('jobs:moving', { done: active.done, total: active.total })].join(' · ')
+    if (active && !trouble) {
+      const { label, detail } = describeJob(active, tasks, i18n.language)
+      return [label, detail].filter(Boolean).join(' · ')
+    }
     if (working || (at === null && !trouble && !waiting && !held && !items.length)) return t('sync.working')
     if (trouble && isNetwork(trouble) && trouble !== 'offline') return [whyNot(trouble, t), waiting ? t('sync.pending', { count: waiting }) : t('sync.later')].join(' ')
     if (trouble) {

@@ -10,6 +10,8 @@ export interface NativeTransferRequest {
   remotePath: string
   handle?: string
   mimeType?: string
+  progressBase?: number
+  bookBytes?: number
   totalBytes: number
   parts?: string[]
   epoch?: string
@@ -113,18 +115,20 @@ export const nativeTransfer = {
     return p.enqueueUpload(req)
   },
   /** 有界分块将 Blob 写入本空间原生上传暂存文件，支持 300+ MiB 录音不 OOM */
-  async stageUploadBlob(space: string, bookId: string, handle: string, blob: Blob, isCancelled?: () => boolean): Promise<{ sizeBytes: number; handle: string; uri?: string } | null> {
+  async stageUploadBlob(space: string, bookId: string, handle: string, blob: Blob, isCancelled?: () => boolean, progress?: (done: number) => void): Promise<{ sizeBytes: number; handle: string; uri?: string } | null> {
     const p = transferPlugin()
     if (!p) return null
     const { sessionId } = await p.beginStageUpload({ space, bookId, handle, expectedSize: blob.size })
     try {
+      progress?.(0)
       for (let offset = 0; offset < blob.size; offset += STAGE_CHUNK_BYTES) {
         if (isCancelled?.()) {
           await p.abortStageUpload({ space, sessionId })
           return null
         }
         const slice = new Uint8Array(await blob.slice(offset, Math.min(blob.size, offset + STAGE_CHUNK_BYTES)).arrayBuffer())
-        await p.writeStageUploadChunk({ space, sessionId, base64: bytesToBase64(slice) })
+        const { writtenBytes } = await p.writeStageUploadChunk({ space, sessionId, base64: bytesToBase64(slice) })
+        if (offset % (8 * STAGE_CHUNK_BYTES) === 0 || writtenBytes === blob.size) progress?.(writtenBytes)
       }
       const res = await p.commitStageUpload({ space, sessionId })
       return { sizeBytes: res.sizeBytes, handle: res.handle, uri: res.uri }

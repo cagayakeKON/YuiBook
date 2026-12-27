@@ -2,12 +2,14 @@ import 'fake-indexeddb/auto'
 import { makeEpub } from '@yuibook/importer/testing'
 import { testDictionary } from '@yuibook/languages/testing'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { contentStore, dataStore, getData, removeBook, run, setAudio, setProgress, timingOf } from '../../data/index.ts'
+import { contentStore, dataStore, getData, jobTable, removeBook, run, SPACE, setAudio, setProgress, timingOf } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { diagnostics } from '../../diagnostics.ts'
+import * as platform from '../../platform/index.ts'
 import { shelve } from '../../testing/book.ts'
 import { narrate, waveOf } from '../../testing/narrate.ts'
 import { readSample } from '../../testing/shelf.ts'
+import { getHandoff } from '../android/index.ts'
 import type { Recognized } from '../deepgram/index.ts'
 import type { Answer, Question } from '../openrouter/decide.ts'
 import { queue } from '../queue/index.ts'
@@ -197,6 +199,7 @@ describe('做到一半', () => {
     await startAlign(BOOK)
     expect(job()).toMatchObject({ state: 'paused', error: 'offline' })
     await vi.waitFor(async () => expect(await files('heard')).toBe(4))
+    expect(job()?.activity?.alignment?.heard).toBe(4)
     heard = []
     recognize = async () => undefined
     expect((await planAlign(book(), { checkSound: async () => true, parallel: 4 })).seconds).toBeLessThan(spoken.end - 1000)
@@ -365,6 +368,91 @@ test('知道了几句的时间，别的句子猜得更准', () => {
   ).toBe(50)
   expect(secondOf(3, before, 100, new Map([[2, 80]]))).toBe(90)
 })
+
+test('安卓同一批识别从暂存、并发上传、等结果到手动恢复，完成后才核对正文和清理', async () => {
+  const native = platform.nativeAiQueue
+  const stages = new Set<string>()
+  const chunks = new Map<string, Blob>()
+  const results = new Map<string, string>()
+  const off = queue.jobs.subscribe(() => stages.add(job()?.activity?.stage ?? ''))
+  const total = piecesOf(spoken.end + 3).length
+  expect(total).toBeGreaterThan(2)
+  let current: platform.NativeAiBatchStatus = { exists: false }
+  let emit: ((ev: platform.NativeAiQueueEvent) => void) | undefined
+  const event = (change: Partial<platform.NativeAiQueueEvent>) => {
+    const ev: platform.NativeAiQueueEvent = { jobId: current.jobId ?? '', bookId: BOOK, space: SPACE, kind: 'align', state: 'running', done: 1, failed: 0, total, reason: '', ...change }
+    if (ev.space === SPACE) current = { ...current, ...ev, status: ev.state }
+    emit?.(ev)
+  }
+  try {
+    vi.spyOn(platform, 'hasNativeAiQueue').mockReturnValue(true)
+    const stage = vi.spyOn(native, 'stageBodyBlob').mockImplementation(async (_, handle, blob) => {
+      chunks.set(handle, blob)
+      return { handle, sizeBytes: blob.size }
+    })
+    const enqueue = vi.spyOn(native, 'enqueueBatch').mockImplementation(async (req) => {
+      current = { exists: true, jobId: req.jobId, space: SPACE, status: 'running', total, done: 0, inputDigest: req.inputDigest }
+      for (const it of req.items) {
+        const [from = 0, to = 0] = ((await chunks.get(it.stagedBodyHandle ?? '')?.text()) ?? '').split(' ').map(Number)
+        const words = spoken.words.filter((w) => w.from >= from && w.to <= to).map((w) => ({ word: w.word, start: w.from - from, end: w.to - from }))
+        results.set(it.itemId, JSON.stringify({ results: { channels: [{ alternatives: [{ words }] }] } }))
+      }
+      return { ok: true, jobId: req.jobId, total }
+    })
+    vi.spyOn(native, 'getStatus').mockImplementation(async () => current)
+    vi.spyOn(native, 'onEvent').mockImplementation((fn) => {
+      emit = fn
+      return () => {
+        emit = undefined
+      }
+    })
+    vi.spyOn(native, 'listJobs').mockImplementation(async () => [{ jobId: current.jobId ?? '', bookId: BOOK, kind: 'align', space: SPACE, status: current.status ?? 'pending', total, done: current.done ?? 0, failed: 0, errorReason: '', inputDigest: current.inputDigest }])
+    vi.spyOn(native, 'readResult').mockImplementation(async (_, itemId) => ({ ready: true, text: results.get(itemId) }))
+    const resume = vi.spyOn(native, 'resume').mockImplementation(async () => {
+      current.status = 'running'
+    })
+    const ack = vi.spyOn(native, 'ack').mockResolvedValue(true)
+    const first = startAlign(BOOK)
+    await vi.waitFor(() => expect(emit).toBeDefined())
+    event({ sending: 1, waiting: 2 })
+    expect(job()?.activity).toMatchObject({ stage: 'recognize', sending: 1, waiting: 2, alignment: { heard: 1, pieces: total } })
+    event({ space: 'other', done: total, state: 'done' })
+    expect(job()?.done).toBe(1)
+    event({ state: 'waiting_network' })
+    expect(job()?.activity?.stage).toBe('network')
+    event({ retryAt: Date.now() + 2000 })
+    expect(job()?.activity?.stage).toBe('retry')
+    event({ state: 'paused_user' })
+    await first
+    expect(job()?.state).toBe('paused')
+    expect(emit).toBeUndefined()
+    expect(resume).not.toHaveBeenCalled()
+    expect((await jobTable.all()).find((j) => j.id === alignJob(BOOK))?.activity?.alignment?.heard).toBe(1)
+    const restored: number[] = []
+    const stop = queue.jobs.subscribe(() => restored.push(job()?.activity?.alignment?.heard ?? 0))
+    queue.resume(alignJob(BOOK))
+    await vi.waitFor(() => expect(emit).toBeDefined())
+    stop()
+    expect(Math.min(...restored)).toBe(1)
+    expect(resume).toHaveBeenCalledOnce()
+    expect(stage).toHaveBeenCalledTimes(total)
+    expect(enqueue).toHaveBeenCalledOnce()
+    event({ done: total, state: 'done' })
+    expect(job()?.state).toBe('running')
+    await vi.waitFor(() => expect(job()?.state).toBe('done'), 5000)
+    for (const name of ['stage', 'recognize', 'receive', 'match', 'review', 'save']) expect(stages.has(name)).toBe(true)
+    expect(heard).toEqual([])
+    expect(await files('heard')).toBe(total)
+    expect(ack).toHaveBeenCalledOnce()
+    expect(await getHandoff(current.jobId ?? '')).toBeUndefined()
+    expect(emit).toBeUndefined()
+    expect(job()?.activity).toBeUndefined()
+  } finally {
+    off()
+    vi.restoreAllMocks()
+  }
+})
+
 test('移除了这本书，任务也没有了', async () => {
   recognize = async () => {
     if (heard.length === 2) run(removeBook({ bookId: BOOK }))

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import type { Book, Chapter } from '../../data/index.ts'
-import { percentDone, queue } from '../../engine/queue/index.ts'
+import { measuredPercent, queue } from '../../engine/queue/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, IconButton } from '../../ui/index.ts'
 import { useExplained } from '../explain/index.ts'
@@ -15,14 +15,14 @@ export function ChapterButton({ book, chapter, title, onOpen }: { book: Book; ch
   const job = useStore(queue.jobs, (jobs) => jobOf(jobs, 'explain', book, chapter.id))
   if (!chapter.done || !isWorth(chapter)) return null
   const { state, done, total } = stateOf(book, chapter, have, !!job)
-  const percent = job ? percentDone(job) : Math.max(4, Math.round((done / total) * 100))
+  const percent = job ? measuredPercent(job) : Math.floor((done / total) * 100)
   return (
     <IconButton
       testId={ids.reader.contentsPrepare}
       data-id={chapter.id}
       data-state={state}
       size="medium"
-      {...(state === 'none' || state === 'all' ? { icon: state === 'all' ? ('check' as const) : ('spark' as const) } : { ring: { percent, icon: 'spark' as const, bad: !!job?.error } })}
+      {...(state === 'none' || state === 'all' ? { icon: state === 'all' ? ('check' as const) : ('spark' as const) } : { ring: { percent, idle: job?.state !== 'running', icon: 'spark' as const, bad: !!job?.error } })}
       label={t(`chapter.${state}`, { title, count: done, total })}
       onClick={() => {
         onOpen()

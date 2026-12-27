@@ -1,9 +1,76 @@
 import 'fake-indexeddb/auto'
 import { tokenHashOf } from '@yuibook/shared'
 import { describe, expect, test, vi } from 'vitest'
-import { closeNativeHandoffDb, createLedger, createSoundTable, type ExplainRow, HANDOFF_SCHEMA_VERSION } from '../../data/index.ts'
+import { closeNativeHandoffDb, createLedger, createSoundTable, type ExplainRow, HANDOFF_SCHEMA_VERSION, jobTable, SPACE } from '../../data/index.ts'
+import * as platform from '../../platform/index.ts'
 import { jobIn } from '../explain/near.ts'
-import { buildOpenRouterChatBody, buildOpenRouterSpeechBody, consumeAiBatchResult, deleteHandoff, digestStrings, getHandoff, type NativeHandoffRecord, saveHandoff, toSerializableExplainItem } from './index.ts'
+import { buildOpenRouterChatBody, buildOpenRouterSpeechBody, consumeAiBatchResult, deleteHandoff, digestStrings, getHandoff, type NativeHandoffRecord, recoverNativeBackground, saveHandoff, toSerializableExplainItem } from './index.ts'
+
+test('冷启动清理已在通知栏取消的下载，不重新排队', async () => {
+  const id = 'download/book'
+  const jobId = 'transfer-1'
+  try {
+    await jobTable.put({ id, bookId: 'book', kind: 'download', state: 'running', done: 4, total: 8, cost: 0, error: null, order: 1 })
+    await saveHandoff({ schemaVersion: HANDOFF_SCHEMA_VERSION, businessJobId: id, nativeJobId: jobId, kind: 'download', phase: 'submitted', space: SPACE, accountId: '', server: '', bookId: 'book', inputDigest: 'download', consumedItems: [], itemStates: {}, updatedAt: 1 })
+    vi.spyOn(platform, 'hasNativeTransfer').mockReturnValue(true)
+    vi.spyOn(platform.nativeTransfer, 'listUnacked').mockResolvedValue([{ jobId, space: SPACE, bookId: 'book', direction: 'download', inputDigest: 'download', status: 'cancelled', doneBytes: 4, totalBytes: 8, errorCode: '', seq: 1 }])
+    const ack = vi.spyOn(platform.nativeTransfer, 'ack').mockResolvedValue(true)
+    await recoverNativeBackground()
+    expect(ack).toHaveBeenCalledOnce()
+    expect(await getHandoff(jobId)).toBeUndefined()
+    expect((await jobTable.all()).find((j) => j.id === id)).toBeUndefined()
+  } finally {
+    await jobTable.remove(id)
+    await deleteHandoff(jobId)
+    vi.restoreAllMocks()
+  }
+})
+
+test('冷启动同步通知栏的暂停、已返回段数和取消，旧录音的事件不动新任务', async () => {
+  const id = 'align/book'
+  const jobId = 'batch-1'
+  const row = { id, bookId: 'book', kind: 'align', alignAudioId: 'track', state: 'running', done: 1, total: 93, cost: 0, error: null, order: 1, activity: { stage: 'recognize', alignment: { heard: 1, pieces: 90, written: 0, chapters: 3 } } } as const
+  const snapshot = { jobId, bookId: 'book', kind: 'align', space: SPACE, total: 89, done: 5, failed: 0, errorReason: '', inputDigest: 'same' }
+  try {
+    await jobTable.put(row)
+    await saveHandoff({
+      schemaVersion: HANDOFF_SCHEMA_VERSION,
+      businessJobId: id,
+      nativeJobId: jobId,
+      kind: 'align',
+      phase: 'submitted',
+      space: SPACE,
+      accountId: '',
+      server: '',
+      bookId: 'book',
+      inputDigest: 'same',
+      consumedItems: [],
+      itemStates: {},
+      updatedAt: 1,
+      alignItems: [{ itemId: 'piece_1', index: 1, from: 300, to: 600, at: 297, folder: 'test', path: 'test/2.json', model: 'm', stagedHandle: 'align_book_track_1' }],
+    })
+    vi.spyOn(platform, 'hasNativeAiQueue').mockReturnValue(true)
+    const list = vi.spyOn(platform.nativeAiQueue, 'listJobs').mockResolvedValue([{ ...snapshot, status: 'paused_user' }])
+    const resume = vi.spyOn(platform.nativeAiQueue, 'resume')
+    await recoverNativeBackground()
+    expect((await jobTable.all()).find((j) => j.id === id)).toMatchObject({ state: 'paused', done: 6, activity: { alignment: { heard: 6 } } })
+    expect(resume).not.toHaveBeenCalled()
+    await jobTable.put({ ...row, alignAudioId: 'replacement' })
+    await recoverNativeBackground()
+    expect((await jobTable.all()).find((j) => j.id === id)?.state).toBe('running')
+    await jobTable.put(row)
+    list.mockResolvedValue([{ ...snapshot, status: 'cancelled' }])
+    vi.spyOn(platform.nativeAiQueue, 'readResult').mockResolvedValue(null)
+    const ack = vi.spyOn(platform.nativeAiQueue, 'ack').mockResolvedValue(true)
+    await recoverNativeBackground()
+    expect((await jobTable.all()).find((j) => j.id === id)).toBeUndefined()
+    expect(ack).toHaveBeenCalledOnce()
+  } finally {
+    await jobTable.remove(id)
+    await deleteHandoff(jobId)
+    vi.restoreAllMocks()
+  }
+})
 
 describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂等测试', () => {
   test('P0-1: jobIn 包含 keyOf 函数，经白名单转纯对象写真实 IndexedDB 后关闭重开不报 DataCloneError', async () => {

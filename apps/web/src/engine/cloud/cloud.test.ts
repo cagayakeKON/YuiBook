@@ -55,7 +55,7 @@ describe('自己排队', () => {
         .mockResolvedValueOnce(file('first', 9, 509))
         .mockResolvedValueOnce(file('second', 500, 500))
         .mockResolvedValue(null)
-      vi.spyOn(android, 'handoffNativeTransfer').mockImplementation(async (job) => ({ state: 'waiting', nativeJobId: job.remotePath }))
+      const handoff = vi.spyOn(android, 'handoffNativeTransfer').mockImplementation(async (job) => ({ state: 'waiting', nativeJobId: job.remotePath }))
       vi.spyOn(android, 'waitNativeTransfer').mockImplementation(async (path, _running, report) => {
         if (path === 'second') {
           report?.(4 * MB)
@@ -73,6 +73,10 @@ describe('自己排队', () => {
         ]),
       )
       expect(seen.every(([, total]) => total === 509)).toBe(true)
+      expect(handoff.mock.calls.map(([req]) => [req.progressBase, req.bookBytes])).toEqual([
+        [0, 509 * MB],
+        [9 * MB, 509 * MB],
+      ])
       expect(queue.jobs.getState()[id]).toBeUndefined()
     } finally {
       off()
@@ -108,12 +112,12 @@ describe('自己排队', () => {
         inputDigest: android.digestStrings(['upload', file.path, file.epoch, '0', String(file.size), ...file.parts]),
       })
       const native = platform.nativeTransfer
-      vi.spyOn(native, 'getStatus').mockResolvedValue({ exists: true, status: 'paused' } as platform.NativeTransferSummary)
+      vi.spyOn(native, 'getStatus').mockResolvedValue({ exists: true, status: 'paused', doneBytes: 4 * MB } as platform.NativeTransferSummary)
       const resume = vi.spyOn(native, 'resume').mockResolvedValue()
       const stage = vi.spyOn(native, 'stageUploadBlob')
       vi.spyOn(android, 'waitNativeTransfer').mockResolvedValue({ status: 'done' } as platform.NativeTransferSummary)
       await queue.add({ id, kind: 'upload', bookId: 'paused', done: 0, total: file.size })
-      expect(queue.jobs.getState()[id]?.state).toBe('paused')
+      expect(queue.jobs.getState()[id]).toMatchObject({ state: 'paused', done: 4 * MB, total: 8 * MB })
       useSync.setState({ at: Date.now() })
       expect(resume).not.toHaveBeenCalled()
       queue.resume(id)

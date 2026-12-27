@@ -60,10 +60,11 @@ function collect(program, use) {
 }
 
 /** 动态部分只匹配一段，不能跨命名空间或把同名子树全部算作已用。 */
-export function checkTranslations(files, keys) {
+export function checkTranslations(files, keys, native = []) {
   const problems = []
   const available = new Set(keys.map(plural))
-  const used = new Set()
+  const used = new Set(native)
+  for (const key of used) if (!available.has(key)) problems.push(`Android 缺少翻译 ${key}`)
   for (const [file, text] of files) {
     if (!/useTranslation|TFunction/.test(text)) continue
     collect(parseSync(file, text).program, (name) => {

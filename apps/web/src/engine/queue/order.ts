@@ -32,11 +32,25 @@ export function nextJobs(jobs: readonly Job[], { lane, here, elsewhere }: Now): 
   )
 }
 
-/** 0 到 100。做完以前不写 100 */
-export const percentDone = ({ state, done, total }: Pick<Job, 'state' | 'done' | 'total'>): number => (state === 'done' ? 100 : total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0)
+/** 当前可量化步骤的进度。分段和章节不能相加，收齐响应也还要在本机校验。 */
+export function measuredPercent(job: Job): number | null {
+  if (job.state === 'done') return 100
+  const a = job.activity
+  if (job.state === 'waiting' || (a && ['checking', 'prepareUpload', 'stage', 'receive', 'review', 'join', 'verify', 'save', 'names', 'pictures'].includes(a.stage))) return null
+  let { done, total } = job
+  if (job.kind === 'align') {
+    if (!a?.alignment) return null
+    done = a.alignment.heard
+    total = a.alignment.pieces
+  } else if (job.kind === 'explain' && a?.units) {
+    ;({ done, total } = a.units)
+  } else if (job.kind === 'import') total--
+  const value = Math.floor((done * 100) / total)
+  return value > 0 && value < 100 ? value : null
+}
 
 export interface Summary {
-  percent: number
+  percent: number | null
   /** 有没做成的，或者因为没有网、没有额度停下的 */
   state: 'running' | 'paused' | 'stopped' | 'done'
   kind: JobKind
@@ -46,8 +60,10 @@ export function summary(jobs: readonly Job[]): Summary | null {
   const [any] = jobs
   if (!any) return null
   const left = jobs.filter((j) => j.state !== 'done')
-  const now = left.find((j) => j.state === 'running') ?? left[0]
+  const active = left.filter((j) => j.state === 'running')
+  const now = active[0] ?? left[0]
   if (!now) return { percent: 100, state: 'done', kind: any.kind }
   const state = left.some((j) => j.error) ? 'stopped' : left.every((j) => j.state === 'paused') ? 'paused' : 'running'
-  return { percent: Math.floor(left.reduce((sum, j) => sum + percentDone(j), 0) / left.length), state, kind: now.kind }
+  // 多件事并行时，字节、章、句和录音段没有共同分母。
+  return { percent: active.length === 1 || left.length === 1 ? measuredPercent(now) : null, state, kind: now.kind }
 }

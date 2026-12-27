@@ -29,10 +29,10 @@ export const speechModel = () => {
 export const sounds = createSounds({
   table: soundTable,
   ledger,
-  speak(ask, patient, running) {
+  speak(ask, patient, running, onRetry) {
     // 顺便取一次价格，用来先估多少钱
     void loadCatalog('speech')
-    return speak(ask, patient, running)
+    return speak(ask, patient, running, onRetry)
   },
   press,
   model: speechModel,

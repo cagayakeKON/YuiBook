@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Spent } from '../../data/index.ts'
 import { modelFor } from '../models.ts'
-import { paidJson, send } from '../send.ts'
+import { type OnRetry, paidJson, send } from '../send.ts'
 import { secret } from './key.ts'
 import { tokensIn, usage } from './tokens.ts'
 
@@ -20,9 +20,9 @@ export interface Answer extends Partial<Pick<Spent, 'input' | 'output' | 'cached
 }
 const reply = z.object({ answers: z.object({ answer: z.object({ choice: z.string() }) }), usage: usage.nullish() })
 
-export async function decide({ state, instructions, choices }: Question, running: () => boolean): Promise<Answer> {
+export async function decide({ state, instructions, choices }: Question, running: () => boolean, onRetry?: OnRetry): Promise<Answer> {
   const body = JSON.stringify({ model: modelFor('decide').id, state, questions: { answer: { type: 'choice', instructions, criteria: choices } } })
-  const r = await send('https://openrouter.ai/api/v1/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { service: 'openrouter', secret, authorize: (key) => `Bearer ${key}`, timeout: 60_000, running })
+  const r = await send('https://openrouter.ai/api/v1/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { service: 'openrouter', secret, authorize: (key) => `Bearer ${key}`, timeout: 60_000, running, onRetry })
   const found = reply.safeParse(await paidJson(r))
   if (!found.success || !Object.hasOwn(choices, found.data.answers.answer.choice)) throw new Error('ai.response')
   return { choice: found.data.answers.answer.choice, cost: found.data.usage?.cost ?? 0, ...tokensIn(found.data.usage) }

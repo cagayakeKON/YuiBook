@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createJobTable, type Job, type JobTable } from '../../data/jobs/index.ts'
 import { diagnostics } from '../../diagnostics.ts'
 import { openrouter } from '../openrouter/index.ts'
-import { createQueue, type Kind, type Lane, type NewJob, nextJobs, percentDone, type Queue, queue, type Runner, summary } from './index.ts'
+import { createQueue, type Kind, type Lane, measuredPercent, type NewJob, nextJobs, type Queue, queue, type Runner, summary } from './index.ts'
 import { watchServices } from './recover.ts'
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, kind: 'import', bookId: id, state: 'waiting', done: 0, total: 3, cost: 0, error: null, order: 0, ...more })
@@ -28,14 +28,19 @@ describe('下一个做哪个', () => {
     expect(nextJobs(list, { ...now, lane: (k) => (k === 'align' ? undefined : 'local'), elsewhere: new Set(['d']) })).toEqual(['c'])
   })
   test('没有做完以前不写 100%', () => {
-    expect(percentDone(job('a', { done: 1 }))).toBe(33)
-    expect(percentDone(job('a', { done: 3 }))).toBe(99)
-    expect(percentDone(job('a', { done: 3, state: 'done' }))).toBe(100)
-    expect(percentDone(job('a', { total: 0 }))).toBe(0)
+    const speech = job('a', { state: 'running', kind: 'speech', done: 1 })
+    expect(measuredPercent(speech)).toBe(33)
+    expect(measuredPercent({ ...speech, done: 3 })).toBeNull()
+    expect(measuredPercent({ ...speech, done: 3, state: 'done' })).toBe(100)
+    expect(measuredPercent({ ...speech, total: 0 })).toBeNull()
+    expect(measuredPercent({ ...speech, total: 300 })).toBeNull()
+    expect(measuredPercent({ ...speech, kind: 'explain', activity: { stage: 'explain', units: { done: 1, total: 4 } } })).toBe(25)
+    expect(measuredPercent({ ...speech, kind: 'align' })).toBeNull()
   })
   test('合起来说一句', () => {
     expect(summary([])).toBeNull()
-    expect(summary([job('a', { state: 'running', done: 1 }), job('b')])).toEqual({ percent: 16, state: 'running', kind: 'import' })
+    expect(summary([job('a', { state: 'running', done: 1 }), job('b')])).toEqual({ percent: 50, state: 'running', kind: 'import' })
+    expect(summary([job('a', { state: 'running', done: 1 }), job('b', { kind: 'upload', state: 'running' })])?.percent).toBeNull()
     expect(summary([job('a', { state: 'paused' })])?.state).toBe('paused')
     expect(summary([job('a', { state: 'running' }), job('b', { state: 'paused', error: 'openrouter.credit' })])?.state).toBe('stopped')
     expect(summary([job('a', { state: 'done', kind: 'align' })])).toEqual({ percent: 100, state: 'done', kind: 'align' })

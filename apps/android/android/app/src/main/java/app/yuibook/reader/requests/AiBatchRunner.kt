@@ -9,7 +9,9 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -97,6 +99,7 @@ data class AiBatchManifest(
     val status: String = "pending",
     val errorReason: String = "",
     val failedCount: Int = 0,
+    val progressBase: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
     val debugBaseUrl: String = "",
     val inputDigest: String = "",
@@ -121,6 +124,7 @@ data class AiBatchManifest(
         put("status", status)
         put("errorReason", errorReason)
         put("failedCount", failedCount)
+        put("progressBase", progressBase)
         put("updatedAt", updatedAt)
         if (debugBaseUrl.isNotEmpty()) put("debugBaseUrl", debugBaseUrl)
         if (inputDigest.isNotEmpty()) put("inputDigest", inputDigest)
@@ -152,11 +156,29 @@ data class AiBatchManifest(
                 status = obj.optString("status", "pending"),
                 errorReason = obj.optString("errorReason", ""),
                 failedCount = obj.optInt("failedCount", 0),
+                progressBase = obj.optInt("progressBase", 0).coerceAtLeast(0),
                 updatedAt = obj.optLong("updatedAt", 0L),
                 debugBaseUrl = obj.optString("debugBaseUrl", ""),
                 inputDigest = obj.optString("inputDigest", ""),
             )
         }
+    }
+}
+
+/** 每个并发请求只占一项。发送完请求体以后只能知道在等响应，不能推算服务端进度。 */
+data class AiActivity(val sending: Int = 0, val waiting: Int = 0, val retryAt: Long = 0)
+
+private class ActiveRequests(private val report: (AiActivity) -> Unit) {
+    private val active = mutableMapOf<String, AiActivity>()
+
+    @Synchronized
+    fun change(id: String, value: AiActivity?) {
+        if (value == null) active.remove(id) else active[id] = value
+        report(AiActivity(
+            active.values.sumOf { it.sending },
+            active.values.sumOf { it.waiting },
+            active.values.map { it.retryAt }.filter { it > 0 }.minOrNull() ?: 0,
+        ))
     }
 }
 
@@ -190,6 +212,7 @@ class AiBatchRunner(
     private val client: OkHttpClient = defaultClient(),
     private val keyProvider: (service: String) -> String?,
     private val endpointResolver: (service: String, operation: String, query: String) -> String = AiEndpoints::resolve,
+    private val onActivity: (AiActivity) -> Unit = {},
     private val sleepFn: suspend (Long) -> Unit = { ms -> delay(ms) },
 ) {
     companion object {
@@ -224,6 +247,8 @@ class AiBatchRunner(
         val abortReason = AtomicReference<AiStopReason?>(null)
         val abortMessage = AtomicReference("")
         val hitRetryableNetwork = AtomicBoolean(false)
+        val busy = AtomicBoolean(false)
+        val active = ActiveRequests(onActivity)
 
         val pending = mutableListOf<AiBatchItem>()
         for (item in manifest.items) {
@@ -271,7 +296,11 @@ class AiBatchRunner(
                         return@withPermit
                     }
 
-                    val outcome = executeItem(item, key, isPaused, isCancelled, isTimedOut)
+                    val outcome = try {
+                        executeItem(item, key, isPaused, isCancelled, isTimedOut) { active.change(item.itemId, it) }
+                    } finally {
+                        active.change(item.itemId, null)
+                    }
                     when (outcome) {
                         ItemOutcome.Saved -> {
                             onProgress(doneCount.incrementAndGet(), total)
@@ -291,6 +320,10 @@ class AiBatchRunner(
                             abortReason.compareAndSet(null, AiStopReason.BALANCE_EXHAUSTED)
                         }
                         ItemOutcome.NetworkRetry -> hitRetryableNetwork.set(true)
+                        ItemOutcome.Busy -> {
+                            busy.set(true)
+                            hitRetryableNetwork.set(true)
+                        }
                     }
                 }
             }
@@ -302,7 +335,7 @@ class AiBatchRunner(
         val fatal = abortReason.get()
         return@coroutineScope when {
             fatal != null -> AiBatchResult(fatal, done, failed, total, abortMessage.get())
-            hitRetryableNetwork.get() -> AiBatchResult(AiStopReason.NETWORK_RETRY, done, failed, total, "Waiting for network")
+            hitRetryableNetwork.get() -> AiBatchResult(AiStopReason.NETWORK_RETRY, done, failed, total, if (busy.get()) "busy" else "network")
             failed > 0 -> AiBatchResult(AiStopReason.PARTIAL_FAILED, done, failed, total, "$failed item(s) failed")
             done >= total -> AiBatchResult(AiStopReason.COMPLETED, done, 0, total)
             else -> AiBatchResult(AiStopReason.NETWORK_RETRY, done, failed, total)
@@ -315,6 +348,7 @@ class AiBatchRunner(
         data object Paused : ItemOutcome()
         data object Cancelled : ItemOutcome()
         data object TimedOut : ItemOutcome()
+        data object Busy : ItemOutcome()
         data object NetworkRetry : ItemOutcome()
         data class AuthFailed(val msg: String) : ItemOutcome()
         data class BalanceExhausted(val msg: String) : ItemOutcome()
@@ -326,6 +360,7 @@ class AiBatchRunner(
         isPaused: () -> Boolean,
         isCancelled: () -> Boolean,
         isTimedOut: () -> Boolean,
+        progress: (AiActivity) -> Unit,
     ): ItemOutcome {
         val url = try {
             endpointResolver(item.service, item.operation, item.query)
@@ -341,9 +376,21 @@ class AiBatchRunner(
             if (isPaused()) return ItemOutcome.Paused
             if (isTimedOut()) return ItemOutcome.TimedOut
 
+            if (attempt > 0) progress(AiActivity())
+            val body = payload.toRequestBody(item.contentType.toMediaType())
+            val tracked = object : RequestBody() {
+                override fun contentType() = body.contentType()
+                override fun contentLength() = body.contentLength()
+                override fun writeTo(sink: BufferedSink) {
+                    progress(AiActivity(sending = 1))
+                    body.writeTo(sink)
+                    sink.flush()
+                    progress(AiActivity(waiting = 1))
+                }
+            }
             val req = Request.Builder()
                 .url(url)
-                .post(payload.toRequestBody(item.contentType.toMediaType()))
+                .post(tracked)
                 .header("Authorization", authHeader)
                 .build()
 
@@ -376,19 +423,21 @@ class AiBatchRunner(
                         if (attempt < RETRY_DELAYS_MS.size) {
                             val retryAfterSec = resp.header("Retry-After")?.toLongOrNull()
                             val waitMs = if (retryAfterSec != null && retryAfterSec > 0) (retryAfterSec * 1000L).coerceAtMost(30_000L) else RETRY_DELAYS_MS[attempt]
+                            progress(AiActivity(retryAt = System.currentTimeMillis() + waitMs))
                             sleepFn(waitMs)
                             return@use
                         }
-                        return ItemOutcome.NetworkRetry
+                        return ItemOutcome.Busy
                     }
                     if (code == 429 || code >= 500) {
                         if (attempt < RETRY_DELAYS_MS.size) {
                             val retryAfterSec = resp.header("Retry-After")?.toLongOrNull()
                             val waitMs = if (retryAfterSec != null && retryAfterSec > 0) (retryAfterSec * 1000L).coerceAtMost(30_000L) else RETRY_DELAYS_MS[attempt]
+                            progress(AiActivity(retryAt = System.currentTimeMillis() + waitMs))
                             sleepFn(waitMs)
                             return@use
                         }
-                        return ItemOutcome.NetworkRetry
+                        return ItemOutcome.Busy
                     }
                     // 其他 4xx（如 400）：记录为单项失败文件 (.err)，绝不写入 outputFile 也不计作成功
                     val errFile = errorFileFor(item.outputFile)
@@ -398,6 +447,7 @@ class AiBatchRunner(
                 }
             } catch (_: IOException) {
                 if (attempt < RETRY_DELAYS_MS.size) {
+                    progress(AiActivity(retryAt = System.currentTimeMillis() + RETRY_DELAYS_MS[attempt]))
                     sleepFn(RETRY_DELAYS_MS[attempt])
                 } else {
                     return ItemOutcome.NetworkRetry

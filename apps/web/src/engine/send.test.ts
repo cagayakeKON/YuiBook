@@ -161,3 +161,42 @@ describe('边传边收', () => {
     expect(sent()).toBe(3)
   })
 })
+
+test('识别上传有独立的请求、发送、等待和限流重试阶段', async () => {
+  const steps: string[] = []
+  let requests = 0
+  class Upload {
+    upload = { onprogress: (_: unknown) => {}, onload: () => {} }
+    status = 200
+    response = new TextEncoder().encode('{}')
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() {
+      return null
+    }
+    onload() {}
+    onloadend() {}
+    send() {
+      this.upload.onprogress({ lengthComputable: true, loaded: 1, total: 3 })
+      this.upload.onload()
+      this.status = ++requests === 1 ? 429 : 200
+      this.onload()
+      this.onloadend()
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', Upload)
+  const response = await send(
+    'https://test.invalid',
+    { method: 'POST', body: new Blob(['abc']) },
+    {
+      ...how,
+      progress(state, at) {
+        if (state === 'retry') expect(at).toBeGreaterThan(Date.now())
+        steps.push(state)
+      },
+    },
+    async () => {},
+  )
+  expect(response.ok).toBe(true)
+  expect(steps).toEqual(['request', 'sending', 'waiting', 'retry', 'request', 'sending', 'waiting'])
+})
