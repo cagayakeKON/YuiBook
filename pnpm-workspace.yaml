@@ -4,6 +4,8 @@ packages:
   - tests
 allowBuilds:
   '@biomejs/biome': true
+  # 只打 NSIS 安装包，不用 Squirrel，不让它的安装脚本运行
+  electron-winstaller: false
   esbuild: true
 minimumReleaseAgeExclude:
   - '@biomejs/biome@2.6.12'

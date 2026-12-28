@@ -87,6 +87,7 @@ const codes = new Set([
   'task.wait',
   'task.start',
   'jobs.failed',
+  'jobs.uncertain',
   'sync.transfer',
   'sync.unmatched',
   'sync.undo',

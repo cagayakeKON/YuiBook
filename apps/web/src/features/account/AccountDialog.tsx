@@ -3,7 +3,7 @@ import { email as emailFormat, PASSWORD_MIN } from '@yuibook/shared'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { changePassword, checkLink, codeIn, giveUp, keepHere, type Own, openLink, settle, signIn, signOut, startEmpty, useAccount } from '../../data/account.ts'
-import { hostOf } from '../../data/connection.ts'
+import { hasOwnServer, hostOf } from '../../data/connection.ts'
 import type { Who } from '../../data/space.ts'
 import { troubleOf } from '../../data/sync/server.ts'
 import { handleFailure } from '../../errors.ts'
@@ -109,7 +109,14 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
     void check()
   })
 
+  /** 桌面版还没有选服务器：登录不知道发给谁，先去选，选好回到这里 */
+  const unset = !server && !hasOwnServer
+  const choose = () => {
+    accountDialog.close()
+    serverDialog.open({ back: true })
+  }
   const submit = () => {
+    if (unset && (step.at === 'signIn' || step.at === 'join' || step.at === 'reset')) return choose()
     if ((step.at === 'signIn' || step.at === 'join') && !email.trim()) return setWrong('emailRequired')
     if ((step.at === 'signIn' || step.at === 'join') && !emailFormat.safeParse(email.trim()).success) return setWrong('email')
     if (step.at === 'password' && !now) return setWrong('nowRequired')
@@ -188,8 +195,13 @@ function Steps({ start, open }: { start: Start; open: boolean }) {
       }
     >
       {at !== 'password' && at !== 'leave' && (
-        <Target data-testid={ids.server.target} data-id={server || 'here'}>
-          {t('server.title')} · <b>{hostOf(server)}</b>
+        <Target data-testid={ids.server.target} data-id={server || (hasOwnServer ? 'here' : 'none')}>
+          {t('server.title')} · <b>{unset ? t('server.none') : hostOf(server)}</b>
+          {unset && (
+            <Button testId={ids.server.choose} size="small" onClick={choose}>
+              {t('server.choose')}
+            </Button>
+          )}
         </Target>
       )}
       {at === 'keep' && (

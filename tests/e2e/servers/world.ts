@@ -55,7 +55,7 @@ export const test = base.extend<Omit<World, 'net'>, { net: Net }>({
 /** 每个测试用自己的账号，在两台服务器上编号和邮箱都一样 */
 let me = EMAIL
 export const email = () => me
-async function accounts(net: Net) {
+export async function accounts(net: Net) {
   me = `yui.${Math.random().toString(36).slice(2, 10)}@example.com`
   const [a, b] = [net.service(BOOKS), net.service(SYNC)]
   await Promise.all([a.join(me, PASSWORDS[BOOKS] as string), b.join(me, PASSWORDS[SYNC] as string)])
@@ -77,7 +77,7 @@ export async function privateSession(app: App, net: Net) {
   ).toBe(false)
 }
 /** 每台服务器只收到自己的密码和自己发的登录 */
-function isolated(net: Net) {
+export function isolated(net: Net) {
   const owners = new Map<string, string>()
   for (const s of net.seen) {
     for (const token of sessions(s)) {
@@ -109,7 +109,8 @@ export async function openServer(app: App) {
   await expect(app.server.dialog).toBeVisible()
 }
 export async function fill(app: App, address: string) {
-  await app.server.choice('custom').click()
+  // Windows 桌面版没有自己的网站可选，直接填地址
+  if (await app.server.choice('custom').isVisible()) await app.server.choice('custom').click()
   await app.server.address.fill(address)
 }
 /** 没有登录时换成这一台。空的是恢复默认 */

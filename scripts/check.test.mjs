@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { checkImports } from './imports.mjs'
-import { checkTerms, checkTranslations } from './translations.mjs'
+import { checkTerms, checkTranslations, desktopTexts } from './translations.mjs'
 
 const engine = 'apps/web/src/engine/'
 const check = (files) => checkImports(new Map(Object.entries(files).map(([name, text]) => [engine + name, text])))
@@ -108,4 +108,29 @@ test('词性的叫法，每种母语都要写全，要填的地方也一样，�
     ]).length,
     2,
   )
+})
+
+test('桌面版的外壳和网页互不引用，Electron 不进网页，小窗不碰数据和播放', () => {
+  const one = (file, text) => checkImports(new Map([[file, text]]))
+  for (const [file, text] of [
+    ['apps/web/src/platform/desktop/bridge.ts', "import { ipcRenderer } from 'electron'"],
+    ['packages/shared/src/desktop.ts', "import('electron/renderer')"],
+    ['apps/web/src/main.tsx', "import { t } from '../../desktop/src/main/text.ts'"],
+    ['apps/desktop/src/main/index.ts', "import { ids } from '../../../web/src/testids.ts'"],
+    ['apps/desktop/src/main/index.ts', "import { api } from '../../../server/src/app.ts'"],
+    ['apps/web/src/panels/mini.tsx', "import { player } from '../features/player/index.ts'"],
+    ['apps/web/src/panels/quick.tsx', "import { queue } from '../engine/queue/index.ts'"],
+  ])
+    assert.equal(one(file, text).length, 1, text)
+  assert.deepEqual(one('apps/desktop/src/main/index.ts', "import { app } from 'electron'; import { DESKTOP_CALLS } from '@yuibook/shared/desktop'"), [])
+  assert.deepEqual(one('apps/web/src/panels/mini.tsx', "import { Button } from '../ui/index.ts'"), [])
+})
+
+test('桌面版主进程和小窗用到的文字也要查漏，拼出来的名字只算写到过的', () => {
+  const files = [
+    ['apps/desktop/src/main/shell.ts', "t('tray.open'); for (const n of ['play', 'none']) t(`menu.$" + '{n}`)'],
+    ['apps/web/src/panels/mini.tsx', 'const a = <p>{text.title}{text.lost}</p>'],
+  ]
+  const keys = ['desktop:tray.open', 'desktop:menu.play', 'desktop:menu.gone', 'desktop:mini.title']
+  assert.deepEqual(checkTranslations([], keys, desktopTexts(files)), ['原生代码缺少翻译 desktop:mini.lost', 'desktop:menu.gone 没有地方用到'])
 })

@@ -25,6 +25,7 @@
     "permission": "Allow installs from YuiBook in system settings, then return and choose Update now again.",
     "saving": "Saving reading progress and waiting for tasks to finish writing…",
     "installing": "Confirm in the system installer.",
+    "installingDesktop": "Installing the update. YuiBook reopens when it finishes.",
     "success": "Update complete.",
     "cancelled": "Installation cancelled. You can keep using this version.",
     "blocked": "Update paused. Check each window for unsaved edits or unfinished tasks, then try again.",

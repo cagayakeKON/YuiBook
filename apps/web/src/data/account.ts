@@ -5,7 +5,7 @@ import { openDiagnostics, report } from '../diagnostics.ts'
 import { background, handleFailure } from '../errors.ts'
 import { withFiles } from './content/files.ts'
 import { dataStore, ledger } from './index.ts'
-import { accountHere, changeSpace, claim, enter, hasSpace, movedElsewhere, nameHere, SPACE, serverHere, spaces, type Who } from './space.ts'
+import { accountHere, changeSpace, claim, enter, hasOwnServer, hasSpace, movedElsewhere, nameHere, SPACE, serverHere, spaces, type Who } from './space.ts'
 import { offersSession } from './sync/handshake.ts'
 import { startSync, syncNow } from './sync/index.ts'
 import { askServer, ServerTrouble, type Trouble, thisIs, troubleOf } from './sync/server.ts'
@@ -142,7 +142,7 @@ export function codeIn(text: string): { code: string; from?: string; whole?: tru
     const { origin, host } = new URL(url)
     return origin === issuerHere() ? { code } : { code, from: host }
   }
-  return serverHere() ? { code, whole: true } : { code }
+  return serverHere() || !hasOwnServer ? { code, whole: true } : { code }
 }
 export const checkLink = (code: string): Promise<LinkInfo> => askServer(linkInfo, 'POST', '/api/links/check', { code }, { anyone: true })
 /** 用链接注册，或者重设密码。做好就登录了 */

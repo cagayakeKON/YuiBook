@@ -27,6 +27,7 @@ export function readServer(text: string): ServerAddress {
   return { server: origin === location.origin ? '' : origin }
 }
 
+export { builtInServer, hasOwnServer } from './space.ts'
 export { type Checked, type CheckTrouble, checkServer, isChecked } from './sync/handshake.ts'
 
 /** 最后一次同步最多等这么久。再久就当作连不上，由用户决定 */

@@ -18,6 +18,8 @@ export const JUMPING = at('jumping.yui.test')
 export const SILENT = at('silent.yui.test')
 /** 不该有任何请求的地方 */
 export const EVIL = at('evil.other.test')
+/** 放桌面版更新说明和安装包的地方。和 scripts/desktop-rehearse.mjs 里写的一样 */
+export const UPDATES = at('updates.yui.test')
 
 /** 测试单独打包，和正式应用支持相同的服务器地址 */
 export const SERVERS_DIST = fileURLToPath(new URL('../dist/servers', import.meta.url))

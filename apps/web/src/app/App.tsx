@@ -23,6 +23,7 @@ import { Screens } from './Screens.tsx'
 import { PhoneKeyShortcut, ShelfBar, Shell } from './Shell.tsx'
 import { UpdateGate } from './UpdateGate.tsx'
 import { useAppearance } from './useAppearance.ts'
+import { useDesktop } from './useDesktop.ts'
 import { useGlobalInput } from './useGlobalInput.ts'
 
 /** 每个画面都要用到的弹窗和菜单只放一份 */
@@ -30,6 +31,7 @@ function Root() {
   useAppearance()
   useGlobalInput()
   useArrivals()
+  useDesktop()
   return (
     <>
       <PhoneTextSlot value={QueryStudyContent}>
@@ -96,6 +98,8 @@ const router = createBrowserRouter([
   },
 ])
 router.subscribe(placeChanged)
+/** 画面还没有出来时换到别的地址，安装更新以后用 */
+export const startAt = (path: string): Promise<void> => router.navigate(path, { replace: true })
 placeChanged()
 
 export const App = () => (

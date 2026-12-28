@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["node", "vite/client"], "typeRoots": ["./node_modules/@types", "./apps/web/node_modules"] },
-  "include": ["packages/**/*.ts", "packages/**/*.tsx", "apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx", "apps/web/src/testing", "tests/**/*.ts", "tests/**/*.tsx", "vitest.config.ts"]
+  "compilerOptions": { "types": ["node", "vite/client", "electron"], "typeRoots": ["./node_modules/@types", "./apps/web/node_modules", "./apps/desktop/node_modules"] },
+  "include": ["packages/**/*.ts", "packages/**/*.tsx", "apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx", "apps/web/src/testing", "apps/desktop/src/**/*.test.ts", "tests/**/*.ts", "tests/**/*.tsx", "vitest.config.ts"]
 }

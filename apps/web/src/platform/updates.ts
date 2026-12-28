@@ -1,5 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import { isAndroidNative } from './android/bridge.ts'
+import { isDesktop } from './desktop/bridge.ts'
+import { desktopUpdater } from './desktop/updates.ts'
 import { pwa } from './web/pwa.ts'
 import type { SwStatusReply, WebRelease } from './web/swCore.ts'
 
@@ -21,7 +23,9 @@ interface Updater {
   install(options: { target: string }): Promise<UpdateState>
   release(): Promise<void>
 }
-const native = () => (isAndroidNative() ? (window as unknown as { Capacitor: { Plugins: { YuiBookUpdate?: Updater } } }).Capacitor.Plugins.YuiBookUpdate : undefined)
+const native = (): Updater | null | undefined => (isAndroidNative() ? (window as unknown as { Capacitor: { Plugins: { YuiBookUpdate?: Updater } } }).Capacitor.Plugins.YuiBookUpdate : desktopUpdater())
+/** 装在设备上的应用。更新要换掉整个应用，不看 Service Worker */
+const installed = () => isAndroidNative() || isDesktop()
 export const updates = createStore<UpdateState>(() => ({ stage: 'idle', current: '' }))
 const set = (state: UpdateState) => updates.setState(state, true)
 const stage = (stage: UpdateStage) => updates.setState({ stage })
@@ -100,7 +104,7 @@ export function checkUpdates(manual = true) {
     if (bridge) {
       if (!updates.getState().current) set(await bridge.status())
       set(await bridge.check({ manual }))
-    } else if (isAndroidNative()) stage('unsupported')
+    } else if (installed()) stage('unsupported')
     else await webCheck(manual)
   })()
     .catch(() => stage(navigator.onLine ? 'failed' : 'offline'))
@@ -203,7 +207,7 @@ export function observeUpdates(save: (target: string) => Promise<void>, resume: 
   hold = save
   release = resume
   const bridge = native()
-  const sw = !isAndroidNative() && navigator.serviceWorker
+  const sw = !installed() && navigator.serviceWorker
   let last = 0
   const check = () => {
     if (document.visibilityState !== 'visible') return

@@ -30,6 +30,7 @@ import { queue } from '../queue/index.ts'
 import { consumeAlignItems } from './consumeAlign.ts'
 import { consumeExplainItems } from './consumeExplain.ts'
 import { consumeSpeechItems } from './consumeSpeech.ts'
+import { pressSpeech } from './pressSpeech.ts'
 import { base64ToUint8, digestStrings, type NativeHandoffRecord, type SerializableAlignItem, type SerializableExplainItem, type SerializableSpeechItem } from './types.ts'
 
 import { watchNative } from './watch.ts'
@@ -45,7 +46,7 @@ export const deleteHandoff = (nativeJobId: string): Promise<void> => deleteNativ
 
 export interface ConsumeAiDeps {
   space: string
-  readResult(jobId: string, itemId: string, space: string): Promise<{ ready: boolean; failed?: boolean; error?: string; text?: string; base64?: string } | null>
+  readResult(jobId: string, itemId: string, space: string): Promise<{ ready: boolean; failed?: boolean; error?: string; text?: string; base64?: string; type?: string; id?: string } | null>
   ack(jobId: string, space: string): Promise<boolean>
   saveHandoff(rec: NativeHandoffRecord): Promise<void>
   deleteHandoff(nativeJobId: string): Promise<void>
@@ -54,7 +55,9 @@ export interface ConsumeAiDeps {
   putSingleSound(row: SoundRow, bytes: Uint8Array<ArrayBuffer>, mimeType: string): Promise<void>
   putChapterSound(file: string, mimeType: string, data: Uint8Array<ArrayBuffer> | Blob, rows: readonly SoundRow[]): Promise<void>
   concatChapterAudio?(space: string, aiJobId: string, itemIds: string[], outputName: string): Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> | Blob; segments: { startMs: number; endMs: number }[] } | null>
-  addUsage(what: What, spent: Partial<Spent>, dedupKey: string): Promise<void>
+  addUsage(what: What, spent: Partial<Spent>, dedupKey: string, unsettled?: { id: string; sound: string }): Promise<void>
+  /** 没有原生转码的平台，收到的声音在网页里切好、压小 */
+  press?: typeof pressSpeech | undefined
   now?: () => number
 }
 
@@ -95,6 +98,7 @@ export async function consumeAiBatchResult(
       putSingleSound: deps.putSingleSound,
       putChapterSound: deps.putChapterSound,
       concatChapterAudio: deps.concatChapterAudio,
+      press: deps.press,
       addUsage: deps.addUsage,
       now,
     })
@@ -228,6 +232,89 @@ async function restoreStop(handoff: NativeHandoffRecord, snapshot: NativeAiUnack
   await jobTable.change(id, update)
 }
 
+const EVERY = '*'
+/** 上一次没有收好的，按业务任务记。空的就是都收好了 */
+const unsettled = new Map<string, unknown>()
+/** 一件没有收好，不耽误收别的 */
+async function settling<T>(nativeJobId: string, run: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await run()
+  } catch (error) {
+    const handoff = nativeJobId === EVERY ? undefined : await getHandoff(nativeJobId).catch(() => undefined)
+    unsettled.set(handoff?.businessJobId ?? EVERY, error)
+    return undefined
+  }
+}
+/** 重新算“还差什么”以前叫一次。上次的结果还没有收好，就先收；收不好就停在这里，不然已经付过钱的会再问一遍 */
+export async function settleNative(businessJobId: string): Promise<void> {
+  if (!unsettled.size) return
+  await recoverNativeBackground().catch(() => undefined)
+  const error = unsettled.get(EVERY) ?? unsettled.get(businessJobId)
+  if (error) throw error
+}
+const ENDED: readonly string[] = ['done', 'failed', 'cancelled']
+/**
+ * 付费任务打开时先叫：上一次交出去的那一批还没有做完，就跟着它做完、收好，再算还差什么。
+ * 不能只比摘要：重开以后，前后文里别的章节可能还没有读进来，同样的句子摘要也会变，那时另交一批就付了两次钱。
+ */
+export async function settleNativeAi(job: Job, running: () => boolean, manualResume = false, preview?: (part: Pick<Job, 'activity'>) => void): Promise<void> {
+  await settleNative(job.id)
+  const { kind } = job
+  if (!hasNativeAiQueue() || (kind !== 'explain' && kind !== 'speech' && kind !== 'align')) return
+  const handoff = await findHandoffByBusinessId(job.id, kind)
+  if (!handoff || handoff.space !== SPACE) return
+  const st = await nativeAiQueue.getStatus(handoff.nativeJobId, SPACE)
+  if (!st?.exists || ENDED.includes(st.status ?? '')) return
+  const total = st.total ?? 0
+  // 对齐按整本录音的段数说，这一批只是其中还差的那几段
+  const alignment = job.activity?.alignment
+  const counted = (done: number): Pick<Activity, 'units' | 'alignment'> => (alignment ? { alignment: { ...alignment, heard: Math.max(alignment.heard, alignment.pieces - total + done) } } : { units: { done, total } })
+  const batch = followBatch({ nativeJobId: handoff.nativeJobId, inputDigest: handoff.inputDigest, total, businessJobId: job.id, kind, bookId: job.bookId, running, progress: (activity, done) => preview?.({ activity: { ...activity, ...counted(done) } }) })
+  watching.add(handoff.nativeJobId)
+  try {
+    batch.progress(st)
+    if (!(await batch.wake(st, manualResume))) return
+    const { status } = await batch.end()
+    if (status === 'lost') throw new Error('jobs.failed')
+  } finally {
+    watching.delete(handoff.nativeJobId)
+    joining.delete(handoff.nativeJobId)
+  }
+}
+
+/** 收一批 AI 结果：停下的照样停着，做完的先落库再回执 */
+async function recoverSingleBatch(job: NativeAiUnackedSummary): Promise<void> {
+  const handoff = await getHandoff(job.jobId)
+  if (!handoff) {
+    if (job.status === 'cancelled') await nativeAiQueue.ack(job.jobId, SPACE)
+    return
+  }
+  if (handoff.space !== SPACE || (job.inputDigest && job.inputDigest !== handoff.inputDigest)) return
+  if (job.status === 'paused_user') return restoreStop(handoff, job)
+  if (job.status === 'paused_timeout') {
+    const biz = queue.jobs.getState()[handoff.businessJobId]
+    if (!queue.updating() && biz && (biz.state === 'running' || biz.state === 'waiting')) await nativeAiQueue.resume(job.jobId, SPACE)
+    return
+  }
+  if (job.status !== 'done' && job.status !== 'failed' && job.status !== 'cancelled') return
+  // 冷启动时业务队列还未装入。先记下通知栏的取消，防止重启后重新付费。
+  if (job.status === 'cancelled') await restoreStop(handoff, job)
+  await consumeAiBatchResult(job, handoff, {
+    space: SPACE,
+    readResult: (j, i, s) => nativeAiQueue.readResult(j, i, s),
+    ack: (j, s) => nativeAiQueue.ack(j, s),
+    saveHandoff,
+    deleteHandoff,
+    putExplains: (rows) => explainTable.put(rows).then(() => undefined),
+    putAlignPack: (path, pack) => contentStore.put(path, pack),
+    putSingleSound: (row, bytes, mime) => soundTable.put(row, bytes, mime).then(() => undefined),
+    putChapterSound: (file, mime, data, rows) => soundTable.putChapter(file, mime, data, rows),
+    concatChapterAudio: concatNativeChapterAudio,
+    press: hasNativeAudioTranscoder() ? undefined : pressSpeech,
+    addUsage: (what, spent, dedupKey, unsettled) => ledger.add(what, spent, unsettled, dedupKey),
+  })
+}
+
 /** 统一的去重恢复入口：启动时（queue.start 之前）、切回前台、以及收到原生终态/暂停事件时共用 */
 export async function recoverNativeBackground(): Promise<void> {
   if (!hasNativeTransfer() && !hasNativeAiQueue()) return
@@ -238,51 +325,17 @@ export async function recoverNativeBackground(): Promise<void> {
   const run = async () => {
     do {
       recoveryDirty = false
+      unsettled.clear()
       if (hasNativeTransfer()) {
-        for (const job of await nativeTransfer.listUnacked(SPACE)) {
-          if (!watching.has(job.jobId)) await recoverSingleTransfer(job)
-        }
+        const list = await settling(EVERY, () => nativeTransfer.listUnacked(SPACE))
+        for (const job of list ?? []) if (!watching.has(job.jobId)) await settling(job.jobId, () => recoverSingleTransfer(job))
       }
       if (hasNativeAiQueue()) {
-        for (const job of await nativeAiQueue.listJobs(SPACE)) {
-          if (watching.has(job.jobId) || job.space !== SPACE) continue
-          const handoff = await getHandoff(job.jobId)
-          if (!handoff) {
-            if (job.status === 'cancelled') await nativeAiQueue.ack(job.jobId, SPACE)
-            continue
-          }
-          if (handoff.space !== SPACE || (job.inputDigest && job.inputDigest !== handoff.inputDigest)) continue
-          if (job.status === 'paused_user') {
-            await restoreStop(handoff, job)
-            continue
-          }
-          if (job.status === 'paused_timeout') {
-            const biz = queue.jobs.getState()[handoff.businessJobId]
-            if (!queue.updating() && biz && (biz.state === 'running' || biz.state === 'waiting')) {
-              await nativeAiQueue.resume(job.jobId, SPACE)
-            }
-            continue
-          }
-          if (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') {
-            // 冷启动时业务队列还未装入。先记下通知栏的取消，防止重启后重新付费。
-            if (job.status === 'cancelled') await restoreStop(handoff, job)
-            await consumeAiBatchResult(job, handoff, {
-              space: SPACE,
-              readResult: (j, i, s) => nativeAiQueue.readResult(j, i, s),
-              ack: (j, s) => nativeAiQueue.ack(j, s),
-              saveHandoff,
-              deleteHandoff,
-              putExplains: (rows) => explainTable.put(rows).then(() => undefined),
-              putAlignPack: (path, pack) => contentStore.put(path, pack),
-              putSingleSound: (row, bytes, mime) => soundTable.put(row, bytes, mime).then(() => undefined),
-              putChapterSound: (file, mime, data, rows) => soundTable.putChapter(file, mime, data, rows),
-              concatChapterAudio: concatNativeChapterAudio,
-              addUsage: (what, spent, dedupKey) => ledger.add(what, spent, undefined, dedupKey),
-            })
-          }
-        }
+        const list = await settling(EVERY, () => nativeAiQueue.listJobs(SPACE))
+        for (const job of list ?? []) if (!watching.has(job.jobId) && job.space === SPACE) await settling(job.jobId, () => recoverSingleBatch(job))
       }
     } while (recoveryDirty)
+    for (const error of unsettled.values()) throw error
   }
   inFlightRecovery = run().finally(() => {
     inFlightRecovery = null
@@ -489,9 +542,103 @@ interface AiOutcome {
   done: number
   failed: number
   status: NativeAiOutcomeStatus
+  /** 每一项都有了结果，剩下的是对方明确拒绝的，再发也一样 */
+  settled?: boolean
 }
 
-/** 业务 AI 批次交由 Android 原生队列并等待明确终态（不将 !st.exists 误判为 done，也不自动恢复用户暂停） */
+interface Following {
+  nativeJobId: string
+  inputDigest: string
+  total: number
+  businessJobId: string
+  kind: 'explain' | 'speech' | 'align'
+  bookId: string
+  running: () => boolean
+  progress?: ((activity: Activity, done: number, total: number) => void) | undefined
+}
+/** 跟着一批做到头：报进度，听暂停，做完先收好再说结果 */
+function followBatch({ nativeJobId, inputDigest, total, businessJobId, kind, bookId, running, progress: tell }: Following) {
+  let last = 0
+  const progress = (st: NativeAiBatchStatus) => {
+    if (st.total !== undefined && st.total !== total) return
+    if (st.done !== undefined && (!Number.isFinite(st.done) || st.done < last || st.done > total)) return
+    last = st.done ?? last
+    const { sending, waiting, retryAt, failed } = st
+    let stage: Activity['stage'] = kind === 'align' ? 'recognize' : kind
+    if (st.status === 'waiting_network') stage = st.errorReason === 'busy' ? 'retry' : 'network'
+    else if (st.status === 'pending') stage = pendingStage()
+    else if (st.status === 'paused_timeout') stage = 'timeout'
+    else if (last === total) stage = 'receive'
+    else if (retryAt && !sending && !waiting) stage = 'retry'
+    tell?.({ stage, sending, waiting, retryAt, failed }, last, total)
+  }
+  const paused = (): AiOutcome => ({ done: last, failed: 0, status: 'paused_user' })
+  return {
+    progress,
+    paused,
+    /** 停着的叫醒。人停下的，没有再点继续就还停着 */
+    async wake(st: NativeAiBatchStatus, manualResume: boolean): Promise<boolean> {
+      if (st.status === 'paused_user' && !manualResume) {
+        if (running()) queue.pause(businessJobId)
+        return false
+      }
+      if ((st.status === 'paused_timeout' || st.status === 'paused_user') && running()) await nativeAiQueue.resume(nativeJobId, SPACE)
+      return true
+    },
+    end(): Promise<AiOutcome> {
+      joining.set(nativeJobId, () => tell?.({ stage: 'join' }, last, total))
+      return watchNative<NativeAiBatchStatus, AiOutcome>({
+        id: nativeJobId,
+        running: running,
+        read: async () => {
+          const st = await nativeAiQueue.getStatus(nativeJobId, SPACE)
+          if (st?.inputDigest && st.inputDigest !== inputDigest) throw new Error('jobs.failed')
+          if (st?.status === 'paused_timeout' && running()) await nativeAiQueue.resume(nativeJobId, SPACE)
+          return st
+        },
+        listen: (receive) =>
+          nativeAiQueue.onEvent((ev) => {
+            if (ev.space === SPACE && ev.jobId === nativeJobId && ev.kind === kind && ev.bookId === bookId) receive({ ...ev, exists: true, status: ev.state, errorReason: ev.reason })
+          }),
+        progress,
+        async stop() {
+          // 安装时让原生 Worker 收完在途响应再进入可恢复的 paused_timeout。
+          if (queue.updating()) {
+            while (queue.updating() && (await nativeAiQueue.getStatus(nativeJobId, SPACE))?.status === 'running') {
+              await new Promise((resolve) => setTimeout(resolve, 100))
+            }
+            return paused()
+          }
+          await nativeAiQueue.pause(nativeJobId, SPACE)
+          return paused()
+        },
+        async finish(st) {
+          if (!st?.exists) {
+            const h = await getHandoff(nativeJobId)
+            return !h || h.phase === 'settled' ? { done: total, failed: 0, status: 'done' } : { done: h.consumedItems.length, failed: 0, status: 'lost' }
+          }
+          if (st.status === 'paused_user') {
+            if (running()) queue.pause(businessJobId)
+            return paused()
+          }
+          if (st.status === 'cancelled' && running()) queue.drop(businessJobId)
+          watching.delete(nativeJobId)
+          await recoverNativeBackground()
+          if (st.errorReason === 'auth' || st.errorReason === 'balance') {
+            const service = kind === 'align' ? 'deepgram' : 'openrouter'
+            throw new Error(`${service}.${st.errorReason === 'auth' ? 'key' : 'credit'}`)
+          }
+          if (st.errorReason === 'uncertain') throw new Error('jobs.uncertain')
+          const after = await getHandoff(nativeJobId)
+          const ok = st.status === 'done' && (!after || after.phase === 'settled')
+          return { done: last, failed: st.failed ?? 0, status: st.status === 'cancelled' ? 'cancelled' : ok ? 'done' : 'failed', settled: !after || after.phase === 'settled' }
+        },
+      })
+    },
+  }
+}
+
+/** 业务 AI 批次交由本机后台队列（Android 的 WorkManager、桌面版的后台进程）并等待明确终态（不将 !st.exists 误判为 done，也不自动恢复用户暂停） */
 export async function handoffNativeAiBatch(params: {
   businessJobId: string
   kind: 'explain' | 'speech' | 'align'
@@ -516,39 +663,34 @@ export async function handoffNativeAiBatch(params: {
   const existing = await findHandoffByBusinessId(params.businessJobId, params.kind)
   const nativeJobId = existing?.inputDigest === inputDigest ? existing.nativeJobId : `${params.kind}_${params.bookId}_${inputDigest}`
 
-  const total = params.items.length
-  let last = 0
-  const progress = (st: NativeAiBatchStatus) => {
-    if (st.total !== undefined && st.total !== total) return
-    if (st.done !== undefined && (!Number.isFinite(st.done) || st.done < last || st.done > total)) return
-    last = st.done ?? last
-    const { sending, waiting, retryAt, failed } = st
-    let stage: Activity['stage'] = params.kind === 'align' ? 'recognize' : params.kind
-    if (st.status === 'waiting_network') stage = st.errorReason === 'busy' ? 'retry' : 'network'
-    else if (st.status === 'pending') stage = pendingStage()
-    else if (st.status === 'paused_timeout') stage = 'timeout'
-    else if (last === total) stage = 'receive'
-    else if (retryAt && !sending && !waiting) stage = 'retry'
-    params.progress?.({ stage, sending, waiting, retryAt, failed }, last, total)
-  }
-  const paused = (): AiOutcome => ({ done: last, failed: 0, status: 'paused_user' })
+  const batch = followBatch({ ...params, nativeJobId, inputDigest, total: params.items.length })
+  const { progress, paused } = batch
   // 提交、恢复后可能立即收到终态。在调用原生方法之前就保留本次的回收权。
   watching.add(nativeJobId)
   try {
     let needEnqueue = true
+    // 发出去以后断了、不知道算没算钱的，只有人点了重试才再发。做完的那几项收好以后，摘要会变，所以按业务任务认。
+    const unsure = existing && (await nativeAiQueue.getStatus(existing.nativeJobId, SPACE))
+    if (existing && unsure?.exists && unsure.status === 'failed' && unsure.errorReason === 'uncertain') {
+      if (!params.manualResume) throw new Error('jobs.uncertain')
+    }
+    // 还差的变了，上一批已经到头：做好的先收下，剩下的都在这一批里，旧的不用再留
+    if (existing && existing.inputDigest !== inputDigest && unsure?.exists && ENDED.includes(unsure.status ?? '')) {
+      if (unsure.status !== 'cancelled') await recoverNativeBackground()
+      if (await getHandoff(existing.nativeJobId)) {
+        await nativeAiQueue.dropBatch(existing.nativeJobId, SPACE)
+        await deleteHandoff(existing.nativeJobId)
+      }
+    }
     if (existing && existing.inputDigest === inputDigest) {
       const st = await nativeAiQueue.getStatus(existing.nativeJobId, SPACE)
       if (st?.exists) {
         if ((st.space !== undefined && st.space !== SPACE) || (st.inputDigest && st.inputDigest !== inputDigest)) throw new Error('jobs.failed')
         progress(st)
         needEnqueue = false
-        if (st.status === 'paused_user' && !params.manualResume) {
-          if (params.running()) queue.pause(params.businessJobId)
-          return paused()
-        }
-        if ((st.status === 'paused_timeout' || st.status === 'paused_user') && params.running()) await nativeAiQueue.resume(existing.nativeJobId, SPACE)
+        if (!(await batch.wake(st, params.manualResume === true))) return paused()
         // 授权恢复后用新凭据重交，原生按相同摘要保留已付费的输出。
-        if (st.status === 'failed' && (st.errorReason === 'auth' || st.errorReason === 'balance')) needEnqueue = true
+        if (st.status === 'failed' && (st.errorReason === 'auth' || st.errorReason === 'balance' || st.errorReason === 'uncertain')) needEnqueue = true
       } else if (existing.phase === 'settled') {
         return { done: existing.consumedItems.length, failed: 0, status: 'done' }
       }
@@ -598,53 +740,7 @@ export async function handoffNativeAiBatch(params: {
       await saveHandoff(record)
     }
 
-    joining.set(nativeJobId, () => params.progress?.({ stage: 'join' }, last, total))
-    return await watchNative<NativeAiBatchStatus, AiOutcome>({
-      id: nativeJobId,
-      running: params.running,
-      read: async () => {
-        const st = await nativeAiQueue.getStatus(nativeJobId, SPACE)
-        if (st?.inputDigest && st.inputDigest !== inputDigest) throw new Error('jobs.failed')
-        if (st?.status === 'paused_timeout' && params.running()) await nativeAiQueue.resume(nativeJobId, SPACE)
-        return st
-      },
-      listen: (receive) =>
-        nativeAiQueue.onEvent((ev) => {
-          if (ev.space === SPACE && ev.jobId === nativeJobId && ev.kind === params.kind && ev.bookId === params.bookId) receive({ ...ev, exists: true, status: ev.state, errorReason: ev.reason })
-        }),
-      progress,
-      async stop() {
-        // 安装时让原生 Worker 收完在途响应再进入可恢复的 paused_timeout。
-        if (queue.updating()) {
-          while (queue.updating() && (await nativeAiQueue.getStatus(nativeJobId, SPACE))?.status === 'running') {
-            await new Promise((resolve) => setTimeout(resolve, 100))
-          }
-          return paused()
-        }
-        await nativeAiQueue.pause(nativeJobId, SPACE)
-        return paused()
-      },
-      async finish(st) {
-        if (!st?.exists) {
-          const h = await getHandoff(nativeJobId)
-          return !h || h.phase === 'settled' ? { done: total, failed: 0, status: 'done' } : { done: h.consumedItems.length, failed: 0, status: 'lost' }
-        }
-        if (st.status === 'paused_user') {
-          if (params.running()) queue.pause(params.businessJobId)
-          return paused()
-        }
-        if (st.status === 'cancelled' && params.running()) queue.drop(params.businessJobId)
-        watching.delete(nativeJobId)
-        await recoverNativeBackground()
-        if (st.errorReason === 'auth' || st.errorReason === 'balance') {
-          const service = params.kind === 'align' ? 'deepgram' : 'openrouter'
-          throw new Error(`${service}.${st.errorReason === 'auth' ? 'key' : 'credit'}`)
-        }
-        const after = await getHandoff(nativeJobId)
-        const ok = st.status === 'done' && (!after || after.phase === 'settled')
-        return { done: last, failed: st.failed ?? 0, status: st.status === 'cancelled' ? 'cancelled' : ok ? 'done' : 'failed' }
-      },
-    })
+    return await batch.end()
   } finally {
     watching.delete(nativeJobId)
     joining.delete(nativeJobId)

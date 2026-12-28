@@ -1,0 +1,88 @@
+{
+  "menu": {
+    "file": "File",
+    "import": "Import book or audio…",
+    "exit": "Quit YuiBook",
+    "edit": "Edit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "view": "View",
+    "shelf": "Shelf",
+    "favorites": "Favorites",
+    "lookup": "Look up",
+    "settings": "Settings",
+    "jobs": "Tasks",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Actual size",
+    "fullscreen": "Full screen",
+    "playback": "Playback",
+    "play": "Play",
+    "pause": "Pause",
+    "previous": "Previous sentence",
+    "next": "Next sentence",
+    "mini": "Mini player"
+  },
+  "tray": {
+    "open": "Open YuiBook",
+    "working_one": "YuiBook · {{count}} task in progress",
+    "working_other": "YuiBook · {{count}} tasks in progress",
+    "hidden": "YuiBook is still running",
+    "hiddenBody": "Playback and tasks continue. To close it completely, use the menu on the tray icon."
+  },
+  "notify": {
+    "done": "Tasks finished",
+    "attention": "A task needs your attention",
+    "open": "Open YuiBook to view your tasks."
+  },
+  "quit": {
+    "title": "Some work isn’t saved",
+    "body": "You have unsaved edits, or a task is still being written. If you quit now, that part may be lost.",
+    "stay": "Go back",
+    "leave": "Quit anyway"
+  },
+  "files": {
+    "pick": "Choose files to open",
+    "all": "Books, audio, and lyrics",
+    "cache": "Choose a cache folder"
+  },
+  "error": {
+    "title": "YuiBook can’t start",
+    "body": "Some installed files are missing. Reinstall YuiBook. Your books and study records are not affected."
+  },
+  "mini": {
+    "title": "Mini player",
+    "empty": "Nothing is playing yet",
+    "show": "Return to the book",
+    "close": "Close mini player",
+    "speed": "Speed {{rate}}×",
+    "loop": "Repeat sentence",
+    "gap": "Pause after each sentence to repeat it",
+    "translation": "Show translation",
+    "position": "{{at}} / {{all}}",
+    "play": "Play",
+    "pause": "Pause",
+    "previous": "Previous sentence",
+    "next": "Next sentence"
+  },
+  "quick": {
+    "title": "Quick lookup",
+    "text": "Text to look up",
+    "image": "Image from the clipboard",
+    "empty": "The clipboard has no text or image. You can type here instead.",
+    "submit": "Look up",
+    "cost": "Nothing is sent until you select Look up. Charges may apply.",
+    "asking": "Looking it up…",
+    "failed": "No result",
+    "favorite": "Add to favorites",
+    "favorited": "In favorites",
+    "open": "Open in YuiBook",
+    "removeImage": "Remove image",
+    "again": "Look up something else",
+    "close": "Close"
+  }
+}

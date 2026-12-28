@@ -201,6 +201,9 @@
   "server": {
     "title": "Sync server",
     "lead": "Sign-in and sync go to this server. This only changes YuiBook in this browser, and nothing is moved between servers.",
+    "leadApp": "Sign-in and sync both use this server. Changing it affects only YuiBook on this device and moves no data between servers.",
+    "none": "Not set",
+    "choose": "Set server",
     "change": "Change sync server",
     "hereAt": "{{host}} · This website",
     "customAt": "{{host}} · Custom",

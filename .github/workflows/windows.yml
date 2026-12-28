@@ -1,0 +1,105 @@
+name: Windows 正式安装包
+# 只能手动运行。做好、签好、核对过的安装包先留在这次运行的产物里；
+# 勾选 attach 才放进同一版本、已经公开的客户端 Release。从不新建 Release，也不改哪一个是最新的。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 和客户端 Release 相同的版本，例如 1.1.0
+        required: true
+        type: string
+      attach:
+        description: 放进 v版本 的 Release
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+concurrency:
+  group: yuibook-windows
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.YUIBOOK_WINDOWS_ENABLED == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm desktop:test --workers=2
+      - run: pnpm desktop:rehearse
+      - run: pnpm desktop:installed
+        env:
+          YUIBOOK_THROWAWAY_WINDOWS: "1"
+
+  sign:
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 30
+    # 签名用的凭据只有这个环境有，只允许 main。
+    environment: yuibook-windows-sign
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: 打包并签名
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+          VITE_YUIBOOK_SERVER: ${{ vars.YUIBOOK_URL }}
+          YUIBOOK_DESKTOP_FEED: https://github.com/${{ github.repository }}/releases/latest/download/windows-update.json
+          YUIBOOK_AZURE_SIGNING: ${{ vars.WINDOWS_AZURE_SIGNING }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WIN_CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: pnpm desktop:package --channel=release "--version-name=$VERSION" "--publisher=$PUBLISHER"
+      - name: 核对签名、发布者和更新说明
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+        run: |
+          $at = "apps/desktop/output/release-$env:VERSION"
+          foreach ($file in "$at/YuiBook-Setup-$env:VERSION.exe", "$at/win-unpacked/YuiBook.exe") {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw "$file 的签名无效或没有时间戳" }
+            if ($signature.SignerCertificate.GetNameInfo('SimpleName', $false) -cne $env:PUBLISHER) { throw "$file 的发布者不对" }
+          }
+          python -X utf8 scripts/ci/windows.py check $at
+          if ($LASTEXITCODE) { throw '更新说明不对' }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows
+          path: |
+            apps/desktop/output/release-*/YuiBook-Setup-*
+            apps/desktop/output/release-*/build.json
+            apps/desktop/output/release-*/windows-update.json
+          if-no-files-found: error
+          retention-days: 14
+
+  attach:
+    needs: sign
+    if: inputs.attach
+    runs-on: ubuntu-24.04
+    environment: yuibook-deploy
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows
+          path: windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/ci/windows.py attach "$(dirname "$(find windows -name build.json)")"

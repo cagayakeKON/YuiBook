@@ -81,6 +81,47 @@ def moved_references_only(path, before, after, moves):
     return updated != header[0] and updated + before[header.end():] == after
 
 
+def lock_without_desktop(text):
+    """锁文件里桌面版以外的部分：别的项目用到的每个包和它的依赖。读不懂的写法直接报错，按共享改动处理。"""
+    document = text.split("\n---\n")[-1]
+    tool = text[:-len(document)]
+    sections = {m[1]: m[2] for m in re.finditer(r"^(\w+):(.*?)(?=^\w|\Z)", document, re.M | re.S)}
+
+    def entries(name):
+        return {m[1].strip("'"): m[2] for m in re.finditer(r"^  (\S+):(.*?)(?=^  \S|\Z)", sections.pop(name), re.M | re.S)}
+
+    importers, packages, snapshots = entries("importers"), entries("packages"), entries("snapshots")
+    importers.pop("apps/desktop", None)
+    waiting, reached = [], set()
+
+    def follow(name, version):
+        if version.startswith("link:"):
+            return
+        key = f"{name}@{version}" if f"{name}@{version}" in snapshots else version
+        if key not in snapshots:
+            raise ValueError("无法确认锁文件里的 " + name)
+        if key not in reached:
+            reached.add(key)
+            waiting.append(key)
+
+    for body in importers.values():
+        for name, version in re.findall(r"^      (\S+):\n        specifier: .*\n        version: (\S+)$", body, re.M):
+            follow(name.strip("'"), version.strip("'"))
+    while waiting:
+        # 依赖名后面一定跟着版本。peer 的名单以短横开头，不在此列
+        for name, version in re.findall(r"^      (\S+): (\S+)$", snapshots[waiting.pop()], re.M):
+            follow(name.strip("'"), version.strip("'"))
+    named = {key.split("(")[0] for key in reached}
+    return tool, sections, importers, {k: packages[k] for k in named}, {k: snapshots[k] for k in reached}
+
+
+def desktop_lock_only(before, after):
+    try:
+        return lock_without_desktop(before.decode()) == lock_without_desktop(after.decode())
+    except (KeyError, ValueError):
+        return False
+
+
 def changes(base, head):
     if not commit(head):
         raise ValueError("无效提交")
@@ -103,6 +144,13 @@ def changes(base, head):
                     after = subprocess.check_output(["git", "cat-file", "blob", new.decode()])
                     if moved_references_only(p, before, after, moves):
                         del entries[p]
+    # 只升级桌面版的依赖（比如 Electron）也会改到共用的锁文件，但网页、APK 和服务装的东西没有变。
+    lock = entries.get("pnpm-lock.yaml")
+    if lock and lock[4] == b"M" and lock[0] == b":100644" and lock[1] == b"100644":
+        before, after = (subprocess.check_output(["git", "cat-file", "blob", blob.decode()]) for blob in lock[2:4])
+        if desktop_lock_only(before, after):
+            del entries["pnpm-lock.yaml"]
+            entries["apps/desktop/package.json"] = lock
     return list(entries)
 
 
@@ -118,9 +166,13 @@ def kind(p):
         return "checks"
     if p.startswith("apps/server/"):
         return "server"
+    # Windows 桌面版单独打包、单独发布，不带动网页、APK 和同步服务。
+    if p.startswith(("apps/desktop/", "scripts/desktop")):
+        return "desktop"
     if p.startswith(("apps/android/", "scripts/apk.mjs")):
         return "android"
-    if p.startswith(("apps/web/", "packages/importer/", "packages/locales/", "scripts/dict.mjs", "deploy/Caddyfile")):
+    if p.startswith(("apps/web/", "packages/importer/", "packages/locales/", "packages/shared/src/desktop",
+                     "scripts/dict.mjs", "deploy/Caddyfile")):
         return "web"
     return "shared"
 
@@ -129,7 +181,16 @@ def scope(paths):
     kinds = {"shared"} if paths is None else {kind(p) for p in paths}
     client = bool(kinds & {"web", "android", "shared"})
     server = bool(kinds & {"server", "shared"})
-    return client, server, "release" if server or client else "checks" if "checks" in kinds else "skip"
+    return client, server, "release" if server or client else "checks" if kinds & {"checks", "desktop"} else "skip"
+
+
+def windows(paths):
+    """要不要在 Windows 上打开真的桌面版检查。共享代码的改动留给夜间全量。"""
+    return any(kind(p) == "desktop" or p.startswith((
+        "tests/windows/", "tests/desktop.config.", "tests/fakes/net.", "packages/shared/src/desktop",
+        "apps/web/src/platform/desktop/", "apps/web/src/engine/native/", "apps/web/src/panels/",
+        "apps/web/mini.html", "apps/web/quick.html", "scripts/ci/windows.", ".github/workflows/windows.",
+    )) for p in paths)
 
 
 def sensitive(paths):
@@ -137,7 +198,7 @@ def sensitive(paths):
         "apps/server/src/db/", "apps/server/src/auth/", "apps/server/src/sync/", "apps/server/src/config.",
         "apps/server/src/main.", "apps/server/src/app.", "apps/server/package.json", "packages/shared/",
         "deploy/", "compose.yaml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml",
-    )) and kind(p) not in ("docs", "checks") for p in paths)
+    )) and kind(p) not in ("docs", "checks") and not p.startswith("packages/shared/src/desktop") for p in paths)
 
 
 def version_tuple(value):
@@ -169,7 +230,7 @@ def route():
                                 or ".browser.test." in p for p in files),
          screens=any(p.startswith("tests/e2e/screens/") for p in files),
          servers=any(p.startswith(("tests/e2e/servers/", "tests/servers.config.")) for p in files),
-         android=any(p.startswith(("tests/android/", "apps/android/")) for p in files))
+         android=any(p.startswith(("tests/android/", "apps/android/")) for p in files), windows=windows(files))
 
 
 def release():

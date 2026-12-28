@@ -1,7 +1,7 @@
 import { type Book, type Chapter, cloud, getData, loadAround, type SoundTable } from '../../data/index.ts'
-import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
-import { bookTitleOf, buildNativeSpeechRequestItem, currentSpeechModelId, handoffNativeAiBatch, type SerializableSpeechItem, speechResponseFormatOf, speechStyleOf } from '../android/index.ts'
+import { hasNativeAiQueue, hasNativeAudioTranscoder, stayAwake } from '../../platform/index.ts'
 import { costOf, type Price } from '../models.ts'
+import { bookTitleOf, buildNativeSpeechRequestItem, currentSpeechModelId, handoffNativeAiBatch, type SerializableSpeechItem, settleNativeAi, speechResponseFormatOf, speechStyleOf } from '../native/index.ts'
 import { type Preview, type Progress, queue, type Runner } from '../queue/index.ts'
 import { codeOf, retrySchedule } from '../send.ts'
 import { isSilent, sentencePrefix, sentenceWanted, speechFolder, type Wanted } from './key.ts'
@@ -79,7 +79,7 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
   const todo = all.filter((_, i) => !have[i])
   let done = all.length - todo.length
 
-  // Android 原生后台队列可用时，将待生成的句子交给 WorkManager 批次生成，失败上抛不假完成
+  // 有后台队列的平台（Android、桌面版），将待生成的句子交给它整批生成，失败上抛不假完成
   if (hasNativeAiQueue() && todo.length > 0) {
     let phase: 'idle' | 'done' = 'idle'
     const sleep = stayAwake()
@@ -120,9 +120,19 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
           progressBase: done,
           progress: (activity, received) => preview?.({ done: done + received, total: all.length, activity }),
         })
-        if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('speech.bad')
+        // 没有原生转码的平台和网页一样：对方拒绝的那几句空着，别的照常接成一章
+        const joins = !hasNativeAudioTranscoder()
+        const enough = joins && outcome.status === 'failed' && outcome.settled && (await Promise.all(all.map((w) => sounds.has(w, since)))).some(Boolean)
+        if ((outcome.status === 'failed' && !enough) || outcome.status === 'lost') throw new Error('speech.bad')
         if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
         await table.markQuiet(found.quiet)
+        if (joins) {
+          preview?.({ activity: { stage: 'join' } })
+          await table.join(
+            all.map((w) => w.key),
+            `${speechFolder(bookId, voice)}/${chapterId}-${Date.now().toString(36)}.mp3`,
+          )
+        }
         sounds.forget(sentencePrefix(bookId, voice))
         phase = 'done'
         return null
@@ -194,7 +204,15 @@ export async function openChapter(id: string, { sounds, table, stayAwake }: Chap
 
 /** 登记“生成一章”怎么做。要在 queue.start() 以前 */
 export function registerSpeech(tools: Omit<ChapterTools, 'stayAwake'> & Partial<ChapterTools>): void {
-  queue.register('speech', { lane: 'paid', hopeless: isOwnFault, open: ({ id }, running, manual) => openChapter(id, { stayAwake, ...tools }, running, manual) })
+  queue.register('speech', {
+    lane: 'paid',
+    hopeless: isOwnFault,
+    open: async (job, running, manual, preview) => {
+      await settleNativeAi(job, running, manual, preview)
+      if (!running()) return null
+      return openChapter(job.id, { stayAwake, ...tools }, running, manual)
+    },
+  })
 }
 export const startSpeech = (aim: Aim, plan: Pick<SpeechPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: speechJob(aim), kind: 'speech', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 

@@ -14,6 +14,21 @@ export const rain = (title = '雨の本'): Uint8Array =>
     coverImage: 'cover.svg',
     pages: ['<div><img src="cover.svg"/></div>', `<h2>一　雪の朝</h2><p>　<ruby>平塚<rt>ひらつか</rt></ruby>先生が雪を見た。</p>${filler(40)}`, `<h2>二　雨の夜</h2><div><img src="art.svg" alt="雨の絵"/></div>${filler(40)}`, `<h2>三　猫</h2>${filler(40)}<p>　猫が一匹いた。</p>`],
   })
+/** 三章，每一句都不一样。用来数有没有哪一句问了两次 */
+export const counted = (): Uint8Array => {
+  const lines = (from: number) => Array.from({ length: 48 }, (_, i) => `<p>　${from + i}番目の駅で、旅人は静かに雨を見ていた。</p>`).join('')
+  return makeEpub({
+    title: '駅の本',
+    author: '某人',
+    nav: [
+      ['一　朝', 'p1.xhtml'],
+      ['二　昼', 'p2.xhtml'],
+      ['三　夜', 'p3.xhtml'],
+    ],
+    images: {},
+    pages: [`<h2>一　朝</h2>${lines(100)}`, `<h2>二　昼</h2>${lines(200)}`, `<h2>三　夜</h2>${lines(300)}`],
+  })
+}
 /** 图里没有句子的几种地方：正文前面单独一章的彩页；第一章开头的两张图；夹在两章之间、只有图的一章 */
 export const pictureBook = (): Uint8Array =>
   makeEpub({

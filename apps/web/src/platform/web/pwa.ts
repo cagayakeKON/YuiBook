@@ -487,7 +487,7 @@ function browserDeps(): PwaDeps {
   const nav = typeof navigator !== 'undefined' ? navigator : undefined
   const standaloneQuery = hasWindow && typeof window.matchMedia === 'function' ? window.matchMedia('(display-mode: standalone)') : null
   const navigatorStandalone = Boolean((nav as (Navigator & { standalone?: boolean }) | undefined)?.standalone)
-  const nativeShell = hasWindow && 'Capacitor' in window
+  const nativeShell = hasWindow && ('Capacitor' in window || 'yuibookDesktop' in window)
   const loc = hasWindow ? window.location : { protocol: 'https:', hostname: 'localhost' }
   const env = detectInstallEnvironment({
     userAgent: nav?.userAgent ?? '',

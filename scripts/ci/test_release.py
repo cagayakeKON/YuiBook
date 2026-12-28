@@ -15,6 +15,7 @@ import deliver
 import plan
 import quick
 import report
+import windows
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy/host"))
 import yuibook as host
@@ -50,6 +51,98 @@ class Routing(unittest.TestCase):
         self.assertEqual(plan.scope(["apps/android/android/app/build.gradle"]), (True, False, "release"))
         for paths in (None, ["pnpm-lock.yaml"], ["unknown"]):
             self.assertEqual(plan.scope(paths), (True, True, "release"))
+
+    def test_desktop_only_never_reaches_production(self):
+        shell = ["apps/desktop/src/main/update.ts", "apps/desktop/package.json", "apps/desktop/installer.nsh", "scripts/desktop.mjs",
+                 "scripts/desktop-package.mjs", "tests/windows/start.spec.ts", "tests/desktop.config.ts"]
+        self.assertEqual(plan.scope(shell), (False, False, "checks"))
+        self.assertFalse(plan.sensitive(shell))
+        self.assertTrue(all(plan.windows([p]) for p in shell))
+        self.assertEqual(self.release(shell), {"active": False})
+        # 桥接的约定只影响两端的客户端，服务器不用它
+        self.assertEqual(plan.scope(["packages/shared/src/desktop.ts"]), (True, False, "release"))
+        self.assertFalse(plan.sensitive(["packages/shared/src/desktop.ts"]))
+        self.assertTrue(plan.sensitive(["packages/shared/src/server.ts"]))
+        self.assertFalse(plan.windows(["apps/web/src/main.tsx", "document/部署.md"]))
+        flows, units, wide = quick.select(shell)
+        self.assertEqual((set(flows), units, wide), ({"reader", "return"}, [], False))
+        self.assertFalse(quick.select(["apps/web/src/platform/desktop/bridge.ts"])[2])
+
+    def test_lockfile_change_for_electron_only_stays_on_the_desktop(self):
+        lock = """---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.30.1
+        version: 12.30.1
+
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .: {}
+
+  apps/desktop:
+    devDependencies:
+      electron:
+        specifier: ^45.0.0
+        version: 45.0.0(ms@2.0.0)
+
+  apps/server:
+    dependencies:
+      '@hono/node':
+        specifier: ^1.0.0
+        version: 1.0.0(hono@4.0.0)
+      '@yuibook/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+
+packages:
+
+  '@hono/node@1.0.0':
+    resolution: {integrity: sha512-node}
+
+  electron@45.0.0:
+    resolution: {integrity: sha512-electron}
+
+  hono@4.0.0:
+    resolution: {integrity: sha512-hono}
+
+  ms@2.0.0:
+    resolution: {integrity: sha512-ms}
+
+snapshots:
+
+  '@hono/node@1.0.0(hono@4.0.0)':
+    dependencies:
+      hono: 4.0.0
+    transitivePeerDependencies:
+      - supports-color
+
+  electron@45.0.0(ms@2.0.0):
+    dependencies:
+      ms: 2.0.0
+
+  hono@4.0.0: {}
+
+  ms@2.0.0: {}
+"""
+        same = lambda after: plan.desktop_lock_only(lock.encode(), after.encode())
+        self.assertTrue(same(lock.replace("45.0.0", "45.0.1").replace("sha512-electron", "sha512-other").replace("sha512-ms", "x")))
+        for before, after in (("sha512-hono", "sha512-other"), ("hono@4.0.0", "hono@4.0.1"), ("12.30.1", "12.30.2"),
+                              ("specifier: ^1.0.0", "specifier: ^1.1.0"), ("link:../../packages/shared", "0.0.1"), (lock, "broken")):
+            self.assertFalse(same(lock.replace(before, after)), before)
+        raw = f":100644 100644 {BASE} {HEAD} M\0pnpm-lock.yaml\0".encode()
+        for after, expected in ((lock.replace("45.0.0", "45.0.1"), (False, False, "checks")),
+                                (lock.replace("sha512-hono", "changed"), (True, True, "release"))):
+            with patch.object(plan.subprocess, "call", return_value=0), \
+                    patch.object(plan.subprocess, "check_output", side_effect=[raw, lock.encode(), after.encode()]):
+                self.assertEqual(plan.scope(plan.changes(BASE, HEAD)), expected)
 
     def test_moving_docs_with_header_references_skips_only_the_reference_edits(self):
         source = "apps/web/src/example.ts"
@@ -274,6 +367,74 @@ class Deployment(unittest.TestCase):
         self.assertEqual(remote.call_args_list, [call("approved"), call("confirm")])
         api.assert_called_once()
         remember.assert_called_once()
+
+
+class Windows(unittest.TestCase):
+    """用假的安装包演练，不联系 GitHub。"""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = Path(temp.name)
+        name = "YuiBook-Setup-1.0.11.exe"
+        (self.work / name).write_bytes(b"signed installer")
+        sha = hashlib.sha256(b"signed installer").hexdigest()
+        self.about = dict(channel="release", signed=True, publisher="YuiBook", thumbprint="", dirty=False, commit=HEAD)
+        self.feed = dict(schemaVersion=1, appId="app.yuibook.desktop", versionName="1.0.11", installer=name, sizeBytes=16, sha256=sha, notes={})
+        self.write()
+        env = patch.dict(os.environ, {"GITHUB_SHA": HEAD})
+        env.start()
+        self.addCleanup(env.stop)
+        self.apk = [dict(name=n, state="uploaded", digest="sha256:" + n) for n in ("YuiBook-1.0.11.apk", "YuiBook-1.0.11.apk.sha256", "update.json")]
+
+    def write(self):
+        (self.work / "build.json").write_text(json.dumps(self.about))
+        (self.work / "windows-update.json").write_text(json.dumps(self.feed))
+
+    def test_only_signed_release_from_this_commit(self):
+        self.assertEqual([f.name for f in windows.check(self.work, "1.0.11")],
+                         ["YuiBook-Setup-1.0.11.exe", "YuiBook-Setup-1.0.11.exe.sha256", "windows-update.json"])
+        for target, change in ((self.about, dict(channel="test")), (self.about, dict(signed=False)), (self.about, dict(publisher="")),
+                               (self.about, dict(thumbprint="AB")), (self.about, dict(dirty=True)), (self.about, dict(commit=BASE)),
+                               (self.feed, dict(sha256="0" * 64)), (self.feed, dict(sizeBytes=1)), (self.feed, dict(versionName="1.0.12")),
+                               (self.feed, dict(extra=1))):
+            kept = dict(target)
+            target.update(change)
+            self.write()
+            with self.assertRaises(ValueError):
+                windows.check(self.work, "1.0.11")
+            target.clear()
+            target.update(kept)
+        self.write()
+
+    def attach(self, release):
+        with patch.object(windows, "release_for", return_value=release), patch.object(windows, "wait_for_release"), \
+                patch.object(windows.subprocess, "run") as run:
+            try:
+                windows.attach(self.work, "1.0.11")
+            finally:
+                self.calls = [c.args[0] for c in run.call_args_list]
+
+    def test_follows_the_client_release_and_never_makes_one(self):
+        for release in (None, dict(id=1, draft=False, assets=[]), dict(id=1, draft=True, assets=self.apk[:2])):
+            with self.assertRaises(ValueError):
+                self.attach(release)
+            self.assertEqual(self.calls, [])
+        self.attach(dict(id=1, draft=False, assets=self.apk))
+        self.assertEqual([c[:4] for c in self.calls], [["gh", "release", "upload", "v1.0.11"]] * 3)
+        self.assertEqual([Path(c[4]).name for c in self.calls][-1], "windows-update.json")
+        self.assertFalse(any("--clobber" in c or "update.json" == Path(c[-1]).name for c in self.calls))
+        source = Path(windows.__file__).read_text(encoding="utf-8")
+        for word in ("make_latest", "release\", \"create", "PATCH", "remember"):
+            self.assertNotIn(word, source)
+
+    def test_published_files_are_never_replaced(self):
+        done = [dict(name=f.name, state="uploaded", digest="sha256:" + deliver.digest(f)) for f in windows.check(self.work, "1.0.11")]
+        self.attach(dict(id=1, draft=False, assets=self.apk + done[:1]))
+        self.assertEqual(len(self.calls), 2)
+        with self.assertRaises(ValueError):
+            self.attach(dict(id=1, draft=False, assets=self.apk + [dict(done[0], digest="sha256:other")]))
+        self.assertEqual(self.calls, [])
 
 
 class Notification(unittest.TestCase):

@@ -1,5 +1,6 @@
 import { type ChildProcess, fork } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createHash, X509Certificate } from 'node:crypto'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http'
 import { createServer as createTls } from 'node:https'
 import { type AddressInfo, connect, createServer as createPort, type Socket } from 'node:net'
@@ -8,7 +9,8 @@ import { extname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { testCertificate } from './certificate.ts'
-import { BOOKS, EVIL, FAR, JUMPING, PLAIN, SERVERS_DIST, SILENT, STRICT, SYNC } from './hosts.ts'
+import { BOOKS, EVIL, FAR, JUMPING, PLAIN, SERVERS_DIST, SILENT, STRICT, SYNC, UPDATES } from './hosts.ts'
+import { type FakeServices, SERVICE_HOSTS } from './services.ts'
 
 /**
  * 换同步服务器的测试用的“公网”：真的 HTTPS、几个域名、几台真的同步服务，都在这台电脑上。
@@ -23,6 +25,14 @@ export interface Seen {
   status: number
   /** 通知和录音：还开着 */
   open: boolean
+}
+/** 更新地址上的一份东西：一段字，或者磁盘上的安装包 */
+export interface Hosted {
+  status?: number
+  body?: string
+  path?: string
+  /** 传到这么多就断开 */
+  cut?: number
 }
 export const EMAIL = 'yui@example.com'
 /** 各台服务器上的密码不一样，看得出有没有交错地方 */
@@ -146,18 +156,35 @@ export class Net {
   readonly down = new Set<string>()
   /** 收到了、但一直不往后传的：服务器和路径开头 */
   readonly stuck = new Set<string>()
+  /** 连不过去的服务器，请求根本没有发出去。和 down 不同，那是连上以后才断的 */
+  readonly unplugged = new Set<string>()
+  /** 不给写 Cookie，只能用请求头带登录 */
+  noCookies = false
   readonly services = new Map<string, Service>()
   private readonly live = new Set<{ to: string; socket: Socket }>()
   private ip = somewhere()
+  private also: readonly string[] = []
   private closers: (() => void)[] = []
   /** 给浏览器用的代理 */
   proxy = ''
+  /** 这次证书的公钥指纹。Windows 桌面版只对这一把放行，别的证书照样要查 */
+  trust = ''
+  /** 桌面版更新用的说明和安装包，按路径 */
+  readonly hosted = new Map<string, Hosted>()
+  /** 假的 AI 服务。只有桌面版的测试真的连过来，网页测试在浏览器里就截住了 */
+  ai: FakeServices | null = null
 
-  static async open(): Promise<Net> {
+  /** also 是网页以外还要写进信任名单的来源，例如桌面版自己的 */
+  static async open(also: readonly string[] = []): Promise<Net> {
     const net = new Net()
+    net.also = also
     await Promise.all([net.start(BOOKS), net.start(SYNC)])
-    const hosts = [BOOKS, SYNC, STRICT, FAR, PLAIN, JUMPING, SILENT, EVIL].map((url) => new URL(url).host)
-    const tls = createTls(testCertificate(hosts), (req, res) => net.answer(req, res))
+    const hosts = [BOOKS, SYNC, STRICT, FAR, PLAIN, JUMPING, SILENT, EVIL, UPDATES, ...SERVICE_HOSTS].map((url) => new URL(url).host)
+    const certificate = testCertificate(hosts)
+    net.trust = createHash('sha256')
+      .update(new X509Certificate(certificate.cert).publicKey.export({ type: 'spki', format: 'der' }))
+      .digest('base64')
+    const tls = createTls(certificate, (req, res) => net.answer(req, res))
     const tlsPort = await listen(tls)
     const proxy = createServer((_, res) => res.writeHead(502).end())
     proxy.on('connect', (req, socket: Socket) => {
@@ -167,6 +194,7 @@ export class Net {
         net.refused.push(req.url ?? '')
         return socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
       }
+      if (net.unplugged.has(`https://${host}`)) return socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
       const far = connect(tlsPort, '127.0.0.1', () => {
         socket.write('HTTP/1.1 200 OK\r\n\r\n')
         far.pipe(socket).pipe(far)
@@ -183,7 +211,7 @@ export class Net {
   }
   /** 开一台真的服务器。STRICT 和 FAR 用到时才开 */
   async start(url: string): Promise<void> {
-    if (!this.services.has(url)) this.services.set(url, await Service.start(url, url === SYNC || url === FAR ? [BOOKS] : []))
+    if (!this.services.has(url)) this.services.set(url, await Service.start(url, url === STRICT ? [] : url === BOOKS ? [...this.also] : [BOOKS, ...this.also]))
   }
   /** 下一个测试从头开始 */
   reset(): void {
@@ -191,11 +219,20 @@ export class Net {
     this.refused = []
     this.down.clear()
     this.stuck.clear()
+    this.unplugged.clear()
+    this.hosted.clear()
+    this.noCookies = false
+    this.ai = null
     this.ip = somewhere()
   }
   /** 这台服务器停了。正开着的也断开 */
   cut(url: string): void {
     this.down.add(url)
+    for (const { to, socket } of this.live) if (to === url) socket.destroy()
+  }
+  /** 拔掉网线：开着的连接断开，新的连不过去 */
+  unplug(url: string): void {
+    this.unplugged.add(url)
     for (const { to, socket } of this.live) if (to === url) socket.destroy()
   }
   to(url: string, path = ''): Seen[] {
@@ -227,6 +264,11 @@ export class Net {
       req.socket.destroy()
       return
     }
+    if (to === UPDATES) {
+      this.host(path, req, res, seen)
+      return
+    }
+    if (SERVICE_HOSTS.includes(to)) return void this.serve(to, req, res, seen)
     if (to === SILENT || [...this.stuck].some((start) => `${to}${path}`.startsWith(start))) {
       req.resume()
       return
@@ -244,9 +286,36 @@ export class Net {
     else if (to === BOOKS && !BACKEND.test(path)) this.file(path, res)
     else this.pass(service, req, res, seen)
   }
+  private async serve(to: string, req: IncomingMessage, res: ServerResponse, seen: Seen): Promise<void> {
+    const pieces: Buffer[] = []
+    for await (const piece of req) pieces.push(piece as Buffer)
+    const reply = this.ai ? await this.ai.respond({ url: `${to}${seen.path}`, method: seen.method, key: (req.headers.authorization ?? '').split(' ')[1] ?? '', json: () => JSON.parse(Buffer.concat(pieces).toString()) }) : 'drop'
+    if (reply === 'hang') return
+    if (reply === 'drop') return void req.socket.destroy()
+    seen.status = reply.status
+    res.writeHead(reply.status, reply.headers).end(reply.body)
+  }
+  /** 和 GitHub 的下载一样支持从中间接着传 */
+  private host(path: string, req: IncomingMessage, res: ServerResponse, seen: Seen): void {
+    const { status = 200, body = '', path: file, cut } = this.hosted.get(path) ?? { status: 404 }
+    seen.status = status
+    if (!file || status !== 200) {
+      res.writeHead(status, { 'content-type': 'application/json' }).end(body)
+      return
+    }
+    const size = statSync(file).size
+    const start = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? '')?.[1] ?? 0)
+    seen.status = start ? 206 : 200
+    res.writeHead(seen.status, { 'content-type': 'application/octet-stream', 'content-length': size - start, ...(start && { 'content-range': `bytes ${start}-${size - 1}/${size}` }) })
+    const reading = createReadStream(file, { start, ...(cut && { end: cut - 1 }) })
+    res.on('close', () => reading.destroy())
+    reading.pipe(res, { end: !cut })
+    if (cut) reading.on('end', () => setTimeout(() => res.destroy(), 200))
+  }
   private pass(service: Service, req: IncomingMessage, res: ServerResponse, seen: Seen): void {
     const up = request({ host: '127.0.0.1', port: service.port, method: req.method, path: seen.path, headers: { ...req.headers, 'x-forwarded-for': this.ip, 'x-forwarded-proto': 'https' } }, (reply) => {
       seen.status = reply.statusCode ?? 0
+      if (this.noCookies) delete reply.headers['set-cookie']
       res.writeHead(seen.status, reply.headers)
       reply.pipe(res)
     })

@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { checkUpdates, type UpdateState, updateNow, updates } from '../../platform/index.ts'
+import { checkUpdates, isDesktop, type UpdateState, updateNow, updates } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, Wordmark } from '../../ui/index.ts'
@@ -81,7 +81,7 @@ function Status({ state: s }: { state: UpdateState }) {
       {s.target && <p className="notes">{typeof note === 'string' && note.trim() ? note.slice(0, 500) : t('update.notes')}</p>}
       {s.total ? <p>{s.stage === 'downloading' ? t('update.progress', { done: mb(s.bytes ?? 0), total: mb(s.total) }) : t('update.size', { size: mb(s.total) })}</p> : null}
       {s.stage === 'downloading' && s.total ? <progress max={s.total} value={s.bytes ?? 0} aria-label={t('update.downloading')} /> : null}
-      <p>{s.stage === 'ready' && !s.total ? t('update.webReady') : t(`update.${s.stage}`)}</p>
+      <p>{s.stage === 'ready' && !s.total ? t('update.webReady') : s.stage === 'installing' && isDesktop() ? t('update.installingDesktop') : t(`update.${s.stage}`)}</p>
     </Detail>
   )
 }

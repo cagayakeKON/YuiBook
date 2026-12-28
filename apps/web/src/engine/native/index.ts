@@ -14,6 +14,8 @@ export {
   type NativeAiOutcomeStatus,
   recoverNativeBackground,
   saveHandoff,
+  settleNative,
+  settleNativeAi,
   startNativeBackgroundCoordinator,
   waitNativeTransfer,
 } from './coordinator.ts'

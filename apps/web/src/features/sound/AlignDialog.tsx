@@ -9,7 +9,7 @@ import { modelFor } from '../../engine/models.ts'
 import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { queue } from '../../engine/queue/index.ts'
 import { clock } from '../../engine/time.ts'
-import { hasNativeAiQueue } from '../../platform/index.ts'
+import { hasNativeAiQueue, isDesktop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { BookText, Button, CheckRow, closeToast, createDialogStore, Dialog, Fact, Facts, FootNote, Notice, toast } from '../../ui/index.ts'
@@ -152,7 +152,7 @@ function Form({ book, afterSave }: { book: Book; afterSave: boolean }) {
           <Assist>
             <CheckRow testId={ids.sound.alignAssist} id="assist" title={t('align.assist')} detail={t('align.assistDetail', { model: modelFor('decide').name })} disabled={!hasServiceKey(askKey)} checked={asks} onChange={setAssist} />
           </Assist>
-          <FootNote sx={{ mt: 4 }}>{t(hasNativeAiQueue() ? 'align.resumeAndroid' : 'align.resume')}</FootNote>
+          <FootNote sx={{ mt: 4 }}>{t(isDesktop() ? 'align.resumeDesktop' : hasNativeAiQueue() ? 'align.resumeAndroid' : 'align.resume')}</FootNote>
         </>
       )}
     </Dialog>

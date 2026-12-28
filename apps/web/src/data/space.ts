@@ -38,6 +38,10 @@ const defaultServer = (() => {
   const parsed = readAddress(raw, false)
   return parsed.origin && parsed.origin === raw.replace(/\/+$/, '') ? parsed.origin : undefined
 })()
+/** 打包时写进去的服务器。没有写就是空的 */
+export const builtInServer: string = defaultServer ?? ''
+/** 网页有自己的服务器，空着就是它。Windows 桌面版没有，空着就是还没有选，也不能登录 */
+export const hasOwnServer: boolean = !(typeof window !== 'undefined' && 'yuibookDesktop' in window)
 const FIRST: Spaces = { now: '', all: [{ key: '', account: null }], next: 1, ...(defaultServer && { server: defaultServer }) }
 
 /** 这个网站自己的服务器写作空的 */

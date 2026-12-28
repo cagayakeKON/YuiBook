@@ -10,6 +10,7 @@ import { AppearancePreview } from './AppearancePreview.tsx'
 import { PwaLink } from './PwaSettings.tsx'
 import { Card, Group, Line } from './parts.tsx'
 import { ThemeColorPicker, useThemeColorDisplay, useThemeColorLabel } from './ThemeColorPicker.tsx'
+import { WindowsSettings } from './WindowsSettings.tsx'
 
 const SYSTEM = 'system'
 /** 换了解释语言，马上看到一句话会解释成什么样。和阅读时的例句一样，左边一条细线 */
@@ -103,6 +104,7 @@ export function LookSettings({ narrow }: { narrow: boolean }) {
         <Line title={t('bookLanguage')} hint={t('bookLanguageHint')} />
       </Card>
       <PwaLink />
+      <WindowsSettings part="app" />
     </>
   )
 }

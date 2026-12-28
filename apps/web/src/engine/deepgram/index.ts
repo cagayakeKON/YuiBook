@@ -10,7 +10,7 @@ const BASE = 'https://api.deepgram.com/v1'
  * 2026-12-23 用户用真的密钥连上过。
  */
 const { secret, ...deepgram } = keyed('deepgram', async (secret) => {
-  const r = await knock(`${BASE}/listen?model=${modelFor('hear').id}&mip_opt_out=true`, { method: 'POST', headers: { Authorization: `Token ${secret}`, 'Content-Type': 'audio/mp4' }, body: new Blob([]) })
+  const r = await knock(`${BASE}/listen?model=${modelFor('hear').id}&mip_opt_out=true`, { method: 'POST', headers: { Authorization: `Token ${secret}`, 'Content-Type': 'audio/mp4' }, body: '' })
   return typeof r === 'string' ? { problem: r } : { usage: null }
 })
 

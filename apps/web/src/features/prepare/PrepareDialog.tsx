@@ -11,7 +11,7 @@ import { confirmSpeech, hourCost, startSpeech, voiceOf } from '../../engine/spee
 import { clock } from '../../engine/time.ts'
 import { background, fallback } from '../../errors.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
-import { hasNativeAiQueue } from '../../platform/index.ts'
+import { hasNativeAiQueue, isDesktop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
@@ -273,7 +273,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       <FootNote sx={{ mt: 3 }}>
         {again ? t('again.detail') : t('note')}
         {speech.left > 0 && t('speechLength', { duration: clock(seconds) })}
-        {t(hasNativeAiQueue() ? 'backgroundAndroid' : 'background')}
+        {t(isDesktop() ? 'backgroundDesktop' : hasNativeAiQueue() ? 'backgroundAndroid' : 'background')}
       </FootNote>
     </Dialog>
   )

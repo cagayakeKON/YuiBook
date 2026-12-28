@@ -83,6 +83,9 @@ export interface NativeAiItemResult {
   itemId?: string
   text?: string
   base64?: string
+  /** 回答里写的声音格式和请求编号。安卓不给 */
+  type?: string
+  id?: string
 }
 
 export interface YuiBookAiQueuePlugin {

@@ -1,0 +1,87 @@
+{
+  "menu": {
+    "file": "文件",
+    "import": "导入书籍或录音…",
+    "exit": "退出 YuiBook",
+    "edit": "编辑",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "view": "视图",
+    "shelf": "书架",
+    "favorites": "收藏",
+    "lookup": "查询",
+    "settings": "设置",
+    "jobs": "任务",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "zoomReset": "实际大小",
+    "fullscreen": "全屏",
+    "playback": "播放",
+    "play": "播放",
+    "pause": "暂停",
+    "previous": "上一句",
+    "next": "下一句",
+    "mini": "迷你播放器"
+  },
+  "tray": {
+    "open": "打开 YuiBook",
+    "working": "YuiBook · 正在处理 {{count}} 项任务",
+    "hidden": "YuiBook 仍在运行",
+    "hiddenBody": "播放和任务会继续。要完全退出，请使用托盘图标的菜单。"
+  },
+  "notify": {
+    "done": "任务已完成",
+    "attention": "有任务需要处理",
+    "open": "打开 YuiBook 查看任务。"
+  },
+  "quit": {
+    "title": "还有内容没有保存",
+    "body": "有正在编辑的内容，或者任务还没有写入完成。现在退出，这部分可能会丢失。",
+    "stay": "返回处理",
+    "leave": "仍然退出"
+  },
+  "files": {
+    "pick": "选择要打开的文件",
+    "all": "书籍、录音和歌词",
+    "cache": "选择缓存文件夹"
+  },
+  "error": {
+    "title": "YuiBook 无法启动",
+    "body": "安装文件不完整。请重新安装 YuiBook，书籍和学习记录不受影响。"
+  },
+  "mini": {
+    "title": "迷你播放器",
+    "empty": "还没有正在播放的内容",
+    "show": "回到书中",
+    "close": "关闭迷你播放器",
+    "speed": "倍速 {{rate}}×",
+    "loop": "单句循环",
+    "gap": "跟读停顿",
+    "translation": "显示译文",
+    "position": "{{at}} / {{all}}",
+    "play": "播放",
+    "pause": "暂停",
+    "previous": "上一句",
+    "next": "下一句"
+  },
+  "quick": {
+    "title": "快捷查询",
+    "text": "要查询的文字",
+    "image": "剪贴板里的图片",
+    "empty": "剪贴板里没有文字或图片。可以直接输入。",
+    "submit": "查询",
+    "cost": "点“查询”后才会发送，可能产生费用。",
+    "asking": "正在查询…",
+    "failed": "没有查到结果",
+    "favorite": "收藏",
+    "favorited": "已收藏",
+    "open": "在 YuiBook 中打开",
+    "removeImage": "移除图片",
+    "again": "再查一个",
+    "close": "关闭"
+  }
+}

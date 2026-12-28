@@ -1,8 +1,8 @@
 import { type Book, type Chapter, cloud, dataStore, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
 import { handleFailure } from '../../errors.ts'
 import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
-import { bookTitleOf, buildNativeExplainRequestItem, currentExplainModelId, handoffNativeAiBatch, type SerializableExplainItem, toSerializableExplainItem } from '../android/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
+import { bookTitleOf, buildNativeExplainRequestItem, currentExplainModelId, handoffNativeAiBatch, type SerializableExplainItem, settleNativeAi, toSerializableExplainItem } from '../native/index.ts'
 import { type Preview, type Progress, queue, type Runner } from '../queue/index.ts'
 import { readPaid, explanationWrites as writes } from '../save.ts'
 import { codeOf, retrySchedule } from '../send.ts'
@@ -145,7 +145,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
     return { list, job: batch.narrow ? bare(job) : job }
   }
 
-  // Android 原生后台队列可用时，将剩余批次按纯可序列化白名单 DTO 交给 WorkManager 执行，失败时上抛不假完成
+  // 有后台队列的平台（Android、桌面版），将剩余批次按纯可序列化白名单 DTO 交给它执行，失败时上抛不假完成
   if (hasNativeAiQueue() && todo.length > 0) {
     let phase: 'idle' | 'done' = 'idle'
     const sleep = stayAwake()
@@ -443,7 +443,16 @@ export function registerExplain(tools: Omit<ExplainChapterTools, 'stayAwake'> & 
       if (!matchesLanguage(job)) queue.pause(job.id)
     }
   })
-  queue.register('explain', { lane: 'paid', canRun: matchesLanguage, hopeless: (code) => HOPELESS.includes(code), open: ({ id }, running, manual) => openExplain(id, { stayAwake, ...tools }, running, manual) })
+  queue.register('explain', {
+    lane: 'paid',
+    canRun: matchesLanguage,
+    hopeless: (code) => HOPELESS.includes(code),
+    open: async (job, running, manual, preview) => {
+      await settleNativeAi(job, running, manual, preview)
+      if (!running()) return null
+      return openExplain(job.id, { stayAwake, ...tools }, running, manual)
+    },
+  })
 }
 export const startExplain = (aim: ExplainAim, plan: Pick<ExplainPlan, 'left' | 'total'>): Promise<void> => queue.add({ id: explainJob(aim), kind: 'explain', bookId: aim.bookId, done: plan.total - plan.left, total: plan.total })
 /** 弹性档没有空位时，换成快的接着做。做好的都还在 */

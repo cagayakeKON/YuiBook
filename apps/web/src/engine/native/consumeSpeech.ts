@@ -1,15 +1,17 @@
 import type { SoundRow, Spent, What } from '../../data/index.ts'
 import { speechFolder } from '../speech/key.ts'
-import { base64ToUint8, type NativeHandoffRecord, usageDedupKey } from './types.ts'
+import { base64ToUint8, type NativeHandoffRecord, type SerializableSpeechItem, usageDedupKey } from './types.ts'
 
 export interface SpeechConsumeDeps {
   space: string
-  readResult(jobId: string, itemId: string, space: string): Promise<{ ready: boolean; failed?: boolean; error?: string; base64?: string } | null>
+  readResult(jobId: string, itemId: string, space: string): Promise<{ ready: boolean; failed?: boolean; error?: string; base64?: string; type?: string; id?: string } | null>
   saveHandoff(rec: NativeHandoffRecord): Promise<void>
   putSingleSound(row: SoundRow, bytes: Uint8Array<ArrayBuffer>, mimeType: string): Promise<void>
   putChapterSound(file: string, mimeType: string, data: Uint8Array<ArrayBuffer> | Blob, rows: readonly SoundRow[]): Promise<void>
   concatChapterAudio?(space: string, aiJobId: string, itemIds: string[], outputName: string): Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> | Blob; segments: { startMs: number; endMs: number }[] } | null>
-  addUsage(what: What, spent: Partial<Spent>, dedupKey: string): Promise<void>
+  addUsage(what: What, spent: Partial<Spent>, dedupKey: string, unsettled?: { id: string; sound: string }): Promise<void>
+  /** 没有原生转码时用。mp3 是 null 的是坏的：钱已经花了，声音不能用 */
+  press?: ((bytes: Uint8Array<ArrayBuffer>, type: string, meta: SerializableSpeechItem) => Promise<{ mp3: Uint8Array<ArrayBuffer> | null; length: number; spent: Partial<Spent> }>) | undefined
   now: () => number
 }
 
@@ -97,6 +99,23 @@ export async function consumeSpeechItems(jobId: string, status: string, handoff:
     const ext = meta.responseFormat === 'wav' ? 'wav' : meta.responseFormat === 'mp3' ? 'mp3' : 'pcm'
     const mimeType = mimeForFormat(meta.responseFormat)
     const now = deps.now()
+    const dedupKey = usageDedupKey(deps.space, jobId, handoff.inputDigest, meta.itemId)
+    const pressed = await deps.press?.(bytes, res.type || mimeType, meta)
+    if (pressed) {
+      const { mp3, length, spent } = pressed
+      if (mp3) {
+        const { input = 0, output = 0, cost = 0 } = spent
+        await deps.putSingleSound({ key: meta.key, lang: meta.lang, voice: meta.voice, model: meta.model, text: meta.text, file: `${speechFolder(handoff.bookId, meta.voice)}/${meta.sentenceId}-${now.toString(36)}.mp3`, from: 0, to: length, input, output, cost, uses: 0, madeAt: now }, mp3, 'audio/mpeg')
+        consumedSet.add(meta.itemId)
+        handoff.consumedItems = [...consumedSet]
+        newlyConsumed++
+      } else failedItems++
+      await deps.addUsage({ use: 'speech', model: meta.model, bookId: handoff.bookId }, spent, dedupKey, res.id ? { id: res.id, sound: meta.key } : undefined)
+      handoff.itemStates[meta.itemId] = mp3 ? 'saved' : 'permanent_failed'
+      handoff.updatedAt = now
+      await deps.saveHandoff(handoff)
+      continue
+    }
     const singlePath = `${speechFolder(handoff.bookId, meta.voice)}/${meta.sentenceId}-${now.toString(36)}.${ext}`
     await deps.putSingleSound(
       {
@@ -117,7 +136,6 @@ export async function consumeSpeechItems(jobId: string, status: string, handoff:
       bytes,
       mimeType,
     )
-    const dedupKey = usageDedupKey(deps.space, jobId, handoff.inputDigest, meta.itemId)
     await deps.addUsage({ use: 'speech', model: meta.model, bookId: handoff.bookId }, { requests: 1, seconds: meta.seconds }, dedupKey)
 
     consumedSet.add(meta.itemId)

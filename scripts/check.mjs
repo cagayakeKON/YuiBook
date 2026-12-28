@@ -7,15 +7,17 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkImports, sources } from './imports.mjs'
-import { checkTerms, checkTranslations, plural } from './translations.mjs'
+import { checkTerms, checkTranslations, desktopTexts, plural } from './translations.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const locales = join(root, 'packages/locales')
 
 const files = sources()
+const strip = (text) => text.replace(/(?<!\w)\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '')
 const web = [...files].filter(([name]) => name.startsWith('apps/web/src/'))
 /** 去掉注释，免得把说明里的字也算进去 */
-const code = new Map(web.map(([file, text]) => [file, text.replace(/(?<!\w)\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '')]))
+const code = new Map(web.map(([file, text]) => [file, strip(text)]))
+const shell = new Map([...files].filter(([name]) => name.startsWith('apps/desktop/src/')).map(([file, text]) => [file, strip(text)]))
 
 /** 每种界面语言都要有同样的文字，占位符也要一样 */
 function checkLocales() {
@@ -58,15 +60,15 @@ function checkLocales() {
     const source = readFileSync(join(native, file), 'utf8')
     for (const [, key] of source.matchAll(/"(notify\.\w+)"/g)) notifications.add(`jobs:${key}`)
   }
-  problems.push(...checkTranslations(web, keys, notifications))
+  problems.push(...checkTranslations(web, keys, new Set([...notifications, ...desktopTexts(files)])))
   return problems
 }
 
 /** 界面文字只能写在 packages/locales 里 */
 function checkHardCoded() {
   const problems = []
-  for (const [file, text] of code) {
-    if (!/src\/(app|features|ui|dialogs|navigation)/.test(file)) continue
+  for (const [file, text] of [...code, ...shell]) {
+    if (!file.startsWith('apps/desktop/') && !/src\/(app|features|ui|dialogs|navigation|panels)/.test(file)) continue
     text.split('\n').forEach((line, n) => {
       if (/[\u4e00-\u9fff]/.test(line)) problems.push(`${file}:${n + 1} 有写死的文字：${line.trim().slice(0, 80)}`)
     })
@@ -111,6 +113,7 @@ const results = await Promise.all([
   command('格式和引用规则', ['biome', 'check', '--error-on-warnings', '.']),
   command('应用的类型', ['tsc', '-p', 'apps/web']),
   command('服务器的类型', ['tsc', '-p', 'apps/server']),
+  command('桌面版的类型', ['tsc', '-p', 'apps/desktop']),
   command('测试和共用代码的类型', ['tsc', '-p', '.']),
   own('运行时循环和密钥引用', () => checkImports(files)),
   own('翻译', checkLocales),

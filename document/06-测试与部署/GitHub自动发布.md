@@ -56,6 +56,7 @@ ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.dock
 | 仅 `document/`、说明文件、原型 | 只判断文件，跳过安装、测试、构建、发布和版本递增。不会中断已有发布 |
 | 仅测试、工作流、CI 脚本 | 运行检查，匹配相关测试或基准图，不发布 |
 | 网页、导入器、界面翻译、Android | 同一提交准备网页与签名 APK。仅原生改动时优先复用已核验网页，产物过期则重建 |
+| 仅 `apps/desktop`、桌面版脚本和测试 | 在 Windows 上打开 Electron、安装和升级测试包。不构建网页和 APK，不发布，不动服务器（2026-12-28） |
 | 仅同步服务 | 验证新旧客户端、隔离演练、备份、更新服务。保留客户端版本 |
 | 共享依赖、未知范围或首次发布 | 扩大验证范围，同时准备客户端和服务 |
 
@@ -67,6 +68,17 @@ ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.dock
 - 生产发布串行。只改文档不会占用发布队列。等待审批时保持旧服务运行。核对本次提交与预检摘要再审批。审批期间如果生产记录或服务镜像已变，需重新运行。自动发布故障时可先把 `YUIBOOK_ENABLED` 改成 `false` 阻止新发布，已启动的发布需单独检查状态。
 
 2026-12-28，首次发布 1.0.9 时，创建草稿后立刻查询列表曾查不到新条目。现在创建草稿或上传附件后立即核对，若结果尚未可见，依次等待 1、2、4、8 秒再读取。不重复创建或上传。提交、标签或 Release 编号冲突时停止，所有附件的 SHA-256 均核对成功后才切换服务器。
+
+## Windows 安装包（2026-12-28）
+
+`windows.yml` 已写好，没有运行过，也没有配置任何凭据。`quick.yml` 的 Windows 任务只检查，不挡住网页和 APK 的发布。`full.yml` 每晚另跑一次。以后要正式发布时：
+
+1. 新建环境 `yuibook-windows-sign`，只允许 `main`，建议加审批人。用 Azure 签名时放 `AZURE_TENANT_ID`、`AZURE_CLIENT_ID`、`AZURE_CLIENT_SECRET`，用证书文件时放 `WINDOWS_CERTIFICATE_BASE64`、`WINDOWS_CERTIFICATE_PASSWORD`。
+2. 仓库变量填 `WINDOWS_PUBLISHER`，内容与证书上的名字完全一致。第一版发出后，换名字会让已安装的版本拒绝更新。用 Azure 时再填 `WINDOWS_AZURE_SIGNING`，格式是 `端点|账户|证书配置`。
+3. 把 `YUIBOOK_WINDOWS_ENABLED` 设为 `true`，在 Actions 手动运行。先不勾选 `attach`，下载安装包在另一台 Windows 上试装。
+4. 确认后再勾选 `attach`。它把安装包、校验文件和 `windows-update.json` 加进同一版本已经公开的客户端 Release。
+
+GitHub 的“最新 Release”始终是客户端 Release，安卓靠它找 APK、校验文件和 `update.json`。禁止单独发布只有 Windows 的 Release。最新的 Release 没有 `windows-update.json` 时，桌面版显示“已是最新版本”。
 
 ## 后端和故障处理
 

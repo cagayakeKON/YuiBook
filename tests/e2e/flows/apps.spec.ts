@@ -46,13 +46,13 @@ test('打开总开关，同意以后 Claude 存的单词马上看得到；一起
 
   await app.start()
   expect(await claude.save('硝子戸', '石段')).toBe(200)
-  await expect(app.toast).toContainText('Claude 存了 2 个单词', { timeout: 15_000 })
+  await expect(app.toast).toContainText('Claude 收藏了 2 个单词', { timeout: 15_000 })
   await app.undo.click()
   await expect(app.favorites.items).toHaveCount(2)
-  await expect(app.favorites.root).toContainText('Claude 存的')
+  await expect(app.favorites.root).toContainText('来自 Claude')
 
   await openApps(app)
-  await expect(app.apps.app('Claude')).toContainText('存了 2 个单词')
+  await expect(app.apps.app('Claude')).toContainText('新增 2 个单词')
   await expect(app.apps.changes).toContainText('硝子戸')
   await app.apps.undo.click()
   await expect(app.apps.details).toContainText('石段')

@@ -4,7 +4,7 @@ import { create, useStore } from 'zustand'
 import { useAccount } from '../../data/account.ts'
 import { type Job, useData } from '../../data/index.ts'
 import { isShared, queue, type Shared } from '../../engine/queue/index.ts'
-import { hasNativeAiQueue, hasNativeTransfer } from '../../platform/index.ts'
+import { hasNativeAiQueue, hasNativeTransfer, isDesktop } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog, FootNote, Notice } from '../../ui/index.ts'
@@ -152,7 +152,7 @@ export function JobsDialog() {
           )
         )
       })}
-      {all.length ? <FootNote sx={{ mt: 4 }}>{t(hasNativeAiQueue() || hasNativeTransfer() ? 'androidNote' : 'note')}</FootNote> : <None>{t('none')}</None>}
+      {all.length ? <FootNote sx={{ mt: 4 }}>{t(isDesktop() ? 'desktopNote' : hasNativeAiQueue() || hasNativeTransfer() ? 'androidNote' : 'note')}</FootNote> : <None>{t('none')}</None>}
     </Dialog>
   )
 }

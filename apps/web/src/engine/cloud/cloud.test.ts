@@ -6,7 +6,7 @@ import * as space from '../../data/space.ts'
 import * as sync from '../../data/sync/index.ts'
 import { type BookInCloud, useCloud, useSync } from '../../data/sync/index.ts'
 import * as platform from '../../platform/index.ts'
-import * as android from '../android/index.ts'
+import * as nativeWork from '../native/index.ts'
 import { queue } from '../queue/index.ts'
 import { awayOf, registerCloud, startCloudWork, startDownload } from './index.ts'
 
@@ -55,8 +55,8 @@ describe('自己排队', () => {
         .mockResolvedValueOnce(file('first', 9, 509))
         .mockResolvedValueOnce(file('second', 500, 500))
         .mockResolvedValue(null)
-      const handoff = vi.spyOn(android, 'handoffNativeTransfer').mockImplementation(async (job) => ({ state: 'waiting', nativeJobId: job.remotePath }))
-      vi.spyOn(android, 'waitNativeTransfer').mockImplementation(async (path, _running, report) => {
+      const handoff = vi.spyOn(nativeWork, 'handoffNativeTransfer').mockImplementation(async (job) => ({ state: 'waiting', nativeJobId: job.remotePath }))
+      vi.spyOn(nativeWork, 'waitNativeTransfer').mockImplementation(async (path, _running, report) => {
         if (path === 'second') {
           report?.(4 * MB)
           report?.(40 * MB)
@@ -96,8 +96,8 @@ describe('自己排队', () => {
       vi.spyOn(platform, 'stayAwake').mockReturnValue(() => {})
       vi.spyOn(sync, 'uploadBook').mockReturnValue({ step: async () => null, close: () => {} })
       vi.spyOn(sync, 'nextNativeUpload').mockResolvedValueOnce(file).mockResolvedValueOnce(file).mockResolvedValue(null)
-      await android.saveHandoff({
-        schemaVersion: android.HANDOFF_SCHEMA_VERSION,
+      await nativeWork.saveHandoff({
+        schemaVersion: nativeWork.HANDOFF_SCHEMA_VERSION,
         nativeJobId,
         businessJobId: id,
         bookId: 'paused',
@@ -109,13 +109,13 @@ describe('自己排队', () => {
         consumedItems: [],
         itemStates: {},
         updatedAt: Date.now(),
-        inputDigest: android.digestStrings(['upload', file.path, file.epoch, '0', String(file.size), ...file.parts]),
+        inputDigest: nativeWork.digestStrings(['upload', file.path, file.epoch, '0', String(file.size), ...file.parts]),
       })
       const native = platform.nativeTransfer
       vi.spyOn(native, 'getStatus').mockResolvedValue({ exists: true, status: 'paused', doneBytes: 4 * MB } as platform.NativeTransferSummary)
       const resume = vi.spyOn(native, 'resume').mockResolvedValue()
       const stage = vi.spyOn(native, 'stageUploadBlob')
-      vi.spyOn(android, 'waitNativeTransfer').mockResolvedValue({ status: 'done' } as platform.NativeTransferSummary)
+      vi.spyOn(nativeWork, 'waitNativeTransfer').mockResolvedValue({ status: 'done' } as platform.NativeTransferSummary)
       await queue.add({ id, kind: 'upload', bookId: 'paused', done: 0, total: file.size })
       expect(queue.jobs.getState()[id]).toMatchObject({ state: 'paused', done: 4 * MB, total: 8 * MB })
       useSync.setState({ at: Date.now() })
@@ -126,7 +126,7 @@ describe('自己排队', () => {
       expect(stage).not.toHaveBeenCalled()
     } finally {
       vi.restoreAllMocks()
-      await android.deleteHandoff(nativeJobId)
+      await nativeWork.deleteHandoff(nativeJobId)
     }
   })
   test('有大的录音就自己排上去；没有登录时停下来等，登录好、同步过一遍就接着做', async () => {

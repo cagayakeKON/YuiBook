@@ -1,6 +1,6 @@
 # YuiBook
 
-让读者读完一本外语小说，遇到不懂的地方能马上查清，再接着读。主要设备是 iPad，同时支持桌面和手机网页、Web PWA、Android APK。
+让读者读完一本外语小说，遇到不懂的地方能马上查清，再接着读。主要设备是 iPad，同时支持桌面和手机网页、Web PWA、Android APK、Windows 桌面版。
 
 ## 开始工作
 
@@ -72,6 +72,7 @@
 | 改异常分类、日志、提示或重试     | [异常处理](document/06-测试与部署/异常处理.md)                    | 前后端入口、脱敏、去重和局部处理依据                 |
 | 改安装、离线路由或更新           | [PWA 安装与离线阅读](document/06-测试与部署/PWA安装与离线阅读.md) | Safari 独立存储、缓存白名单、冷启动与真机清单        |
 | 改部署配置或操作服务器           | [部署](document/06-测试与部署/部署.md)                            | Compose、Caddy、注册、升级、数据卷与隔离恢复         |
+| 改 Windows 外壳、安装包或更新    | [Windows 桌面版](document/06-测试与部署/Windows桌面版.md)         | 命令、网络和密钥边界、安装测试的隔离、更新与验证记录 |
 | 改工作流、发布脚本或配置生产凭据 | [GitHub 自动发布](document/06-测试与部署/GitHub自动发布.md)       | 快速发布、环境权限、APK 签名、迁移审批与夜间全量测试 |
 
 ### 7. [历史审查与验收](document/07-历史审查与验收/)
@@ -93,6 +94,7 @@
 | 日常检查                 | `pnpm check`、`pnpm test 文件名`、`pnpm test:browser`                                                 |
 | 交付与流程               | `pnpm check:release`、`pnpm e2e`。全尺寸用 `pnpm e2e --all`，切换服务器用 `pnpm e2e --servers`        |
 | 构建与 Android           | `pnpm build`、`pnpm apk`、`pnpm test:android`、`pnpm e2e:android`                                     |
+| Windows 桌面版           | `pnpm desktop:dev`、`pnpm desktop:test`、`pnpm desktop:package`                                       |
 | 词典与词表               | `pnpm dict`、`pnpm words`、`pnpm words:en`                                                            |
 | 核对书稿、歌词与识别结果 | `pnpm book`、`pnpm lyrics`、`pnpm align`，按[命令表](document/01-产品与架构/项目结构.md#命令)传入文件 |
 

@@ -19,6 +19,7 @@ import { StoredContent } from '../StoredContent.tsx'
 import { closeKeyShortcut, manage, openPwaSettings, pickModel, type Section, shortcutView, showSection, tidyStored, useSettingsView } from '../store.ts'
 import { UsageSettings } from '../UsageSettings.tsx'
 import { useUsage } from '../useUsage.ts'
+import { WindowsSettings } from '../WindowsSettings.tsx'
 import { PhoneIcon } from './icons.tsx'
 import { type AiGroup, PhoneAiSettings } from './PhoneAiSettings.tsx'
 import { PhoneHearSheet } from './PhoneAiSheets.tsx'
@@ -199,6 +200,7 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
     ) : tidying ? (
       <>
         <StoredContent phone />
+        <WindowsSettings part="storage" />
         <PwaLink />
       </>
     ) : null
@@ -219,7 +221,12 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
     if (effectiveSection === 'account') return <AccountSettings phone />
     if (effectiveSection === 'diagnostics') return <Diagnostics />
     if (effectiveSection === 'updates') return <UpdatePanel />
-    return <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+    return (
+      <>
+        <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+        <WindowsSettings part="app" />
+      </>
+    )
   })()
 
   return (
