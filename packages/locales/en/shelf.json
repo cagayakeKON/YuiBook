@@ -96,6 +96,8 @@
     "section": "Section",
     "text": "Text",
     "optional": "Optional",
+    "volume": "Volume (leave blank for auto, - to hide)",
+    "autoVolume": "Auto",
     "sampleLanguage": "All three languages are included in this sample. Switching is free.",
     "changeLanguage": "Saving pauses explanation tasks in the previous language. Saved explanations stay available. Generating missing explanations later may cost money.",
     "ownHint": "Sentences you don’t change keep their translation, notes and saved items.",

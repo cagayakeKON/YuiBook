@@ -5,7 +5,7 @@ import { type Book, bodyOf, excerpt, faceOf, percentOf, stripLengths, usesRecord
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
-import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, useLongPress, useMenu } from '../../ui/index.ts'
+import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, uprightDigits, useLongPress, useMenu } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
@@ -78,7 +78,7 @@ function PaintingOf({ book, previous }: { book: Book; previous?: boolean }) {
         <Cover face={face} style={{ width: WHOLE }} />
       ) : (
         <>
-          <b lang={book.lang.code}>{book.title}</b>
+          <b lang={book.lang.code}>{titleStyle(face) === 'vertical' ? uprightDigits(book.title) : book.title}</b>
           <i lang={book.lang.code}>{book.author}</i>
         </>
       )}

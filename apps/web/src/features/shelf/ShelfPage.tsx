@@ -16,6 +16,7 @@ import { SavedSection } from './Saved.tsx'
 import { Spines } from './Spines.tsx'
 import { Top } from './spread.ts'
 import { setShelf, spineOrder, swapSpines, useShelf } from './store.ts'
+import { useBookVolumes } from './volumes.ts'
 
 const SPINES = 7
 const Title = styled('h1')(visuallyHidden)
@@ -75,8 +76,9 @@ export function ShelfPage({ bar }: { bar: ReactNode }) {
       for (const a of moves) a.cancel()
     }
   }, [swap])
+  const others = useMemo(() => visible.filter((b) => b.id !== open?.id), [visible, open])
+  useBookVolumes(others, recent, SPINES, !phone && !!open)
   if (phone && current) return <PhoneShelf bar={bar} books={visible} open={open} />
-  const others = visible.filter((b) => b.id !== open?.id)
   const pick = (book: Book) => {
     if (!open) return
     setSwap(prefersReducedMotion() || document.hidden ? null : { from: open.id, to: book.id })

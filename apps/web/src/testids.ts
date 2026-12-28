@@ -325,6 +325,7 @@ export const ids = {
     removeSubmit: 'shelf-remove-submit',
     editDialog: 'shelf-edit-dialog',
     editTitle: 'shelf-edit-title',
+    editVolume: 'shelf-edit-volume',
     editExplainLanguage: 'shelf-edit-explain-language-select',
     editExplainHint: 'shelf-edit-explain-hint',
     editAuthor: 'shelf-edit-author',

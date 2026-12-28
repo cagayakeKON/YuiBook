@@ -154,6 +154,8 @@ const CoverRoot = styled('span')({
     },
   },
 })
+export const uprightDigits = (title: string) => title.replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) + 0xfee0))
+
 export const titleLength = (face: Pick<BookFace, 'title'>): number => Math.max(3, face.title.length)
 /** 用户的图片上通常已经印着书名，不再叠一层（none） */
 export const titleStyle = (face: BookFace): 'plain' | 'none' | 'bottom' | 'vertical' | 'level' => (face.cover === 'title' ? 'plain' : face.cover === 'image' ? 'none' : face.look.title === 'bottom' ? 'bottom' : face.lang.verticalTitle ? 'vertical' : 'level')
@@ -170,7 +172,7 @@ export function Cover({ face, className, style, morph }: { face: BookFace; class
       style={{ ...faceStyle(face), '--len': titleLength(face), fontFamily: bookFont(face.lang), ...(face.cover === 'art' ? { backgroundImage: `url("${face.image}")` } : {}), ...style } as CSSProperties}
     >
       {face.cover === 'image' && <img src={face.image} alt="" />}
-      {face.cover !== 'image' && <b>{face.title}</b>}
+      {face.cover !== 'image' && <b>{titleStyle(face) === 'vertical' ? uprightDigits(face.title) : face.title}</b>}
       {face.cover === 'art' && <i>{face.author}</i>}
     </CoverRoot>
   )

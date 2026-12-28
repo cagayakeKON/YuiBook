@@ -90,6 +90,7 @@ export class Shelf extends Base {
   readonly edit = {
     dialog: this.get(ids.shelf.editDialog),
     title: this.get(ids.shelf.editTitle),
+    volume: this.get(ids.shelf.editVolume),
     explanation: this.get(ids.shelf.editExplainLanguage),
     explanationOption: (code: string) => this.get(partOf.option(ids.shelf.editExplainLanguage), code),
     hint: this.get(ids.shelf.editExplainHint),

@@ -226,10 +226,12 @@ test.describe('增删改', () => {
     await expect(app.shelf.book('rasho')).toContainText('羅生門')
     await app.shelf.menu('rasho', 'Edit')
     await app.shelf.edit.title.fill('らしょうもん')
+    await app.shelf.edit.volume.fill('6.5')
     await app.shelf.edit.save.click()
     await expect(app.shelf.book('rasho')).toContainText('らしょうもん')
 
     await app.shelf.menu('rasho', 'Edit')
+    await expect(app.shelf.edit.volume).toHaveValue('6.5')
     await app.shelf.edit.reset.click()
     await expect(app.shelf.book('rasho')).toContainText('羅生門')
   })

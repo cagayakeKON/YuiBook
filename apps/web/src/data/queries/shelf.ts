@@ -107,7 +107,7 @@ export function excerpt(book: Book, position: number): ExcerptParagraph[] {
 export function isChanged({ records }: Pick<State, 'records'>, original: BookRecord): boolean {
   const now = records.books.get(original.id)
   if (!now) return false
-  const main = (b: BookRecord) => JSON.stringify([b.title, b.section, b.author, b.cover, b.look])
+  const main = (b: BookRecord) => JSON.stringify([b.title, b.volume || '', b.section, b.author, b.cover, b.look])
   const mine = (e: { bookId: string }) => e.bookId === original.id
   return main(now) !== main(original) || [...records.edits.values()].some(mine) || [...records.timing_edits.values()].some(mine)
 }

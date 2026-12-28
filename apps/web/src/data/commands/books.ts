@@ -60,10 +60,20 @@ export const addBook = defineCommand({
   input: z.object({ book: bookRecord }),
   plan: (c, x) => (c.records.books.get(x.book.id)?.removedAt === null ? [] : [put('books', { ...x.book, addedAt: c.now, removedAt: null, updatedAt: c.now })]),
 })
+export const saveVolumeGuess = defineCommand({
+  name: 'book.volumeGuess',
+  description: '保存书名对应的卷号识别结果',
+  input: z.object({ ...id, title: z.string(), value: z.string().max(4) }),
+  plan(c, { bookId, title, value }) {
+    const book = c.library.book(bookId)
+    if (!book || book.title !== title || book.record.volume || book.record.sample || book.record.volumeGuess?.title === title) return []
+    return patch(c, 'books', bookId, { volumeGuess: { title, value } })
+  },
+})
 export const updateBook = defineCommand({
   name: 'book.update',
-  description: '改书名、作者、篇名或解释语言',
-  input: z.object({ ...id, title: z.string().min(1).optional(), author: z.string().optional(), section: z.string().optional(), explainLang: z.custom<NativeCode>(isNativeLang).optional() }),
+  description: '改书名、卷号、作者、篇名或解释语言',
+  input: z.object({ ...id, title: z.string().min(1).optional(), volume: z.string().max(4).optional(), author: z.string().optional(), section: z.string().optional(), explainLang: z.custom<NativeCode>(isNativeLang).optional() }),
   plan(c, { bookId, ...fields }) {
     const changes = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     return Object.keys(changes).length ? patch(c, 'books', bookId, changes) : []
@@ -92,7 +102,7 @@ export const resetBook = defineCommand({
   description: '示例书恢复原样：书名、封面和对原文的修改都还原',
   input: z.object({ original: bookRecord }),
   plan: (c, { original }) => [
-    ...patch(c, 'books', original.id, { title: original.title, section: original.section, author: original.author, cover: original.cover, look: original.look } satisfies Partial<BookRecord>),
+    ...patch(c, 'books', original.id, { title: original.title, volume: original.volume ?? '', section: original.section, author: original.author, cover: original.cover, look: original.look } satisfies Partial<BookRecord>),
     ...[...c.records.edits.values()].filter((e) => e.bookId === original.id).map((e) => drop('edits', e.id)),
     ...[...c.records.timing_edits.values()].filter((t) => t.bookId === original.id).map((t) => drop('timing_edits', t.id)),
   ],

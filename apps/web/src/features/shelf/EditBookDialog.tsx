@@ -3,7 +3,7 @@ import { isNativeLang } from '@yuibook/languages'
 import type { BookRecord } from '@yuibook/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, dataStore, faceOf, fullText, isChanged, resetBook, rewriteBook, run, type Undo, updateBook, useData } from '../../data/index.ts'
+import { type Book, bookVolume, dataStore, faceOf, fullText, isChanged, resetBook, rewriteBook, run, type Undo, updateBook, useData } from '../../data/index.ts'
 import { originalOf } from '../../data/start.ts'
 import { SaveActions, useCloseDraft } from '../../dialogs.tsx'
 import { ids } from '../../testids.ts'
@@ -19,7 +19,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
   const { sample, look, cover } = book.record
   // 全文只有短的、全部读进来了的书才在这里改。长的在阅读里一句一句改
   const [whole] = useState(() => !sample && book.chapters.length === 1 && book.sentences.length <= SHORT && book.sentences.every(Boolean))
-  const [start] = useState(() => ({ title: book.title, author: book.author, section: book.section, explainLang: book.record.explainLang, text: whole ? fullText(book) : '' }))
+  const [start] = useState(() => ({ title: book.title, volume: book.record.volume ?? '', author: book.author, section: book.section, explainLang: book.record.explainLang, text: whole ? fullText(book) : '' }))
   const [form, setForm] = useState(start)
   const [original, setOriginal] = useState<BookRecord | null>(null)
   useEffect(() => {
@@ -44,6 +44,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
         updateBook({
           bookId: book.id,
           ...(form.title !== start.title && form.title.trim() && { title: form.title.trim() }),
+          ...(form.volume !== start.volume && { volume: form.volume.trim() }),
           ...(form.author !== start.author && { author: form.author.trim() }),
           ...(form.section !== start.section && { section: form.section.trim() }),
           ...(form.explainLang !== start.explainLang && isNativeLang(form.explainLang) && { explainLang: form.explainLang }),
@@ -109,6 +110,7 @@ function Editor({ book, open }: { book: Book; open: boolean }) {
         <Field testId={ids.shelf.editTitle} label={t('edit.name')} value={form.title} onChange={set('title')} lang={lang} book maxLength={80} />
         <Field testId={ids.shelf.editAuthor} label={t('edit.author')} value={form.author} onChange={set('author')} lang={lang} book placeholder={t('edit.optional')} />
       </FieldRow>
+      <Field testId={ids.shelf.editVolume} label={t('edit.volume')} value={form.volume} onChange={set('volume')} maxLength={4} placeholder={bookVolume(book, form.title, '') || t('edit.autoVolume')} />
       <ChoiceRow sx={{ mt: 3 }}>
         <span>{t('common:originalLanguage')}</span>
         <span>{t(`common:language.${lang as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)}</span>

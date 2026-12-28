@@ -2,7 +2,7 @@ import ButtonBase from '@mui/material/ButtonBase'
 import { type CSSObject, styled, type Theme } from '@mui/material/styles'
 import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { faceOf, percentOf, positionOf, recentBooks, setSettings, useData, useDataShallow, useSettings } from '../data/index.ts'
+import { bookVolume, faceOf, percentOf, positionOf, recentBooks, setSettings, useCurrentBook, useData, useDataShallow, useSettings, volumeTitle } from '../data/index.ts'
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { useSettingsAlert } from '../features/settings/index.ts'
@@ -119,6 +119,16 @@ const RecentList = styled('div')(({ theme }) => ({
   overflow: 'hidden auto',
   ...wide(theme, { alignItems: 'stretch', gap: 2, paddingTop: 6 }),
 }))
+const MiniBook = styled('i')({
+  position: 'relative',
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  borderRadius: 5,
+  '&[data-current]': { outline: '2px solid ' + role('primary'), outlineOffset: 2 },
+  '& img': { width: 'var(--seal)', height: 'calc(var(--seal) * 1.25)', borderRadius: 5, objectFit: 'cover', boxShadow: '0 1px 3px #0003' },
+  '& strong': { position: 'absolute', bottom: -2, right: -5, background: role('primary'), color: role('on-primary'), border: '1px solid ' + role('surface'), borderRadius: 12, minWidth: 19, padding: '0 3px', font: 'bold 12px/18px system-ui', textAlign: 'center' },
+})
 const RecentItem = styled(ButtonBase)(({ theme }) => ({
   ...holdable,
   flex: 'none',
@@ -185,6 +195,7 @@ export function Rail() {
   const settingsLabel = alert ? `${t('nav.settings')} · ${alert}` : undefined
   const saved = useData((s) => s.records.favorites.size)
   const hideSamples = useSettings((s) => s.hideSampleBooks)
+  const current = useCurrentBook()
   const recent = useDataShallow((s) =>
     recentBooks(s)
       .filter((b) => !hideSamples || !b.record.sample)
@@ -223,17 +234,25 @@ export function Rail() {
         <Recent>
           <h3>{t('nav.recent')}</h3>
           <RecentList>
-            {recent.map((b, i) => (
-              <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={b.title} aria-label={`${b.title} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
-                <Seal face={faceOf(b)} size="var(--seal)" />
-                <span>
-                  <BookText as="b" lang={b.lang}>
-                    {b.title}
-                  </BookText>{' '}
-                  <small>{percent[i]}%</small>
-                </span>
-              </RecentItem>
-            ))}
+            {recent.map((b, i) => {
+              const face = faceOf(b)
+              const volume = bookVolume(b)
+              const label = volumeTitle(b, volume)
+              return (
+                <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={label} aria-label={`${label} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
+                  <MiniBook aria-hidden="true" data-current={current?.id === b.id ? '' : undefined}>
+                    {face.cover !== 'title' && face.image ? <img src={face.image} alt="" draggable={false} /> : <Seal face={face} size="var(--seal)" />}
+                    {volume && <strong style={{ fontSize: volume.length > 2 ? 10 : 12 }}>{volume}</strong>}
+                  </MiniBook>
+                  <span>
+                    <BookText as="b" lang={b.lang}>
+                      {b.title}
+                    </BookText>{' '}
+                    <small>{percent[i]}%</small>
+                  </span>
+                </RecentItem>
+              )
+            })}
           </RecentList>
         </Recent>
       )}

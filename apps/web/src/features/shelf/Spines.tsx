@@ -2,10 +2,10 @@ import { styled } from '@mui/material/styles'
 import { hash } from '@yuibook/shared'
 import { type CSSProperties, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, faceOf, percentOf, positionOf, useData } from '../../data/index.ts'
+import { type Book, bookVolume, faceOf, percentOf, positionOf, useData, volumeTitle } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, radius, role, typeSize } from '../../theme/index.ts'
-import { type BookFace, faceStyle, holdable, Pressable, Seal, useLongPress } from '../../ui/index.ts'
+import { type BookFace, faceStyle, holdable, Pressable, Seal, uprightDigits, useLongPress } from '../../ui/index.ts'
 import { bookActions } from './actions.ts'
 
 /** 立着书脊的一排 */
@@ -71,6 +71,8 @@ const SpinePicture = styled('span')(({ theme }) => ({
     whiteSpace: 'nowrap',
     textOverflow: 'ellipsis',
   },
+  '& > strong': { position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', minWidth: 24, padding: '0 4px', borderRadius: 20, background: '#111c', color: '#fff', font: 'bold 14px/24px system-ui', textAlign: 'center' },
+  '&&& > strong + b': { top: 36 },
   // 书脊够宽时横着写。字的大小跟着书脊走，十个字母的词也放得下一行，不从中间断开
   '@container (min-width: 100px)': {
     '&&[data-level] > b': { fontSize: '13.6cqi', lineHeight: 1.3, writingMode: 'horizontal-tb', inset: '16px 8px auto', whiteSpace: 'normal', textWrap: 'balance', textAlign: 'center', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', maxWidth: 'calc(100% - 16px)' },
@@ -81,6 +83,8 @@ const SpinePicture = styled('span')(({ theme }) => ({
   '&[data-plain]': { background: role('hero'), color: role('on-hero'), '&::before': { background: 'linear-gradient(90deg,#fff2 0 1px,#0002 2px 4px,transparent 10px)' } },
   [theme.containerQueries('page').up(620)]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '20px' }, '&[data-level] > b': { fontSize: typeSize.body, lineHeight: '19px' } },
   [theme.containerQueries('page').up(940)]: {
+    '& > strong': { top: 14, minWidth: 36, fontSize: 22, lineHeight: '36px' },
+    '&&& > strong + b': { top: 62 },
     '& > b': { inset: '24px 0 52px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
     '&[data-level] > b': { fontSize: 'clamp(17px,1.5cqi,23px)', lineHeight: 1.2 },
     '& > small': {
@@ -105,11 +109,13 @@ const spineArt = (face: BookFace): CSSProperties => (face.cover === 'title' ? fa
 
 function SpineFace({ book, previous }: { book: Book; previous?: boolean }) {
   const face = faceOf(book)
+  const volume = bookVolume(book)
   const at = useData((s) => positionOf(s, book))
   return (
     <SpinePicture aria-hidden="true" data-previous-face={previous ? 'spine' : undefined} data-level={book.lang.verticalTitle ? undefined : ''} data-plain={face.cover === 'title' ? '' : undefined} style={spineArt(face)}>
+      {volume && <strong style={volume.length > 2 ? { fontSize: 'min(16px, 19cqi)' } : undefined}>{volume}</strong>}
       <b lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
-        {book.title}
+        {book.lang.verticalTitle ? uprightDigits(book.title) : book.title}
       </b>
       {!book.lang.verticalTitle && <Seal face={face} size={22} />}
       {at >= 0 && <small>{percentOf(book, at)}%</small>}
@@ -122,17 +128,11 @@ function SpineSlot({ book, n, onPick, previous }: { book: Book; n: number; onPic
   const hold = useLongPress()
   const at = useData((s) => positionOf(s, book))
   // 高度跟着位置，换一本书不会挪动书脊上沿和手指下面的按钮。
+  const volume = bookVolume(book)
+  const title = volumeTitle(book, volume)
   const [short] = useState(() => hash(book.title) % 4)
   return (
-    <Spine
-      data-testid={ids.shelf.spine}
-      data-id={book.id}
-      title={book.title}
-      aria-label={at < 0 ? t('spine', { title: book.title }) : t('spineAt', { title: book.title, percent: percentOf(book, at) })}
-      style={{ '--order': n, '--short': short } as CSSProperties}
-      onClick={() => onPick(book)}
-      {...hold(bookActions.at(book.id))}
-    >
+    <Spine data-testid={ids.shelf.spine} data-id={book.id} title={title} aria-label={at < 0 ? t('spine', { title }) : t('spineAt', { title, percent: percentOf(book, at) })} style={{ '--order': n, '--short': short } as CSSProperties} onClick={() => onPick(book)} {...hold(bookActions.at(book.id))}>
       <SpineFace key={book.id} book={book} />
       {previous && <SpineFace key={previous.id} book={previous} previous />}
     </Spine>

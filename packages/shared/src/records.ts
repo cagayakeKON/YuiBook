@@ -44,6 +44,8 @@ export const audioTrack = z.object({
 export const bookRecord = z.looseObject({
   ...base,
   title: z.string(),
+  volume: z.string().max(4).optional(),
+  volumeGuess: z.object({ title: z.string(), value: z.string().max(4) }).optional(),
   section: z.string().default(''),
   author: z.string().default(''),
   lang: z.string(),

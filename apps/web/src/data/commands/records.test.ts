@@ -4,6 +4,7 @@ import {
   addFavorite,
   allFavorites,
   allTags,
+  bookVolume,
   clearSampleFavorites,
   createTag,
   finishBook,
@@ -28,8 +29,25 @@ import {
   tagFavorites,
   tapWord,
   updateBook,
+  volumeOf,
 } from '../index.ts'
 import { sampleRecord } from '../start.ts'
+
+test('卷号识别、手动覆盖和隐藏', () => {
+  for (const [title, volume] of [
+    ['物語。４', '4'],
+    ['物語 第十二卷', '12'],
+    ['Story Vol. 6.5', '6.5'],
+    ['物語 上巻', '上'],
+    ['物語 下巻', '下'],
+    ['物語 2026', ''],
+    ['1984', ''],
+    ['物語', ''],
+  ] as const)
+    expect(volumeOf(title)).toBe(volume)
+  expect(volumeOf('物語 4', '6.5')).toBe('6.5')
+  expect(volumeOf('物語 4', '-')).toBe('')
+})
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -40,6 +58,14 @@ const favorites = () => allFavorites(shelf.get())
 const original = () => sampleRecord(shelf.index.books[0] as never)
 
 describe('进度', () => {
+  test('手动卷号优先，AI 可否决误识别，改名后旧结果失效', () => {
+    const b = shelf.book()
+    const book = { ...b, title: 'Catch 22', record: { ...b.record, volumeGuess: { title: 'Catch 22', value: '' } } }
+    expect(bookVolume(book)).toBe('')
+    expect(bookVolume(book, book.title, '3')).toBe('3')
+    expect(bookVolume(book, '物語 第四巻')).toBe('4')
+    expect(bookVolume({ ...book, record: { ...book.record, volumeGuess: { title: book.title, value: '6.5' } } })).toBe('6.5')
+  })
   test('没读过是 -1，读到最后一句是 100%', () => {
     expect(positionOf(shelf.get(), shelf.book())).toBe(-1)
     shelf.run(finishBook({ bookId: 'yume' }))

@@ -236,3 +236,5 @@ export function startExplainWork(): void {
     model = now
   })
 }
+
+export { identifyVolumes } from './volumes.ts'
