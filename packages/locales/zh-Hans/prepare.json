@@ -1,63 +1,63 @@
 {
   "title": "提前准备",
   "whole": "准备整章",
-  "which": "哪几章",
-  "start": "开始",
-  "see": "看进度",
-  "goKey": "去填密钥",
-  "started": "开始准备 {{count}} 章了",
-  "sum": "{{chapters}} 章，{{count}} 句",
-  "pick": "选要准备的章",
-  "pickKind": "选要准备什么",
-  "nothing": "都准备好了",
-  "noKey": "还没有接上 AI",
-  "noKeyDetail": "解释和朗读都要用 OpenRouter 的密钥。填好以后会回到这里。",
+  "which": "选择章节",
+  "start": "开始准备",
+  "see": "查看进度",
+  "goKey": "设置密钥",
+  "started": "已开始准备 {{count}} 章",
+  "sum": "{{chapters}} 章，共 {{count}} 句",
+  "pick": "请选择要准备的章节",
+  "pickKind": "选择准备内容",
+  "nothing": "均已准备完成",
+  "noKey": "尚未配置 AI 密钥",
+  "noKeyDetail": "生成解释和朗读都需要 OpenRouter 密钥，配置完成后会自动返回此处。",
   "kind": {
     "explain": "解释",
     "speech": "朗读"
   },
-  "explainDetail": "用{{language}}解释句子、词义和语法。模型为 {{model}}。",
-  "speechDetail": "有录音的章不用。声音是 {{voice}}",
+  "explainDetail": "用{{language, around}}解释句子、词义和语法，模型为 {{model}}。",
+  "speechDetail": "已有录音的章节将自动跳过，朗读声音为 {{voice}}。",
   "quick": {
-    "here": "这一章",
-    "onward": "这章往后",
+    "here": "本章",
+    "onward": "本章及以后",
     "all": "全部"
   },
   "row": {
-    "left": "{{kind}}还差 {{count}} 句",
+    "left": "{{kind}}剩余 {{count}} 句",
     "again": "{{kind}} {{count}} 句",
-    "ready": "{{kind}}好了",
-    "busy": "正在准备{{kind}}，{{percent, percent}}",
-    "stopped": "{{kind}}停在 {{percent, percent}}，在后台任务里继续",
-    "recording": "有录音",
-    "preparing": "这一章还在导入",
-    "and": "，",
+    "ready": "{{kind}}已完成",
+    "busy": "正在准备{{kind}}（{{percent, percent}}）",
+    "stopped": "{{kind}}停在 {{percent, percent}}，可在后台任务中继续",
+    "recording": "已有录音",
+    "preparing": "该章仍在导入中",
+    "and": " · ",
     "activity": "{{kind}} · {{state}}"
   },
   "speed": {
-    "title": "解释的快慢和费用",
+    "title": "解释速度与费用",
     "flex": "省钱（半价）",
-    "flexDetail": "一章几分钟到一个多小时，忙的时候会没有空位",
+    "flexDetail": "每章约数分钟至一小时以上，高峰期可能需排队或暂无空位。",
     "fast": "快速（标准）",
-    "fastDetail_other": "大约 {{count}} 分钟",
-    "fastPlain": "一章几分钟"
+    "fastDetail": "所选章节预计共需 {{count}} 分钟。",
+    "fastPlain": "每章通常只需数分钟。"
   },
   "cost": {
-    "about": "约 {{cost, about}} 美元",
+    "about": "约 {{cost, about}}\u00A0美元",
     "parts": "解释 {{explain, about}}，朗读 {{speech, about}}",
-    "unknown": "价格未知，按实际用量收费",
-    "asking": "正在算多少钱…"
+    "unknown": "价格未知，按实际用量计费",
+    "asking": "正在估算费用…"
   },
-  "speechLength": "朗读出来大约 {{duration}}。",
-  "counting": "正在核对本机已存内容…",
-  "readFailed": "读取已保存的解释失败，请回到阅读页重试。",
-  "note": "有缓存或已在任务里的内容不会重复准备。",
+  "speechLength": "预计朗读总时长约 {{duration}}。",
+  "counting": "正在核对本机已保存内容…",
+  "readFailed": "读取已保存的解释失败，请返回阅读页重试。",
+  "note": "已缓存或已在任务队列中的内容不会重复准备。",
   "again": {
     "explain": "整章重新解释",
     "speech": "整章重新朗读",
-    "detail": "已存内容也会重新计费。新内容做好才替换，保留手动修改。",
+    "detail": "已保存的内容也会重新计费。新内容生成后才会替换，手动修改的内容会保留。",
     "cost": "预计另付 · {{money}}",
-    "send": "原文发送至 OpenRouter，按句替换已存内容。",
+    "send": "原文将发送至 OpenRouter，并按句替换已保存内容。",
     "start": {
       "explain": "付费重新解释",
       "speech": "付费重新朗读"
@@ -65,12 +65,12 @@
   },
   "chapter": {
     "none": "准备《{{title}}》的解释",
-    "some": "《{{title}}》解释好了 {{count}} / {{total}} 句",
+    "some": "《{{title}}》已解释 {{count}} / {{total}} 句",
     "busy": "正在准备《{{title}}》的解释",
-    "all": "《{{title}}》的解释都有了"
+    "all": "《{{title}}》已全部解释完成"
   },
   "work": "解释 {{explanations}} 句 · 朗读 {{readings}} 句",
-  "send": "原文发送至 OpenRouter，只补缺少的部分。",
-  "background": "可以随时暂停，做好一句能用一句。锁屏或关掉应用时会停下，回来自动接着做。",
-  "backgroundAndroid": "已交给系统的 AI 请求可以在锁屏后继续，回来后会核对并保存结果。"
+  "send": "原文将发送至 OpenRouter，仅补充缺失部分。",
+  "background": "可随时暂停，每完成一句即可立即查看。锁屏或关闭应用后会暂停，返回后自动继续。",
+  "backgroundAndroid": "已交给系统的 AI 请求可在锁屏后继续，返回后会自动核对并保存结果。"
 }

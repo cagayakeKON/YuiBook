@@ -18,7 +18,7 @@
     "checkSync": "查看同步状态",
     "openCloud": "查看云端空间",
     "openJobs": "查看上传任务",
-    "syncNow": "现在同步",
+    "syncNow": "立即同步",
     "signIn": "登录",
     "signInAgain": "重新登录",
     "continueSamples": "先看示例",
@@ -49,81 +49,81 @@
   "guide": {
     "ios-safari": {
       "title": "在 Safari 中添加到主屏幕",
-      "summary": "Safari 和主屏幕应用各自保存本机书架，不会自动互通。",
-      "stepOne": "在 Safari 中回到 YuiBook 书架页面。",
-      "stepTwo": "点 Safari 工具栏里的「分享」，再选择「添加到主屏幕」。",
-      "stepThree": "出现「作为网页 App 打开」时请保持开启；旧版系统没有此项可跳过。",
-      "stepFour": "点「添加」，然后从主屏幕上的 YuiBook 图标联网打开一次，完成离线准备。"
+      "summary": "Safari 和主屏幕应用各自保存本机书架，数据不会自动互通。",
+      "stepOne": "在 Safari 中返回 YuiBook 书架页面。",
+      "stepTwo": "点击 Safari 工具栏中的“分享”，再选择“添加到主屏幕”。",
+      "stepThree": "如出现“作为网页 App 打开”开关请保持开启，旧版系统无此项可跳过。",
+      "stepFour": "点击“添加”，然后从主屏幕上的 YuiBook 图标联网打开一次以完成离线准备。"
     },
     "ios-other": {
       "title": "在 iPhone 或 iPad 上安装",
-      "summary": "在 iPhone 和 iPad 上，使用系统 Safari 添加到主屏幕最可靠；各入口的本机书架相互独立。",
+      "summary": "在 iPhone 和 iPad 上，使用系统 Safari 添加到主屏幕最可靠；不同入口的本机书架相互独立。",
       "stepOne": "建议先在 Safari 中打开 YuiBook 书架页面。",
-      "stepTwo": "点工具栏里的「分享」，选择「添加到主屏幕」。",
-      "stepThree": "如有「作为网页 App 打开」请保持开启，再点「添加」。",
+      "stepTwo": "点击工具栏中的“分享”，选择“添加到主屏幕”。",
+      "stepThree": "如有“作为网页 App 打开”请保持开启，再点击“添加”。",
       "stepFour": "从主屏幕图标联网打开一次，完成离线准备。"
     },
     "desktop-chrome": {
       "title": "在 Chrome 中安装",
-      "summary": "可以从地址栏或浏览器菜单将 YuiBook 安装为独立窗口。",
-      "stepOne": "在 Chrome 地址栏右侧点安装图标；如未显示，点右上角菜单。",
-      "stepTwo": "选择「投放、保存和分享」→「安装 YuiBook」。",
+      "summary": "可通过地址栏或浏览器菜单将 YuiBook 安装为独立应用窗口。",
+      "stepOne": "点击 Chrome 地址栏右侧的安装图标；如未显示，点击右上角菜单。",
+      "stepTwo": "选择“投放、保存和分享”→“安装 YuiBook”。",
       "stepThree": "确认安装后，从桌面或应用启动器联网打开一次，完成离线准备。",
-      "stepFour": "如本机已有书籍，可按需要登录同一账号同步。"
+      "stepFour": "如本机已有书籍，可按需登录同一账号进行同步。"
     },
     "desktop-edge": {
       "title": "在 Edge 中安装",
-      "summary": "可以从地址栏或应用菜单将 YuiBook 安装为独立窗口。",
-      "stepOne": "在 Edge 地址栏右侧点安装图标；如未显示，点右上角菜单。",
-      "stepTwo": "选择「应用」→「将此站点安装为应用」。",
+      "summary": "可通过地址栏或应用菜单将 YuiBook 安装为独立应用窗口。",
+      "stepOne": "点击 Edge 地址栏右侧的安装图标；如未显示，点击右上角菜单。",
+      "stepTwo": "选择“应用”→“将此站点安装为应用”。",
       "stepThree": "确认安装后，从桌面或开始菜单联网打开一次，完成离线准备。",
-      "stepFour": "如本机已有书籍，可按需要登录同一账号同步。"
+      "stepFour": "如本机已有书籍，可按需登录同一账号进行同步。"
     },
     "android-chrome": {
       "title": "在安卓 Chrome 中安装",
-      "summary": "可将网页版添加到主屏幕作为独立应用运行，不影响安卓原生安装包。",
-      "stepOne": "点浏览器右上角菜单。",
-      "stepTwo": "选择「添加到主屏幕」→「安装应用」。",
+      "summary": "可将网页版添加到主屏幕作为独立应用运行，不影响安卓原生应用。",
+      "stepOne": "点击浏览器右上角菜单。",
+      "stepTwo": "选择“添加到主屏幕”→“安装应用”。",
       "stepThree": "确认后，从主屏幕的 YuiBook 图标联网打开一次。",
-      "stepFour": "离线前先下载想读的章节或整本书。"
+      "stepFour": "离线前请先下载想读的章节或整本书。"
     },
     "mac-safari": {
       "title": "在 Mac Safari 中添加到程序坞",
-      "summary": "Mac 上添加到程序坞的网页 App 与 Safari 各自保存本机书架。",
+      "summary": "添加到程序坞的网页 App 与 Safari 各自保存本机书架。",
       "stepOne": "在 Safari 中打开 YuiBook 书架页面。",
-      "stepTwo": "在顶部菜单栏选择「文件」→「添加到程序坞」（或点「分享」→「添加到程序坞」）。",
-      "stepThree": "点「添加」，然后从程序坞图标联网打开一次完成离线准备。",
-      "stepFour": "如 Safari 里已有书和笔记，可先登录账号同步后再切到程序坞应用。"
+      "stepTwo": "在顶部菜单栏选择“文件”→“添加到程序坞”（或点击“分享”→“添加到程序坞”）。",
+      "stepThree": "点击“添加”，然后从程序坞图标联网打开一次以完成离线准备。",
+      "stepFour": "如 Safari 中已有书籍和笔记，可先登录账号同步后再切换至程序坞应用。"
     },
     "shortcut-only": {
       "title": "当前浏览器仅支持快捷方式或网页使用",
       "summary": "当前浏览器暂不支持独立应用窗口安装，创建的快捷方式仍会在普通浏览器标签页中打开。",
-      "stepOne": "可以直接留在当前浏览器使用，联网准备完成后同样支持离线阅读。",
-      "stepTwo": "如需独立应用窗口，可在桌面使用 Chrome 或 Edge，在 iPhone 和 iPad 使用 Safari。",
-      "stepThree": "如果通过浏览器菜单创建快捷方式，打开后仍共用当前浏览器的标签页和存储。",
+      "stepOne": "可直接留在当前浏览器中使用，联网准备完成后同样支持离线阅读。",
+      "stepTwo": "如需独立应用窗口，桌面端建议使用 Chrome 或 Edge，iPhone 和 iPad 请使用 Safari。",
+      "stepThree": "通过浏览器菜单创建快捷方式后，仍共用当前浏览器的标签页和本机存储。",
       "stepFour": "不同浏览器之间的本机书架不互通，如需跨入口同步请登录同一账号。"
     },
     "embedded": {
       "title": "请先在系统浏览器中打开",
-      "summary": "当前处于应用内置浏览器，无法将 YuiBook 安装到主屏幕，本机数据也可能被随时清理。",
-      "stepOne": "点右上角或底部的菜单按钮。",
-      "stepTwo": "选择「在默认浏览器中打开」（iPhone 和 iPad 请选 Safari，安卓或桌面请选 Chrome 或 Edge）。",
+      "summary": "当前处于应用内置浏览器，无法将 YuiBook 添加到主屏幕，且本机数据可能被系统清理。",
+      "stepOne": "点击右上角或底部的菜单按钮。",
+      "stepTwo": "选择“在默认浏览器中打开”（iPhone 和 iPad 请选 Safari，安卓或桌面请选 Chrome 或 Edge）。",
       "stepThree": "在系统浏览器中打开后再添加到主屏幕或安装。",
       "stepFour": "在系统浏览器或主屏幕应用中导入和阅读，本机书架才能稳定保存。"
     }
   },
   "safariImport": {
     "firstTitle": "建议先添加到主屏幕",
-    "firstBody": "Safari 和主屏幕应用使用各自独立的本机书架。先添加到主屏幕，以后从那里打开，书就保存在那个入口里。",
-    "reselectNote": "当前选中的文件或草稿不能传到主屏幕应用，切换到主屏幕应用后需要重新选择文件。关闭后不反复提示，设置里仍可查看。",
-    "existingTitle": "添加到主屏幕不会带走 Safari 里的资料",
-    "existingGuestBody": "添加到主屏幕后，Safari 里的书和笔记不会自动带过去。你可以继续使用 Safari（没有账号也能读），或先查看同步方法。",
-    "existingSignedBody": "在切换到主屏幕应用前，请分别确认记录同步和书籍文件上传都已完成。你也可以先继续使用 Safari。"
+    "firstBody": "Safari 与主屏幕应用各自维护独立的本机书架。先添加到主屏幕并从主屏幕图标打开，书籍就会稳定保存在该入口中。",
+    "reselectNote": "当前选中的文件或草稿不会带入主屏幕应用，切换后需重新选择。关闭提示后不会反复弹出，随时可在设置中查看。",
+    "existingTitle": "添加到主屏幕不会迁移 Safari 中的资料",
+    "existingGuestBody": "添加到主屏幕后，Safari 中的书籍和笔记不会自动带过去。你可以继续在 Safari 中使用，或先查看同步方法。",
+    "existingSignedBody": "切换至主屏幕应用前，请确认记录同步与书籍文件上传均已完成；也可先继续使用 Safari。"
   },
   "safariSync": {
-    "guestTitle": "通过账号将 Safari 的书带到主屏幕应用",
-    "guestBody": "登录账号完全自愿，不会自动合并、上传或删除你的本机资料。登录时可自行决定归属：",
-    "mergeNote": "选「合并到账号」会把访客资料转入账号，不再保留单独的访客副本；选「分开保留」则会保留原访客空间，但这些访客资料不会同步。",
+    "guestTitle": "通过账号将 Safari 的书同步到主屏幕应用",
+    "guestBody": "登录为可选项，不会未经确认合并或删除你的本机资料。登录时可自行选择处理方式：",
+    "mergeNote": "选择“合并到账号”会将访客资料转入账号，不再保留单独的访客副本；选择“分开保留”则保留原访客空间，但这些访客资料不会同步。",
     "recordsLabel": "进度、收藏、笔记等记录",
     "uploadsLabel": "书籍和录音文件上传",
     "readyHint": "记录和书籍文件都已确认同步完成。添加到主屏幕并联网打开后，登录同一账号即可取回。离线前请先下载目标章节或整本书，并在新入口重新填写 AI 密钥。",
@@ -152,7 +152,7 @@
   },
   "standalone": {
     "title": "以前在 Safari 读过？",
-    "body": "登录同一账号可取回已同步的内容。之前未同步的访客资料仍留在 Safari 里，如需同步请回到原 Safari 入口操作。",
+    "body": "登录同一账号可取回已同步的内容。之前未同步的访客资料仍留在 Safari 中，如需同步请回到原 Safari 入口操作。",
     "offlineNote": "离线前请先下载想读的章节或整本书。AI 密钥保存在各入口本机，需要在此重新配置。"
   }
 }

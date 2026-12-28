@@ -55,8 +55,16 @@ export async function startI18n(setting: string | null): Promise<void> {
       .replace(/([\w.])(\p{Script=Han})/gu, '$1 $2')
       .replace(/(\p{Script=Han})([\w.])/gu, '$1 $2'),
   )
-  // 后面接着汉字的名字，拉丁字母结尾的空一格
-  i18next.services.formatter?.add('before', (v, lang) => (lang?.startsWith('zh') ? String(v).replace(/[\w.]$/, '$& ') : v))
+  // 后面接着汉字的名字，拉丁字母或右括号结尾的空一格
+  i18next.services.formatter?.add('before', (v, lang) => (lang?.startsWith('zh') ? String(v).replace(/[\w.)]$/, '$& ') : v))
+  // 夹在汉字中间的名字，拉丁字母或括号开头/结尾的在对应侧空一格
+  i18next.services.formatter?.add('around', (v, lang) =>
+    lang?.startsWith('zh')
+      ? String(v)
+          .replace(/^[\w.(]/, ' $&')
+          .replace(/[\w.)]$/, '$& ')
+      : v,
+  )
   // 多久以前，收时间。超过一个月的写日期
   i18next.services.formatter?.add('ago', (v, lang) => {
     const minutes = Math.max(0, (Date.now() - v) / 60_000)

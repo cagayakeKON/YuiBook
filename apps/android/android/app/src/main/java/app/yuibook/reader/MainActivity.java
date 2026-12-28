@@ -276,8 +276,10 @@ public class MainActivity extends BridgeActivity {
         int pad = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 28, getResources().getDisplayMetrics()));
         root.setPadding(pad, pad, pad, pad);
 
+        boolean zh = "zh".equals(Locale.getDefault().getLanguage());
+
         TextView title = new TextView(this);
-        title.setText("需要更新 Android System WebView\nUpdate Android System WebView");
+        title.setText(zh ? "需要更新系统 WebView" : "Update Android System WebView");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         title.setTextColor(Color.parseColor("#1D1B20"));
         title.setGravity(Gravity.CENTER);
@@ -285,10 +287,11 @@ public class MainActivity extends BridgeActivity {
 
         TextView body = new TextView(this);
         body.setText(
-            "\nYuiBook 需要 Android System WebView " + MIN_WEBVIEW_MAJOR + " 以上版本（当前为 " + currentVersion + "）。\n"
-                + "请先更新系统 WebView 组件后再重新打开。\n\n"
-                + "YuiBook requires Android System WebView " + MIN_WEBVIEW_MAJOR + "+ (detected: " + currentVersion + ").\n"
-                + "Please update Android System WebView and reopen the app."
+            zh
+                ? "\nYuiBook 需要 Android System WebView " + MIN_WEBVIEW_MAJOR + " 及以上版本（当前版本：" + currentVersion + "）。\n"
+                    + "请先更新系统 WebView 组件后再重新打开应用。"
+                : "\nYuiBook requires Android System WebView " + MIN_WEBVIEW_MAJOR + "+ (detected: " + currentVersion + ").\n"
+                    + "Please update Android System WebView and reopen the app."
         );
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         body.setTextColor(Color.parseColor("#49454F"));
@@ -296,7 +299,7 @@ public class MainActivity extends BridgeActivity {
         root.addView(body);
 
         Button btn = new Button(this);
-        btn.setText("去更新 / Update WebView");
+        btn.setText(zh ? "前往更新" : "Update WebView");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
