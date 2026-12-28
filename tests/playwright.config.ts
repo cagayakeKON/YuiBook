@@ -5,7 +5,7 @@ const port = Number(new URL(serverEnv.YUIBOOK_URL).port)
 const { defaultBrowserType: _a, viewport: _b, deviceScaleFactor: _c, ...ipad } = { ...devices['iPad (gen 7)'] }
 const { defaultBrowserType: _d, viewport: _e, deviceScaleFactor: _f, ...phone } = { ...devices['Pixel 7'] }
 
-/** 流程只跑两种主要的尺寸，画面检查跑全部六种。见 document/测试规范.md */
+/** 通用流程覆盖 iPad 和手机，桌面流程单独运行。画面检查共六种尺寸。见 document/06-测试与部署/测试规范.md */
 export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
@@ -34,7 +34,7 @@ export default defineConfig({
     { command: 'node fakes/startServer.ts', url: `http://localhost:${serverEnv.YUIBOOK_PORT}/api/health`, reuseExistingServer: false },
   ],
   projects: [
-    // Playwright WebKit 启用 Service Worker 时会绕过 context.route（导致假 AI 服务与外网拦截失效）；SW 离线与更新仅在 Chromium 测，真机在 Safari 复核。见 document/测试规范.md
+    // Playwright WebKit 启用 Service Worker 时会绕过 context.route（导致假 AI 服务与外网拦截失效）；SW 离线与更新仅在 Chromium 测，真机在 Safari 复核。见 document/06-测试与部署/测试规范.md
     { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
     // 电脑：真的鼠标和滚轮，不是拉宽了的触摸设备。窗口多大由每个测试自己定
