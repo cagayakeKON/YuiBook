@@ -92,3 +92,9 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       version: ${{ inputs.version || '' }}
+    # 只传递发布所需的名称。实际值由被调用任务选择的受保护环境提供。
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}

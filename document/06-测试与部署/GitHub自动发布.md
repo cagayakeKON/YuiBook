@@ -18,6 +18,8 @@
 
 同名的两个 `DEPLOY_SSH_KEY` 值必须不同。主机指纹来自已核对的本机 `known_hosts`。不要使用仓库级同名 Secret 代替环境隔离。发布记录 `yuibook-live` 和测试记录 `yuibook-tested` 由工作流写入，无需手动配置密钥。
 
+2026-12-28，`quick.yml` 按名称显式传递上表四个 Secret，`publish.yml` 将它们声明为必传。签名、预检和上线任务分别从所选环境取值。新增或改名时要同步修改两处，保留任务内的非空校验。只在环境里配置却漏传名称时，调用的工作流会收到空值，详见 [GitHub 可复用工作流说明](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)。
+
 ## 在本机配置
 
 脚本只适配当前项目的试用部署，SSH 端口 22。先确认服务器仍使用 Compose 项目 `yuibook-trial`，服务 `yuibook-trial-web`、`server` 和数据卷 `yuibook-trial_server-data`。通过可信渠道核对服务器主机指纹。把下方占位符换成实际值。旧网页目录可从现有容器的 Compose 标签核对。
