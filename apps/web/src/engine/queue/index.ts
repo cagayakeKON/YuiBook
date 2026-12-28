@@ -47,6 +47,9 @@ export interface Queue {
   /** 从列表里去掉 */
   drop(id: string): void
   pauseAll(): void
+  checkpoint(): Promise<void>
+  releaseCheckpoint(): void
+  updating(): boolean
   resumeAll(): void
   canResume(job: Job, reason?: Shared): boolean
   /** 这个原因没有了，因为它停下的都继续 */
@@ -71,6 +74,8 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   const jobs = createStore<Record<string, Job>>(() => ({}))
   const kinds = new Map<JobKind, Kind>()
   const here = new Set<string>()
+  let frozen = false
+  let failedCheckpoint = false
   const manualResumes = new Set<string>()
   const elsewhere = new Set<string>()
   const waiters = new Map<string, (() => void)[]>()
@@ -140,6 +145,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
   }
   /** 重试只修复本机记录，是否重新发请求由用户另行决定。 */
   const failedWrite = (error: unknown, job: Job, stop: boolean, removed: boolean) => {
+    if (frozen) failedCheckpoint = true
     const { id, permit } = job
     const current = get(id)
     if (removed ? !!current : !current || current.permit !== permit) return
@@ -247,12 +253,12 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     let tries = 0
     const going = () => {
       const job = get(id)
-      return job?.state === 'running' && allowed(job)
+      return !frozen && job?.state === 'running' && allowed(job)
     }
     const progress = ({ cost, ...step }: Progress) => change(id, { ...step, cost: (get(id)?.cost ?? 0) + (cost ?? 0) })
     if (kind.lane === 'paid') await writing.get(id)
     const ready = get(id)
-    if (!ready || atRest(ready) || !allowed(ready)) return
+    if (frozen || !ready || atRest(ready) || !allowed(ready)) return
     if (!eligible(ready)) return pause(id)
     await change(id, { state: 'running', error: null, activity: { stage: 'checking', alignment: ready.activity?.alignment } })
     let closed = false
@@ -278,6 +284,10 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           await progress(step)
         } catch (error) {
           const code = codeOf(error)
+          if (frozen && kind.lane === 'paid' && code !== 'stopped' && get(id)?.state === 'running') {
+            failedCheckpoint = true
+            return change(id, { state: 'failed', error: code }, error)
+          }
           // 刚好在这时暂停或取消了，就不用再说出错
           if (!going()) return
           const localFailure = code === 'space' || code === 'storage' || code.startsWith('storage.') || code === 'ai.response'
@@ -320,6 +330,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     }
   }
   function pump(): void {
+    if (frozen) return
     for (const job of all()) if (!atRest(job) && !eligible(job)) pause(job.id)
     for (const id of nextJobs(all(), { lane: (k) => kinds.get(k)?.lane, here, elsewhere })) {
       const job = get(id)
@@ -344,6 +355,21 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
 
   return {
     jobs,
+    updating: () => frozen,
+    // 保持原有运行许可。让每个 runner 在已有分片边界 close，手动暂停不参与恢复。
+    async checkpoint() {
+      frozen = true
+      failedCheckpoint = false
+      while (frozen && (here.size || writing.size)) {
+        if (writing.size) await Promise.all(writing.values())
+        else await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+      if (!frozen || failedCheckpoint || all().some((j) => j.error?.startsWith('storage.'))) throw new Error('storage.unsaved')
+    },
+    releaseCheckpoint() {
+      frozen = false
+      pump()
+    },
     register(kind, how) {
       kinds.set(kind, how)
       pump()

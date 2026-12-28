@@ -237,8 +237,23 @@ export function pwaPlugin(dev: boolean): Plugin {
         if (!manifest.core.includes('/index.html') || !manifest.core.some((url) => url.startsWith('/assets/') && url.endsWith('.js'))) {
           this.error('PWA Service Worker manifest is missing /index.html or main JS chunks from core precache.')
         }
-        const source = buildServiceWorkerSource(manifest, swCoreSource)
+        const source = buildServiceWorkerSource({ ...manifest, confirmed: true }, swCoreSource)
         this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+        const entry = htmlRefs(bundle as Record<string, BundleEntryLike>, 'index.html').find((file) => /^assets\/index-[\w-]+\.js$/.test(file))
+        const chunk = entry && bundle[entry]
+        if (!entry || !chunk || chunk.type !== 'chunk') this.error('Missing application entry')
+        const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+        this.emitFile({
+          type: 'asset',
+          fileName: 'yuibook-update.json',
+          source: JSON.stringify({
+            webBuildId: manifest.version,
+            webVersion: process.env.YUIBOOK_VERSION_NAME || manifest.version,
+            entry: '/' + entry,
+            entrySha256: sha(chunk.code),
+            swSha256: sha(source),
+          }),
+        })
       },
     },
   }

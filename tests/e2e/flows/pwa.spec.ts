@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -227,9 +228,17 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
     let servedV2 = false
     const server = createServer((req, res) => {
       const urlPath = (req.url ?? '/').split('?')[0] || '/'
-      if (urlPath === '/sw.js') {
+      if (urlPath === '/sw.js' || urlPath === '/yuibook-update.json') {
         const raw = readFileSync(pathJoin(WEB_DIST, 'sw.js'), 'utf8')
-        const body = serveVersion === 1 ? raw : `${raw.replace(/"version":"[^"]+"/, '"version":"e2e-v2"')}\n// update-check-v2\n`
+        const build = 'e2e-v' + serveVersion
+        const body = serveVersion === 1 ? raw : raw.replace(/"version":"[^"]+"/, '"version":"' + build + '"')
+        if (urlPath === '/yuibook-update.json') {
+          const marker = JSON.parse(readFileSync(pathJoin(WEB_DIST, 'yuibook-update.json'), 'utf8'))
+          if (serveVersion > 1) Object.assign(marker, { webBuildId: build, webVersion: '9.0.' + serveVersion, swSha256: createHash('sha256').update(body).digest('hex') })
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(marker))
+          return
+        }
         if (serveVersion === 2) servedV2 = true
         res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache' })
         res.end(body)
@@ -286,6 +295,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       // 阅读中的第一个窗口保持原实例与原书，不被强制刷新或接管。
       await expect(firstApp.reader.root).toHaveAttribute('data-id', 'yume')
       expect(await first.evaluate(() => (window as unknown as { __stayAlive?: string }).__stayAlive)).toBe('reader-v1')
+      await expect(first.getByTestId(ids.pwa.updateDialog)).toHaveCount(0)
+      await second.getByTestId(ids.pwa.updateDialog).getByTestId(ids.pwa.later).click({ timeout: 20000 })
       await new App(second).pwa.fromSettings()
       await expect(second.getByTestId(ids.pwa.updateNotice)).toBeVisible({ timeout: 15_000 })
       const hasWaiting = await second.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting))
@@ -310,6 +321,39 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
           .toEqual({ waiting: false, cores: ['yuibook-static-core-e2e-v2'] })
         await new App(fresh).pwa.fromSettings()
         await expect(fresh.getByTestId(ids.pwa.updateNotice)).toHaveCount(0)
+        const reading = await ctx.newPage()
+        const reader = new App(reading)
+        await reader.start('/')
+        await reader.openBook('yume')
+        await expect(reader.reader.root).toHaveAttribute('data-id', 'yume')
+        await fresh.bringToFront()
+        serveVersion = 3
+        const panel = fresh.getByTestId(ids.pwa.updatePanel)
+        await panel.getByTestId(ids.pwa.check).click()
+        await fresh.getByTestId(ids.pwa.updateDialog).getByTestId(ids.pwa.later).click({ timeout: 20000 })
+        await expect(panel).toContainText('9.0.3')
+        await expect(reading.getByTestId(ids.pwa.updateDialog)).toHaveCount(0)
+        await reading.evaluate(() => {
+          const editor = document.createElement('textarea')
+          document.body.append(editor)
+          editor.id = 'draft'
+          editor.value = 'unsaved'
+          editor.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await panel.getByTestId(ids.pwa.apply).click()
+        await expect(panel.locator('[data-state="blocked"]')).toBeVisible({ timeout: 15000 })
+        await expect(reading.locator('#draft')).toHaveValue('unsaved')
+        await reading.evaluate(() => document.getElementById('draft')?.remove())
+        let loads = 0
+        let readerLoads = 0
+        fresh.on('load', () => loads++)
+        reading.on('load', () => readerLoads++)
+        await panel.getByTestId(ids.pwa.apply).click()
+        await expect.poll(() => [loads, readerLoads], { timeout: 25000 }).toEqual([1, 1])
+        await expect(reader.reader.root).toHaveAttribute('data-id', 'yume')
+        await expect(fresh.getByTestId(ids.pwa.updatePanel)).toContainText('9.0.3')
+        expect([loads, readerLoads]).toEqual([1, 1])
+        await reading.close()
       } finally {
         await fresh.close()
       }

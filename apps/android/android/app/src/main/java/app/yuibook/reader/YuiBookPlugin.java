@@ -64,6 +64,7 @@ public class YuiBookPlugin extends Plugin {
         try {
             PackageInfo pkg = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
             ret.put("appVersion", pkg.versionName != null ? pkg.versionName : "");
+            ret.put("versionCode", androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pkg));
         } catch (Exception ignored) {
             ret.put("appVersion", "");
         }

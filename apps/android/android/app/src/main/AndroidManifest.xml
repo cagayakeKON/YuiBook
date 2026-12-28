@@ -104,6 +104,7 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <receiver android:name=".update.InstallResult" android:exported="false" />
         <receiver
             android:name=".notify.NotifyActionReceiver"
             android:exported="false" />
@@ -111,6 +112,7 @@
 
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

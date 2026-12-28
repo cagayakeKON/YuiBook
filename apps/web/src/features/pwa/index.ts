@@ -2,4 +2,5 @@ export { BrowserGuideSteps, type PwaPanelActions, PwaSettingsPanel, SafariSyncRe
 export { SafariImportGuide } from './SafariImportGuide.tsx'
 export { StandaloneHint } from './StandaloneHint.tsx'
 export { assessSyncReadiness, hasPersonalLocalData, isOnlySampleShelf, RECORDS_SYNC_STATUSES, type RecordsSyncStatus, type SyncReadiness, type SyncReadinessInput, UPLOADS_SYNC_STATUSES, type UploadsSyncStatus } from './syncReadiness.ts'
+export { UpdatePanel, UpdatePrompt } from './UpdatePanel.tsx'
 export { PwaProvider, usePwa, usePwaController, useSyncReadiness } from './usePwa.ts'

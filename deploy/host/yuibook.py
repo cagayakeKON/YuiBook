@@ -18,6 +18,8 @@ ROOT = Path("/opt/yuibook-trial/ci")
 CONFIG = ROOT / "config"
 PROJECT = "yuibook-trial"
 WEB = "yuibook-trial-web"
+CONFIRMED = ROOT / "confirmed"
+MARKER = "yuibook-update.json"
 SERVER = "server"
 MAX_SIZE = 250 * 1024 * 1024
 
@@ -77,7 +79,10 @@ def compose(*args, override=None):
 
 def switch(work, service, tag):
     override = work / (service + ".json")
-    override.write_text(json.dumps({"services": {service: {"image": tag}}}))
+    spec = {"image": tag}
+    if service == WEB:
+        spec["volumes"] = [f"{CONFIRMED}:/updates:ro"]
+    override.write_text(json.dumps({"services": {service: spec}}))
     compose("up", "-d", "--no-build", "--pull", "never", "--no-deps", "--wait",
             "--wait-timeout", "120", service, override=override)
 
@@ -148,6 +153,66 @@ def backup(sha):
     return folder
 
 
+def marker_for(files, entry, version):
+    sw = (files / "sw.js").read_bytes()
+    build = re.search(rb'const MANIFEST = \{"version":"([a-f0-9]{12})"', sw)
+    require(build and re.fullmatch(r"\d+\.\d+\.\d+", version), "网页版本标识不合法")
+    return dict(webBuildId=build[1].decode(), webVersion=version, entry=entry,
+                swSha256=hashlib.sha256(sw).hexdigest(),
+                entrySha256=hashlib.sha256((files / entry[1:]).read_bytes()).hexdigest())
+
+
+def write_marker(marker):
+    CONFIRMED.mkdir(exist_ok=True)
+    CONFIRMED.chmod(0o755)
+    pending = CONFIRMED / "next"
+    pending.write_text(json.dumps(marker))
+    pending.chmod(0o644)
+    pending.replace(CONFIRMED / MARKER)
+
+
+def prepare_site(work, files, entry):
+    path = files / MARKER
+    require(path.stat().st_size <= 16384, "网页发布信息过大")
+    candidate = json.loads(path.read_text())
+    path.unlink()
+    expected = marker_for(files, entry, candidate["webVersion"])
+    require(all(candidate.get(k) == v for k, v in expected.items()), "网页资源摘要不匹配")
+    # 仅保留上一版本自己的哈希资源，不逐代累积。
+    own = sorted(p.name for p in (files / "assets").iterdir() if p.is_file())
+    with tempfile.TemporaryDirectory(dir=work) as d:
+        prior = Path(d)
+        cmd("docker", "cp", container(WEB) + ":/srv/assets", prior)
+        if not (CONFIRMED / MARKER).exists():
+            for name in ("sw.js", "index.html"):
+                cmd("docker", "cp", container(WEB) + ":/srv/" + name, prior)
+            old = re.search(r'src="(/assets/index-[\w-]+\.js)"', (prior / "index.html").read_text())
+            require(old, "无法识别原站版本")
+            write_marker(marker_for(prior, old[1], "1.0.9"))
+        current = json.loads((CONFIRMED / MARKER).read_text())
+        assets = ROOT / (current["webBuildId"] + ".assets")
+        keep = set(json.loads(assets.read_text())) if assets.exists() else None
+        for p in (prior / "assets").iterdir():
+            dest = files / "assets" / p.name
+            if (keep is None or p.name in keep) and not dest.exists() and p.is_file() and not p.is_symlink():
+                shutil.copy(p, dest)
+    (ROOT / (expected["webBuildId"] + ".assets")).write_text(json.dumps(own))
+    if current["webBuildId"] == expected["webBuildId"]:
+        require(current["swSha256"] == expected["swSha256"] and current["entrySha256"] == expected["entrySha256"],
+                "网页内容标识冲突")
+        return current
+    return {**expected, "notes": candidate["notes"]}
+
+
+def confirm(work):
+    stage = json.loads((work / "plan.json").read_text())
+    require(stage.get("applied") and WEB in stage["images"] and
+            image(WEB) == cmd("docker", "image", "inspect", "-f", "{{.Id}}", stage["images"][WEB], output=True),
+            "仅允许确认已切换的当前站点")
+    write_marker(stage["marker"])
+    return stage["marker"]
+
+
 def prepare(work, sha, checksum, policy_type):
     unpack(sys.stdin.buffer, work, checksum)
     stage = {"migration": False, "review": policy_type == "review", "images": {}, "before": {}}
@@ -158,6 +223,7 @@ def prepare(work, sha, checksum, policy_type):
         entry = re.search(r'src="(/assets/index-[A-Za-z0-9_-]+\.js)"', (files / "index.html").read_text())
         require(entry, "网页缺少入口")
         stage["entry"] = entry[1]
+        stage["marker"] = prepare_site(work, files, entry[1])
         stage["hashes"] = {p: hashlib.sha256((files / p[1:]).read_bytes()).hexdigest()
                            for p in (entry[1], "/sw.js")}
         # 只提供静态资源给固定的 Caddy 构建，不传入服务器环境文件。
@@ -166,7 +232,10 @@ def prepare(work, sha, checksum, policy_type):
         (context / "deploy").mkdir()
         shutil.move(files, context / "web-dist")
         shutil.move(work / "policy.caddy", context / "policy.caddy")
-        shutil.copyfile(CONFIG / "deploy/Caddyfile.trial", context / "deploy/Caddyfile.trial")
+        caddy = (CONFIG / "deploy/Caddyfile.trial").read_text()
+        require("handle {" in caddy, "请核对站点静态文件路由")
+        route = "handle /yuibook-update.json {\n root * /updates\n header Cache-Control no-store\n file_server\n}\n"
+        (context / "deploy/Caddyfile.trial").write_text(caddy.replace("handle {", route + "handle {", 1))
         for folder, _, _ in os.walk(context):
             os.chmod(folder, 0o755)
         tag = "yuibook-web:" + sha
@@ -191,7 +260,7 @@ def prepare(work, sha, checksum, policy_type):
         if (work / directory).is_dir():
             shutil.rmtree(work / directory)
     (work / "plan.json").write_text(json.dumps(stage))
-    return {"migration": stage["migration"]}
+    return {"migration": stage["migration"], **stage.get("marker", {})}
 
 
 def rollback(work, stage, name):
@@ -239,6 +308,8 @@ def activate(work, sha, approved):
         except Exception:
             revert(work, stage)
             raise
+    stage["applied"] = True
+    (work / "plan.json").write_text(json.dumps(stage))
     return {k: stage[k] for k in ("entry", "hashes") if k in stage}
 
 
@@ -250,12 +321,12 @@ def main():
         setup(Path(sys.argv[2]))
         return
     action = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    require(re.fullmatch(r"(?:prepare [0-9a-f]{40} [0-9a-f]{64} (?:normal|review)|(?:apply|approved|rollback) [0-9a-f]{40})",
+    require(re.fullmatch(r"(?:prepare [0-9a-f]{40} [0-9a-f]{64} (?:normal|review)|(?:apply|approved|rollback|confirm) [0-9a-f]{40})",
                          action), "仅允许 YuiBook 发布操作")
     operation, sha, *rest = action.split()
     # 两把密钥的权限由服务器 authorized_keys 固定，不能由 SSH 客户端指定。
     if sys.argv[1:] == ["--migration"]:
-        require(operation in ("approved", "rollback"), "审批密钥不能上传发布包")
+        require(operation in ("approved", "rollback", "confirm"), "审批密钥不能上传发布包")
     else:
         require(len(sys.argv) == 1 and operation != "approved", "普通部署密钥不能批准迁移")
     with (ROOT / "lock").open("a") as lock:
@@ -269,6 +340,8 @@ def main():
                 if work.exists():
                     shutil.move(work, Path(tmp) / "previous")
                 candidate.rename(work)
+        elif operation == "confirm":
+            result = confirm(work)
         elif operation == "rollback":
             revert(work, json.loads((work / "plan.json").read_text()))
             result = {"rolled_back": True}

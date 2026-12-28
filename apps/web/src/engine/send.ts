@@ -83,15 +83,26 @@ async function check(r: Response, service: Sending['service']): Promise<Response
   throw new Busy(retryAfter())
 }
 
+let updating = false
+let activeRequests = 0
+export const holdRequests = (hold: boolean) => {
+  updating = hold
+}
+export const requestsActive = () => activeRequests > 0
 /** 做一次，忙的时候等一会儿再做；别的问题变成代码 */
 async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS, running, progress, onRetry }: Sending, wait: Wait): Promise<T> {
   for (let tries = 0; ; tries++) {
     const key = await secret()
-    if (running && !running()) throw new Error('stopped')
+    if (updating || (running && !running())) throw new Error('stopped')
     if (!key) throw new Error(`${service}.key`)
     let after = 0
     try {
-      return await go({ Authorization: authorize(key) })
+      activeRequests++
+      try {
+        return await go({ Authorization: authorize(key) })
+      } finally {
+        activeRequests--
+      }
     } catch (error) {
       if (error instanceof Refused) throw new Error(error.message)
       if (error instanceof Busy) after = error.after

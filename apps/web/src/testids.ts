@@ -858,6 +858,13 @@ export const ids = {
     retryFile: 'import-retry-file',
   },
   pwa: {
+    updatePanel: 'pwa-update-panel',
+    updateDialog: 'pwa-update-dialog',
+    check: 'pwa-check',
+    apply: 'pwa-apply',
+    later: 'pwa-later',
+    data: 'pwa-data',
+    applying: 'pwa-applying',
     installButton: 'pwa-install-button',
     howToButton: 'pwa-howto-button',
     settingsRow: 'pwa-settings-row',

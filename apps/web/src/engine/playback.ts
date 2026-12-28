@@ -358,7 +358,7 @@ export function createPlayback(ports: PlaybackPorts) {
     restart = null
     const { index, one } = get()
     const segment = sound ?? piece
-    if (point && point.index === index && point.url === url && segment && point.at >= from && point.at < segment.to) from = point.at
+    if (point && point.index === index && (point.url === url || point.restored) && segment && point.at >= from && point.at < segment.to) from = point.at
     const meta = {
       category: sound ? ('recording' as const) : ('ai' as const),
       fileId: segment?.fileId,
@@ -456,7 +456,7 @@ export function createPlayback(ports: PlaybackPorts) {
     return aside ? at : Math.max(from, Math.min(to, at))
   }
 
-  type Point = { time: number; url: string | null; at: number; index: number }
+  type Point = { time: number; url: string | null; at: number; index: number; restored?: boolean }
   let paused: Point | null = null
   let restart: Point | null = null
   function remember() {
@@ -523,6 +523,16 @@ export function createPlayback(ports: PlaybackPorts) {
     },
     playBook,
     playBeside,
+    checkpoint() {
+      if (get().playing) stop()
+      return paused && { index: paused.index, time: paused.time, at: paused.at }
+    },
+    restorePoint(bookId: string, point: Pick<Point, 'time' | 'index' | 'at'>) {
+      if (get().playing || !ports.track(bookId)) return
+      reading = bookId
+      paused = { ...point, url: null, restored: true }
+      set({ bookId, index: point.index, bar: true })
+    },
     playClip,
     stop,
     /** 接着听停下来的那本书 */

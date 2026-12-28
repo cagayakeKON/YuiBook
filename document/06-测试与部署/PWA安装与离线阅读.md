@@ -15,7 +15,7 @@ Android 安装包使用打包的网页资源，后台能力另见[后台运行](
 ## 已确定的范围
 
 - **Safari 安装引导与账号同步（2026-12-25）。** 沿用现有账号同步与合并/分开选择。书架提示里说明两个入口的书架分开保存。如果先开始导入，则使用一次可关闭的导入引导，已有资料的用户可继续使用 Safari，也可自愿同步后从主屏幕打开。保留访客阅读和导入能力，本次不做[免登录整库迁移](../05-账号、同步与恢复/导出和恢复.md)。
-- **离线阅读和更新。** 沿用[技术选型](../01-产品与架构/技术选型.md)的规则。离线能冷启动应用、阅读本机已下载内容、查看已保存解释、记笔记和收藏，恢复网络后按现有流程同步，访客修改留在本机。日语词典、WASM 和 Worker 按需下载并匹配版本。网页新版本静默准备，旧窗口全部关闭后的下次打开再换，阅读中不强制刷新。
+- **离线阅读和更新。** 沿用[技术选型](../01-产品与架构/技术选型.md)的规则。离线能冷启动应用、阅读本机已下载内容、查看已保存解释、记笔记和收藏，恢复网络后按现有流程同步，访客修改留在本机。日语词典、WASM 和 Worker 按需下载并匹配版本。网页新版本静默准备。用户可主动更新，也可关闭所有旧窗口后再打开。阅读时不会自动刷新。
 - **范围边界。** 仅覆盖 Web PWA 和必要部署路由配置，不改动现有同步协议和安卓原生 APK 行为。
 
 ## 安装入口和反馈
@@ -62,7 +62,9 @@ Android 安装包使用打包的网页资源，后台能力另见[后台运行](
 | 需要联网的服务 | 登录、同步、下载缺失内容、调用远端 AI 沿用各功能的离线处理。禁止缓存账号响应、用户上传、私有文件和第三方请求。[自己选的同步服务器](../05-账号、同步与恢复/同步和账号.md#自己选同步服务器2026-12-26)也一样，测试连接和它的接口都不进缓存，应用自己的文件始终从当前网站取（2026-12-26）。 |
 | 更新与空间不足 | 核心资源完整并能离线接管后再显示「可离线打开」。准备失败允许重试，保留在线使用和原来可用的缓存。空间不足时不主动清除书籍、密钥或其他站点数据。 |
 
-新版本在后台准备。旧窗口仍在阅读、播放、导入或同步时，保持其使用原版本。关闭所有旧窗口，下次打开启用已准备好的新版本。设置可显示“新版本已就绪，下次打开时生效”。更新失败保留旧版，只清理 YuiBook 自己已淘汰的静态缓存。[Service Worker 生命周期](https://web.dev/articles/service-worker-lifecycle)
+2026-12-28，设置页显示当前版本、最新版本和检查更新。版本来自当前站点，与同步服务器无关。新版本在后台准备，检查同源确认信息与入口、脚本摘要。仅在前台书架或设置提醒，稍后再说会对该版本静默 24 小时。
+
+用户点“立即更新”后，等待中的 Worker 收集同一注册范围内所有应用窗口的保存确认，再核对目标、缓存和窗口集合，成功后统一激活。各窗口在控制器确认后只刷新一次，分别恢复页面和阅读位置。未响应、保存失败或窗口变化会中止主动切换。用户也可以关闭所有旧窗口后再打开。旧版首次进入新协议可能需要这样做。更新失败保留旧版，只清理 YuiBook 自己已淘汰的静态缓存。[Service Worker 生命周期](https://web.dev/articles/service-worker-lifecycle)
 
 ## 实现结构（2026-12-25）
 
@@ -70,7 +72,7 @@ Android 安装包使用打包的网页资源，后台能力另见[后台运行](
 | --- | --- | --- |
 | Vite 8 PWA 构建插件 | `apps/web/pwa.ts`、`apps/web/vite.config.ts` | 兼容 Vite 8 / Rolldown。产出 `manifest.webmanifest`（稳定 `id: "/"`、`start_url: "/"`、`scope: "/"`、`display: "standalone"`，分离的 192/512 `any` 与 `maskable` 图标）和单文件 `/sw.js`。普通开发模式默认关闭持久 Service Worker（`YUIBOOK_DEV_SW=1` 可显式开启）。遵守现有 CSP 与多页构建，排除 `account.html` 及其独有产物 |
 | 品牌图标与入口（2026-12-27） | `apps/web/public/icon.svg`、`apps/web/public/icons/*` | 主应用和授权页都用落日翻书图标。仅主应用挂载安装清单和 Apple 主屏幕图标。编辑 SVG 后运行 `node scripts/icons.mjs`，生成 192/512 标准图标、192/512 可遮罩图标和 180px `apple-touch-icon.png`。后两类底色铺满，由系统裁切。 |
-| Service Worker 核心 | `apps/web/src/platform/web/swCore.ts` | 应用自有静态白名单（`yuibook-static-core-*`、`yuibook-static-runtime-*`、`yuibook-static-dict-*`）。核心 HTML/JS/CSS/词表/图标不受 2 MiB 限制全部预缓存；字体、Worker、WASM、示例音频与版本匹配的日语词典按需缓存；仅对 `/`、`/favorites`、`/lookup`、`/settings`、`/read/:bookId` 做离线导航回退；绕过 `/account.html`、`/api`、`/mcp`、`/.well-known`、`/link`、私有/凭证请求、缺失资源和未知路径；不调用 `skipWaiting()`；空间不足时撤回不完整新缓存并保留旧版本；激活时只清理 YuiBook 已淘汰的静态缓存 |
+| Service Worker 核心 | `apps/web/src/platform/web/swCore.ts` | 应用自有静态白名单（`yuibook-static-core-*`、`yuibook-static-runtime-*`、`yuibook-static-dict-*`）。核心 HTML/JS/CSS/词表/图标不受 2 MiB 限制全部预缓存；字体、Worker、WASM、示例音频与版本匹配的日语词典按需缓存；仅对 `/`、`/favorites`、`/lookup`、`/settings`、`/read/:bookId` 做离线导航回退；绕过 `/account.html`、`/api`、`/mcp`、`/.well-known`、`/link`、私有/凭证请求、缺失资源和未知路径；仅在用户发起并且全部窗口确认保存后调用 `skipWaiting()`；空间不足时撤回不完整新缓存并保留旧版本；激活时只清理 YuiBook 已淘汰的静态缓存 |
 | 浏览器能力与事件封装 | `apps/web/src/platform/web/pwa.ts` | 复用 `platform/web/device.ts` 的 iPad 桌面 UA 识别。尽早捕获 `beforeinstallprompt` 和 `appinstalled`，每个安装事件仅消费一次；处理取消、再次可用、浏览器菜单安装和独立窗口模式；覆盖 Chrome、Edge、Android Chrome、iPhone/iPad Safari、Mac Safari、仅快捷方式浏览器和内置浏览器回退；Safari 普通标签页绝不推断另一入口是否已安装；离线状态通过 `MessageChannel` 核对控制器和核心缓存完整度后才标为可离线打开 |
 | 安装与 Safari 引导界面 | `apps/web/src/features/pwa/*`、`apps/web/src/features/settings/*`、`apps/web/src/features/import/*`、`apps/web/src/features/shelf/ShelfPage.tsx` | 桌面与宽屏平板从「存储与离线」底部进入，手机从「已存内容」底部进入。首次轻提示由 `apps/web/src/app/Shell.tsx` 中的书架栏发出；保留手机四项底栏、设置比例、诊断日志和播放器布局。导入弹窗内提供一次性可关闭 Safari 引导（覆盖选文件、拖入、粘贴和确认态），保留文件、草稿和焦点。独立应用全新示例书架显示可收起的同账号登录提示 |
 | 离线导入缺失资源保护 | `apps/web/src/features/import/store.ts`、`apps/web/src/engine/text/importing.ts` | 断网缺少 Worker 或日语词典时保留已选文件与粘贴草稿并提供重试，不误报为 EPUB 损坏 |

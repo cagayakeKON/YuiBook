@@ -90,6 +90,50 @@ const make = () => createQueue(table, name, async () => undefined)
 const align = (id: string): NewJob => ({ id, kind: 'align', bookId: id, done: 0, total: 3 })
 const load = (id: string): NewJob => ({ ...align(id), kind: 'import' })
 const stateOf = (q: Queue, id: string) => q.jobs.getState()[id]?.state
+test('更新只等在途分片落盘，重启不重复付费或唤醒手动暂停', async () => {
+  const q = make()
+  let start!: () => void
+  let finish!: () => void
+  const started = new Promise<void>((r) => {
+    start = r
+  })
+  const step = new Promise<void>((r) => {
+    finish = r
+  })
+  const calls: number[] = []
+  const kind: Kind = {
+    lane: 'paid',
+    async open(job) {
+      let done = job.done
+      return {
+        async step() {
+          if (done >= 2) return null
+          calls.push(done)
+          start()
+          await step
+          return { done: ++done, total: 2, cost: 0.5 }
+        },
+        close() {},
+      }
+    },
+  }
+  q.register('align', kind)
+  await table.put(job('manual', { state: 'paused', kind: 'align' }))
+  await q.start()
+  void q.add(align('book'))
+  await started
+  const held = q.checkpoint()
+  finish()
+  await held
+  expect(calls).toEqual([0])
+  expect((await table.all()).find((j) => j.id === 'book')).toMatchObject({ done: 1, cost: 0.5 })
+  const next = make()
+  next.register('align', kind)
+  await next.start()
+  await vi.waitFor(() => expect(stateOf(next, 'book')).toBe('done'))
+  expect(stateOf(next, 'manual')).toBe('paused')
+  expect(calls).toEqual([0, 1])
+})
 test('重启时暂停不再匹配的付费任务，恢复网络和全部继续都不能绕过条件', async () => {
   const q = make()
   let current = false

@@ -13,6 +13,7 @@ import { type ReaderState, reader, useReader } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
 const SAVE_PAUSE = 300
+export let flushReaderForUpdate: () => Stop | undefined = () => undefined
 /** 停在哪里：存进度要用的几样 */
 type Stop = Pick<ReaderState, 'at' | 'ended' | 'chapter' | 'edge' | 'picture'>
 const stopOf = ({ at, ended, chapter, edge, picture }: ReaderState): Stop => ({ at, ended, chapter, edge, picture })
@@ -96,7 +97,18 @@ export function useProgress(book: Book): void {
       }
       schedule(snap)
     })
+    flushReaderForUpdate = () => {
+      const current = useReader.getState()
+      if (!current.confirmed || current.bookId !== id) throw new Error('reader.busy')
+      if (timer && seen) {
+        clearTimeout(timer)
+        timer = undefined
+        save(seen)
+      }
+      return stopOf(current)
+    }
     return () => {
+      flushReaderForUpdate = () => undefined
       stop()
       if (timer && seen) {
         clearTimeout(timer)

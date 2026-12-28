@@ -23,6 +23,7 @@ class AiQueueWorker(
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
+        @Volatile var updating = false
         const val KEY_SPACE = "space"
         const val KEY_JOB_ID = "jobId"
 
@@ -90,7 +91,7 @@ class AiQueueWorker(
             manifest = manifest,
             isPaused = { AiQueueStore.isPaused(applicationContext, space, jobId) },
             isCancelled = { AiQueueStore.isCancelled(applicationContext, space, jobId) },
-            isTimedOut = { isStopped },
+            isTimedOut = { isStopped || updating },
             onProgress = { done, _ -> update(count = done) },
         )
 

@@ -583,7 +583,19 @@ function showTarget(id: string, word: number | null, source?: ReadTarget['source
   if (source === 'search' && useSettings.getState().searchResult === 'locate') reader.goTo(id, true)
   else reader.open(id, { word, confirmed })
 }
+type ResumePoint = { at: string | null; chapter: string | null; picture: string | null }
+let savedReader: ResumePoint | undefined
+export function restoreReaderAfterUpdate(point: ResumePoint) {
+  savedReader = point
+}
 function enterBook(book: Book, target: ReadTarget | null) {
+  const saved = savedReader
+  savedReader = undefined
+  if (saved && !target && (!saved.at || book.indexOf(saved.at) >= 0)) {
+    const picture = saved.chapter && saved.picture && book.chapters.some((c) => c.id === saved.chapter) ? { chapter: saved.chapter, block: saved.picture } : null
+    reader.enter(saved.at, book.id, picture)
+    return
+  }
   const hit = book.ids[book.indexOf(target?.sentenceId)]
   const at = hit ?? book.ids[positionOf(getData(), book)]
   const picture = hit ? null : lastPictureOf(book.id, getData().records.progress.get(book.id)?.sentenceId ?? null)

@@ -115,6 +115,8 @@ jobs:
           fi
       - if: steps.reuse.outputs.ok != 'true'
         run: pnpm build
+        env:
+          YUIBOOK_VERSION_NAME: ${{ needs.plan.outputs.version }}
       - run: python3 scripts/ci/quick.py browser
         env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -223,6 +225,8 @@ jobs:
     environment: yuibook-deploy
     outputs:
       review: ${{ steps.stage.outputs.review }}
+      web_id: ${{ steps.stage.outputs.web_id }}
+      web_version: ${{ steps.stage.outputs.web_version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -235,10 +239,12 @@ jobs:
         env:
           SERVER: ${{ needs.plan.outputs.server }}
           CLIENT: ${{ needs.plan.outputs.client }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: python3 scripts/ci/deliver.py bundle
       - name: 在隔离副本上预检，保持线上版本
         id: stage
         env:
+          CLIENT: ${{ needs.plan.outputs.client }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           TARGET: ${{ vars.DEPLOY_TARGET }}
@@ -287,6 +293,8 @@ jobs:
           SITE: ${{ vars.YUIBOOK_URL }}
           BASE: ${{ needs.plan.outputs.base }}
           WEB_DIGEST: ${{ needs.web.outputs.digest }}
+          WEB_ID: ${{ needs.prepare.outputs.web_id }}
+          WEB_VERSION: ${{ needs.prepare.outputs.web_version }}
           CLIENT: ${{ needs.plan.outputs.client }}
           SERVER: ${{ needs.plan.outputs.server }}
           CLIENT_SHA: ${{ needs.plan.outputs.client_sha }}

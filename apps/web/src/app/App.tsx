@@ -21,6 +21,7 @@ import { Problem, reportRenderError } from './Problem.tsx'
 import { Providers } from './Providers.tsx'
 import { Screens } from './Screens.tsx'
 import { PhoneKeyShortcut, ShelfBar, Shell } from './Shell.tsx'
+import { UpdateGate } from './UpdateGate.tsx'
 import { useAppearance } from './useAppearance.ts'
 import { useGlobalInput } from './useGlobalInput.ts'
 
@@ -70,6 +71,7 @@ function Root() {
       <VoiceDialog />
       <SpeechDialog />
       <Alerts />
+      <UpdateGate />
       <Toaster testId={ids.app.toast} />
     </>
   )

@@ -258,7 +258,7 @@ export async function recoverNativeBackground(): Promise<void> {
           }
           if (job.status === 'paused_timeout') {
             const biz = queue.jobs.getState()[handoff.businessJobId]
-            if (biz && (biz.state === 'running' || biz.state === 'waiting')) {
+            if (!queue.updating() && biz && (biz.state === 'running' || biz.state === 'waiting')) {
               await nativeAiQueue.resume(job.jobId, SPACE)
             }
             continue
@@ -360,8 +360,10 @@ export async function handoffNativeTransfer(params: {
     if (st?.exists) {
       if (st.status === 'paused') {
         if (Number.isFinite(st.doneBytes)) params.restored?.(st.doneBytes)
-        if (!params.resumePaused) return { state: 'paused', nativeJobId: existing.nativeJobId }
+        const marker = 'yuibook.update.transfer.' + SPACE + '.' + existing.nativeJobId
+        if (!params.resumePaused && !localStorage.getItem(marker)) return { state: 'paused', nativeJobId: existing.nativeJobId }
         await nativeTransfer.resume(existing.nativeJobId, SPACE)
+        localStorage.removeItem(marker)
         return { state: 'waiting', nativeJobId: existing.nativeJobId }
       }
       if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
@@ -451,6 +453,7 @@ export async function waitNativeTransfer(nativeJobId: string, running: () => boo
         progress?.(last, stage)
       },
       async stop() {
+        if (queue.updating()) localStorage.setItem('yuibook.update.transfer.' + SPACE + '.' + nativeJobId, '1')
         await nativeTransfer.pause(nativeJobId, SPACE)
         return { status: 'paused' }
       },
@@ -606,6 +609,13 @@ export async function handoffNativeAiBatch(params: {
         }),
       progress,
       async stop() {
+        // 安装时让原生 Worker 收完在途响应再进入可恢复的 paused_timeout。
+        if (queue.updating()) {
+          while (queue.updating() && (await nativeAiQueue.getStatus(nativeJobId, SPACE))?.status === 'running') {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+          return paused()
+        }
         await nativeAiQueue.pause(nativeJobId, SPACE)
         return paused()
       },

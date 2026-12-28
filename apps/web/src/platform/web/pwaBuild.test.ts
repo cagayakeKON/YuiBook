@@ -101,11 +101,12 @@ describe('PWA 清单、图标、构建分类与 Caddy 路由', () => {
     const changed = classifyBundle({ ...bundle, 'assets/main-1.js': { ...(bundle['assets/main-1.js'] as Extract<BundleEntryLike, { type: 'chunk' }>), code: 'console.log("main-v2")' } }, { dict: readDictionaryInfo() })
     expect(changed.version).not.toBe(first.version)
 
-    // 生成的 Service Worker 脚本语法有效且不包含 skipWaiting 调用。
+    // 安装不会抢占旧页。仅多窗口保存和最终核对后允许主动激活。
     const swScript = buildServiceWorkerSource(first)
     expect(() => new Script(swScript)).not.toThrow()
     expect(swScript).toContain(first.version)
-    expect(swScript).not.toMatch(/\bskipWaiting\s*\(/)
+    expect(swScript.match(/\bskipWaiting\s*\(/g)).toHaveLength(1)
+    expect(swScript.indexOf('await check()')).toBeLessThan(swScript.indexOf('await scope.skipWaiting()'))
   })
 
   test('开发环境默认关闭持久 Service Worker，构建插件排在 HTML 产物之后，部署路由包含 /settings 且保留 /link 并排除授权页', () => {

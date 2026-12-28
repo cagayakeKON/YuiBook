@@ -89,6 +89,7 @@ public class MainActivity extends BridgeActivity {
         }
         registerPlugin(OpenFilePlugin.class);
         registerPlugin(YuiBookPlugin.class);
+        registerPlugin(app.yuibook.reader.update.UpdatePlugin.class);
         registerPlugin(VaultPlugin.class);
         registerPlugin(NotifyPlugin.class);
         registerPlugin(PlayerPlugin.class);

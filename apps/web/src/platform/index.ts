@@ -15,6 +15,7 @@ export { hasNativeAiQueue, type NativeAiBatchItem, type NativeAiBatchStatus, typ
 export { hasNativeTransfer, type NativeTransferSummary, nativeTransfer } from './android/transfer.ts'
 export { hasNativeSession, hasNativeVault, mirrorNativeSecret, mirrorNativeSession, removeNativeSecret, removeNativeSession } from './android/vault.ts'
 export type * from './types.ts'
+export * from './updates.ts'
 export * from './web/audio.ts'
 export * from './web/awake.ts'
 export * from './web/device.ts'

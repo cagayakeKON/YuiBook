@@ -1,4 +1,5 @@
 export interface SwManifest {
+  confirmed?: boolean
   version: string
   dictVersion: string
   core: readonly string[]
@@ -7,6 +8,7 @@ export interface SwManifest {
 }
 
 export interface SwStatusReply {
+  display?: string
   ok: boolean
   version: string
   coreCount: number
@@ -23,16 +25,19 @@ export interface SwFetchEvent {
 }
 
 export interface SwMessageEvent {
+  readonly source?: { id?: string }
   readonly data: unknown
   readonly ports: readonly MessagePort[]
   waitUntil?(promise: Promise<unknown>): void
 }
 
 export interface SwClients {
+  matchAll?(options: { type: 'window'; includeUncontrolled: boolean }): Promise<SwWindow[]>
   claim(): Promise<void>
 }
 
 export interface SwScope {
+  skipWaiting?(): Promise<void>
   readonly location: { readonly origin: string }
   readonly caches: CacheStorage
   readonly clients: SwClients
@@ -59,7 +64,7 @@ const BYPASSED_PREFIXES = ['/api', '/mcp', '/.well-known', '/link'] as const
 
 /** 授权页、接口、MCP、发现地址、邀请链接和 SW 本身一律绕过缓存 */
 export function isBypassedPath(pathname: string): boolean {
-  if (pathname === '/account.html' || pathname === '/sw.js') return true
+  if (pathname === '/account.html' || pathname === '/sw.js' || pathname === '/yuibook-update.json') return true
   for (const prefix of BYPASSED_PREFIXES) {
     if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return true
   }
@@ -179,7 +184,104 @@ async function cacheFirst(scope: Pick<SwScope, 'caches' | 'fetch'>, cacheName: s
   return response
 }
 
+export interface WebRelease {
+  webBuildId: string
+  webVersion: string
+  entry: string
+  entrySha256: string
+  swSha256: string
+  notes?: Record<string, string>
+}
+
+interface SwWindow {
+  id: string
+  url: string
+  postMessage(data: unknown, ports?: Transferable[]): void
+}
+
+async function sha256(response: Response | undefined) {
+  if (!response?.ok) throw new Error('release.missing')
+  const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer())
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function verifiedRelease(scope: SwScope, manifest: SwManifest) {
+  const fresh = (url: string) => scope.fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) })
+  const meta: WebRelease = await (await fresh('/yuibook-update.json')).json()
+  if (meta.webBuildId !== manifest.version || !meta.webVersion || !manifest.core.includes(meta.entry)) throw new Error('release.unconfirmed')
+  const cache = await scope.caches.open(coreCacheName(manifest.version))
+  const [entry, script, html] = await Promise.all([cache.match(meta.entry).then(sha256), fresh('/sw.js').then(sha256), cache.match('/index.html')])
+  if (entry !== meta.entrySha256 || script !== meta.swSha256 || !(await html?.text())?.includes('src="' + meta.entry + '"')) throw new Error('release.integrity')
+  return meta
+}
+
+const displayPath = '/__yuibook_web_version__'
+async function installRelease(scope: SwScope, manifest: SwManifest) {
+  await precacheCore(scope, manifest)
+  if (!manifest.confirmed) return
+  const name = coreCacheName(manifest.version)
+  try {
+    const meta = await verifiedRelease(scope, manifest)
+    await (await scope.caches.open(name)).put(displayPath, new Response(meta.webVersion))
+  } catch (error) {
+    await scope.caches.delete(name)
+    throw error
+  }
+}
+
+function requestSave(client: SwWindow, token: string, version: string) {
+  return new Promise<boolean>((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    const finish = (ok: boolean) => {
+      clearTimeout(timer)
+      port1.close()
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), 45000)
+    port1.onmessage = ({ data }) => finish(data?.token === token && data?.ok === true)
+    try {
+      client.postMessage({ type: 'yuibook-save', token, version }, [port2])
+    } catch {
+      finish(false)
+    }
+  })
+}
+
+export async function coordinateWindows(scope: SwScope, manifest: SwManifest, owner: string, token: string, check: () => Promise<void>) {
+  const list = async () => ((await scope.clients.matchAll?.({ type: 'window', includeUncontrolled: true })) ?? []).filter((c) => isKnownAppRoute(new URL(c.url).pathname))
+  const participants = await list()
+  if (!participants.some((c) => c.id === owner) || !scope.skipWaiting) return false
+  const send = (type: string) => {
+    for (const c of participants) {
+      try {
+        c.postMessage({ type, token, version: manifest.version })
+      } catch {
+        /* 窗口已关闭 */
+      }
+    }
+  }
+  try {
+    const ready = await Promise.all(participants.map((c) => requestSave(c, token, manifest.version)))
+    if (!ready.every(Boolean)) throw new Error('release.busy')
+    await check()
+    const current = await list()
+    if (current.length !== participants.length || current.some((c) => !participants.some((p) => p.id === c.id))) throw new Error('release.windows')
+    send('yuibook-commit')
+    await scope.skipWaiting()
+    return true
+  } catch {
+    send('yuibook-cancel')
+    return false
+  }
+}
+
 export function attachServiceWorker(scope: SwScope, manifest: SwManifest): void {
+  let switching: Promise<boolean> | undefined
+  let previous: { windows: Set<string>; caches: string[] } | undefined
+  const check = async () => {
+    if (!(await verifyCoreCache(scope.caches, manifest)).ok) throw new Error('release.incomplete')
+    return verifiedRelease(scope, manifest)
+  }
   const coreSet = new Set(manifest.core)
   const onDemandSet = new Set(manifest.onDemand)
   const dictSet = new Set(manifest.dictionary)
@@ -188,12 +290,21 @@ export function attachServiceWorker(scope: SwScope, manifest: SwManifest): void 
   const dictName = dictCacheName(manifest.dictVersion)
 
   scope.addEventListener('install', (event) => {
-    // 不调用 skipWaiting，静默准备新版本，待旧窗口全部关闭后的下次打开生效。
-    event.waitUntil(precacheCore(scope, manifest))
+    event.waitUntil(installRelease(scope, manifest))
   })
 
   scope.addEventListener('activate', (event) => {
-    event.waitUntil(activateCaches(scope, manifest))
+    // 主动切换时保留旧页缓存，直到旧窗口完成重新加载。
+    event.waitUntil(
+      (async () => {
+        const windows = await scope.clients.matchAll?.({ type: 'window', includeUncontrolled: false })
+        if (windows?.length && (await scope.caches.keys()).some((n) => n.startsWith(CORE_CACHE_PREFIX) && n !== coreName)) {
+          previous = { windows: new Set(windows.map((w) => w.id)), caches: obsoleteStaticCaches(await scope.caches.keys(), manifest) }
+          return
+        }
+        await activateCaches(scope, manifest)
+      })(),
+    )
   })
 
   scope.addEventListener('fetch', (event) => {
@@ -239,8 +350,42 @@ export function attachServiceWorker(scope: SwScope, manifest: SwManifest): void 
     const port = event.ports[0]
     if (!port || !event.data || typeof event.data !== 'object') return
     const type = (event.data as { type?: unknown }).type
+    if (type === 'yuibook-release') {
+      event.waitUntil?.(
+        check().then(
+          (meta) => port.postMessage(meta),
+          () => port.postMessage(null),
+        ),
+      )
+      return
+    }
+    if (type === 'yuibook-switch') {
+      const { token, version } = event.data as { token: string; version: string }
+      if (!event.source?.id || version !== manifest.version || typeof token !== 'string' || !token || !manifest.confirmed) {
+        port.postMessage(false)
+        return
+      }
+      switching ??= coordinateWindows(scope, manifest, event.source.id, token, async () => {
+        await check()
+      }).finally(() => {
+        switching = undefined
+      })
+      event.waitUntil?.(switching.then((ok) => port.postMessage(ok)))
+      return
+    }
     if (type !== 'yuibook-sw-status' && type !== 'yuibook-sw-repair') return
-    const work = (type === 'yuibook-sw-repair' ? repairCoreCache(scope, manifest) : verifyCoreCache(scope.caches, manifest)).then((reply) => port.postMessage(reply))
+    const work = (type === 'yuibook-sw-repair' ? repairCoreCache(scope, manifest) : verifyCoreCache(scope.caches, manifest)).then(async (reply) => {
+      if (manifest.confirmed && reply.ok) reply.display = await (await (await scope.caches.open(coreName)).match(displayPath))?.text()
+      port.postMessage(reply)
+      if (previous && scope.clients.matchAll) {
+        const prior = previous
+        const live = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        if (!live.some((c) => prior.windows.has(c.id))) {
+          previous = undefined
+          await Promise.all(prior.caches.map((name) => scope.caches.delete(name)))
+        }
+      }
+    })
     event.waitUntil?.(work)
   })
 }

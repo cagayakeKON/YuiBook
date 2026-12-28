@@ -6,6 +6,7 @@ import { type Settings, setSettings, useNativeLang, useSettings } from '../../da
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, NativePick, Pick, Segmented } from '../../ui/index.ts'
+import { UpdatePanel } from '../pwa/index.ts'
 import { AppearancePreview } from './AppearancePreview.tsx'
 import { PwaLink } from './PwaSettings.tsx'
 import { Card, Group, Line } from './parts.tsx'
@@ -103,6 +104,7 @@ export function LookSettings({ narrow }: { narrow: boolean }) {
         <Line title={t('bookLanguage')} hint={t('bookLanguageHint')} />
       </Card>
       <PwaLink />
+      <UpdatePanel />
     </>
   )
 }

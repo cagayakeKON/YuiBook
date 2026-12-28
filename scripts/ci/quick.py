@@ -23,7 +23,7 @@ RULES = [
     (r"analysis|explain|grammar", "analysis explain", "explain analysis"),
     (r"cloud|sync|account|server|transfer|auth", "sync", "tests/sync apps/server/src"),
     (r"jobs|queue|notification", "jobs", "jobs queue"),
-    (r"pwa|swcore|manifest", "pwa", "pwa"),
+    (r"pwa|swcore|manifest|updategate|platform/updates|reader/update/", "pwa", "pwa"),
     (r"packages/(shared|languages|locales)|/ui/|theme|/app/", "tap shelf", "packages/shared packages/languages"),
 ]
 

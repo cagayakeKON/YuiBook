@@ -142,6 +142,36 @@ class Deployment(unittest.TestCase):
         self.stage = dict(images={host.SERVER: "new"}, before={host.SERVER: "old"}, migration=False)
         (self.work / "plan.json").write_text(json.dumps(self.stage))
 
+    def test_marker_checks_entry_and_confirmed_image(self):
+        site = self.work / "site"
+        (site / "assets").mkdir(parents=True)
+        (site / "assets/index.js").write_bytes(b"js")
+        (site / "sw.js").write_bytes(b'const MANIFEST = {"version":"abcdef123456"}')
+        marker = host.marker_for(site, "/assets/index.js", "1.0.10")
+        self.assertEqual(marker["entrySha256"], hashlib.sha256(b"js").hexdigest())
+        with patch.object(host, "CONFIRMED", self.work / "confirmed"), \
+                patch.object(host, "image", return_value="active"), patch.object(host, "cmd", return_value="active"):
+            old = dict(marker, webBuildId="old")
+            host.write_marker(old)
+            path = host.CONFIRMED / host.MARKER
+            plan_file = self.work / "plan.json"
+            stage = dict(marker=marker, images={host.WEB: "tag"})
+            plan_file.write_text(json.dumps(stage))
+            with self.assertRaises(ValueError):
+                host.confirm(self.work)
+            self.assertEqual(json.loads(path.read_text()), old)
+            plan_file.write_text(json.dumps(dict(stage, applied=True)))
+            host.confirm(self.work)
+            self.assertEqual(json.loads(path.read_text()), marker)
+
+    def test_apk_metadata_uses_actual_bytes(self):
+        apk = self.work / "YuiBook-1.0.10.apk"
+        apk.write_bytes(b"signed")
+        with patch.dict(os.environ, CODE="11", VERSION="1.0.10", WEB_ID="123", WEB_VERSION="1.0.9"):
+            meta = deliver.metadata(str(apk))
+            self.assertEqual((meta["versionCode"], meta["sizeBytes"], meta["webVersion"]), (11, 6, "1.0.9"))
+            self.assertEqual(meta["sha256"], hashlib.sha256(b"signed").hexdigest())
+
     def test_schema_vs_normal_writes(self):
         db = self.work / "test.db"
         with sqlite3.connect(db) as con:
@@ -195,11 +225,12 @@ class Deployment(unittest.TestCase):
     def test_delayed_draft_and_assets_do_not_repeat_writes(self):
         file = "YuiBook-1.0.9.apk"
         empty = dict(id=1, draft=True, assets=[])
-        assets = [dict(name=n, digest="sha256:" + n, state="uploaded") for n in (file, file + ".sha256")]
+        assets = [dict(name=n, digest="sha256:" + n, state="uploaded") for n in (file, file + ".sha256", "update.json")]
         ready = dict(empty, assets=assets)
         with patch.dict(os.environ, {"VERSION": "1.0.9", "GITHUB_SHA": HEAD}), \
                 patch.object(deliver.subprocess, "run") as writes, patch.object(deliver.time, "sleep") as sleep, \
                 patch.object(deliver, "digest", side_effect=lambda name: name), \
+                patch.object(deliver, "metadata", return_value={}), patch.object(deliver.Path, "write_bytes"), \
                 patch.object(deliver, "release_for", side_effect=[None, None, empty, dict(empty, assets=assets[:1]), ready]):
             self.assertEqual(deliver.draft(), ready)
         self.assertEqual([c.args[0][:3] for c in writes.call_args_list],
@@ -237,8 +268,10 @@ class Deployment(unittest.TestCase):
                 patch.object(deliver, "probe"), patch.object(deliver, "remote") as remote, patch.object(deliver.time, "sleep"), \
                 patch.object(deliver, "api", side_effect=deliver.subprocess.CalledProcessError(1, "gh")) as api, \
                 patch.object(deliver, "release_for", return_value={"draft": False, "id": 1}), patch.object(deliver, "remember") as remember:
-            deliver.publish()
-        remote.assert_called_once_with("approved")
+            with patch.dict(os.environ, WEB_ID="build"):
+                remote.return_value = {"webBuildId": "build"}
+                deliver.publish()
+        self.assertEqual(remote.call_args_list, [call("approved"), call("confirm")])
         api.assert_called_once()
         remember.assert_called_once()
 

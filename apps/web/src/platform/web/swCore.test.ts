@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import {
   activateCaches,
   attachServiceWorker,
+  coordinateWindows,
   coreCacheName,
   dictCacheName,
   isBypassedPath,
@@ -131,6 +132,40 @@ function createHarness(manifest: SwManifest, fetchImpl: (input: RequestInfo | UR
 }
 
 const okResponse = (body: string, headers: Record<string, string> = {}) => new Response(body, { status: 200, headers })
+test('未确认或摘要不符的候选版不能安装，也不会删除当前版', async () => {
+  const h = createHarness({ ...MANIFEST, confirmed: true }, async (input) => okResponse(keyOf(input) === '/yuibook-update.json' ? JSON.stringify({ webVersion: '1', webBuildId: 'v1', entry: '/assets/index-1.js', entrySha256: 'bad', swSha256: 'bad' }) : 'body'))
+  await h.caches.open(coreCacheName('old'))
+  await expect(h.runInstall()).rejects.toThrow('release.integrity')
+  expect(await h.caches.keys()).toEqual([coreCacheName('old')])
+  expect(isBypassedPath('/yuibook-update.json')).toBe(true)
+})
+test.each(['blocked', 'new', 'changed', 'ok'])('只允许所有窗口确认后激活 %s', async (scenario) => {
+  const { scope } = createHarness(MANIFEST, async () => okResponse(''))
+  const skip = vi.fn(async () => {})
+  scope.skipWaiting = skip
+  const sent: string[] = []
+  const client = (id: string, path = '/') => ({
+    id,
+    url: ORIGIN + path,
+    postMessage(data: unknown, ports?: Transferable[]) {
+      const { type, token } = data as { type: string; token: string }
+      sent.push(id + type)
+      const port = ports?.[0] as MessagePort | undefined
+      port?.postMessage({ ok: scenario !== 'blocked' || id !== '2', token })
+      port?.close()
+    },
+  })
+  const list = [client('1'), client('2', '/read/test'), client('3', '/account.html')]
+  scope.clients.matchAll = async () => [...list]
+  const ok = await coordinateWindows(scope, MANIFEST, '1', 'switch', async () => {
+    if (scenario === 'new') list.push(client('4'))
+    if (scenario === 'changed') throw new Error('changed')
+  })
+  expect(ok).toBe(scenario === 'ok')
+  expect(skip).toHaveBeenCalledTimes(ok ? 1 : 0)
+  expect(sent).not.toContain('3yuibook-save')
+  expect(sent).toContain(ok ? '2yuibook-commit' : '2yuibook-cancel')
+})
 
 describe('路由与缓存排除规则', () => {
   test('只允许已知应用页面导航回退，绕过授权页、接口、MCP、发现地址、邀请链接、缺失文件和未知路径', () => {

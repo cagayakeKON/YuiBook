@@ -8,6 +8,7 @@ import { openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, hitArea, role, typeSize, wellColor } from '../../theme/index.ts'
 import { Icon, IconButton, type IconName, Page, Pressable, useBackLayer } from '../../ui/index.ts'
+import { UpdatePanel } from '../pwa/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { DesktopAppearance } from './DesktopAppearance.tsx'
 import { Diagnostics, useLogStatus } from './Diagnostics.tsx'
@@ -161,7 +162,12 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
     root.scrollTop = 0
   }, [key])
   const pages = {
-    look: <DesktopAppearance />,
+    look: (
+      <>
+        <DesktopAppearance />
+        <UpdatePanel />
+      </>
+    ),
     models: section === 'keys' ? <KeySettings desktop /> : <ModelSettings desktop />,
     usage: <UsagePage />,
     account: <AccountSettings desktop />,

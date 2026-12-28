@@ -90,6 +90,7 @@ function Writing({ book, s, onDone }: { book: Book; s: Sentence; onDone(): void 
   }, [])
   return (
     <Editor
+      data-saved-note=""
       onBlur={() => {
         // 切到别的窗口再回来，还能接着写
         if (settled.current && document.hasFocus()) onDone()

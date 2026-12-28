@@ -1,6 +1,6 @@
 export { phoneHeading } from './parts.tsx'
 export { PhoneSettingsPage } from './phone/PhoneSettingsPage.tsx'
 export { SettingsDialog, SettingsPage } from './SettingsDialog.tsx'
-export { closeKeyShortcut, NAMES as serviceNames, openCloudSpace, openInstallGuide, openSettings, phoneSettings, settingsVisible, showSection, useKeyShortcut } from './store.ts'
+export { closeKeyShortcut, NAMES as serviceNames, openCloudSpace, openInstallGuide, openSettings, phoneSettings, settingsVisible, showSection, useKeyShortcut, useSettingsView } from './store.ts'
 export { useAttention, useSettingsAlert } from './useAttention.ts'
 export { setDark, useDark } from './useDark.ts'

@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
 import { Problem } from './app/Problem.tsx'
 import { Providers } from './app/Providers.tsx'
+import { restoreAfterUpdate } from './app/UpdateGate.tsx'
 import { logHere, watchAccount } from './data/account.ts'
 import { cleanup, getData, SPACE, useSettings } from './data/index.ts'
 import { startData } from './data/start.ts'
@@ -64,6 +65,7 @@ async function start() {
   // 先完成本空间原生后台结果回收与幂等落库，再启动前端任务队列，避免与 queue.start 竞争或重复请求
   await background(() => recoverNativeBackground(), { area: 'jobs', code: 'app.capability', level: 'warning', recovering: true })
   await queue.start()
+  restoreAfterUpdate()
   void background(() => bindTaskNotifications(openJobs), { area: 'jobs', code: 'app.capability', level: 'warning', recovering: true })
   root.render(
     <StrictMode>

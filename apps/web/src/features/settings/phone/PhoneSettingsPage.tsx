@@ -6,6 +6,7 @@ import { USES } from '../../../engine/models.ts'
 import { openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
 import { Leaving, toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
+import { UpdatePanel } from '../../pwa/index.ts'
 import { AccountSettings } from '../AccountSettings.tsx'
 import { AppSettings } from '../AppSettings.tsx'
 import { CloudSettings } from '../CloudSettings.tsx'
@@ -216,7 +217,12 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
     if (effectiveSection === 'keys') return <KeySettings phone />
     if (effectiveSection === 'account') return <AccountSettings phone />
     if (effectiveSection === 'diagnostics') return <Diagnostics />
-    return <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+    return (
+      <>
+        <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
+        <UpdatePanel />
+      </>
+    )
   })()
 
   return (

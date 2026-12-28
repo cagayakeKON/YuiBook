@@ -156,6 +156,7 @@ function writeFlag(storage: Pick<Storage, 'setItem'> | null, key: string): void 
 }
 
 export interface PwaController {
+  checkUpdate?(manual: boolean): Promise<void>
   getSnapshot(): PwaSnapshot
   subscribe(listener: () => void): () => void
   startEarly(): void
@@ -329,12 +330,17 @@ export function createPwaController(deps: PwaDeps): PwaController {
       cleanups.push(() => worker.removeEventListener('statechange', onState))
     })
 
-  const checkForUpdate = () => {
+  let updating: Promise<void> | undefined
+  const checkForUpdate = async (manual = false) => {
+    if (updating) return updating
     if (!registration) return
     const t = now()
-    if (t - lastUpdateCheck < UPDATE_THROTTLE_MS) return
+    if (!manual && t - lastUpdateCheck < UPDATE_THROTTLE_MS) return
     lastUpdateCheck = t
-    void registration.update().catch(() => undefined)
+    updating = registration.update().finally(() => {
+      updating = undefined
+    })
+    return updating
   }
 
   const attachRegistration = (reg: ServiceWorkerRegistrationLike) => {
@@ -359,13 +365,13 @@ export function createPwaController(deps: PwaDeps): PwaController {
       cleanups.push(() => sw.removeEventListener('controllerchange', onControllerChange))
 
       if (deps.target) {
-        const onOnline = () => checkForUpdate()
+        const onOnline = () => void checkForUpdate().catch(() => undefined)
         deps.target.addEventListener('online', onOnline)
         cleanups.push(() => deps.target?.removeEventListener('online', onOnline))
       }
       if (deps.doc) {
         const onVisible = () => {
-          if (deps.doc?.visibilityState === 'visible') checkForUpdate()
+          if (deps.doc?.visibilityState === 'visible') void checkForUpdate().catch(() => undefined)
         }
         deps.doc.addEventListener('visibilitychange', onVisible)
         cleanups.push(() => deps.doc?.removeEventListener('visibilitychange', onVisible))
@@ -436,6 +442,7 @@ export function createPwaController(deps: PwaDeps): PwaController {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    checkUpdate: checkForUpdate,
     startEarly,
     startOffline,
     retryOffline: () => startOffline({ repair: true }),

@@ -1,5 +1,6 @@
 """客户端发布协调。只有经过 GitHub 环境保护的作业使用 SSH。"""
 import hashlib
+import io
 import json
 import os
 import re
@@ -21,13 +22,26 @@ def digest(file):
     return hasher.hexdigest()
 
 
+def notes():
+    if os.environ["VERSION"] == "1.0.10":
+        return {"zh-Hans": "可在设置里检查更新。更新前会保存阅读位置和任务进度。",
+                "en": "Check for updates in Settings. Reading and task progress is saved before switching."}
+    return {"zh-Hans": "改进了阅读体验和稳定性。", "en": "Reading and stability improvements."}
+
+
 def bundle():
     with tarfile.open("release.tgz", "w:gz", compresslevel=2) as archive:
         if os.environ["CLIENT"] == "true":
             with tarfile.open("web.tar.gz") as web:
                 for entry in web:
                     if entry.isfile() and (entry.name.startswith("web-dist/") or entry.name == "policy.caddy"):
-                        archive.addfile(entry, web.extractfile(entry))
+                        source = web.extractfile(entry)
+                        if entry.name == "web-dist/yuibook-update.json":
+                            marker = json.load(source)
+                            marker.update(webVersion=os.environ["VERSION"], notes=notes())
+                            source = io.BytesIO(json.dumps(marker).encode())
+                            entry.size = len(source.getvalue())
+                        archive.addfile(entry, source)
         if os.environ["SERVER"] == "true":
             paths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "apps/server/package.json",
                      "apps/server/src", "packages/shared", "packages/languages", "deploy/Dockerfile"]
@@ -76,6 +90,8 @@ def probe(site, result):
                         raise ValueError("意外的资源路径")
                     if hashlib.sha256(get(path)).hexdigest() != expected:
                         raise ValueError(f"资源不匹配 {path}")
+            if "marker" in result and json.loads(get("/yuibook-update.json")) != result["marker"]:
+                raise ValueError("站点尚未确认网页版本，请重试同一发布")
             return
         except (ValueError, subprocess.CalledProcessError):
             if attempt == 5:
@@ -118,18 +134,26 @@ def wait_for_release(tag, *, expected=None, release_id=None):
     raise RuntimeError(f"未能确认 {tag} 的 Release 或附件校验值，请先核对 GitHub")
 
 
+def metadata(file):
+    return dict(schemaVersion=1, versionCode=int(os.environ["CODE"]), versionName=os.environ["VERSION"],
+                packageName="app.yuibook.reader", apkName=file, sizeBytes=Path(file).stat().st_size,
+                sha256=digest(file), notes=notes(), webBuildId=os.environ["WEB_ID"], webVersion=os.environ["WEB_VERSION"])
+
+
 def draft():
     v = os.environ["VERSION"]
     tag, file = "v" + v, f"YuiBook-{v}.apk"
     subprocess.run(["sha256sum", "-c", file + ".sha256"], check=True)
+    Path("update.json").write_bytes(json.dumps(metadata(file), sort_keys=True).encode())
+    files = (file, file + ".sha256", "update.json")
     old = release_for(tag)
     if not old:
         subprocess.run(["gh", "release", "create", tag, "--draft", "--target", os.environ["GITHUB_SHA"],
                         "--title", "YuiBook " + v, "--generate-notes"], check=True)
         old = wait_for_release(tag)
     if old["draft"]:
-        subprocess.run(["gh", "release", "upload", tag, file, file + ".sha256", "--clobber"], check=True)
-    expected = {name: "sha256:" + digest(name) for name in (file, file + ".sha256")}
+        subprocess.run(["gh", "release", "upload", tag, *files, "--clobber"], check=True)
+    expected = {name: "sha256:" + digest(name) for name in files}
     return wait_for_release(tag, expected=expected, release_id=old["id"])
 
 
@@ -158,13 +182,21 @@ def publish():
         else:
             remote("rollback")
             raise RuntimeError("Release 未公开，已请求回退网页")
+    if release:
+        confirmation = remote("confirm")
+        if confirmation["webBuildId"] != os.environ["WEB_ID"]:
+            raise RuntimeError("网页确认记录不一致，请重试当前发布")
+        probe(os.environ["SITE"], {**applied, "marker": confirmation})
     remember()
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         status = remote("prepare")
-        emit(review=status["migration"] or os.environ["REVIEW"] == "true")
+        if os.environ["CLIENT"] == "true" and not status.get("webBuildId"):
+            raise RuntimeError("请先由管理员更新受限部署命令")
+        emit(review=status["migration"] or os.environ["REVIEW"] == "true",
+             web_id=status.get("webBuildId", ""), web_version=status.get("webVersion", ""))
         print("隔离预检完成，数据库结构变化：", status["migration"])
     elif sys.argv[1] == "bundle":
         bundle()
