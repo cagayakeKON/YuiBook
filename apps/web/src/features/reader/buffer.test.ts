@@ -146,9 +146,10 @@ describe('正在滚的时候', () => {
     expect(range.from).toBeLessThanOrEqual(20)
     expect(range.to).toBeGreaterThanOrEqual(22)
   })
-  test('拖到了远处：直接从那里画起，沿路的不画', () => {
-    expect(rolling({ from: 2, to: 6 }, list, tops, sight(50_200, 1, 40), false).range).toEqual({ from: 50, to: 52 })
-    expect(rolling({ from: 60, to: 64 }, list, tops, sight(3100, -1, 40), true).range).toEqual({ from: 3, to: 5 })
+  test('远跳不挂载沿途内容，首帧多留下一块以补足估高误差，章末不越界', () => {
+    expect(rolling({ from: 2, to: 6 }, list, tops, sight(50_200, 1, 40), false).range).toEqual({ from: 50, to: 53 })
+    expect(rolling({ from: 60, to: 64 }, list, tops, sight(3100, -1, 40), true).range).toEqual({ from: 3, to: 6 })
+    expect(rolling({ from: 2, to: 6 }, list, tops, sight(74_900, 1, 40), false).range).toEqual({ from: 74, to: 76 })
   })
   test('章首、章尾到了头就不再补', () => {
     expect(rolling({ from: 0, to: 4 }, list, tops, sight(100, -1), true)).toEqual({ range: { from: 0, to: 4 }, filling: false })

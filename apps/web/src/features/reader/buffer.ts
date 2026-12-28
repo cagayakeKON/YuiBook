@@ -113,8 +113,11 @@ export const lacking = (cur: Range, tops: readonly number[], { y, h }: Sight): b
 export function rolling(cur: Range, runs: readonly Run[], tops: readonly number[], sight: Sight, filling: boolean): { range: Range; filling: boolean } {
   const { y, h, way, speed } = sight
   const seen = runsBetween(tops, y, y + h)
-  // 一下子拖到了远处：沿路的不画，从那里重新画起
-  if (seen.to < cur.from || seen.from > cur.to) return { range: seen, filling: true }
+  // 远跳时按估高定位。新块实排可能更矮，首帧多画紧邻的下一块，避免等停稳后才补屏底。
+  if (seen.to < cur.from || seen.from > cur.to) {
+    const next = { from: seen.from, to: Math.min(runs.length, seen.to + 1) }
+    return { range: spare(runs, next, seen) ? seen : next, filling: true }
+  }
   const full = { from: Math.min(cur.from, seen.from), to: Math.max(cur.to, seen.to) }
   const lacked = full.from !== cur.from || full.to !== cur.to
   let next = full
