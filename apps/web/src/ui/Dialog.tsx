@@ -89,7 +89,8 @@ const Close = styled(IconButton)(({ theme }) => ({ position: 'absolute', top: 22
 const Space = styled('span')({ flex: 1 })
 /** 没有按钮的弹窗，下面留一点空 */
 const Foot = styled('div')({ flex: 'none', height: 12 })
-const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), marginTop: 8, '& + [role="radiogroup"]': { marginTop: 16 } })
+/** 和标题之间的空由正文那一块留。旁边有封面时正文那一块不占位置，才自己留 */
+const Hint = styled('p')({ fontSize: 15, lineHeight: '24px', color: role('on-surface-variant'), '[data-aside] &': { marginTop: 8 }, '& + [role="radiogroup"]': { marginTop: 16 } })
 
 type DialogProps = Common & (Ends | Closes)
 /** 有东西要确定的：取消和主要按钮在底边 */

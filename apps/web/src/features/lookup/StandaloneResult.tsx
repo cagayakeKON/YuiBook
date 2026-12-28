@@ -64,6 +64,8 @@ const HeadActions = styled('div')({
   alignItems: 'center',
   flex: 'none',
   margin: '-6px -10px 0 0',
+  // 和旁边的按钮排成一行时，不往上提
+  '.study-controls > &': { marginTop: 0 },
   color: role('primary'),
   '& button': { color: 'inherit' },
   '& .more': { color: role('on-surface-variant') },
@@ -991,6 +993,8 @@ export function StandaloneFollowUpDock({ r, state }: { r: ResultView; state: Ret
   )
 }
 
+/** 词条卡片下面的原句：先空出一段，不贴着卡片的下边 */
+const Below = styled('div')({ marginTop: 14 })
 const WideBody = styled('div')({
   display: 'grid',
   gap: 0,
@@ -1052,7 +1056,7 @@ export function StandaloneResultBody({ whole, writing = false, followUp, study }
         <div>
           {!full && r.parts.length >= 2 && <TokenBreakdown r={r} title={t('section.parts')} />}
           {!full && whole.trouble !== 'key' && <StandaloneSenses whole={whole} />}
-          {study}
+          {study && <Below>{study}</Below>}
           {!full && <MoreSources r={r} />}
           {!full && whole.trouble === 'key' && <StandaloneSenses whole={whole} sharedSetup={!!study} />}
           <StandaloneSurroundings r={r} />

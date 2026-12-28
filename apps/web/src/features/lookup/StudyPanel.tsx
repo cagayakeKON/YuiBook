@@ -52,8 +52,9 @@ const Study = styled('section')({
     minHeight: 44,
     lineHeight: 1.6,
     padding: '5px 4px 5px 0',
-    '& b': { fontSize: typeSize.bodyLarge, fontWeight: 500 },
-    '& small': { marginInlineStart: 8, color: role('on-surface-variant') },
+    '& b': { marginInlineEnd: 8, fontSize: typeSize.bodyLarge, fontWeight: 500 },
+    // 音标是一个整体，放不下就一起换到下一行，不留半个音节
+    '& small': { display: 'inline-block', color: role('on-surface-variant') },
     '& em': { display: 'block', fontSize: typeSize.caption, fontStyle: 'normal', color: role('on-surface-variant') },
   },
   '& .pieces': { display: 'flex', gap: '12px 6px', alignItems: 'start', flexWrap: 'wrap', margin: '18px 0' },

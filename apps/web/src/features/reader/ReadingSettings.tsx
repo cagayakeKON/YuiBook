@@ -164,9 +164,9 @@ const Preview = styled('p')({
   borderRadius: corner.panel,
   background: role('surface'),
   color: role('on-surface'),
-  [phone]: { marginTop: 0, marginBottom: 4, paddingInline: 12, lineHeight: '85px', borderRadius: corner.control, textAlign: 'center' },
+  [phone]: { marginBottom: 4, paddingInline: 12, lineHeight: '85px', borderRadius: corner.control, textAlign: 'center' },
 })
-const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', [phone]: { padding: 0, fontSize: typeSize.body, '& > button': { marginRight: -10 } }, fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
+const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', [phone]: { padding: 0, fontSize: typeSize.body }, fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
 
 const TAPS: readonly Tap[] = ['once', 'onward']
 const ACTIONS = ['actions', 'word', 'explain', 'listen', 'both', 'none'] as const
@@ -249,7 +249,7 @@ function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & 
           <span>
             {t('size')} · {t('pixels', { px })}
           </span>
-          <Button testId={ids.reader.sizeReset} disabled={size === 0} onClick={() => setSettings({ zoom: 0 })}>
+          <Button testId={ids.reader.sizeReset} edge="end" disabled={size === 0} onClick={() => setSettings({ zoom: 0 })}>
             {t('resetSize')}
           </Button>
         </Line>

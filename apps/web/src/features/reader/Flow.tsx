@@ -62,8 +62,12 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
     // 选中马上看得出来，放开时才慢慢淡掉
     '&[data-on]': { background: role('secondary-container'), transition: 'none' },
     '&[data-located]': { background: role('primary-container'), color: role('on-primary-container'), boxShadow: `inset 0 -2px ${role('primary')}` },
-    '&[data-noted]::after': { content: '""', display: 'inline-block', width: '.32em', height: '.32em', borderRadius: '50%', margin: '0 .1em', verticalAlign: '.5em', background: role('accent') },
   },
+  // 写过笔记的，句末右上角一个点。它不占字的位置：写一条笔记，后面的字和分页都不动（2026-12-28）。
+  // 要放在最后一截字的前面：放在后面，Chromium 就不把行末的句号收成半个字，那一行会重排
+  '& [data-dot]': { position: 'relative', '&::before': { content: '""', position: 'absolute', right: '-.32em', bottom: '.82em', width: '.28em', height: '.28em', borderRadius: '50%', background: role('accent'), pointerEvents: 'none' } },
+  // 日语的句号右上角本来就空着，点放在那里，不碰到下一句的第一个字
+  '&[data-justify] [data-dot]:not([data-word])::before': { right: '.14em' },
   '[data-no-tap] & [data-word]': { cursor: 'text', '&:hover': { color: 'inherit' } },
   '& [data-word]': {
     cursor: 'pointer',
@@ -150,6 +154,7 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
   const parts = all.map((p, i) => {
     const from = at
     const n = p.n ?? -1
+    const dot = (noted && !measuring && i === all.length - 1) || undefined
     at += p.text.length
     if (p.word) before = n
     return p.word ? (
@@ -161,12 +166,13 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
         data-class={measuring ? undefined : wordClass(p.word)}
         data-saved={measuring ? undefined : wordSaved(saved, p.word) || undefined}
         data-on={measuring ? undefined : (open && word !== null && n >= word && n <= (until ?? word)) || undefined}
+        data-dot={dot}
       >
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
       </span>
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
-      <span key={`gap-${i}`} data-between={measuring ? undefined : (open && word !== null && until !== null && before >= word && before < until) || undefined}>
+      <span key={`gap-${i}`} data-between={measuring ? undefined : (open && word !== null && until !== null && before >= word && before < until) || undefined} data-dot={dot}>
         <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} ruby={ruby} />
       </span>
     )

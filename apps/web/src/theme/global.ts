@@ -60,6 +60,9 @@ export const globalStyles: CSSObject = {
   // 浏览器自带的动画会把两张加亮叠在一起，所以换成自己的 arrive
   '::view-transition-old(book)': { animation: 'none', mixBlendMode: 'normal' },
   '::view-transition-new(book)': { animation: 'arrive .12s both', mixBlendMode: 'normal' },
+  // 两张画的圆角裁得不一样，叠在一起角就成了方的，最后一下才变圆。由外面这一层来裁，一路都是圆的
+  '::view-transition-image-pair(book)': { overflow: 'clip', borderRadius: radius.outer, animation: 'corners .38s cubic-bezier(.3,0,.1,1)' },
+  '@keyframes corners': { from: { borderRadius: radius.small } },
   // 停在正文中间打开时没有扉页可长，封面自己淡掉，不能一直盖在字上
   '::view-transition-old(book):only-child': { animation: 'gone .14s both' },
   // 播放条和书眉一直在封面上面，不会先被盖住再跳出来

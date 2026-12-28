@@ -63,9 +63,7 @@ const Duo = styled('ul')({ display: 'grid', gridTemplateColumns: 'repeat(2,minma
 const Cell = styled('li')(cell, hovered, {
   minHeight: 'max(79px,calc(var(--key) * 2))',
   borderRadius: corner.pillSmall,
-  '&:not([data-on])::before': { content: '""', position: 'absolute', inset: 'auto 9px -3px', height: 1, background: RULE },
-  // 最后一行下面不用线
-  '&:last-of-type::before, &:nth-last-of-type(2):nth-of-type(odd)::before': { opacity: 0 },
+  '&[data-ruled]:not([data-on])::before': { content: '""', position: 'absolute', inset: 'auto 9px -3px', height: 1, background: RULE },
   '&[data-on]': { background: PICKED },
   '& > .pick': { display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', gap: 3, padding: '6px 9px 8px' },
   '& > .sound': { top: 0, right: 0 },
@@ -104,8 +102,9 @@ const drawLine = (above: boolean) => (p: CellParts) => (
     {p.sound}
   </Line>
 )
-const drawCell = (p: CellParts) => (
-  <Cell {...p.root}>
+/** ruled：下面画一条线。这一行有说明时画在说明的下面，最后一行不画 */
+const drawCell = (ruled: boolean) => (p: CellParts) => (
+  <Cell {...p.root} data-ruled={ruled ? '' : undefined}>
     <Pressable className="pick" data-testid={ids.reader.wordPick} {...p.pick}>
       <span style={{ display: 'block', minHeight: '1.3em', paddingRight: 'var(--key)', overflowWrap: 'anywhere' }}>{p.reading}</span>
       <span className="head">
@@ -138,22 +137,31 @@ export function SideVocabulary({ book, ex, phrase, entries }: Omit<VocabularyPro
       {entries.map((entry, i) => {
         if (i % 2) return null
         const pair = entries.slice(i, i + 2)
+        const more = i + 2 < entries.length
+        const notes = pair.flatMap(({ item, key }) => (item?.word && (item.word.dictionaryReading || item.word.note) ? [{ key, word: item.word }] : []))
         return (
           <Fragment key={entry.key}>
-            <Cells book={book} ex={ex} phrase={phrase} entries={pair} render={drawCell} />
-            {pair.map(({ item, key }) => {
-              const word = item?.word
-              if (!word || (!word.dictionaryReading && !word.note)) return null
-              return (
-                <Usage key={key}>
-                  <b>{word.lemma}</b> {word.dictionaryReading && t('dictionaryReading', { reading: word.dictionaryReading })} {word.note}
-                </Usage>
-              )
-            })}
+            <Cells book={book} ex={ex} phrase={phrase} entries={pair} render={drawCell(more && !notes.length)} />
+            {notes.map(({ key, word }, n) => (
+              <Usage key={key} data-ruled={more && n === notes.length - 1 ? '' : undefined}>
+                <b>{word.lemma}</b> {word.dictionaryReading && t('dictionaryReading', { reading: word.dictionaryReading })} {word.note}
+              </Usage>
+            ))}
           </Fragment>
         )
       })}
     </Duo>
   )
 }
-const Usage = styled('li')({ gridColumn: '1 / -1', overflowWrap: 'anywhere', padding: '4px 9px 8px', fontSize: size(13), lineHeight: 1.55, color: role('on-surface-variant') })
+const segment = `linear-gradient(${RULE} 0 0)`
+/** 上面这一行的说明，占满两栏。线和格子下面的一样分成两截 */
+const Usage = styled('li')({
+  position: 'relative',
+  gridColumn: '1 / -1',
+  overflowWrap: 'anywhere',
+  padding: '0 9px 9px',
+  fontSize: size(13),
+  lineHeight: 1.55,
+  color: role('on-surface-variant'),
+  '&[data-ruled]::before': { content: '""', position: 'absolute', inset: 'auto 9px -3px', height: 1, background: `${segment} left / calc(50% - 13.5px) 100% no-repeat, ${segment} right / calc(50% - 13.5px) 100% no-repeat` },
+})

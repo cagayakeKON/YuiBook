@@ -1,11 +1,11 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Sentence, setSettings, useSettings } from '../../data/index.ts'
 import { chosenRatio, SPLIT_BAR, SPLIT_MIN, splitMax, splitRatio, splitTapped, UNSET } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, hideScrollbar, role, SAFE_BOTTOM } from '../../theme/index.ts'
-import { Pressable } from '../../ui/index.ts'
+import { corner, hideScrollbar, motion, rising, role, SAFE_BOTTOM, sinking } from '../../theme/index.ts'
+import { Pressable, useIsLeaving } from '../../ui/index.ts'
 import { type Explaining, useExplain } from '../explain/index.ts'
 import { GrammarPoints } from './GrammarPoints.tsx'
 import { RULE, size, unit } from './look.ts'
@@ -24,14 +24,27 @@ const Root = styled('section')({
   position: 'absolute',
   zIndex: 5,
   inset: 'auto 0 var(--keyboard,0px)',
-  display: 'flex',
-  flexDirection: 'column',
   // 换一样看、内容还没有查到，高度都不变，正文不会上下跳
   height: `calc(${SPLIT_BAR}px + (100% - var(--keyboard,0px)) * var(--split))`,
   '--inset': 'clamp(16px,4.4vw,40px)',
   fontSize: size(14),
   lineHeight: 1.6,
   color: role('on-surface'),
+  // 点一下线、松开手，高度慢慢停住。跟着手指拖、软键盘出来时不等
+  '&[data-settling]': { transition: `height .24s ${motion.page}` },
+  // 收起时盖在重新出来的播放条上面，自己滑下去
+  '[data-leaving] > &': { zIndex: 6 },
+})
+/** 升起来、滑下去的是里面这一层。外面那一层一直在它该在的地方，正文按它量要让多少，不会量到半路上 */
+const Sheet = styled('div')({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100%',
+  ...rising,
+  '[data-leaving] &': sinking,
+  // 还在往上走的时候，底下露出来的一截是纸
+  '&::after': { content: '""', position: 'absolute', inset: '100% 0 auto', height: 60, background: role('paper') },
 })
 /** 属于正文这一边：底色和书页一样，正文滚到它上面时慢慢变淡 */
 const Original = styled('div')({
@@ -104,7 +117,13 @@ const Tab = styled(Pressable)({
   // 相邻两个之间的空也按得到
   '&::after': { content: '""', position: 'absolute', inset: '0 -5px' },
 })
-const Views = styled('div')({ position: 'relative', flex: 1, minHeight: 0 })
+const Views = styled('div')({
+  position: 'relative',
+  flex: 1,
+  minHeight: 0,
+  // 还能往下滚时，最后一行慢慢变淡，不被下面的“上一句、下一句”切成两半
+  '&::after': { content: '""', position: 'absolute', inset: 'auto 0 0', height: 20, pointerEvents: 'none', background: `linear-gradient(transparent,${role('paper')})` },
+})
 /** 四样都在，只看得见一样，各自滚到哪里都留着 */
 const View = styled('div')({
   position: 'absolute',
@@ -119,6 +138,8 @@ const View = styled('div')({
 const NoteHead = styled('div')({ display: 'flex', alignItems: 'center', height: 32, marginBottom: 6, '& > h2': { margin: '0 auto 0 0', fontSize: size(15), lineHeight: 1.5, fontWeight: 600 } })
 
 const STEP = 0.04
+/** 高度停稳要多久，比上面的 transition 多留一点 */
+const SETTLE = 280
 /** 拖得比最矮的还低这么多，就是要收起来 */
 const CLOSE = 0.1
 
@@ -147,33 +168,46 @@ export function SplitAnalysis({ book, auto, s: stored, turn, word, phrase, span,
   const kept = useSettings((x) => x.splitRatio)
   /** 正在拖的时候 */
   const [dragged, setDragged] = useState<number | null>(null)
+  const [settling, setSettling] = useState(false)
+  useEffect(() => {
+    if (!settling) return
+    const id = setTimeout(() => setSettling(false), SETTLE)
+    return () => clearTimeout(id)
+  }, [settling])
+  const leaving = useIsLeaving()
   const shown = splitRatio(dragged === null ? kept : chosenRatio(dragged), height)
   const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const root = useRef<HTMLElement>(null)
   // 换一句、又点开一次，译文和下面都是新的一块，自然停在最上面。不用再滚，也就不会先闪一下别的地方
   const fresh = `${stored.id}/${turn}`
   return (
-    <Root ref={root} data-analysis-sheet="" data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown } as CSSProperties}>
-      <Original>
-        <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
-      </Original>
-      <Handle
-        ratio={shown}
-        height={height}
-        root={root}
-        onMove={setDragged}
-        onSettle={(next) => {
-          setDragged(null)
-          setSettings({ splitRatio: next === UNSET ? next : splitRatio(next, height) })
-        }}
-      />
-      <Pane data-typing={typing || undefined}>
-        <Lead key={`lead ${fresh}`}>
-          <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
-        </Lead>
-        <Study key={fresh} book={book} ex={ex} word={word} phrase={phrase} span={span} />
-        {!typing && <SplitSteps book={book} s={ex.s} onStep={onStep} />}
-      </Pane>
+    <Root ref={root} data-analysis-sheet={leaving ? undefined : ''} data-settling={settling ? '' : undefined} data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown } as CSSProperties}>
+      <Sheet>
+        <Original>
+          <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
+        </Original>
+        <Handle
+          ratio={shown}
+          height={height}
+          root={root}
+          onMove={(next) => {
+            setDragged(next)
+            setSettling(false)
+          }}
+          onSettle={(next) => {
+            setDragged(null)
+            setSettling(true)
+            setSettings({ splitRatio: next === UNSET ? next : splitRatio(next, height) })
+          }}
+        />
+        <Pane data-typing={typing || undefined}>
+          <Lead key={`lead ${fresh}`}>
+            <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
+          </Lead>
+          <Study key={fresh} book={book} ex={ex} word={word} phrase={phrase} span={span} />
+          {!typing && <SplitSteps book={book} s={ex.s} onStep={onStep} />}
+        </Pane>
+      </Sheet>
     </Root>
   )
 }

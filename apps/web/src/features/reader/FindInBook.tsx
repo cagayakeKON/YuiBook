@@ -26,8 +26,10 @@ const Root = styled(Floating)({
   '&& > header > .MuiInputBase-root': { flex: 1, minWidth: 0, minHeight: 48, fontSize: typeSize.body, '&.Mui-focused': { background: role('surface-container') } },
   '&[data-tall]': { right: 12, top: 64, maxHeight: 'max(148px,calc(100dvh - max(200px,var(--keyboard) + 78px)))' },
   '@media (max-height:480px)': { top: 60, maxHeight: 'calc(100dvh - 76px)' },
+  // 找到很多时，最后一行慢慢变淡，不被面板的下边切断
+  '&::after': { content: '""', position: 'absolute', inset: 'auto 0 0', height: 20, pointerEvents: 'none', background: `linear-gradient(transparent,${role('paper')})` },
 })
-const List = styled('div')({ flex: 1, minHeight: 0, overflow: 'hidden auto', scrollbarWidth: 'thin', paddingBottom: 12, '& > p': { padding: '12px 12px 6px', fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant') }, '& li': { display: 'flex', alignItems: 'center' } })
+const List = styled('div')({ flex: 1, minHeight: 0, overflow: 'hidden auto', scrollbarWidth: 'thin', paddingBottom: 18, '& > p': { padding: '12px 12px 6px', fontSize: typeSize.caption, lineHeight: '22px', color: role('on-surface-variant') }, '& li': { display: 'flex', alignItems: 'center' } })
 const Row = styled(Pressable)({
   flex: 1,
   minWidth: 0,

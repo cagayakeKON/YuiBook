@@ -2,6 +2,9 @@ import { ids } from '@yuibook/web/src/testids.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test, text } from '../test.ts'
 
+/** 句尾多占一点宽度，横屏和手机上后面的字都会换行 */
+const NOTED = 'c001-0004'
+
 test.describe('点一句，看解释', () => {
   test('打开示例书，选择朗读且详解后点一次同时解释并朗读', async ({ app }) => {
     await app.start()
@@ -236,6 +239,18 @@ test.describe('收藏和笔记', () => {
     await reader.seeDetails('c001-0002', 0)
     await reader.see('note')
     await expect(reader.noteText).toHaveText('这里记一下')
+  })
+  test('写一条笔记，句尾的点不占位置，正文一个词都不动', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.turnTo(NOTED)
+    const before = await reader.wordPlaces()
+    await reader.openQuietly(NOTED)
+    await reader.menu('Note')
+    await reader.note.fill('这里记一下')
+    await reader.close.click()
+
+    await expect(reader.sentence(NOTED)).toHaveAttribute('data-noted', 'true')
+    await expect.poll(() => reader.wordPlaces()).toEqual(before)
   })
 })
 

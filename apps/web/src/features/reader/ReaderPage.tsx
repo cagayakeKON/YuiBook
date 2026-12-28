@@ -105,6 +105,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const side = isSide(viewport.width, viewport.height)
   /** 上一次画的时候解析还关着。转屏幕换过来的不算刚点开 */
   const shut = useRef(true)
+  /** 书已经打开了。之后才出来的播放条有进场的动作 */
+  const arrived = useRef(false)
+  useEffect(() => {
+    arrived.current = true
+  }, [])
   useLayoutEffect(() => {
     shut.current = !isOpen
   }, [isOpen])
@@ -465,7 +470,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             {highlight && book.sentences[book.indexOf(highlight)]?.text}
           </Announce>
           {!chapter.done && <Preparing book={book} chapter={chapter} />}
-          {sheet}
+          <Leaving time={200}>{sheet}</Leaving>
           {actions && <SentenceActions book={book} target={actions} />}
           <div style={{ ...paperStyle(paper), display: 'contents' }}>
             <Header
@@ -491,7 +496,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
             {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
           </div>
-          {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
+          <Leaving time={200}>
+            {bar && (
+              <PlayerBar entering={arrived.current} onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />
+            )}
+          </Leaving>
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <SideAnalysis
