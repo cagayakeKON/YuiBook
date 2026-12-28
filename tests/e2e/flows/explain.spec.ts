@@ -314,7 +314,15 @@ test('从书架准备几章：选过的快慢记得住，任务一章一个', as
   await app.removing.cancel.click()
 })
 
-test('单词：这一句里的意思先有，词条只问一次；收藏里翻看不请求', async ({ app, services }) => {
+async function disableAutoStudy(app: App) {
+  await app.settings.go('models')
+  const toggle = app.page.getByTestId(ids.settings.autoWordStudy)
+  await toggle.uncheck()
+  await expect(toggle).not.toBeChecked()
+  await app.settings.dismiss()
+}
+
+test('单词：这一句里的意思先有，词条只问一次；关闭自动补充后收藏里翻看不请求', async ({ app, services }) => {
   const reader = await start(app)
   await reader.seeDetails('c002-0002', 0)
   await expect(reader.translation).toContainText('的译文。')
@@ -327,6 +335,8 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   const cards = () => services.chats.filter((c) => c.response_format?.json_schema.name === 'entry').length
   expect(cards()).toBe(1)
   await app.start('/favorites')
+  await disableAutoStudy(app)
+  await app.start('/favorites')
   // 查过的别的意思存在本机，详情里直接看得到
   await app.favorites.open('雪')
   await expect(app.favorites.detail.extra).toContainText('雪的第一种意思')
@@ -336,9 +346,10 @@ test('单词：这一句里的意思先有，词条只问一次；收藏里翻�
   expect(cards()).toBe(1)
 })
 
-test('收藏里点、开详情、一条条往下看、听一句，都不自动问 AI', async ({ app, services }) => {
+test('关闭自动补充后，收藏里点、开详情、一条条往下看、听一句，都不自动问 AI', async ({ app, services }) => {
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
+  await disableAutoStudy(app)
   await app.start('/favorites')
   const f = app.favorites
   // 手机左边是朗读按钮，点词条正文不进入详情，也不触发声音。
