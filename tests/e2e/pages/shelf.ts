@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { ids, partOf } from '@yuibook/web/src/testids.ts'
 import { Base } from './base.ts'
 
@@ -12,6 +13,9 @@ export class Shelf extends Base {
   readonly translate = this.get(ids.shelf.translate)
   readonly translation = this.get(ids.shelf.translation)
   readonly excerpt = this.get(ids.shelf.excerpt)
+  readonly excerptHandle = this.get(ids.shelf.excerptHandle)
+  readonly excerptText = this.get(ids.shelf.excerptText)
+  readonly excerptClose = this.get(ids.shelf.excerptClose)
   readonly excerptRead = this.get(ids.shelf.excerptRead)
   readonly more = this.get(ids.shelf.more)
   readonly expand = this.get(ids.shelf.expand)
@@ -29,6 +33,9 @@ export class Shelf extends Base {
   /** 手机 Chromium 下从封面或抓手中间拖动，包含浏览器对触摸滚动与点击的判定。 */
   async swipe(direction: 'left' | 'right' | 'up') {
     const start = direction === 'up' ? this.expand : this.art
+    await this.drag(start, direction === 'left' ? -120 : direction === 'right' ? 120 : 0, direction === 'up' ? -120 : 0)
+  }
+  async drag(start: Locator, dx: number, dy: number, beforeRelease?: () => Promise<void>) {
     // 弹层收起和撤销提示期间，手指应等到按钮真正能接收事件。
     await start.tap({ trial: true })
     const box = await start.boundingBox()
@@ -39,9 +46,9 @@ export class Shelf extends Base {
         y = box.y + box.height / 2
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       for (let i = 1; i <= 8; i++) {
-        const d = i * 15
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (direction === 'left' ? -d : direction === 'right' ? d : 0), y: y - (direction === 'up' ? d : 0) }] })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] })
       }
+      await beforeRelease?.()
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     } finally {
       await cdp.detach()

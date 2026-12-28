@@ -24,9 +24,10 @@ import { watchServices } from './engine/queue/recover.ts'
 import { startSpeechWork } from './engine/speech/index.ts'
 import { loadWordTable, openDesk, registerImport, resumeImports } from './engine/text/index.ts'
 import { background, handleFailure } from './errors.ts'
+import { openJobs } from './features/jobs/index.ts'
 import { syncPendingNativeProgress } from './features/player/player.ts'
 import { startI18n } from './i18n/index.ts'
-import { bindAndroidBackButton, createNativeSessionBridge, deviceKind, hasNativeVault, startOfflineReady, startPwaEarly } from './platform/index.ts'
+import { bindAndroidBackButton, bindTaskNotifications, createNativeSessionBridge, deviceKind, hasNativeVault, startOfflineReady, startPwaEarly } from './platform/index.ts'
 import { sessionStore } from './platform/web/sessionStore.ts'
 
 // 尽早捕获 beforeinstallprompt 与 appinstalled，避免在首屏初始化完成前错过事件。
@@ -63,6 +64,7 @@ async function start() {
   // 先完成本空间原生后台结果回收与幂等落库，再启动前端任务队列，避免与 queue.start 竞争或重复请求
   await background(() => recoverNativeBackground(), { area: 'jobs', code: 'app.capability', level: 'warning', recovering: true })
   await queue.start()
+  void background(() => bindTaskNotifications(openJobs), { area: 'jobs', code: 'app.capability', level: 'warning', recovering: true })
   root.render(
     <StrictMode>
       <App />

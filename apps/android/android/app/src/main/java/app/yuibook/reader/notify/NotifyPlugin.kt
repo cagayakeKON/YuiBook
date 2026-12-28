@@ -1,6 +1,7 @@
 package app.yuibook.reader.notify
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.content.Context
 import android.app.NotificationManager
@@ -40,6 +41,14 @@ class NotifyPlugin : Plugin() {
     override fun load() {
         super.load()
         NotifyManager.ensureChannels(context)
+    }
+
+    override fun handleOnNewIntent(intent: Intent) {
+        if (intent.action != NotifyManager.ACTION_OPEN_JOBS ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+
+        // 冷启动时任务队列还在恢复，保留点击，等网页注册监听后再交给它。
+        bridge.execute { notifyListeners("openJobs", JSObject(), true) }
     }
 
     @PluginMethod

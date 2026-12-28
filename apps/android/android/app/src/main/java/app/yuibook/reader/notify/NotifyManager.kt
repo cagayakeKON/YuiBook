@@ -27,6 +27,7 @@ object NotifyManager {
     const val CHANNEL_PROGRESS = "yuibook_progress"
     const val CHANNEL_ALERTS = "yuibook_alerts"
 
+    const val ACTION_OPEN_JOBS = "app.yuibook.reader.action.OPEN_JOBS"
     const val ACTION_PAUSE = "app.yuibook.reader.action.NOTIFY_PAUSE"
     const val ACTION_CANCEL = "app.yuibook.reader.action.NOTIFY_CANCEL"
     const val EXTRA_SPACE = "space"
@@ -76,8 +77,9 @@ object NotifyManager {
     fun scopedTag(kind: String, space: String, jobId: String): String =
         SpaceScope.notifyTag(kind, space, jobId)
 
-    private fun openAppIntent(context: Context, requestCode: Int): PendingIntent {
+    private fun openJobsIntent(context: Context, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_JOBS
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
@@ -131,7 +133,7 @@ object NotifyManager {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setContentIntent(openAppIntent(context, baseCode))
+            .setContentIntent(openJobsIntent(context, baseCode))
             .setProgress(100, progress.percent ?: 0, progress.percent == null)
 
         val strings = TaskText.of(context)
@@ -156,7 +158,7 @@ object NotifyManager {
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
-            .setContentIntent(openAppIntent(context, id))
+            .setContentIntent(openJobsIntent(context, id))
             .build()
         try {
             NotificationManagerCompat.from(context).notify(id, notification)

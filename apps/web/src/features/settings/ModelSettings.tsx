@@ -9,8 +9,8 @@ import { catalog, keyStatus, loadCatalog, openrouter } from '../../engine/openro
 import { ids } from '../../testids.ts'
 import { corner, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote, Icon, type IconName, Notice, Pressable, toast } from '../../ui/index.ts'
+import { AiSwitches } from './AiSwitches.tsx'
 import { Block, Card, Group, Lead } from './parts.tsx'
-import { QuoteSwitch } from './QuoteSwitch.tsx'
 import { NAMES, pickModel, showSection } from './store.ts'
 
 export const LISTED = USES.filter((u) => u !== 'hear')
@@ -135,7 +135,7 @@ export function ModelSettings({ desktop = false }: { desktop?: boolean } = {}) {
         {USES.map((use) => (
           <UseRow key={use} use={use} desktop />
         ))}
-        <QuoteSwitch desktop />
+        <AiSwitches desktop />
         <FootNote sx={{ mt: 2 }}>
           {t('models.fresh')}
           {changed && (
@@ -153,7 +153,7 @@ export function ModelSettings({ desktop = false }: { desktop?: boolean } = {}) {
     <>
       <Lead>{t('models.lead')}</Lead>
       <Card>
-        <QuoteSwitch />
+        <AiSwitches />
         <UseRow use="text" />
         <UseRow use="speech" />
       </Card>

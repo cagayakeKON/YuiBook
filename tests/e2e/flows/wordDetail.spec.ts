@@ -81,12 +81,9 @@ test('无密钥只读本机，点原词、收起译文、查看书摘都不请�
   expect(services.chats).toHaveLength(0)
 })
 test('补充时只显示骨架，完成后能朗读、收藏搭配、对照例句、看构词和追问，重开复用本机缓存', async ({ app, page, services }) => {
+  services.thinking = 850
   await connect(app)
   const get = (id: string) => page.getByTestId(id)
-  services.thinking = 850
-  await expect(get(f.wordLoad)).toBeVisible()
-  expect(services.chats).toHaveLength(0)
-  await get(f.wordLoad).click()
   await expect(get(f.wordSkeleton)).toHaveAttribute('aria-busy', 'true')
   await expect(get(f.wordLoad)).toHaveCount(0)
   await expect(app.favorites.detail.source).toContainText('夢十夜')
@@ -164,9 +161,8 @@ test('同一个词的已读书摘可以临时切换、还原，离开详情不�
   expect(services.chats).toHaveLength(0)
 })
 test('临时失败没有写入成功缓存，手动重试成功', async ({ app, page, services }) => {
-  await connect(app)
   services.full = true
-  await page.getByTestId(f.wordLoad).click()
+  await connect(app)
   await expect(page.getByTestId(f.wordTrouble)).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId(f.wordSkeleton)).toHaveCount(0)
   services.full = false
@@ -174,27 +170,25 @@ test('临时失败没有写入成功缓存，手动重试成功', async ({ app, 
   await expect(group(app, 'pairs')).toBeVisible()
   await expect(page.getByTestId(f.wordTrouble)).toHaveCount(0)
 })
-test('请求中切到下一个词不会串词，切回读到原词的结果，只生成一次', async ({ app, page, services }) => {
-  await connect(app)
+test('请求中切到下一个词不会串词，切回时每个词只补充一次', async ({ app, page, services }) => {
   services.thinking = 1200
-  await page.getByTestId(f.wordLoad).click()
+  await connect(app)
   await expect(page.getByTestId(f.wordSkeleton)).toBeVisible()
   await app.favorites.detail.next.click()
   await expect(app.favorites.detail.text).toHaveText('判然')
-  await expect(page.getByTestId(f.wordSkeleton)).toHaveCount(0)
+  await expect(app.favorites.detail.extra).toContainText('判然的第一种意思')
   await expect(app.favorites.detail.extra).not.toContainText('瓜実顔的第一种意思')
   await app.favorites.detail.previous.click()
   await expect(app.favorites.detail.extra).toContainText('瓜実顔的第一种意思')
-  expect(services.chats).toHaveLength(1)
+  expect(services.chats).toHaveLength(2)
 })
-test('同账号设备无密钥也能直接读到词条、搭配、辨析和追问，密钥不会同步', async ({ app, page, browser, services }) => {
+test('同账号设备无密钥也能直接读到词条、搭配、辨析和追问，密钥不会同步', async ({ app, browser, services }) => {
   test.setTimeout(60000)
   const { other, close } = await two(app, browser)
   try {
     await other.page.setViewportSize({ width: 390, height: 844 })
     await app.connect('openrouter', GOOD.openrouter)
     await enter(app)
-    await page.getByTestId(f.wordLoad).click()
     await expect(group(app, 'pairs')).toBeVisible()
     await group(app, 'ask').click()
     await app.lookup.question.fill('平时说话会用吗')

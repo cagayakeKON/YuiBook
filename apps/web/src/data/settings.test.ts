@@ -1,6 +1,16 @@
 import { beforeEach, expect, test } from 'vitest'
 import { mergePersistedSettings, normalizeThemeColor, placeOf, readSettings, screenOf, setSettings, themeFor, useSettings } from './settings.ts'
 
+test('自动补充例句默认开启，旧设置沿用默认值，关闭后各屏幕共用', () => {
+  const initial = useSettings.getInitialState()
+  expect(initial.autoWordStudy).toBe(true)
+  expect(mergePersistedSettings({}, initial).autoWordStudy).toBe(true)
+  expect(mergePersistedSettings({ autoWordStudy: false }, initial).autoWordStudy).toBe(false)
+  expect(readSettings({ autoWordStudy: false })).toEqual({ autoWordStudy: false })
+  expect(readSettings({ autoWordStudy: 'false' })).toEqual({})
+  for (const screen of ['computer', 'phone', 'ipad'] as const) expect(placeOf('autoWordStudy', screen)).toBe('all')
+})
+
 test('Android 和 iPhone 共用手机背景偏好，与 iPad、电脑分开，主题色仍通用', () => {
   for (const device of ['android', 'iphone', 'ipad', 'windows'] as const) {
     const screen = screenOf(device)

@@ -8,7 +8,7 @@ import { saveText as webSaveText } from './web/files.ts'
 
 export { hasNativeAudioTranscoder, nativeConcatAndCompress, nativeReadAudioBlob, nativeRemuxVbrMp3 } from './android/audio.ts'
 export { bindAndroidBackButton, bindReaderVolume, isAndroidNative, pickNativeLookupImage, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
-export { requestBackgroundNotificationPermission, setNotificationLanguage, showNativeNotification } from './android/notify.ts'
+export { bindTaskNotifications, requestBackgroundNotificationPermission, setNotificationLanguage, showNativeNotification } from './android/notify.ts'
 export { bindFileOpen, type IncomingFile } from './android/openFile.ts'
 export { hasNativePlayer, nativePlayer } from './android/player.ts'
 export { hasNativeAiQueue, type NativeAiBatchItem, type NativeAiBatchStatus, type NativeAiQueueEvent, type NativeAiUnackedSummary, nativeAiQueue } from './android/requests.ts'

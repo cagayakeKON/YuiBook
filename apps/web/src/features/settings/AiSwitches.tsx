@@ -1,5 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
+import { setSettings, useSettings } from '../../data/index.ts'
 import { enableQuotes, useQuotes } from '../../engine/quotes.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
@@ -23,16 +24,26 @@ const Row = styled('div')({
   },
 })
 
-export function QuoteSwitch({ desktop = false }: { desktop?: boolean }) {
+export function AiSwitches({ desktop = false }: { desktop?: boolean }) {
   const { t } = useTranslation('settings')
   const on = useQuotes((s) => s.on)
+  const autoWordStudy = useSettings((s) => s.autoWordStudy)
   return (
-    <Row data-desktop={desktop ? '' : undefined}>
-      <div>
-        {t('quotes')}
-        <small>{t('quoteHint')}</small>
-      </div>
-      <Switch testId={ids.settings.quotes} checked={on} label={t('quotes')} onChange={enableQuotes} />
-    </Row>
+    <>
+      <Row data-desktop={desktop ? '' : undefined}>
+        <div>
+          {t('autoWordStudy')}
+          <small>{t('autoWordStudyHint')}</small>
+        </div>
+        <Switch testId={ids.settings.autoWordStudy} checked={autoWordStudy} label={t('autoWordStudy')} onChange={(value) => setSettings({ autoWordStudy: value })} />
+      </Row>
+      <Row data-desktop={desktop ? '' : undefined}>
+        <div>
+          {t('quotes')}
+          <small>{t('quoteHint')}</small>
+        </div>
+        <Switch testId={ids.settings.quotes} checked={on} label={t('quotes')} onChange={enableQuotes} />
+      </Row>
+    </>
   )
 }

@@ -1,6 +1,7 @@
-import { isAndroidNative } from './bridge.ts'
+import { isAndroidNative, type ListenerHandle } from './bridge.ts'
 
 export interface YuiBookNotifyPlugin {
+  addListener(event: 'openJobs', open: () => void): ListenerHandle | Promise<ListenerHandle>
   setLanguage?(options: { language: string }): Promise<void>
   checkPermission(): Promise<{ granted: boolean }>
   requestPermission(): Promise<{ granted: boolean }>
@@ -19,6 +20,11 @@ export async function setNotificationLanguage(language: string): Promise<void> {
 }
 
 let askedOnce = false
+
+/** 与当前 WebView 同寿命，在任务队列就绪后只注册一次，无需申请通知权限。 */
+export async function bindTaskNotifications(open: () => void): Promise<void> {
+  await notifyPlugin()?.addListener('openJobs', open)
+}
 
 /** 仅在首次触发后台任务时请求通知权限，拒绝不影响任务继续执行 */
 export async function requestBackgroundNotificationPermission(): Promise<boolean> {

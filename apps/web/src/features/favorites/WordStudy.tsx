@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { cardIn, cardKey, cardOf, cardPrefix, type FavoriteView, getData, markText, nativeOf, needsCard, type ResultView, relatedRef, resolveResult, resultDraft, useData, withCard } from '../../data/index.ts'
+import { cardIn, cardKey, cardOf, cardPrefix, type FavoriteView, getData, markText, nativeOf, needsCard, type ResultView, relatedRef, resolveResult, resultDraft, useData, useSettings, withCard } from '../../data/index.ts'
 import { answering, askCard, forgetAnswer } from '../../engine/explain/index.ts'
 import { background } from '../../errors.ts'
 import { termsOf } from '../../i18n/terms.ts'
@@ -211,7 +211,11 @@ function Pairs({ r }: { r: ResultView }) {
   )
 }
 
-/** 详情只订阅当前词。翻词、预览相邻页和读缓存都不触发付费查询。 */
+function supplement(r: ResultView) {
+  void background(() => askCard(r, 'study'), { area: 'lookup', code: 'lookup.failed', level: 'error' })
+}
+
+/** 收藏详情按词和出处挂载。相邻页预览不挂载此组件，查询页传入 study，仍由用户手动补充。 */
 export function WordStudy({ v, shown, formMenu, study, children, wide }: { wide?: boolean; v: FavoriteView; shown: FavoriteView; formMenu: ReturnType<typeof useMenu>; study?: PhoneTextProps['study']; children?: ReactNode }) {
   const result = study?.source
   const { t } = useTranslation(['favorites', 'explain', 'common'])
@@ -224,6 +228,18 @@ export function WordStudy({ v, shown, formMenu, study, children, wide }: { wide?
   const ownRows = useAnswerRows(!study && name ? cardPrefix(name) : null)
   const rows = study ? study.rows : ownRows
   const now = useStore(answering, (all) => (key ? all[key] : undefined))
+  const auto = useSettings((s) => s.autoWordStudy)
+  const [requested, setRequested] = useState(false)
+  const stored = rows && name ? cardIn(rows, name)?.result : null
+  const card = stored ?? (now?.done ? now.part : null)
+  // 等缓存读完再决定。空搭配也是已经补充过，收藏快照和词条缓存都可以复用。
+  const enriched = card?.collocations !== undefined || r?.collocations !== undefined
+  const shouldAsk = !study && auto && !requested && connected === true && !!name && rows !== null && !now && !enriched && !r?.place?.book.explanationState
+  useEffect(() => {
+    if (!shouldAsk || !r) return
+    setRequested(true)
+    supplement(r)
+  }, [shouldAsk, r])
   useEffect(
     () => () => {
       if (key) forgetAnswer(key)
@@ -231,16 +247,13 @@ export function WordStudy({ v, shown, formMenu, study, children, wide }: { wide?
     [key],
   )
   if (!r || !name) return null
-  const stored = rows && cardIn(rows, name)?.result
-  const card = stored ?? (now?.done ? now.part : null)
   const whole = card ? withCard(r, card) : r
-  const busy = !!now && !now.code && !now.done
+  const busy = shouldAsk || (!!now && !now.code && !now.done)
   const trouble = connected && now?.code ? troubleOf(now.code) : null
   const ask = () => {
     if (!connected || busy || rows === null) return
-    void background(() => askCard(r, 'study'), { area: 'lookup', code: 'lookup.failed', level: 'error' })
+    supplement(r)
   }
-  const enriched = whole.collocations !== undefined
   const have = !!card || !needsCard(r)
   const senses = card ? [...whole.senses, ...r.senses.filter((s) => s.meaning && !whole.senses.some((p) => p.text === s.text))] : whole.senses
   const examples = senses.filter((s) => s.text && s.text !== v.sentence && s.text !== shown.sentence)

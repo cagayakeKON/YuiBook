@@ -23,6 +23,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import app.yuibook.reader.audio.AudioPlugin;
+import app.yuibook.reader.notify.NotifyManager;
 import app.yuibook.reader.notify.NotifyPlugin;
 import app.yuibook.reader.player.PlayerPlugin;
 import app.yuibook.reader.requests.AiQueuePlugin;
@@ -81,8 +82,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // BridgeActivity 会把初始 Intent 再交给插件。恢复旧任务时不重复导入。
-        if (savedInstanceState != null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
+        // BridgeActivity 会把初始 Intent 再交给插件。恢复旧任务时不重放文件或通知点击。
+        String action = getIntent().getAction();
+        if (savedInstanceState != null && (Intent.ACTION_VIEW.equals(action) || NotifyManager.ACTION_OPEN_JOBS.equals(action))) {
             setIntent(new Intent(Intent.ACTION_MAIN));
         }
         registerPlugin(OpenFilePlugin.class);

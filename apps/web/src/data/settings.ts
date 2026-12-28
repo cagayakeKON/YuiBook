@@ -47,6 +47,8 @@ export interface Settings {
   sentenceAction: 'actions' | 'word' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
   favoriteOrder: FavoriteOrder
+  /** 打开收藏的单词时，自动补齐还没有的例句与用法。 */
+  autoWordStudy: boolean
   tap: Tap
   /** 书架和书内查找正文共用。直接点击原文仍按 tap 朗读。 */
   searchResult: 'explain' | 'locate'
@@ -108,6 +110,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   sentenceAction: z.enum(['actions', 'word', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
   favoriteOrder: z.enum(['recent', 'oldest', 'book']),
+  autoWordStudy: z.boolean(),
   tap: z.enum(['onward', 'once', 'quiet']),
   searchResult: z.enum(['explain', 'locate']),
   learnedTap: z.boolean(),
@@ -140,6 +143,7 @@ export const placeOf = (key: string, screen: Screen): string => (BY_SCREEN.inclu
 export function mergePersistedSettings(persisted: unknown, current: Settings): Settings {
   const saved = persisted && typeof persisted === 'object' ? (persisted as Partial<Settings>) : {}
   const next = { ...current, ...saved }
+  if (typeof next.autoWordStudy !== 'boolean') next.autoWordStudy = current.autoWordStudy
   const background = checks.phoneBackground.safeParse(next.phoneBackground)
   return { ...next, phoneBackground: background.success ? background.data : current.phoneBackground, themeColor: normalizeThemeColor(next.themeColor) }
 }
@@ -165,6 +169,7 @@ export const useSettings = create<Settings>()(
       sentenceAction: 'actions',
       playerBar: 'auto',
       favoriteOrder: 'recent',
+      autoWordStudy: true,
       tap: 'once',
       searchResult: 'explain',
       learnedTap: false,

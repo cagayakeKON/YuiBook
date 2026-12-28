@@ -32,6 +32,52 @@ test.describe('手机书架', () => {
     await s.excerptRead.click()
     await expect(app.reader.root).toHaveAttribute('data-id', 'yume')
   })
+  test('原句预览短拉回弹，从标题或正文下拉关闭，重开后仍能点关闭', async ({ app, page }) => {
+    const s = app.shelf
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await s.passage.tap()
+    await s.excerptHandle.tap({ trial: true })
+    const top = () => s.excerpt.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    const rest = await top()
+    await s.drag(s.excerptHandle, 0, 24, async () => {
+      await expect.poll(top).toBe(rest + 24)
+    })
+    await expect.poll(top).toBe(rest)
+    await s.drag(s.excerptHandle, 0, 110)
+    await expect(s.excerpt).toBeHidden()
+    await s.translation.tap()
+    await expect.poll(top).toBe(rest)
+    await s.drag(s.excerptText, 0, 100)
+    await expect(s.excerpt).toBeHidden()
+    await expect(s.openBook).toHaveAttribute('data-id', 'yume')
+    await expect(page).toHaveURL(/\/$/)
+    await s.passage.tap()
+    await s.excerptClose.tap()
+    await expect(s.excerpt).toBeHidden()
+  })
+  test('原句预览长句先滚动，回到顶部再下拉才关闭', async ({ app }) => {
+    const { shelf: s, reader, importing } = app
+    await app.openImport.click()
+    await importing.paste.click()
+    await importing.title.fill('长句预览')
+    await importing.text.fill(`${'山の向こうに海が見えて、'.repeat(22)}日が沈んだ。`)
+    await importing.submit.click()
+    await expect(reader.root).toHaveAttribute('data-state', 'ready', { timeout: 20000 })
+    await reader.back.click()
+    await s.passage.tap()
+    await expect(s.excerptText).toContainText('日が沈んだ')
+    const scroll = () => s.excerptText.evaluate((el) => el.scrollTop)
+    await s.drag(s.excerptText, 0, -160)
+    await expect.poll(scroll).toBeGreaterThan(0)
+    await s.excerptText.evaluate((el) => {
+      el.scrollTop = 50
+    })
+    await s.drag(s.excerptText, 0, 120)
+    await expect.poll(scroll).toBe(0)
+    await expect(s.excerpt).toBeVisible()
+    await s.drag(s.excerptText, 0, 120)
+    await expect(s.excerpt).toBeHidden()
+  })
   test('上拉书库、按语言和进度筛选、切换列表、预览另一本书', async ({ app, page }) => {
     const s = app.shelf
     await s.more.click()

@@ -1,4 +1,6 @@
 {
+  "autoWordStudy": "自动用 AI 补充例句与用法",
+  "autoWordStudyHint": "打开收藏的单词时，优先显示已有内容。缺少时会将单词和原句发给 AI，可能产生费用。关闭后可手动补充。",
   "quotes": "AI 精选书摘",
   "quoteHint": "退出阅读时，偶尔将当前屏的部分原句发给已配置的 AI，可能产生费用。书摘和生成次数随账号同步，开关仅对本机生效。",
   "title": "设置",
@@ -337,7 +339,7 @@
       "appearance": "外观",
       "ai": "AI 服务",
       "accountData": "账号与数据",
-      "library": "书架",
+      "library": "收藏与书架",
       "sync": "同步服务",
       "appAccess": "已登记的应用",
       "appChanges": "最近的修改",

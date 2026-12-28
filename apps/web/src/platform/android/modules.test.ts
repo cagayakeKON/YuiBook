@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { hasNativeAudioTranscoder, nativeConcatAndCompress, nativeRemuxVbrMp3 } from './audio.ts'
-import { requestBackgroundNotificationPermission, resetNotifyStateForTest, showNativeNotification } from './notify.ts'
+import { bindTaskNotifications, requestBackgroundNotificationPermission, resetNotifyStateForTest, showNativeNotification } from './notify.ts'
 import { hasNativePlayer, nativePlayer } from './player.ts'
 import { hasNativeAiQueue, nativeAiQueue } from './requests.ts'
 import { hasNativeTransfer, nativeTransfer } from './transfer.ts'
@@ -50,6 +50,29 @@ describe('安卓原生后台模块前端桥接', () => {
     await nativeTransfer.getStatus('job', 's1', 'input')
     await nativeTransfer.getStatus('job', 's1')
     expect(getStatus.mock.calls).toEqual([[{ jobId: 'job', space: 's1', recoverDigest: 'input' }], [{ jobId: 'job', space: 's1' }]])
+  })
+
+  test('冷启动保留的通知点击和运行中再次点击都交给后台任务，不申请权限', async () => {
+    const open = vi.fn()
+    const addListener = vi.fn((event: string, receive: () => void) => {
+      if (event === 'openJobs') receive()
+      return { remove: vi.fn() }
+    })
+    const requestPermission = vi.fn()
+    stubAndroidPlugins({ YuiBookNotify: { addListener, requestPermission } })
+    await bindTaskNotifications(open)
+    expect(open).toHaveBeenCalledOnce()
+    addListener.mock.calls[0]?.[1]()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(requestPermission).not.toHaveBeenCalled()
+  })
+
+  test('网页和无通知插件的环境不打开任务', async () => {
+    const open = vi.fn()
+    await bindTaskNotifications(open)
+    stubAndroidPlugins({})
+    await bindTaskNotifications(open)
+    expect(open).not.toHaveBeenCalled()
   })
 
   test('通知权限仅首次弹窗申请，后续改为静默检查', async () => {

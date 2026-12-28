@@ -1,6 +1,32 @@
 import { join } from 'node:path'
 import { ids } from '@yuibook/web/src/testids.ts'
+import { GOOD } from '../../fakes/services.ts'
 import { expect, test } from '../test.ts'
+
+test('桌面 AI 服务开关控制收藏详情自动补充，列表不预取', async ({ app, page, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
+  const toggle = page.getByTestId(ids.settings.autoWordStudy)
+  await app.settings.go('models')
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await app.start('/favorites')
+  await app.favorites.open('判然')
+  await expect(page.getByTestId(ids.favorites.wordLoad)).toBeVisible()
+  expect(services.chats).toHaveLength(0)
+  await app.favorites.leave()
+  await app.settings.go('models')
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await app.start('/favorites')
+  await expect(app.favorites.item('判然')).toBeVisible()
+  expect(services.chats).toHaveLength(0)
+  await app.favorites.open('判然')
+  await expect(app.favorites.detail.extra).toContainText('判然的第一种意思')
+  await expect(page.getByTestId(ids.favorites.wordLoad)).toHaveCount(0)
+  expect(services.chats).toHaveLength(1)
+})
 
 test('桌面收藏遮义时，不同宽度和缺少标签的词条共用同一列灰条，单条揭晓不挤动原句', async ({ app, page }) => {
   await app.start('/favorites')

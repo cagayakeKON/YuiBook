@@ -7,9 +7,9 @@ import { chosenModel, defaultModel, modelName } from '../../../engine/models.ts'
 import { catalog, keyStatus, loadCatalog, openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
 import { openVoices, useVoiceLabel } from '../../player/index.ts'
+import { AiSwitches } from '../AiSwitches.tsx'
 import { LISTED } from '../ModelSettings.tsx'
 import { PhoneGroup } from '../parts.tsx'
-import { QuoteSwitch } from '../QuoteSwitch.tsx'
 import { NAMES } from '../store.ts'
 import type { useUsage } from '../useUsage.ts'
 import { PhoneIcon } from './icons.tsx'
@@ -197,7 +197,7 @@ export function PhoneAiSettings({ usage, expanded, onExpanded, onPickModel, onOp
       </AiSection>
 
       <PhoneGroup>{t('phone.groups.library')}</PhoneGroup>
-      <QuoteSwitch />
+      <AiSwitches />
       <PhoneGroup>{t('phone.groups.manageServices')}</PhoneGroup>
       <HomeRow data-testid={ids.settings.aiUsage} data-return="usage" onClick={() => onOpenUsage('usage')}>
         <PhoneIcon name="usage" />
