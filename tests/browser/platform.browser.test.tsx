@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { resources } from '@yuibook/locales'
 import { ids, partOf } from '../../apps/web/src/testids.ts'
 
 type Cases = typeof import('../../apps/web/src/testing/browser.tsx')
@@ -122,7 +123,7 @@ test('刷新云端用量失败后不会继续显示旧数字，恢复连接后�
   online = false
   await run(page, 'refreshCloud')
   await expect(used).not.toContainText('123')
-  await expect(used).toContainText('连不上')
+  await expect(used).toContainText(resources['zh-Hans'].account.cloud.offline)
   online = true
   await run(page, 'refreshCloud')
   await expect(used).toContainText('123')
@@ -140,7 +141,7 @@ test('操作失败排在撤销之后，保留页面文案且不会写入日志',
 test('分层处理云端空间读取失败，页面给出原因，日志只记一次', async ({ page }) => {
   await page.route('**/api/files/space', (route) => route.abort())
   await run(page, 'mountCloud')
-  await expect(page.getByTestId(ids.account.cloudUsed)).toContainText('连不上')
+  await expect(page.getByTestId(ids.account.cloudUsed)).toContainText(resources['zh-Hans'].account.cloud.offline)
   expect(JSON.parse(String(await run(page, 'log'))).events).toHaveLength(1)
 })
 test('分层处理插图读取失败，不产生未处理的拒绝', async ({ page }) => {
@@ -214,10 +215,15 @@ test('设置里换一类，内容滑进来的时候，弹窗外框不会多出�
   for (const section of (await sections.all()).reverse()) {
     // 动画只有 0.24 秒，停在刚开始、内容最靠下的那一刻再看
     const frame = await section.evaluate(async (button: HTMLElement) => {
+      const previous = new Set(document.getAnimations())
       button.click()
-      // 脚本触发的点击可能要到当前微任务结束才提交新面板。等浏览器准备绘制它再暂停动画。
-      await new Promise<void>((done) => requestAnimationFrame(() => done()))
-      const moving = document.getAnimations()
+      // WebKit 不一定在点击后的第一帧提交面板。只观察本次切换新建的入场动画。
+      const start = performance.now()
+      let moving: Animation[]
+      do {
+        await new Promise<void>((done) => requestAnimationFrame(() => done()))
+        moving = document.getAnimations().filter((a) => !previous.has(a) && a instanceof CSSAnimation && a.animationName === 'enter')
+      } while (!moving.length && performance.now() - start < 1500)
       for (const animation of moving) {
         animation.pause()
         animation.currentTime = 0
@@ -226,7 +232,7 @@ test('设置里换一类，内容滑进来的时候，弹窗外框不会多出�
       if (!paper) throw Error('paper')
       const scrolls = ['auto', 'scroll'].includes(getComputedStyle(paper).overflowY) && paper.scrollHeight > paper.clientHeight
       for (const animation of moving) animation.finish()
-      return { slides: moving.some((a) => a instanceof CSSAnimation && a.animationName === 'enter'), scrolls }
+      return { slides: moving.length > 0, scrolls }
     })
     expect(frame).toEqual({ slides: true, scrolls: false })
   }

@@ -23,8 +23,16 @@ const measure = (row: Locator) =>
     while (words.nextNode()) {
       const range = document.createRange()
       range.selectNodeContents(words.currentNode)
-      const rect = range.getBoundingClientRect()
-      if (rect.width) texts.push(rect)
+      for (const rect of range.getClientRects()) if (rect.width && rect.height) texts.push(rect)
+    }
+    // 同一行的中文、英文和数字可能使用不同字体，中心线有像素差。按实际字框是否重叠分行。
+    let lines = 0
+    let bottom = -Infinity
+    for (const rect of [...texts].sort((a, b) => a.top - b.top)) {
+      if (rect.top >= bottom) {
+        lines++
+        bottom = rect.bottom
+      } else bottom = Math.min(bottom, rect.bottom)
     }
     return {
       left: box.left,
@@ -38,7 +46,7 @@ const measure = (row: Locator) =>
       text: Math.min(...texts.map((t) => t.left)),
       textEnd: Math.max(...texts.map((t) => t.right)),
       textCenter: texts[0] ? texts[0].left + texts[0].width / 2 : 0,
-      lines: new Set(texts.map((t) => Math.round(t.top + t.height / 2))).size,
+      lines,
     }
   })
 
