@@ -169,7 +169,7 @@ export function PreviewMeaning({ book, at, open, chapter, sheet, phone }: { book
           <BookText as="b" lang={book.lang}>
             {[book.title, chapter !== book.title && chapter].filter(Boolean).join(' · ')}
           </BookText>
-          <IconButton testId={ids.shelf.excerptClose} label={t('common:action.close')} icon="close" onClick={sheet.close} />
+          {!phone && <IconButton testId={ids.shelf.excerptClose} label={t('common:action.close')} icon="close" onClick={sheet.close} />}
         </SheetHead>
         <SheetText data-testid={ids.shelf.excerptText} data-draggable={phone} {...(phone && drag)}>
           <BookText lang={book.lang}>{sentence?.text}</BookText>

@@ -32,11 +32,12 @@ test.describe('手机书架', () => {
     await s.excerptRead.click()
     await expect(app.reader.root).toHaveAttribute('data-id', 'yume')
   })
-  test('原句预览短拉回弹，从标题或正文下拉关闭，重开后仍能点关闭', async ({ app, page }) => {
+  test('原句预览不显示关闭按钮，短拉回弹，下拉或点遮罩关闭', async ({ app, page }) => {
     const s = app.shelf
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await s.passage.tap()
     await s.excerptHandle.tap({ trial: true })
+    await expect(s.excerptClose).toHaveCount(0)
     const top = () => s.excerpt.evaluate((el) => Math.round(el.getBoundingClientRect().top))
     const rest = await top()
     await s.drag(s.excerptHandle, 0, 24, async () => {
@@ -52,7 +53,8 @@ test.describe('手机书架', () => {
     await expect(s.openBook).toHaveAttribute('data-id', 'yume')
     await expect(page).toHaveURL(/\/$/)
     await s.passage.tap()
-    await s.excerptClose.tap()
+    await expect.poll(top).toBe(rest)
+    await page.touchscreen.tap(40, rest / 2)
     await expect(s.excerpt).toBeHidden()
   })
   test('原句预览长句先滚动，回到顶部再下拉才关闭', async ({ app }) => {
