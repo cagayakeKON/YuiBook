@@ -126,6 +126,14 @@ export function createPlayback(ports: PlaybackPorts) {
   let playing: string | null = null
   /** 正在念的这一句。放录音时是 null */
   let piece: Piece | null = null
+  const recordingListeners = new Set<(bookId: string, audioId: string) => void>()
+  let pendingRecording: { bookId: string; audioId: string } | null = null
+  function recordingStarted() {
+    if (!pendingRecording) return
+    const { bookId, audioId } = pendingRecording
+    pendingRecording = null
+    for (const listener of recordingListeners) listener(bookId, audioId)
+  }
   /** 正开着哪一本书的阅读画面 */
   let reading: string | null = null
   const canPlay = (bookId: string): boolean => reading === bookId || (ports.allowOutside?.() ?? true)
@@ -143,7 +151,10 @@ export function createPlayback(ports: PlaybackPorts) {
     if (cur.clip) {
       // 切词或重播时，上一段的 pause() 仍会回传 ended。只处理本次点读的事件。
       if (native.bookId !== '__clip__' || native.sentenceId !== `clip-${turn}`) return
-      if (native.playing) audible(true)
+      if (native.playing) {
+        audible(true)
+        if (!native.error && !native.ended && !native.buffering && !native.waitingGap) recordingStarted()
+      }
       if (native.ended || native.error || (cur.sounding && !native.playing && !native.waitingGap && !native.buffering && native.pauseReason)) stop()
       return
     }
@@ -162,11 +173,13 @@ export function createPlayback(ports: PlaybackPorts) {
     }
     const indexChanged = mappedIndex !== cur.index
     if (native.ended) {
+      pendingRecording = null
       set({ playing: false, sounding: false, waiting: false, ...(indexChanged ? { index: mappedIndex } : {}) })
       if (indexChanged && !cur.one) ports.onSentence(cur.bookId, mappedIndex)
       return
     }
     const nextPlaying = native.playing || native.waitingGap || Boolean(native.buffering)
+    if (native.playing && !native.buffering && !native.waitingGap && native.bookId === cur.bookId) recordingStarted()
     if (indexChanged || cur.playing !== nextPlaying || cur.waiting !== native.waitingGap || cur.sounding !== native.playing) {
       set({
         ...(indexChanged ? { index: mappedIndex } : {}),
@@ -188,6 +201,7 @@ export function createPlayback(ports: PlaybackPorts) {
     if (get().sounding !== sounding) set({ sounding })
   }
   function hush() {
+    pendingRecording = null
     audible(false)
     clearInterval(ticker)
     clearTimeout(timer)
@@ -235,7 +249,7 @@ export function createPlayback(ports: PlaybackPorts) {
     const { bookId, one } = get()
     withUrl(sound.url, me, (url) =>
       url
-        ? record(url, sound.from, me)
+        ? record(url, sound.from, me, sound)
         : fail('recording.missing', () => {
             if (bookId) playBook(bookId, index, { one })
           }),
@@ -322,26 +336,31 @@ export function createPlayback(ports: PlaybackPorts) {
   const reached = (at: number) => ports.audio.ended() || ports.audio.time() >= at - END_MARGIN
   function playFrom(url: string, from: number, me: number, onTime: () => void, meta?: Parameters<AudioPlayer['play']>[3]) {
     playing = url
+    const bookId = meta?.isClip ? get().clip?.bookId : get().bookId
+    pendingRecording = bookId && meta?.category === 'recording' && meta.fileId ? { bookId, audioId: meta.fileId } : null
     ports.audio.play(url, from, ports.options().rate, meta).then(
       () => {
         if (me !== turn) return
         audible(true)
         // Android 原生 Media3 负责时间线推进、跟读停顿与单句结束，不再启动竞争性的 JS 轮询定时器
-        if (!ports.audio.isNativeTimeline) watch(onTime)
+        if (!ports.audio.isNativeTimeline) {
+          watch(onTime)
+          recordingStarted()
+        }
       },
       (e: unknown) => {
         if (me === turn) broken(e)
       },
     )
   }
-  function record(url: string, from: number, me: number) {
+  function record(url: string, from: number, me: number, sound?: Sound) {
     const point = restart
     restart = null
     const { index, one } = get()
-    const segment = piece ?? track()?.sound?.(index)
+    const segment = sound ?? piece
     if (point && point.index === index && point.url === url && segment && point.at >= from && point.at < segment.to) from = point.at
     const meta = {
-      category: piece ? ('ai' as const) : ('recording' as const),
+      category: sound ? ('recording' as const) : ('ai' as const),
       fileId: segment?.fileId,
       version: segment?.version,
       playOnly: one,
@@ -497,6 +516,11 @@ export function createPlayback(ports: PlaybackPorts) {
 
   return {
     ...store,
+    /** 网页等 play() 成功，原生播放器等实际播放的回调。排队、缓冲和朗读都不算。 */
+    onRecordingStarted(listener: (bookId: string, audioId: string) => void) {
+      recordingListeners.add(listener)
+      return () => void recordingListeners.delete(listener)
+    },
     playBook,
     playBeside,
     playClip,

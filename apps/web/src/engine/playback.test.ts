@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { NativePlaybackSyncState } from '../platform/index.ts'
 import { type Aloud, type Clip, createPlayback, type PlaybackOptions, type Sound, type Track, usesVolumeKeys } from './playback.ts'
 
 /** 假的播放器：时间由测试推着走 */
 function fakeAudio() {
   let broken: (cause?: unknown) => void = () => undefined
+  let native: (state: NativePlaybackSyncState) => void = () => undefined
   const s = { url: '', at: 0, playing: false, rate: 1, ended: false, blocked: false, away: false, held: 0, plays: 0 }
   return {
     s,
@@ -28,6 +30,13 @@ function fakeAudio() {
     time: () => s.at,
     ended: () => s.ended,
     onTime: () => undefined,
+    onNativeSync(listener: typeof native) {
+      native = listener
+      return () => {
+        native = () => undefined
+      }
+    },
+    sync: (state: NativePlaybackSyncState) => native(state),
     onBroken(listener: (cause?: unknown) => void) {
       broken = listener
     },
@@ -142,6 +151,57 @@ test('短音、等待生成和句间停顿都保留调音量，暂停或播完�
   expect(waiting.audio.s.plays).toBe(0)
 })
 describe('有录音', () => {
+  const bookAudio: Track = { ...recorded, sound: (i) => (i < 2 ? { url: '/a.mp3', fileId: 'take-1', from: 2 * i, to: 2 * i + 2, timed: true } : null) }
+  test('只有实际播出的录音通知对齐提示，播放失败、迟到的回调和合成朗读都不算', async () => {
+    const { player, audio } = setup(bookAudio, () => ({ url: '/ai.mp3', fileId: 'speech', from: 0, to: 1 }))
+    const started = vi.fn()
+    const off = player.onRecordingStarted(started)
+    audio.s.blocked = true
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1)
+    audio.s.blocked = false
+    player.playBook('book', 1)
+    player.stop()
+    player.playBook('book', 2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(started).not.toHaveBeenCalled()
+    player.playBook('book', 1)
+    await vi.advanceTimersByTimeAsync(1)
+    player.playClip({ bookId: 'book', index: 0, text: '一句', lang: 'ja' })
+    await vi.advanceTimersByTimeAsync(1)
+    off()
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(started.mock.calls).toEqual([
+      ['book', 'take-1'],
+      ['book', 'take-1'],
+    ])
+  })
+  test('原生播放器接受请求或仍在缓冲时不算播出，只有当前录音第一次出声才通知', async () => {
+    const { player, audio } = setup(bookAudio)
+    Object.assign(audio, { isNativeTimeline: true })
+    const started = vi.fn()
+    player.onRecordingStarted(started)
+    const state = { bookId: 'book', sentenceIndex: 0, sentenceId: 's1', position: 0, playing: true, waitingGap: false, ended: false }
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1)
+    audio.sync({ ...state, playing: false, buffering: true })
+    audio.sync({ ...state, waitingGap: true })
+    audio.sync({ ...state, bookId: 'other' })
+    audio.sync({ ...state, playing: false, error: 'failed' })
+    audio.sync(state)
+    expect(started).not.toHaveBeenCalled()
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1)
+    audio.sync({ ...state, playing: false, ended: true })
+    audio.sync(state)
+    expect(started).not.toHaveBeenCalled()
+    player.playBook('book', 0)
+    await vi.advanceTimersByTimeAsync(1)
+    audio.sync(state)
+    audio.sync(state)
+    expect(started.mock.calls).toEqual([['book', 'take-1']])
+  })
   test.each(['book', 'clip'])('取录音地址失败，%s 停下告知用户，不启动付费朗读', async (mode) => {
     const { player, errors, spoken } = setup(withSounds([[0, 1, Promise.reject(new Error('disk'))]]))
     if (mode === 'book') player.playBook('book', 0)

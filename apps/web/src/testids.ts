@@ -536,6 +536,7 @@ export const ids = {
     dialogStatus: 'sound-recording-status',
     dialogCancel: 'sound-recording-cancel',
     dialogSubmit: 'sound-recording-submit',
+    setup: 'sound-recording-key-button',
     pickSound: 'sound-recording-pick',
     pickLyrics: 'sound-lyrics-pick',
     clearLyrics: 'sound-lyrics-clear',

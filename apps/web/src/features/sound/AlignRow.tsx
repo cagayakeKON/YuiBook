@@ -59,7 +59,7 @@ export function AlignRow({ book, recording, onOpen }: { book: Book; recording: R
   if (!alignable(book)) return null
   const cost = hearCost(recording.duration)
   return (
-    <Root data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book.id))}>
+    <Root data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book))}>
       <Icon name="audio" />
       <span>
         {t(count ? 'align.again' : 'align.row')}
