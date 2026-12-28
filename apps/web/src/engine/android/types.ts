@@ -65,6 +65,7 @@ export interface SerializableAlignItem {
 }
 
 export interface NativeHandoffRecord extends NativeHandoffRow {
+  pausedForUpdate?: boolean
   explainItems?: SerializableExplainItem[]
   speechItems?: SerializableSpeechItem[]
   alignItems?: SerializableAlignItem[]

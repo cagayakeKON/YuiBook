@@ -789,17 +789,20 @@ test.describe('手机独立设置新界面', () => {
   })
 
   test('底部面板跟着手指：没拉够回到原处，拉够了才关，再打开还在原处', async ({ app, page }) => {
+    // iPad 全屏用宽屏调色器，切到分屏宽度才会显示可拖动的底部面板。
+    await page.setViewportSize({ width: 390, height: 844 })
     await app.start('/settings')
     await app.settings.colors.click()
     const top = async () => Math.round((await app.settings.sheet.boundingBox())?.y ?? Number.NaN)
     const rest = await top()
     const handle = await app.settings.sheetHandle.boundingBox()
     if (!handle) throw new Error('missing sheet handle')
-    const x = handle.x + handle.width / 2
-    const pull = async (far: number) => {
+    const pull = async (far: number, offset = 0) => {
+      // 避免 WebKit 将连续两次从同一点按下识别成双击拖选。
+      const x = handle.x + handle.width / 2 + offset
       await page.mouse.move(x, handle.y + 6)
       await page.mouse.down()
-      await page.mouse.move(x, handle.y + 6 + far)
+      await page.mouse.move(x, handle.y + 6 + far, { steps: 5 })
       expect(await top()).toBe(rest + far)
       // 慢慢拉，只看拉了多远
       await page.waitForTimeout(250)
@@ -808,7 +811,7 @@ test.describe('手机独立设置新界面', () => {
     await pull(50)
     await expect.poll(top).toBe(rest)
     await expect(app.settings.sheet).toBeVisible()
-    await pull(120)
+    await pull(120, 20)
     await expect(app.settings.sheet).toBeHidden()
     await app.settings.colors.click()
     await expect.poll(top).toBe(rest)

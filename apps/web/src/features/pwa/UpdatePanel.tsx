@@ -4,20 +4,20 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { checkUpdates, type UpdateState, updateNow, updates } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { role } from '../../theme/index.ts'
+import { radius, role, typeSize } from '../../theme/index.ts'
 import { Button, Dialog } from '../../ui/index.ts'
 
 const Card = styled('section')({
   marginBlock: '20px 12px',
   padding: '18px 20px',
-  borderRadius: 20,
+  borderRadius: radius.field,
   background: role('surface-container-low'),
   color: role('on-surface'),
-  '& h3': { margin: '0 0 12px', fontSize: 17, fontWeight: 600 },
+  '& h3': { margin: '0 0 12px', fontSize: typeSize.body, fontWeight: 600 },
   '& dl': { margin: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', rowGap: 6 },
   '& dd': { margin: 0, textAlign: 'end', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
 })
-const Detail = styled('div')({ fontSize: 14, lineHeight: 1.6, color: role('on-surface-variant'), overflowWrap: 'anywhere', '& p': { marginBlock: '10px 4px' }, '& progress': { display: 'block', width: '100%', accentColor: role('primary') } })
+const Detail = styled('div')({ fontSize: typeSize.caption, lineHeight: 1.6, color: role('on-surface-variant'), overflowWrap: 'anywhere', '& p': { marginBlock: '10px 4px' }, '& progress': { display: 'block', width: '100%', accentColor: role('primary') } })
 const Actions = styled('div')({ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 12 })
 const mb = (n: number) => (n / 1048576).toFixed(1)
 const postponeKey = 'yuibook.defer.'

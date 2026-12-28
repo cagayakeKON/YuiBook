@@ -74,6 +74,11 @@ async function webCheck(manual: boolean) {
   await pwa.checkUpdate?.(manual)
   const end = Date.now() + 30000
   while (reg.installing && Date.now() < end) await delay(120)
+  // 等待浏览器检查或安装新缓存时，设备可能已离线。
+  if (!navigator.onLine) {
+    stage('offline')
+    return
+  }
   const response = await fetch('/yuibook-update.json', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) })
   if (!response.ok) throw new Error('update.unconfirmed')
   const meta: WebRelease = await response.json()

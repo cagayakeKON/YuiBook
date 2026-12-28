@@ -360,10 +360,9 @@ export async function handoffNativeTransfer(params: {
     if (st?.exists) {
       if (st.status === 'paused') {
         if (Number.isFinite(st.doneBytes)) params.restored?.(st.doneBytes)
-        const marker = 'yuibook.update.transfer.' + SPACE + '.' + existing.nativeJobId
-        if (!params.resumePaused && !localStorage.getItem(marker)) return { state: 'paused', nativeJobId: existing.nativeJobId }
+        if (!params.resumePaused && !existing.pausedForUpdate) return { state: 'paused', nativeJobId: existing.nativeJobId }
         await nativeTransfer.resume(existing.nativeJobId, SPACE)
-        localStorage.removeItem(marker)
+        if (existing.pausedForUpdate) await saveHandoff({ ...existing, pausedForUpdate: false })
         return { state: 'waiting', nativeJobId: existing.nativeJobId }
       }
       if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
@@ -453,7 +452,13 @@ export async function waitNativeTransfer(nativeJobId: string, running: () => boo
         progress?.(last, stage)
       },
       async stop() {
-        if (queue.updating()) localStorage.setItem('yuibook.update.transfer.' + SPACE + '.' + nativeJobId, '1')
+        if (queue.updating()) {
+          const handoff = await getHandoff(nativeJobId)
+          const status = await nativeTransfer.getStatus(nativeJobId, SPACE, handoff?.inputDigest)
+          if (handoff && handoff.space === SPACE && status?.exists && status.status !== 'paused') {
+            await saveHandoff({ ...handoff, pausedForUpdate: true })
+          }
+        }
         await nativeTransfer.pause(nativeJobId, SPACE)
         return { status: 'paused' }
       },
