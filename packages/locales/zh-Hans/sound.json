@@ -147,6 +147,7 @@
   "download": "下载录音，{{size, megabytes}} MB",
   "downloadHint": "没有网络时也能听",
   "chapterTotal": "本章总时长",
+  "recordingTotal": "录音总时长",
   "fileTotal": "录音总长 {{time}}",
   "playback": "播放方式",
   "manage": "管理录音",

@@ -668,6 +668,8 @@ export class Reader extends Base {
     previous: this.get(ids.sound.previous),
     rail: this.get(ids.sound.rail),
     clock: this.get(ids.sound.time),
+    total: this.get(ids.sound.total),
+    previewTime: this.get(ids.sound.previewTime),
     rate: this.get(ids.sound.rate),
     rateOption: (rate: number) => this.get(ids.sound.rateOption, String(rate)),
     voice: (v: 'recording' | 'ai') => this.get(ids.sound.voice, v),

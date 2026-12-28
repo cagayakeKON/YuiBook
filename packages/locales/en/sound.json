@@ -157,6 +157,7 @@
   "download": "Download recording, {{size, megabytes}} MB",
   "downloadHint": "Listen without internet",
   "chapterTotal": "Chapter length",
+  "recordingTotal": "Recording length",
   "fileTotal": "Recording length {{time}}",
   "playback": "Playback",
   "manage": "Manage recording",

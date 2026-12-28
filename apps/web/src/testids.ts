@@ -504,6 +504,8 @@ export const ids = {
     toggle: 'sound-play-button',
     next: 'sound-next-button',
     time: 'sound-time-text',
+    total: 'sound-total-text',
+    previewTime: 'sound-preview-time-text',
     rail: 'sound-timeline-slider',
     rate: 'sound-rate-button',
     loop: 'sound-loop-button',
