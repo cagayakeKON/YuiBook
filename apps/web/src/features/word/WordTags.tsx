@@ -1,4 +1,5 @@
 import type { WordInBook } from '@yuibook/languages'
+import { wordTableComing } from '../../engine/text/facts.ts'
 import { termsOf } from '../../i18n/terms.ts'
 import { ids } from '../../testids.ts'
 import { ShortTerm } from '../../ui/index.ts'
@@ -16,5 +17,5 @@ export function WordTags({ lang, native, word }: { lang: string; native: string 
   const accent = facts.accent?.length ? facts.accent : null
   if (facts.broken || (!name && !accent)) return null
   const parts = [...(name ? [{ id: 'word', text: name }] : []), ...(accent ? [{ id: 'accent', text: accent.join('·') }] : [])]
-  return <ShortTerm testId={ids.word.tags} lang={terms.lang} parts={parts} spoken={terms.full(tagged, accent)} />
+  return <ShortTerm early={wordTableComing(lang)} testId={ids.word.tags} lang={terms.lang} parts={parts} spoken={terms.full(tagged, accent)} />
 }

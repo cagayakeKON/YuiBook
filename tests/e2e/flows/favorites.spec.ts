@@ -1065,3 +1065,19 @@ test('手机显示设置：隐藏释义保留原句与详情，两种栏数独�
   await f.columns(1)
   await expect(row.locator('.context')).toBeVisible()
 })
+
+test('重点复习：提示条停在两个判定按钮上面，不盖住它们', async ({ app }) => {
+  const f = app.favorites
+  await f.conceal.click()
+  await f.reviewFlag('瓜実顔').click()
+  await f.item('判然').click({ button: 'right' })
+  await f.menuItem('Remove').click()
+  await expect(app.toast).toBeVisible()
+  await f.focusReview.click()
+  await expect
+    .poll(async () => {
+      const [notice, button] = await Promise.all([app.toast.boundingBox(), f.reviewKnown.boundingBox()])
+      return !!notice && !!button && notice.y + notice.height + 8 <= button.y
+    })
+    .toBe(true)
+})

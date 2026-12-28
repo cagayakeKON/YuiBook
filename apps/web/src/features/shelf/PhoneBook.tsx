@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, bodyOf, excerpt, percentOf, stripLengths, usesRecording } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Icon, IconButton, Popup, Pressable, Strip, useMenu, useSheetDrag } from '../../ui/index.ts'
+import { BookText, Button, Icon, IconButton, Popup, Pressable, Strip, useMenu } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
 import { bookActions } from './actions.ts'
 import { Carousel } from './Carousel.tsx'
@@ -77,18 +77,9 @@ const SheetHead = styled('div')({
   minHeight: 60,
   gap: 8,
   '& b': { flex: 1, ...ellipsis },
-  '&[data-draggable]': {
-    position: 'relative',
-    flexShrink: 0,
-    paddingTop: 12,
-    touchAction: 'none',
-    userSelect: 'none',
-    WebkitUserSelect: 'none',
-    cursor: 'grab',
-    '&::before': { content: '""', position: 'absolute', inset: '9px 0 auto', margin: 'auto', width: 36, height: 4, borderRadius: corner.capsule, background: role('outline-variant') },
-  },
+  '&[data-phone]': { flexShrink: 0, paddingTop: 12, userSelect: 'none', WebkitUserSelect: 'none' },
 })
-const SheetText = styled('div')({ overflowY: 'auto', overflowWrap: 'anywhere', paddingBlock: 12, marginBottom: 18, fontSize: typeSize.titleMedium, lineHeight: 1.75, '&[data-draggable]': { overscrollBehaviorY: 'contain' }, '& p': { fontSize: typeSize.body, color: role('on-surface-variant'), marginTop: 18 } })
+const SheetText = styled('div')({ overflowY: 'auto', overflowWrap: 'anywhere', paddingBlock: 12, marginBottom: 18, fontSize: typeSize.titleMedium, lineHeight: 1.75, overscrollBehaviorY: 'contain', '& p': { fontSize: typeSize.body, color: role('on-surface-variant'), marginTop: 18 } })
 
 export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
   const { t } = useTranslation(['shelf', 'common'])
@@ -140,7 +131,6 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
 
 export function PreviewMeaning({ book, at, open, chapter, sheet, phone }: { book: Book; at: number; open(): void; chapter: string; sheet: ReturnType<typeof useMenu>; phone?: boolean }) {
   const { t } = useTranslation(['shelf', 'common'])
-  const drag = useSheetDrag(sheet.close, 'scroll')
   const show = useShelf((s) => s.translation)
   const parts = excerpt(book, at).flatMap((p) => p.parts)
   const part = parts.find((p) => p.when === 'here') ?? parts[0]
@@ -165,13 +155,13 @@ export function PreviewMeaning({ book, at, open, chapter, sheet, phone }: { book
       </Meaning>
 
       <Popup control={sheet} label={t('original')} testId={ids.shelf.excerpt} phoneSheet="content">
-        <SheetHead data-testid={phone ? ids.shelf.excerptHandle : undefined} data-draggable={phone} {...(phone && drag)}>
+        <SheetHead data-testid={phone ? ids.shelf.excerptHandle : undefined} data-phone={phone}>
           <BookText as="b" lang={book.lang}>
             {[book.title, chapter !== book.title && chapter].filter(Boolean).join(' · ')}
           </BookText>
           {!phone && <IconButton testId={ids.shelf.excerptClose} label={t('common:action.close')} icon="close" onClick={sheet.close} />}
         </SheetHead>
-        <SheetText data-testid={ids.shelf.excerptText} data-draggable={phone} {...(phone && drag)}>
+        <SheetText data-testid={ids.shelf.excerptText}>
           <BookText lang={book.lang}>{sentence?.text}</BookText>
           {meaning && show && <p>{meaning}</p>}
         </SheetText>

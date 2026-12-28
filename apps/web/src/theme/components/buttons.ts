@@ -1,7 +1,7 @@
 import type { Components, Theme } from '@mui/material/styles'
-import { hideScrollbar, hitArea, stateLayer, wellColor } from '../mixins.ts'
+import { hideScrollbar, hitArea, raised, stateFade, stateLayer, wellColor } from '../mixins.ts'
 import { role } from '../roles.ts'
-import { elevation, motion, radius } from '../tokens.ts'
+import { motion, radius } from '../tokens.ts'
 
 /**
  * 深色块（hero）里的按钮要换颜色。深色块自己写好这几个变量，
@@ -32,7 +32,7 @@ export const buttons: Components<Theme> = {
         flex: 'none',
         borderRadius: radius.outer,
         whiteSpace: 'nowrap',
-        transition: `border-radius .2s ${motion.ease}`,
+        transition: `border-radius .2s ${motion.ease}, ${stateFade}`,
         ...hitArea(4),
         '&:active': { ...((stateLayer['&:active'] as object) ?? {}), borderRadius: 14 },
         '&.Mui-disabled': disabled,
@@ -89,7 +89,7 @@ export const buttons: Components<Theme> = {
   // 分段选择：一条底，选中的一段浮起来
   MuiToggleButtonGroup: {
     styleOverrides: {
-      root: { gap: 2, padding: 4, borderRadius: 22, background: wellColor, maxWidth: '100%', overflow: 'auto hidden', ...hideScrollbar, '& .MuiToggleButtonGroup-grouped': { borderRadius: 18, border: 0, margin: 0 } },
+      root: { gap: 2, padding: 4, borderRadius: 22, isolation: 'isolate', background: wellColor, maxWidth: '100%', overflow: 'auto hidden', ...hideScrollbar, '& .MuiToggleButtonGroup-grouped': { borderRadius: 18, border: 0, margin: 0 } },
     },
   },
   MuiToggleButton: {
@@ -103,15 +103,15 @@ export const buttons: Components<Theme> = {
         border: 0,
         whiteSpace: 'nowrap',
         color: role('on-surface-variant'),
-        transition: 'background-color .2s',
+        transition: `background-color .2s, color .2s, ${stateFade}`,
         ...hitArea(4, 0),
         // 中文以外的字长，收紧一点才放得下
         '&:not(:lang(zh))': { padding: '0 8px' },
         '&:hover': { backgroundColor: 'transparent' },
         '&.Mui-selected, &.Mui-selected:hover': {
-          backgroundColor: `light-dark(${role('paper')}, ${role('surface-container-highest')})`,
+          backgroundColor: 'transparent',
           color: role('on-surface'),
-          boxShadow: elevation.low,
+          '&::before': raised,
         },
       }),
     },
@@ -125,7 +125,7 @@ export const buttons: Components<Theme> = {
         borderRadius: 18,
         color: role('on-surface-variant'),
         backgroundColor: role('surface-container-high'),
-        transition: 'background-color .2s, color .2s',
+        transition: `background-color .2s, color .2s, ${stateFade}`,
         ...hitArea(4),
         '&[aria-pressed=true]': { backgroundColor: role('primary'), color: role('on-primary') },
         '&.MuiChip-clickable:hover': { backgroundColor: role('surface-container-high') },

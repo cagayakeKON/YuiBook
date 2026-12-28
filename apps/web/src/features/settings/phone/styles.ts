@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { corner, elevation, ellipsis, hideScrollbar, hitArea, motion, PHONE_TABS_SPACE, phonePaper, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden, wellColor } from '../../../theme/index.ts'
+import { corner, ellipsis, hideScrollbar, PHONE_TABS_SPACE, phonePaper, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden } from '../../../theme/index.ts'
 import { Pressable } from '../../../ui/index.ts'
 import { phoneHeading, rule } from '../parts.tsx'
 
@@ -97,15 +97,6 @@ export const PhoneMain = styled('main')({
     paddingBottom: 108,
     scrollPaddingBottom: 108,
   },
-  '@media (prefers-reduced-motion: no-preference)': {
-    '&[data-settings-detail]': {
-      animation: `phone-settings-in .18s ${motion.ease}`,
-    },
-  },
-  '@keyframes phone-settings-in': {
-    from: { opacity: 0.4, transform: 'translateX(5px)' },
-    to: { opacity: 1, transform: 'none' },
-  },
 })
 
 export const GroupLabel = styled('h2')({ ...phoneHeading, padding: '7px 0 0', minHeight: 34 })
@@ -191,58 +182,6 @@ export const RowName = styled('span')({
   '& > small[data-bad]': {
     color: role('error'),
     fontWeight: 500,
-  },
-})
-
-export const SegGroup = styled('div')({
-  display: 'inline-flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  background: wellColor,
-  borderRadius: corner.pill,
-  padding: 3,
-  maxWidth: '100%',
-  '&[data-full]': {
-    display: 'flex',
-    width: '100%',
-  },
-})
-
-export const SegButton = styled(Pressable)({
-  '&&': {
-    position: 'relative',
-    minWidth: 44,
-    minHeight: 36,
-    padding: '4px 10px',
-    borderRadius: corner.compactPanel,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    textAlign: 'center',
-    fontSize: typeSize.captionSmall,
-    lineHeight: '18px',
-    fontWeight: 400,
-    color: role('on-surface-variant'),
-    whiteSpace: 'normal',
-    overflowWrap: 'anywhere',
-    ...hitArea(4, 0),
-    '@media (max-width: 362px)': {
-      paddingInline: 8,
-    },
-  },
-  '[data-full] > &&': {
-    flex: '1 1 0',
-    paddingInline: 6,
-  },
-  '&&[aria-pressed=true]': {
-    background: `light-dark(${role('paper')}, ${role('surface-container-highest')})`,
-    color: role('on-surface'),
-    fontWeight: 600,
-    boxShadow: elevation.low,
-  },
-  '&&.Mui-focusVisible': {
-    outline: `2px solid ${role('primary')}`,
-    outlineOffset: -1,
   },
 })
 

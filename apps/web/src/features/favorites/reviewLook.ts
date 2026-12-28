@@ -2,6 +2,9 @@ import { styled } from '@mui/material/styles'
 import { corner, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize } from '../../theme/index.ts'
 import { quiet, RULE } from './look.ts'
 
+/** 够宽时左边列出本轮的单词 */
+export const LISTED = '(min-width: 900px)'
+
 export const ReviewEntry = styled('div')({
   display: 'flex',
   alignItems: 'center',
@@ -63,7 +66,7 @@ export const Screen = styled('div')(({ theme }) => ({
     '& [data-past]': { color: quiet },
     '& [aria-current=true]': { background: role('primary-container'), color: role('on-primary-container'), fontWeight: 650, '& small': { color: 'inherit' } },
   },
-  '@media (min-width: 900px)': { '& aside': { display: 'block' } },
+  [`@media ${LISTED}`]: { '& aside': { display: 'block' } },
   '& main': { minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, background: role('paper'), borderRadius: corner.surface, overflow: 'hidden' },
   '& .progress': {
     flex: 'none',

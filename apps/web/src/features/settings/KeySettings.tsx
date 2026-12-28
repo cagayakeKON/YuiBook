@@ -276,7 +276,7 @@ const KeyGrid = styled('div')({
   gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))',
   gap: 18,
   alignItems: 'start',
-  '& > div': { background: role('surface-container-low'), padding: 20, borderRadius: corner.panel },
+  '& > div': { padding: 20, borderRadius: corner.panel },
   '& .head b': { fontSize: typeSize.subtitle },
   '& .use': { marginTop: 12, paddingTop: 12, borderTop: '1px solid ' + role('outline-variant') },
 })

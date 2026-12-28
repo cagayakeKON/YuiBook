@@ -43,14 +43,8 @@ const AddBody = styled('div')({
       margin: 0,
       border: 0,
       boxShadow: 'none',
-      transition: 'background-color .18s, color .18s',
       '&:first-of-type': { flex: 1.4 },
-      '&[aria-pressed=true]': {
-        boxShadow: 'none',
-        background: role('primary-container'),
-        color: role('primary'),
-        fontWeight: 650,
-      },
+      '&[aria-pressed=true]': { fontWeight: 600 },
     },
   },
   '& .fav-input': {

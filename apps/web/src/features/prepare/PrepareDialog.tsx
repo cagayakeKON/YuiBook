@@ -48,7 +48,7 @@ const Sum = styled('p')({
   lineHeight: '20px',
   color: role('on-surface-variant'),
   fontVariantNumeric: 'tabular-nums',
-  '& > span': { display: 'block', textWrap: 'balance' },
+  '& > span': { display: 'block', textWrap: 'pretty' },
   '& > b': { display: 'block', textWrap: 'balance', fontSize: typeSize.body, lineHeight: '24px', fontWeight: 500, color: role('on-surface') },
 })
 
@@ -177,9 +177,8 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
               ) : picked.length > 0 ? (
                 <>
                   <b>{again ? t('again.cost', { money: money(total) }) : money(total)}</b>
-                  <span>{t('sum', { chapters: picked.length, count })}</span>
-                  <span>{t('work', { explanations: explain.left, readings: speech.left })}</span>
-                  {parts && <span>{t('cost.parts', parts)}</span>}
+                  <span>{[t('sum', { chapters: picked.length, count }), parts && t('cost.parts', parts)].filter(Boolean).join(t('row.and'))}</span>
+                  {kinds.length > 1 && explain.left !== speech.left && <span>{t('work', { explanations: explain.left, readings: speech.left })}</span>}
                   <span>{t(again ? 'again.send' : 'send')}</span>
                 </>
               ) : kinds.length ? (

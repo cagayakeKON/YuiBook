@@ -2,14 +2,15 @@ import MuiDialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import Grow from '@mui/material/Grow'
+import Fade from '@mui/material/Fade'
 import { styled } from '@mui/material/styles'
 import type { TransitionProps } from '@mui/material/transitions'
-import { type FormEvent, forwardRef, type ReactElement, type ReactNode, useEffect, useId } from 'react'
+import { cloneElement, type FormEvent, forwardRef, type ReactElement, type ReactNode, useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { partOf } from '../testids.ts'
 import { motion, role, SAFE_TOP, typeSize } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
+import { useIsLeaving } from './Leaving.tsx'
 import { withdrawAside } from './Toast.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 import { usePopupColors } from './usePageColors.ts'
@@ -121,9 +122,16 @@ interface Common {
   aside?: ReactNode
   children: ReactNode
 }
-/** Android Material 3 Emphasized 缩放淡入/淡出转场 */
-const NativeDialogTransition = forwardRef(function NativeDialogTransition(props: TransitionProps & { children: ReactElement }, ref: React.Ref<unknown>) {
-  return <Grow ref={ref} easing={{ enter: motion.arrive, exit: motion.leave }} {...props} />
+/**
+ * 弹窗的退场。进场写在主题里（settle）。关上时先告诉里面的纸（data-closing）往下沉一点，
+ * 整块到最后才淡掉，后面的字不会和弹窗的字叠在一起
+ */
+export const Settle = forwardRef(function Settle({ children, ...props }: TransitionProps & { children: ReactElement<{ 'data-closing'?: string | undefined }> }, ref: React.Ref<unknown>) {
+  return (
+    <Fade ref={ref} easing={{ exit: motion.leave }} {...props}>
+      {cloneElement(children, { 'data-closing': props.in ? undefined : '' })}
+    </Fade>
+  )
 })
 
 export function Dialog({ testId, open, abovePopup, title, description, onClose, onSubmit, size = 'medium', extra, aside, actions, closeId, children }: DialogProps) {
@@ -140,16 +148,7 @@ export function Dialog({ testId, open, abovePopup, title, description, onClose, 
     onSubmit?.()
   }
   return (
-    <MuiDialog
-      style={usePopupColors()}
-      open={open}
-      onClose={onClose}
-      size={size}
-      aria-labelledby={id}
-      data-testid={testId}
-      sx={abovePopup ? (theme) => ({ zIndex: theme.zIndex.snackbar + 2 }) : undefined}
-      {...(size === 'card' && { transitionDuration: { enter: 280, exit: 180 }, slots: { transition: NativeDialogTransition }, slotProps: { backdrop: { transitionDuration: { enter: 220, exit: 150 } } } })}
-    >
+    <MuiDialog style={usePopupColors()} open={open} onClose={onClose} size={size} aria-labelledby={id} data-testid={testId} sx={abovePopup ? (theme) => ({ zIndex: theme.zIndex.snackbar + 2 }) : undefined} slots={{ transition: Settle }}>
       <Form noValidate autoComplete="off" data-aside={aside ? '' : undefined} onSubmit={submit}>
         {aside && <div className="aside">{aside}</div>}
         <DialogTitle id={id} sx={closeId ? { paddingRight: '76px' } : {}}>
@@ -189,10 +188,12 @@ export function Dialog({ testId, open, abovePopup, title, description, onClose, 
   )
 }
 
+/** 占满整个画面的一层，从右边进来。外面包一层 Leaving，关上时就退回右边 */
 export function FullPageDialog({ testId, label, children, onClose }: { testId: string; label: string; children: ReactNode; onClose(): void }) {
-  useBackLayer(true, onClose)
+  const open = !useIsLeaving()
+  useBackLayer(open, onClose)
   return (
-    <MuiDialog style={usePopupColors()} open fullScreen onClose={onClose} slotProps={{ paper: { 'aria-label': label, sx: { margin: 0, width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0 } } }} data-testid={testId}>
+    <MuiDialog style={usePopupColors()} open={open} fullScreen onClose={onClose} slots={{ transition: Settle }} slotProps={{ paper: { 'aria-label': label, sx: { margin: 0, width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0 } } }} data-testid={testId}>
       {children}
     </MuiDialog>
   )

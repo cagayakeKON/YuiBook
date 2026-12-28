@@ -32,7 +32,7 @@ export function RowMenu({ v, control, onOpen, onSelect }: RowMenuProps) {
       groups={[
         [
           { testId: ids.favorites.menuDetails, icon: 'chevronRight', label: t('details'), onSelect: () => onOpen(v) },
-          v.kind === 'word' ? { testId: ids.favorites.menuReview, icon: 'bookmark', label: t(v.record.review ? 'practice.remove' : 'practice.add'), onSelect: () => run(setWordReview({ id: v.id, review: !v.record.review })) } : null,
+          v.kind === 'word' ? { testId: ids.favorites.menuReview, icon: 'finish', label: t(v.record.review ? 'practice.remove' : 'practice.add'), onSelect: () => run(setWordReview({ id: v.id, review: !v.record.review })) } : null,
           edit,
           tag,
           copy,

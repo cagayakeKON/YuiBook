@@ -65,7 +65,7 @@ const Rows = styled('ul')(({ theme }) => ({
   [theme.breakpoints.down('sm')]: { columnGap: 20, '--tall': '69px', '&[data-columns="2"]': { '--tall': '117px' } },
   '@media (max-width:375px)': { columnGap: 18 },
 }))
-const Hint = styled('p')({ margin: 0, padding: '9px 3px 5px', fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant'), borderBottom: `1px solid ${RULE}` })
+const Hint = styled('p')(({ theme }) => ({ margin: 0, padding: '9px 3px 5px', fontSize: typeSize.captionSmall, lineHeight: '20px', color: role('on-surface-variant'), borderBottom: `1px solid ${RULE}`, [theme.breakpoints.down('sm')]: { margin: '0 var(--inset)', paddingInline: 0 } }))
 
 // 列表末尾提前排好约两屏。直接滚到最下面时，避免 WebKit 补画以后又把看着的推到屏幕外。
 const EAGER_TAIL = 24

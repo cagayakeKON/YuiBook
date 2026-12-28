@@ -4,7 +4,7 @@ import { Button, Dialog } from '../../ui/index.ts'
 import { lastSource } from './useSave.ts'
 export function LastSourceDialog() {
   const { open, value } = lastSource.use()
-  const { t } = useTranslation(['favorites', 'common'])
+  const { t } = useTranslation('favorites')
   if (!value) return null
   return (
     <Dialog
@@ -19,7 +19,7 @@ export function LastSourceDialog() {
       actions={
         <>
           <Button testId={ids.favorites.lastCancel} onClick={lastSource.close}>
-            {t('common:action.cancel')}
+            {t('lastKeep')}
           </Button>
           <Button testId={ids.favorites.lastConfirm} type="submit" variant="filled">
             {t('menu.remove')}

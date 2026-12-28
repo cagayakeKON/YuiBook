@@ -1,5 +1,5 @@
 import type { Components, Theme } from '@mui/material/styles'
-import { hideScrollbar } from '../mixins.ts'
+import { fadeAbove, hideScrollbar } from '../mixins.ts'
 import { role } from '../roles.ts'
 import { elevation, motion, PHONE_TABS_HEIGHT, radius, SAFE_BOTTOM, SAFE_TOP, scrim } from '../tokens.ts'
 
@@ -12,8 +12,9 @@ export const surfaces: Components<Theme> = {
     styleOverrides: { root: { backgroundColor: scrim, variants: [{ props: { invisible: true }, style: { backgroundColor: 'transparent' } }] } },
   },
   MuiDialog: {
-    // 面板自己的进场写在下面的 paper 里。后面的灰和它一起深下来，不是一下全黑
-    defaultProps: { transitionDuration: { enter: 0, exit: 120 }, slotProps: { backdrop: { transitionDuration: { enter: 200, exit: 120 } } } },
+    // 面板自己的进场写在下面的 paper 里。后面的灰和它一起深下来，不是一下全黑。
+    // 退场由 ui/Dialog 的 Settle 做：先往下沉一点，最后才淡掉
+    defaultProps: { transitionDuration: { enter: 0, exit: 140 }, slotProps: { backdrop: { transitionDuration: { enter: 200, exit: 160 } } } },
     styleOverrides: {
       paper: ({ theme }) => ({
         margin: 16,
@@ -23,8 +24,11 @@ export const surfaces: Components<Theme> = {
         borderRadius: radius.outer,
         backgroundColor: role('surface-container-low'),
         boxShadow: elevation.float,
-        animation: `enter .3s ${motion.ease}`,
+        animation: `settle .3s ${motion.ease}`,
+        '[data-closing] > &': { transform: 'translateY(8px)', transition: `transform .14s ${motion.leave}` },
         variants: [
+          // 占满屏幕的是往里走一层，不是盖上一张卡
+          { props: { fullScreen: true }, style: { animation: `deeper .26s ${motion.ease}`, '[data-closing] > &': { transform: 'translateX(24px)' } } },
           { props: { size: 'small' }, style: { width: 'min(460px, calc(100vw - 32px))' } },
           {
             props: { size: 'form' },
@@ -70,7 +74,8 @@ export const surfaces: Components<Theme> = {
               width: 'min(414px, calc(100vw - 36px))',
               borderRadius: 27,
               backgroundColor: role('paper'),
-              animation: 'none',
+              animation: `settle-card .24s ${motion.ease}`,
+              '[data-closing] > &': { transform: 'scale(.97)' },
               [theme.breakpoints.down('sm')]: {
                 width: 'min(414px, calc(100vw - 36px))',
                 margin: 12,
@@ -230,6 +235,8 @@ export const surfaces: Components<Theme> = {
         padding: `0 12px ${SAFE_BOTTOM}`,
         backgroundColor: role('paper'),
         '&::before': { content: '""', position: 'absolute', inset: '0 20px auto', height: 1, background: role('outline-variant'), opacity: 0.45 },
+        // 内容滚到下面时慢慢变淡，一行字不会被导航切成两半
+        '&::after': fadeAbove(role('paper')),
       },
     },
   },

@@ -10,6 +10,8 @@ const registered = Object.fromEntries(FADING.map((r) => [`@property --${r}`, { s
 
 export const globalStyles: CSSObject = {
   ...registered,
+  // 登记成百分比，指着、按下的那层颜色才能慢慢变。子元素要接着用，所以往下传
+  '@property --state': { syntax: '"<percentage>"', inherits: 'true', initialValue: '0%' },
   '@font-face': { fontFamily: '"Chinese Marks"', src: `url("${marks}") format("woff2")`, fontWeight: '100 900', fontDisplay: 'swap', unicodeRange: 'U+201C-201D,U+2026' },
   ':root:lang(zh)': { '--marks': '"Chinese Marks"' },
   ':root': { colorScheme: 'light dark', backgroundColor: role('surface'), ...shapeVars, ...colorVars(SEED), ...chartVars, '--shape': 'var(--shape-sunny)' },
@@ -23,6 +25,8 @@ export const globalStyles: CSSObject = {
   // 写在 :root 上会往下传，换一次位置，一整章的字都要重算样式、重新排版（WebKit 上 50 到 150 毫秒）
   ':root[data-toast=page] [data-toast-room]': { '--toast-base': '24px' },
   ':root[data-toast=page-bar] [data-toast-room]': { '--toast-base': '112px' },
+  // 占满画面、下面有一排大按钮的
+  ':root[data-toast=page-foot] [data-toast-room]': { '--toast-base': '120px' },
   ':root[data-toast=reader] [data-toast-room]': { '--toast-base': '104px' },
   // 竖屏播放条连底边高 104px，提示和播放条之间留 12px。
   ':root[data-toast=reader]:has([data-reader-player][data-tall]) [data-toast-room]': { '--toast-base': '116px' },
@@ -81,7 +85,16 @@ export const globalStyles: CSSObject = {
   '@keyframes indicator': { from: { opacity: 0, transform: 'scale(.4,1)' } },
   // 位置照旧慢慢停下，字先显出来：点一句以后马上看得见是哪一句的译文
   '@keyframes slide-in': { from: { opacity: 0, transform: 'translateX(60px)' }, '20%': { opacity: 1 } },
-  '@keyframes slide-out': { to: { opacity: 0, transform: 'translateX(60px)' } },
+  // 收起时整块滑出去，一路都是实的，字不会叠在书的字上
+  '@keyframes slide-out': { to: { transform: 'translateX(100%)' } },
+  // 弹窗：先变实，再慢慢停稳。变淡的时间只占前面一小段，后面的字不会透上来
+  '@keyframes settle': { from: { opacity: 0, transform: 'translateY(14px)' }, '35%': { opacity: 1 } },
+  '@keyframes settle-card': { from: { opacity: 0, transform: 'scale(.95)' }, '35%': { opacity: 1 } },
+  // 往里走一层，新的一页从右边来。退回去的那一半在 ui/turnPage
+  '@keyframes deeper': { from: { opacity: 0, transform: 'translateX(28px)' }, '45%': { opacity: 1 } },
+  // 贴着屏幕下沿的面板，从下沿滑上来，再滑回去
+  '@keyframes sheet-in': { from: { transform: 'translateY(100%)' } },
+  '@keyframes sheet-out': { to: { transform: 'translateY(100%)' } },
   '@keyframes drop': { to: { opacity: 0, transform: 'translateY(6px)' } },
   '@media (prefers-reduced-motion: reduce)': {
     '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' },

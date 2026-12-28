@@ -14,7 +14,7 @@ import { Floating, Icon, IconButton, type IconName, Pressable, RadioGroup, Radio
 import { useCloudBook } from '../cloud/index.ts'
 import { openVoices, player, setGap, setLoop, setRate, useSpeechOn, useSpoken, useVoiceLabel } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
-import { openSettings, phoneSettings } from '../settings/index.ts'
+import { openSettings, phoneHeading, phoneSettings } from '../settings/index.ts'
 import { AlignRow, chaptersAligned } from './AlignRow.tsx'
 import { openRecording } from './store.ts'
 import { useRecording } from './useRecording.ts'
@@ -128,6 +128,22 @@ const Options = styled('div')({
   '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
   '& label small > b': { fontWeight: 500, whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' },
   '& > .MuiToggleButtonGroup-root': { display: 'flex', margin: '6px 10px 12px', '& > button': { flex: 1, minHeight: 44, height: 'auto', lineHeight: 1.3, whiteSpace: 'normal', paddingInline: 4 } },
+  // 放在阅读设置里时和旁边几页一样：小标题、单选、每一行都从同一条线开始，选中的只看圆圈，不垫底色
+  '&[data-tab]': {
+    '& h3': { margin: '8px 4px 6px', lineHeight: '20px', color: role('on-surface-variant') },
+    '& label': { padding: '10px 4px', '&:has(:checked)': { background: 'none', color: 'inherit' } },
+    '& hr': { marginInline: 4 },
+    '& > button:not([data-align]), & [role=radiogroup] > button, & > div:not([role])': { paddingInline: 4 },
+  },
+  '@media (max-width:599.95px)': {
+    '&[data-tab]': {
+      '& h3': { ...phoneHeading, margin: '10px 0 8px' },
+      '& > h3:first-of-type': { marginTop: 0 },
+      '& label': { padding: '10px 0' },
+      '& hr': { borderColor: 'transparent', marginBlock: 0 },
+      '& > button:not([data-align]), & [role=radiogroup] > button, & > div:not([role])': { paddingInline: 0 },
+    },
+  },
 })
 /** 两处沿用同一套音源和试听。只有快捷面板提供即时控制。 */
 export function SoundOptions({ book, chapter, onLeave, onCorrect, onSettings }: SoundProps & { onSettings?: () => void }) {
@@ -173,7 +189,7 @@ export function SoundOptions({ book, chapter, onLeave, onCorrect, onSettings }: 
     </RadioOption>
   )
   return (
-    <Options>
+    <Options data-tab={onSettings ? undefined : ''}>
       <h3>{t('source')}</h3>
       <RadioGroup label={t('source')} value={aloud ? 'ai' : 'recording'} onChange={choose}>
         {recording ? (

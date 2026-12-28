@@ -5,7 +5,8 @@ import { deepgram } from '../../../engine/deepgram/index.ts'
 import { USES } from '../../../engine/models.ts'
 import { openrouter } from '../../../engine/openrouter/index.ts'
 import { ids } from '../../../testids.ts'
-import { Leaving, toast, useBackLayers, useToastOpen } from '../../../ui/index.ts'
+import { SHEET_LEAVE } from '../../../theme/index.ts'
+import { Leaving, toast, useBackLayers, useToastOpen, useTurnPage } from '../../../ui/index.ts'
 import { UpdatePanel } from '../../pwa/index.ts'
 import { AccountSettings } from '../AccountSettings.tsx'
 import { AppSettings } from '../AppSettings.tsx'
@@ -106,6 +107,8 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
   // 视图层级标识（不包括覆盖在 AI 设置上的轻浮层，保持 AI 设置本身不卸载）
   const viewKey = fullPicking ? `pick:${fullPicking}` : pwaOpen ? 'pwa' : tidying ? `stored:${effectiveSection ?? 'home'}` : managing ? `manage:${managing}` : (effectiveSection ?? 'home')
   const prevViewRef = useRef(viewKey)
+  const headerRef = useRef<HTMLElement>(null)
+  useTurnPage(viewKey, layerCount - (picking === 'hear' ? 1 : 0), () => [headerRef.current, mainRef.current])
 
   useLayoutEffect(() => {
     const prev = prevViewRef.current
@@ -241,7 +244,7 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
         }
       }}
     >
-      <PhoneHeader data-sub={isSubpage ? '' : undefined}>
+      <PhoneHeader ref={headerRef} data-sub={isSubpage ? '' : undefined}>
         {isSubpage ? (
           <>
             <HiddenPageTitle>{t('title')}</HiddenPageTitle>
@@ -262,7 +265,7 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
       <PhoneMain ref={mainRef} aria-labelledby={titleId} data-toast={withToast ? '' : undefined} data-settings-detail={isSubpage ? viewKey : undefined} tabIndex={-1}>
         {body}
       </PhoneMain>
-      <Leaving time={180}>{hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}</Leaving>
+      <Leaving time={SHEET_LEAVE}>{hearSheetOpen && <PhoneHearSheet onClose={closeHearSheet} />}</Leaving>
     </PhoneRoot>
   )
 }

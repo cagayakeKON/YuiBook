@@ -7,11 +7,12 @@ import { styled } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import { isNativeLang, language, type NativeCode, nativeLanguages } from '@yuibook/languages'
-import { type InputHTMLAttributes, type ReactNode, type Ref, useId } from 'react'
+import { type InputHTMLAttributes, type ReactNode, type Ref, useId, useRef } from 'react'
 import { partOf } from '../testids.ts'
 import { bookFont, role } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { Icon, type IconName } from './Icon.tsx'
+import { useSlide } from './useSlide.ts'
 
 const Count = styled('small')({ fontSize: 13, fontVariantNumeric: 'tabular-nums', opacity: 0.8 })
 
@@ -25,8 +26,11 @@ interface SegmentedProps<V extends string | number> {
 }
 /** 几个里选一个。每一段用 data-id 区分 */
 export function Segmented<V extends string | number>({ testId, label, value, options, onChange, className }: SegmentedProps<V>) {
+  const group = useRef<HTMLDivElement>(null)
+  useSlide(group, value)
   return (
     <ToggleButtonGroup
+      ref={group}
       sx={
         options.some((o) => o.count !== undefined)
           ? {

@@ -15,7 +15,7 @@
   "app": {
     "line": "{{used}}，近 90 天{{saved}}",
     "now": "刚刚使用",
-    "at": "最近使用 {{at, datetime(dateStyle: short; timeStyle: short)}}",
+    "at": "最近使用 {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "never": "尚未使用",
     "waiting": "已登记，尚未连接",
     "none": "未新增收藏",
@@ -32,7 +32,7 @@
     "add": "{{by, before}}收藏了 {{count, number}} 条内容",
     "note": "{{by, before}}更新了 {{count, number}} 条笔记",
     "tag": "{{by, before}}修改了 {{count, number}} 条收藏的标签",
-    "at": "{{at, datetime(dateStyle: short; timeStyle: medium)}}",
+    "at": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "undo": "撤销",
     "undone": "已撤销",
     "kept": "已撤销 {{undone, number}} 条，保留随后修改的 {{count, number}} 条",

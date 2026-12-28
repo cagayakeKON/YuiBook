@@ -6,7 +6,7 @@ import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { Button, Dialog, FootNote, Switch, toast } from '../../ui/index.ts'
 import { accountRequest } from '../account/index.ts'
-import { Block, Card, Lead, Line, PhoneGroup } from './parts.tsx'
+import { Block, Card, Group, Lead, Line, PhoneGroup } from './parts.tsx'
 import { RegisterDialog, registerDialog } from './RegisterDialog.tsx'
 
 /** 刚用过的不写“1 分钟前” */
@@ -87,6 +87,9 @@ export function AppSettings({ phone = false }: { phone?: boolean }) {
     })
     setBusy(false)
   }
+  const Heading = phone ? PhoneGroup : Group
+  // 两个同名的应用才要靠编号分辨，平时不写
+  const twins = (change: AppChange) => !!change.app && view.changes.some((other) => other.by === change.by && other.app !== change.app)
   const copy = async () => toast((await copyText(view.address)) ? t('address.copied') : t('common:message.copyFailed'))
   return (
     <>
@@ -107,7 +110,7 @@ export function AppSettings({ phone = false }: { phone?: boolean }) {
       {!view.open && view.apps.length > 0 && <FootNote sx={{ mt: 3 }}>{t('door.off')}</FootNote>}
       {view.apps.length > 0 && (
         <Block>
-          {phone && <PhoneGroup>{t('settings:phone.groups.appAccess')}</PhoneGroup>}
+          <Heading>{t('settings:phone.groups.appAccess')}</Heading>
           <Card>
             {view.apps.map((app) => (
               <Line key={app.id} data-testid={ids.apps.app} data-id={app.name} title={app.name} hint={usage(app)}>
@@ -132,11 +135,11 @@ export function AppSettings({ phone = false }: { phone?: boolean }) {
       {view.apps.some((app) => !app.waiting) && <FootNote sx={{ mt: 2 }}>{t('app.reauthorize')}</FootNote>}
       {view.changes.length > 0 && (
         <Block>
-          {phone && <PhoneGroup>{t('settings:phone.groups.appChanges')}</PhoneGroup>}
+          <Heading>{t('settings:phone.groups.appChanges')}</Heading>
           <Card>
             {view.changes.slice(0, all ? undefined : FIRST).map((change) => (
-              <Line key={change.id} data-testid={ids.apps.change} data-id={change.kind} title={t(`change.${change.kind}`, { by: change.by, count: change.count })} hint={`${change.app ? `${change.app.slice(-8)} · ` : ''}${change.items[0] ?? t('change.unavailable')} · ${t('change.at', { at: change.at })}`}>
-                <Button testId={ids.apps.undo} variant="tonal" disabled={busy} onClick={() => void details(change.id)}>
+              <Line key={change.id} data-testid={ids.apps.change} data-id={change.kind} title={t(`change.${change.kind}`, { by: change.by, count: change.count })} hint={[twins(change) && change.app?.slice(-8), change.items[0] ?? t('change.unavailable'), t('change.at', { at: change.at })].filter(Boolean).join(' · ')}>
+                <Button testId={ids.apps.undo} disabled={busy} onClick={() => void details(change.id)}>
                   {t('change.details')}
                 </Button>
               </Line>

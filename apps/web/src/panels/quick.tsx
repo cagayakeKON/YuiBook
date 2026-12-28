@@ -78,7 +78,7 @@ function Quick({ state: { draft, answer, text }, bridge }: { state: QuickState; 
         </>
       )}
       {shown?.state === 'asking' && (
-        <div role="status" aria-label={text.asking}>
+        <div role="status" aria-label={text.asking} style={{ display: 'grid', gap: 10 }}>
           <small>{text.asking}</small>
           <SkeletonLines widths={[86, 65, 94]} />
         </div>

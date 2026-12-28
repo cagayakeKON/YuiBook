@@ -14,6 +14,7 @@ export class Favorites extends Base {
   readonly conceal = this.get(ids.favorites.conceal)
   reviewFlag = (text: string) => this.get(ids.favorites.reviewFlag, text)
   readonly focusReview = this.get(ids.favorites.focusReview)
+  readonly reviewKnown = this.get(ids.favorites.reviewKnown)
   readonly reviewCurrent = this.get(ids.favorites.reviewCurrent)
   reveal = (text: string) => this.get(ids.favorites.reveal, text)
   readonly showQuote = this.get(ids.favorites.showQuote)

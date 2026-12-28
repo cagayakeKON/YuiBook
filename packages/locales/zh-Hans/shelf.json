@@ -125,7 +125,7 @@
     "speech": "正文可读 · 下载朗读 {{size, megabytes}}\u00A0MB",
     "get": "下载《{{title}}》（{{size, megabytes}}\u00A0MB）",
     "waiting": "等待下载 · 暂停",
-    "going": "正在下载 {{done, megabytes}} / {{total, megabytes}}\u00A0MB · 暂停",
+    "going": "正在下载 {{done, megabytes}}\u00A0/\u00A0{{total, megabytes}}\u00A0MB · 暂停",
     "pause": "暂停下载",
     "stopped": "下载失败 · 重试",
     "resume": "继续下载《{{title}}》",

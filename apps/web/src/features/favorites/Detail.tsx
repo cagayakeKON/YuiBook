@@ -98,9 +98,10 @@ const Head = styled('div')({
     '& > .word': {
       minHeight: 56,
       margin: '4px 0 0',
-      justifyContent: 'space-between',
-      gap: 12,
+      gap: 8,
       '& > h2': {
+        // 两个按钮靠在右边一起，不散开
+        marginRight: 'auto',
         fontSize: 'clamp(38px,12.3vw,48px)',
         color: `color-mix(in srgb,${role('on-surface')} 84%,${role('primary')})`,
         lineHeight: 1.2,

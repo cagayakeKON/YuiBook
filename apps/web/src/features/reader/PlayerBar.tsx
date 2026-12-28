@@ -5,7 +5,7 @@ import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecordi
 import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock, playbackRange } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { corner, motion, radius, rising, role, SAFE_BOTTOM, sinking, typeSize } from '../../theme/index.ts'
+import { corner, motion, radius, rising, role, SAFE_BOTTOM, sinking, stateFade, typeSize } from '../../theme/index.ts'
 import { Button, IconButton, useIsLeaving } from '../../ui/index.ts'
 import { player, setGap, setLoop, setRate, usePlayer } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
@@ -103,7 +103,7 @@ const PlayButton = styled(IconButton)({
   width: 48,
   height: 48,
   borderRadius: corner.surface,
-  transition: `border-radius .2s ${motion.ease}`,
+  transition: `border-radius .2s ${motion.ease}, ${stateFade}`,
   '& > svg:last-child': { width: 26, height: 26 },
   '&[data-playing]': { borderRadius: corner.field },
   '&.Mui-focusVisible': { outlineOffset: 2 },

@@ -25,6 +25,7 @@
   },
   "lastTitle": "取消这条收藏？",
   "lastBody": "这是“{{text}}”的最后一个出处。取消收藏会一并删除它的笔记、标签和个人修改。",
+  "lastKeep": "保留",
   "title": "收藏",
   "unfilter": "移除筛选“{{name}}”",
   "tags": "标签",

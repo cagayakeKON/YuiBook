@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, setSettings, useSettings } from '../../data/index.ts'
 import { clampRatio } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, hideScrollbar, motion, proseFont, role, SAFE_BOTTOM } from '../../theme/index.ts'
+import { corner, fadeBelow, hideScrollbar, motion, proseFont, role, SAFE_BOTTOM } from '../../theme/index.ts'
 import { Icon, Pressable } from '../../ui/index.ts'
 import type { Explaining } from '../explain/index.ts'
 import { reveal } from './dom.ts'
@@ -37,8 +37,9 @@ const Root = styled('section')({
   color: role('on-surface'),
   fontSize: size(14),
   lineHeight: 1.6,
+  '&::after': { content: '""', position: 'absolute', inset: 'auto 0 0', height: `calc(20px + ${SAFE_BOTTOM})`, pointerEvents: 'none', background: `linear-gradient(transparent, ${role('paper')} calc(100% - ${SAFE_BOTTOM}))` },
   animation: `slide-in .28s ${motion.page}`,
-  '[data-leaving] > &': { animation: `slide-out .2s ${motion.page} forwards` },
+  '[data-leaving] > &': { animation: `slide-out .2s ${motion.leave} forwards` },
 })
 /** 图标和左边书眉的图标在一条线上 */
 const Bar = styled(SideBar)({ flex: 'none', height: 72, paddingTop: 8, '@media (max-height:500px)': { height: 52, paddingTop: 0 } })
@@ -48,8 +49,11 @@ const Folio = styled('div')({
   flex: 'none',
   padding: '8px var(--inset) 18px',
   '--help-margin': '10px 0 0',
+  zIndex: 1,
   '&::after': { content: '""', position: 'absolute', inset: 'auto var(--inset) 0', height: 1, background: RULE },
-  '&:empty': { padding: 0, '&::after': { display: 'none' } },
+  // 下面滚上来的字慢慢变淡，不在这条线上切断
+  '&::before': fadeBelow(role('paper')),
+  '&:empty': { padding: 0, '&::after, &::before': { display: 'none' } },
   '@media (max-height:500px)': { paddingBlock: '2px 10px' },
 })
 const Quote = styled('div')({

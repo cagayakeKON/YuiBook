@@ -35,7 +35,14 @@ const Tools = styled('div')({
   '& > span': { fontVariantNumeric: 'tabular-nums', fontSize: typeSize.caption, color: role('on-surface-variant') },
   '& > button': { whiteSpace: 'normal', minHeight: 44, height: 'auto', paddingInline: 10 },
 })
-const Body = styled('div')({ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'minmax(0,1fr)', '&[data-toast]': { marginBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }, [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px' } })
+const Body = styled('div')({
+  flex: 1,
+  minHeight: 0,
+  display: 'grid',
+  gridTemplateRows: 'minmax(0,1fr)',
+  '&[data-toast]': { marginBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' },
+  [WIDE]: { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.35fr)', gap: 24, padding: '0 24px', '&[data-toast]': { marginBottom: 0, '& > ul': { marginBottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' } } },
+})
 /** 宽的屏幕：左边放大正在校对的这一句 */
 const Now = styled('aside')({
   display: 'none',
@@ -123,8 +130,8 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
   // 只列这一章的
   const chapter = book.chapterAt(line)
   const first = chapter?.from ?? 0
-  // 校对覆盖导航和阅读底栏，撤销放在为它留出的区域。
-  useToastPlace('reader-panel')
+  // 校对覆盖导航和阅读底栏，撤销放在为它留出的区域。宽的屏幕放在右边列表的中间，不盖住左边的按钮，画面也不用让位
+  useToastPlace(wide ? 'page' : 'reader-panel', wide ? Math.round(innerWidth - 24 - ((innerWidth - 72) * 1.35) / 2.35 / 2) : undefined)
   const message = useToastOpen()
   const changes = useDataShallow((s) => (time ? timingChanges(s.records, book.id, time.audio.id) : []))
   useEffect(() => chapter && dataStore.pin(book.id, chapter.id), [book.id, chapter])

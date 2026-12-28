@@ -1,3 +1,4 @@
+import { styled } from '@mui/material/styles'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
@@ -7,9 +8,11 @@ import { type Catalog, catalog, type Listable, type Listed, loadCatalog } from '
 import { ids } from '../../testids.ts'
 import { Button, FootNote, RadioGroup, RadioOption, SearchField, Tag, toast } from '../../ui/index.ts'
 import { openVoices, useVoiceLabel } from '../player/index.ts'
-import { Card, Group, Lead, Line } from './parts.tsx'
+import { Card, Group, Lead, Line, onPhone } from './parts.tsx'
 import { TryModel, useTried } from './TryModel.tsx'
 
+/** 手机上和下面的模型一样宽 */
+const Search = styled(SearchField)({ '&&': { width: '100%', maxWidth: 420, marginBottom: 12, [onPhone]: { maxWidth: 'none' } } })
 /** 一次最多列这么多，再多就让人搜 */
 const MOST = 20
 
@@ -117,8 +120,7 @@ export function ModelPicker({ use, desktop = false }: { use: ModelUse; desktop?:
         </Card>
       )}
       {use === 'text' && <TryModel model={now.id} name={modelName(now)} />}
-      <SearchField testId={ids.settings.modelSearch} label={t('models.search')} placeholder={t('models.search')} clearLabel={t('common:action.clear')} size="small" value={typed} onChange={setTyped} />
-      <div style={{ height: 12 }} />
+      <Search testId={ids.settings.modelSearch} label={t('models.search')} placeholder={t('models.search')} clearLabel={t('common:action.clear')} size="small" value={typed} onChange={setTyped} />
       {!showMine && !matches.length && !others.length && (
         <FootNote role="status" data-testid={ids.settings.modelCount}>
           {t('models.nothing')}

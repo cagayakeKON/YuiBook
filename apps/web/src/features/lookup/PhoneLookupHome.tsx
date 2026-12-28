@@ -106,7 +106,7 @@ const Options = styled('div')({
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   '& > header': { display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 54, '& h2': { fontSize: typeSize.subtitle, fontWeight: 600, margin: 0 } },
-  '& > button': { borderTop: rule, display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 55, padding: '7px 0', fontSize: typeSize.body, overflowWrap: 'anywhere', '&[aria-pressed=true]': { color: primary, fontWeight: 600 }, '& svg:last-child': { marginLeft: 'auto' } },
+  '& > button': { borderTop: rule, borderRadius: 0, display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 55, padding: '7px 0', fontSize: typeSize.body, overflowWrap: 'anywhere', '&[aria-pressed=true]': { color: primary, fontWeight: 600 }, '& svg:last-child': { marginLeft: 'auto' } },
 })
 type Entry = { item: LookupRecord; meta: ReturnType<typeof itemMeta>; source: string }
 const iconOf = (key: string) => (key === 'all' ? 'list' : key === 'image' ? 'scanPhoto' : 'search')

@@ -81,7 +81,8 @@ function Status({ state: s }: { state: UpdateState }) {
       {s.target && <p className="notes">{typeof note === 'string' && note.trim() ? note.slice(0, 500) : t('update.notes')}</p>}
       {s.total ? <p>{s.stage === 'downloading' ? t('update.progress', { done: mb(s.bytes ?? 0), total: mb(s.total) }) : t('update.size', { size: mb(s.total) })}</p> : null}
       {s.stage === 'downloading' && s.total ? <progress max={s.total} value={s.bytes ?? 0} aria-label={t('update.downloading')} /> : null}
-      <p>{s.stage === 'ready' && !s.total ? t('update.webReady') : s.stage === 'installing' && isDesktop() ? t('update.installingDesktop') : t(`update.${s.stage}`)}</p>
+      {/* 还没查过时，上面“最新版本”那里已经写着了 */}
+      <p hidden={s.stage === 'idle'}>{s.stage === 'ready' && !s.total ? t('update.webReady') : s.stage === 'installing' && isDesktop() ? t('update.installingDesktop') : t(`update.${s.stage}`)}</p>
     </Detail>
   )
 }
@@ -127,7 +128,7 @@ export function UpdatePanel() {
         <div>
           <dl>
             <dt>{t('update.latest')}</dt>
-            <dd>{s.latest || t('update.unknown')}</dd>
+            <dd>{s.latest || t(s.stage === 'idle' ? 'update.idle' : 'update.unknown')}</dd>
           </dl>
           <Status state={s} />
         </div>

@@ -18,7 +18,7 @@ import {
 } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, PHONE_TABS_SPACE, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../../theme/index.ts'
-import { Page, type Point, toast, useBackLayer, useMenu, usePageColors, useToastLift, useWidth } from '../../ui/index.ts'
+import { Page, type Point, toast, useBackLayer, useMenu, usePageColors, useToastLift, useTurnPage, useWidth } from '../../ui/index.ts'
 import { useFavoriteActions } from './actions.ts'
 import { BESIDE, shownColumns } from './columns.ts'
 import { Detail } from './Detail.tsx'
@@ -65,7 +65,7 @@ const Root = styled('main')(({ theme }) => ({
   '& > [inert], & > .body > [inert]': { visibility: 'hidden' },
 }))
 /** 还没有收藏时。手机上和有收藏时是同一张底 */
-const EmptyPage = styled(Page)(({ theme }) => ({ [theme.breakpoints.down('sm')]: phonePaper(249) }))
+const EmptyPage = styled(Page)(({ theme }) => ({ [theme.breakpoints.down('sm')]: { ...phonePaper(249), '--gutter': 'calc(10px + clamp(6px, 2.7vw, 14px))' } }))
 const Body = styled('div')({ flex: 1, minHeight: 0, display: 'flex' })
 /** 从头到尾一张纸。最下面淡出去，看得出后面还有 */
 const Paper = styled('div')(({ theme }) => ({
@@ -163,6 +163,16 @@ export function FavoritesPage() {
   const beside = useMediaQuery(BESIDE)
   const full = reading !== null && !beside
   const close = useCallback(() => favorites.show(null), [])
+  // 点开一条，详情从右边进来；从占满画面的详情退回来，列表从左边回来
+  const page = useRef<HTMLElement>(null)
+  const covered = useRef(full)
+  useTurnPage(reading ? 'detail' : 'list', reading ? 1 : 0, () => {
+    const [head, body] = page.current?.children ?? []
+    return reading ? [body?.lastElementChild] : covered.current ? [head, body?.firstElementChild] : []
+  })
+  useLayoutEffect(() => {
+    covered.current = full
+  }, [full])
   useBackLayer(reading !== null, close)
 
   const wanted = chosenColumns(
@@ -314,7 +324,7 @@ export function FavoritesPage() {
         }
       : undefined
   return (
-    <Root data-testid={ids.favorites.page} data-state="ready" data-picking={picking ? '' : undefined}>
+    <Root ref={page} data-testid={ids.favorites.page} data-state="ready" data-picking={picking ? '' : undefined}>
       <div inert={full}>
         <Header
           all={all}

@@ -46,7 +46,7 @@ export function AlignRow({ book, recording, onOpen }: { book: Book; recording: R
     const { percent, label, detail } = describeJob(job, tasks, i18n.language)
     const state = job.state === 'running' || job.state === 'waiting' ? job.state : 'stopped'
     return (
-      <Root data-testid={ids.sound.align} data-state={state} onClick={go(openJobs)}>
+      <Root data-align="" data-testid={ids.sound.align} data-state={state} onClick={go(openJobs)}>
         <Ring percent={percent} idle={state !== 'running'} icon="audio" size={24} bad={job.error !== null} />
         <span>
           {t(`align.${state}`)}
@@ -59,7 +59,7 @@ export function AlignRow({ book, recording, onOpen }: { book: Book; recording: R
   if (!alignable(book)) return null
   const cost = hearCost(recording.duration)
   return (
-    <Root data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book))}>
+    <Root data-align="" data-testid={ids.sound.align} data-state="ready" onClick={go(() => openAlign(book))}>
       <Icon name="audio" />
       <span>
         {t(count ? 'align.again' : 'align.row')}

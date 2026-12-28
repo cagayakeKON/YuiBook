@@ -75,6 +75,8 @@ export class Shelf extends Base {
   readonly cloudBadges = this.get(ids.shelf.cloudBadge)
   cloudText = (id: string) => this.get(ids.shelf.book, id).getByTestId(ids.shelf.cloudText)
   cover = (id: string) => this.get(ids.shelf.bookCover, id)
+  /** 手机的书本菜单，从屏幕下沿升起 */
+  readonly bookSheet = this.get(ids.shelf.bookSheet)
   openMenu = (id: string) => this.get(ids.shelf.bookMenu, id).click()
   async menu(id: string, item: 'Open' | 'Edit' | 'Cover' | 'Audio' | 'Favorites' | 'Restart' | 'Finish' | 'Prepare' | 'Download' | 'Remove') {
     await this.openMenu(id)

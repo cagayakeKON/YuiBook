@@ -1,22 +1,42 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { create } from 'zustand'
 
 /** 提示的中间离左边多远。不写就在正中间 */
 export const useToastMiddle = create<{ at: number | undefined }>(() => ({ at: undefined }))
 
-/** 提示要躲开下面的导航和播放条。middle 是放在离左边多远，不写就在正中间 */
-export function useToastPlace(name: 'page' | 'page-bar' | 'reader' | 'reader-top' | 'reader-panel' | 'dialog', middle?: number): void {
+type Place = 'page' | 'page-bar' | 'page-foot' | 'reader' | 'reader-top' | 'reader-panel' | 'dialog'
+interface Spot {
+  name: Place
+  middle: number | undefined
+}
+/** 现在叠着的画面，最后一个在最上面 */
+const spots: Spot[] = []
+function settle() {
+  const root = document.documentElement
+  const top = spots.at(-1)
+  if (top) root.dataset.toast = top.name
+  else delete root.dataset.toast
+  useToastMiddle.setState({ at: top?.middle })
+}
+
+/**
+ * 提示要躲开下面的导航和播放条。middle 是放在离左边多远，不写就在正中间。
+ * 一层盖一层时听最上面那个画面的；关掉哪一层、先后怎样，都只拿走自己的那一份
+ */
+export function useToastPlace(name: Place, middle?: number): void {
+  const spot = useRef<Spot | null>(null)
   useLayoutEffect(() => {
-    const root = document.documentElement
-    const before = [root.dataset.toast, useToastMiddle.getState().at] as const
-    root.dataset.toast = name
-    useToastMiddle.setState({ at: middle })
-    // 盖在上面的画面关掉以后，换回下面那个画面的位置
+    const mine: Spot = { name: 'page', middle: undefined }
+    spot.current = mine
+    spots.push(mine)
     return () => {
-      if (before[0]) root.dataset.toast = before[0]
-      else delete root.dataset.toast
-      useToastMiddle.setState({ at: before[1] })
+      spots.splice(spots.indexOf(mine), 1)
+      settle()
     }
+  }, [])
+  useLayoutEffect(() => {
+    if (spot.current) Object.assign(spot.current, { name, middle })
+    settle()
   }, [name, middle])
 }
 /** 画面自己在下面又放了一条操作栏时，提示再高一点 */
