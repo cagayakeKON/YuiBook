@@ -18,10 +18,14 @@ import { useFavorites } from './store.ts'
 /** 一条。都在同一张纸上，条和条之间只有一道细线，不各画各的卡片 */
 const Cell = styled('li')({
   ...holdable,
-  '& > [data-flags]': { paddingInlineEnd: 48 },
-  '& .review-control': { position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)' },
-  '@container favorite (max-width:212px)': {
-    '& > [data-flags] .sound': { right: 42 },
+  '& .row-actions': { display: 'contents' },
+  '& [data-flags] .row-actions': {
+    display: 'flex',
+    gridArea: 'open',
+    alignSelf: 'center',
+    justifySelf: 'end',
+    alignItems: 'center',
+    '& button': { height: 44, margin: 0, transform: 'none', '&::after': { inset: 0 } },
   },
 
   container: 'favorite / inline-size',
@@ -179,13 +183,13 @@ export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, so
   const picking = picked !== null
   const shown = { v, query, picking, display }
   const curtain = useCurtain()
-  const flags = !picking && v.kind === 'word' && display.flags !== 'never'
-  const visible = flags && (display.flags === 'always' || curtain || !display.meaning || v.record.review)
+  // 是否给按钮留位只由整列的显示模式决定，标记单个词不能改变排版。
+  const showFlag = !picking && v.kind === 'word' && display.flags !== 'never' && (display.flags === 'always' || curtain)
   const Content = phone && v.kind === 'word' ? MobileWord : Body
   return (
     <Cell data-card={v.id} data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(!picking && hold((place) => onMenu(v, place)))}>
       <Content
-        data-flags={flags ? '' : undefined}
+        data-flags={showFlag ? '' : undefined}
         as={picking ? 'button' : 'div'}
         data-testid={ids.favorites.item}
         data-id={v.text}
@@ -198,11 +202,6 @@ export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, so
         aria-current={current || undefined}
         onClick={picking ? (e) => onOpen(v, e) : undefined}
       >
-        {visible && (
-          <span className="review-control">
-            <ReviewFlag v={v} />
-          </span>
-        )}
         {v.kind === 'word' ? <WordRow {...shown} quote={quote} source={source} /> : <PieceRow {...shown} mixed={mixed} />}
         {picking ? (
           <>
@@ -214,9 +213,12 @@ export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, so
             </Check>
           </>
         ) : (
-          <Button className="open" testId={ids.favorites.details} data-id={v.text} data-key={v.id} aria-label={t('openDetail', { word: v.text })} aria-expanded={current} onClick={(e) => onOpen(v, e)}>
-            <Icon name="chevronRight" />
-          </Button>
+          <span className="row-actions">
+            <Button className="open" testId={ids.favorites.details} data-id={v.text} data-key={v.id} aria-label={t('openDetail', { word: v.text })} aria-expanded={current} onClick={(e) => onOpen(v, e)}>
+              <Icon name="chevronRight" />
+            </Button>
+            {showFlag && <ReviewFlag v={v} />}
+          </span>
         )}
       </Content>
     </Cell>

@@ -1,11 +1,12 @@
-import { styled } from '@mui/material/styles'
+import { language } from '@yuibook/languages'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteView, nameHere, run, setWordReview } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../../theme/index.ts'
-import { BookText, Button, FullPageDialog, IconButton, Switch } from '../../ui/index.ts'
+import { BookText, Button, FullPageDialog, Icon, IconButton, Marked, Popup, Switch, useMenu } from '../../ui/index.ts'
 import { SpeakWord, useWordFacts } from '../word/index.ts'
+import { markedLine } from './markedLine.ts'
+import { ReviewEntry, ReviewOption, ReviewOptions, Screen, Study } from './reviewLook.ts'
 import { type Choice, progress, type Round, roundSchema, startRound } from './round.ts'
 
 const key = nameHere('yuibook.wordReview')
@@ -21,32 +22,32 @@ function load() {
   }
 }
 
-const Screen = styled('div')({
-  background: role('surface'),
-  color: role('on-surface'),
-  height: '100%',
-  display: 'flex',
-  flexDirection: 'column',
-  padding: `${SAFE_TOP} ${SAFE_RIGHT} ${SAFE_BOTTOM} ${SAFE_LEFT}`,
-  '& header,& footer,& section': { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between', padding: '6px 12px', flexWrap: 'wrap' },
-  '& article': { flex: 1, minHeight: 0, display: 'flex' },
-  '& aside': { display: 'none', width: '28%', overflowY: 'auto', padding: 12 },
-  '@media(min-width: 900px)': { '& aside': { display: 'block' } },
-  '& aside div': { padding: 12, borderRadius: corner.row, overflowWrap: 'anywhere' },
-  '& aside [aria-current=true]': { background: role('primary-container'), color: role('on-primary-container') },
-  '& main': { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', maxWidth: 840, margin: '0 auto' },
-  '& section': { justifyContent: 'center', gap: 16 },
-  '& footer button': { flex: 1, minHeight: 54, fontSize: '1.1rem' },
-  '& .card': { overflowY: 'auto', textAlign: 'center', padding: 'clamp(16px,5vw,64px)', flex: 1, overflowWrap: 'anywhere', background: role('surface-container-low'), borderRadius: corner.row, margin: '4px 12px' },
-  '& h2': { fontSize: 'clamp(28px,6vw,52px)', margin: '16px 0' },
-  '& .answer': { minHeight: 48, fontSize: '1.2rem', display: 'grid', placeItems: 'center', marginBlock: 12 },
-  '& .answer button': { minWidth: '55%', background: role('surface-container-high') },
-  '& p': { lineHeight: 1.8, fontSize: '1.12rem' },
-})
+function Options({ s, change }: { s: Round; change(next: Round): void }) {
+  const { t } = useTranslation('favorites')
+  const menu = useMenu()
+  const title = t('practice.options')
+  return (
+    <>
+      <IconButton testId={ids.favorites.reviewSettings} icon="gear" label={title} aria-expanded={!!menu.place} onClick={menu.open} />
+      <Popup control={menu} label={title} testId={ids.favorites.reviewOptions} width={260}>
+        <ReviewOptions>
+          <h2>{t('practice.alwaysShow')}</h2>
+          {(['reading', 'meaning'] as const).map((k) => (
+            <ReviewOption key={k}>
+              {t(`display.${k}`)}
+              <Switch testId={k === 'reading' ? ids.favorites.reviewShowReading : ids.favorites.reviewShowMeaning} label={t(`display.${k}`)} checked={s[k]} onChange={(value) => change({ ...s, [k]: value })} />
+            </ReviewOption>
+          ))}
+        </ReviewOptions>
+      </Popup>
+    </>
+  )
+}
 
 function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) {
   const { t } = useTranslation('favorites')
   const card = useRef<HTMLDivElement>(null)
+  const lang = language(v.lang)
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
   const facts = useWordFacts(v.lang, word)
   const reading = v.reading || facts.reading
@@ -63,34 +64,55 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
     show(false)
   }
   return (
-    <div className="card" tabIndex={-1} ref={card} data-testid={ids.favorites.reviewCurrent} aria-live="polite">
-      <h2>
-        <BookText lang={v.lang}>{v.text}</BookText>
-      </h2>
-      <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} iconSize={24} />
-      {reading && reading !== v.text && (
-        <div className="answer">
-          {s.reading || said || reveal ? (
-            <BookText lang={v.lang}>{reading}</BookText>
-          ) : (
-            <Button
-              testId={ids.favorites.reviewReading}
-              onClick={() => {
-                card.current?.focus({ preventScroll: true })
-                say(true)
-              }}
-            >
-              {t('practice.reading')}
-            </Button>
-          )}
+    <Study tabIndex={-1} ref={card} data-testid={ids.favorites.reviewCurrent} aria-live="polite">
+      <div className="prompt">
+        <div className="term">
+          <BookText as="h2" lang={lang} data-long={lang.width(v.text) > 9 ? '' : undefined}>
+            {v.text}
+          </BookText>
+          <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} iconSize={24} />
         </div>
-      )}
-      <div className="answer">
+        {reading && reading !== v.text && (
+          <div className="reading">
+            {s.reading || said || reveal ? (
+              <BookText lang={v.lang}>{reading}</BookText>
+            ) : (
+              <Button
+                testId={ids.favorites.reviewReading}
+                iconEnd="chevronDown"
+                onClick={() => {
+                  card.current?.focus({ preventScroll: true })
+                  say(true)
+                }}
+              >
+                {t('practice.reading')}
+              </Button>
+            )}
+          </div>
+        )}
+        {v.sentence && (
+          <figure>
+            <blockquote>
+              <BookText lang={v.lang}>
+                <Marked parts={markedLine(v)} />
+              </BookText>
+            </blockquote>
+            {v.bookTitle && (
+              <figcaption>
+                <Icon name="book" size={17} />
+                <BookText lang={v.book?.lang ?? v.lang}>{v.bookTitle}</BookText>
+              </figcaption>
+            )}
+          </figure>
+        )}
+      </div>
+      <div className="meaning">
         {s.meaning || seen || reveal ? (
-          v.meaning || t('noMeaning')
+          <span className="answer">{v.meaning || t('noMeaning')}</span>
         ) : (
           <Button
             testId={ids.favorites.reviewMeaning}
+            icon="eye"
             onClick={() => {
               card.current?.focus({ preventScroll: true })
               show(true)
@@ -100,16 +122,11 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
           </Button>
         )}
       </div>
-      {v.sentence && (
-        <p>
-          <BookText lang={v.lang}>{v.sentence}</BookText>
-        </p>
-      )}
-    </div>
+    </Study>
   )
 }
 
-export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: FavoriteView[] }) {
+export function FocusReview({ shown, all, showEntry }: { shown: FavoriteView[]; all: FavoriteView[]; showEntry: boolean }) {
   const { t } = useTranslation('favorites')
   const [s, set] = useState(load)
   const [open, toggle] = useState(false)
@@ -150,16 +167,24 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
     reveal('')
     save({ ...s, answers: s.answers.slice(0, -1) })
   }
+  const resume = s && left.length > 0
+  const position = v ? index + 1 : s?.queue.length
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', paddingInline: 12 }}>
-      {s && left.length > 0 && (
-        <Button testId={ids.favorites.resumeReview} onClick={() => begin(s)}>
-          {t('practice.resume')} · {left.length}
-        </Button>
+    <>
+      {showEntry && (resume || scope.length > 0) && (
+        <ReviewEntry>
+          {scope.length > 0 && (
+            <Button testId={ids.favorites.focusReview} onClick={() => begin(startRound(scope))}>
+              {t('practice.start')} <small>{scope.length}</small>
+            </Button>
+          )}
+          {resume && (
+            <Button testId={ids.favorites.resumeReview} icon="play" onClick={() => begin(s)}>
+              {t('practice.resume')} <small>{left.length}</small>
+            </Button>
+          )}
+        </ReviewEntry>
       )}
-      <Button testId={ids.favorites.focusReview} disabled={!scope.length} onClick={() => begin(startRound(scope))}>
-        {t('practice.start')} · {scope.length}
-      </Button>
       {open && s && (
         <FullPageDialog testId={ids.favorites.reviewPage} label={t('practice.start')} onClose={close}>
           <Screen
@@ -178,77 +203,79 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
           >
             <header>
               <IconButton testId={ids.favorites.reviewClose} icon="back" label={t('practice.close')} onClick={close} />
-              <strong>
-                {t('practice.round', { round: s.round })} · {v ? index + 1 : s.queue.length} / {s.queue.length}
-              </strong>
-              <Button testId={ids.favorites.reviewUndo} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo}>
-                {t('practice.undo')}
-              </Button>
+              <h1>{t('practice.start')}</h1>
+              {v && (
+                <Button className="skip" testId={ids.favorites.reviewSkip} onClick={() => answer('skip')}>
+                  {t('practice.skip')}
+                </Button>
+              )}
+              <IconButton testId={ids.favorites.reviewUndo} icon="restore" label={t('practice.undo')} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo} />
+              {v && (
+                <Options
+                  s={s}
+                  change={(next) => {
+                    reveal('')
+                    save(next)
+                  }}
+                />
+              )}
             </header>
-            <progress style={{ width: '100%', accentColor: role('primary') }} aria-label={t('practice.start')} value={v ? index : s.queue.length} max={s.queue.length} />
             <article>
               <aside data-testid={ids.favorites.reviewQueue}>
-                {s.queue.map((key, i) => (
-                  <div key={key} ref={index === i ? follow : null} aria-current={index === i} style={{ opacity: marked.has(key) ? 1 : 0.55 }}>
-                    {i + 1}　{words.get(key)?.text ?? '—'}
-                  </div>
-                ))}
+                <h2>{t('practice.queue')}</h2>
+                {s.queue.map((key, i) => {
+                  const item = words.get(key)
+                  return (
+                    <div key={key} ref={index === i ? follow : null} aria-current={index === i} data-past={index < 0 || i < index ? '' : undefined}>
+                      <small>{i + 1}</small>
+                      {item ? <BookText lang={item.lang}>{item.text}</BookText> : '—'}
+                      {item && !marked.has(key) && <Icon name="check" size={20} />}
+                    </div>
+                  )
+                })}
               </aside>
               <main>
+                <div className="progress">
+                  {t('practice.round', { round: s.round })}
+                  <progress aria-label={t('practice.queue')} value={position} max={s.queue.length} />
+                  <span>
+                    <b>{position}</b> / {s.queue.length}
+                  </span>
+                </div>
                 {v ? (
                   <>
-                    <section>
-                      {(['reading', 'meaning'] as const).map((k) => (
-                        <span key={k}>
-                          {t(`display.${k}`)}{' '}
-                          <Switch
-                            testId={k === 'reading' ? ids.favorites.showReading : ids.favorites.showMeaning}
-                            label={t(`display.${k}`)}
-                            checked={s[k]}
-                            onChange={(value) => {
-                              reveal('')
-                              save({ ...s, [k]: value })
-                            }}
-                          />
-                        </span>
-                      ))}
-                    </section>
                     <Card key={v.id} v={v} s={s} reveal={revealed === v.id} />
-                    <section>
-                      <Button testId={ids.favorites.reviewSkip} onClick={() => answer('skip')}>
-                        {t('practice.skip')}
-                      </Button>
-                    </section>
                     <footer>
-                      <Button variant="tonal" testId={ids.favorites.reviewAgain} onClick={() => answer('again')}>
+                      <Button variant="tonal" size="large" icon="retry" testId={ids.favorites.reviewAgain} onClick={() => answer('again')}>
                         {t('practice.again')}
                       </Button>
-                      <Button variant="filled" testId={ids.favorites.reviewKnown} onClick={() => answer('known')}>
+                      <Button variant="filled" size="large" icon="check" testId={ids.favorites.reviewKnown} onClick={() => answer('known')}>
                         {t('practice.known')}
                       </Button>
                     </footer>
                   </>
                 ) : (
-                  <div data-testid={ids.favorites.reviewSummary} className="card">
-                    <h2>{t('practice.done')}</h2>
-                    <p>{t('practice.stats', { known, left: left.length })}</p>
-                    {left.length > 0 && (
-                      <Button variant="filled" testId={ids.favorites.reviewNext} onClick={() => begin(startRound(left, s))}>
-                        {t('practice.next')}
-                      </Button>
-                    )}
-                    <section>
-                      <Button testId={ids.favorites.reviewDone} onClick={close}>
+                  <Study data-testid={ids.favorites.reviewSummary} aria-live="polite">
+                    <div className="result">
+                      <Icon name="check" size={70} />
+                      <h2>{t('practice.done')}</h2>
+                      <p>{t('practice.stats', { known, left: left.length })}</p>
+                      {left.length > 0 && (
+                        <Button variant="filled" size="large" icon="retry" testId={ids.favorites.reviewNext} onClick={() => begin(startRound(left, s))}>
+                          {t('practice.next')}
+                        </Button>
+                      )}
+                      <Button variant={left.length ? 'text' : 'filled'} size="large" testId={ids.favorites.reviewDone} onClick={close}>
                         {t('practice.close')}
                       </Button>
-                    </section>
-                  </div>
+                    </div>
+                  </Study>
                 )}
               </main>
             </article>
           </Screen>
         </FullPageDialog>
       )}
-    </div>
+    </>
   )
 }

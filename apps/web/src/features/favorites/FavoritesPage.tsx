@@ -338,7 +338,7 @@ export function FavoritesPage() {
           }
         />
         <Narrowed filter={filter} />
-        {!picking && <FocusReview shown={shown} all={all} />}
+        {!picking && <FocusReview shown={shown} all={all} showEntry={concealed} />}
       </div>
       <Body className="body" ref={measure}>
         <Paper ref={paper} inert={full} {...pager.handlers}>

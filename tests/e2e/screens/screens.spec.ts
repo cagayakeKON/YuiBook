@@ -748,7 +748,16 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   missing: { path: '/read/nope' },
-  favoritesDetail: { path: '/favorites', go: (app) => app.favorites.open('瓜実顔'), shot: true },
+  favoritesDetail: {
+    path: '/favorites',
+    go: async ({ favorites }) => {
+      await favorites.open('瓜実顔')
+      // 列表自动隐藏旗子，详情仍要提供独立的标记入口。
+      await expect(favorites.detail.flag).toBeVisible()
+      await expect(favorites.detail.flag).toHaveAttribute('aria-pressed', 'false')
+    },
+    shot: true,
+  },
   favoritesSentence: { path: '/favorites', go: (app) => openFirst(app, 'sentence') },
   favoritesGrammar: { path: '/favorites', go: (app) => openFirst(app, 'grammar') },
   favoritesNote: {
@@ -760,6 +769,18 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   favorites: { path: '/favorites', shot: true, fill: true },
+  favoritesReview: {
+    path: '/favorites',
+    go: async ({ favorites }) => {
+      await favorites.conceal.click()
+      for (const word of ['瓜実顔', '判然', '涙']) {
+        const flag = favorites.reviewFlag(word)
+        if ((await flag.getAttribute('aria-pressed')) !== 'true') await flag.click()
+      }
+      await favorites.focusReview.click()
+      await expect(favorites.reviewCurrent).toContainText('瓜実顔')
+    },
+  },
   favoritesFilter: { path: '/favorites', go: (app) => app.favorites.filter.button.click() },
   favoritesSort: { path: '/favorites', go: (app) => ((app.page.viewportSize()?.width ?? 0) < 600 ? app.favorites.display : app.favorites.sort).click() },
   favoritesAll: { path: '/favorites', go: (app) => app.favorites.kind('all').click(), fill: true },
@@ -976,6 +997,7 @@ test.describe('英语界面', () => {
     'alignMissing',
     'align',
     'favorites',
+    'favoritesReview',
     'favoritesFilter',
     'favoritesSort',
     'favoritesAll',

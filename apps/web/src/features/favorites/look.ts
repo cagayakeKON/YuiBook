@@ -96,7 +96,7 @@ export const rowLook: CSSObject = {
       '& .meaning': { gridArea: 'meaning', minWidth: 0, flexWrap: 'nowrap', columnGap: 12 },
       '& .gloss': { flex: '1 1 0' },
     },
-    '&[data-kind=word][data-origin=source]': { gridTemplate: '"lemma meaning origin sound open" auto / minmax(180px,28%) minmax(0,1fr) 8em 44px 44px', '& .origin': { gridArea: 'origin' } },
+    '&[data-kind=word][data-origin=source]': { gridTemplate: '"lemma meaning origin sound open" auto / minmax(180px,28%) minmax(0,1fr) 8em 44px auto', '& .origin': { gridArea: 'origin' } },
   },
   [SNUG]: {
     gridTemplateColumns: 'minmax(0,1fr) 39px auto',
@@ -169,9 +169,9 @@ export const rowLook: CSSObject = {
   '& .open.open': { width: 44, height: 44, padding: 0, '& .MuiButton-startIcon': { margin: 0 } },
   '@container favorite (min-width: 760px)': {
     '&[data-origin=quote][data-kind=word]': {
-      gridTemplate: '"lemma meaning origin sound open" auto / 20% 24% minmax(0,1fr) 44px 44px',
+      gridTemplate: '"lemma meaning origin sound open" auto / 20% 24% minmax(0,1fr) 44px auto',
       '& .origin': { gridArea: 'origin' },
-      '&:not(:has(.meaning))': { gridTemplate: '"lemma origin sound open" auto / 20% minmax(0,1fr) 44px 44px' },
+      '&:not(:has(.meaning))': { gridTemplate: '"lemma origin sound open" auto / 20% minmax(0,1fr) 44px auto' },
     },
   },
   '[data-dense] &': {
@@ -201,6 +201,10 @@ export const phoneWordLook: CSSObject = {
   textAlign: 'left',
   overflowWrap: 'anywhere',
   gridTemplate: '"sound line1 open" auto "sound line2 open" auto ". excerpt open" auto / 37px minmax(0,1fr) 36px',
+  '&[data-flags]': {
+    gridTemplateColumns: '37px minmax(0,1fr) 80px',
+    '& .row-actions': { transform: 'translateX(6px)' },
+  },
   columnGap: 6,
   alignItems: 'center',
   padding: '11px 0',
@@ -259,12 +263,18 @@ export const phoneWordLook: CSSObject = {
     '& .origin': { gridArea: 'excerpt', fontSize: typeSize.captionSmall, marginTop: 4 },
   },
   '[data-columns="2"] &[data-flags]': {
-    paddingInlineEnd: 0,
-    gridTemplate: '"lemma lemma lemma" auto "meaning meaning meaning" auto "excerpt excerpt excerpt" auto "sound flag open" 44px / 1fr 44px 1fr',
-    '& .review-control': { gridArea: 'flag', position: 'static', transform: 'none' },
-    '& .sound': { justifySelf: 'start', transform: 'none' },
-    '& .open': { transform: 'none' },
+    // 朗读仍在词头右边，详情与旗子共享释义这一行，触区各 44px。
+    gridTemplate: '"lemma lemma sound" auto "meaning open open" auto "excerpt excerpt excerpt" auto / minmax(0,1fr) 38px 44px',
+    '& .row-actions': { alignSelf: 'start' },
     '& .lemma': { gridRow: '1' },
+    '& .meaning [data-tinted]': {
+      flexWrap: 'wrap',
+      '@container favorite (max-width: 150px)': {
+        paddingInline: 3,
+        fontSize: typeSize.labelSmall,
+        '& > span + span[aria-hidden]': { marginLeft: 3, paddingLeft: 3 },
+      },
+    },
   },
   '[data-columns="2"][data-dense] &': { padding: '2px 0' },
 }

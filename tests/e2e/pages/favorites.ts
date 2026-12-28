@@ -12,6 +12,9 @@ export class Favorites extends Base {
   readonly showTags = this.get(ids.favorites.showTags)
   readonly showMeaning = this.get(ids.favorites.showMeaning)
   readonly conceal = this.get(ids.favorites.conceal)
+  reviewFlag = (text: string) => this.get(ids.favorites.reviewFlag, text)
+  readonly focusReview = this.get(ids.favorites.focusReview)
+  readonly reviewCurrent = this.get(ids.favorites.reviewCurrent)
   reveal = (text: string) => this.get(ids.favorites.reveal, text)
   readonly showQuote = this.get(ids.favorites.showQuote)
   readonly compact = this.get(ids.favorites.density, 'compact')
@@ -104,6 +107,7 @@ export class Favorites extends Base {
     next: this.get(ids.favorites.detailNext),
     more: this.get(ids.favorites.detailMore),
     text: this.get(ids.favorites.detailText),
+    flag: this.get(ids.favorites.detailFlag),
     meaning: this.get(ids.favorites.detailMeaning),
     speak: this.get(ids.favorites.detailSpeak),
     source: this.get(ids.favorites.detailSource),
