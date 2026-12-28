@@ -1,6 +1,14 @@
 import { beforeEach, expect, test } from 'vitest'
 import { mergePersistedSettings, normalizeThemeColor, placeOf, readSettings, screenOf, setSettings, themeFor, useSettings } from './settings.ts'
 
+test('朗读范围默认只读一句，跨设备共用，切换时保留点按方式', () => {
+  expect(useSettings.getState().tap).toBe('once')
+  for (const screen of ['computer', 'ipad', 'phone'] as const) expect(placeOf('tap', screen)).toBe('all')
+  setSettings({ sentenceAction: 'explain' })
+  setSettings({ tap: 'onward' })
+  expect(useSettings.getState()).toMatchObject({ tap: 'onward', sentenceAction: 'explain' })
+})
+
 test('自动补充例句默认开启，旧设置沿用默认值，关闭后各屏幕共用', () => {
   const initial = useSettings.getInitialState()
   expect(initial.autoWordStudy).toBe(true)

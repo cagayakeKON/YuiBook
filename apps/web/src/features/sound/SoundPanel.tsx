@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
-import { type Book, type Chapter, RATES, type Recording, run, setBackgroundPlayback, setVoice, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
+import { type Book, type Chapter, RATES, type Recording, run, setBackgroundPlayback, setSettings, setVoice, type Tap, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
 import { alignable, alignJob } from '../../engine/align/index.ts'
 import { BAR_MAX } from '../../engine/layout.ts'
 import { queue } from '../../engine/queue/index.ts'
@@ -69,6 +69,8 @@ const Row = styled(Pressable)({
   '&[data-danger]': { marginTop: 8, '&, & > svg': { color: role('error') } },
 })
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 48, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
+/** 与下面四档倍速的分段按钮两端对齐。 */
+const RangeLine = styled(Line)({ marginBottom: 4, '& > .MuiToggleButtonGroup-root': { minWidth: 'min(190px, 100%)' } })
 /** 名字长了自己折行，开关一直在右边 */
 const SwitchLine = styled(Line)({ flexWrap: 'nowrap', gap: 12, paddingBlock: 4, lineHeight: 1.4, '& > :last-child': { flex: 'none' } })
 
@@ -84,9 +86,27 @@ function Action({ testId, icon, label, hint, danger, onClick }: { testId: string
   )
 }
 
+/** 声音面板和阅读设置共用。旧版 quiet 沿用点句朗读的单句回退。 */
+export function TapRange() {
+  const { t } = useTranslation('reader')
+  const tap = useSettings((s) => s.tap)
+  return (
+    <Segmented<Tap>
+      testId={ids.reader.tap}
+      label={t('tap.range')}
+      value={tap === 'onward' ? 'onward' : 'once'}
+      options={[
+        { value: 'once', label: t('tap.once') },
+        { value: 'onward', label: t('tap.onward') },
+      ]}
+      onChange={(value) => setSettings({ tap: value })}
+    />
+  )
+}
+
 /** 先是听谁的声音、能不能听，再是怎么练，最后才是管理录音。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; onLeave(): void; onCorrect(): void }) {
-  const { t } = useTranslation(['sound', 'common'])
+export function SoundPanel({ book, chapter, tall, isPhone, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; isPhone: boolean; onLeave(): void; onCorrect(): void }) {
+  const { t } = useTranslation(['sound', 'common', 'reader'])
   const { rate, loop, gap } = useSettings()
   const background = useBackgroundPlayback((s) => s.on)
   const message = useToastOpen()
@@ -163,6 +183,15 @@ export function SoundPanel({ book, chapter, tall, onLeave, onCorrect }: { book: 
       )}
       <hr />
       <h3>{t('playback')}</h3>
+      {!isPhone && (
+        <RangeLine>
+          <span>
+            {t('reader:tap.range')}
+            <small>{t('reader:tap.rangeHint')}</small>
+          </span>
+          <TapRange />
+        </RangeLine>
+      )}
       <Line>
         {t('rate')}
         <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />

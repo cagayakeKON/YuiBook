@@ -2,11 +2,12 @@ import { styled } from '@mui/material/styles'
 import type { Language } from '@yuibook/languages'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Paper, type Sentence, setSettings, type Tap, type Turning, useSettings, ZOOM } from '../../data/index.ts'
+import { type Book, type Paper, type Sentence, setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, fonts, hideScrollbar, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
 import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles } from '../../ui/index.ts'
 import { phoneHeading } from '../settings/index.ts'
+import { TapRange } from '../sound/index.ts'
 import { Sample } from './Flow.tsx'
 import { reader } from './store.ts'
 
@@ -168,7 +169,6 @@ const Preview = styled('p')({
 })
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, padding: '0 4px', [phone]: { padding: 0, fontSize: typeSize.body }, fontSize: typeSize.bodySmall, lineHeight: '20px', fontWeight: 500 })
 
-const TAPS: readonly Tap[] = ['once', 'onward']
 const ACTIONS = ['actions', 'word', 'explain', 'listen', 'both', 'none'] as const
 const SIZES = Array.from({ length: ZOOM.max - ZOOM.min + 1 }, (_, i) => ZOOM.min + i)
 type Tab = 'look' | 'tap'
@@ -180,11 +180,12 @@ interface PaperProps {
 interface ReadingSettingsProps extends PaperProps {
   book: Book
   tall: boolean
+  isPhone: boolean
   fontSize: number
   /** 正在读的那一句，用来看样子 */
   sample: Sentence | undefined
 }
-export function ReadingSettings({ paper, onPaper, book, tall, fontSize, sample }: ReadingSettingsProps) {
+export function ReadingSettings({ paper, onPaper, book, tall, isPhone, fontSize, sample }: ReadingSettingsProps) {
   const { t } = useTranslation('reader')
   const [tab, setTab] = useState<Tab>('look')
   const { zoom, bookFace, ruby } = useSettings()
@@ -218,7 +219,7 @@ export function ReadingSettings({ paper, onPaper, book, tall, fontSize, sample }
           </Preview>
         )}
       </Fixed>
-      <Body key={tab}>{tab === 'look' ? <Look paper={paper} onPaper={onPaper} lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} /> : <Tapping />}</Body>
+      <Body key={tab}>{tab === 'look' ? <Look paper={paper} onPaper={onPaper} lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} /> : <Tapping isPhone={isPhone} />}</Body>
     </Root>
   )
 }
@@ -336,9 +337,9 @@ function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & 
 }
 
 /** 点一句以后做什么、读多少，播放条，点搜索结果 */
-function Tapping() {
+function Tapping({ isPhone }: { isPhone: boolean }) {
   const { t } = useTranslation('reader')
-  const { tap, sentenceAction, playerBar, searchResult } = useSettings()
+  const { sentenceAction, playerBar, searchResult } = useSettings()
   const speaks = sentenceAction === 'actions' || sentenceAction === 'listen' || sentenceAction === 'both'
   return (
     <>
@@ -352,10 +353,11 @@ function Tapping() {
           </RadioGroup>
         </Choices>
       </Group>
-      {speaks && (
+      {(!isPhone || speaks) && (
         <Group>
           <h3>{t('tap.range')}</h3>
-          <Segmented<Tap> testId={ids.reader.tap} label={t('tap.range')} value={tap === 'onward' ? 'onward' : 'once'} options={TAPS.map((value) => ({ value, label: t(`tap.${value}`) }))} onChange={(value) => setSettings({ tap: value })} />
+          <TapRange />
+          {!speaks && <small>{t('tap.rangeModes')}</small>}
         </Group>
       )}
       <Group>

@@ -671,6 +671,7 @@ export class Reader extends Base {
     open: this.get(ids.sound.source),
     panel: this.get(ids.sound.panel),
     close: this.get(ids.sound.panelClose),
+    range: (v: 'once' | 'onward') => this.get(ids.sound.panel).locator(this.settings.tap(v)),
     background: this.get(ids.sound.backgroundSwitch),
     previous: this.get(ids.sound.previous),
     rail: this.get(ids.sound.rail),

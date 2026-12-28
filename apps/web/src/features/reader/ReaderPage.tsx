@@ -542,9 +542,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
               </Contents>
             ) : pop === 'settings' ? (
-              <ReadingSettings paper={paper} onPaper={choosePaper} book={book} tall={!side} fontSize={layout.fontSize} sample={book.sentences[now]} />
+              <ReadingSettings paper={paper} onPaper={choosePaper} book={book} tall={!side} isPhone={phone} fontSize={layout.fontSize} sample={book.sentences[now]} />
             ) : pop === 'sound' ? (
-              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onCorrect={() => reader.correct(true)} />
+              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} isPhone={phone} onCorrect={() => reader.correct(true)} />
             ) : pop === 'find' ? (
               <FindInBook
                 book={book}

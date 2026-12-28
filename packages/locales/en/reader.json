@@ -87,14 +87,11 @@
   "pages": "Pages",
   "scroll": "Scroll",
   "tap": {
-    "label": "Playback when opening a sentence",
     "onward": "Read on",
     "once": "Read it",
-    "quiet": "Don’t read",
-    "onwardHint": "Reads on from the sentence you tap. Tap the one being read to stop.",
-    "onceHint": "Reads just the sentence you tap, then stops.",
-    "quietHint": "Only shows the explanation. To listen, use the speaker button in it.",
-    "range": "Playback range"
+    "range": "Playback range",
+    "rangeHint": "When you tap to listen",
+    "rangeModes": "Applies when you choose “Actions”, “Listen” or “Listen & explain”."
   },
   "analysis": "Sentence explained",
   "listenFromHere": "Read from here",

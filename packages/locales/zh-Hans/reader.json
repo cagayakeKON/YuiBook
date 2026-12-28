@@ -86,14 +86,11 @@
   "pages": "翻页",
   "scroll": "滚动",
   "tap": {
-    "label": "打开解释时朗读",
     "onward": "连续朗读",
     "once": "仅读此句",
-    "quiet": "不朗读",
-    "onwardHint": "从所选句子开始连续朗读，再次点击正在朗读的句子即可暂停。",
-    "onceHint": "只朗读所选的这一句，读完即停。",
-    "quietHint": "仅查看解释，需要收听时可点击解释面板中的朗读按钮。",
-    "range": "朗读范围"
+    "range": "朗读范围",
+    "rangeHint": "从正文选句朗读时生效",
+    "rangeModes": "选择“操作栏”“仅朗读”或“朗读并解释”时生效。"
   },
   "analysis": "本句解释",
   "listenFromHere": "从此处朗读",
