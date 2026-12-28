@@ -10,7 +10,8 @@ export default defineConfig({
   testDir: './windows',
   outputDir: './test-results/windows',
   fullyParallel: true,
-  workers: 3,
+  // 并行冷启动多套 Electron 时，系统同步和首屏会同时超时。安装、发布和日常默认串行。
+  workers: 1,
   timeout: 120_000,
   expect: { timeout: 15_000 },
   retries: 0,

@@ -167,7 +167,7 @@ jobs:
         shell: bash
         run: echo "present=$([ -d apps/desktop ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.desktop.outputs.present == 'true'
-        run: pnpm desktop:test --workers=2
+        run: pnpm desktop:test
       - if: steps.desktop.outputs.present == 'true'
         run: pnpm desktop:rehearse
       - if: steps.desktop.outputs.present == 'true'
