@@ -49,11 +49,18 @@ test('40 MB 的录音：上传时结束后台进程、下载时强行结束应�
       .digest('hex'),
   )
   const sent = () => settled(net, 'PUT').filter((hash) => mine.includes(hash))
-  await one.app.recording.sound.setInputFiles(sound)
-  await one.app.recording.submit.click()
-  await expect.poll(() => sent().length, { timeout: 60_000, intervals: [20] }).toBeGreaterThan(1)
-  await one.killWorker()
-  expect(sent().length, '结束的时候还没有传完').toBeLessThan(mine.length)
+  // 让第三片停在代理，避免服务器已写入但响应随进程一起消失，导致只观察到九次成功。
+  const third = PARTS + mine[2]
+  net.stuck.add(SYNC + third)
+  try {
+    await one.app.recording.sound.setInputFiles(sound)
+    await one.app.recording.submit.click()
+    await expect.poll(() => net.to(SYNC, third).some((s) => s.open), { timeout: 60_000 }).toBe(true)
+    expect(sent().toSorted()).toEqual(mine.slice(0, 2).toSorted())
+    await one.killWorker()
+  } finally {
+    net.stuck.delete(SYNC + third)
+  }
   await expect.poll(() => sent().length, { timeout: 90_000 }).toBeGreaterThanOrEqual(mine.length)
   await one.app.start()
   await synced(one.app)

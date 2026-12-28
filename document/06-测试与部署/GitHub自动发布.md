@@ -71,6 +71,8 @@ ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.dock
 
 ## Windows 安装包（2026-12-28）
 
+快速检查把 Electron 操作和安装升级分配到两台独立的 Windows 运行器。每台内部串行，任一组失败仍会跑完另一组，两组都要通过。
+
 `windows.yml` 已写好，没有运行过，也没有配置任何凭据。`quick.yml` 的 Windows 任务只检查，不挡住网页和 APK 的发布。`full.yml` 每晚另跑一次。以后要正式发布时：
 
 1. 新建环境 `yuibook-windows-sign`，只允许 `main`，建议加审批人。用 Azure 签名时放 `AZURE_TENANT_ID`、`AZURE_CLIENT_ID`、`AZURE_CLIENT_SECRET`，用证书文件时放 `WINDOWS_CERTIFICATE_BASE64`、`WINDOWS_CERTIFICATE_PASSWORD`。

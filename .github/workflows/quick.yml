@@ -83,6 +83,10 @@ jobs:
   windows:
     needs: changes
     if: needs.changes.outputs.mode != 'skip' && needs.changes.outputs.windows == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [electron, installer]
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -90,9 +94,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm desktop:test
-      - run: pnpm desktop:rehearse
-      - run: pnpm desktop:installed
+      - if: matrix.suite == 'electron'
+        run: pnpm desktop:test
+      - if: matrix.suite == 'installer'
+        run: pnpm desktop:rehearse
+      - if: matrix.suite == 'installer'
+        run: pnpm desktop:installed
         env:
           # 用完就丢的机器，可以真的安装
           YUIBOOK_THROWAWAY_WINDOWS: "1"
