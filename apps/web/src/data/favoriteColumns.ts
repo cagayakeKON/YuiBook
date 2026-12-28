@@ -47,15 +47,17 @@ export function setFavoriteColumns(layout: FavoriteLayout, columns: FavoriteColu
 
 /** 手机沿用原来的存储，宽屏另记一份。原句开关按列表当前实际排出的栏数记。 */
 const defaults = { compact: false, reading: true, meaning: true, tags: false, quote: true, pairQuote: false, tripleQuote: false }
-export type FavoriteDisplay = typeof defaults
+export type FavoriteDisplay = typeof defaults & { flags?: 'auto' | 'always' | 'never' }
 export const favoriteQuoteKey = (columns: FavoriteColumns) => (columns === 1 ? 'quote' : columns === 2 ? 'pairQuote' : 'tripleQuote')
 const displayKey = { phone: nameHere('yuibook.favoriteDisplay'), wide: nameHere('yuibook.favoriteDisplay.wide') }
 function readDisplay(layout: FavoriteLayout): FavoriteDisplay {
-  const value = { ...defaults, tags: layout === 'wide' }
+  const value: FavoriteDisplay = { ...defaults, tags: layout === 'wide' }
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(displayKey[layout]) ?? '{}')
     if (saved && typeof saved === 'object') {
-      for (const k of Object.keys(defaults) as (keyof FavoriteDisplay)[]) {
+      const flags = Reflect.get(saved, 'flags')
+      if (flags === 'always' || flags === 'never' || flags === 'auto') value.flags = flags
+      for (const k of Object.keys(defaults) as (keyof typeof defaults)[]) {
         const v = Reflect.get(saved, k)
         if (typeof v === 'boolean') value[k] = v
       }

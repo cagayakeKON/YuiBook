@@ -86,3 +86,13 @@ test('存着认不得的、存不下时，用平时的栏数，这一次仍然�
   setFavoriteColumns('phone', 2)
   expect(chosenColumns(useFavoriteColumns.getState().choice, 'phone')).toBe(2)
 })
+
+test('复习标记显示按布局保存，坏值回到自动', async () => {
+  local.set('yuibook.favoriteDisplay', '{"flags":"bad"}')
+  const mod = await load()
+  expect(mod.useFavoriteDisplay.getState().phone.flags ?? 'auto').toBe('auto')
+  mod.setFavoriteDisplay('phone', { flags: 'never' })
+  mod.setFavoriteDisplay('wide', { flags: 'always' })
+  vi.resetModules()
+  expect((await load()).useFavoriteDisplay.getState()).toMatchObject({ phone: { flags: 'never' }, wide: { flags: 'always' } })
+})

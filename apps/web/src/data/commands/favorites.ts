@@ -16,9 +16,20 @@ function withNote(c: PlanContext, favorite: FavoriteRecord, text: string): Write
 const newest = (c: PlanContext, draft: z.output<typeof favoriteDraft>): FavoriteRecord => {
   const old = c.records.favorites.get(draft.id)
   // 谁加的、笔记什么时候改的，草稿里没有，接着用原来的
-  const kept = { ...(old?.by && { by: old.by, appId: old.appId }), ...(old?.notedAt && { notedAt: old.notedAt }) }
+  const kept = { ...(old?.review !== undefined && { review: old.review }), ...(old?.by && { by: old.by, appId: old.appId }), ...(old?.notedAt && { notedAt: old.notedAt }) }
   return { ...draft, ...kept, v: 1, updatedAt: c.now, createdAt: old?.createdAt ?? c.now, sample: false } as FavoriteRecord
 }
+
+export const setWordReview = defineCommand({
+  name: 'favorite.review',
+  description: '设置单词收藏的待复习标记',
+  input: z.object({ id: z.string(), review: z.boolean() }),
+  plan(c, { id, review }) {
+    const word = c.records.favorites.get(id)
+    if (word?.kind !== 'word' || Boolean(word.review) === review) return []
+    return [put('favorites', { ...word, review, updatedAt: c.now })]
+  },
+})
 
 export const addFavorite = defineCommand({
   name: 'favorite.add',

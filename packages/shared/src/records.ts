@@ -99,6 +99,8 @@ export const favoriteRecord = z.looseObject({
   tags: z.array(z.string()).default([]),
   /** 笔记什么时候改的。另一台设备删了收藏，这边刚写过笔记，就不删 */
   notedAt: z.number().optional(),
+  /** 同一单词的所有出处共用，旧记录默认未标记。 */
+  review: z.boolean().optional(),
   createdAt: z.number(),
   sample: z.boolean().default(false),
 })

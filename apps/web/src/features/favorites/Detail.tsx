@@ -17,6 +17,7 @@ import { Extras } from './Extras.tsx'
 import { phonePaper, RULE } from './look.ts'
 import { markedLine } from './markedLine.ts'
 import { Noting } from './Noting.tsx'
+import { ReviewFlag } from './Review.tsx'
 import { usePager } from './usePager.ts'
 import { useRowActions } from './useRowActions.ts'
 import { useWordPlaces, WordPlaces } from './WordPlaces.tsx'
@@ -138,6 +139,7 @@ export function Heading({ v, phoneStudy = false, query = false }: { v: FavoriteV
         <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && !lang.space && Array.from(v.text).length >= 6) ? '' : undefined}>
           {v.text}
         </BookText>
+        {isWord && !query && <ReviewFlag v={v} detail />}
         {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} iconSize={phoneStudy ? 23 : 20} />}
         {query && !isWord && <SpeakButton testId={ids.lookup.speak} clip={{ text: v.text, lang: v.lang }} iconSize={23} />}
       </div>

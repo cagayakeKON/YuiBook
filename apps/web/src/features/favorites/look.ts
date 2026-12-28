@@ -258,5 +258,13 @@ export const phoneWordLook: CSSObject = {
     '&:not(:has(.meaning, .origin)) .lemma': { gridRow: '1 / 3', alignSelf: 'center' },
     '& .origin': { gridArea: 'excerpt', fontSize: typeSize.captionSmall, marginTop: 4 },
   },
+  '[data-columns="2"] &[data-flags]': {
+    paddingInlineEnd: 0,
+    gridTemplate: '"lemma lemma lemma" auto "meaning meaning meaning" auto "excerpt excerpt excerpt" auto "sound flag open" 44px / 1fr 44px 1fr',
+    '& .review-control': { gridArea: 'flag', position: 'static', transform: 'none' },
+    '& .sound': { justifySelf: 'start', transform: 'none' },
+    '& .open': { transform: 'none' },
+    '& .lemma': { gridRow: '1' },
+  },
   '[data-columns="2"][data-dense] &': { padding: '2px 0' },
 }
