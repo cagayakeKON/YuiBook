@@ -99,6 +99,7 @@ export class FakeServices {
   pictureResponse?: string
   /** 不肯回答带着这几个字的 */
   refuses = ''
+  omitGloss = ''
   /** 一直很忙 */
   full = false
   /** 已经下线的模型 */
@@ -149,7 +150,7 @@ export class FakeServices {
       if (this.poor) return answer(402, { error: { code: 402, message: 'Insufficient credits' } })
       if (this.full) return answer(503, { error: { code: 503, message: 'No capacity' } })
       if (this.refuses && sentencesIn(it).some((s) => s.includes(this.refuses))) return answer(403, { error: { code: 403, message: 'PROHIBITED_CONTENT' } })
-      const said = it.response_format?.json_schema.name === 'picture' && this.pictureResponse ? this.pictureResponse : write(it)
+      const said = it.response_format?.json_schema.name === 'picture' && this.pictureResponse ? this.pictureResponse : write(it, this.omitGloss)
       return it.stream === false ? answer(200, JSON.parse(whole(said, id))) : { status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: streamed(said, id) }
     }
     if (pathname === '/api/v1/generation' && key === GOOD.openrouter) {

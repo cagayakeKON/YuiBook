@@ -25,7 +25,7 @@ const phrasesIn = (list: string): { from: number; to: number }[] => {
 }
 
 /** 假的文本模型：照请求里的编号写一份格式对的回答 */
-export function write(asked: Asked): string {
+export function write(asked: Asked, omitGloss = ''): string {
   const text = wordsOf(asked)
   const kind = asked.response_format?.json_schema.name
   const system = asked.messages.flatMap((m) => (m.role === 'system' ? (typeof m.content === 'string' ? [m.content] : m.content.flatMap((c) => c.text ?? [])) : [])).join('\n')
@@ -38,7 +38,7 @@ export function write(asked: Asked): string {
     const sentences = [...explained(text).matchAll(/^\[(\d+)\] (.*)\n(.*)$/gm)].map(([, n, line = '', list = '']) => ({
       id: Number(n),
       translation: say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
-      words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
+      words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].filter(([, , word]) => word !== omitGloss).map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
       phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),
       // 模拟漏掉句号和一条指向自身的关系，其他标注仍应显示并缓存。

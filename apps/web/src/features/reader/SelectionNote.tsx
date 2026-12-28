@@ -1,6 +1,6 @@
 import { styled } from '@mui/material/styles'
 import { isFunctionWord, type Word, wordClass } from '@yuibook/shared'
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, hasLetters, phraseOf, type Sentence, sentenceDraft, spotsOf, useSettings, wordText } from '../../data/index.ts'
 import { copyText, deviceKind, prefersReducedMotion } from '../../platform/index.ts'
@@ -80,6 +80,17 @@ function SelectedIn({ book, s: stored, picked, near, tapped }: { tapped?: boolea
   const { t } = useTranslation('explain')
   const ex = useExplain(book, stored, near ? 'look' : 'still')
   const { s, trouble } = ex
+  const index = picked[0]
+  const word = index === undefined ? undefined : stored.words[index]
+  const gap = near && picked.length === 1 && word && !word.meaning && !isFunctionWord(word) && !phraseOf(stored, word) && hasLetters(wordText(stored, word))
+  // 首查已经自带一次补词。只有打开时就缺词的旧解释才补查，失败或仍有缺口时等用户手动重试。
+  const attempted = useRef<number | undefined>(undefined)
+  const { gaps, retry } = ex
+  useEffect(() => {
+    if (!gap || attempted.current === index || book.explanationState) return
+    if (stored.explained === 'no' || ex.asking || gaps) attempted.current = index
+    if (gaps) retry()
+  }, [gap, index, book.explanationState, stored.explained, ex.asking, gaps, retry])
   return (
     <>
       {picked.map((n, i) => {
@@ -98,6 +109,13 @@ function SelectedIn({ book, s: stored, picked, near, tapped }: { tapped?: boolea
           </Fragment>
         )
       })}
+      {gap && gaps && (
+        <Item>
+          <Button testId={ids.explain.fill} size="small" onClick={retry}>
+            {t('fill')}
+          </Button>
+        </Item>
+      )}
       {near && trouble && (
         <Item data-trouble="" data-testid={ids.explain.trouble} data-id={trouble}>
           <div>

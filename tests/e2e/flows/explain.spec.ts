@@ -57,6 +57,25 @@ test('轻点换词只解释当前句一次，重新打开命中缓存', async ({
   expect(services.count.said).toBe(0)
 })
 
+test('长按单词遇到已译但漏词的句子，只补查一次并复用结果', async ({ app, services }) => {
+  const reader = await start(app)
+  const id = 'c002-0002'
+  services.omitGloss = '雪'
+  await reader.seeDetails(id, 0)
+  await expect(app.page.getByTestId(ids.explain.fill)).toBeVisible()
+  await reader.close.click()
+  services.omitGloss = ''
+  const before = askedIn(services).length
+  for (let i = 0; i < 2; i++) {
+    await reader.selectText(id, '雪')
+    await expect(reader.selection.words).toContainText('雪的意思')
+    await expect(reader.analysis).toBeHidden()
+    await app.page.keyboard.press('Escape')
+    await expect(reader.selection.note).toBeHidden()
+  }
+  expect(askedIn(services).slice(before)).toEqual([[LINE]])
+})
+
 test('仅定位在书内及书架都不产生解释请求，点原文后才查', async ({ app, services }) => {
   const reader = await start(app)
   await reader.openTapSettings()
