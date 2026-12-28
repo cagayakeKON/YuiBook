@@ -10,6 +10,7 @@ import { player } from '../player/index.ts'
 import { openPrepare } from '../prepare/index.ts'
 import { openShelfRecording } from '../sound/index.ts'
 import { bookActions, bookMenu, changeCover, editBook } from './actions.ts'
+import { BookSummary } from './BookHint.tsx'
 import { PhoneMenu } from './PhoneMenu.tsx'
 import { useRemoveBook } from './RemoveBookDialog.tsx'
 import { endShelfSearch } from './store.ts'
@@ -37,18 +38,22 @@ export function BookMenu() {
     <Menu
       control={control}
       heading={
-        <>
-          <Seal face={faceOf(book)} size={phone ? 32 : 28} />
-          <span>
-            {title}
-            {book.author && (
-              <>
-                <br />
-                <small>{book.author}</small>
-              </>
-            )}
-          </span>
-        </>
+        !phone && place && 'x' in place ? (
+          <BookSummary book={book} />
+        ) : (
+          <>
+            <Seal face={faceOf(book)} size={phone ? 32 : 28} />
+            <span>
+              {title}
+              {book.author && (
+                <>
+                  <br />
+                  <small>{book.author}</small>
+                </>
+              )}
+            </span>
+          </>
+        )
       }
       label={t('common:action.moreOf', { title })}
       groups={[

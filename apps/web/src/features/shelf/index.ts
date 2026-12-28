@@ -1,4 +1,5 @@
 export { bookActions, changeCover, editBook } from './actions.ts'
+export { BookHint } from './BookHint.tsx'
 export { BookMenu } from './BookMenu.tsx'
 export { CoverDialog } from './CoverDialog.tsx'
 export { EditBookDialog } from './EditBookDialog.tsx'
