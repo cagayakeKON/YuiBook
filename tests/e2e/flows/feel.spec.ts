@@ -269,7 +269,7 @@ test.describe('声音', () => {
   })
 })
 
-test('长按书和收藏，打开的菜单和“更多”一样；松手不会点进去，滚动时不会弹出来', async ({ app }) => {
+test('长按书打开菜单，松手不会点进去，滚动时不会弹出来', async ({ app }) => {
   await app.start()
   const cover = app.shelf.cover('rasho')
   await app.shelf.hold(cover, { moved: 40 })
@@ -279,9 +279,22 @@ test('长按书和收藏，打开的菜单和“更多”一样；松手不会�
   await expect(app.shelf.root).toBeVisible()
   await app.shelf.menuItem('Edit').click()
   await expect(app.shelf.edit.dialog).toBeVisible()
+})
 
+test('长按单词松手后菜单仍可操作，轻点外部关闭', async ({ app, page }) => {
   await app.start('/favorites')
-  await app.favorites.hold(app.favorites.item('瓜実顔'))
+  const word = app.favorites.item('瓜実顔')
+  await app.favorites.hold(word, { moved: 40 })
+  await expect(app.favorites.menuItem('Copy')).toBeHidden()
+  await app.favorites.hold(word)
   await expect(app.favorites.menuItem('Copy')).toBeVisible()
-  await expect(app.favorites.root).toBeVisible()
+  await page.touchscreen.tap(5, 5)
+  await expect(app.favorites.menuItem('Copy')).toBeHidden()
+  await word.click({ button: 'right' })
+  await expect(app.favorites.menuItem('Copy')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(app.favorites.menuItem('Copy')).toBeHidden()
+  await app.favorites.hold(word)
+  await app.favorites.menuItem('Details').tap()
+  await expect(app.favorites.detail.root).toBeVisible()
 })

@@ -5,6 +5,30 @@ import { type MouseEvent, type PointerEvent, type TouchEvent, useEffect, useRef 
 const LONG = 500
 /** 手指挪开这么远就不算了，是在滚动 */
 const MOVED = 10
+
+// 松手时菜单已盖住原卡片，Safari 补发的点击可能直接落在遮罩上。
+// 只拦这次松手附近的点击。下一次真实按下（包括鼠标）立即解除。
+function guardRelease({ clientX, clientY }: PointerEvent) {
+  const controller = new AbortController()
+  const options = { capture: true, signal: controller.signal }
+  const clear = () => {
+    clearTimeout(timeout)
+    controller.abort()
+  }
+  const timeout = setTimeout(clear, 500)
+  document.addEventListener('pointerdown', clear, options)
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!event.detail || Math.hypot(event.clientX - clientX, event.clientY - clientY) > MOVED) return
+      clear()
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    options,
+  )
+}
+
 export interface Point {
   x: number
   y: number
@@ -50,7 +74,10 @@ export function useLongPress() {
     onPointerMove: (e: PointerEvent) => {
       if (from.current && Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > MOVED) stop()
     },
-    onPointerUp: stop,
+    onPointerUp: (e: PointerEvent) => {
+      stop()
+      if (held.current && e.pointerType !== 'mouse') guardRelease(e)
+    },
     onPointerCancel: () => {
       stop()
       held.current = false
@@ -58,8 +85,7 @@ export function useLongPress() {
     onPointerLeave: stop,
     // 菜单打开时手指还按着，松手的那一下不能点到菜单外面，把它又关掉
     onTouchEnd: (e: TouchEvent) => {
-      if (!held.current || !e.cancelable) return
-      e.preventDefault()
+      if (held.current && e.cancelable) e.preventDefault()
       held.current = false
     },
     onClickCapture: (e: MouseEvent) => {
