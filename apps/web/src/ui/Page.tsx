@@ -4,6 +4,7 @@ import { type CSSObject, styled, type Theme } from '@mui/material/styles'
 import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
 import { hideScrollbar, PHONE_TABS_SPACE, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP } from '../theme/index.ts'
 import { useBackLayer } from './useBackLayer.ts'
+import { usePopupColors } from './usePageColors.ts'
 
 /** 会滚动的一整块。里面的排版按它自己的宽度变，不看屏幕宽度，所以同样的内容在画面和侧边面板里都能用 */
 const frame = (theme: Theme): CSSObject => ({
@@ -60,7 +61,7 @@ export function Panel({ testId, label, children, className, style, scrollRef }: 
 export function SidePanel({ open, onClose, ...panel }: { open: boolean; onClose(): void } & Parameters<typeof Panel>[0]) {
   useBackLayer(open, onClose)
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { 'aria-label': panel.label } }}>
+    <Drawer style={usePopupColors()} anchor="right" open={open} onClose={onClose} slotProps={{ paper: { 'aria-label': panel.label } }}>
       <Panel {...panel} />
     </Drawer>
   )

@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { ids } from '../../apps/web/src/testids.ts'
 import { signIn, synced, use } from '../e2e/servers/world.ts'
 import { SYNC } from '../fakes/hosts.ts'
 import { from, LINES, STEP, withSound } from './heard.ts'
@@ -71,9 +70,11 @@ test('真的播放器：藏到托盘以后照样一句接一句、跨章不停�
 
   // 跟读的停顿：停的时间和刚念的那一句差不多长
   await hide(device, false)
+  // 单句播完时自动显示的播放条会延迟收起。等收起后再从耳机打开，避免点中退场的按钮。
+  await expect(app.reader.sound.bar).toBeHidden()
   await app.reader.tapTo('onward')
   await app.reader.openSound()
-  await app.get(ids.sound.gapSwitch).click()
+  await app.reader.sound.practice('gap').click()
   await app.reader.sound.close.click()
   await forget(device)
   await app.reader.word('c002-0002', 0).click()

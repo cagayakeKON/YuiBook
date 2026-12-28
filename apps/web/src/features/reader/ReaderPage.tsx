@@ -1,31 +1,33 @@
 import { StyledEngineProvider, styled } from '@mui/material/styles'
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { appearance, type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, type Paper, positionOf, readerPaper, setSettings, useData, useSettings } from '../../data/index.ts'
+import { appearance, type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, type Paper, positionOf, readerLayers, readerPaper, type Sentence, setSettings, useData, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
-import { canPage, chosenRatio, clampRatio, computeLayout, isSide, sideRatio, UNSET } from '../../engine/layout.ts'
+import { canPage, chosenRatio, clampRatio, computeLayout, isSide, PAGE_MIN, PANEL_MIN, sideRatio, UNSET } from '../../engine/layout.ts'
 import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { syncNativeSystemBars } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
-import { BlankBook, Button, Leaving, toast, useBackLayers, usePageColors, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
-import { useAutoAsk } from '../explain/index.ts'
+import { BlankBook, Button, Leaving, Pressable, toast, useBackLayers, usePageColors, useReadingPopups, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
+import { type Explaining, useAutoAsk, useExplain } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
 import { player, useIsPlaying, usePlayer } from '../player/index.ts'
 import { PrepareLink } from '../prepare/index.ts'
 import { Correction, SoundPanel, useCorrectionRequest } from '../sound/index.ts'
 import { Bookmarks } from './Bookmarks.tsx'
+import { BriefAnalysis } from './BriefAnalysis.tsx'
 import { Contents, Preparing } from './Contents.tsx'
 import { sentenceOf, wordOf } from './dom.ts'
 import { FindInBook } from './FindInBook.tsx'
 import { Flow } from './Flow.tsx'
-import { Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
+import { COMPACT, Header, hasFoot, PageEdges, PageFoot } from './Header.tsx'
 import { releaseImages } from './images.ts'
 import { markedWords } from './marked.ts'
+import { NoteCursor, type NoteRange } from './Noting.tsx'
 import { Plate, PlateRoom } from './Plate.tsx'
 import { PlayerBar } from './PlayerBar.tsx'
 import { percentShown } from './percent.ts'
@@ -44,6 +46,16 @@ import { useRuns } from './useRuns.ts'
 import { useScroll } from './useScroll.ts'
 import { useFontsVersion, useKeyboardInset, useViewport } from './useViewport.ts'
 import { elementBounds, revealOffset } from './visible.ts'
+
+/** 卡片外的书页仍能左右翻动，轻触收起卡片。 */
+const Dismiss = styled(Pressable)({ position: 'absolute', inset: 'calc(68px + env(safe-area-inset-top,0px)) 0 0', borderRadius: 0, touchAction: 'pan-y pinch-zoom', zIndex: 4, background: '#0002', width: '100%' })
+
+/** 由本次查句持有请求。展开、旋转和切换布局只更换下层画面。 */
+function Analysis({ book, s, auto, children }: { book: Book; s: Sentence; auto: boolean; children: (ex: Explaining) => ReactNode }) {
+  const ex = useExplain(book, s, auto ? 'read' : 'paused')
+  const caret = useRef<NoteRange | null>(null)
+  return <NoteCursor value={caret}>{children(ex)}</NoteCursor>
+}
 
 /** 翻页时一章的字排成很宽的一条。用 clip 而不是 hidden：hidden 只是看不见，选字、按 Tab 时浏览器还是会把整个画面往左滚 */
 const Stage = styled('main')({ position: 'fixed', inset: 0, overflow: 'clip', background: role('surface'), color: role('on-surface'), '&[data-beside]': { background: role('paper') } })
@@ -64,6 +76,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const go = useGo()
   // 固定纸色保持到下一次开书，跟随主题由页面的颜色变量即时更新。
   const [paper, setPaper] = useState(() => readerPaper.current(appearance(useSettings.getState().theme)))
+  const [layers, setLayers] = useState(readerLayers.current)
+  const dialogColors = useMemo(() => (layers.dialogs ? paperStyle(paper) : undefined), [layers.dialogs, paper])
+  useReadingPopups(dialogColors)
   const choosePaper = (mode: Paper) => {
     readerPaper.choose(mode, appearance(useSettings.getState().theme))
     setPaper(mode)
@@ -81,7 +96,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const plate = chapter === first
   const viewport = useViewport()
   const loaded = useFontsVersion()
-  const { zoom, ruby, bookFace, wideTurning, tallTurning, learnedTap, sentenceAction, playerBar } = useSettings()
+  const { zoom, ruby, bookFace, wideTurning, tallTurning, learnedTap, sentenceAction, playerBar, analysisMode } = useSettings()
   const [query, setQuery] = useState('')
   const panelRatio = useSettings((s) => s.panelRatio)
   const stageRef = useRef<HTMLElement>(null)
@@ -118,11 +133,22 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   // 夹好书签的提示出来时，封面上“怎么翻页”那一句先让开，不叠在一起
   const toasting = useToastOpen()
   const paged = (side ? wideTurning : tallTurning) === 'pages' && canPage(viewport.width, viewport.height)
-  const beside = isOpen && side
-  const bottomSheet = !side && isOpen
+  const settingsOpen = pop === 'settings' || pop === 'audioSettings'
+  const beside = side && (isOpen || (settingsOpen && viewport.width >= PAGE_MIN + PANEL_MIN))
+  const expanded = useReader((s) => s.expanded)
+  const fromBrief = useReader((s) => s.fromBrief)
+  const brief = analysisMode === 'inline' || analysisMode === 'peek'
+  const [fallback, setFallback] = useState('')
+  const placement = [turn, openIndex, viewport.width, viewport.height, zoom, ruby].join('/')
+  const onFallback = useCallback(() => setFallback(placement), [placement])
+  const mode = side ? 'side' : !brief ? analysisMode : expanded ? 'split' : analysisMode === 'inline' && fallback !== placement ? 'inline' : 'peek'
+  const bottomSheet = isOpen && (mode === 'split' || mode === 'peek')
+  const canCollapse = !!open && !side && brief && fromBrief
   // 手机滑动正文时留着原句的解释。竖屏平板仍在原句离屏或翻页时收起。
   const phone = viewport.width < theme.breakpoints.values.sm
-  const closeOnMove = !side && !phone
+  // 快速滑出视口时会先触发译注位置重算。临时变成速览后仍按这次手动滑动收起。
+  const annotation = !side && analysisMode === 'inline' && !expanded
+  const closeOnMove = annotation || (!side && !phone && mode !== 'card')
   const anchored = useReader((s) => s.anchor !== null)
   const playing = useIsPlaying(book.id)
   const [override, setOverride] = useState<boolean | null>(null)
@@ -160,7 +186,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   if (!bottomSheet && heldReserve !== null) setHeldReserve(null)
   const reservePlayer = bottomSheet ? (heldReserve ?? baseReserve) : side || playerBar === 'always' || (paged && bar)
   const ratio = sideRatio(panelRatio, viewport.width)
-  const layout = useMemo(() => computeLayout({ ...viewport, open: beside, reservePlayer, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio }), [viewport, beside, reservePlayer, paged, zoom, ruby, ratio, book.lang])
+  const previewing = beside && !isOpen
+  const layout = useMemo(() => {
+    const input = { ...viewport, open: beside, reservePlayer, paged, zoom, ruby: book.lang.readingAbove && ruby, ratio }
+    return previewing ? computeLayout({ ...input, previewSize: computeLayout({ ...input, open: false }).fontSize }) : computeLayout(input)
+  }, [viewport, beside, reservePlayer, paged, zoom, ruby, ratio, book.lang, previewing])
   const track = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const tip = (sentenceAction === 'actions' || sentenceAction === 'explain' || sentenceAction === 'both') && !learnedTap && !isOpen && !!book.record.sample && plate && !!book.sentences[first.from]?.translation
@@ -184,9 +214,9 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   /** 从第几份画起 */
   const { from } = flow
   const pages = usePages({ track, book, chapter, previous, next, plate, layout, version, flow, closeOnMove })
-  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow, closeOnMove })
+  const scroll = useScroll({ track, book, chapter, previous, next, plate: plate && !from, layout, active: !paged, version, flow, closeOnMove, annotation })
   const position: Position = paged ? pages : scroll
-  const alignSheet = bottomSheet && (!phone || anchored)
+  const alignSheet = bottomSheet && (!phone || anchored) ? mode : null
   // 翻页模式中只移动正在看的那页，不改分栏和页码，关掉自动复位。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 同句换词点开时 turn 会递增，需要按新锚点词重新避让
   useLayoutEffect(() => {
@@ -216,9 +246,13 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   // 往下滚时也一样：拖高了、解释写出来以后变高了，原句还要看得见
   const keep = useRef(scroll.reveal)
   keep.current = scroll.reveal
-  useEffect(() => {
+  const previousMode = useRef(mode)
+  useLayoutEffect(() => {
+    const changed = previousMode.current !== mode
+    previousMode.current = mode
     const sheet = alignSheet && !paged && track.current?.closest('[data-reader-stage]')?.querySelector('[data-analysis-sheet]')
     if (!sheet) return
+    if (changed) keep.current(true)
     let last = sheet.getBoundingClientRect().height
     const watch = new ResizeObserver(() => {
       const now = sheet.getBoundingClientRect().height
@@ -228,7 +262,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     })
     watch.observe(sheet)
     return () => watch.disconnect()
-  }, [alignSheet, paged])
+  }, [alignSheet, paged, mode])
   usePageColors(book.record.look)
   // 两页时放在书眉中间空着的地方，开着解析时放在解析的底边，都不盖正文
   useToastPlace(!side ? 'reader' : layout.panel ? 'reader-panel' : layout.two ? 'reader-top' : 'reader', layout.panel ? viewport.width - layout.panel / 2 : undefined)
@@ -369,10 +403,12 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const closeTop = () => {
     const s = useReader.getState()
     if (s.correcting) reader.correct(false)
+    else if (s.pop === 'audioSettings') reader.show('sound')
     else if (s.pop || s.selection || s.actions) closeSelection()
+    else if (canCollapse) reader.expand(false)
     else reader.close()
   }
-  useBackLayers((correcting ? 1 : 0) + (pop || selection || actions ? 1 : 0) + (isOpen ? 1 : 0), closeTop)
+  useBackLayers((correcting ? 1 : 0) + (pop === 'audioSettings' ? 2 : pop || selection || actions ? 1 : 0) + (canCollapse ? 2 : isOpen ? 1 : 0), closeTop)
   const { text } = useReadingInput({
     track,
     book,
@@ -408,7 +444,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     const target = book.ids[openIndex + delta]
     if (!target) return
     if (player.getState().playing) player.stop()
-    reader.open(target)
+    reader.open(target, { expanded })
     requestAnimationFrame(() => latest.current.show(openIndex + delta))
   }
   const style = {
@@ -432,8 +468,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   const whole = <PrepareLink book={book} chapter={chapter} />
   const chosen = { word: open?.word ?? null, phrase: open?.phrase ?? null, span: open?.span, turn }
   const marks = markedWords(sentence, open)
-  const sheet = sentence && !side ? <SplitAnalysis book={book} auto={auto} s={sentence} {...chosen} height={viewport.height} typing={!!keyboard} onListenOnce={() => listenOnce(openIndex)} onEdit={edit} extra={whole} onStep={step} /> : null
-  const uiFont = { fontFamily: fonts.ui } as const
+  const common = { book, onListenOnce: () => listenOnce(openIndex), onEdit: edit, extra: whole }
+  const uiFont = { fontFamily: fonts.ui, '--app-paper': role('surface'), '--app-ink': role('on-surface') } as const
   const previewDrag = useCallback(
     (nextRatio: number) => {
       const panelPx = Math.round(clampRatio(nextRatio, viewport.width) * viewport.width)
@@ -470,8 +506,11 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             {highlight && book.sentences[book.indexOf(highlight)]?.text}
           </Announce>
           {!chapter.done && <Preparing book={book} chapter={chapter} />}
-          <Leaving time={200}>{sheet}</Leaving>
-          {actions && <SentenceActions book={book} target={actions} />}
+          {actions && (
+            <div style={{ display: 'contents', ...dialogColors }}>
+              <SentenceActions book={book} target={actions} />
+            </div>
+          )}
           <div style={{ ...paperStyle(paper), display: 'contents' }}>
             <Header
               bar={bar}
@@ -501,76 +540,103 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
               )}
             </Leaving>
           </div>
-          <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
-            {side && sentence && (
-              <SideAnalysis
-                entering={!paged && shut.current}
-                ratio={layout.panel / viewport.width}
+          <div style={{ display: 'contents' }} inert={settingsOpen}>
+            {sentence && mode === 'card' && <Dismiss data-testid={ids.reader.cardDismiss} aria-label={t('reader:collapse')} onClick={reader.close} onTouchStart={text.onTouchStart} onTouchMove={text.onTouchMove} onTouchEnd={text.onTouchEnd} onTouchCancel={text.onTouchCancel} />}
+            <Leaving time={200} style={{ '--panel': `${layout.panel}px`, ...(layers.analysis ? paperStyle(paper) : {}) } as CSSProperties}>
+              {sentence && (
+                <Analysis book={book} s={sentence} auto={auto}>
+                  {(ex) =>
+                    mode === 'side' ? (
+                      <SideAnalysis
+                        entering={!paged && shut.current}
+                        ratio={layout.panel / viewport.width}
+                        {...common}
+                        ex={ex}
+                        {...chosen}
+                        onStep={step}
+                        onResize={previewDrag}
+                        onResized={(r) => {
+                          const committed = r === null ? UNSET : chosenRatio(clampRatio(r, viewport.width))
+                          const finalPx = Math.round(sideRatio(committed, viewport.width) * viewport.width)
+                          stageRef.current?.style.setProperty('--panel', `${finalPx}px`)
+                          setSettings({ panelRatio: committed })
+                        }}
+                      />
+                    ) : mode === 'peek' || mode === 'inline' ? (
+                      <BriefAnalysis key={placement} {...common} ex={ex} inline={mode === 'inline'} track={track} onFallback={onFallback} />
+                    ) : (
+                      <SplitAnalysis {...common} ex={ex} card={mode === 'card'} {...chosen} height={viewport.height} typing={!!keyboard} onStep={step} />
+                    )
+                  }
+                </Analysis>
+              )}
+            </Leaving>
+          </div>
+          <div style={{ display: 'contents', ...dialogColors }}>
+            <Leaving>
+              {selection && (
+                <SelectionNote
+                  book={book}
+                  selection={selection}
+                  onSentence={() => {
+                    closeSelection()
+                    reader.open(selection.id)
+                  }}
+                />
+              )}
+            </Leaving>
+            <Leaving>
+              {pop === 'contents' || pop === 'bookmarks' ? (
+                <Contents book={book} chapter={chapter} progress={progress} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
+                  <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
+                </Contents>
+              ) : settingsOpen ? (
+                <ReadingSettings
+                  chapter={chapter}
+                  fromSound={pop === 'audioSettings'}
+                  compact={layout.width < COMPACT}
+                  layers={layers}
+                  onLayers={(next) => {
+                    readerLayers.choose(next)
+                    setLayers(next)
+                  }}
+                  paper={paper}
+                  onPaper={choosePaper}
+                  book={book}
+                  tall={!side}
+                  isPhone={phone}
+                  fontSize={layout.fontSize}
+                  sample={book.sentences[now]}
+                />
+              ) : pop === 'sound' ? (
+                <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} onSettings={() => reader.show('audioSettings')} onCorrect={() => reader.correct(true)} />
+              ) : pop === 'find' ? (
+                <FindInBook
+                  book={book}
+                  tall={!side}
+                  query={query}
+                  onQuery={setQuery}
+                  onGo={(id, word, source) => {
+                    if (player.getState().playing) player.stop()
+                    showTarget(id, word, source)
+                    requestAnimationFrame(() => latest.current.show(book.indexOf(id)))
+                  }}
+                />
+              ) : null}
+            </Leaving>
+            {correcting && book.recording && (
+              <Correction
+                key={book.recording.audio.id}
                 book={book}
-                auto={auto}
-                s={sentence}
-                {...chosen}
-                onListenOnce={() => listenOnce(openIndex)}
-                onEdit={edit}
-                extra={whole}
-                onStep={step}
-                onResize={previewDrag}
-                onResized={(r) => {
-                  const committed = r === null ? UNSET : chosenRatio(clampRatio(r, viewport.width))
-                  const finalPx = Math.round(sideRatio(committed, viewport.width) * viewport.width)
-                  stageRef.current?.style.setProperty('--panel', `${finalPx}px`)
-                  setSettings({ panelRatio: committed })
+                at={correctAt ?? now}
+                onClose={() => {
+                  if (playing) player.stop()
+                  reader.correct(false)
                 }}
               />
             )}
-          </Leaving>
-          <Leaving>
-            {selection && (
-              <SelectionNote
-                book={book}
-                selection={selection}
-                onSentence={() => {
-                  closeSelection()
-                  reader.open(selection.id)
-                }}
-              />
-            )}
-          </Leaving>
-          <Leaving>
-            {pop === 'contents' || pop === 'bookmarks' ? (
-              <Contents book={book} chapter={chapter} progress={progress} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
-                <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />
-              </Contents>
-            ) : pop === 'settings' ? (
-              <ReadingSettings paper={paper} onPaper={choosePaper} book={book} tall={!side} isPhone={phone} fontSize={layout.fontSize} sample={book.sentences[now]} />
-            ) : pop === 'sound' ? (
-              <SoundPanel onLeave={reader.quiet} book={book} chapter={chapter} tall={!side} isPhone={phone} onCorrect={() => reader.correct(true)} />
-            ) : pop === 'find' ? (
-              <FindInBook
-                book={book}
-                tall={!side}
-                query={query}
-                onQuery={setQuery}
-                onGo={(id, word, source) => {
-                  if (player.getState().playing) player.stop()
-                  showTarget(id, word, source)
-                  requestAnimationFrame(() => latest.current.show(book.indexOf(id)))
-                }}
-              />
-            ) : null}
-          </Leaving>
-          {correcting && book.recording && (
-            <Correction
-              key={book.recording.audio.id}
-              book={book}
-              at={correctAt ?? now}
-              onClose={() => {
-                if (playing) player.stop()
-                reader.correct(false)
-              }}
-            />
-          )}
-          <SentenceMenu book={book} onListen={listen} onListenOnce={listenOnce} />
+            <SentenceMenu book={book} onListen={listen} onListenOnce={listenOnce} />
+          </div>
         </div>
       </Stage>
       <LookupSheet book={book} open={lookingUp} onClose={() => reader.lookUp(false)} />
@@ -581,7 +647,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
 const seen = new Set<string>()
 function showTarget(id: string, word: number | null, source?: ReadTarget['source'], confirmed = true) {
   if (source === 'search' && useSettings.getState().searchResult === 'locate') reader.goTo(id, true)
-  else reader.open(id, { word, confirmed })
+  else reader.open(id, { word, confirmed, expanded: source !== 'search' && word !== null })
 }
 type ResumePoint = { at: string | null; chapter: string | null; picture: string | null }
 let savedReader: ResumePoint | undefined

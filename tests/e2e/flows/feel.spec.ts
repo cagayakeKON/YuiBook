@@ -250,7 +250,7 @@ test.describe('声音', () => {
   })
   test('逐句校对：第一句也能调，最早到录音的开头', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.openSound()
+    await reader.openAudioSettings()
     await reader.sound.correct.click()
     if ((app.page.viewportSize()?.width ?? 0) < 600) {
       const info = reader.correction.info

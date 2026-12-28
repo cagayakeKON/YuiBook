@@ -83,3 +83,23 @@ test('停在图上时记着是哪张图，去了任何一句就不再算', () =>
     expect(useReader.getState().picture).toBeNull()
   }
 })
+
+test('展开、收起、连续跟读不新开句，指定词和笔记直达完整内容', () => {
+  const id = 'c001-0001'
+  reader.enter(id)
+  reader.open(id, { near: 3 })
+  const first = useReader.getState()
+  expect(first.expanded).toBe(false)
+  reader.expand(true)
+  reader.turn('grammar')
+  reader.follow('c001-0002')
+  expect(useReader.getState()).toMatchObject({ openTurn: first.openTurn, expanded: true, part: 'grammar' })
+  reader.expand(false)
+  expect(useReader.getState().openTurn).toBe(first.openTurn)
+  reader.open(id, { word: 3 })
+  expect(useReader.getState()).toMatchObject({ expanded: true, open: { word: 3 }, part: 'words' })
+  reader.open(id)
+  expect(useReader.getState().expanded).toBe(false)
+  reader.note()
+  expect(useReader.getState()).toMatchObject({ expanded: true, part: 'note' })
+})

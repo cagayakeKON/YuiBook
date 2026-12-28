@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { elevation, motion, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
 import type { MenuControl } from './Menu.tsx'
 import { useBackLayer } from './useBackLayer.ts'
+import { usePopupColors } from './usePageColors.ts'
 
 /** 从按钮下面打开的一小块，里面是能反复调的几样。phoneSheet 在手机端使用原生风格底部抽屉沿 Y 轴滑入滑出。 */
 export function Popup({
@@ -28,6 +29,7 @@ export function Popup({
   onExited?: () => void
   children: ReactNode
 }) {
+  const colors = usePopupColors()
   const open = control.place !== null
   useBackLayer(open, control.close)
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
@@ -47,6 +49,7 @@ export function Popup({
   if (phoneSheet && phone) {
     return (
       <Drawer
+        style={colors}
         anchor="bottom"
         open={open}
         onClose={control.close}
@@ -94,6 +97,7 @@ export function Popup({
   const el = control.place && 'el' in control.place ? control.place.el : null
   return (
     <Popover
+      style={colors}
       open={open}
       onClose={control.close}
       anchorEl={el}

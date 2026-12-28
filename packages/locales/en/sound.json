@@ -1,4 +1,9 @@
 {
+  "practice": "Playback mode",
+  "normalMode": "Normal",
+  "loopMode": "Repeat",
+  "gapMode": "Shadowing",
+  "soundSettings": "Audio settings",
   "position": "Playback position",
   "playPage": "Play from this page  Space",
   "pauseHint": "Pause  Space",

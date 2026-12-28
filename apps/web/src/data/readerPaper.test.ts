@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paperPreference } from './readerPaper.ts'
+import { layerPreference, paperPreference } from './readerPaper.ts'
 
 describe('阅读纸色', () => {
   it.each(['light', 'dark'] as const)('应用 %s 时共用手选纸色，实际明暗变化后重置', (app) => {
@@ -37,4 +37,27 @@ describe('阅读纸色', () => {
     tab.current('dark')
     expect(tab.current('light')).toBe('light')
   })
+})
+
+it('四种跟色组合逐一重开，本机存储不可用时保留本次选择', () => {
+  let saved: string | null = null
+  const open = () =>
+    layerPreference(() => ({
+      getItem: () => saved,
+      setItem: (_, value) => {
+        saved = value
+      },
+    }))
+  expect(open().current()).toEqual({ analysis: false, dialogs: false })
+  const memory = layerPreference(() => {
+    throw Error('offline')
+  })
+  for (const analysis of [true, false])
+    for (const dialogs of [true, false]) {
+      const value = { analysis, dialogs }
+      open().choose(value)
+      expect(open().current()).toEqual(value)
+      memory.choose(value)
+      expect(memory.current()).toEqual(value)
+    }
 })

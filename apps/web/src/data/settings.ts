@@ -44,6 +44,7 @@ export interface Settings {
   /** 横屏时，右边的句子结构和语法是不是展开的 */
   sideStructure: boolean
   sideGrammar: boolean
+  analysisMode: 'split' | 'peek' | 'card' | 'inline'
   sentenceAction: 'actions' | 'word' | 'explain' | 'listen' | 'both' | 'none'
   playerBar: 'always' | 'auto' | 'hidden'
   favoriteOrder: FavoriteOrder
@@ -107,6 +108,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   splitRatio: z.number().min(0).max(1),
   sideStructure: z.boolean(),
   sideGrammar: z.boolean(),
+  analysisMode: z.enum(['split', 'peek', 'card', 'inline']),
   sentenceAction: z.enum(['actions', 'word', 'explain', 'listen', 'both', 'none']),
   playerBar: z.enum(['always', 'auto', 'hidden']),
   favoriteOrder: z.enum(['recent', 'oldest', 'book']),
@@ -133,7 +135,7 @@ export function readSettings(values: Readonly<Record<string, unknown>>): Partial
   )
 }
 /** 和屏幕大小有关的：手机上调的字号，不会把 iPad 的也改掉 */
-const BY_SCREEN: readonly string[] = ['phoneBackground', 'slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
+const BY_SCREEN: readonly string[] = ['phoneBackground', 'slimRail', 'zoom', 'wideTurning', 'tallTurning', 'panelRatio', 'splitRatio', 'analysisMode', 'sentenceAction', 'playerBar'] satisfies (keyof Settings)[]
 export const EVERYWHERE = 'all'
 export type Screen = 'ipad' | 'phone' | 'computer'
 export const screenOf = (kind: DeviceKind): Screen => (kind === 'ipad' ? 'ipad' : kind === 'iphone' || kind === 'android' ? 'phone' : 'computer')
@@ -144,6 +146,7 @@ export function mergePersistedSettings(persisted: unknown, current: Settings): S
   const saved = persisted && typeof persisted === 'object' ? (persisted as Partial<Settings>) : {}
   const next = { ...current, ...saved }
   if (typeof next.autoWordStudy !== 'boolean') next.autoWordStudy = current.autoWordStudy
+  if (!checks.analysisMode.safeParse(next.analysisMode).success) next.analysisMode = current.analysisMode
   const background = checks.phoneBackground.safeParse(next.phoneBackground)
   return { ...next, phoneBackground: background.success ? background.data : current.phoneBackground, themeColor: normalizeThemeColor(next.themeColor) }
 }
@@ -166,6 +169,7 @@ export const useSettings = create<Settings>()(
       splitRatio: 0.5,
       sideStructure: true,
       sideGrammar: true,
+      analysisMode: 'split',
       sentenceAction: 'actions',
       playerBar: 'auto',
       favoriteOrder: 'recent',

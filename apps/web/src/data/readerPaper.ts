@@ -44,4 +44,30 @@ export function paperPreference(storage: () => Pick<Storage, 'getItem' | 'setIte
   }
 }
 
+/** 和纸色一样按本机账号保存。应用明暗变化只重置纸色。 */
+export function layerPreference(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
+  const key = nameHere('yuibook.readerLayers')
+  let memory: string | undefined
+  return {
+    current() {
+      let saved = memory
+      try {
+        saved ??= storage().getItem(key) ?? ''
+      } catch {
+        /* 无法读取时使用本次选择 */
+      }
+      return { analysis: saved === 'analysis' || saved === 'both', dialogs: saved === 'dialogs' || saved === 'both' }
+    },
+    choose({ analysis, dialogs }: { analysis: boolean; dialogs: boolean }) {
+      const value = analysis ? (dialogs ? 'both' : 'analysis') : dialogs ? 'dialogs' : 'none'
+      try {
+        storage().setItem(key, value)
+        memory = undefined
+      } catch {
+        memory = value
+      }
+    },
+  }
+}
+export const readerLayers = layerPreference(() => localStorage)
 export const readerPaper = paperPreference(() => localStorage)

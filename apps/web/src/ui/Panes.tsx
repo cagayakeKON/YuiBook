@@ -8,6 +8,7 @@ import { Icon, type IconName } from './Icon.tsx'
 import { Pressable } from './rows.tsx'
 import { useToastOpen } from './Toast.tsx'
 import { useBackLayers } from './useBackLayer.ts'
+import { usePopupColors } from './usePageColors.ts'
 import { useToastPlace } from './useToastPlace.ts'
 
 export interface Pane<K extends string> {
@@ -85,7 +86,7 @@ export function PaneDialog<K extends string>({ testIds, labels, open, title, pan
     </Body>
   )
   return (
-    <MuiDialog open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog}>
+    <MuiDialog style={usePopupColors()} open={open} onClose={(_, why) => (why === 'escapeKeyDown' && back ? back() : onClose())} size="panes" aria-labelledby={id} data-testid={testIds.dialog}>
       <Root>
         <ToastPlace />
         {wide && (

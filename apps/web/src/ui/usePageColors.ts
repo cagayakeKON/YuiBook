@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { type CSSProperties, useLayoutEffect } from 'react'
 import { create } from 'zustand'
 import type { BookFace } from './face.ts'
 
@@ -18,3 +18,15 @@ export function usePageColors(look: BookFace['look'] | undefined): void {
     usePageLook.setState({ look })
   }, [look])
 }
+
+/** 书内菜单和弹窗可以通过 Portal 画到正文之外。离开当前阅读页时撤下这层颜色。 */
+const popupColors = create<{ style: CSSProperties | undefined }>(() => ({ style: undefined }))
+export function useReadingPopups(style: CSSProperties | undefined) {
+  useLayoutEffect(() => {
+    popupColors.setState({ style })
+    return () => {
+      if (popupColors.getState().style === style) popupColors.setState({ style: undefined })
+    }
+  }, [style])
+}
+export const usePopupColors = () => popupColors((s) => s.style)

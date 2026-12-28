@@ -1,12 +1,13 @@
 import { styled } from '@mui/material/styles'
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, setSettings, useSettings } from '../../data/index.ts'
+import { type Book, setSettings, useSettings } from '../../data/index.ts'
 import { chosenRatio, SPLIT_BAR, SPLIT_MIN, splitMax, splitRatio, splitTapped, UNSET } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
-import { corner, hideScrollbar, motion, rising, role, SAFE_BOTTOM, sinking } from '../../theme/index.ts'
+import { bookFont, corner, hideScrollbar, motion, rising, role, SAFE_BOTTOM, sinking } from '../../theme/index.ts'
 import { Pressable, useIsLeaving } from '../../ui/index.ts'
-import { type Explaining, useExplain } from '../explain/index.ts'
+import type { Explaining } from '../explain/index.ts'
+import { Sample } from './Flow.tsx'
 import { GrammarPoints } from './GrammarPoints.tsx'
 import { RULE, size, unit } from './look.ts'
 import { NoteText, useNoting, WriteNote } from './Noting.tsx'
@@ -18,7 +19,7 @@ import { type Opened, type Part, reader, useReader } from './store.ts'
 import { Translation } from './Translation.tsx'
 import { useEntries } from './words.tsx'
 
-/** 竖屏：上面是正文，下面是解释，中间一条线。没有浮起来的面板，也不重复写一遍原句 */
+/** 竖屏完整详解。分栏给正文让位，侧滑卡片盖在正文上并在卡内展示原句。 */
 const Root = styled('section')({
   ...unit,
   position: 'absolute',
@@ -31,6 +32,21 @@ const Root = styled('section')({
   lineHeight: 1.6,
   color: role('on-surface'),
   // 点一下线、松开手，高度慢慢停住。跟着手指拖、软键盘出来时不等
+  '&[data-card]': {
+    inset: 'calc(68px + env(safe-area-inset-top,0px)) 0 var(--keyboard,0px) auto',
+    height: 'auto',
+    width: 'min(91%,510px)',
+    borderRadius: '22px 0 0 22px',
+    overflow: 'hidden',
+    boxShadow: '0 6px 36px #0003',
+    background: role('paper'),
+    transition: `translate .25s ${motion.page}`,
+    translate: 'var(--drag,0px)',
+    '@starting-style': { translate: '100%' },
+    '&[data-dragging]': { transition: 'none' },
+    '[data-leaving] &': { translate: '100%', transition: `translate .19s ${motion.leave}` },
+    '& > div': { transition: 'none', translate: 'none', opacity: 1 },
+  },
   '&[data-settling]': { transition: `height .24s ${motion.page}` },
   // 收起时盖在重新出来的播放条上面，自己滑下去
   '[data-leaving] > &': { zIndex: 6 },
@@ -46,8 +62,9 @@ const Sheet = styled('div')({
   // 还在往上走的时候，底下露出来的一截是纸
   '&::after': { content: '""', position: 'absolute', inset: '100% 0 auto', height: 60, background: role('paper') },
 })
-/** 属于正文这一边：底色和书页一样，正文滚到它上面时慢慢变淡 */
+const Passage = styled('div')({ fontSize: size(18), lineHeight: 2.1, padding: '4px var(--inset)', maxHeight: '19dvh', overflowY: 'auto', overscrollBehavior: 'contain', flex: 'none', overflowWrap: 'anywhere', borderBottom: `1px solid ${RULE}` })
 const Original = styled('div')({
+  '[data-card] &::after': { content: '""', position: 'absolute', top: 12, left: 6, width: 4, height: 22, borderRadius: 2, background: role('outline-variant') },
   position: 'relative',
   flex: 'none',
   height: SPLIT_BAR,
@@ -150,11 +167,11 @@ interface ChosenProps {
 }
 interface SplitProps extends ChosenProps {
   book: Book
-  auto: boolean
-  s: Sentence
+  ex: Explaining
   /** 第几次点开。同一句再点一次也从头看起 */
   turn: number
   height: number
+  card: boolean
   /** 软键盘开着，地方都留给正在写的笔记 */
   typing: boolean
   onListenOnce(): void
@@ -163,8 +180,10 @@ interface SplitProps extends ChosenProps {
   extra?: ReactNode
   onStep(delta: number): void
 }
-export function SplitAnalysis({ book, auto, s: stored, turn, word, phrase, span, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
+export function SplitAnalysis({ book, card, ex, turn, word, phrase, span, height, typing, onListenOnce, onEdit, extra, onStep }: SplitProps) {
   const { t, i18n } = useTranslation('reader')
+  const drag = useRef<number | null>(null)
+  const ruby = useSettings((x) => x.ruby)
   const kept = useSettings((x) => x.splitRatio)
   // 退场保留手指松开时的高度。退场途中重新打开（包括同一句）时，改用已保存的比例。
   const [dragged, setDragged] = useState<{ turn: number; ratio: number } | null>(null)
@@ -176,30 +195,74 @@ export function SplitAnalysis({ book, auto, s: stored, turn, word, phrase, span,
   }, [settling])
   const leaving = useIsLeaving()
   const shown = splitRatio(dragged?.turn === turn ? chosenRatio(dragged.ratio) : kept, height)
-  const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const root = useRef<HTMLElement>(null)
   // 换一句、又点开一次，译文和下面都是新的一块，自然停在最上面。不用再滚，也就不会先闪一下别的地方
-  const fresh = `${stored.id}/${turn}`
+  const fresh = `${ex.s.id}/${turn}`
+  const release = () => {
+    drag.current = null
+    root.current?.removeAttribute('data-dragging')
+    root.current?.style.removeProperty('--drag')
+  }
   return (
-    <Root ref={root} data-analysis-sheet={leaving ? undefined : ''} data-settling={settling ? '' : undefined} data-testid={ids.reader.analysis} data-id={stored.id} aria-label={t('analysis')} lang={i18n.language} style={{ '--split': shown } as CSSProperties}>
+    <Root
+      ref={root}
+      data-mode={card ? 'card' : 'split'}
+      data-card={card || undefined}
+      data-analysis-sheet={leaving || card ? undefined : ''}
+      data-settling={settling ? '' : undefined}
+      data-testid={ids.reader.analysis}
+      data-id={ex.s.id}
+      aria-label={t('analysis')}
+      lang={i18n.language}
+      style={{ '--split': shown } as CSSProperties}
+    >
       <Sheet>
-        <Original>
+        <Original
+          {...(card
+            ? {
+                'data-testid': ids.reader.cardHandle,
+                style: { touchAction: 'none', cursor: 'grab' },
+                onPointerDown: (e: PointerEvent<HTMLElement>) => {
+                  if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button')) return
+                  drag.current = e.clientX
+                  root.current?.setAttribute('data-dragging', '')
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                },
+                onPointerMove: (e: PointerEvent<HTMLElement>) => {
+                  if (drag.current !== null && root.current) root.current.style.setProperty('--drag', `${Math.max(0, e.clientX - drag.current)}px`)
+                },
+                onPointerUp: (e: PointerEvent<HTMLElement>) => {
+                  if (drag.current !== null && e.clientX - drag.current > 64) reader.close()
+                  release()
+                },
+                onPointerCancel: release,
+              }
+            : {})}
+        >
           <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
         </Original>
-        <Handle
-          ratio={shown}
-          height={height}
-          root={root}
-          onMove={(next) => {
-            setDragged(next === null ? null : { turn, ratio: next })
-            setSettling(false)
-          }}
-          onSettle={(next) => {
-            setDragged(null)
-            setSettling(true)
-            setSettings({ splitRatio: next === UNSET ? next : splitRatio(next, height) })
-          }}
-        />
+        {card ? (
+          !typing && (
+            <Passage key={fresh} lang={book.lang.code} style={{ fontFamily: bookFont(book.lang) }}>
+              <Sample book={book} s={ex.s} ruby={ruby} />
+            </Passage>
+          )
+        ) : (
+          <Handle
+            ratio={shown}
+            height={height}
+            root={root}
+            onMove={(next) => {
+              setDragged(next === null ? null : { turn, ratio: next })
+              setSettling(false)
+            }}
+            onSettle={(next) => {
+              setDragged(null)
+              setSettling(true)
+              setSettings({ splitRatio: next === UNSET ? next : splitRatio(next, height) })
+            }}
+          />
+        )}
         <Pane data-typing={typing || undefined}>
           <Lead key={`lead ${fresh}`}>
             <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />

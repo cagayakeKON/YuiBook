@@ -1,12 +1,12 @@
 import { styled } from '@mui/material/styles'
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Sentence, setSettings, useSettings } from '../../data/index.ts'
+import { type Book, setSettings, useSettings } from '../../data/index.ts'
 import { clampRatio } from '../../engine/layout.ts'
 import { ids } from '../../testids.ts'
 import { corner, hideScrollbar, motion, proseFont, role, SAFE_BOTTOM } from '../../theme/index.ts'
 import { Icon, Pressable } from '../../ui/index.ts'
-import { type Explaining, useExplain } from '../explain/index.ts'
+import type { Explaining } from '../explain/index.ts'
 import { reveal } from './dom.ts'
 import { GrammarPoints } from './GrammarPoints.tsx'
 import { RULE, size, unit } from './look.ts'
@@ -212,8 +212,7 @@ interface SideProps extends ChosenProps {
   entering: boolean
   ratio: number
   book: Book
-  auto: boolean
-  s: Sentence
+  ex: Explaining
   /** 第几次点开。同一句再点一次也从头看起 */
   turn: number
   onListenOnce(): void
@@ -226,16 +225,15 @@ interface SideProps extends ChosenProps {
   /** null 是还原成没有拖过的样子 */
   onResized(ratio: number | null): void
 }
-export function SideAnalysis({ entering, book, auto, s: stored, turn, word, phrase, span, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: SideProps) {
+export function SideAnalysis({ entering, book, ex, turn, word, phrase, span, onListenOnce, onEdit, extra, onStep, ratio, onResize, onResized }: SideProps) {
   const { t } = useTranslation(['reader', 'common'])
-  const ex = useExplain(book, stored, auto ? 'read' : 'paused')
   const { s } = ex
   // 从菜单里来写笔记的，输入框要在点的那一下就在，不然 iPad 不打开键盘
   const noting = useReader((x) => x.noting > 0)
   const steps = useSteps(entering && !noting ? 0 : ALL, ALL)
   const step = noting ? ALL : steps
   // 换一句、又点开一次，译文和下面都是新的一块，自然停在最上面。不用再滚，也就不会先闪一下别的地方
-  const fresh = `${stored.id}/${turn}`
+  const fresh = `${ex.s.id}/${turn}`
   return (
     <Root data-reader-aside="" aria-label={t('analysis')} data-testid={ids.reader.analysis} data-id={s.id}>
       <Grip ratio={ratio} onResize={onResize} onResized={onResized} />

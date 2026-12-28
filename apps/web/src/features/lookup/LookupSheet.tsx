@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type Book, faceOf, useSettings } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { phonePaper, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, seedForThemeColor } from '../../theme/index.ts'
-import { SidePanel, useThemeColorPreview, wornStyle } from '../../ui/index.ts'
+import { SidePanel, usePopupColors, useThemeColorPreview, wornStyle } from '../../ui/index.ts'
 import { LookupView, useShownResult } from './LookupView.tsx'
 import { StandaloneLookup } from './StandaloneLookup.tsx'
 import { lookupScroll, useLookup } from './store.ts'
@@ -32,7 +32,7 @@ export function LookupSheet({ book, open, onClose }: { book: Book; open: boolean
   const manualSeed = seedForThemeColor(previewColor ?? themeColor)
   return (
     <ResultPlace value="here">
-      <SidePanel open={open} onClose={onClose} testId={ids.lookup.sheet} label={t('title')} style={wornStyle(manualSeed ? { ...look, seed: manualSeed } : look)} scrollRef={phoneSearch ? null : lookupScroll}>
+      <SidePanel open={open} onClose={onClose} testId={ids.lookup.sheet} label={t('title')} style={{ ...wornStyle(manualSeed ? { ...look, seed: manualSeed } : look), ...usePopupColors() }} scrollRef={phoneSearch ? null : lookupScroll}>
         {phoneSearch ? (
           <PhoneSurface>
             <StandaloneLookup r={r} book={book} onBack={onClose} onReturnToBook={onClose} />

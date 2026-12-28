@@ -21,7 +21,7 @@ async function ready(app: App, services: FakeServices, keys: readonly ('openrout
   }
   await app.start('/read/rasho')
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await app.reader.sound.upload.click()
   await app.recording.sound.setInputFiles(file)
   const offer = keys.includes('deepgram')
@@ -31,7 +31,7 @@ async function ready(app: App, services: FakeServices, keys: readonly ('openrout
   if (offer) await expect(app.align.dialog).toBeVisible()
   else {
     await expect(app.align.dialog).toBeHidden()
-    await app.reader.openSound()
+    await app.reader.openAudioSettings()
   }
   return starts
 }
@@ -48,7 +48,7 @@ test('只有录音，用 AI 对齐：做完以后点哪句就从哪句播放，�
   expect(services.count.heard).toBe(0)
   await app.align.start.click()
   await expect(app.align.dialog).toBeHidden()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.reader.sound.voice('recording')).toContainText('共 6 句已与正文对齐')
   await expect(app.align.row).toHaveCount(0)
   expect(services.count).toEqual({ heard: 1, asked: 0, said: 0 })
@@ -144,7 +144,7 @@ test('有密钥也能暂不对齐，保存录音后首次播放只轻提示一�
 test('只有 OpenRouter 时录音仍可播放，失败不计次数，换成同名录音重新提醒并可直达补歌词', async ({ app, page, services }) => {
   test.slow()
   await ready(app, services, ['openrouter'])
-  await app.reader.sound.close.click()
+  await app.reader.settings.close.click()
   await page.evaluate(() => {
     Object.assign(window, { speechError: 'blocked' })
   })
@@ -175,7 +175,7 @@ test('只有 OpenRouter 时录音仍可播放，失败不计次数，换成同�
 })
 test('播放等到补歌词时才出声，不覆盖比对结果，也不消耗取消后首次播放的提醒', async ({ app, page, services }) => {
   await ready(app, services, [])
-  await app.reader.sound.close.click()
+  await app.reader.settings.close.click()
   // 延迟的是模拟播放器的启动回调。开始播放后再选歌词，不靠定时器猜比对速度。
   await page.evaluate(() => {
     const started = new Promise<void>((resolve) => window.addEventListener('test-audio-ready', () => resolve(), { once: true }))
@@ -186,7 +186,7 @@ test('播放等到补歌词时才出声，不覆盖比对结果，也不消耗�
     }
   })
   await app.reader.toggleSound()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await app.reader.sound.replace.click()
   await app.recording.lyrics.setInputFiles(lyrics())
   await page.evaluate(() => window.dispatchEvent(new Event('test-audio-ready')))
@@ -218,7 +218,7 @@ test('没有密钥：从这里去填，填好回到这里就能开始', async ({
   await expect(app.align.notice).toContainText(text('sound', 'align.noAsk'))
   await expect(app.align.assist).toHaveAttribute('data-state', 'off')
   await app.align.start.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.reader.sound.voice('recording')).toContainText('共 6 句已与正文对齐')
 })
 test('没有额度就停下，说明原因；加上额度再继续', async ({ app, services }) => {
@@ -229,11 +229,11 @@ test('没有额度就停下，说明原因；加上额度再继续', async ({ ap
   await app.align.assist.click()
   await expect(app.align.start).toHaveText(text('sound', 'align.startAssisted'))
   await app.align.cancel.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await app.align.row.click()
   await expect(app.align.assist).toHaveAttribute('data-state', 'free')
   await app.align.start.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.align.row).toHaveAttribute('data-state', 'stopped')
   await app.align.row.click()
   await expect(app.jobs.notice).toContainText(text('jobs', 'stop.credit', { service: 'Deepgram' }))
@@ -247,7 +247,7 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
   services.slow = true
   await ready(app, services)
   await app.align.start.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.align.row).toHaveAttribute('data-state', 'running')
   await expect(app.align.row).toContainText('看任务')
   await expect(app.reader.sound.voice('recording')).not.toContainText('可以用 AI 对齐')
@@ -267,13 +267,13 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
   services.slow = false
   await app.reopen()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.reader.sound.voice('recording')).toContainText('共 6 句已与正文对齐')
 })
 test('切不开的录音，在花钱以前就说', async ({ app, services }) => {
   await ready(app, services)
   await app.align.cancel.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await app.reader.sound.replace.click()
   await app.recording.sound.setInputFiles(recording('my.ogg', 'OggS'))
   await app.recording.submit.click()
@@ -287,13 +287,13 @@ test('不是这本书的录音：停下来说明白；识别过的不再花钱�
   await ready(app, services)
   services.speech = [...'今日の天気は晴れのち曇りです明日の降水確率は十パーセントです'].map((word, i) => ({ word, from: i, to: i + 1 }))
   await app.align.start.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await expect(app.align.row).toHaveAttribute('data-state', 'stopped')
   await app.align.row.click()
   await expect(app.jobs.row('failed')).toContainText('未在录音中找到这本书的内容')
   await app.jobs.cancel()
   await app.jobs.close.click()
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   await app.align.row.click()
   await expect(app.align.dialog).toContainText(text('sound', 'align.costNone'))
   await expect(app.align.dialog).toContainText(text('sound', 'align.sentNone'))

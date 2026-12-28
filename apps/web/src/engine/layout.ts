@@ -3,6 +3,8 @@ export interface LayoutInput {
   height: number
   /** 翻页时给可见的播放条留出空间，收起后还给正文。 */
   reservePlayer?: boolean
+  /** 临时打开排版栏时预览收起后真正使用的字号。 */
+  previewSize?: number
   /** 右侧的解析开着 */
   open: boolean
   /** 一页一页翻，不是往下滚 */
@@ -109,7 +111,7 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
   const margin = Math.max(0.055, Math.min(0.072, 0.055 + (W - 1200) / 14000))
   const gutter = two ? Math.max(low ? 40 : 50, W * margin) : Math.max(side ? 30 : 24, open && side ? width * margin * 2 : 0)
   const base = readingSize(width / (two ? 2 : 1) - 2 * gutter, side, low)
-  const fontSize = Math.max(15, base + zoom * 2)
+  const fontSize = input.previewSize ?? Math.max(15, base + zoom * 2)
   const panelFont = Math.max(14, 17 + (side ? 0 : Math.round((base - 20) * 0.4)) + zoom)
   /** 一行最多几个字。横屏往下滚时只有一栏，放宽一些，两边才不会太空 */
   const line = !side ? 26 : paged ? 30 : W < 1600 ? 38 : 42

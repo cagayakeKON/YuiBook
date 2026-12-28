@@ -472,8 +472,6 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
     const curLayout = await page.getByTestId(ids.reader.page).getAttribute('data-layout')
     const wantPaged = mode === 'paged' ? true : mode === 'scroll' ? false : devCfg.defaultPaged
     if ((curLayout !== 'scroll') !== wantPaged) {
-      const tools = page.getByTestId(ids.reader.tools)
-      if (await tools.isVisible()) await tools.click()
       await page.getByTestId(ids.reader.settings).click()
       await page
         .getByTestId(ids.reader.turning)
@@ -504,8 +502,7 @@ async function prepareSeedProfile(devCfg, motion, mode, origin, fixture, seedDir
         // 密集注音那几本一章一个标题，后面的句子从 1 起编号
         const mark = (chNum - 1) * 1499 + sNum - 1
         const query = DENSE[fixture.key] ? (DENSE[fixture.key].lang === 'en' ? `note ${mark})` : `記録${mark}）`) : posInUnit === 0 ? `第${unit + 1}節　雨と記憶` : `記録${unit * 149 + posInUnit}`
-        const tools = page.getByTestId(ids.reader.tools)
-        if (await tools.isVisible()) await tools.click()
+        if (!(await page.getByTestId(ids.reader.find).isVisible())) await page.getByTestId(ids.reader.settings).click()
         await page.getByTestId(ids.reader.find).click()
         await page.getByTestId(ids.reader.findInput).fill(query)
         const item = page

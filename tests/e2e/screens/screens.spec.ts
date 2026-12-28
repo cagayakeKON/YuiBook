@@ -52,13 +52,13 @@ async function recordingOffer(app: App) {
 /** 配上只有录音的那种，打开声音面板。第二次来时已经配好了 */
 async function onlySound(app: App) {
   await new FakeServices().listen(app.page.context())
-  await app.reader.openSound()
+  await app.reader.openAudioSettings()
   if (await app.reader.sound.upload.isVisible()) {
     await app.reader.sound.upload.click()
     await app.recording.sound.setInputFiles((await spoken()).file)
     await app.recording.submit.click()
     await expect(app.recording.dialog).toBeHidden()
-    await app.reader.openSound()
+    await app.reader.openAudioSettings()
   }
   await expect(app.align.row).toBeVisible()
 }
@@ -557,7 +557,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/',
     go: async (app) => {
       await speaking(app)
-      await app.reader.openSound()
+      await app.reader.openAudioSettings()
       await app.reader.sound.chapter.click()
       await expect(app.prepare.sum).toContainText(/\d/)
     },
@@ -605,6 +605,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   readerSettings: { path: '/read/yume', go: (app) => app.reader.openSettings() },
+  readerColorSettings: {
+    path: '/read/yume',
+    go: async (app) => {
+      await app.reader.openSettings()
+      await app.reader.settings.tab('color').click()
+    },
+  },
+  readerAudioSettings: { path: '/read/yume', go: (app) => app.reader.openAudioSettings() },
   readerTapSettings: { path: '/read/yume', go: (app) => app.reader.openTapSettings() },
   readerLookupHome: { path: '/read/oz', go: (app) => app.reader.openLookUp() },
   tapMode: { path: '/read/yume', go: (app) => app.reader.openTapSettings() },
@@ -712,7 +720,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   correction: {
     path: '/read/yume',
     go: async (app) => {
-      await app.reader.openSound()
+      await app.reader.openAudioSettings()
       await app.reader.sound.correct.click()
     },
   },
@@ -721,7 +729,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     go: async (app) => {
       await addRecording(app, partly())
       await app.recording.submit.click()
-      await app.reader.openSound()
+      await app.reader.openAudioSettings()
       await app.reader.sound.correct.click()
     },
   },
@@ -976,6 +984,8 @@ test.describe('英语界面', () => {
     'readerOneColumn',
     'readerSettings',
     'readerTapSettings',
+    'readerColorSettings',
+    'readerAudioSettings',
     'readerLookupHome',
     'tapMode',
     'selection',
@@ -1043,4 +1053,26 @@ test('很长的书名和作者', async ({ app }) => {
   await app.start()
   await expect(app.shelf.root).toContainText(title)
   expect.soft(await layoutProblems(app.page), '书架').toEqual([])
+})
+
+test('竖屏三种新增详解的触控范围、文字和配色', async ({ app, page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > (page.viewportSize()?.height ?? 0), '横屏使用固定右栏')
+  test.slow()
+  const reader = await app.openBook('yume')
+  for (const mode of ['peek', 'card', 'inline'] as const) {
+    await reader.showHeader()
+    await reader.openTapSettings()
+    await reader.settings.mode(mode).click()
+    await reader.settings.close.click()
+    await reader.openQuietly('c001-0003')
+    await expect(reader.analysis).toHaveAttribute('data-mode', mode)
+    await expect(reader.translation).toBeVisible()
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect.soft(await axeProblems(page), `${mode} ${colorScheme}`).toEqual([])
+    }
+    expect.soft(await layoutProblems(page, { pseudo: false }), mode).toEqual([])
+    await reader.close.click()
+    await expect(reader.analysis).toBeHidden()
+  }
 })

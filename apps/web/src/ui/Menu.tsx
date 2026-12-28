@@ -8,6 +8,7 @@ import type { ReactElement } from 'react'
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon.tsx'
 import { useBackLayer } from './useBackLayer.ts'
+import { usePopupColors } from './usePageColors.ts'
 
 export function MenuHint({ children, placement, title }: { children: ReactElement; placement: 'left' | 'right'; title: ReactNode }) {
   return (
@@ -67,6 +68,7 @@ export function ActionMenu({ control, groups, label, heading }: { control: MenuC
   const point = where && 'x' in where
   return (
     <MuiMenu
+      style={usePopupColors()}
       open={control.place !== null}
       onClose={control.close}
       // 上次操作的撤销提示可能还在，不能盖住新打开的菜单或截获点击。
