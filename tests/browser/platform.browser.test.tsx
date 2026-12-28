@@ -189,7 +189,8 @@ test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立�
   const wide = await size()
   expect(wide.width / wide.height).toBeCloseTo(1.5, 1)
   expect(wide.rail / wide.width).toBeCloseTo(0.26, 2)
-  await sections.last().click()
+  await sections.and(page.locator('[data-id="updates"]')).click()
+  await expect(page.getByTestId(ids.pwa.updatePanel)).toBeInViewport()
   expect(await size()).toEqual(wide)
   await page.setViewportSize({ width: 1440, height: 900 })
   const desktop = await size()
@@ -202,7 +203,7 @@ test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立�
   await page.setViewportSize({ width: 1024, height: 576 })
   expect((await size()).height).toBeLessThanOrEqual(576 - 48)
   await sections.first().click()
-  await sections.last().click()
+  await sections.and(page.locator('[data-id="diagnostics"]')).click()
   await expect(page.getByTestId(ids.app.logCopy)).toBeInViewport()
   await expect(page.getByTestId(ids.settings.close)).toBeInViewport()
 })
@@ -210,7 +211,7 @@ test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立�
 test('设置里换一类，内容滑进来的时候，弹窗外框不会多出滚动条', async ({ page }) => {
   await run(page, 'mountSettings')
   const sections = page.getByTestId(ids.settings.section)
-  await expect(sections).toHaveCount(6)
+  await expect(sections).toHaveCount(7)
   // 打开时就在第一类，所以从最后一类往回点，每一下都真的换了
   for (const section of (await sections.all()).reverse()) {
     // 动画只有 0.24 秒，停在刚开始、内容最靠下的那一刻再看

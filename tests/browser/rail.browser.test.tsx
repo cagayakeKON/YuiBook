@@ -152,8 +152,12 @@ test('设置和收藏同级，键盘切换分类，缩窄再展开保留当前�
   await expect(page.getByTestId(ids.settings.page)).toBeVisible()
   await expect(page.getByTestId(ids.settings.dialog)).toHaveCount(0)
   const sections = page.getByTestId(ids.settings.section)
-  await expect(sections).toHaveCount(6)
+  await expect(sections).toHaveCount(7)
   await sections.and(page.locator('[data-id="look"]')).press('End')
+  const updates = sections.and(page.locator('[data-id="updates"]'))
+  await expect(updates).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId(ids.pwa.updatePanel)).toBeVisible()
+  await updates.press('ArrowLeft')
   for (const width of [1440, 599, 600, 1240]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(page.getByTestId(ids.settings.logConsole)).toBeVisible()
