@@ -192,6 +192,28 @@ class Deployment(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     host.unpack(buf, self.work, sha)
 
+    def test_delayed_draft_and_assets_do_not_repeat_writes(self):
+        file = "YuiBook-1.0.9.apk"
+        empty = dict(id=1, draft=True, assets=[])
+        assets = [dict(name=n, digest="sha256:" + n, state="uploaded") for n in (file, file + ".sha256")]
+        ready = dict(empty, assets=assets)
+        with patch.dict(os.environ, {"VERSION": "1.0.9", "GITHUB_SHA": HEAD}), \
+                patch.object(deliver.subprocess, "run") as writes, patch.object(deliver.time, "sleep") as sleep, \
+                patch.object(deliver, "digest", side_effect=lambda name: name), \
+                patch.object(deliver, "release_for", side_effect=[None, None, empty, dict(empty, assets=assets[:1]), ready]):
+            self.assertEqual(deliver.draft(), ready)
+        self.assertEqual([c.args[0][:3] for c in writes.call_args_list],
+                         [["sha256sum", "-c", file + ".sha256"], ["gh", "release", "create"], ["gh", "release", "upload"]])
+        self.assertEqual(sleep.call_args_list, [call(1), call(1)])
+
+    def test_unconfirmed_or_replaced_release_stops_before_deploy(self):
+        wrong = dict(id=1, assets=[dict(name="app.apk", state="uploaded", digest="sha256:wrong")])
+        with patch.object(deliver.time, "sleep"), patch.object(deliver, "release_for", return_value=wrong):
+            with self.assertRaises(RuntimeError):
+                deliver.wait_for_release("v1.0.9", expected={"app.apk": "sha256:expected"}, release_id=1)
+            with self.assertRaises(ValueError):
+                deliver.wait_for_release("v1.0.9", release_id=2)
+
     def test_probe_failure_rolls_back_without_publishing(self):
         with patch.dict(os.environ, {"BASE": BASE, "CLIENT": "true", "REVIEW": "false", "SITE": "https://test.invalid"}), \
                 patch.object(deliver, "latest", return_value=LAST), patch.object(deliver, "draft", return_value={"draft": True}), \
@@ -214,7 +236,7 @@ class Deployment(unittest.TestCase):
                 patch.object(deliver, "latest", return_value=LAST), patch.object(deliver, "draft", return_value=draft), \
                 patch.object(deliver, "probe"), patch.object(deliver, "remote") as remote, patch.object(deliver.time, "sleep"), \
                 patch.object(deliver, "api", side_effect=deliver.subprocess.CalledProcessError(1, "gh")) as api, \
-                patch.object(deliver, "release_for", return_value={"draft": False}), patch.object(deliver, "remember") as remember:
+                patch.object(deliver, "release_for", return_value={"draft": False, "id": 1}), patch.object(deliver, "remember") as remember:
             deliver.publish()
         remote.assert_called_once_with("approved")
         api.assert_called_once()

@@ -100,6 +100,24 @@ def release_for(tag):
     return release
 
 
+def wait_for_release(tag, *, expected=None, release_id=None):
+    # 刚创建的草稿和刚上传的附件可能尚未出现在列表中。只重读，避免重复创建或覆盖。
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            time.sleep(delay)
+        state = release_for(tag)
+        if not state:
+            continue
+        if release_id is not None and state["id"] != release_id:
+            raise ValueError("Release 已被替换，请人工核对")
+        if expected is None:
+            return state
+        uploaded = {a["name"]: a.get("digest") for a in state["assets"] if a["state"] == "uploaded"}
+        if all(uploaded.get(name) == checksum for name, checksum in expected.items()):
+            return state
+    raise RuntimeError(f"未能确认 {tag} 的 Release 或附件校验值，请先核对 GitHub")
+
+
 def draft():
     v = os.environ["VERSION"]
     tag, file = "v" + v, f"YuiBook-{v}.apk"
@@ -108,17 +126,11 @@ def draft():
     if not old:
         subprocess.run(["gh", "release", "create", tag, "--draft", "--target", os.environ["GITHUB_SHA"],
                         "--title", "YuiBook " + v, "--generate-notes"], check=True)
-        old = release_for(tag)
-    if not old:
-        raise RuntimeError("未找到 Release 草稿")
+        old = wait_for_release(tag)
     if old["draft"]:
         subprocess.run(["gh", "release", "upload", tag, file, file + ".sha256", "--clobber"], check=True)
-        old = release_for(tag)
-    assets = {a["name"]: a for a in old["assets"] if a["state"] == "uploaded"}
-    for name in (file, file + ".sha256"):
-        if assets[name].get("digest") != "sha256:" + digest(name):
-            raise ValueError(f"Release 文件校验失败 {name}")
-    return old
+    expected = {name: "sha256:" + digest(name) for name in (file, file + ".sha256")}
+    return wait_for_release(tag, expected=expected, release_id=old["id"])
 
 
 def publish():
@@ -139,11 +151,10 @@ def publish():
             except subprocess.CalledProcessError:
                 time.sleep(3)
             # 结果不确定时禁止盲目回滚或重复创建。
-            state = release_for(release["tag_name"])
-            if not state:
-                raise RuntimeError("无法确认发布结果，请先核对 GitHub")
+            state = wait_for_release(release["tag_name"], release_id=release["id"])
             if not state["draft"]:
                 break
+            time.sleep(3)
         else:
             remote("rollback")
             raise RuntimeError("Release 未公开，已请求回退网页")
