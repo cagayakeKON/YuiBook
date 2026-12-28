@@ -32,7 +32,8 @@
     "stopped": "{{kind}}: stopped at {{percent, percent}}. Resume it in Tasks",
     "recording": "Has a recording",
     "preparing": "Still being imported",
-    "and": " · "
+    "and": " · ",
+    "activity": "{{kind}} · {{state}}"
   },
   "speed": {
     "title": "Explanation speed and cost",
@@ -72,5 +73,6 @@
   },
   "work": "Explanations {{explanations}} · Read aloud {{readings}}",
   "send": "Only missing text is sent to OpenRouter.",
-  "background": "Pause anytime. Each sentence is ready as it finishes. Work pauses when you lock or close the app and resumes on return."
+  "background": "Pause anytime. Each sentence is ready as it finishes. Work pauses when you lock or close the app and resumes on return.",
+  "backgroundAndroid": "Android can continue submitted AI requests with the screen locked. Results are checked and saved when you return."
 }

@@ -54,7 +54,9 @@ class AiBatchRunnerTest {
                     AiBatchItem("s2", "openrouter", "chat", bodyFile = body2.absolutePath, outputFile = out2.absolutePath),
                 ),
             )
+            val activity = mutableListOf<AiActivity>()
             val runner = AiBatchRunner(
+                onActivity = { activity.add(it) },
                 keyProvider = { "sk-test-key" },
                 endpointResolver = { _, _, _ -> server.url("/chat").toString() },
                 sleepFn = {},
@@ -62,6 +64,11 @@ class AiBatchRunnerTest {
             val res = runner.run(manifest, { false }, { false }, { false }, { _, _ -> })
             assertEquals(AiStopReason.COMPLETED, res.reason)
             assertEquals(2, res.done)
+            assertTrue(activity.indexOfFirst { it.sending == 1 } < activity.indexOfFirst { it.waiting == 1 })
+            assertEquals(2, activity.count { it.sending == 1 })
+            assertEquals(2, activity.count { it.waiting == 1 })
+            assertEquals(1, activity.count { it.retryAt > 0 })
+            assertEquals(AiActivity(), activity.last())
             assertEquals(0, res.failed)
             assertEquals(2, reqCalls.get())
             assertTrue(out2.readText().contains("\"ok\":true"))

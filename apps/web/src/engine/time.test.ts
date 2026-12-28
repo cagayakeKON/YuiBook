@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest'
-import { barsOf, clock, clockTenths } from './time.ts'
+import { barsOf, clock, clockTenths, playbackRange } from './time.ts'
+
+test('录音跨过 43:22 的章界仍从文件开头计时，AI 朗读保留本章范围', () => {
+  const time = { starts: [0, 2565, 2602, 3661, 18000], duration: 25800 }
+  const whole = playbackRange(time)
+  expect(whole).toEqual({ first: 0, count: 5, start: 0, end: 25800 })
+  expect(clock(whole.end - whole.start)).toBe('7:10:00')
+  expect(clock(3661 - whole.start)).toBe('1:01:01')
+  expect(playbackRange(time, { from: 2, count: 2 })).toEqual({ first: 2, count: 2, start: 2602, end: 18000 })
+  expect(playbackRange(time, { from: 4, count: 1 }).end).toBe(time.duration)
+})
 
 test.each([
   [0, '0:00'],

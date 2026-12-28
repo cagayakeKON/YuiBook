@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { keyed, knock } from '../keys.ts'
 import { modelFor } from '../models.ts'
-import { paidJson, send } from '../send.ts'
+import { paidJson, type RequestProgress, send } from '../send.ts'
 
 const BASE = 'https://api.deepgram.com/v1'
 
@@ -27,9 +27,9 @@ export interface Recognized {
   to: number
 }
 /** 识别一段录音，要每个词的时间。mip_opt_out 是要求不拿去改进它的模型 */
-export async function recognize(sound: Blob, model: string, { code, tidy }: { code: string; tidy: boolean }, running: () => boolean): Promise<Recognized[]> {
+export async function recognize(sound: Blob, model: string, { code, tidy }: { code: string; tidy: boolean }, running: () => boolean, progress?: RequestProgress): Promise<Recognized[]> {
   const query = new URLSearchParams({ model, language: code, punctuate: 'true', ...(tidy ? { smart_format: 'true' } : {}), mip_opt_out: 'true' })
-  const r = await send(`${BASE}/listen?${query}`, { method: 'POST', headers: { 'Content-Type': sound.type }, body: sound }, { service: 'deepgram', secret, authorize: (key) => `Token ${key}`, timeout: 240_000, running })
+  const r = await send(`${BASE}/listen?${query}`, { method: 'POST', headers: { 'Content-Type': sound.type }, body: sound }, { service: 'deepgram', secret, authorize: (key) => `Token ${key}`, timeout: 240_000, running, progress })
   const found = heard.safeParse(await paidJson(r))
   if (!found.success) throw new Error('ai.response')
   return (found.data.results.channels[0]?.alternatives[0]?.words ?? []).map((w) => ({ word: w.punctuated_word ?? w.word, from: w.start, to: w.end }))

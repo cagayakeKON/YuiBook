@@ -222,7 +222,13 @@ async function choose(app: App, from: number, to: number) {
 /** 任务画面里几种样子各放一件 */
 async function openJobs(app: App) {
   const align = (bookId: string, state: string, more = {}) => ({ id: `align/${bookId}`, kind: 'align' as const, bookId, state, done: 56, total: 100, cost: 2.31, ...more })
-  await app.jobs.pretend([align('yume', 'running'), align('oz', 'paused', { error: 'openrouter.credit' }), align('alice', 'failed', { error: 'busy' }), align('neko', 'waiting', { done: 0, cost: 0 }), align('rasho', 'done')])
+  await app.jobs.pretend([
+    align('yume', 'running', { activity: { stage: 'recognize', sending: 2, waiting: 1, alignment: { heard: 56, pieces: 90, written: 0, chapters: 10 } } }),
+    align('oz', 'paused', { error: 'openrouter.credit' }),
+    align('alice', 'failed', { error: 'busy' }),
+    align('neko', 'waiting', { done: 0, cost: 0 }),
+    align('rasho', 'done'),
+  ])
   await app.jobs.entry.click()
   await expect(app.jobs.rows).toHaveCount(5)
 }
@@ -641,8 +647,10 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     path: '/read/rasho',
     go: async (app) => {
       await onlySound(app)
-      await app.jobs.pretend([alignJob('running')])
+      await app.jobs.pretend([alignJob('running', { activity: { stage: 'recognize', waiting: 3, alignment: { heard: 50, pieces: 92, written: 0, chapters: 1 } } })])
       await expect(app.align.row).toHaveAttribute('data-state', 'running')
+      await app.align.row.scrollIntoViewIfNeeded()
+      await expect(app.align.row).toBeInViewport()
     },
   },
   alignMissing: {

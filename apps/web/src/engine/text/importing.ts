@@ -96,6 +96,7 @@ async function openImport(bookId: string, open: OpenDesk): Promise<Runner | null
 async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise<Runner> {
   const now = () => getData().content.get(bookId)?.outline
   const pictures = await desk.images()
+  const total = pictures.length
   let first = true
   const chapter = async (list: Outline, index: number) => {
     const { text, find } = await desk.chapter(index)
@@ -128,19 +129,25 @@ async function importRunner(bookId: string, desk: ReturnType<OpenDesk>): Promise
     await contentStore.putFile(path, large ? await fitImage(whole, PICTURE_MAX) : whole)
   }
   return {
-    async step() {
+    async step(preview) {
       const list = now()
       if (!list || !alive(bookId)) return null
       const index = nextChapter(
         list.chapters.map((c) => c.done),
         nearOf(bookId),
       )
-      if (index >= 0) return chapter(list, index)
+      if (index >= 0) {
+        preview?.({ activity: { stage: 'tokenize', index: index + 1 } })
+        return chapter(list, index)
+      }
       const file = pictures.shift()
       if (file !== undefined) {
+        preview?.({ activity: { stage: 'pictures', units: { done: total - pictures.length - 1, total } } })
         await picture(file)
+        preview?.({ activity: { stage: 'pictures', units: { done: total - pictures.length, total } } })
         return progressOf(list)
       }
+      preview?.({ activity: { stage: 'save' } })
       const outline = { ...list, pictures: true }
       await contentStore.put(`books/${bookId}/outline.json`, outline)
       updateContent(bookId, (old) => ({ ...old, outline }))
@@ -170,7 +177,7 @@ export function registerImport(open: OpenDesk): void {
     lane: 'local',
     async open({ bookId }) {
       const runner = await orOffline(openImport(bookId, open))
-      return runner && { step: () => orOffline(runner.step()), close: runner.close }
+      return runner && { step: (preview) => orOffline(runner.step(preview)), close: runner.close }
     },
     // 不要这次导入，就是不要这本书。放回来时接着做
     cancel: ({ bookId }) => run(removeBook({ bookId })),

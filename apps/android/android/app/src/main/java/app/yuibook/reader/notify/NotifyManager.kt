@@ -37,31 +37,29 @@ object NotifyManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
+        val strings = TaskText.of(context)
         val playback = NotificationChannel(
             CHANNEL_PLAYBACK,
-            "Playback",
+            strings.text("notify.playback"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Audiobook and speech playback controls"
             setShowBadge(false)
         }
 
         val progress = NotificationChannel(
             CHANNEL_PROGRESS,
-            "Background tasks",
+            strings.text("notify.progress"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Background analysis, speech generation, and file transfers"
             setShowBadge(false)
             setSound(null, null)
         }
 
         val alerts = NotificationChannel(
             CHANNEL_ALERTS,
-            "Task updates",
+            strings.text("notify.alerts"),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Completion and error alerts for background tasks"
         }
 
         manager.createNotificationChannels(listOf(playback, progress, alerts))
@@ -117,10 +115,8 @@ object NotifyManager {
         jobId: String,
         kind: String,
         title: String,
-        body: String,
-        done: Int,
-        total: Int,
-        allowPause: Boolean = true,
+        progress: TaskProgress,
+        allowCancel: Boolean = true,
         space: String = "",
     ): Notification {
         ensureChannels(context)
@@ -128,27 +124,26 @@ object NotifyManager {
         val baseCode = notificationIdFor(tag)
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_book)
-            .setContentTitle(title)
-            .setContentText(body)
+            .setSubText(title)
+            .setContentTitle(progress.stage)
+            .setContentText(progress.detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(progress.detail))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openAppIntent(context, baseCode))
-            .setProgress(total.coerceAtLeast(1), done.coerceIn(0, total.coerceAtLeast(1)), total <= 0)
+            .setProgress(100, progress.percent ?: 0, progress.percent == null)
 
-        if (allowPause) {
-            builder.addAction(
-                0,
-                "Pause",
-                actionIntent(context, ACTION_PAUSE, space, jobId, kind, baseCode + 1),
-            )
-        }
-        builder.addAction(
-            0,
-            "Cancel",
-            actionIntent(context, ACTION_CANCEL, space, jobId, kind, baseCode + 2),
-        )
+        val strings = TaskText.of(context)
+        builder.addAction(0, strings.text("notify.pause"), actionIntent(context, ACTION_PAUSE, space, jobId, kind, baseCode + 1))
+        if (allowCancel) builder.addAction(0, strings.text("notify.cancel"), actionIntent(context, ACTION_CANCEL, space, jobId, kind, baseCode + 2))
         return builder.build()
+    }
+
+    fun taskResult(context: Context, jobId: String, title: String, key: String, space: String, kind: String) {
+        // 应用正在接收结果时，避免再弹出“打开应用”的提醒。
+        if (NotifyPlugin.visible) return
+        showResult(context, jobId, title, TaskText.of(context).text(key), space, kind)
     }
 
     fun showResult(context: Context, tag: String, title: String, body: String, space: String = "", kind: String = "result") {

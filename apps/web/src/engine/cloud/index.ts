@@ -1,4 +1,4 @@
-import { type Book, clearPieces, getData } from '../../data/index.ts'
+import { type Activity, type Book, clearPieces, getData } from '../../data/index.ts'
 import { type BookInCloud, downloadBook, nextNativeDownload, nextNativeUpload, onSynced, type Transfer, transferCode, uploadBook, useCloud, useSync } from '../../data/sync/index.ts'
 import { background } from '../../errors.ts'
 import { hasNativeTransfer, stayAwake } from '../../platform/index.ts'
@@ -30,10 +30,12 @@ export function awayOf(book: Pick<Book, 'id' | 'record'>, cloud: BookInCloud | u
 }
 
 /** 传文件时的错换成任务认得的代码；Android 原生可用时大文件交给原生 UIDT/WorkManager 队列 */
-function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean, initialTotal: number, manualResume = false): Runner {
+function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Transfer, running: () => boolean, initialTotal: number, initialDone: number, manualResume = false): Runner {
   const sleep = stayAwake()
   const businessJobId = direction === 'download' ? downloadJob(bookId) : uploadJob(bookId)
   let completed = 0
+  let confirmed = initialDone
+  let webBase: number | undefined
   // 原生任务暂停时保留业务任务。直接返回 null 会让队列把它当成已完成并移除。
   const paused = () => {
     if (running()) queue.pause(businessJobId)
@@ -50,8 +52,11 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
             // 用仍在队列里的文件还原已完成的部分，续传时不能把当前文件的分片再加一遍。
             const total = Math.max(1, initialTotal, completed + spec.remaining)
             const base = total - spec.remaining
-            const progress = (bytes: number) => preview?.({ done: base + Math.min(spec.size, bytes), total })
-            progress(0)
+            const progress = (bytes: number, stage: Activity['stage'] = direction) => {
+              confirmed = Math.min(total, Math.max(confirmed, base + Math.min(spec.size, bytes)))
+              preview?.({ done: confirmed, total, activity: { stage } })
+            }
+            progress(0, 'checking')
             const handed = await handoffNativeTransfer({
               resumePaused: manualResume,
               direction,
@@ -61,6 +66,11 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
               remotePath: spec.path,
               mimeType: spec.type,
               totalBytes: spec.size,
+              progressBase: base,
+              bookBytes: total,
+              running,
+              restored: progress,
+              staging: (done) => preview?.({ activity: { stage: 'prepareUpload', units: { done, total: spec.size } } }),
               parts: spec.parts,
               epoch: spec.epoch,
               seq: spec.seq,
@@ -79,11 +89,17 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
               }
             }
             completed = base + spec.size
+            confirmed = completed
             return { done: completed, total }
           }
         }
+        preview?.({ activity: { stage: direction } })
         const step = await transfer.step()
-        return step && completed ? { done: completed + step.done, total: completed + step.total } : step
+        if (!step) return null
+        webBase ??= Math.max(completed, initialTotal - step.total)
+        const total = webBase + step.total
+        confirmed = Math.min(total, Math.max(confirmed, webBase + step.done))
+        return { done: confirmed, total }
       } catch (e) {
         const code = transferCode(e)
         throw code ? new Error(code) : e
@@ -96,9 +112,9 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
   }
 }
 /** 没有登录时没有东西可以传，等登录了再说 */
-const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number, manualResume?: boolean): Promise<Runner> => {
+const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number, done: number, manualResume?: boolean): Promise<Runner> => {
   try {
-    return runnerOf(direction, bookId, open(), running, total, manualResume)
+    return runnerOf(direction, bookId, open(), running, total, done, manualResume)
   } catch (e) {
     throw new Error(transferCode(e) || 'unknown')
   }
@@ -116,8 +132,8 @@ function enqueue(big: ReadonlyMap<string, number>): void {
 /** 登记“上传”“下载”怎么做。要在 queue.start() 以前 */
 export function registerCloud(): void {
   const hopeless = (code: string) => code === 'cloud.gone'
-  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId, total }, running, manual) => opened('upload', bookId, () => uploadBook(bookId), running, total, manual) })
-  queue.register('download', { lane: 'net', hopeless, open: ({ bookId, total }, running, manual) => opened('download', bookId, () => downloadBook(bookId), running, total, manual) })
+  queue.register('upload', { lane: 'net', hopeless, open: ({ bookId, total, done }, running, manual) => opened('upload', bookId, () => uploadBook(bookId), running, total, done, manual) })
+  queue.register('download', { lane: 'net', hopeless, open: ({ bookId, total, done }, running, manual) => opened('download', bookId, () => downloadBook(bookId), running, total, done, manual) })
 }
 /** 要在 queue.start() 以后 */
 export function startCloudWork(): void {

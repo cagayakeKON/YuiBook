@@ -6,11 +6,12 @@ import { useStore } from 'zustand'
 import { type Book, cloud, firstChapter, getData, loadAround, positionOf, type Settings, setSettings, useData, useSettings } from '../../data/index.ts'
 import { explainCost, priceOf, secondsFor, startExplain } from '../../engine/explain/index.ts'
 import { modelFor } from '../../engine/models.ts'
-import { percentDone, queue } from '../../engine/queue/index.ts'
+import { measuredPercent, queue } from '../../engine/queue/index.ts'
 import { confirmSpeech, hourCost, startSpeech, voiceOf } from '../../engine/speech/index.ts'
 import { clock } from '../../engine/time.ts'
 import { background, fallback } from '../../errors.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
+import { hasNativeAiQueue } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role, typeSize } from '../../theme/index.ts'
 import { ActionMenu, BookText, Button, CheckRow, Dialog, FootNote, Icon, IconButton, Notice, RadioGroup, RadioOption, Ring, ToggleChip, toast, useMenu } from '../../ui/index.ts'
@@ -121,12 +122,18 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
     { id: 'all', list: listed },
   ].filter(({ id, list }) => id !== 'onward' || list.length < listed.length) as { id: 'here' | 'onward' | 'all'; list: typeof listed }[]
   const toggle = (id: string, on: boolean) => setChosen((old) => new Set(on ? [...old, id] : [...old].filter((x) => x !== id)))
+  const { t: tasks } = useTranslation('jobs')
   const says = (r: Row): string => {
     if (!r.chapter.done) return t('row.preparing')
     return kinds
       .map((k) => {
         const job = r.jobs[k]
-        if (job) return t(job.state === 'paused' || job.state === 'failed' || job.error ? 'row.stopped' : 'row.busy', { kind: t(`kind.${k}`), percent: percentDone(job) })
+        if (job) {
+          const percent = measuredPercent(job)
+          const paused = job.state === 'paused' || job.state === 'failed' || !!job.error
+          const kind = t(`kind.${k}`)
+          return percent === null ? t('row.activity', { kind, state: tasks(paused ? 'short.stopped' : job.state === 'waiting' ? 'queued' : 'processing') }) : t(paused ? 'row.stopped' : 'row.busy', { kind, percent })
+        }
         const n = r[k]
         if (!n) return t('row.recording')
         return n.left ? t(again ? 'row.again' : 'row.left', { kind: t(`kind.${k}`), count: n.left }) : t('row.ready', { kind: t(`kind.${k}`) })
@@ -243,7 +250,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
                   detail={says(r)}
                   checked={chosen.has(chapter.id) && can(r)}
                   disabled={!can(r)}
-                  mark={ready ? job ? <Ring icon={job.kind === 'speech' ? 'speak' : 'spark'} percent={percentDone(job)} size={28} bad={!!job.error} /> : <Icon name="check" size={24} /> : undefined}
+                  mark={ready ? job ? <Ring icon={job.kind === 'speech' ? 'speak' : 'spark'} percent={measuredPercent(job)} idle={job.state !== 'running'} size={28} bad={!!job.error} /> : <Icon name="check" size={24} /> : undefined}
                   onChange={(on) => toggle(chapter.id, on)}
                 />
               </li>
@@ -266,7 +273,7 @@ function Form({ book, value }: { book: Book; value: Prepare }) {
       <FootNote sx={{ mt: 3 }}>
         {again ? t('again.detail') : t('note')}
         {speech.left > 0 && t('speechLength', { duration: clock(seconds) })}
-        {t('background')}
+        {t(hasNativeAiQueue() ? 'backgroundAndroid' : 'background')}
       </FootNote>
     </Dialog>
   )

@@ -20,6 +20,7 @@ export interface NativeAiBatchRequest {
   kind: 'explain' | 'speech' | 'align'
   bookId: string
   title: string
+  progressBase?: number
   concurrency?: number
   inputDigest?: string
   debugBaseUrl?: string
@@ -28,7 +29,13 @@ export interface NativeAiBatchRequest {
 
 export type NativeAiState = 'pending' | 'running' | 'waiting_network' | 'paused_user' | 'paused_timeout' | 'done' | 'failed' | 'cancelled'
 
-export interface NativeAiQueueEvent {
+export interface NativeAiActivity {
+  sending?: number
+  waiting?: number
+  retryAt?: number
+}
+
+export interface NativeAiQueueEvent extends NativeAiActivity {
   jobId: string
   bookId: string
   kind: 'explain' | 'speech' | 'align'
@@ -40,7 +47,7 @@ export interface NativeAiQueueEvent {
   space?: string
 }
 
-export interface NativeAiBatchStatus {
+export interface NativeAiBatchStatus extends NativeAiActivity {
   exists: boolean
   jobId?: string
   bookId?: string

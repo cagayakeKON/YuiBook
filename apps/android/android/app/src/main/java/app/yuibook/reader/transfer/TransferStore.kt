@@ -28,8 +28,6 @@ data class TransferProgressEvent(
  * 所有清单、分片与目标文件均按 (space, jobId) 复合键隔离；终态结果保留至前端显式 ack()，避免 WebView 销毁后丢失。
  */
 object TransferStore {
-    // 前台页面重连时可立即读到分片进度。进程重启后由服务端清单或已校验的本地分片恢复。
-    private val runningBytes = ConcurrentHashMap<String, Long>()
     private val pausedJobs = ConcurrentHashMap.newKeySet<String>()
     private val cancelledJobs = ConcurrentHashMap.newKeySet<String>()
     private val listeners = CopyOnWriteArrayList<(TransferProgressEvent) -> Unit>()
@@ -43,12 +41,23 @@ object TransferStore {
     }
 
     fun emit(event: TransferProgressEvent) {
-        val k = key(event.space, event.jobId)
-        if (event.state == "running") runningBytes[k] = event.doneBytes else runningBytes.remove(k)
         for (l in listeners) {
             try {
                 l(event)
             } catch (_: Exception) {}
+        }
+    }
+
+    /** 续传重扫分片会从头回报。在同一份清单内只接受新确认的字节。 */
+    fun reporter(context: Context, spec: TransferJobSpec, notify: (Long) -> Unit): (Long, Long) -> Unit {
+        var last = spec.doneBytes
+        return { bytes, total ->
+            if (bytes > last && !isPaused(context, spec.space, spec.jobId) && !isCancelled(context, spec.space, spec.jobId)) {
+                last = bytes
+                updateStatus(context, spec.space, spec.jobId, "running", doneBytes = bytes)
+                emit(TransferProgressEvent(spec.jobId, spec.bookId, spec.direction, "running", bytes, total, space = spec.space))
+                notify(bytes)
+            }
         }
     }
 
@@ -66,14 +75,23 @@ object TransferStore {
     fun resolveStageTempFile(context: Context, space: String, bookId: String, handle: String, sessionId: String): File =
         SpaceScope.resolveInSpace(context, space, "staging/${safeId(bookId)}", "${safeId(handle)}_${safeId(sessionId)}.part")
 
-    fun save(context: Context, spec: TransferJobSpec) {
-        val k = key(spec.space, spec.jobId)
-        runningBytes.remove(k)
-        pausedJobs.remove(k)
-        cancelledJobs.remove(k)
-        specFile(context, spec.space, spec.jobId).writeText(spec.toJson().toString())
+    // 每片确认后都更新清单。先写同目录临时文件，避免中断时截断原来的续传记录。
+    private fun persist(context: Context, spec: TransferJobSpec) {
+        val file = specFile(context, spec.space, spec.jobId)
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(spec.toJson().toString())
+        android.system.Os.rename(temp.path, file.path)
     }
 
+    @Synchronized
+    fun save(context: Context, spec: TransferJobSpec) {
+        val k = key(spec.space, spec.jobId)
+        pausedJobs.remove(k)
+        cancelledJobs.remove(k)
+        persist(context, spec)
+    }
+
+    @Synchronized
     fun updateStatus(
         context: Context,
         space: String,
@@ -87,6 +105,7 @@ object TransferStore {
         otherJson: String? = null,
     ) {
         val current = load(context, space, jobId) ?: return
+        if (status != "pending" && (current.status == "cancelled" || (current.status == "paused" && status != "cancelled"))) return
         val next = current.copy(
             status = status,
             doneBytes = doneBytes ?: current.doneBytes,
@@ -97,22 +116,23 @@ object TransferStore {
             otherJson = otherJson ?: current.otherJson,
             updatedAt = System.currentTimeMillis(),
         )
-        specFile(context, space, jobId).writeText(next.toJson().toString())
+        persist(context, next)
     }
 
+    @Synchronized
     fun load(context: Context, space: String, jobId: String): TransferJobSpec? {
         val f = specFile(context, space, jobId)
         if (!f.exists()) return null
         return try {
             val spec = TransferJobSpec.fromJson(JSONObject(f.readText()))
             if (spec.space != space) return null
-            val done = if (spec.status == "running") runningBytes[key(space, jobId)] else null
-            if (done == null) spec else spec.copy(doneBytes = done)
+            spec
         } catch (_: Exception) {
             null
         }
     }
 
+    @Synchronized
     fun list(context: Context, space: String? = null): List<TransferJobSpec> =
         dir(context).listFiles { f -> f.isFile && f.name.endsWith(".json") }
             ?.mapNotNull {
@@ -128,11 +148,11 @@ object TransferStore {
     fun listUnacked(context: Context, space: String): List<TransferJobSpec> =
         list(context, space).filter { it.status == "done" || it.status == "failed" || it.status == "cancelled" }
 
+    @Synchronized
     fun ack(context: Context, space: String, jobId: String): Boolean {
         val spec = load(context, space, jobId) ?: return false
         if (spec.space != space) return false
         val k = key(space, jobId)
-        runningBytes.remove(k)
         specFile(context, space, jobId).delete()
         piecesDir(context, space, jobId).deleteRecursively()
         pausedJobs.remove(k)

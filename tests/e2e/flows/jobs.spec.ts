@@ -18,9 +18,14 @@ async function halfway(app: App) {
 }
 
 test('导入在任务里看得到；暂停以后关掉再打开还是停着，继续就做完', async ({ app, page }) => {
+  // 这个流程需要两次冷启动、重新打开阅读器并加载词典。
+  test.slow()
   await halfway(app)
   await app.jobs.entry.click()
   await expect(app.jobs.row('running')).toContainText('雨の本')
+  // 彩页占第一个目录位置，优先从正文开始。第二次分词处理的是目录第 3 章。
+  await expect(app.jobs.row('running')).toContainText('正在为第 3 章分词')
+  await expect(app.jobs.row('running')).toContainText('已分词 1 / 4 章 · 25%')
   await app.jobs.pause()
   await expect(app.jobs.row('paused')).toBeVisible()
   await app.jobs.close.click()
@@ -96,4 +101,24 @@ test('几件事因为同一个原因停下，只说一次，能直接去设置',
   await expect(app.settings.root).toHaveCount(0)
   await expect(app.jobs.openSettings).toBeHidden()
   await expect(app.favorites.root).toBeVisible()
+})
+
+test('同时备份和对齐同一本书，识别进度和字节各自说明，复核时不冒充完成', async ({ app }) => {
+  await app.start()
+  const align = { id: 'align/yume', kind: 'align', bookId: 'yume', state: 'running', done: 2, total: 100 } as const
+  const alignment = { heard: 2, pieces: 90, written: 0, chapters: 10 }
+  await app.jobs.pretend([
+    { id: 'upload/yume', kind: 'upload', bookId: 'yume', state: 'running', done: 193000000, total: 435000000, activity: { stage: 'upload' } },
+    { ...align, activity: { stage: 'recognize', sending: 2, waiting: 1, alignment } },
+  ])
+  await app.jobs.entry.click()
+  await expect(app.jobs.progress('upload/yume')).toHaveText('193 / 435 MB · 44%')
+  await expect(app.jobs.stage(align.id)).toHaveText('2 段发往 Deepgram，1 段等识别结果')
+  await expect(app.jobs.progress(align.id)).toContainText('已识别 2 / 90 段 · 2%')
+  await expect(app.jobs.progress(align.id)).toHaveAttribute('data-percent', '2')
+  await app.jobs.pretend([{ ...align, activity: { stage: 'review', index: 3, units: { done: 2, total: 10 }, alignment: { ...alignment, heard: 90, written: 10 } } }])
+  await expect(app.jobs.stage(align.id)).toContainText('第 3 章')
+  await expect(app.jobs.progress(align.id)).toContainText('已复核 2 / 10 章')
+  await expect(app.jobs.progress(align.id)).not.toContainText('%')
+  await expect(app.jobs.progress('upload/yume')).toHaveText('193 / 435 MB · 44%')
 })

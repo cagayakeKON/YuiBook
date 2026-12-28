@@ -6,7 +6,26 @@ const WAITS = [2_000, 6_000, 15_000, 40_000]
 const FROZEN = 100_000
 const SHARED_STATUS: Record<number, 'key' | 'credit'> = { 401: 'key', 402: 'credit', 403: 'key' }
 
+export type RequestProgress = (state: 'request' | 'sending' | 'waiting' | 'retry', retryAt?: number) => void
+
+/** 同一任务可以有多次请求并发退避，只显示下一次确切的重试时间。 */
+export function retrySchedule(changed: (next?: number) => void) {
+  const pending = new Map<symbol, number>()
+  return (time: number) => {
+    const key = Symbol()
+    pending.set(key, time)
+    changed(Math.min(...pending.values()))
+    return () => {
+      pending.delete(key)
+      changed(pending.size ? Math.min(...pending.values()) : undefined)
+    }
+  }
+}
+export type OnRetry = ReturnType<typeof retrySchedule>
+
 export interface Sending {
+  onRetry?: OnRetry
+  progress?: RequestProgress
   service: 'openrouter' | 'deepgram'
   /** 发的时候才取，不存 */
   secret(): Promise<string | null>
@@ -65,7 +84,7 @@ async function check(r: Response, service: Sending['service']): Promise<Response
 }
 
 /** 做一次，忙的时候等一会儿再做；别的问题变成代码 */
-async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS, running }: Sending, wait: Wait): Promise<T> {
+async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { service, secret, authorize, waits = WAITS, running, progress, onRetry }: Sending, wait: Wait): Promise<T> {
   for (let tries = 0; ; tries++) {
     const key = await secret()
     if (running && !running()) throw new Error('stopped')
@@ -84,7 +103,15 @@ async function insist<T>(go: (headers: Record<string, string>) => Promise<T>, { 
     }
     const pause = waits[tries]
     if (pause === undefined) throw new Error(`${service}.busy`)
-    await wait(Math.max(pause, after))
+    const delay = Math.max(pause, after)
+    const retryAt = Date.now() + delay
+    progress?.('retry', retryAt)
+    const resume = onRetry?.(retryAt)
+    try {
+      await wait(delay)
+    } finally {
+      resume?.()
+    }
   }
 }
 /** 最多等这么久。锁屏回来的，马上算断了 */
@@ -104,6 +131,37 @@ async function within<T>(timeout: number, work: (signal: AbortSignal) => Promise
 }
 const quiet = (init: RequestInit, headers: Record<string, string>, signal: AbortSignal): RequestInit => ({ ...init, headers: { ...init.headers, ...headers }, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal })
 
+/** fetch 没有请求体写完的事件。仅上传识别片段时用 XHR，和其他请求共用超时、鉴权和重试。 */
+function upload(url: string, body: Blob, headers: Headers, signal: AbortSignal, progress: RequestProgress): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.responseType = 'arraybuffer'
+    for (const [key, value] of headers) xhr.setRequestHeader(key, value)
+    const abort = () => xhr.abort()
+    signal.throwIfAborted()
+    signal.addEventListener('abort', abort, { once: true })
+    xhr.onloadend = () => signal.removeEventListener('abort', abort)
+    xhr.onerror = () => reject(new Error('offline'))
+    xhr.onabort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    // 某些浏览器或拦截代理不会提供上传事件。只能确认已发起请求时，不猜测仍在上传。
+    let state = 'request'
+    const report = (next: 'sending' | 'waiting') => {
+      if (next === state) return
+      state = next
+      progress(next)
+    }
+    xhr.upload.onprogress = (e) => report(e.lengthComputable && e.loaded === e.total ? 'waiting' : 'sending')
+    xhr.upload.onload = () => report('waiting')
+    xhr.onload = () => {
+      const retry = xhr.getResponseHeader('Retry-After')
+      resolve(new Response(xhr.status === 204 || xhr.status === 205 || xhr.status === 304 ? null : xhr.response, { status: xhr.status, headers: retry ? { 'Retry-After': retry } : {} }))
+    }
+    progress('request')
+    xhr.send(body)
+  })
+}
+
 /**
  * 发一个要花钱的请求。忙的时候等一会儿再发；别的问题变成代码：
  * offline 没有网，xxx.key 密钥不能用，xxx.credit 没有额度，xxx.busy 一直很忙，xxx.refused 对方不接受这个请求，content 对方不肯回答这些内容。
@@ -112,7 +170,9 @@ export const send = (url: string, init: RequestInit, how: Sending, wait: Wait = 
   insist(
     (headers) =>
       within(how.timeout, async (signal) => {
-        const r = await fetch(url, quiet(init, headers, signal))
+        const request = quiet(init, headers, signal)
+        if (how.progress && init.body instanceof Blob && typeof XMLHttpRequest !== 'undefined') return check(await upload(url, init.body, new Headers(request.headers), signal, how.progress), how.service)
+        const r = await fetch(url, request)
         // 内容也收完才算，不然锁屏时会停在一半
         return check(new Response(await r.arrayBuffer(), { status: r.status, headers: r.headers }), how.service)
       }),

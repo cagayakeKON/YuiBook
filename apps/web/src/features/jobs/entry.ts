@@ -16,6 +16,6 @@ export function useJobsEntry() {
   )
   if (!now) return null
   const { percent, state, kind } = now
-  const short = state === 'running' ? t('percent', { percent }) : t(`short.${state}`)
-  return { title: t('title'), short, label: t('entry', { state: short }), state, ring: { percent, icon: state === 'done' ? ('check' as const) : ICONS[kind], bad: state === 'stopped' } }
+  const short = state === 'running' ? (percent === null ? t('processing') : t('percent', { percent })) : t(`short.${state}`)
+  return { title: t('title'), short, label: t('entry', { state: short }), state, ring: { percent, idle: state !== 'running', icon: state === 'done' ? ('check' as const) : ICONS[kind], bad: state === 'stopped' } }
 }

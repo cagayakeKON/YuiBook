@@ -109,6 +109,13 @@ test('识别到一半关掉，下次打开自己接着做', async ({ app, servic
   await expect(app.align.row).toContainText('看任务')
   await expect(app.reader.sound.voice('recording')).not.toContainText('可以用 AI 对齐')
   await expect.poll(() => services.count.heard).toBe(1)
+  // Playwright 将请求截在发送前，WebKit 此时没有上传完成事件。两种情况都必须明确标出识别。
+  await expect(app.align.row).toContainText('识别后在本机与正文比对')
+  await app.align.row.click()
+  await expect(app.jobs.stage('align/rasho')).toHaveAttribute('data-stage', 'recognize')
+  await expect(app.jobs.stage('align/rasho')).toHaveText(/^(正在识别语音|正在等 1 段语音识别结果)$/)
+  await expect(app.jobs.progress('align/rasho')).toContainText('已识别 0 / 1 段')
+  await expect(app.jobs.progress('align/rasho')).not.toContainText('%')
   services.slow = false
   await app.reopen()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')

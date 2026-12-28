@@ -2,6 +2,11 @@ import { type Messages, matchUiLanguage, pseudo, resources, type UiLanguage } fr
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
+import { background } from '../errors.ts'
+import { setNotificationLanguage } from '../platform/index.ts'
+
+const syncLanguage = (language: string) => background(() => setNotificationLanguage(language), { area: 'app', level: 'warning', code: 'app.locale', recovering: true })
+
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: 'common'
@@ -17,6 +22,7 @@ const usePseudo = new URLSearchParams(location.search).has('pseudo')
 export async function startI18n(setting: string | null): Promise<void> {
   const lng = usePseudo ? PSEUDO : pickLanguage(setting)
   document.documentElement.lang = lng
+  void syncLanguage(lng)
   await i18next.use(initReactI18next).init({
     lng,
     fallbackLng: 'zh-Hans',
@@ -71,5 +77,6 @@ export async function changeLanguage(setting: string | null): Promise<void> {
   const lng = pickLanguage(setting)
   await i18next.changeLanguage(lng)
   document.documentElement.lang = lng
+  void syncLanguage(lng)
 }
 export { i18next }

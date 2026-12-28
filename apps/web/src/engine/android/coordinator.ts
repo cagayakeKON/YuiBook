@@ -1,16 +1,42 @@
 import type { HeardPack } from '@yuibook/shared'
-import { contentStore, deleteNativeHandoff, type ExplainRow, explainTable, findNativeHandoffByBusinessId, getData, getNativeHandoff, HANDOFF_SCHEMA_VERSION, ledger, type NativeHandoffKind, type SoundRow, SPACE, type Spent, saveNativeHandoff, soundTable, type What } from '../../data/index.ts'
+import {
+  type Activity,
+  contentStore,
+  deleteNativeHandoff,
+  type ExplainRow,
+  explainTable,
+  findNativeHandoffByBusinessId,
+  getData,
+  getNativeHandoff,
+  HANDOFF_SCHEMA_VERSION,
+  type Job,
+  jobTable,
+  ledger,
+  type NativeHandoffKind,
+  type SoundRow,
+  SPACE,
+  type Spent,
+  saveNativeHandoff,
+  soundTable,
+  type What,
+} from '../../data/index.ts'
 import { accountHere, serverHere } from '../../data/space.ts'
 import { commitNativeDownload, commitNativeUpload, commitNativeUploadConflict } from '../../data/sync/index.ts'
 import { report } from '../../diagnostics.ts'
 import { background } from '../../errors.ts'
-import { hasNativeAiQueue, hasNativeAudioTranscoder, hasNativeTransfer, type NativeAiBatchItem, type NativeAiUnackedSummary, type NativeTransferSummary, nativeAiQueue, nativeConcatAndCompress, nativeReadAudioBlob, nativeTransfer } from '../../platform/index.ts'
+import { hasNativeAiQueue, hasNativeAudioTranscoder, hasNativeTransfer, type NativeAiBatchItem, type NativeAiBatchStatus, type NativeAiUnackedSummary, type NativeTransferSummary, nativeAiQueue, nativeConcatAndCompress, nativeReadAudioBlob, nativeTransfer } from '../../platform/index.ts'
 import { modelFor } from '../models.ts'
 import { queue } from '../queue/index.ts'
 import { consumeAlignItems } from './consumeAlign.ts'
 import { consumeExplainItems } from './consumeExplain.ts'
 import { consumeSpeechItems } from './consumeSpeech.ts'
 import { base64ToUint8, digestStrings, type NativeHandoffRecord, type SerializableAlignItem, type SerializableExplainItem, type SerializableSpeechItem } from './types.ts'
+
+import { watchNative } from './watch.ts'
+
+// 等待方先读到实际终态，再允许统一回收。否则 ack 先删了清单，失败和取消也会被当成成功。
+const watching = new Set<string>()
+const joining = new Map<string, () => void>()
 
 export const saveHandoff = (rec: NativeHandoffRecord): Promise<void> => saveNativeHandoff(rec)
 export const getHandoff = (nativeJobId: string): Promise<NativeHandoffRecord | undefined> => getNativeHandoff<NativeHandoffRecord>(nativeJobId)
@@ -98,6 +124,7 @@ export async function consumeAiBatchResult(
 
 async function concatNativeChapterAudio(space: string, aiJobId: string, itemIds: string[], outputName: string): Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> | Blob; segments: { startMs: number; endMs: number }[] } | null> {
   if (!hasNativeAudioTranscoder()) return null
+  joining.get(aiJobId)?.()
   const transcoded = await nativeConcatAndCompress({ space, aiJobId, itemIds, outputName, returnBase64: true })
   if (!transcoded) return null
   const mimeType = transcoded.mimeType || 'audio/mp4'
@@ -158,12 +185,48 @@ async function recoverSingleTransfer(summary: NativeTransferSummary): Promise<vo
     if (await nativeTransfer.ack(summary.jobId, SPACE)) await deleteHandoff(handoff.nativeJobId)
   } else if (summary.status === 'cancelled') {
     report({ area: 'sync', level: 'info', code: 'task.cancel' })
+    // 通知栏取消下载后，冷启动不能让遗留的业务任务又把同一文件排上去。
+    if (handoff.kind === 'download' && summary.inputDigest === handoff.inputDigest && !queue.jobs.getState()[handoff.businessJobId]) await jobTable.remove(handoff.businessJobId)
     if (await nativeTransfer.ack(summary.jobId, SPACE)) await deleteHandoff(handoff.nativeJobId)
   }
 }
 
 let inFlightRecovery: Promise<void> | null = null
 let recoveryDirty = false
+
+/** 网页关闭时从通知栏暂停或取消。只更新同一录音的任务，按原生已保存的结果补齐计数。 */
+async function restoreStop(handoff: NativeHandoffRecord, snapshot: NativeAiUnackedSummary) {
+  const id = handoff.businessJobId
+  const live = queue.jobs.getState()[id]
+  const row = live ?? (await jobTable.all()).find((task) => task.id === id)
+  if (!row || row.kind !== handoff.kind || row.bookId !== handoff.bookId || row.state === 'done') return
+  const item = handoff.alignItems?.[0]
+  if (row.alignAudioId && item?.stagedHandle && item.stagedHandle !== `align_${row.bookId}_${row.alignAudioId}_${item.index}`) return
+  if (snapshot.status === 'cancelled') {
+    if (live) queue.drop(id)
+    else await jobTable.remove(id)
+    return
+  }
+  if (live) {
+    if (live.state === 'running' || live.state === 'waiting') queue.pause(id)
+    return
+  }
+  const update: Partial<Job> = { state: 'paused', error: null }
+  const alignment = row.activity?.alignment
+  if (snapshot.done >= 0 && snapshot.done <= snapshot.total) {
+    const missing = snapshot.total - snapshot.done
+    if (row.kind === 'align' && alignment && alignment.pieces >= snapshot.total) {
+      const heard = Math.max(alignment.heard, alignment.pieces - missing)
+      update.activity = { stage: 'recognize', alignment: { ...alignment, heard } }
+      update.done = heard + alignment.written
+    } else if (row.kind === 'speech' && row.total >= snapshot.total) {
+      update.done = Math.max(row.done, row.total - missing)
+    } else if (row.kind === 'explain') {
+      update.activity = { stage: 'explain', units: { done: snapshot.done, total: snapshot.total } }
+    }
+  }
+  await jobTable.change(id, update)
+}
 
 /** 统一的去重恢复入口：启动时（queue.start 之前）、切回前台、以及收到原生终态/暂停事件时共用 */
 export async function recoverNativeBackground(): Promise<void> {
@@ -177,20 +240,20 @@ export async function recoverNativeBackground(): Promise<void> {
       recoveryDirty = false
       if (hasNativeTransfer()) {
         for (const job of await nativeTransfer.listUnacked(SPACE)) {
-          await recoverSingleTransfer(job)
+          if (!watching.has(job.jobId)) await recoverSingleTransfer(job)
         }
       }
       if (hasNativeAiQueue()) {
         for (const job of await nativeAiQueue.listJobs(SPACE)) {
+          if (watching.has(job.jobId) || job.space !== SPACE) continue
           const handoff = await getHandoff(job.jobId)
           if (!handoff) {
             if (job.status === 'cancelled') await nativeAiQueue.ack(job.jobId, SPACE)
             continue
           }
+          if (handoff.space !== SPACE || (job.inputDigest && job.inputDigest !== handoff.inputDigest)) continue
           if (job.status === 'paused_user') {
-            // 通知栏或用户主动暂停：同步暂停业务队列，绝不自动恢复
-            const biz = queue.jobs.getState()[handoff.businessJobId]
-            if (biz && (biz.state === 'running' || biz.state === 'waiting')) queue.pause(handoff.businessJobId)
+            await restoreStop(handoff, job)
             continue
           }
           if (job.status === 'paused_timeout') {
@@ -201,6 +264,8 @@ export async function recoverNativeBackground(): Promise<void> {
             continue
           }
           if (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') {
+            // 冷启动时业务队列还未装入。先记下通知栏的取消，防止重启后重新付费。
+            if (job.status === 'cancelled') await restoreStop(handoff, job)
             await consumeAiBatchResult(job, handoff, {
               space: SPACE,
               readResult: (j, i, s) => nativeAiQueue.readResult(j, i, s),
@@ -268,6 +333,11 @@ export async function handoffNativeTransfer(params: {
   remotePath: string
   mimeType: string
   totalBytes: number
+  progressBase?: number
+  bookBytes?: number
+  running?: () => boolean
+  staging?: (done: number) => void
+  restored?: (done: number) => void
   parts?: string[]
   epoch: string
   seq: number
@@ -289,6 +359,7 @@ export async function handoffNativeTransfer(params: {
     const st = await nativeTransfer.getStatus(existing.nativeJobId, SPACE, inputDigest)
     if (st?.exists) {
       if (st.status === 'paused') {
+        if (Number.isFinite(st.doneBytes)) params.restored?.(st.doneBytes)
         if (!params.resumePaused) return { state: 'paused', nativeJobId: existing.nativeJobId }
         await nativeTransfer.resume(existing.nativeJobId, SPACE)
         return { state: 'waiting', nativeJobId: existing.nativeJobId }
@@ -304,7 +375,7 @@ export async function handoffNativeTransfer(params: {
 
   const handle = `${params.direction}_${params.remotePath.replace(/[^a-zA-Z0-9._-]/g, '_')}`
   if (params.direction === 'upload' && params.blob) {
-    const staged = await nativeTransfer.stageUploadBlob(SPACE, params.bookId, handle, params.blob)
+    const staged = await nativeTransfer.stageUploadBlob(SPACE, params.bookId, handle, params.blob, () => params.running?.() === false, params.staging)
     if (!staged) return { state: 'failed' }
   }
 
@@ -334,6 +405,7 @@ export async function handoffNativeTransfer(params: {
   }
   await saveHandoff(record)
 
+  if (params.running?.() === false) return { state: 'paused' }
   const req = {
     space: SPACE,
     jobId: nativeJobId,
@@ -347,6 +419,8 @@ export async function handoffNativeTransfer(params: {
     parts: params.parts,
     epoch: params.epoch,
     seq: params.seq,
+    progressBase: params.progressBase,
+    bookBytes: params.bookBytes,
     wifiOnly: false,
     inputDigest,
   }
@@ -358,58 +432,56 @@ export async function handoffNativeTransfer(params: {
   return { state: 'waiting', nativeJobId }
 }
 
-export function waitNativeTransfer(nativeJobId: string, running: () => boolean, progress?: (done: number) => void): Promise<NativeTransferSummary | { status: 'lost' | 'paused' }> {
-  return new Promise((resolve) => {
-    let settled = false
-    let last = 0
-    const reportProgress = (done: number) => {
-      if (settled || !running() || !Number.isFinite(done) || done <= last) return
-      last = done
-      progress?.(done)
-    }
-    const finish = (val: NativeTransferSummary | { status: 'lost' | 'paused' }) => {
-      if (settled) return
-      settled = true
-      off()
-      clearInterval(timer)
-      resolve(val)
-    }
-    const inspect = async () => {
-      const st = await nativeTransfer.getStatus(nativeJobId, SPACE)
-      if (settled) return
-      if (!st?.exists) {
-        const h = await getHandoff(nativeJobId)
-        // 只有交接记录已消费删除或标为 settled 才算完成，否则明确返回 lost
-        finish(!h || h.phase === 'settled' ? ({ status: 'done', errorCode: '' } as NativeTransferSummary) : { status: 'lost' })
-        return
-      }
-      if (st.status === 'running') reportProgress(st.doneBytes)
-      if (st.status === 'paused') {
-        finish({ status: 'paused' })
-        return
-      }
-      if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
-        await recoverNativeBackground()
-        finish(st)
-      }
-    }
-    const off = nativeTransfer.onEvent((ev) => {
-      if (ev.space !== SPACE || ev.jobId !== nativeJobId) return
-      if (ev.state === 'running') reportProgress(ev.doneBytes)
-      if (ev.state === 'done' || ev.state === 'failed' || ev.state === 'cancelled' || ev.state === 'paused') void inspect()
+type TransferEnd = NativeTransferSummary | { status: 'lost' | 'paused' }
+export async function waitNativeTransfer(nativeJobId: string, running: () => boolean, progress?: (done: number, stage?: Activity['stage']) => void): Promise<TransferEnd> {
+  let last = 0
+  watching.add(nativeJobId)
+  try {
+    return await watchNative<NativeTransferSummary, TransferEnd>({
+      id: nativeJobId,
+      running,
+      read: () => nativeTransfer.getStatus(nativeJobId, SPACE),
+      listen: (receive) =>
+        nativeTransfer.onEvent((ev) => {
+          if (ev.space === SPACE && ev.jobId === nativeJobId) receive({ ...ev, exists: true, status: ev.state, seq: ev.seq ?? 0 } as NativeTransferSummary)
+        }),
+      progress(st) {
+        if (Number.isFinite(st.doneBytes)) last = Math.max(last, st.doneBytes)
+        const stage = st.status === 'waiting_network' ? (st.errorCode === 'network' ? 'network' : 'retry') : st.status === 'pending' ? pendingStage() : st.status === 'done' || (st.totalBytes > 0 && last >= st.totalBytes) ? 'verify' : undefined
+        progress?.(last, stage)
+      },
+      async stop() {
+        await nativeTransfer.pause(nativeJobId, SPACE)
+        return { status: 'paused' }
+      },
+      async finish(st) {
+        if (!st || st.exists === false) {
+          const h = await getHandoff(nativeJobId)
+          return !h || h.phase === 'settled' ? ({ status: 'done', errorCode: '' } as NativeTransferSummary) : { status: 'lost' }
+        }
+        if (st.status !== 'paused') {
+          watching.delete(nativeJobId)
+          await recoverNativeBackground()
+        }
+        return st
+      },
     })
-    const timer = setInterval(() => {
-      if (!running()) {
-        void nativeTransfer.pause(nativeJobId, SPACE)
-        finish({ status: 'paused' })
-        return
-      }
-      void inspect()
-    }, 1000)
-  })
+  } finally {
+    watching.delete(nativeJobId)
+  }
 }
 
 export type NativeAiOutcomeStatus = 'done' | 'failed' | 'cancelled' | 'paused_user' | 'lost'
+
+function pendingStage(): Activity['stage'] {
+  return globalThis.navigator?.onLine === false ? 'network' : 'queued'
+}
+
+interface AiOutcome {
+  done: number
+  failed: number
+  status: NativeAiOutcomeStatus
+}
 
 /** 业务 AI 批次交由 Android 原生队列并等待明确终态（不将 !st.exists 误判为 done，也不自动恢复用户暂停） */
 export async function handoffNativeAiBatch(params: {
@@ -427,115 +499,141 @@ export async function handoffNativeAiBatch(params: {
   speechItems?: SerializableSpeechItem[]
   alignItems?: SerializableAlignItem[]
   running: () => boolean
-}): Promise<{ done: number; failed: number; status: NativeAiOutcomeStatus }> {
+  manualResume?: boolean
+  progressBase?: number
+  prepareItems?: () => Promise<void>
+  progress?: (activity: Activity, done: number, total: number) => void
+}): Promise<AiOutcome> {
   const inputDigest = digestStrings([params.kind, params.bookId, params.chapterId ?? '', params.model ?? '', params.voice ?? '', params.nativeLang ?? '', ...params.items.map((it) => `${it.itemId}:${it.inputDigest ?? it.stagedBodyHandle ?? it.body?.length ?? it.bodyBase64?.length ?? 0}`)])
   const existing = await findHandoffByBusinessId(params.businessJobId, params.kind)
   const nativeJobId = existing?.inputDigest === inputDigest ? existing.nativeJobId : `${params.kind}_${params.bookId}_${inputDigest}`
 
-  let needEnqueue = true
-  if (existing && existing.inputDigest === inputDigest) {
-    const st = await nativeAiQueue.getStatus(existing.nativeJobId, SPACE)
-    if (st?.exists) {
-      needEnqueue = false
-      if (st.status === 'paused_user') {
-        return { done: st.done ?? 0, failed: st.failed ?? 0, status: 'paused_user' }
-      }
-      if (st.status === 'paused_timeout') {
-        await nativeAiQueue.resume(existing.nativeJobId, SPACE)
-      }
-    } else if (existing.phase === 'settled') {
-      return { done: existing.consumedItems.length, failed: 0, status: 'done' }
-    }
+  const total = params.items.length
+  let last = 0
+  const progress = (st: NativeAiBatchStatus) => {
+    if (st.total !== undefined && st.total !== total) return
+    if (st.done !== undefined && (!Number.isFinite(st.done) || st.done < last || st.done > total)) return
+    last = st.done ?? last
+    const { sending, waiting, retryAt, failed } = st
+    let stage: Activity['stage'] = params.kind === 'align' ? 'recognize' : params.kind
+    if (st.status === 'waiting_network') stage = st.errorReason === 'busy' ? 'retry' : 'network'
+    else if (st.status === 'pending') stage = pendingStage()
+    else if (st.status === 'paused_timeout') stage = 'timeout'
+    else if (last === total) stage = 'receive'
+    else if (retryAt && !sending && !waiting) stage = 'retry'
+    params.progress?.({ stage, sending, waiting, retryAt, failed }, last, total)
   }
-
-  if (needEnqueue) {
-    const record: NativeHandoffRecord = {
-      schemaVersion: HANDOFF_SCHEMA_VERSION,
-      nativeJobId,
-      businessJobId: params.businessJobId,
-      kind: params.kind,
-      phase: 'preparing',
-      space: SPACE,
-      accountId: accountHere()?.id ?? '',
-      server: serverHere(),
-      bookId: params.bookId,
-      chapterId: params.chapterId,
-      nativeLang: params.nativeLang,
-      model: params.model,
-      voice: params.voice,
-      inputDigest,
-      explainItems: params.explainItems,
-      speechItems: params.speechItems,
-      alignItems: params.alignItems,
-      consumedItems: existing?.inputDigest === inputDigest ? existing.consumedItems : [],
-      itemStates: existing?.inputDigest === inputDigest ? existing.itemStates : {},
-      updatedAt: Date.now(),
-    }
-    await saveHandoff(record)
-    const enq = await nativeAiQueue.enqueueBatch({
-      space: SPACE,
-      jobId: nativeJobId,
-      kind: params.kind,
-      bookId: params.bookId,
-      title: params.title,
-      concurrency: params.concurrency ?? 3,
-      inputDigest,
-      items: params.items,
-    })
-    if (!enq?.ok) throw new Error('jobs.failed')
-    record.phase = 'submitted'
-    record.updatedAt = Date.now()
-    await saveHandoff(record)
-  }
-
-  return new Promise((resolve) => {
-    let settled = false
-    const finish = (result: { done: number; failed: number; status: NativeAiOutcomeStatus }) => {
-      if (settled) return
-      settled = true
-      off()
-      clearInterval(timer)
-      resolve(result)
-    }
-    const check = async () => {
-      const st = await nativeAiQueue.getStatus(nativeJobId, SPACE)
-      if (!st?.exists) {
-        const h = await getHandoff(nativeJobId)
-        if (!h || h.phase === 'settled') {
-          finish({ done: params.items.length, failed: 0, status: 'done' })
-        } else {
-          finish({ done: h.consumedItems.length, failed: 0, status: 'lost' })
+  const paused = (): AiOutcome => ({ done: last, failed: 0, status: 'paused_user' })
+  // 提交、恢复后可能立即收到终态。在调用原生方法之前就保留本次的回收权。
+  watching.add(nativeJobId)
+  try {
+    let needEnqueue = true
+    if (existing && existing.inputDigest === inputDigest) {
+      const st = await nativeAiQueue.getStatus(existing.nativeJobId, SPACE)
+      if (st?.exists) {
+        if ((st.space !== undefined && st.space !== SPACE) || (st.inputDigest && st.inputDigest !== inputDigest)) throw new Error('jobs.failed')
+        progress(st)
+        needEnqueue = false
+        if (st.status === 'paused_user' && !params.manualResume) {
+          if (params.running()) queue.pause(params.businessJobId)
+          return paused()
         }
-        return
-      }
-      if (st.status === 'paused_user') {
-        finish({ done: st.done ?? 0, failed: st.failed ?? 0, status: 'paused_user' })
-        return
-      }
-      if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
-        await recoverNativeBackground()
-        const after = await getHandoff(nativeJobId)
-        const allOk = st.status === 'done' && (!after || after.phase === 'settled')
-        finish({
-          done: st.done ?? 0,
-          failed: st.failed ?? 0,
-          status: st.status === 'cancelled' ? 'cancelled' : allOk ? 'done' : 'failed',
-        })
+        if ((st.status === 'paused_timeout' || st.status === 'paused_user') && params.running()) await nativeAiQueue.resume(existing.nativeJobId, SPACE)
+        // 授权恢复后用新凭据重交，原生按相同摘要保留已付费的输出。
+        if (st.status === 'failed' && (st.errorReason === 'auth' || st.errorReason === 'balance')) needEnqueue = true
+      } else if (existing.phase === 'settled') {
+        return { done: existing.consumedItems.length, failed: 0, status: 'done' }
       }
     }
-    const off = nativeAiQueue.onEvent((ev) => {
-      if (ev.space !== SPACE || ev.jobId !== nativeJobId) return
-      if (ev.state === 'done' || ev.state === 'failed' || ev.state === 'cancelled' || ev.state === 'paused_user') void check()
-    })
-    const timer = setInterval(() => {
-      if (!params.running()) {
-        void nativeAiQueue.pause(nativeJobId, SPACE)
-        finish({ done: 0, failed: 0, status: 'paused_user' })
-        return
+
+    if (needEnqueue) {
+      await params.prepareItems?.()
+      if (!params.running()) return paused()
+      const record: NativeHandoffRecord = {
+        schemaVersion: HANDOFF_SCHEMA_VERSION,
+        nativeJobId,
+        businessJobId: params.businessJobId,
+        kind: params.kind,
+        phase: 'preparing',
+        space: SPACE,
+        accountId: accountHere()?.id ?? '',
+        server: serverHere(),
+        bookId: params.bookId,
+        chapterId: params.chapterId,
+        nativeLang: params.nativeLang,
+        model: params.model,
+        voice: params.voice,
+        inputDigest,
+        explainItems: params.explainItems,
+        speechItems: params.speechItems,
+        alignItems: params.alignItems,
+        consumedItems: existing?.inputDigest === inputDigest ? existing.consumedItems : [],
+        itemStates: existing?.inputDigest === inputDigest ? existing.itemStates : {},
+        updatedAt: Date.now(),
       }
-      void check()
-    }, 1000)
-  })
+      await saveHandoff(record)
+      if (!params.running()) return paused()
+      const enq = await nativeAiQueue.enqueueBatch({
+        progressBase: params.progressBase,
+        space: SPACE,
+        jobId: nativeJobId,
+        kind: params.kind,
+        bookId: params.bookId,
+        title: params.title,
+        concurrency: params.concurrency ?? 3,
+        inputDigest,
+        items: params.items,
+      })
+      if (!enq?.ok) throw new Error('jobs.failed')
+      record.phase = 'submitted'
+      record.updatedAt = Date.now()
+      await saveHandoff(record)
+    }
+
+    joining.set(nativeJobId, () => params.progress?.({ stage: 'join' }, last, total))
+    return await watchNative<NativeAiBatchStatus, AiOutcome>({
+      id: nativeJobId,
+      running: params.running,
+      read: async () => {
+        const st = await nativeAiQueue.getStatus(nativeJobId, SPACE)
+        if (st?.inputDigest && st.inputDigest !== inputDigest) throw new Error('jobs.failed')
+        if (st?.status === 'paused_timeout' && params.running()) await nativeAiQueue.resume(nativeJobId, SPACE)
+        return st
+      },
+      listen: (receive) =>
+        nativeAiQueue.onEvent((ev) => {
+          if (ev.space === SPACE && ev.jobId === nativeJobId && ev.kind === params.kind && ev.bookId === params.bookId) receive({ ...ev, exists: true, status: ev.state, errorReason: ev.reason })
+        }),
+      progress,
+      async stop() {
+        await nativeAiQueue.pause(nativeJobId, SPACE)
+        return paused()
+      },
+      async finish(st) {
+        if (!st?.exists) {
+          const h = await getHandoff(nativeJobId)
+          return !h || h.phase === 'settled' ? { done: total, failed: 0, status: 'done' } : { done: h.consumedItems.length, failed: 0, status: 'lost' }
+        }
+        if (st.status === 'paused_user') {
+          if (params.running()) queue.pause(params.businessJobId)
+          return paused()
+        }
+        if (st.status === 'cancelled' && params.running()) queue.drop(params.businessJobId)
+        watching.delete(nativeJobId)
+        await recoverNativeBackground()
+        if (st.errorReason === 'auth' || st.errorReason === 'balance') {
+          const service = params.kind === 'align' ? 'deepgram' : 'openrouter'
+          throw new Error(`${service}.${st.errorReason === 'auth' ? 'key' : 'credit'}`)
+        }
+        const after = await getHandoff(nativeJobId)
+        const ok = st.status === 'done' && (!after || after.phase === 'settled')
+        return { done: last, failed: st.failed ?? 0, status: st.status === 'cancelled' ? 'cancelled' : ok ? 'done' : 'failed' }
+      },
+    })
+  } finally {
+    watching.delete(nativeJobId)
+    joining.delete(nativeJobId)
+  }
 }
 
 export function currentExplainModelId(): string {

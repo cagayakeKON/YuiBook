@@ -336,15 +336,16 @@ async function main() {
           { url: SERVER_URL, jobId: cancelJobId },
         )
         const hasNotifPerm = (await page.evaluate(() => window.Capacitor.Plugins.YuiBookNotify.checkPermission())).granted
+        const zh = await page.evaluate(() => document.documentElement.lang === 'zh-Hans')
         adb('input', 'keyevent', 'KEYCODE_HOME')
         if (hasNotifPerm) {
           await expect
             .poll(
               () => {
                 const dump = adb('dumpsys', 'notification', '--noredact')
-                return dump.includes('E2E Cancel') && dump.includes('Pause') && dump.includes('Cancel')
+                return dump.includes('E2E Cancel') && dump.includes('0 / 1') && dump.includes(zh ? '暂停' : 'Pause') && dump.includes(zh ? '取消' : 'Cancel')
               },
-              { timeout: 8000, message: '后台 AI 进度通知应显示并包含 Pause / Cancel 按钮' },
+              { timeout: 8000, message: '后台 AI 通知应显示批次数和跟随应用语言的暂停、取消按钮' },
             )
             .toBe(true)
         } else {

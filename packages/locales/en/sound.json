@@ -140,7 +140,8 @@
     "startAssisted": "Include extra help",
     "assist": "OpenRouter (optional)",
     "assistDetail": "For ambiguous matches in this task only, send the sentence, adjacent text and related recognized words to {{model}}. No audio. Billed separately by usage. Cost unknown.",
-    "progress": "{{percent, percent}} overall · {{heard}} / {{pieces}} segments transcribed · {{count}} / {{total}} chapters aligned · View tasks"
+    "progress": "{{detail}} · View tasks",
+    "resumeAndroid": "Keep the app open while it prepares audio segments. Android can continue transcription with the screen locked. Text matching resumes when you return."
   },
   "ai": "AI voice",
   "aiHint": "Kept on this device, so replaying is free",
@@ -156,6 +157,7 @@
   "download": "Download recording, {{size, megabytes}} MB",
   "downloadHint": "Listen without internet",
   "chapterTotal": "Chapter length",
+  "recordingTotal": "Recording length",
   "fileTotal": "Recording length {{time}}",
   "playback": "Playback",
   "manage": "Manage recording",

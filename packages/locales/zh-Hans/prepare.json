@@ -31,7 +31,8 @@
     "stopped": "{{kind}}停在 {{percent, percent}}，在后台任务里继续",
     "recording": "有录音",
     "preparing": "这一章还在导入",
-    "and": "，"
+    "and": "，",
+    "activity": "{{kind}} · {{state}}"
   },
   "speed": {
     "title": "解释的快慢和费用",
@@ -70,5 +71,6 @@
   },
   "work": "解释 {{explanations}} 句 · 朗读 {{readings}} 句",
   "send": "原文发送至 OpenRouter，只补缺少的部分。",
-  "background": "可以随时暂停，做好一句能用一句。锁屏或关掉应用时会停下，回来自动接着做。"
+  "background": "可以随时暂停，做好一句能用一句。锁屏或关掉应用时会停下，回来自动接着做。",
+  "backgroundAndroid": "已交给系统的 AI 请求可以在锁屏后继续，回来后会核对并保存结果。"
 }

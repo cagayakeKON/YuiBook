@@ -23,6 +23,7 @@ export interface AskTools {
   onGuess(): void
 }
 export interface How {
+  onRetry?: Chat['onRetry']
   running?(): boolean
   pace: Pace
   bookId: string | null
@@ -42,13 +43,13 @@ const THINKING = 6_000
 /** 问一次，花了多少都记下来，不管回答能不能用 */
 export const createAsk =
   ({ chat, ledger, model: modelNow, onGuess }: AskTools): Ask =>
-  async (prompt, { pace, bookId, about, images = [], running, limit }, onText) => {
+  async (prompt, { pace, bookId, about, images = [], running, limit, onRetry }, onText) => {
     const model = await modelNow()
     if (images.length && !model.sees) throw new Error('explain.blind')
     const user: Part[] = [...images.map((image) => ({ image })), { text: prompt.user }]
     const most = limit ?? (model.capped ? THINKING + Math.ceil(about * 3) : null)
     if (running && !running()) throw new Error('stopped')
-    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace, running, ...(limit && { once: true }) }, onText)
+    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace, running, onRetry, ...(limit && { once: true }) }, onText)
     const input = tokensOf(prompt.system + prompt.user)
     const output = tokensOf(told.text)
     const half = pace === 'flex' && model.flex ? 0.5 : 1

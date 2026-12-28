@@ -38,7 +38,10 @@ export function fakeSound() {
       void files
         .get(url)
         ?.text()
-        .then((text) => setTimeout(() => (text.startsWith('bad') ? this.onerror?.() : this.onloadedmetadata?.()), text.startsWith('slow') ? 800 : 0))
+        .then((text) => {
+          this.duration = Number(/^duration=(\d+)$/.exec(text)?.[1]) || 60
+          setTimeout(() => (text.startsWith('bad') ? this.onerror?.() : this.onloadedmetadata?.()), text.startsWith('slow') ? 800 : 0)
+        })
     }
     get currentTime() {
       return this.paused ? this.#at : this.#at + ((performance.now() - this.#since) / 1000) * this.playbackRate

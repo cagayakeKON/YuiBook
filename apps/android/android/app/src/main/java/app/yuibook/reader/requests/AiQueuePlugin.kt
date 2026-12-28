@@ -48,6 +48,9 @@ class AiQueuePlugin : Plugin() {
                 .put("failed", ev.failed)
                 .put("total", ev.total)
                 .put("reason", ev.reason)
+                .put("sending", ev.activity.sending)
+                .put("waiting", ev.activity.waiting)
+                .put("retryAt", ev.activity.retryAt)
                 .put("space", ev.space),
         )
     }
@@ -245,6 +248,7 @@ class AiQueuePlugin : Plugin() {
             bookId = bookId,
             title = title,
             concurrency = concurrency,
+            progressBase = call.data.optInt("progressBase", 0).coerceAtLeast(0),
             items = items,
             space = space,
             credentialVersion = firstCredVersion,
@@ -253,6 +257,7 @@ class AiQueuePlugin : Plugin() {
             debugBaseUrl = debugBaseUrl,
             inputDigest = inputDigest,
         )
+        NotifyManager.cancel(context, jobId, space, "result:ai")
         AiQueueStore.saveManifest(context, manifest)
         scheduleWorker(space, jobId)
         call.resolve(JSObject().put("ok", true).put("jobId", jobId).put("total", items.size))
@@ -364,6 +369,7 @@ class AiQueuePlugin : Plugin() {
         val space = call.getString("space", "") ?: ""
         val jobId = call.getString("jobId")?.trim().orEmpty()
         val ok = jobId.isNotEmpty() && AiQueueStore.ack(context, space, jobId)
+        if (ok) NotifyManager.cancel(context, jobId, space, "result:ai")
         call.resolve(JSObject().put("ok", ok))
     }
 
@@ -409,6 +415,7 @@ class AiQueuePlugin : Plugin() {
     }
 
     private fun AiBatchManifest.toSummaryJs(): JSObject {
+        val activity = AiQueueStore.activity(this)
         val itemIds = JSArray()
         for (it in items) itemIds.put(it.itemId)
         return JSObject()
@@ -422,6 +429,9 @@ class AiQueuePlugin : Plugin() {
             .put("total", items.size)
             .put("space", space)
             .put("inputDigest", inputDigest)
+            .put("sending", activity.sending)
+            .put("waiting", activity.waiting)
+            .put("retryAt", activity.retryAt)
             .put("itemIds", itemIds)
     }
 }

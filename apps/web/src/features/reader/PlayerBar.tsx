@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
 import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
-import { clock } from '../../engine/time.ts'
+import { clock, playbackRange } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
@@ -95,7 +95,7 @@ const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: cor
 
 interface PlayerBarProps {
   book: Book
-  /** 时间轴只画正在看的这一章 */
+  /** AI 朗读时使用当前章的时间范围 */
   chapter: Chapter
   layout: ReaderLayout
   /** 停在、或者正在读第几句 */
@@ -114,10 +114,10 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
   const now = useRef<HTMLTimeElement>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const time = timelineOf(book)
-  const start = chapter.from === 0 ? 0 : (time.starts[chapter.from] ?? 0)
-  const end = time.starts[chapter.from + chapter.count] ?? time.duration
+  const recording = usesRecording(book)
+  const { first, count, start, end } = playbackRange(time, recording ? undefined : chapter)
   const making = usePlayer((s) => s.making && s.playing && s.bookId === book.id)
-  const source = usesRecording(book) ? t('recording') : t('ai')
+  const source = recording ? t('recording') : t('ai')
   useEffect(() => {
     const draw = () => {
       if (now.current) now.current.textContent = clock(Math.max(0, (playing || player.pausedIndex(book.id) === at ? player.time() : (time.starts[at] ?? 0)) - start))
@@ -170,8 +170,8 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
         </Controls>
         <div className="seek">
           <time className="now" ref={now} data-testid={ids.sound.time} />
-          <Timeline book={book} chapter={chapter} at={at} playing={playing} onPlay={onPlay} onStep={step} />
-          <time className="total" title={t('chapterTotal')}>
+          <Timeline book={book} first={first} count={count} start={start} at={at} playing={playing} onPlay={onPlay} onStep={step} />
+          <time className="total" title={t(recording ? 'recordingTotal' : 'chapterTotal')} data-testid={ids.sound.total}>
             {clock(end - start)}
           </time>
         </div>
@@ -179,7 +179,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
           {layout.side && speed}
           <IconButton className="wide" testId={ids.sound.loop} icon="loop" iconSize={22} label={t('loop')} hint={t('loopHint')} pressed={loop} onClick={() => setLoop(!loop)} />
           <IconButton className="wide" testId={ids.sound.gap} icon="gap" iconSize={22} label={t('gap')} pressed={gap} onClick={() => setGap(!gap)} />
-          <Button className="source" testId={ids.sound.source} icon={usesRecording(book) ? 'audio' : 'speak'} aria-label={`${t('source')} ${source}`} aria-expanded={panel} onClick={() => reader.toggle('sound')}>
+          <Button className="source" testId={ids.sound.source} icon={recording ? 'audio' : 'speak'} aria-label={`${t('source')} ${source}`} aria-expanded={panel} onClick={() => reader.toggle('sound')}>
             <span>{source}</span>
           </Button>
         </Options>

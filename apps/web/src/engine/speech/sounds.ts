@@ -6,7 +6,7 @@ import { type Price, tokensOf } from '../models.ts'
 import type { Said } from '../openrouter/speak.ts'
 import type { Piece } from '../playback.ts'
 import { paidWrites, readPaid, saveLocally } from '../save.ts'
-import { codeOf } from '../send.ts'
+import { codeOf, type OnRetry } from '../send.ts'
 import { sentencePrefix, type Wanted } from './key.ts'
 import type { Press } from './press.ts'
 
@@ -23,7 +23,7 @@ export const isOwnFault = (code: string): boolean => OWN.includes(code)
 export interface SoundTools {
   table: SoundTable
   ledger: Ledger
-  speak(ask: { model: string; voice: string; text: string; style: string }, patient: boolean, running: () => boolean): Promise<Said>
+  speak(ask: { model: string; voice: string; text: string; style: string }, patient: boolean, running: () => boolean, onRetry?: OnRetry): Promise<Said>
   press: Press['press']
   /** 用哪个模型，这个模型叫得出的声音。不知道有哪些时是空的 */
   model(): { id: string; voices: readonly string[]; price: Price | null }
@@ -120,7 +120,7 @@ export function createSounds(tools: SoundTools) {
   }
 
   /** 请求一次，存好。钱已经花了的都记下来，坏的也记 */
-  async function request(w: Wanted, patient: boolean): Promise<{ row: SoundRow; back: () => Promise<void> }> {
+  async function request(w: Wanted, patient: boolean, onRetry?: OnRetry): Promise<{ row: SoundRow; back: () => Promise<void> }> {
     const { text } = w
     const { speech } = language(w.lang)
     const group = scope(w)
@@ -132,7 +132,7 @@ export function createSounds(tools: SoundTools) {
       const voice = voices.length && !voices.includes(w.voice) ? (voices[0] as string) : w.voice
       let said: Said
       try {
-        said = await tools.speak({ model, voice, text, style: speech.style }, patient, () => !writes.blocked(group))
+        said = await tools.speak({ model, voice, text, style: speech.style }, patient, () => !writes.blocked(group), onRetry)
       } catch (error) {
         code = codeOf(error)
         if (!isOwnFault(code)) throw error
@@ -188,7 +188,7 @@ export function createSounds(tools: SoundTools) {
   const alone = <T>(key: string, work: () => Promise<T>): Promise<T> => (globalThis.navigator?.locks ? (navigator.locks.request(nameHere(`yuibook.speech.${key}`), work) as Promise<T>) : work())
 
   /** 没有就去要。同时要同一个的，都等同一个结果；已经发出去的不取消，收到照样存 */
-  function make(w: Wanted, patient: boolean, since = 0): Promise<SoundRow> {
+  function make(w: Wanted, patient: boolean, since = 0, onRetry?: OnRetry): Promise<SoundRow> {
     const name = nameOf(w)
     const old = underway.get(name)
     if (old) return old
@@ -198,7 +198,7 @@ export function createSounds(tools: SoundTools) {
       if (found) return found
       const wrong = hopeless.get(name)
       if (wrong) throw new Error(wrong)
-      return (await request(w, patient)).row
+      return (await request(w, patient, onRetry)).row
     }).finally(() => underway.delete(name))
     underway.set(name, work)
     return work
@@ -226,9 +226,9 @@ export function createSounds(tools: SoundTools) {
       return piece
     },
     /** 只要存好，不用拿到手上。生成一章时用，比 since 旧的重新念。返回这次花了多少，本来就有的是 0 */
-    async store(w: Wanted, since = 0): Promise<number> {
+    async store(w: Wanted, since = 0, onRetry?: OnRetry): Promise<number> {
       if (await stored(w, since)) return 0
-      return (await make(w, true, since)).cost
+      return (await make(w, true, since, onRetry)).cost
     },
     has: async (w: Wanted, since = 0): Promise<boolean> => (await stored(w, since)) !== null,
     /** 重新念。新的做好以前旧的不动，没做成就还用旧的。返回换回旧的函数 */

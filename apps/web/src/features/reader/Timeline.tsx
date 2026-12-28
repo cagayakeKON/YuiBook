@@ -1,8 +1,9 @@
 import { styled } from '@mui/material/styles'
 import { memo, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, endOf, timelineOf } from '../../data/index.ts'
-import { barsOf, clock } from '../../engine/time.ts'
+import { type Book, endOf, timelineOf } from '../../data/index.ts'
+import { barsOf, clock, type playbackRange } from '../../engine/time.ts'
+import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText } from '../../ui/index.ts'
@@ -48,15 +49,17 @@ const Tip = styled('div')({
   '& > small': { fontSize: typeSize.captionSmall, marginRight: 8, opacity: 0.8 },
 })
 
-/** 每一小段是一句话，长短按时间；一章句子太多时几句合成一段。点或拖，总是落到一句的开头 */
-export const Timeline = memo(function Timeline({ book, chapter, at, playing, onPlay, onStep }: { book: Book; chapter: Chapter; at: number; playing: boolean; onPlay(index: number): void; onStep(delta: number): void }) {
+type TimelineProps = Pick<ReturnType<typeof playbackRange>, 'first' | 'count' | 'start'> & { book: Book; at: number; playing: boolean; onPlay(index: number): void; onStep(delta: number): void }
+
+/** 每一小段是一句话，长短按时间。句子太多时几句合成一段。点或拖，总是落到一句的开头 */
+export const Timeline = memo(function Timeline({ book, first, count, start, at, playing, onPlay, onStep }: TimelineProps) {
   const { t } = useTranslation(['sound', 'player', 'common'])
   const rail = useRef<HTMLDivElement>(null)
   const tip = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState(false)
   const [over, setOver] = useState<{ index: number; x: number } | null>(null)
   const time = timelineOf(book)
-  const { from: first, count } = chapter
+  const chapterTitle = useChapterTitle()
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const node = rail.current
@@ -108,8 +111,8 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
     if (!box || (n === bars.length - 1 && x >= box.right - 1)) return bar.to - 1
     if (bar.to - bar.from === 1) return bar.from
     // 几句合成的一段：按点的位置算是哪一句
-    const start = time.starts[bar.from] ?? 0
-    const second = start + (Math.max(0, x - box.left) / Math.max(1, box.width)) * (endOf(time, bar.to - 1) - start)
+    const from = time.starts[bar.from] ?? 0
+    const second = from + (Math.max(0, x - box.left) / Math.max(1, box.width)) * (endOf(time, bar.to - 1) - from)
     let i = bar.from
     while (i + 1 < bar.to && (time.starts[i + 1] ?? 0) <= second) i++
     return i
@@ -120,6 +123,8 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
     setOver(null)
   }
   const s = over ? book.sentences[over.index] : undefined
+  // 远处的章可能还没加载正文。预览用目录里的章名，拖动时不必读取整本书。
+  const chapter = over && !s ? book.chapterAt(over.index) : undefined
   return (
     <>
       <Rail
@@ -161,10 +166,10 @@ export const Timeline = memo(function Timeline({ book, chapter, at, playing, onP
           <i key={b.from} data-at={here >= 0 && i < here ? 'done' : i === here ? 'here' : undefined} data-hover={(over && over.index >= b.from && over.index < b.to) || undefined} style={{ '--seconds': (endOf(time, b.to - 1) - (time.starts[b.from] ?? 0)).toFixed(2) } as React.CSSProperties} />
         ))}
       </Rail>
-      {over && s && (
+      {over && count > 0 && (
         <Tip ref={tip}>
-          <small>{clock((time.starts[over.index] ?? 0) - (first === 0 ? 0 : (time.starts[first] ?? 0)))}</small>
-          <BookText lang={book.lang}>{s.text}</BookText>
+          <small data-testid={ids.sound.previewTime}>{clock((time.starts[over.index] ?? start) - start)}</small>
+          <BookText lang={book.lang}>{s?.text ?? (chapter && chapterTitle(chapter))}</BookText>
         </Tip>
       )}
     </>
