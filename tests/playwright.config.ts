@@ -38,7 +38,8 @@ export default defineConfig({
     { name: 'ipad', testDir: './e2e/flows', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'phone', testDir: './e2e/flows', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
     // 电脑：真的鼠标和滚轮，不是拉宽了的触摸设备。窗口多大由每个测试自己定
-    { name: 'desktop', testDir: './e2e/desktop', use: { browserName: 'chromium', viewport: { width: 1920, height: 960 } } },
+    // 长章逐帧采样和立即反向滚动依赖真实的帧间隔，避免另一个桌面用例同时排版长章。
+    { name: 'desktop', testDir: './e2e/desktop', workers: 1, use: { browserName: 'chromium', viewport: { width: 1920, height: 960 } } },
     { name: 'screen-ipad', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 1180, height: 820 } } },
     { name: 'screen-ipad-portrait', testDir: './e2e/screens', use: { ...ipad, browserName: 'webkit', serviceWorkers: 'block', viewport: { width: 820, height: 1180 } } },
     { name: 'screen-phone', testDir: './e2e/screens', use: { ...phone, browserName: 'chromium', viewport: { width: 390, height: 844 } } },
