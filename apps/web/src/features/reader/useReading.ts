@@ -148,7 +148,9 @@ export function useFollow(book: Book, side: boolean, position: Position, playing
   useEffect(() => {
     const id = book.ids[index]
     if (!following || !id) return
-    const { open, correcting } = useReader.getState()
+    const { open, correcting, noting, pop } = useReader.getState()
+    // 换句不能打断输入或把仍在操作的设置面板收掉。播放本身照常前进。
+    if (noting || (open && (pop === 'settings' || pop === 'audioSettings' || pop === 'sound'))) return
     if (correcting) {
       reader.place(id)
       return

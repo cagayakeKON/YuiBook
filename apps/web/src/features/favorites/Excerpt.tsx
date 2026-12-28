@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type FavoriteView, faceOf } from '../../data/index.ts'
+import { type FavoriteView, faceOf, favoriteTarget } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize, visuallyHidden } from '../../theme/index.ts'
@@ -127,7 +127,7 @@ export function Excerpt({ v, phoneStudy = false, onForm }: { v: FavoriteView; ph
   // 自己加的、没有写原句的，只说一声从哪里来
   if (!v.sentence) return <Alone data-testid={ids.favorites.detailSource}>{from}</Alone>
   const returnToBook = () => {
-    if (s && v.place) go(paths.read(v.place.book.id), { state: { sentenceId: s.id } })
+    if (s && v.place) go(paths.read(v.place.book.id), { state: favoriteTarget(s, v.record) })
   }
   return (
     <Root data-kind={v.kind} data-phone-study={phoneStudy ? '' : undefined} data-testid={ids.favorites.detailSource} data-plain={v.book ? undefined : ''} style={v.book && !phoneStudy ? faceStyle(faceOf(v.book)) : undefined}>

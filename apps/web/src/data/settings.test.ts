@@ -75,3 +75,13 @@ test('旧版或损坏的本地持久化设置在恢复时安全回退为跟随�
   expect(mergePersistedSettings({ theme: 'light', themeColor: 'oops' }, base)).toMatchObject({ theme: 'light', themeColor: null })
   expect(mergePersistedSettings({ theme: 'dark', themeColor: '#8C3F7A' }, base)).toMatchObject({ theme: 'dark', themeColor: '#8c3f7a' })
 })
+
+test('打开方式独立于点句动作，兼容缺项、无效值和已保存的分栏高度', () => {
+  const first = useSettings.getInitialState()
+  for (const analysisMode of [undefined, null, 'bad']) {
+    expect(mergePersistedSettings({ analysisMode, sentenceAction: 'both', splitRatio: 0.41 }, first)).toMatchObject({ analysisMode: 'split', sentenceAction: 'both', splitRatio: 0.41 })
+  }
+  for (const mode of ['peek', 'card', 'inline', 'split']) expect(readSettings({ analysisMode: mode })).toEqual({ analysisMode: mode })
+  expect(readSettings({ analysisMode: 'other' })).toEqual({})
+  for (const screen of ['phone', 'ipad', 'computer'] as const) expect(placeOf('analysisMode', screen)).toBe(screen)
+})

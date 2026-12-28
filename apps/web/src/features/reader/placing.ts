@@ -103,3 +103,11 @@ export function place({ rects, at, held = { above: 0, below: 0 }, area, screen, 
     room: Math.floor(high),
   }
 }
+
+/** 译注优先放在原句下方。返回 null 时用底部速览，正文仍按原来的行宽排。 */
+export function annotationTop(line: Pick<Box, 'top' | 'bottom'>, area: Pick<Box, 'top' | 'bottom'>, height: number): number | null {
+  if (line.bottom <= area.top || line.top >= area.bottom) return null
+  if (line.bottom + CLEAR + height <= area.bottom) return line.bottom + CLEAR
+  if (line.top - CLEAR - height >= area.top) return line.top - CLEAR - height
+  return null
+}

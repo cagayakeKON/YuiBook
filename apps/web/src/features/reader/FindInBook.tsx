@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allFavorites, around, type Book, brief, markText, useData } from '../../data/index.ts'
+import { allFavorites, around, type Book, brief, favoriteTarget, markText, useData } from '../../data/index.ts'
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
@@ -118,12 +118,12 @@ export function FindInBook({ book, tall, query, onQuery, onGo }: { book: Book; t
           ))}
           {saved.map((f) => {
             const s = book.sentences[f.place.index]
-            const word = f.kind === 'word' ? (s?.words.findIndex((w) => w.lemma === f.record.text) ?? -1) : -1
+            const word = s ? favoriteTarget(s, f.record).word : undefined
             const id = book.ids[f.place.index]
             return (
               id && (
                 <li key={f.id}>
-                  <Row data-testid={ids.reader.findItem} data-id={f.id} onClick={() => onGo(id, word < 0 ? null : word)}>
+                  <Row data-testid={ids.reader.findItem} data-id={f.id} onClick={() => onGo(id, word ?? null)}>
                     <small>{f.place.index + 1}</small>
                     <span>
                       <BookText as="b" lang={book.lang}>

@@ -5,7 +5,7 @@ import { put } from '../commands/core.ts'
 import { addFavorite, editSentence, removeBook, removeFavorites, saveFavorite, setNote } from '../index.ts'
 import { indexLibrary } from '../library.ts'
 import { draftOf, type FavoriteForm, formOf, isFromBook, knownWord } from './favoriteForm.ts'
-import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteMatch, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, unfilled, wordDraft, wordSaved } from './favorites.ts'
+import { allFavorites, allTags, asTable, type FavoriteFilter, favoriteMatch, favoriteTarget, favoriteView, filterFavorites, interleave, notedSentences, ownMeaning, savedLemmas, savedWords, sentenceDraft, unfilled, wordDraft, wordSaved } from './favorites.ts'
 
 let shelf: TestShelf
 beforeEach(async () => {
@@ -17,6 +17,18 @@ const find = (text: string) => {
   if (!v) throw new Error(`没有收藏 ${text}`)
   return v
 }
+test('从收藏到原文时优先使用指定的出现位置，位置已失效就只回到该句', () => {
+  const v = find('瓜実顔')
+  const sentence = v.place?.book.sentences[v.place.index]
+  if (!sentence || v.record.source.from !== 'book') throw Error('缺少书内出处')
+  const word = sentence.words.find((w) => w.lemma === v.record.text)
+  if (!word) throw Error('缺少词')
+  const s = { ...sentence, words: [word, { ...word, at: [101, 104] as [number, number] }] }
+  const record = { ...v.record, source: { ...v.record.source, slot: 101 } }
+  expect(favoriteTarget(s, record)).toEqual({ sentenceId: s.id, word: 1 })
+  expect(favoriteTarget(sentence, record)).toEqual({ sentenceId: s.id })
+  expect(favoriteTarget(sentence, v.record).word).toBe(sentence.words.indexOf(word))
+})
 const FORM: FavoriteForm = { kind: 'word', text: '', reading: '', meaning: '', detail: '', example: '', translation: '' }
 const save = (form: Partial<FavoriteForm>, base?: Parameters<typeof draftOf>[2]) => {
   const favorite = draftOf(shelf.get(), { ...FORM, ...form }, base)

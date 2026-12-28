@@ -23,7 +23,7 @@ test('整章朗读：都念完了、界面还没有收就强行结束，重开�
   await first.app.start()
   await first.app.connect('openrouter', GOOD.openrouter)
   const reader = await first.app.openBook('rasho')
-  await reader.openSound()
+  await reader.openAudioSettings()
   await reader.sound.chapter.click()
   const left = Number(await first.app.prepare.sum.getAttribute('data-id'))
   await first.app.prepare.start.click()

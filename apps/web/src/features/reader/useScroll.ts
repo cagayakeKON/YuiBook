@@ -73,6 +73,7 @@ interface Input {
   layout: ReaderLayout
   /** 滚出原句时是否收起底部解析 */
   closeOnMove: boolean
+  annotation: boolean
   /** 正在往下滚。翻页时用不着 */
   active: boolean
   /** 字体变了就换一个值，要重新量 */
@@ -81,7 +82,7 @@ interface Input {
   flow: Runs
 }
 /** 正文上下滚动。往下滚时书眉和播放条收起来，往上滚一点就回来 */
-export function useScroll({ track, book, chapter, previous, next, plate, layout, closeOnMove, active, version, flow }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(instant?: boolean): void } {
+export function useScroll({ track, book, chapter, previous, next, plate, layout, closeOnMove, annotation, active, version, flow }: Input): Position & { offset: number; atTop: boolean; calm: boolean; wake(): void; reveal(instant?: boolean): void } {
   const [view, setView] = useState({ offset: 0, atTop: true })
   const [calm, setCalm] = useState(false)
   const ready = chapter.blocks !== null
@@ -303,7 +304,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
             home.current = null
             if (closeOnMove && s.open && !s.pop && !s.noting) {
               const line = sentenceOf(root, book.indexOf(s.open.id), runs)
-              if (line && !intersects(readingArea(root), line.getBoundingClientRect())) reader.close()
+              if (annotation || (line && !intersects(readingArea(root), line.getBoundingClientRect()))) reader.close()
             }
             // 正在读的时候要能随时停，不收
             setCalm(y > last && y > 80 && !player.getState().playing)
@@ -344,7 +345,7 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
       root.removeEventListener('scroll', scrolled)
       for (const type of ['pointerdown', 'wheel'] as const) root.removeEventListener(type, taken)
     }
-  }, [track, active, ready, book, layout.paged, closeOnMove, plate, remember, wait, measure, runs, settle, syncScroll])
+  }, [track, active, ready, book, layout.paged, closeOnMove, annotation, plate, remember, wait, measure, runs, settle, syncScroll])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 按新的宽度排好了
   useLayoutEffect(() => {

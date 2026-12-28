@@ -447,17 +447,17 @@ export class Reader extends Base {
     save: this.get(ids.reader.editSave),
     cancel: this.get(ids.reader.editCancel),
   }
-  /** 手机上在书里找、查询、阅读设置都收在“更多”里，先点开它 */
+  /** 窄栏从齿轮的快捷操作进入查找与查询。 */
   private async tool(id: string) {
-    const tools = this.get(ids.reader.tools)
-    await expect(tools.or(this.get(id)).first()).toBeVisible()
-    if (await tools.isVisible()) await tools.click()
+    const settings = this.get(ids.reader.settings)
+    await expect(settings).toBeVisible()
+    if (id !== ids.reader.settings && !(await this.get(id).isVisible())) await settings.click()
     await this.get(id).click()
   }
   /** 打开在书里找。再点一次就关上，阅读设置也一样 */
   openFind = () => this.tool(ids.reader.find)
   openSettings = () => this.tool(ids.reader.settings)
-  /** 打开阅读设置里“轻点和朗读”那一页 */
+  /** 打开阅读设置里“点按与交互”那一页 */
   async openTapSettings() {
     await this.openSettings()
     await this.settings.tab('tap').click()
@@ -483,8 +483,8 @@ export class Reader extends Base {
     paper: (v: 'light' | 'dark' | 'theme' | 'white') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
-    /** 字和版面，轻点和朗读，各在一页 */
-    tab: (v: 'look' | 'tap') => this.get(ids.reader.settingsTab, v),
+    mode: (v: 'split' | 'peek' | 'card' | 'inline') => this.get(ids.reader.analysisMode, v),
+    tab: (v: 'look' | 'color' | 'tap' | 'audio') => this.get(ids.reader.settingsTab, v),
     action: (v: 'actions' | 'word' | 'none' | 'listen' | 'explain' | 'both') => this.get(ids.reader.sentenceAction, v),
     bar: (v: 'always' | 'auto' | 'hidden') => this.get(ids.reader.barMode, v),
     tap: (v: 'onward' | 'once' | 'quiet') => this.get(ids.reader.tap, v),
@@ -495,7 +495,7 @@ export class Reader extends Base {
     await this.openSettings()
     await this.settings.turning(v).click()
     await expect(this.settings.turning(v)).toHaveAttribute('aria-pressed', 'true')
-    await this.openSettings()
+    await this.settings.close.click()
     await expect(this.settings.panel).toBeHidden()
   }
   /** 换成平时不用的那一种：横屏滚动，竖屏翻页。停在扉页上的话，再往后翻一次 */
@@ -659,10 +659,18 @@ export class Reader extends Base {
   }
   /** 开关后台播放：在“声音”那一块里 */
   async playInBackground(on = true) {
-    await this.openSound()
+    await this.openAudioSettings()
     await this.sound.background.setChecked(on)
-    await this.sound.close.click()
-    await expect(this.sound.panel).toBeHidden()
+    await this.settings.close.click()
+    await expect(this.settings.panel).toBeHidden()
+  }
+  async openAudioSettings() {
+    if (!(await this.settings.panel.isVisible())) {
+      await this.showHeader()
+      await this.openSettings()
+    }
+    await this.settings.tab('audio').click()
+    await expect(this.sound.background).toBeVisible()
   }
   readonly sound = {
     bar: this.get(ids.sound.bar),
@@ -671,7 +679,7 @@ export class Reader extends Base {
     open: this.get(ids.sound.source),
     panel: this.get(ids.sound.panel),
     close: this.get(ids.sound.panelClose),
-    range: (v: 'once' | 'onward') => this.get(ids.sound.panel).locator(this.settings.tap(v)),
+    practice: (v: 'normal' | 'loop' | 'gap') => this.get(ids.sound.practice, v),
     background: this.get(ids.sound.backgroundSwitch),
     previous: this.get(ids.sound.previous),
     rail: this.get(ids.sound.rail),
@@ -719,7 +727,7 @@ export class Reader extends Base {
       await this.settings.tap(v).click()
       await expect(this.settings.tap(v)).toHaveAttribute('aria-pressed', 'true')
     }
-    await this.openSettings()
+    await this.settings.close.click()
     await expect(this.settings.panel).toBeHidden()
   }
   readonly correction = {

@@ -20,8 +20,22 @@
   "lookUpHint": "Look up  /",
   "settings": "Reading settings",
   "settingsScope": "Applies to all books",
-  "tabLook": "Text & layout",
-  "tabTap": "Tap & listen",
+  "tabLook": "Layout",
+  "tabColor": "Color",
+  "tabTap": "Interaction",
+  "tabSound": "Audio",
+  "analysisPaper": "Match explanations to the page",
+  "dialogPaper": "Match dialogs and menus to the page",
+  "opening": {
+    "title": "Open explanations in",
+    "split": "Split view",
+    "peek": "Quick view",
+    "card": "Side card",
+    "inline": "By sentence",
+    "expand": "Full explanation"
+  },
+  "soundScope": "Voice and recording for this book",
+
   "contents": "Contents",
   "contentsTabs": "Contents and bookmarks",
   "elsewhere": {

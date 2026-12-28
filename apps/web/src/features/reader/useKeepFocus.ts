@@ -38,7 +38,7 @@ export function useKeepFocus(side: boolean): void {
     before.current = side
     const spot = last.current
     // 换下来的那一块可能还在淡出，只找新的
-    const panel = document.querySelector(side ? '[data-reader-aside]' : '[data-analysis-sheet]')
+    const panel = document.querySelector(side ? '[data-reader-aside]' : '[data-analysis-sheet], [data-card]')
     if (!panel) return
     const cell = spot && cells(panel).find((c) => c.dataset.at === spot.at && c.dataset.id === spot.id)
     if (cell) buttonsIn(cell)[spot.button]?.focus({ preventScroll: true })

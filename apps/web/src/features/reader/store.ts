@@ -33,7 +33,7 @@ export interface Selection {
   at?: Pointed | undefined
 }
 /** 目录和书签是同一个面板的两页 */
-export type Pop = 'settings' | 'sound' | 'find' | 'contents' | 'bookmarks'
+export type Pop = 'settings' | 'audioSettings' | 'sound' | 'find' | 'contents' | 'bookmarks'
 export interface ReaderState {
   /** 当前阅读会话属于哪本书与递增会话号，防止快速换书时旧卸载补写跨书串写 */
   bookId: string | null
@@ -55,6 +55,9 @@ export interface ReaderState {
   open: Opened | null
   /** 用户要看一句的解释时加一：点同一句、关掉再开、上一句下一句都算。解释跟着它从头写起。连续朗读自己走到下一句不算 */
   openTurn: number
+  /** 当前打开是否已展开到完整详解。跟读保留，重新点句复位。 */
+  expanded: boolean
+  fromBrief: boolean
   /** 手机上在看哪一样。查完一个词回来、转屏幕都不变，点开一句才回到词语 */
   part: Part
   /** 用户自己翻过、滚过了 */
@@ -87,6 +90,8 @@ const START: ReaderState = {
   actions: null,
   open: null,
   openTurn: 0,
+  expanded: false,
+  fromBrief: false,
   part: 'words',
   moved: false,
   ended: false,
@@ -139,14 +144,15 @@ export const reader = {
    * 看一句的解释，从译文和第一个词看起。
    * near 是手指点在哪个词上：只用来让正文停在那里，不选中它，解释也不滚过去。word 是从查询、搜索来的，原句里标出它。
    */
-  open: (id: string, { near = null, word = null, confirmed = true }: { near?: number | null; word?: number | null; confirmed?: boolean } = {}) =>
-    set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: confirmed ? true : s.confirmed, at: id, chapter: chapterOf(id), picture: null, edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
+  open: (id: string, { near = null, word = null, confirmed = true, expanded = word !== null }: { near?: number | null; word?: number | null; confirmed?: boolean; expanded?: boolean } = {}) =>
+    set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: confirmed ? true : s.confirmed, at: id, chapter: chapterOf(id), picture: null, edge: null, highlight: null, open: { id, word }, openTurn: s.openTurn + 1, expanded, fromBrief: false, part: 'words', anchor: { id, word: word ?? near }, noting: 0 })),
   /** 连续朗读走到了下一句，解释跟着换。不是用户要看的，手机上还停在刚才那一样 */
   follow: (id: string) => set({ ...QUIET, confirmed: true, at: id, chapter: chapterOf(id), picture: null, edge: null, highlight: null, open: { id, word: null }, anchor: { id, word: null }, noting: 0 }),
   /** 在解释里点了一个词：原句里也标出它。还是这一句，不算又点开一次 */
   pick: (word: number | null, phrase?: number) => set((s) => (s.open ? { open: { id: s.open.id, word, ...(phrase === undefined ? {} : { phrase }) }, part: 'words' } : s)),
   /** 在句子结构、语法里点了一段：原句里标出这几个字。null 是放开 */
   locate: (span: [number, number] | null, part: Part) => set((s) => (s.open ? { open: { id: s.open.id, word: null, ...(span && { span }) }, part } : s)),
+  expand: (expanded: boolean) => set({ expanded, fromBrief: expanded }),
   turn: (part: Part) => set({ part }),
   /** 去书里的另一处，只是过去，不点开。未确认展示前不覆盖已保存进度 */
   goTo: (id: string, highlight = false) => set((s) => ({ ...QUIET, requestSeq: s.requestSeq + 1, confirmed: false, at: id, chapter: chapterOf(id), picture: null, edge: null, open: null, anchor: { id, word: null }, highlight: highlight ? id : null, noting: 0 })),
@@ -157,7 +163,7 @@ export const reader = {
   show: (pop: Pop) => set({ ...QUIET, pop }),
   toggle: (pop: Pop) => set((s) => ({ ...QUIET, pop: s.pop === pop ? null : pop })),
   select: (selection: Selection) => set({ ...QUIET, selection }),
-  note: () => set((s) => ({ noting: s.noting + 1, part: 'note' })),
+  note: () => set((s) => ({ noting: s.noting + 1, expanded: true, part: 'note' })),
   /** 笔记写完了 */
   noted: () => get().noting > 0 && set({ noting: 0 }),
   correct: (correcting: boolean, correctAt: number | null = null) => set({ ...QUIET, correcting, correctAt }),

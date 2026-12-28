@@ -53,8 +53,8 @@ export async function two(app: App, browser: Browser) {
   return { me, other, close: () => other.page.context().close() }
 }
 /** 另一台设备：什么都没有的浏览器 */
-export async function another(browser: Browser) {
-  const context = await browser.newContext({ extraHTTPHeaders: elsewhere() })
+export async function another(browser: Browser, userAgent?: string) {
+  const context = await browser.newContext({ extraHTTPHeaders: elsewhere(), ...(userAgent && { userAgent }) })
   await context.addInitScript(fakeSound)
   const app = new App(await context.newPage())
   await app.start()

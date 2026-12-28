@@ -12,6 +12,7 @@ import { motion, role, SAFE_TOP, typeSize } from '../theme/index.ts'
 import { IconButton } from './buttons.tsx'
 import { withdrawAside } from './Toast.tsx'
 import { useBackLayer } from './useBackLayer.ts'
+import { usePopupColors } from './usePageColors.ts'
 
 // 费用说明等弹窗的正文可能没有按钮，溢出时也要能用键盘把说明读完。
 function scrollableNotice(node: HTMLDivElement | null) {
@@ -140,6 +141,7 @@ export function Dialog({ testId, open, abovePopup, title, description, onClose, 
   }
   return (
     <MuiDialog
+      style={usePopupColors()}
       open={open}
       onClose={onClose}
       size={size}
@@ -190,7 +192,7 @@ export function Dialog({ testId, open, abovePopup, title, description, onClose, 
 export function FullPageDialog({ testId, label, children, onClose }: { testId: string; label: string; children: ReactNode; onClose(): void }) {
   useBackLayer(true, onClose)
   return (
-    <MuiDialog open fullScreen onClose={onClose} slotProps={{ paper: { 'aria-label': label, sx: { margin: 0, width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0 } } }} data-testid={testId}>
+    <MuiDialog style={usePopupColors()} open fullScreen onClose={onClose} slotProps={{ paper: { 'aria-label': label, sx: { margin: 0, width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: 0 } } }} data-testid={testId}>
       {children}
     </MuiDialog>
   )

@@ -105,3 +105,14 @@ test('收藏的先后每台设备都一样；看不懂的值不用', () => {
   arrive('all', { favoriteOrder: 'oldest' })
   expect(useSettings.getState().favoriteOrder).toBe('oldest')
 })
+
+test('详解仅跟随当前设备类别，不上传本机纸色开关', () => {
+  setSettings({ analysisMode: 'peek' })
+  expect(recordOf('ipad')).toMatchObject({ analysisMode: 'peek' })
+  expect(recordOf('all')).not.toHaveProperty('analysisMode')
+  arrive('phone', { analysisMode: 'inline' })
+  expect(useSettings.getState().analysisMode).toBe('peek')
+  arrive('ipad', { analysisMode: 'card' })
+  expect(useSettings.getState().analysisMode).toBe('card')
+  expect(recordOf('ipad')).not.toHaveProperty('readerLayers')
+})

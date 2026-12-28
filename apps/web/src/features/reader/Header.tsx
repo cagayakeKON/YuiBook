@@ -5,8 +5,8 @@ import { type Book, type Chapter, joinTitle } from '../../data/index.ts'
 import { FOOT, PLAYER, type ReaderLayout } from '../../engine/layout.ts'
 import { useBookProgress, useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, corner, ellipsis, fadeBelow, fonts, radius, role, SAFE_BOTTOM, SAFE_TOP, typeSize } from '../../theme/index.ts'
-import { ActionMenu, Button, IconButton, useMenu } from '../../ui/index.ts'
+import { bookFont, corner, ellipsis, fadeBelow, radius, role, SAFE_BOTTOM, SAFE_TOP, typeSize } from '../../theme/index.ts'
+import { Button, IconButton } from '../../ui/index.ts'
 import { lookup } from '../lookup/index.ts'
 import { reader, useReader } from './store.ts'
 
@@ -69,15 +69,14 @@ const Folio = styled('span')({
   '[data-over=all]:not([data-plain]) &': { marginLeft: 14, marginRight: 4 },
 })
 const Badge = styled('b')({ position: 'absolute', top: 2, right: 2, minWidth: 17, fontSize: typeSize.captionSmall, lineHeight: '17px', fontVariantNumeric: 'tabular-nums', background: role('primary'), color: role('on-primary'), borderRadius: corner.chip, pointerEvents: 'none' })
-const Letters = styled('span')({ '&&': { width: 'auto', height: 'auto' }, font: `500 19px ${fonts.mincho}` })
 
 const pageText = (t: TFunction<'reader'>, page: number, pages: number | null) => pages !== null && t('page', { n: page + 1, total: pages })
 
 /** 比这窄就是手机，或者手机横着、旁边开着解析 */
-const COMPACT = 520
+export const COMPACT = 520
 /** 旁边开着解析、正文拉得比这窄时，翻页的箭头中间不写页数，章名才写得下 */
 const NO_COUNT = 440
-const openLookUp = () => {
+export const openLookUp = () => {
   lookup.visit()
   reader.lookUp(true)
 }
@@ -114,9 +113,8 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
   const several = book.chapters.length > 1
   const list = several ? 'contents' : 'bookmarks'
   const { side, two, tight, paged } = layout
-  /** 手机上只留最常用的，其余的收进“更多”，章名才写得下 */
+  /** 手机上只留最常用的，查找和查询移到设置顶部，章名才写得下 */
   const compact = layout.width < COMPACT
-  const more = useMenu()
   const name = several ? titleOf(chapter) : compact && book.section ? book.section : joinTitle(book.title, book.section)
   const arrows = side && paged && tight
   const summary = progressOf(book, chapter, percent)
@@ -165,28 +163,13 @@ export function Header({ bar, playing, onBar, onPause, book, chapter, layout, on
           glyph={bookmark && <Badge aria-hidden="true">{marked}</Badge>}
           onClick={onMark}
         />
-        {compact ? (
-          <>
-            <IconButton testId={ids.reader.tools} size="medium" icon="more" label={t('common:action.more')} aria-haspopup="menu" onClick={more.open} />
-            <ActionMenu
-              control={more}
-              label={t('common:action.more')}
-              groups={[
-                [
-                  { testId: ids.reader.find, icon: 'search', label: t('find'), onSelect: () => reader.toggle('find') },
-                  { testId: ids.reader.lookUp, icon: 'ask', label: t('lookUp'), onSelect: openLookUp },
-                  { testId: ids.reader.settings, icon: 'letters', label: t('settings'), onSelect: () => reader.toggle('settings') },
-                ],
-              ]}
-            />
-          </>
-        ) : (
+        {!compact && (
           <>
             <IconButton testId={ids.reader.find} size="medium" icon="search" label={t('find')} hint={t('findHint')} onClick={() => reader.toggle('find')} />
             <IconButton testId={ids.reader.lookUp} size="medium" icon="ask" label={t('lookUp')} hint={t('lookUpHint')} onClick={openLookUp} />
-            <IconButton testId={ids.reader.settings} size="medium" glyph={<Letters aria-hidden="true">Aa</Letters>} label={t('settings')} onClick={() => reader.toggle('settings')} />
           </>
         )}
+        <IconButton data-reader-settings="" testId={ids.reader.settings} size="medium" icon="gear" label={t('settings')} onClick={() => reader.toggle('settings')} />
       </div>
     </Root>
   )

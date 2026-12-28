@@ -48,11 +48,8 @@ const Root = styled(Floating)({
   overflowWrap: 'anywhere',
   '& > header': { position: 'sticky', top: -10, zIndex: 1, margin: '-10px 0 0', background: role('paper'), display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingLeft: 12 },
   '& h2': { fontWeight: 500, fontSize: typeSize.titleSmall },
-  '& h3': { margin: '8px 12px 4px', fontWeight: 500, fontSize: typeSize.caption, color: role('primary') },
-  '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '10px 12px 12px' },
   // 录音的文件名常常很长，整个写出来
   '& label small > b': { fontWeight: 500, whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' },
-  '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
 })
 const Row = styled(Pressable)({
   display: 'flex',
@@ -69,8 +66,6 @@ const Row = styled(Pressable)({
   '&[data-danger]': { marginTop: 8, '&, & > svg': { color: role('error') } },
 })
 const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minHeight: 48, padding: '0 12px', '& .MuiToggleButton-root': { minWidth: 44, padding: '0 7px' } })
-/** 与下面四档倍速的分段按钮两端对齐。 */
-const RangeLine = styled(Line)({ marginBottom: 4, '& > .MuiToggleButtonGroup-root': { minWidth: 'min(190px, 100%)' } })
 /** 名字长了自己折行，开关一直在右边 */
 const SwitchLine = styled(Line)({ flexWrap: 'nowrap', gap: 12, paddingBlock: 4, lineHeight: 1.4, '& > :last-child': { flex: 'none' } })
 
@@ -86,7 +81,7 @@ function Action({ testId, icon, label, hint, danger, onClick }: { testId: string
   )
 }
 
-/** 声音面板和阅读设置共用。旧版 quiet 沿用点句朗读的单句回退。 */
+/** 点句朗读范围。旧版 quiet 沿用点句朗读的单句回退。 */
 export function TapRange() {
   const { t } = useTranslation('reader')
   const tap = useSettings((s) => s.tap)
@@ -104,12 +99,41 @@ export function TapRange() {
   )
 }
 
-/** 先是听谁的声音、能不能听，再是怎么练，最后才是管理录音。校对画面由阅读页打开 */
-export function SoundPanel({ book, chapter, tall, isPhone, onLeave, onCorrect }: { book: Book; chapter: Chapter; tall: boolean; isPhone: boolean; onLeave(): void; onCorrect(): void }) {
-  const { t } = useTranslation(['sound', 'common', 'reader'])
+interface SoundProps {
+  book: Book
+  chapter: Chapter
+  onLeave(): void
+  onCorrect(): void
+}
+
+export function SoundPanel({ tall, onSettings, ...props }: SoundProps & { tall: boolean; onSettings(): void }) {
+  const { t } = useTranslation(['sound', 'common'])
+  const message = useToastOpen()
+  return (
+    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-toast-room="" data-tall={tall ? '' : undefined} data-toast={message ? '' : undefined}>
+      <header>
+        <h2>{t('panel')}</h2>
+        <IconButton testId={ids.sound.panelClose} size="medium" icon="close" label={t('common:action.close')} onClick={props.onLeave} />
+      </header>
+      <SoundOptions {...props} onSettings={onSettings} />
+    </Root>
+  )
+}
+const Options = styled('div')({
+  fontSize: typeSize.bodySmall,
+  lineHeight: 1.5,
+  overflowWrap: 'anywhere',
+  '& h3': { margin: '8px 12px 4px', fontWeight: 500, fontSize: typeSize.caption, color: role('primary') },
+  '& hr': { border: 0, borderTop: `1px solid ${role('outline-variant')}`, margin: '10px 12px 12px' },
+  '& small': { display: 'block', fontSize: typeSize.captionSmall, color: role('on-surface-variant'), textWrap: 'pretty' },
+  '& label small > b': { fontWeight: 500, whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' },
+  '& > .MuiToggleButtonGroup-root': { display: 'flex', margin: '6px 10px 12px', '& > button': { flex: 1, minHeight: 44, height: 'auto', lineHeight: 1.3, whiteSpace: 'normal', paddingInline: 4 } },
+})
+/** 两处沿用同一套音源和试听。只有快捷面板提供即时控制。 */
+export function SoundOptions({ book, chapter, onLeave, onCorrect, onSettings }: SoundProps & { onSettings?: () => void }) {
+  const { t } = useTranslation('sound')
   const { rate, loop, gap } = useSettings()
   const background = useBackgroundPlayback((s) => s.on)
-  const message = useToastOpen()
   const { recording } = book
   const away = useCloudBook(book)
   const job = useStore(queue.jobs, (jobs) => jobs[alignJob(book.id)])
@@ -126,7 +150,7 @@ export function SoundPanel({ book, chapter, tall, isPhone, onLeave, onCorrect }:
   const pick = leaving(() => openRecording(book.id))
   const setupSpeech = () => {
     // 手机填完密钥后仍回到这个声音面板。
-    if (!phoneSettings()) onLeave()
+    if (onSettings && !phoneSettings()) onLeave()
     openSettings('keys')
   }
   const about = (r: Recording) => {
@@ -149,11 +173,7 @@ export function SoundPanel({ book, chapter, tall, isPhone, onLeave, onCorrect }:
     </RadioOption>
   )
   return (
-    <Root role="dialog" aria-label={t('panel')} data-testid={ids.sound.panel} data-toast-room="" data-tall={tall ? '' : undefined} data-toast={message ? '' : undefined}>
-      <header>
-        <h2>{t('panel')}</h2>
-        <IconButton testId={ids.sound.panelClose} size="medium" icon="close" label={t('common:action.close')} onClick={onLeave} />
-      </header>
+    <Options>
       <h3>{t('source')}</h3>
       <RadioGroup label={t('source')} value={aloud ? 'ai' : 'recording'} onChange={choose}>
         {recording ? (
@@ -170,55 +190,65 @@ export function SoundPanel({ book, chapter, tall, isPhone, onLeave, onCorrect }:
         )}
         {option('ai', t('ai'), said ? t('spoken', { count: said, total: chapter.count }) : t('aiHint'))}
       </RadioGroup>
-      {away && !aloud && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
+      {away && !onSettings && <Action testId={ids.sound.download} icon={away.state === 'going' ? 'pause' : 'download'} label={away.state === 'away' ? t('download', { size: away.total }) : away.text} {...(away.state === 'away' && { hint: t('downloadHint') })} onClick={away.act} />}
       {speech !== 'on' ? (
         <Action testId={ids.sound.speechSetup} icon="spark" label={t('useAi')} hint={t('useAiKey')} onClick={setupSpeech} />
       ) : (
         aloud && (
           <>
             <Action testId={ids.sound.voicePick} icon="speak" label={t('voice')} hint={voiceLabel(voice)} onClick={leaving(() => openVoices(book.id))} />
-            <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openPrepare({ bookId: book.id, chapterId: chapter.id, kind: 'speech' }))} />
+            {!onSettings && <Action testId={ids.sound.speechChapter} icon={said >= chapter.count ? 'check' : 'audio'} label={t('chapter.title')} hint={t(said >= chapter.count ? 'chapter.readyDetail' : 'chapter.ahead')} onClick={leaving(() => openPrepare({ bookId: book.id, chapterId: chapter.id, kind: 'speech' }))} />}
           </>
         )
       )}
       <hr />
-      <h3>{t('playback')}</h3>
-      {!isPhone && (
-        <RangeLine>
-          <span>
-            {t('reader:tap.range')}
-            <small>{t('reader:tap.rangeHint')}</small>
-          </span>
-          <TapRange />
-        </RangeLine>
-      )}
-      <Line>
-        {t('rate')}
-        <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
-      </Line>
-      <SwitchLine>
-        {t('loop')}
-        <Switch testId={ids.sound.loopSwitch} label={t('loop')} checked={loop} onChange={setLoop} />
-      </SwitchLine>
-      <SwitchLine>
-        {t('gap')}
-        <Switch testId={ids.sound.gapSwitch} label={t('gap')} checked={gap} onChange={setGap} />
-      </SwitchLine>
-      <SwitchLine>
-        <span>
-          {t('background')}
-          <small>{t('backgroundHint')}</small>
-        </span>
-        <Switch testId={ids.sound.backgroundSwitch} label={t('background')} checked={background} onChange={setBackgroundPlayback} />
-      </SwitchLine>
-      {recording && (
+      {onSettings ? (
         <>
+          <h3>{t('playback')}</h3>
+          <Line>
+            {t('rate')}
+            <Segmented testId={ids.sound.rateOption} label={t('rate')} value={rate} options={RATES.map((r) => ({ value: r, label: r }))} onChange={setRate} />
+          </Line>
+          <Segmented<'normal' | 'loop' | 'gap'>
+            testId={ids.sound.practice}
+            label={t('practice')}
+            value={loop ? 'loop' : gap ? 'gap' : 'normal'}
+            options={[
+              { value: 'normal', label: t('normalMode') },
+              { value: 'loop', label: t('loopMode') },
+              { value: 'gap', label: t('gapMode') },
+            ]}
+            onChange={(mode) => {
+              if (mode === 'loop') setLoop(true)
+              else if (mode === 'gap') setGap(true)
+              else {
+                if (loop) setLoop(false)
+                if (gap) setGap(false)
+              }
+            }}
+          />
           <hr />
-          <h3>{t('manage')}</h3>
-          <RecordingActions book={book} onLeave={onLeave} onCorrect={onCorrect} />
+          <Action testId={ids.sound.settings} icon="gear" label={t('soundSettings')} onClick={onSettings} />
+        </>
+      ) : (
+        <>
+          <SwitchLine>
+            <span>
+              {t('background')}
+              <small>{t('backgroundHint')}</small>
+            </span>
+            <Switch testId={ids.sound.backgroundSwitch} label={t('background')} checked={background} onChange={setBackgroundPlayback} />
+          </SwitchLine>
+          {recording && (
+            <>
+              <hr />
+              <h3>{t('manage')}</h3>
+              <RecordingActions book={book} onLeave={onLeave} onCorrect={onCorrect} />
+            </>
+          )}
         </>
       )}
-    </Root>
+    </Options>
   )
 }
 

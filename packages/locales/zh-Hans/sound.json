@@ -1,4 +1,9 @@
 {
+  "practice": "播放方式",
+  "normalMode": "正常播放",
+  "loopMode": "单句循环",
+  "gapMode": "跟读停顿",
+  "soundSettings": "声音与朗读设置",
   "position": "播放位置",
   "playPage": "从本页开始播放（空格）",
   "pauseHint": "暂停（空格）",

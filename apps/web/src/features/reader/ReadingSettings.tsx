@@ -2,79 +2,79 @@ import { styled } from '@mui/material/styles'
 import type { Language } from '@yuibook/languages'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Paper, type Sentence, setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
+import { type Book, type Chapter, type Paper, type Sentence, setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, fonts, hideScrollbar, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
-import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles } from '../../ui/index.ts'
+import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles, useSheetDrag } from '../../ui/index.ts'
 import { phoneHeading } from '../settings/index.ts'
-import { TapRange } from '../sound/index.ts'
+import { SoundOptions, TapRange } from '../sound/index.ts'
 import { Sample } from './Flow.tsx'
+import { openLookUp } from './Header.tsx'
 import { reader } from './store.ts'
 
 const phone = '@media (max-width:599.95px)'
 const rule = `1px solid color-mix(in srgb, ${role('outline-variant')} 58%, transparent)`
 const Root = styled(Floating)({
-  right: 'min(calc(var(--panel) + 14px),calc(100vw - 374px))',
-  top: 72,
-  width: 'min(362px,calc(100vw - 24px))',
-  maxHeight: 'calc(100dvh - 84px)',
+  inset: '0 0 var(--keyboard,0px) auto',
+  width: 'max(344px,var(--panel))',
+  borderRadius: 0,
+  borderLeft: rule,
+  zIndex: 9,
   overflow: 'hidden',
   display: 'flex',
   flexDirection: 'column',
   // 通用开关的透明输入框会随滑块平移。此处固定在 52 × 44 的开关区域内，避免撑宽窄屏面板。
+  '& [data-look=theme]': { backgroundColor: 'var(--app-paper) !important', color: 'var(--app-ink) !important' },
   '& .MuiSwitch-root .MuiSwitch-switchBase input': { left: -8, width: 52 },
   '& .MuiSwitch-root .MuiSwitch-switchBase.Mui-checked input': { left: -24 },
-  '@media (max-height:480px) and (min-width:600px)': { top: 60, maxHeight: 'calc(100dvh - 68px)' },
-  [phone]: {
+  '&[data-tall]': {
     ...phonePaper(230),
-    '--inset': 'clamp(17px, 5.5vw, 24px)',
-    inset: 'auto 0 0',
-    width: 'auto',
-    // 两个页签保持同一高度，切换时标题与关闭按钮不移动。
-    height: `min(calc(772px + ${SAFE_BOTTOM}), 92dvh)`,
-    maxHeight: `calc(100dvh - 60px - ${SAFE_TOP})`,
+    '--inset': 'clamp(16px, 5vw, 26px)',
+    inset: 'auto 0 var(--keyboard,0px)',
+    marginInline: 'auto',
+    width: 'min(100%,720px)',
+    height: `min(calc(680px + ${SAFE_BOTTOM}), 78dvh)`,
+    maxHeight: `calc(100dvh - 60px - ${SAFE_TOP} - var(--keyboard,0px))`,
     paddingInline: `${SAFE_LEFT} ${SAFE_RIGHT}`,
     borderRadius: `${corner.outer}px ${corner.outer}px 0 0`,
+    border: 0,
+    '& header': { touchAction: 'none', userSelect: 'none' },
+    '& header::before': { content: '""', position: 'absolute', inset: '8px auto auto calc(50% - 18px)', width: 36, height: 4, borderRadius: 4, background: role('outline-variant') },
   },
 })
-/** 不跟着滚的一块：名字、分成两类，还有正在调的样子 */
+/** 不跟着滚的一块：标题、分类，还有正在调的样子 */
 const Fixed = styled('div')({
   flex: 'none',
   padding: '4px 14px 10px',
-  '& > .MuiToggleButtonGroup-root': { display: 'flex', '& > .MuiToggleButton-root': { flex: 1 } },
-  [phone]: {
-    padding: '6px var(--inset) 0',
-    background: 'var(--phone-header, transparent)',
-    '& > .MuiToggleButtonGroup-root': {
-      padding: 0,
-      background: 'none',
-      borderRadius: 0,
-      borderBottom: rule,
-      '& > button.MuiToggleButton-root': {
-        position: 'relative',
-        minHeight: 46,
-        height: 'auto',
-        lineHeight: '20px',
-        whiteSpace: 'normal',
-        padding: '6px 4px',
-        fontSize: typeSize.bodySmall,
-        fontWeight: 500,
-        '&.Mui-selected': {
-          color: role('primary'),
-          background: 'none',
-          boxShadow: 'none',
-          fontWeight: 650,
-          '&::before': { content: '""', position: 'absolute', width: 38, height: 3, left: 'calc(50% - 19px)', bottom: 0, borderRadius: corner.tick, background: 'currentColor' },
-        },
-      },
+  [phone]: { padding: '6px var(--inset) 0' },
+  '& > .MuiToggleButtonGroup-root': {
+    display: 'flex',
+    padding: 0,
+    background: 'none',
+    borderRadius: 0,
+    borderBottom: rule,
+    gap: 0,
+    '& > button.MuiToggleButton-root': {
+      position: 'relative',
+      minHeight: 48,
+      height: 'auto',
+      minWidth: 0,
+      flex: '1 1 auto',
+      lineHeight: '18px',
+      whiteSpace: 'normal',
+      padding: '6px 2px',
+      fontSize: typeSize.caption,
+      fontWeight: 500,
+      '&.Mui-selected': { color: role('primary'), background: 'none', boxShadow: 'none', fontWeight: 650, '&::before': { content: '""', position: 'absolute', width: 32, height: 3, left: 'calc(50% - 16px)', bottom: 0, borderRadius: corner.tick, background: 'currentColor' } },
     },
   },
 })
-const Head = styled('div')({
+const Head = styled('header')({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  minHeight: 52,
+  minHeight: 68,
+  paddingTop: 6,
   [phone]: {
     minHeight: 60,
     marginRight: -9,
@@ -89,11 +89,13 @@ const Body = styled('div')({
   overflow: 'hidden auto',
   scrollbarWidth: 'thin',
   overscrollBehavior: 'contain',
-  padding: '0 14px 14px',
   display: 'grid',
   gridTemplateColumns: 'minmax(0,1fr)',
-  gap: 12,
-  [phone]: { ...hideScrollbar, flex: 1, gap: 14, alignContent: 'space-between', padding: `12px var(--inset) calc(20px + ${SAFE_BOTTOM})` },
+  gap: 18,
+  alignContent: 'start',
+  flex: 1,
+  padding: '10px 18px 24px',
+  [phone]: { ...hideScrollbar, gap: 14, padding: `12px var(--inset) calc(20px + ${SAFE_BOTTOM})` },
 })
 /** 一组设置：看得见的名字，下面是选项 */
 const Group = styled('section')({
@@ -171,13 +173,38 @@ const Line = styled('div')({ display: 'flex', alignItems: 'center', justifyConte
 
 const ACTIONS = ['actions', 'word', 'explain', 'listen', 'both', 'none'] as const
 const SIZES = Array.from({ length: ZOOM.max - ZOOM.min + 1 }, (_, i) => ZOOM.min + i)
-type Tab = 'look' | 'tap'
+type Tab = 'look' | 'color' | 'tap' | 'audio'
+interface Layers {
+  analysis: boolean
+  dialogs: boolean
+}
+interface LayerProps {
+  layers: Layers
+  onLayers(layers: Layers): void
+}
+const Quick = styled('div')({ display: 'flex', gap: 8, paddingBlock: '4px 6px', '& button': { flex: 1, height: 44, whiteSpace: 'normal', lineHeight: 1.15, paddingInline: 6 } })
+const Diagram = styled('span')({
+  position: 'relative',
+  flex: 'none',
+  width: 22,
+  height: 30,
+  border: '1.5px solid',
+  borderRadius: 4,
+  '&::before': { content: '""', position: 'absolute', inset: 3, background: 'repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px)', opacity: 0.45 },
+  '&::after': { content: '""', position: 'absolute', inset: '50% 0 0', background: 'currentColor', borderRadius: '0 0 2px 2px' },
+  '&[data-mode=card]::after': { inset: '0 0 0 34%', borderRadius: '2px' },
+  '&[data-mode=peek]::after': { inset: '70% 0 0' },
+  '&[data-mode=inline]::after': { inset: '35% 2px 39%', borderRadius: 2 },
+})
 
 interface PaperProps {
   paper: Paper
   onPaper(mode: Paper): void
 }
-interface ReadingSettingsProps extends PaperProps {
+interface ReadingSettingsProps extends PaperProps, LayerProps {
+  compact: boolean
+  chapter: Chapter
+  fromSound: boolean
   book: Book
   tall: boolean
   isPhone: boolean
@@ -185,47 +212,66 @@ interface ReadingSettingsProps extends PaperProps {
   /** 正在读的那一句，用来看样子 */
   sample: Sentence | undefined
 }
-export function ReadingSettings({ paper, onPaper, book, tall, isPhone, fontSize, sample }: ReadingSettingsProps) {
+export function ReadingSettings({ compact, chapter, fromSound, layers, onLayers, paper, onPaper, book, tall, isPhone, fontSize, sample }: ReadingSettingsProps) {
   const { t } = useTranslation('reader')
-  const [tab, setTab] = useState<Tab>('look')
+  const [tab, setTab] = useState<Tab>(fromSound ? 'audio' : 'look')
+  const close = () => (fromSound ? reader.show('sound') : reader.quiet())
+  const drag = useSheetDrag(close)
   const { zoom, bookFace, ruby } = useSettings()
   const [preview, setPreview] = useState<number | null>(null)
   const size = preview ?? zoom
   const px = Math.max(15, fontSize + (size - zoom) * 2)
   const { lang } = book
   return (
-    <Root role="dialog" aria-label={t('settings')} data-testid={ids.reader.settingsPanel}>
+    <Root role="dialog" data-tall={tall || undefined} aria-label={t('settings')} data-testid={ids.reader.settingsPanel}>
       <Fixed>
-        <Head>
+        <Head {...(tall ? drag : {})}>
           <h2>
             {t('settings')}
-            <small>{t('settingsScope')}</small>
+            <small>{t(tab === 'audio' ? 'soundScope' : 'settingsScope')}</small>
           </h2>
-          <IconButton testId={ids.reader.settingsClose} size="medium" icon="close" label={t('collapse')} onClick={reader.quiet} />
+          <IconButton testId={ids.reader.settingsClose} size="medium" icon="close" label={t('collapse')} onClick={close} />
         </Head>
+        {compact && (
+          <Quick>
+            <Button variant="tonal" icon="search" testId={ids.reader.find} onClick={() => reader.show('find')}>
+              {t('find')}
+            </Button>
+            <Button variant="tonal" icon="ask" testId={ids.reader.lookUp} onClick={openLookUp}>
+              {t('lookUp')}
+            </Button>
+          </Quick>
+        )}
         <Segmented<Tab>
           testId={ids.reader.settingsTab}
           label={t('settings')}
           value={tab}
           options={[
             { value: 'look', label: t('tabLook') },
+            { value: 'color', label: t('tabColor') },
             { value: 'tap', label: t('tabTap') },
+            { value: 'audio', label: t('tabSound') },
           ]}
           onChange={setTab}
         />
-        {tab === 'look' && (
+        {(tab === 'look' || tab === 'color') && (
           <Preview data-testid={ids.reader.sizePreview} lang={lang.code} style={{ ...paperStyle(paper), ...paperInk[paper], fontFamily: bookFace === 'serif' ? bookFont(lang) : fonts.gothic, fontSize: px }}>
             {sample ? <Sample book={book} s={sample} ruby={ruby} /> : book.title}
           </Preview>
         )}
       </Fixed>
-      <Body key={tab}>{tab === 'look' ? <Look paper={paper} onPaper={onPaper} lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} /> : <Tapping isPhone={isPhone} />}</Body>
+      <Body key={tab}>
+        {tab === 'look' && <Look lang={lang} tall={tall} size={size} px={px} onPreview={setPreview} />}
+        {tab === 'color' && <Colors paper={paper} onPaper={onPaper} lang={lang} layers={layers} onLayers={onLayers} />}
+        {tab === 'tap' && <Tapping isPhone={isPhone} tall={tall} />}
+        {tab === 'audio' && <SoundOptions book={book} chapter={chapter} onLeave={reader.quiet} onCorrect={() => reader.correct(true)} />}
+      </Body>
     </Root>
   )
 }
 
 /** 字号、字体、注音、翻页、外观 */
-function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
+function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
   const { t } = useTranslation('reader')
   const { zoom, bookFace, ruby, wideTurning, tallTurning } = useSettings()
   const dragging = useRef(false)
@@ -317,6 +363,18 @@ function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & 
           ]}
         />
       </Group>
+    </>
+  )
+}
+function Colors({ paper, onPaper, layers, onLayers, lang }: PaperProps & LayerProps & { lang: Language }) {
+  const { t } = useTranslation('reader')
+  const letter = (
+    <b aria-hidden="true" lang={lang.code} style={{ fontFamily: bookFont(lang) }}>
+      {lang.sample}
+    </b>
+  )
+  return (
+    <>
       <Group>
         <h3>{t('paper')}</h3>
         <Tiles<Paper>
@@ -325,24 +383,46 @@ function Look({ paper, onPaper, lang, tall, size, px, onPreview }: PaperProps & 
           value={paper}
           onChange={onPaper}
           options={[
-            { value: 'light', look: 'light', sample: letter(serif), label: t('day') },
-            { value: 'dark', look: 'dark', sample: letter(serif), label: t('night') },
-            { value: 'theme', look: 'theme', sample: letter(serif), label: t('followTheme') },
-            { value: 'white', look: 'white', sample: letter(serif), label: t('white') },
+            { value: 'light', look: 'light', sample: letter, label: t('day') },
+            { value: 'dark', look: 'dark', sample: letter, label: t('night') },
+            { value: 'theme', look: 'theme', sample: letter, label: t('followTheme') },
+            { value: 'white', look: 'white', sample: letter, label: t('white') },
           ]}
         />
       </Group>
+      <section>
+        <Line>
+          {t('analysisPaper')}
+          <Switch testId={ids.reader.analysisPaper} label={t('analysisPaper')} checked={layers.analysis} onChange={(analysis) => onLayers({ ...layers, analysis })} />
+        </Line>
+        <Line>
+          {t('dialogPaper')}
+          <Switch testId={ids.reader.dialogPaper} label={t('dialogPaper')} checked={layers.dialogs} onChange={(dialogs) => onLayers({ ...layers, dialogs })} />
+        </Line>
+      </section>
     </>
   )
 }
 
 /** 点一句以后做什么、读多少，播放条，点搜索结果 */
-function Tapping({ isPhone }: { isPhone: boolean }) {
+function Tapping({ isPhone, tall }: { isPhone: boolean; tall: boolean }) {
   const { t } = useTranslation('reader')
-  const { sentenceAction, playerBar, searchResult } = useSettings()
+  const { sentenceAction, playerBar, searchResult, analysisMode } = useSettings()
   const speaks = sentenceAction === 'actions' || sentenceAction === 'listen' || sentenceAction === 'both'
   return (
     <>
+      {tall && (
+        <Group>
+          <h3>{t('opening.title')}</h3>
+          <Tiles<typeof analysisMode>
+            testId={ids.reader.analysisMode}
+            label={t('opening.title')}
+            value={analysisMode}
+            onChange={(value) => setSettings({ analysisMode: value })}
+            options={(['split', 'peek', 'card', 'inline'] as const).map((value) => ({ value, sample: <Diagram data-mode={value} aria-hidden="true" />, label: t(`opening.${value}`) }))}
+          />
+        </Group>
+      )}
       <Group>
         <h3>{t('sentenceAction.label')}</h3>
         <Choices>
@@ -357,7 +437,7 @@ function Tapping({ isPhone }: { isPhone: boolean }) {
         <Group>
           <h3>{t('tap.range')}</h3>
           <TapRange />
-          {!speaks && <small>{t('tap.rangeModes')}</small>}
+          <small>{t(speaks ? 'tap.rangeHint' : 'tap.rangeModes')}</small>
         </Group>
       )}
       <Group>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Box, CLEAR, columnsOf, type Placing, place, withRuby } from './placing.ts'
+import { annotationTop, type Box, CLEAR, columnsOf, type Placing, place, withRuby } from './placing.ts'
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom })
 const phone = box(0, 0, 390, 844)
@@ -58,4 +58,12 @@ describe('放在哪里', () => {
   it('选中的字已经不在眼前，就不放', () => {
     expect(place({ ...base, rects: [box(0, -200, 100, -170)] })).toBeNull()
   })
+})
+
+it('句边译注优先下方、避开注音，首尾都不够时交给速览', () => {
+  const area = { top: 64, bottom: 740 }
+  expect(annotationTop({ top: 80, bottom: 150 }, area, 180)).toBe(160)
+  expect(annotationTop({ top: 500, bottom: 720 }, area, 180)).toBe(310)
+  expect(annotationTop({ top: 160, bottom: 660 }, area, 180)).toBeNull()
+  expect(annotationTop({ top: 761, bottom: 799 }, area, 180)).toBeNull()
 })

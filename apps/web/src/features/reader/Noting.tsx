@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Sentence, sentenceDraft, useData } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
@@ -59,17 +59,35 @@ export function WriteNote({ noting, brief = false }: { noting: NotingState; brie
     </Write>
   )
 }
+/** 横竖屏使用两套输入框，切换时由同一次查句保留光标。 */
+export interface NoteRange {
+  id: string
+  start: number
+  end: number
+}
+export const NoteCursor = createContext<RefObject<NoteRange | null> | null>(null)
 function Writing({ book, s, onDone }: { book: Book; s: Sentence; onDone(): void }) {
   const input = useRef<HTMLTextAreaElement>(null)
+  const cursor = useContext(NoteCursor)
+  const settings = useReader((x) => x.pop === 'settings' || x.pop === 'audioSettings')
   const focus = () => {
     const el = input.current
-    if (!el || document.activeElement === el) return
+    if (!el || document.activeElement === el || settings) return
     el.focus({ preventScroll: true })
-    el.setSelectionRange(el.value.length, el.value.length)
+    const range = cursor?.current
+    if (range?.id === s.id) el.setSelectionRange(range.start, range.end)
+    else el.setSelectionRange(el.value.length, el.value.length)
     el.scrollIntoView({ block: 'nearest' })
   }
   // 点的那一下就要放进去，不然 iPad 不打开键盘
-  useLayoutEffect(focus, [])
+  useLayoutEffect(focus, [settings, s.id, cursor])
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el || !cursor) return
+    return () => {
+      cursor.current = { id: s.id, start: el.selectionStart, end: el.selectionEnd }
+    }
+  }, [cursor, s.id])
   // 从菜单里来的：菜单关上时会把焦点放回原来的按钮，再拿回来一次。这一下离开不算写完了
   const asked = useReader((x) => x.noting)
   const settled = useRef(false)
@@ -91,8 +109,14 @@ function Writing({ book, s, onDone }: { book: Book; s: Sentence; onDone(): void 
   return (
     <Editor
       data-saved-note=""
-      onBlur={() => {
+      onBlur={(e) => {
         // 切到别的窗口再回来，还能接着写
+        const { pop } = useReader.getState()
+        if (pop === 'settings' || pop === 'audioSettings' || (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-reader-settings]'))) {
+          const el = input.current
+          if (el && cursor) cursor.current = { id: s.id, start: el.selectionStart, end: el.selectionEnd }
+          return
+        }
         if (settled.current && document.hasFocus()) onDone()
       }}
     >

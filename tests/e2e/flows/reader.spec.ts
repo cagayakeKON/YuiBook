@@ -415,7 +415,7 @@ test.describe('听', () => {
   })
   test('逐句校对：调过的时间能一次还原，还能撤销', async ({ app }) => {
     const reader = await app.openBook('yume')
-    await reader.openSound()
+    await reader.openAudioSettings()
     await reader.sound.correct.click()
     await expect(reader.correction.root).toBeVisible()
     const line = reader.correction.line('c001-0002')
@@ -535,6 +535,7 @@ test.describe('怎么看着舒服', () => {
     }
     const day = await check()
     await reader.openSettings()
+    await reader.settings.tab('color').click()
     await reader.settings.paper('dark').click()
     expect(await check()).not.toBe(day)
     const panel = () => bar.evaluate((el) => getComputedStyle(el.firstElementChild ?? el).backgroundColor)
@@ -560,6 +561,7 @@ test.describe('怎么看着舒服', () => {
     const white = 'rgb(255, 255, 255)'
     const black = 'rgb(0, 0, 0)'
     await reader.openSettings()
+    await reader.settings.tab('color').click()
     await reader.settings.paper('white').click()
     await expect(reader.settings.paper('white')).toHaveAttribute('aria-pressed', 'true')
     for (const target of [preview, paper, reader.settings.paper('white')]) {
@@ -570,6 +572,7 @@ test.describe('怎么看着舒服', () => {
     await app.openBook('oz')
     await expect(paper).toHaveCSS('background-color', white)
     await reader.openSettings()
+    await reader.settings.tab('color').click()
     await reader.settings.paper('theme').click()
     await expect(reader.settings.paper('theme')).toHaveAttribute('aria-pressed', 'true')
     const colors = () =>
@@ -605,6 +608,7 @@ test.describe('怎么看着舒服', () => {
     const paper = reader.root.locator('[data-paper]')
     await expect(paper).toHaveCSS('background-color', 'rgb(220, 215, 209)')
     await reader.openSettings()
+    await reader.settings.tab('color').click()
     await reader.settings.paper('dark').click()
     await expect(page.getByTestId(ids.reader.sizePreview)).toHaveCSS('color', 'rgb(204, 204, 204)')
     await app.openBook('oz')
@@ -635,6 +639,7 @@ test.describe('怎么看着舒服', () => {
     await reader.settings.larger.click()
     await reader.settings.face('sans').click()
     await reader.settings.ruby.click()
+    await reader.settings.tab('color').click()
     await reader.settings.paper('dark').click()
 
     const check = async () => {
@@ -934,7 +939,7 @@ test('一次选了很多词，浮层在屏幕里，能一直往下看，原句�
   expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(false)
 })
 
-test('阅读设置分成两页，每种点按只写一句说明，样子随字号变', async ({ app, page }) => {
+test('阅读设置分成四页，每种点按只写一句说明，样子随字号变', async ({ app, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const reader = await app.openBook('yume')
   await reader.openSettings()

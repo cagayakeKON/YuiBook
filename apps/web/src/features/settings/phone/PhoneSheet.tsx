@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
 import { corner, elevation, motion, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, typeSize } from '../../../theme/index.ts'
-import { Pressable, useIsLeaving, useSheetDrag, useToastPlace } from '../../../ui/index.ts'
+import { Pressable, useIsLeaving, usePopupColors, useSheetDrag, useToastPlace } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
 const Shade = styled('div')({
@@ -128,6 +128,7 @@ export function PhoneSheet({ title, onClose, children, done }: { title: string; 
 
   return createPortal(
     <Shade
+      style={usePopupColors()}
       data-leaving={leaving ? '' : undefined}
       inert={leaving}
       onClick={(e) => {

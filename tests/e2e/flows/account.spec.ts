@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { ids } from '@yuibook/web/src/testids.ts'
 import { serverLink, someone } from '../../fakes/links.ts'
 import { file } from '../../files/rain.ts'
 import { lyrics, recording, wrong } from '../../files/recording.ts'
@@ -277,4 +278,35 @@ test('两个标签页开着同一套：一边改了，另一边马上看得到�
   await other.favorites.items.first().click()
   await other.favorites.pick.remove.click()
   await expect(app.favorites.items).toHaveCount(count - 1)
+})
+
+test('同一设备切换访客和独立账号，各自记住两项阅读跟色开关', async ({ app, page }) => {
+  test.slow()
+  await app.start()
+  await addBook(app)
+  const analysis = page.getByTestId(ids.reader.analysisPaper)
+  const dialogs = page.getByTestId(ids.reader.dialogPaper)
+  const colors = async () => {
+    const reader = await app.openBook('yume')
+    await reader.openSettings()
+    await reader.settings.tab('color').click()
+  }
+  await colors()
+  await analysis.check()
+  await join(app, someone())
+  await reloaded(page, () => app.account.separate.click())
+  await expect(app.shelf.books.first()).toBeVisible()
+  await colors()
+  await expect(analysis).not.toBeChecked()
+  await expect(dialogs).not.toBeChecked()
+  await dialogs.check()
+  await app.reader.settings.close.click()
+  await app.reader.back.click()
+  await app.settings.go('account')
+  await app.account.leave.click()
+  await reloaded(page, () => app.account.submit.click())
+  await expect(app.shelf.books.first()).toBeVisible()
+  await colors()
+  await expect(analysis).toBeChecked()
+  await expect(dialogs).not.toBeChecked()
 })

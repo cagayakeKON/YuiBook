@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import type { FavoriteView } from '../../data/index.ts'
+import { type FavoriteView, favoriteTarget } from '../../data/index.ts'
 import { editFavoriteDialog, editSentenceDialog, tagDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
@@ -29,7 +29,7 @@ export function useRowActions() {
       edit,
       tag: { testId: ids.favorites.menuTag, icon: 'tag', label: t('menu.tag'), onSelect: () => tagDialog.open({ ids: [v.id] }) } satisfies Action,
       copy: { testId: ids.favorites.menuCopy, icon: 'copy', label: t('menu.copy'), onSelect: () => void copyOne(v) } satisfies Action,
-      toBook: place && s ? ({ testId: ids.favorites.menuGoTo, icon: 'book', label: t('menu.goToBook'), onSelect: () => go(paths.read(place.book.id), { state: { sentenceId: s.id } }) } satisfies Action) : null,
+      toBook: place && s ? ({ testId: ids.favorites.menuGoTo, icon: 'book', label: t('menu.goToBook'), onSelect: () => go(paths.read(place.book.id), { state: favoriteTarget(s, v.record) }) } satisfies Action) : null,
       remove: { testId: ids.favorites.menuRemove, icon: 'delete', label: t('menu.remove'), danger: true, onSelect: () => remove(v) } satisfies Action,
     }
   }

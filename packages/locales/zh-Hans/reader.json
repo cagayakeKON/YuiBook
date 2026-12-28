@@ -20,8 +20,22 @@
   "lookUpHint": "查询（/）",
   "settings": "阅读设置",
   "settingsScope": "应用于所有书籍",
-  "tabLook": "字体与排版",
-  "tabTap": "点按与朗读",
+  "tabLook": "排版",
+  "tabColor": "配色",
+  "tabTap": "点按与交互",
+  "tabSound": "声音与朗读",
+  "analysisPaper": "详解面板跟随书页",
+  "dialogPaper": "弹窗与菜单跟随书页",
+  "opening": {
+    "title": "详解打开方式",
+    "split": "上下分栏",
+    "peek": "底部速览",
+    "card": "侧滑卡片",
+    "inline": "句边译注",
+    "expand": "完整详解"
+  },
+  "soundScope": "音源和录音仅用于本书",
+
   "contents": "目录",
   "contentsTabs": "目录与书签",
   "elsewhere": {

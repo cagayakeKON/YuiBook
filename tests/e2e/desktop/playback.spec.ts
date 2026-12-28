@@ -1,15 +1,15 @@
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
-test('桌面声音面板与点按设置共用朗读范围，改范围不会开启自动朗读', async ({ app }) => {
+test('桌面朗读范围统一在点按设置，改范围不会开启自动朗读', async ({ app }) => {
   const reader = await app.openBook('yume')
-  await reader.openSound()
-  await expect(reader.sound.panel).toContainText(text('reader', 'tap.range'))
-  await expect(reader.sound.range('once')).toHaveAttribute('aria-pressed', 'true')
-  await reader.sound.range('onward').click()
-  await expect(reader.sound.range('onward')).toHaveAttribute('aria-pressed', 'true')
+  await reader.openTapSettings()
+  await expect(reader.settings.panel).toContainText(text('reader', 'tap.range'))
+  await expect(reader.settings.tap('once')).toHaveAttribute('aria-pressed', 'true')
+  await reader.settings.tap('onward').click()
+  await expect(reader.settings.tap('onward')).toHaveAttribute('aria-pressed', 'true')
   expect(await app.heard()).toEqual([])
-  await reader.sound.close.click()
+  await reader.settings.close.click()
   await app.reopen()
 
   await reader.openTapSettings()
@@ -18,9 +18,9 @@ test('桌面声音面板与点按设置共用朗读范围，改范围不会开�
   await expect(reader.settings.panel).toContainText(text('reader', 'tap.rangeModes'))
   await reader.settings.tap('once').press('Enter')
   await reader.settings.close.click()
-  await reader.openSound()
-  await expect(reader.sound.range('once')).toHaveAttribute('aria-pressed', 'true')
-  await reader.sound.close.click()
+  await reader.openTapSettings()
+  await expect(reader.settings.tap('once')).toHaveAttribute('aria-pressed', 'true')
+  await reader.settings.close.click()
 
   await reader.turnTo('c001-0001')
   await reader.word('c001-0001', 0).click()
@@ -34,10 +34,10 @@ test('桌面切换朗读范围后，从正文操作栏朗读会在句末停止�
   await app.connect('openrouter', GOOD.openrouter)
   const reader = await app.openBook('rasho')
   await reader.turnTo('c001-0001')
-  await reader.openSound()
-  await reader.sound.range('onward').click()
-  await reader.sound.range('once').click()
-  await reader.sound.close.click()
+  await reader.openTapSettings()
+  await reader.settings.tap('onward').click()
+  await reader.settings.tap('once').click()
+  await reader.settings.close.click()
   await reader.word('c001-0001', 0).click()
   await reader.listenAction.click()
   await app.speech.ai.click()
@@ -45,9 +45,9 @@ test('桌面切换朗读范围后，从正文操作栏朗读会在句末停止�
   await expect(reader.root).toHaveAttribute('data-playback', 'paused')
   expect(services.count.said).toBe(1)
 
-  await reader.openSound()
-  await reader.sound.range('onward').click()
-  await reader.sound.close.click()
+  await reader.openTapSettings()
+  await reader.settings.tap('onward').click()
+  await reader.settings.close.click()
   await reader.word('c001-0001', 0).click()
   await reader.listenAction.click()
   await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(2)

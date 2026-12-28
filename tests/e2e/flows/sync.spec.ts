@@ -1,3 +1,5 @@
+import { devices } from '@playwright/test'
+import { ids } from '@yuibook/web/src/testids.ts'
 import { someone } from '../../fakes/links.ts'
 import { file } from '../../files/rain.ts'
 import { addBook, another, join, keep, PASSWORD, signIn, two } from '../accounts.ts'
@@ -268,5 +270,44 @@ test('手动主题色在两台设备间同步，换书时保持固定，切回�
     expect(await other.color()).not.toBe(rashoColor)
   } finally {
     await close()
+  }
+})
+
+test('详解方式断线后同步给同类设备，手机和平板独立，两项配色留在本机', async ({ app, browser, context }, info) => {
+  test.slow()
+  const { me, other, close } = await two(app, browser)
+  const different = await another(browser, devices[info.project.name === 'phone' ? 'iPad (gen 7)' : 'Pixel 7'].userAgent)
+  try {
+    await signIn(different, me)
+    await expect(different.account.email).toHaveAttribute('data-id', me)
+    await different.settings.dismiss()
+    for (const on of [app, other, different]) {
+      await on.page.setViewportSize({ width: 390, height: 844 })
+      await on.openBook('yume')
+      await on.reader.openTapSettings()
+      await expect(on.reader.settings.mode('split')).toHaveAttribute('aria-pressed', 'true')
+    }
+    await context.route('**/api/**', (route) => route.abort())
+    const settings = app.reader.settings
+    await settings.mode('card').click()
+    await settings.tab('color').click()
+    for (const key of [ids.reader.analysisPaper, ids.reader.dialogPaper]) await app.page.getByTestId(key).check()
+    await expect(other.reader.settings.mode('split')).toHaveAttribute('aria-pressed', 'true')
+    await context.unroute('**/api/**')
+    await settings.close.click()
+    await app.reader.back.click()
+    await synced(app)
+    await expect(other.reader.settings.mode('card')).toHaveAttribute('aria-pressed', 'true', { timeout: 15000 })
+    await expect(different.reader.settings.mode('split')).toHaveAttribute('aria-pressed', 'true')
+    await different.reader.settings.mode('inline').click()
+    await different.reader.settings.close.click()
+    await different.reader.back.click()
+    await synced(different)
+    await expect(other.reader.settings.mode('card')).toHaveAttribute('aria-pressed', 'true')
+    await other.reader.settings.tab('color').click()
+    for (const key of [ids.reader.analysisPaper, ids.reader.dialogPaper]) await expect(other.page.getByTestId(key)).not.toBeChecked()
+  } finally {
+    await close()
+    await different.page.context().close()
   }
 })

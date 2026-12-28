@@ -123,6 +123,14 @@ export interface FavoriteView {
 }
 
 const matchesWord = (f: FavoriteRecord, w: Word) => w.lemma === f.text && (!f.reading || !w.lemmaReading || f.reading === w.lemmaReading)
+
+/** 从收藏回原文。重复的词用保存的起点区分，不能把同句的另一次出现选上。 */
+export function favoriteTarget(s: Sentence, f: FavoriteRecord) {
+  const slot = f.source.from === 'book' ? f.source.slot : undefined
+  const word = f.kind === 'word' && f.type !== 'phrase' ? s.words.findIndex((w) => matchesWord(f, w) && (slot === undefined || w.at[0] === slot)) : -1
+  return { sentenceId: s.id, ...(word >= 0 && { word }) }
+}
+
 /** 收藏记的那句现在在哪里。句子拆开过，就找真的有这个词的那一段 */
 export function favoritePlace(library: Library, f: FavoriteRecord): Place | null {
   if (f.source.from !== 'book') return null
