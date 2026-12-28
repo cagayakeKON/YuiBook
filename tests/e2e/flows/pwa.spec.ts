@@ -286,10 +286,13 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       const second = await ctx.newPage()
       await second.goto('/settings')
       serveVersion = 2
-      await second.evaluate(async () => {
-        const reg = await navigator.serviceWorker.getRegistration('/')
-        await reg?.update()
-      })
+      const [nextWorker] = await Promise.all([
+        ctx.waitForEvent('serviceworker', (worker) => worker.url() === origin + '/sw.js'),
+        second.evaluate(async () => {
+          const reg = await navigator.serviceWorker.getRegistration('/')
+          await reg?.update()
+        }),
+      ])
       expect(servedV2).toBe(true)
 
       // 阅读中的第一个窗口保持原实例与原书，不被强制刷新或接管。
@@ -305,6 +308,9 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
       // 关闭全部旧窗口后重新打开，新版本自动生效并清理旧核心缓存。
       await second.close()
       await first.close()
+      // close() 返回时浏览器可能还在释放旧页面。先从新 Worker 观察自动激活，
+      // 否则立刻导航会给旧 Worker 增加一个受控窗口，让新版一直等下去。
+      await expect.poll(() => nextWorker.evaluate(async () => (await caches.keys()).filter((name) => name.startsWith('yuibook-static-core-'))), { timeout: 15_000 }).toEqual(['yuibook-static-core-e2e-v2'])
       const fresh = await ctx.newPage()
       try {
         await fresh.goto('/settings')
