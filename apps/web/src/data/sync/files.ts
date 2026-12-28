@@ -574,6 +574,13 @@ export function createFileSync(db: Files, table: CloudTable, remote: FilesRemote
     /** 以这几个字开头、手上没有的 */
     under: (prefix: string): string[] => [...entries.values()].filter((e) => e.path.startsWith(prefix) && isAway(e)).map((e) => e.path),
     find: (path: string): Held | undefined => entries.get(path),
+    /** 本机录音打不开时，只允许回退到已经同步完成的同一份录音。 */
+    async canStreamCopy(path: string, size: number) {
+      const e = entries.get(path)
+      if (!e?.file || e.seq <= 0 || e.mine !== e.seq || e.restoring || e.file.size !== size) return false
+      const id = unsentId('files', path)
+      return !(await db.unsent.get(id)) && !(await table.conflicts.get(id)) && entries.get(path) === e
+    },
     all: (): Iterable<Held> => entries.values(),
     big: (): ReadonlyMap<string, ReadonlyMap<string, number>> => big,
     upload,

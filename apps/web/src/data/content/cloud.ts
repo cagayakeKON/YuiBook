@@ -11,7 +11,7 @@ export interface CloudFiles {
   /** 清理已同步的内容前，先在同步锁内读齐其他设备的记录。 */
   forCleanup?(bookId: string | null, job: () => Promise<void>): Promise<void>
   /** 不下载、边下边听的地址 */
-  listen(path: string): Promise<string | null>
+  listen(path: string, localSize?: number): Promise<string | null>
 }
 const NONE: CloudFiles = { need: async () => undefined, under: () => [], has: () => false, freshen: async () => undefined, listen: async () => null }
 export let cloud: CloudFiles = NONE

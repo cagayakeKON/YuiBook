@@ -3,7 +3,7 @@ import type { Sound } from '../../engine/playback.ts'
 /** 录音可能有几百 MB。只保留正在播的和刚打开的，换掉的地址交还浏览器。 */
 export function createRecordingUrls(active: () => string | undefined) {
   const cache = new Map<string, Sound['url']>()
-  const blobs = new Map<string, Blob>()
+  const blobs = new Map<string, { data: Blob; online?: () => Promise<string | null> }>()
   const stale = new Set<string>()
   const release = (url: Sound['url']) => {
     if (typeof url === 'string' && url.startsWith('blob:')) {
@@ -23,12 +23,13 @@ export function createRecordingUrls(active: () => string | undefined) {
   const expire = () => clear((key, url) => stale.has(key) && (url === null || (typeof url === 'string' && !url.startsWith('blob:'))))
   return {
     // 原生播放器直接切片读取原始 Blob，避免 fetch 对象地址又读一遍整本录音。
-    localUrl(data: Blob) {
+    localUrl(data: Blob, online?: () => Promise<string | null>) {
       const url = URL.createObjectURL(data)
-      blobs.set(url, data)
+      blobs.set(url, { data, online })
       return url
     },
-    blob: (url: string) => blobs.get(url),
+    blob: (url: string) => blobs.get(url)?.data,
+    online: async (url: string) => (await blobs.get(url)?.online?.()) ?? null,
     get(key: string, load: () => Promise<string | null>): Sound['url'] {
       expire()
       const known = cache.get(key)

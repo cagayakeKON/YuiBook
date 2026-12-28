@@ -51,12 +51,15 @@ describe('P0-2 原生上传游标连续性与同长度并发修改保护', () =>
     expect(ok1).toBe(true)
     expect(sync.seen()).toBe(100)
     expect(await filesDb.unsent.get(unsentId('files', path))).toBeUndefined()
+    expect(await sync.canStreamCopy(path, v1.length)).toBe(true)
+    expect(await sync.canStreamCopy(path, v1.length + 1)).toBe(false)
 
     // 2. 上传期间本机被替换为“同长度不同内容”的新版本 v2 -> 提交旧上传不得清除新的 unsent
     const v2 = new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9])
     await filesDb.files.put({ path, data: v2.buffer, type: 'audio/mpeg' })
     const u2 = unsentOf('files', path)
     await filesDb.unsent.put(u2)
+    expect(await sync.canStreamCopy(path, v2.length)).toBe(false)
     const ok2 = await sync.commitNativeUpload(path, {
       seq: 101,
       from: 100,
@@ -70,5 +73,6 @@ describe('P0-2 原生上传游标连续性与同长度并发修改保护', () =>
     expect(sync.seen()).toBe(101)
     // 但新的 unsent u2 必须完整保留，不能被旧上传误清
     expect((await filesDb.unsent.get(unsentId('files', path)))?.mark).toBe(u2.mark)
+    expect(await sync.canStreamCopy(path, v2.length)).toBe(false)
   })
 })

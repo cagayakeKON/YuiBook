@@ -1,3 +1,4 @@
+import { PART, partHashOf } from '@yuibook/shared'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter } from 'react-router'
@@ -5,8 +6,11 @@ import { RouterProvider } from 'react-router/dom'
 import { Alerts } from '../app/Alerts.tsx'
 import { Problem, reportRenderError } from '../app/Problem.tsx'
 import { Providers } from '../app/Providers.tsx'
+import { Files } from '../data/content/files.ts'
 import { createContentStore } from '../data/content/index.ts'
 import { cleanup, contentStore, explainTable, flushLastPages, keepLastPage, lastPageOf, ledger, soundTable } from '../data/index.ts'
+import { createCloudTable } from '../data/sync/cloudTable.ts'
+import { createFileSync } from '../data/sync/files.ts'
 import { useCloud } from '../data/sync/index.ts'
 import { diagnostics, report } from '../diagnostics.ts'
 import { queue } from '../engine/queue/index.ts'
@@ -19,9 +23,11 @@ import { StoredCard, StoredContent } from '../features/settings/StoredContent.ts
 import { UsageSettings } from '../features/settings/UsageSettings.tsx'
 import { useUsage } from '../features/settings/useUsage.ts'
 import { startI18n } from '../i18n/index.ts'
+import { createAudio } from '../platform/web/audio.ts'
 import { ids } from '../testids.ts'
 import { closeToast, Toaster, toast } from '../ui/Toast.tsx'
 import { useWidth } from '../ui/useWidth.ts'
+import { wavOf } from './narrate.ts'
 
 export async function workerFailure() {
   const url = URL.createObjectURL(new Blob(['onmessage = () => { throw Error("unexpected") }'], { type: 'text/javascript' }))
@@ -50,6 +56,73 @@ export async function roundTrip() {
     await store.remove([path])
     return { type: data.type, bytes: [...new Uint8Array(await data.arrayBuffer())], readBack: [...new Uint8Array(await response.arrayBuffer())], removed: !(await store.has(path)) }
   } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+export async function downloadedRecording() {
+  const sw = navigator.serviceWorker
+  await sw.register('/test-sw.js')
+  await sw.ready
+  if (!sw.controller) await new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true }))
+  const name = 'browser-audio'
+  const db = new Files(name, { fromServer: true })
+  const table = createCloudTable('browser-audio-cloud')
+  const path = 'books/a/audio/1.wav'
+  const file = wavOf(new Float32Array(540 * 8000))
+  const chunks = new Map<string, Uint8Array<ArrayBuffer>>()
+  const parts: string[] = []
+  for (let at = 0; at < file.size; at += PART) {
+    const bytes = new Uint8Array(await file.slice(at, at + PART).arrayBuffer())
+    const hash = await partHashOf(bytes)
+    chunks.set(hash, bytes)
+    parts.push(hash)
+  }
+  await table.putFiles([{ path, mine: 0, seq: 1, file: { type: file.type, size: file.size, parts } }])
+  const unexpected = () => {
+    throw new Error('unexpected')
+  }
+  const sync = createFileSync(
+    db,
+    table,
+    {
+      pull: unexpected,
+      save: unexpected,
+      drop: unexpected,
+      putPart: unexpected,
+      getPart: async (hash) => chunks.get(hash) ?? unexpected(),
+    },
+    {
+      isLive: () => true,
+      isUsed: () => true,
+      keepsMine: unexpected,
+      onArrive: () => undefined,
+      onChange: () => undefined,
+    },
+  )
+  await sync.need([path])
+  db.close()
+  const store = createContentStore(name)
+  const data = await store.file(path)
+  const url = await store.audioUrl({ id: 'a', sample: false }, 'audio/1.wav')
+  if (!data || !url) throw new Error('content.missing')
+  let streamed = false
+  const audio = createAudio(
+    () => data,
+    async () => {
+      streamed = true
+      return '/test.wav'
+    },
+  )
+  try {
+    for (const [n, hash] of parts.entries()) {
+      const bytes = new Uint8Array(await data.slice(n * PART, (n + 1) * PART).arrayBuffer())
+      if ((await partHashOf(bytes)) !== hash) throw new Error('chunk mismatch')
+    }
+    await audio.play(url, 451, 1, { category: 'recording' })
+    return { type: data.type, size: data.size, time: Math.floor(audio.time()), streamed }
+  } finally {
+    audio.pause()
     URL.revokeObjectURL(url)
   }
 }

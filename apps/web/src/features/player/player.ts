@@ -58,7 +58,7 @@ export const onPlaybackContext = (listener: () => void): (() => void) => {
   return () => void contextListeners.delete(listener)
 }
 
-const audio = createPlatformAudio(() => player.getState().bookId, urls.blob)
+const audio = createPlatformAudio(() => player.getState().bookId, urls.blob, urls.online)
 /** 点了按钮、声音还要等一会儿才有的，在点的那一下先叫它，不然 iPad 不让出声 */
 export const holdAudio = (): void => audio.hold()
 /** 还在连续播放这本书，才往后做 */

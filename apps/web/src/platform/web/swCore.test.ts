@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import {
   activateCaches,
   attachServiceWorker,
+  audioResponse,
   coordinateWindows,
   coreCacheName,
   dictCacheName,
@@ -132,6 +133,39 @@ function createHarness(manifest: SwManifest, fetchImpl: (input: RequestInfo | UR
 }
 
 const okResponse = (body: string, headers: Record<string, string> = {}) => new Response(body, { status: 200, headers })
+test('本机录音支持试读、尾部索引和跳转，不能写入静态缓存', async () => {
+  const file = new Blob(['0123456789'], { type: 'audio/mp4' })
+  for (const [range, content, result] of [
+    [null, '0123456789', null],
+    ['bytes=0-1', '01', 'bytes 0-1/10'],
+    ['bytes=-3', '789', 'bytes 7-9/10'],
+    ['bytes=5-', '56789', 'bytes 5-9/10'],
+    ['bytes=8-20', '89', 'bytes 8-9/10'],
+  ] as const) {
+    const res = audioResponse(file, range)
+    expect(res.status).toBe(range ? 206 : 200)
+    expect(res.headers.get('content-type')).toBe('audio/mp4')
+    expect(res.headers.get('content-range')).toBe(result)
+    expect(res.headers.get('content-length')).toBe(String(content.length))
+    expect(isCacheableResponse(res)).toBe(false)
+    expect(await res.text()).toBe(content)
+  }
+  for (const range of ['bytes=10-', 'bytes=9-3', 'bytes=-0', 'bytes=0-2,5-8']) {
+    const res = audioResponse(file, range)
+    expect(res.status).toBe(416)
+    expect(res.headers.get('content-range')).toBe('bytes */10')
+  }
+})
+
+test('本机录音地址不转发网络，也不接受页面导航或没有窗口的请求', async () => {
+  const sw = createHarness(MANIFEST, async () => okResponse('unexpected'))
+  const request = new Request(`${ORIGIN}/__yuibook_audio/token`)
+  expect((await sw.runFetch(request)).response?.status).toBe(404)
+  Object.defineProperty(request, 'destination', { value: 'audio' })
+  expect((await sw.runFetch(request)).response?.status).toBe(404)
+  expect(sw.scope.fetch).not.toHaveBeenCalled()
+  expect(sw.stores.size).toBe(0)
+})
 test('未确认或摘要不符的候选版不能安装，也不会删除当前版', async () => {
   const h = createHarness({ ...MANIFEST, confirmed: true }, async (input) => okResponse(keyOf(input) === '/yuibook-update.json' ? JSON.stringify({ webVersion: '1', webBuildId: 'v1', entry: '/assets/index-1.js', entrySha256: 'bad', swSha256: 'bad' }) : 'body'))
   await h.caches.open(coreCacheName('old'))

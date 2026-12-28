@@ -77,6 +77,30 @@ test('录音还在云端：封面角上能下载，不下载也能听；下载�
   const before = (await other.heard()).length
   await reader.toggleSound()
   await expect.poll(async () => (await other.heard()).slice(before).join()).toMatch(/^录音 /)
+  await reader.toggleSound()
+
+  // 恢复网络，两种本机地址都被媒体后端拒绝时，已下载的录音仍可从本账号在线播放。
+  await other.page.context().unroute('**/api/**')
+  await other.page.evaluate(() => {
+    const play = Audio.prototype.play
+    const attempts: string[] = []
+    Object.assign(window, { attempts })
+    Audio.prototype.play = function () {
+      if (this.src.startsWith('data:')) return play.call(this)
+      if (this.src.startsWith('blob:') || new URL(this.src).pathname.startsWith('/__yuibook_audio/')) {
+        attempts.push('local')
+        return Promise.reject(new DOMException('test', 'NotSupportedError'))
+      }
+      attempts.push(new URL(this.src).pathname)
+      return play.call(this)
+    }
+  })
+  const heard = (await other.heard()).length
+  await reader.toggleSound()
+  await expect.poll(async () => (await other.heard()).slice(heard).join()).toMatch(/^录音 /)
+  const attempts = await other.page.evaluate(() => (window as Window & { attempts?: string[] }).attempts)
+  expect(attempts?.[0]).toBe('local')
+  expect(attempts?.at(-1)).toMatch(/^\/api\/files\/listen\//)
   await close()
 })
 test('下载到一半断了：变红，点一下接着下，不从头来', async ({ app, browser }) => {

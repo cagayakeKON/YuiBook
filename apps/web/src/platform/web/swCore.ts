@@ -21,6 +21,7 @@ export interface SwExtendableEvent {
 
 export interface SwFetchEvent {
   readonly request: Request
+  readonly clientId?: string
   respondWith(response: Promise<Response> | Response): void
 }
 
@@ -32,6 +33,7 @@ export interface SwMessageEvent {
 }
 
 export interface SwClients {
+  get?(id: string): Promise<SwWindow | undefined>
   matchAll?(options: { type: 'window'; includeUncontrolled: boolean }): Promise<SwWindow[]>
   claim(): Promise<void>
 }
@@ -275,6 +277,47 @@ export async function coordinateWindows(scope: SwScope, manifest: SwManifest, ow
   }
 }
 
+/** 只向发起播放的窗口借用当前录音。地址不含书号和文件名，Worker 重启后也不用恢复映射。 */
+async function localAudio(scope: SwScope, event: SwFetchEvent, path: string): Promise<Response> {
+  const client = event.clientId && (await scope.clients.get?.(event.clientId))
+  if (!client) return new Response(null, { status: 404 })
+  const file = await new Promise<Blob | null>((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    const finish = (data: unknown) => {
+      clearTimeout(timer)
+      port1.close()
+      resolve(data instanceof Blob ? data : null)
+    }
+    const timer = setTimeout(() => finish(null), 3000)
+    port1.onmessage = ({ data }) => finish(data)
+    port1.onmessageerror = () => finish(null)
+    try {
+      client.postMessage({ type: 'yuibook-audio', path }, [port2])
+    } catch {
+      finish(null)
+    }
+  })
+  if (!file) return new Response(null, { status: 404 })
+  return audioResponse(file, event.request.headers.get('range'))
+}
+
+export function audioResponse(file: Blob, range: string | null) {
+  const { size, type } = file
+  const [, a, b] = /^bytes=(\d*)-(\d*)$/i.exec(range ?? '') ?? []
+  const from = a ? Number(a) : b ? Math.max(0, size - Number(b)) : 0
+  const to = a && b ? Math.min(size, Number(b) + 1) : size
+  const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes', 'Content-Type': type.startsWith('audio/') ? type : 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' })
+  if (range !== null) {
+    if ((!a && !b) || from >= to) {
+      headers.set('Content-Range', `bytes */${size}`)
+      return new Response(null, { status: 416, headers })
+    }
+    headers.set('Content-Range', `bytes ${from}-${to - 1}/${size}`)
+  }
+  headers.set('Content-Length', String(to - from))
+  return new Response(file.slice(from, to).stream(), { status: range === null ? 200 : 206, headers })
+}
+
 export function attachServiceWorker(scope: SwScope, manifest: SwManifest): void {
   let switching: Promise<boolean> | undefined
   let previous: { windows: Set<string>; caches: string[] } | undefined
@@ -318,6 +361,10 @@ export function attachServiceWorker(scope: SwScope, manifest: SwManifest): void 
     }
     if (url.origin !== scope.location.origin) return
     const { pathname } = url
+    if (pathname.startsWith('/__yuibook_audio/')) {
+      event.respondWith(request.destination === 'audio' ? localAudio(scope, event, pathname) : new Response(null, { status: 404 }))
+      return
+    }
     if (isBypassedPath(pathname) || isPrivateRequest(request)) return
 
     if (request.mode === 'navigate') {

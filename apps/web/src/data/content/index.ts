@@ -82,7 +82,7 @@ export interface ContentStore {
   /** 同一次导入的原文件和目录一起提交，失败时旧版本仍可用。 */
   putImport(id: string, file: Blob, outline: Outline, signal?: AbortSignal): Promise<void>
   /** 录音的地址，可以直接交给播放器 */
-  audioUrl(book: { id: string; sample: boolean }, file: string, localUrl?: (data: Blob) => string): Promise<string | null>
+  audioUrl(book: { id: string; sample: boolean }, file: string, localUrl?: (data: Blob, online: () => Promise<string | null>) => string): Promise<string | null>
 }
 
 const SAMPLES = `${import.meta.env?.BASE_URL ?? '/'}samples`
@@ -196,7 +196,9 @@ export function createContentStore(name: string, readSample: (path: string) => P
         const path = `books/${book.id}/${file}`
         const found = await blob(path)
         // 没有下载的，边下边听
-        return found ? localUrl(found) : cloud.listen(path)
+        if (!found) return cloud.listen(path)
+        const session = cloud
+        return localUrl(found, async () => (session === cloud ? session.listen(path, found.size) : null))
       }
       return book.sample ? `${SAMPLES}/${book.id}/${file}` : null
     },

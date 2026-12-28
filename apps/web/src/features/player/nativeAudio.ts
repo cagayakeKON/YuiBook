@@ -90,8 +90,8 @@ export function decidePendingProgressMerge(pending: { bookId: string; sentenceId
  * 在 Android APK 环境下，用 Media3 YuiBookPlaybackService 作为统一播放与发声引擎；
  * 在普通浏览器与 iPad 下回退为标准 <audio>。
  */
-export function createPlatformAudio(currentBookId: () => string | null, localRecording: (url: string) => Blob | undefined): AudioPlayer {
-  if (!hasNativePlayer()) return createAudio()
+export function createPlatformAudio(currentBookId: () => string | null, localRecording: (url: string) => Blob | undefined, online?: (url: string) => Promise<string | null>): AudioPlayer {
+  if (!hasNativePlayer()) return createAudio(localRecording, online)
 
   let position = 0
   let ended = false

@@ -24,6 +24,28 @@ test('本机录音通过 IndexedDB 往返，文件类型、字节和播放地址
   expect(await run(page, 'roundTrip')).toEqual({ type: 'audio/mpeg', bytes: [0, 29, 255], readBack: [0, 29, 255], removed: true })
 })
 
+test('分三段下载录音，重开数据库后逐段核对并从第 451 秒播放', async ({ page, browserName }) => {
+  const result = await run(page, 'downloadedRecording')
+  expect(result).toMatchObject({ type: 'audio/wav', size: 8640044, time: 451 })
+  if (browserName === 'chromium') expect(result).toMatchObject({ streamed: false })
+})
+
+test('对象地址被拒绝时先走本机分段，媒体后端仍不支持时才联网', async ({ page, browserName }) => {
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.startsWith('blob:')) return Promise.reject(new DOMException('test', 'NotSupportedError'))
+      return play.call(this)
+    }
+  })
+  const response = page.waitForResponse((res) => res.url().includes('/__yuibook_audio/') && res.status() === 206 && res.fromServiceWorker())
+  if (browserName === 'chromium') await page.route('**/test.wav', (route) => route.abort())
+  const result = await run(page, 'downloadedRecording')
+  expect(result).toMatchObject({ time: 451 })
+  if (browserName === 'chromium') expect(result).toMatchObject({ streamed: false })
+  expect((await response).headers()['cache-control']).toContain('no-store')
+})
+
 test('写入重试异步失败后保留对话框，再次成功才关闭', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', (error) => errors.push(error))

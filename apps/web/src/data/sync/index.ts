@@ -299,7 +299,7 @@ function begin(): void {
         if (active !== rows || stopped) throw new ServerTrouble('signedOut')
         await job()
       }),
-    async listen(path) {
+    async listen(path, localSize) {
       const server = serverHere()
       await fileSync.ready()
       // 已下载的录音在 audioUrl 直接用本机文件。Web 播放器不能加请求头，不把会话放进网址；
@@ -308,6 +308,7 @@ function begin(): void {
         const nativeReady = await hasNativeSessionFor(server, SPACE).catch(() => false)
         if (!nativeReady) return null
       }
+      if (localSize !== undefined && !(await fileSync.canStreamCopy(path, localSize))) return null
       if (stopped || server !== serverHere() || movedElsewhere()) return null
       const found = fileSync.find(path)
       return found?.file ? serverUrl(`/api/files/listen/${me.id}/${found.seq}`) : null

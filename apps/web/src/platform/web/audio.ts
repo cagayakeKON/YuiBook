@@ -1,4 +1,4 @@
-import { attempt, fallback } from '../../errors.ts'
+import { attempt, fallback, handleFailure } from '../../errors.ts'
 import type { AudioPlayer } from '../types.ts'
 
 const optional = { area: 'player', code: 'app.capability', level: 'warning', recovering: true } as const
@@ -7,17 +7,46 @@ const optional = { area: 'player', code: 'app.capability', level: 'warning', rec
 const SILENCE = 'data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='
 
 /** 全应用只有一个播放器，不会两个声音叠在一起 */
-export function createAudio(): AudioPlayer {
+export function createAudio(local?: (url: string) => Blob | undefined, online?: (url: string) => Promise<string | null>): AudioPlayer {
   const el = new Audio()
   el.preload = 'auto'
   let used = false
   let turn = 0
+  let starting = false
+  let route: { url: string; path: string } | undefined
+  const sw = local && typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
+  sw?.addEventListener('message', (event) => {
+    if (!sw.controller || event.source !== sw.controller || event.data?.type !== 'yuibook-audio') return
+    if (!route || route.path !== event.data.path) return
+    const data = local?.(route.url)
+    event.ports[0]?.postMessage(data ?? null)
+  })
   const broken = new Set<(cause?: unknown) => void>()
   const notify = (cause?: unknown) => {
     turn++
     for (const listener of broken) listener(cause)
   }
-  el.addEventListener('error', () => notify(el.error))
+  // 启动失败由 play() 的拒绝处理。不要让同一次 error 事件中断备用地址的尝试。
+  el.addEventListener('error', () => {
+    if (!starting && el.error) notify(el.error)
+  })
+  function start(url: string, from: number, rate: number) {
+    const { href, origin, protocol } = new URL(url, location.href)
+    if (el.src !== href || el.error) {
+      const away = /^https?:$/.test(protocol) && origin !== location.origin ? 'use-credentials' : null
+      if (el.crossOrigin !== away) el.crossOrigin = away
+      el.src = url
+    }
+    el.playbackRate = rate
+    el.onloadedmetadata = null
+    if (el.readyState >= 1) el.currentTime = from
+    else
+      el.onloadedmetadata = () => {
+        el.onloadedmetadata = null
+        el.currentTime = from
+      }
+    return el.play()
+  }
   return {
     hold() {
       if (used) return
@@ -26,30 +55,45 @@ export function createAudio(): AudioPlayer {
         if (result.ok) used = true
       })
     },
-    async play(url, from, rate) {
-      turn++
-      const { href, origin, protocol } = new URL(url, location.href)
-      if (el.src !== href) {
-        // 另一个网址上的同步服务器要带着登录去听。本机的和这个网站自己的不用
-        const away = /^https?:$/.test(protocol) && origin !== location.origin ? 'use-credentials' : null
-        if (el.crossOrigin !== away) el.crossOrigin = away
-        el.src = url
+    async play(url, from, rate, meta) {
+      const mine = ++turn
+      starting = true
+      if (route?.url !== url || !sw?.controller) route = undefined
+      const recording = meta?.category === 'recording' && url.startsWith('blob:') && local?.(url)
+      const playLocal = async (source: string) => {
+        try {
+          await start(source, from, rate)
+          return null
+        } catch (error) {
+          if (mine !== turn || !recording || !(error instanceof DOMException && error.name === 'NotSupportedError')) throw error
+          return error
+        }
       }
-      el.playbackRate = rate
-      if (el.readyState >= 1) el.currentTime = from
-      else
-        el.addEventListener(
-          'loadedmetadata',
-          () => {
-            el.currentTime = from
-          },
-          { once: true },
-        )
-      await el.play()
-      used = true
-      // 换了录音时，开始播放的一瞬间可能还在开头
-      if (Math.abs(el.currentTime - from) > 0.5) el.currentTime = from
-      el.playbackRate = rate
+      try {
+        // 同一录音已通过本机分段播放，跳句时沿用当前地址。
+        let failure = await playLocal(route?.path ?? url)
+        if (mine !== turn) return
+        if (failure && !route && sw?.controller) {
+          handleFailure(failure, optional)
+          route = { url, path: `/__yuibook_audio/${crypto.randomUUID()}` }
+          failure = await playLocal(route.path)
+        }
+        if (mine !== turn) return
+        if (failure) {
+          route = undefined
+          const remote = online && navigator.onLine !== false && (await online(url))
+          if (mine !== turn) return
+          if (!remote) throw failure
+          handleFailure(failure, { area: 'player', code: 'playback.failed', level: 'warning', recovering: true })
+          await start(remote, from, rate)
+        }
+        if (mine !== turn) return
+        used = true
+        if (Math.abs(el.currentTime - from) > 0.5) el.currentTime = from
+        el.playbackRate = rate
+      } finally {
+        if (mine === turn) starting = false
+      }
     },
     resume() {
       if (!el.paused) return
@@ -60,6 +104,8 @@ export function createAudio(): AudioPlayer {
     },
     pause() {
       turn++
+      starting = false
+      el.onloadedmetadata = null
       el.pause()
     },
     seek(at) {
