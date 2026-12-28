@@ -13,7 +13,10 @@ import { reader, useReader } from './store.ts'
 const Root = styled('header')({
   position: 'absolute',
   zIndex: 3,
-  top: `calc(8px + ${SAFE_TOP})`,
+  '--header-inset': SAFE_TOP,
+  // 64px 书眉里的 24px 图标上下各留 20px，沉浸时用其中 16px 容纳挖孔。
+  '[data-reader-stage][data-immersive] &': { '--header-inset': `max(0px, calc(var(--cutout-top, ${SAFE_TOP}) - 16px))` },
+  top: 'calc(8px + var(--header-inset))',
   left: 0,
   right: 'var(--panel)',
   height: 64,
@@ -40,7 +43,7 @@ const Root = styled('header')({
   '&[data-over][data-image] > .start, &[data-over=all][data-image] > .end': { background: '#000000b3' },
   // 封面整张放在中间，按钮在它两边的浅底上
   '&[data-over=beside]': { '--button-bg': role('surface') },
-  '&[data-scroll]': { top: 0, height: `calc(64px + ${SAFE_TOP})`, padding: `${SAFE_TOP} 14px 0 8px`, background: role('surface'), '&[data-over]': { background: 'none' } },
+  '&[data-scroll]': { top: 0, height: 'calc(64px + var(--header-inset))', padding: 'var(--header-inset) 14px 0 8px', background: role('surface'), '&[data-over]': { background: 'none' } },
   // 往下滚时，正文到书眉下面慢慢变淡，不把一行字切成两半
   '&[data-flow]:not([data-over])::after': fadeBelow(role('surface')),
   '&[data-calm]': { opacity: 0, '& > div': { pointerEvents: 'none' } },

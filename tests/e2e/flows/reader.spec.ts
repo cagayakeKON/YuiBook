@@ -679,6 +679,10 @@ test.describe('怎么看着舒服', () => {
 test.describe('翻页和滚动自己选', () => {
   test('安卓隐藏系统栏仅在阅读时生效，重开记住本机偏好', async ({ app, page }) => {
     await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.setProperty('--safe-top', '38px')
+        document.documentElement.style.setProperty('--cutout-top', '28px')
+      })
       Object.assign(window, {
         Capacitor: {
           getPlatform: () => 'android',
@@ -695,10 +699,16 @@ test.describe('翻页和滚动自己选', () => {
     const reader = await app.openBook('yume')
     const toggle = page.getByTestId(ids.reader.hideSystemBars)
     const root = page.locator('html')
+    const header = reader.root.locator('[data-reader-header]')
+    const barY = () => header.evaluate((el) => el.getBoundingClientRect().bottom)
+    const initial = await barY()
     await reader.openSettings()
     await expect(toggle).not.toBeChecked()
     await toggle.click()
     await expect(root).toHaveAttribute('data-bars-hidden', 'true')
+    await expect.poll(barY).toBe(initial - 26)
+    await root.evaluate((el) => el.style.setProperty('--cutout-top', '0px'))
+    await expect.poll(barY).toBe(initial - 38)
     await reader.settings.close.click()
     await reader.back.click()
     await expect(root).toHaveAttribute('data-bars-hidden', 'false')
@@ -708,6 +718,7 @@ test.describe('翻页和滚动自己选', () => {
     await expect(toggle).toBeChecked()
     await toggle.click()
     await expect(root).toHaveAttribute('data-bars-hidden', 'false')
+    await expect.poll(barY).toBe(initial)
   })
 
   test('按键滚动始终避开状态栏和手势条，按可读高度翻屏', async ({ app, page }) => {

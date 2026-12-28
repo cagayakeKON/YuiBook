@@ -489,6 +489,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
       <Stage
         ref={stageRef}
         data-reader-stage=""
+        data-immersive={immersive ? '' : undefined}
         data-beside={beside ? '' : undefined}
         data-playback={playing ? 'playing' : 'paused'}
         data-no-tap={sentenceAction === 'none' || undefined}

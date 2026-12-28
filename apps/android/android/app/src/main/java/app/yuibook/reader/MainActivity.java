@@ -38,6 +38,7 @@ public class MainActivity extends BridgeActivity {
     private static final int MIN_WEBVIEW_MAJOR = 123;
 
     private volatile int lastSystemTop = 0;
+    private int lastCutoutTop = 0;
     private volatile int lastSystemBottom = 0;
     private volatile int lastSystemLeft = 0;
     private volatile int lastSystemRight = 0;
@@ -123,6 +124,7 @@ public class MainActivity extends BridgeActivity {
                     boolean imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
 
                     lastSystemTop = bars.top;
+                    lastCutoutTop = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout()).top;
                     lastSystemBottom = bars.bottom;
                     lastSystemLeft = bars.left;
                     lastSystemRight = bars.right;
@@ -179,6 +181,7 @@ public class MainActivity extends BridgeActivity {
             controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
             controller.show(WindowInsetsCompat.Type.systemBars());
         }
+        ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
     }
 
     @Override
@@ -218,6 +221,7 @@ public class MainActivity extends BridgeActivity {
             Locale.US,
             "(function(){var r=document.documentElement;if(!r)return;"
                 + "r.style.setProperty('--safe-top','%.2fpx');"
+                + "r.style.setProperty('--cutout-top','%.2fpx');"
                 + "r.style.setProperty('--safe-bottom','%.2fpx');"
                 + "r.style.setProperty('--safe-left','%.2fpx');"
                 + "r.style.setProperty('--safe-right','%.2fpx');"
@@ -225,6 +229,7 @@ public class MainActivity extends BridgeActivity {
                 + "window.dispatchEvent(new CustomEvent('native-insets',{detail:{imeVisible:%s,imeHeightCss:%.2f,safeTop:%.2f,safeBottom:%.2f}}));"
                 + "})();",
             topCss,
+            lastCutoutTop / density,
             bottomCss,
             leftCss,
             rightCss,
