@@ -209,32 +209,27 @@ test('桌面设置保持横向比例，平板和矮窗口的两栏仍能独立�
 })
 
 test('设置里换一类，内容滑进来的时候，弹窗外框不会多出滚动条', async ({ page }) => {
+  // 在面板挂载前就停住首帧，避免 WebKit 忙时在两次采样间播完 0.24 秒的动画。
+  await page.addStyleTag({ content: `[data-testid="${ids.settings.dialog}"] main > div { animation-play-state: paused !important }` })
   await run(page, 'mountSettings')
   const sections = page.getByTestId(ids.settings.section)
+  const body = page.getByTestId(ids.settings.dialog).locator('main > div')
   await expect(sections).toHaveCount(7)
   // 打开时就在第一类，所以从最后一类往回点，每一下都真的换了
   for (const section of (await sections.all()).reverse()) {
-    // 动画只有 0.24 秒，停在刚开始、内容最靠下的那一刻再看
-    const frame = await section.evaluate(async (button: HTMLElement) => {
-      const previous = new Set(document.getAnimations())
-      button.click()
-      // WebKit 不一定在点击后的第一帧提交面板。只观察本次切换新建的入场动画。
-      const start = performance.now()
-      let moving: Animation[]
-      do {
-        await new Promise<void>((done) => requestAnimationFrame(() => done()))
-        moving = document.getAnimations().filter((a) => !previous.has(a) && a instanceof CSSAnimation && a.animationName === 'enter')
-      } while (!moving.length && performance.now() - start < 1500)
-      for (const animation of moving) {
-        animation.pause()
-        animation.currentTime = 0
-      }
-      const paper = button.closest('.MuiDialog-paper')
+    // 结束旧面板的动画，确保下面观察到的是本次切换的首帧。
+    await body.evaluate((panel) => {
+      for (const animation of panel.getAnimations()) animation.finish()
+    })
+    await section.click()
+    await expect(section).toHaveAttribute('aria-current', 'true')
+    const frame = await body.evaluate((panel) => {
+      const slides = panel.getAnimations().some((a) => a instanceof CSSAnimation && a.animationName === 'enter' && a.currentTime === 0)
+      const paper = panel.closest('.MuiDialog-paper')
       if (!paper) throw Error('paper')
       const scrolls = ['auto', 'scroll'].includes(getComputedStyle(paper).overflowY) && paper.scrollHeight > paper.clientHeight
-      for (const animation of moving) animation.finish()
-      return { slides: moving.length > 0, scrolls }
+      return { slides, scrolls }
     })
-    expect(frame).toEqual({ slides: true, scrolls: false })
+    expect(frame, (await section.getAttribute('data-id')) ?? '').toEqual({ slides: true, scrolls: false })
   }
 })
