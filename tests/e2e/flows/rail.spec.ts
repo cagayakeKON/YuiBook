@@ -100,6 +100,8 @@ test('宽屏内容区只有一份预览，深浅、主题色和解释语言即�
   await expect(preview).toContainText(dreamPreview.meanings.en)
   expect(services.urls).toEqual([])
   await app.settings.section('look').press('ArrowLeft')
+  await expect(app.settings.section('updates')).toBeFocused()
+  await app.settings.section('updates').press('ArrowLeft')
   await expect(app.settings.section('diagnostics')).toBeFocused()
   await app.settings.section('diagnostics').press('ArrowLeft')
   await expect(app.settings.section('stored')).toHaveAttribute('aria-current', 'true')

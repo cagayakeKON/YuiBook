@@ -160,7 +160,7 @@ test('云端余量低只提醒，离线显示未知，恢复后可核实', async
   await app.account.cloud.click()
   await expect(app.account.notice).toContainText(text('account', 'cloud.near'))
   await expect(app.account.notice).not.toContainText(text('account', 'cloud.fullLead'))
-  await expect(app.account.cloudUsed).toContainText('还可用')
+  await expect(app.account.cloudUsed).toContainText(text('account', 'cloud.left', { size: '1 GB' }))
   await app.settings.back.click()
   used = -1
   await app.account.cloud.click()
@@ -168,7 +168,7 @@ test('云端余量低只提醒，离线显示未知，恢复后可核实', async
   await expect(app.account.notice).toHaveCount(0)
   used = 17
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await expect(app.account.cloudUsed).toContainText('还可用')
+  await expect(app.account.cloudUsed).toContainText(text('account', 'cloud.left', { size: '3 GB' }))
   await expect(app.account.notice).toHaveCount(0)
   await close()
 })

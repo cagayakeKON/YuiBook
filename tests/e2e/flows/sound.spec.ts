@@ -190,7 +190,7 @@ test.describe('收藏里一次只念一条', () => {
     await app.start('/favorites')
     const f = app.favorites
     const named = (root: Locator) => root.locator('button,[role=menuitem]').evaluateAll((list) => list.map((el) => (el as HTMLElement).dataset.testid ?? ''))
-    const { menuSelect, menuCopyAll, menuTags, mine, clearSamples, menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
+    const { menuSelect, menuCopyAll, menuTags, mine, clearSamples, menuDetails, menuReview, menuEdit, menuTag, menuCopy, menuGoTo, menuRemove, pickExit, pickAll, pickTag, pickCopy, pickRemove } = ids.favorites
     // 列表以外能按的，一样样都认得
     const head = new Set(await named(f.root.locator('header')))
     const { kind, filter, sort, conceal, display, searchOpen, more, add } = ids.favorites
@@ -202,7 +202,7 @@ test.describe('收藏里一次只念一条', () => {
     await page.keyboard.press('Escape')
     await f.item('瓜実顔').click({ button: 'right' })
     await expect(f.menuItem('Details')).toBeVisible()
-    expect(await named(page.getByRole('menu'))).toEqual([menuDetails, menuEdit, menuTag, menuCopy, menuGoTo, menuSelect, menuRemove])
+    expect(await named(page.getByRole('menu'))).toEqual([menuDetails, menuReview, menuEdit, menuTag, menuCopy, menuGoTo, menuSelect, menuRemove])
     await f.menuItem('Select').click()
     await expect(f.pick.count).toContainText('1')
     expect((await named(f.pick.bar)).filter((id) => id !== searchOpen && id !== filter).sort()).toEqual([pickExit, pickAll].sort())
