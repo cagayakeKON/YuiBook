@@ -40,7 +40,7 @@ const Body = styled('div')({
   '& > footer': { display: 'flex', justifyContent: 'flex-end', '& button': { minHeight: 44 } },
 })
 const Lead = styled('div')({ overflow: 'hidden auto', overscrollBehavior: 'contain', maxHeight: '28dvh', padding: '2px 6px 4px', fontSize: size(17), lineHeight: 1.65, overflowWrap: 'anywhere', '& > div:first-of-type': { paddingLeft: 12, borderLeft: `3px solid ${role('primary')}` } })
-const Grip = styled('div')({ touchAction: 'none', paddingTop: 12, position: 'relative', '&::before': { content: '""', position: 'absolute', left: 'calc(50% - 18px)', top: 7, width: 36, height: 4, borderRadius: 4, background: role('outline-variant') } })
+const Grip = styled('div')({ touchAction: 'none', paddingTop: 12, position: 'relative', '&::before': { content: '""', position: 'absolute', left: 'calc(50% - 18px)', top: 7, width: 36, height: 4, borderRadius: corner.joint, background: role('outline-variant') } })
 const Quote = styled('div')({})
 const Text = styled('div')({ fontWeight: 550 })
 

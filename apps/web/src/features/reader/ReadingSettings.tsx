@@ -39,7 +39,7 @@ const Root = styled(Floating)({
     borderRadius: `${corner.outer}px ${corner.outer}px 0 0`,
     border: 0,
     '& header': { touchAction: 'none', userSelect: 'none' },
-    '& header::before': { content: '""', position: 'absolute', inset: '8px auto auto calc(50% - 18px)', width: 36, height: 4, borderRadius: 4, background: role('outline-variant') },
+    '& header::before': { content: '""', position: 'absolute', inset: '8px auto auto calc(50% - 18px)', width: 36, height: 4, borderRadius: corner.joint, background: role('outline-variant') },
   },
 })
 /** 不跟着滚的一块：标题、分类，还有正在调的样子 */
@@ -189,12 +189,12 @@ const Diagram = styled('span')({
   width: 22,
   height: 30,
   border: '1.5px solid',
-  borderRadius: 4,
+  borderRadius: corner.joint,
   '&::before': { content: '""', position: 'absolute', inset: 3, background: 'repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px)', opacity: 0.45 },
   '&::after': { content: '""', position: 'absolute', inset: '50% 0 0', background: 'currentColor', borderRadius: '0 0 2px 2px' },
   '&[data-mode=card]::after': { inset: '0 0 0 34%', borderRadius: '2px' },
   '&[data-mode=peek]::after': { inset: '70% 0 0' },
-  '&[data-mode=inline]::after': { inset: '35% 2px 39%', borderRadius: 2 },
+  '&[data-mode=inline]::after': { inset: '35% 2px 39%', borderRadius: corner.tick },
 })
 
 interface PaperProps {

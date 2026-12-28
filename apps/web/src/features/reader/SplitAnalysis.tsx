@@ -64,7 +64,7 @@ const Sheet = styled('div')({
 })
 const Passage = styled('div')({ fontSize: size(18), lineHeight: 2.1, padding: '4px var(--inset)', maxHeight: '19dvh', overflowY: 'auto', overscrollBehavior: 'contain', flex: 'none', overflowWrap: 'anywhere', borderBottom: `1px solid ${RULE}` })
 const Original = styled('div')({
-  '[data-card] &::after': { content: '""', position: 'absolute', top: 12, left: 6, width: 4, height: 22, borderRadius: 2, background: role('outline-variant') },
+  '[data-card] &::after': { content: '""', position: 'absolute', top: 12, left: 6, width: 4, height: 22, borderRadius: corner.tick, background: role('outline-variant') },
   position: 'relative',
   flex: 'none',
   height: SPLIT_BAR,
