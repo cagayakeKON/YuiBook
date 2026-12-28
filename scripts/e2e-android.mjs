@@ -8,7 +8,7 @@
  *   加 --skip-build 跳过重新打包 APK；加 --business-only 只跑 UI 业务 E2E；加 --native-only 只跑原生集成
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -63,7 +63,10 @@ try {
 const env = { ...process.env, YUIBOOK_TEST_ANDROID_SERIAL: serial }
 const businessSuites = ['tests/android/reader-playback.e2e.mjs', 'tests/android/mobile-ui.e2e.mjs', 'tests/android/business-flows.e2e.mjs']
 const nativeSuites = ['tests/android/ui-native-bridge.e2e.mjs', 'tests/android/media-and-notify.e2e.mjs', 'tests/android/background-services.e2e.mjs']
-const suites = businessOnly ? businessSuites : nativeOnly ? nativeSuites : [...businessSuites, ...nativeSuites]
+const allSuites = readdirSync(join(root, 'tests/android'))
+  .filter((name) => name.endsWith('.e2e.mjs'))
+  .map((name) => `tests/android/${name}`)
+const suites = businessOnly ? businessSuites : nativeOnly ? nativeSuites : allSuites
 
 for (const file of suites) {
   console.log(`\n▶ 运行 ${file}`)

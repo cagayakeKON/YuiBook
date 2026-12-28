@@ -1,0 +1,288 @@
+name: 受保护的生产发布
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.YUIBOOK_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      active: ${{ steps.plan.outputs.active }}
+      base: ${{ steps.plan.outputs.base }}
+      client: ${{ steps.plan.outputs.client }}
+      server: ${{ steps.plan.outputs.server }}
+      client_sha: ${{ steps.plan.outputs.client_sha }}
+      server_sha: ${{ steps.plan.outputs.server_sha }}
+      version: ${{ steps.plan.outputs.version }}
+      code: ${{ steps.plan.outputs.code }}
+      review: ${{ steps.plan.outputs.review }}
+      previous: ${{ steps.plan.outputs.previous }}
+      web_run: ${{ steps.plan.outputs.web_run }}
+      web_digest: ${{ steps.plan.outputs.web_digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ vars.YUIBOOK_URL }}
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/ci/plan.py release
+
+  checks:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - run: pnpm check
+      - run: python3 scripts/ci/quick.py unit
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+      - name: 用已发布客户端的同步测试验证候选服务
+        if: needs.plan.outputs.server == 'true'
+        env:
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/previous-client" "$PREVIOUS"
+          cd "$RUNNER_TEMP/previous-client"
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm dict
+          mv apps/server "$RUNNER_TEMP/previous-server"
+          ln -s "$GITHUB_WORKSPACE/apps/server" apps/server
+          pnpm exec vitest run tests/sync
+
+  web:
+    needs: plan
+    if: needs.plan.outputs.client == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      digest: ${{ steps.digest.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: "true"
+      - name: 仅原生改动优先复用已核验网页，过期时重新构建
+        id: reuse
+        if: needs.plan.outputs.web_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.plan.outputs.web_run }}
+          EXPECTED: ${{ needs.plan.outputs.web_digest }}
+        run: |
+          if gh run download "$RUN" --name web --dir "$RUNNER_TEMP/reuse"; then
+            file="$RUNNER_TEMP/reuse/web.tar.gz"
+            test "$(sha256sum "$file" | cut -d' ' -f1)" = "$EXPECTED"
+            cp "$file" web.tar.gz
+            tar -xzf web.tar.gz
+            mv web-dist apps/web/dist
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.reuse.outputs.ok != 'true'
+        run: pnpm build
+      - run: python3 scripts/ci/quick.py browser
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+      - name: 保留实际验证过的静态文件和 CSP
+        if: steps.reuse.outputs.ok != 'true'
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs'
+          import { contentSecurityPolicy } from './apps/web/vite.config.ts'
+          writeFileSync('policy.caddy', 'header Content-Security-Policy "' + contentSecurityPolicy(false) + '; frame-ancestors \'none\'"\n')
+          JS
+          mv apps/web/dist web-dist
+          tar -czf web.tar.gz web-dist policy.caddy
+      - id: digest
+        run: echo "sha=$(sha256sum web.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: web
+          path: web.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.client == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          android: "true"
+      - name: 编译并测试，正式签名在独立任务进行
+        env:
+          YUIBOOK_VERSION_NAME: ${{ needs.plan.outputs.version }}
+          YUIBOOK_VERSION_CODE: ${{ needs.plan.outputs.code }}
+          VITE_YUIBOOK_SERVER: ${{ vars.YUIBOOK_URL }}
+        run: |
+          pnpm apk --release
+          cd apps/android/android
+          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: unsigned
+          path: apps/android/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  sign:
+    needs: [plan, checks, web, android]
+    if: needs.plan.outputs.client == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: yuibook-sign
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: unsigned
+      - name: 签名并验证正式包
+        env:
+          SIGNING_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CODE: ${{ needs.plan.outputs.code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          : "${SIGNING_FILE:?missing keystore}" "${SIGNING_PASSWORD:?missing password}"
+          printf '%s' "$SIGNING_FILE" | base64 --decode > "$key"
+          unset SIGNING_FILE
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="YuiBook-$VERSION.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$apk" app-release-unsigned.apk
+          unset SIGNING_PASSWORD
+          "$tools/apksigner" verify --print-certs "$apk" > cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 97f80f04f7be79b212b7cc33bd36efdd12246b53aa69f94f85117917765b24dd' cert.txt
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='app.yuibook.reader' versionCode='$CODE' versionName='$VERSION'" badging.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" dex code --class androidx.work.impl.WorkDatabase_Impl "$apk" > room.txt
+          grep -F 'public constructor <init>()V' room.txt
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signed
+          path: YuiBook-*.apk*
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 5
+
+  prepare:
+    needs: [plan, checks, web, sign]
+    if: >-
+      always() && !cancelled() && needs.plan.outputs.active == 'true' &&
+      needs.checks.result == 'success' &&
+      (needs.plan.outputs.client == 'false' || (needs.web.result == 'success' && needs.sign.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: yuibook-deploy
+    outputs:
+      review: ${{ steps.stage.outputs.review }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - if: needs.plan.outputs.client == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: web
+      - name: 准备发布包
+        env:
+          SERVER: ${{ needs.plan.outputs.server }}
+          CLIENT: ${{ needs.plan.outputs.client }}
+        run: python3 scripts/ci/deliver.py bundle
+      - name: 在隔离副本上预检，保持线上版本
+        id: stage
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_TARGET }}
+          REVIEW: ${{ needs.plan.outputs.review }}
+        run: python3 scripts/ci/deliver.py prepare
+
+  approve:
+    needs: prepare
+    if: always() && !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.review == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - name: 禁止无审批规则的迁移
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/yuibook-migration")
+          jq -e 'any(.protection_rules[]?; .type=="required_reviewers" and (.reviewers | length)>0)' <<< "$rules"
+
+  publish:
+    needs: [plan, prepare, approve, web]
+    if: >-
+      always() && !cancelled() && needs.prepare.result == 'success' &&
+      (needs.prepare.outputs.review == 'false' || needs.approve.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ needs.prepare.outputs.review == 'true' && 'yuibook-migration' || 'yuibook-deploy' }}
+    permissions:
+      contents: write
+      deployments: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - if: needs.plan.outputs.client == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed
+      - name: 部署、验证、发布 Release 并记录版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_TARGET }}
+          SITE: ${{ vars.YUIBOOK_URL }}
+          BASE: ${{ needs.plan.outputs.base }}
+          WEB_DIGEST: ${{ needs.web.outputs.digest }}
+          CLIENT: ${{ needs.plan.outputs.client }}
+          SERVER: ${{ needs.plan.outputs.server }}
+          CLIENT_SHA: ${{ needs.plan.outputs.client_sha }}
+          SERVER_SHA: ${{ needs.plan.outputs.server_sha }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CODE: ${{ needs.plan.outputs.code }}
+          REVIEW: ${{ needs.prepare.outputs.review }}
+        run: python3 scripts/ci/deliver.py publish

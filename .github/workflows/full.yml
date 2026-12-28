@@ -1,0 +1,175 @@
+name: 全量测试
+on:
+  schedule:
+    - cron: "17 18 * * *" # 日本时间次日 03:17
+  workflow_dispatch:
+
+concurrency:
+  group: yuibook-full
+  cancel-in-progress: false
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.YUIBOOK_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      active: ${{ steps.check.outputs.active }}
+      sha: ${{ steps.check.outputs.sha }}
+      version: ${{ steps.check.outputs.version }}
+      deployed: ${{ steps.check.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/plan.py nightly
+
+  unit:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - run: pnpm check
+      - run: node --test scripts/check.test.mjs
+      - run: pnpm test --coverage
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tested-web
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+
+  browser:
+    needs: [plan, build]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: phone, os: ubuntu-24.04 }
+          - { suite: ipad, os: ubuntu-24.04 }
+          - { suite: desktop, os: ubuntu-24.04 }
+          - { suite: servers, os: ubuntu-24.04 }
+          - { suite: components, os: ubuntu-24.04 }
+          # 仓库的截图基准在 Windows 上生成。
+          - { suite: screen-phone, os: windows-2025 }
+          - { suite: screen-phone-small, os: windows-2025 }
+          - { suite: screen-ipad, os: windows-2025 }
+          - { suite: screen-ipad-portrait, os: windows-2025 }
+          - { suite: screen-desktop, os: windows-2025 }
+          - { suite: screen-wide, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: "true"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: tested-web
+          path: apps/web/dist
+      - shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          case "$SUITE" in
+            servers)
+              mkdir -p tests/dist
+              cp -R apps/web/dist tests/dist/servers
+              pnpm e2e --no-build --servers ;;
+            components) pnpm test:browser ;;
+            *) pnpm e2e --no-build --project="$SUITE" --workers=2 ;;
+          esac
+      - if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: failure-${{ matrix.suite }}-${{ github.run_attempt }}
+          path: |
+            tests/test-results/**/*-failed-*.png
+            tests/test-results/**/*-diff.png
+            tests/browser/test-results/**/*-failed-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          android: "true"
+      - run: pnpm apk --e2e
+      - run: pnpm test:android
+      - name: 准备隔离模拟器
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ffmpeg
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          script: pnpm e2e:android --skip-build
+
+  report:
+    needs: [plan, unit, build, browser, android]
+    if: always() && !cancelled() && needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      deployments: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: 汇总结果与失败通知
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          DEPLOYED: ${{ needs.plan.outputs.deployed }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/report.py

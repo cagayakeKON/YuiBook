@@ -1,0 +1,72 @@
+# GitHub 自动发布与全量测试
+
+2026-12-28。适用于当前试用站点和 GitHub 仓库 `cagayakeKON/YuiBook`。普通推送只要快速检查通过就能发布，夜间再验证最近的线上版本。首次接入前，自动发布默认关闭。
+
+## 首次设置
+
+1. 在 [Settings → Actions → General](https://github.com/cagayakeKON/YuiBook/settings/actions) 允许本仓库的工作流，以及 GitHub 官方、`pnpm/action-setup` 和 `reactivecircus/android-emulator-runner`。保留 Issues。工作流按任务申请权限，默认令牌可以保持只读，无需个人令牌。保护 `main`，特别注意谁能推送工作流、构建指令和发布脚本。
+2. 在 [Settings → Environments](https://github.com/cagayakeKON/YuiBook/settings/environments) 创建下表三个环境。每个的 **Deployment branches and tags** 都选 **Selected branches and tags**，仅加一条 **Branch** 类型的 `main`，不要添加标签。只有迁移环境需要审批。
+3. 在本机用安装了 GitHub CLI 和 OpenSSH 的 PowerShell 7.4 或以上版本执行下文的配置脚本。先用 `gh auth status` 确认已登录仓库管理员账号。使用原先保存正式签名的 Windows 用户执行，勿将口令、密钥、`.env` 或粘贴板截图提交到仓库、Issue 或聊天。
+4. 在 [Actions Variables](https://github.com/cagayakeKON/YuiBook/settings/variables/actions) 核对地址，最后添加 **Repository variable** `YUIBOOK_ENABLED`，值为小写 `true`。切换变量不会触发构建。先到 [快速检查与发布](https://github.com/cagayakeKON/YuiBook/actions/workflows/quick.yml) 选 **Run workflow → main**，版本留空。首次运行会构建两端、进行服务演练并等待一次审批。查看输出后在 **Review deployments** 批准 `yuibook-migration`。
+5. 在 [Releases](https://github.com/cagayakeKON/YuiBook/releases) 核对 `v1.0.9`、正式 APK 和 SHA-256。用装有 1.0.8 的测试设备覆盖安装，确认书架、登录、播放和同步。按需手动运行[全量测试](https://github.com/cagayakeKON/YuiBook/actions/workflows/full.yml)。关注仓库 Issues 以接收失败通知。
+
+| 环境 | Environment secrets | 发布限制 |
+| --- | --- | --- |
+| `yuibook-sign` | `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD` | 沿用 1.0.8 的 PKCS#12 和口令。只有独立签名任务读取，无需审批 |
+| `yuibook-deploy` | `DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS` | 普通密钥只能准备、执行普通部署和请求回退 |
+| `yuibook-migration` | `DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS` | 使用另一把密钥。勾选 **Required reviewers** 并添加审批人。若只有自己审批，保持 **Prevent self-review** 关闭。建议禁止管理员绕过审批 |
+
+同名的两个 `DEPLOY_SSH_KEY` 值必须不同。主机指纹来自已核对的本机 `known_hosts`。不要使用仓库级同名 Secret 代替环境隔离。发布记录 `yuibook-live` 和测试记录 `yuibook-tested` 由工作流写入，无需手动配置密钥。
+
+## 在本机配置
+
+脚本只适配当前项目的试用部署，SSH 端口 22。先确认服务器仍使用 Compose 项目 `yuibook-trial`，服务 `yuibook-trial-web`、`server` 和数据卷 `yuibook-trial_server-data`。通过可信渠道核对服务器主机指纹。把下方占位符换成实际值。旧网页目录可从现有容器的 Compose 标签核对。
+
+```powershell
+$ServerAddress = '服务器地址'
+$SiteUrl = 'https://你的站点域名'
+$Options = @{ Server = $ServerAddress; Site = $SiteUrl }
+./deploy/host/configure.ps1 -Step Check @Options
+ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}" yuibook-trial-yuibook-trial-web-1'
+```
+
+`Check` 只读配置和文件是否存在。首次安装时，将 `release-xxxxxxx` 换成上述命令输出目录的最后一段，确认其中有当前有效的 `.env`、两个 Compose 文件和试用站点的 Caddy 构建配置。先保留服务器独立备份。
+
+```powershell
+./deploy/host/configure.ps1 -Step Server -Previous release-xxxxxxx @Options
+./deploy/host/configure.ps1 -Step Secrets @Options
+```
+
+- `Server` 首次在本机 `~/.ssh/` 创建两对专用 Ed25519 密钥。只上传公钥、受限命令和已审核的 Dockerfile，管理员口令在 SSH 终端输入。安装位置为 `/opt/yuibook-trial/ci`，两条公钥都固定执行服务器脚本且禁止转发。安装不会重启服务。不要把管理员日常登录密钥用于此处。
+- `Secrets` 检查环境的分支限制、审批规则、发布开关和正式证书指纹，再从 `~/.android/yuibook` 读取 `yuibook-release.p12` 与 `release.credential.xml`，通过标准输入写入对应环境。会更新六个环境 Secret 和两个仓库变量 `DEPLOY_TARGET`（`root@服务器地址`）、`YUIBOOK_URL`（HTTPS 站点根地址，不带末尾斜杠）。脚本不会启用发布。保留原始签名和口令的独立安全备份。
+- 服务器端的 Compose 配置、`.env`、试用 Caddy 文件和 Dockerfile 是固定副本。变更时管理员需审核并同步到 `ci/config/`。不要让普通发布密钥替换服务器上的命令。Dockerfile 不一致会中止。其他新部署请对照[部署说明](部署.md)先适配服务名、路径和数据卷。
+
+## 推送和版本规则
+
+| 变更 | 自动行为 |
+| --- | --- |
+| 仅 `document/`、说明文件、原型 | 只判断文件，跳过安装、测试、构建、发布和版本递增。不会中断已有发布 |
+| 仅测试、工作流、CI 脚本 | 运行检查，匹配相关测试或基准图，不发布 |
+| 网页、导入器、界面翻译、Android | 同一提交准备网页与签名 APK。仅原生改动时优先复用已核验网页，产物过期则重建 |
+| 仅同步服务 | 验证新旧客户端、隔离演练、备份、更新服务。保留客户端版本 |
+| 共享依赖、未知范围或首次发布 | 扩大验证范围，同时准备客户端和服务 |
+
+- 快速入口是 `.github/workflows/quick.yml`，受保护发布是 `publish.yml`。按最近成功的发布记录重新比较，补上之前失败或被更新推送替代的改动。共享依赖或首次发布会跑完整单元测试。日常客户端在手机 Chromium 和 iPad WebKit 验证开书、阅读、返回和相关操作，桌面专有改动另测桌面。缓存命中和选择结果见 Actions 摘要，任务耗时和总耗时见运行详情。
+- 快速检查、网页和 Android 构建并行。对正式包检查签名、包名、版本和 Room 无参构造函数。网页产物保留 14 天，已公开 APK 保留在 GitHub Release。
+- 从 `1.0.8`、`versionCode 9` 起步，客户端每次自动增加补丁号和内部编号。要指定版本，在合并进 main 的最后一条提交信息末尾另起一段写 `Release-Version: 2.0.0`，或在有待发布改动时手动填写 `version`。已发过的代码不会因重跑再次发布，不能指定低版本。只改服务不会占用 APK 版本。
+- 先把 APK 与校验文件写入草稿，网页更新后检查首页、入口脚本、`sw.js`、健康检查及 APK 来源信任，再公开 Release。公开请求超时先核对结果。标签或同名草稿对应不同提交时会停止，核对后处理旧草稿或指定更高版本，不覆盖已发布文件。
+- 生产发布串行。只改文档不会占用发布队列。等待审批时保持旧服务运行。核对本次提交与预检摘要再审批。审批期间如果生产记录或服务镜像已变，需重新运行。自动发布故障时可先把 `YUIBOOK_ENABLED` 改成 `false` 阻止新发布，已启动的发布需单独检查状态。
+
+## 后端和故障处理
+
+候选服务先在禁网容器使用 SQLite 隔离副本运行初始化，核对完整性、版本号和表结构。涉及数据库、认证、同步协议、关键依赖或检测出结构变化时需人工批准。预检失败停止发布。切换前短暂停止写入，复制完整卷到 `/opt/yuibook-trial/ci/backups/`，校验后才更新服务。备份失败时重启旧服务。
+
+网页探测失败时请求切回旧网页。普通服务未迁移时可切回旧镜像。若数据库已迁移，禁止自动覆盖生产数据，保留新库和备份，按[恢复流程](部署.md)人工核对。跨 GitHub 和服务器的操作可能出现结果不确定，例如网络断在发布完成和登记之间。此时先核对线上资源、容器、Release、标签和部署记录，再重跑。服务器备份与回退镜像需定期检查磁盘占用、转存和清理，目前不自动删除备份。
+
+## 夜间与手动测试
+
+`full.yml` 按日本时间每天 03:17 检查最新发布记录。已完成的同一组合不再重复，取消的任务不计完成。可手动复测。尚未发布过时手动运行会测试 main。全量测试覆盖检查脚本、单元和覆盖率、浏览器组件、手机、iPad、桌面操作、Windows 六种截图尺寸、跨服务器同步、Android 单元测试、Lint 和隔离模拟器。使用模拟 AI 和测试数据，不使用真实签名或生产 SSH 密钥。模拟器不能代替真机的锁屏、耗电和弱网验收。
+
+失败时创建或更新 GitHub Issue，附上版本、失败环节、脱敏原因、源码位置和运行链接。可用的失败截图保留 7 天。不会将原始日志复制到公开 Issue，不回退线上版本，也不阻止后续修复。
+
+维护规则后从仓库根目录执行 `python -X utf8 -m unittest discover -s scripts/ci -p "test_*.py"`、`pnpm check` 和 `actionlint`。更多本机测试入口见[测试规范](测试规范.md)。

@@ -1,0 +1,44 @@
+name: YuiBook 工具链
+description: 安装锁定版本的依赖，按任务准备浏览器或 JDK
+inputs:
+  android:
+    default: "false"
+    description: 安装 JDK 与 Gradle 缓存
+  browsers:
+    default: "false"
+    description: 安装 Playwright Chromium 与 WebKit
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+    - id: store
+      shell: bash
+      run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: |
+          ${{ steps.store.outputs.path }}
+          apps/web/public/dict
+        key: pnpm-v1-${{ runner.os }}-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'scripts/dict.mjs') }}
+    - shell: bash
+      run: |
+        echo "依赖缓存命中 ${{ steps.cache.outputs.cache-hit || 'false' }}" >> "$GITHUB_STEP_SUMMARY"
+        pnpm install --frozen-lockfile
+        pnpm dict
+    - if: inputs.android == 'true'
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with:
+        distribution: temurin
+        java-version: "21"
+        cache: gradle
+        cache-dependency-path: |
+          apps/android/android/**/*.gradle
+          apps/android/android/gradle/wrapper/gradle-wrapper.properties
+    - if: inputs.browsers == 'true'
+      shell: bash
+      run: pnpm --filter @yuibook/tests exec playwright install --with-deps chromium webkit

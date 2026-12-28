@@ -1,0 +1,163 @@
+"""客户端发布协调。只有经过 GitHub 环境保护的作业使用 SSH。"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+from plan import api, commit, emit, latest, remember, run
+
+
+def digest(file):
+    hasher = hashlib.sha256()
+    with open(file, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def bundle():
+    with tarfile.open("release.tgz", "w:gz", compresslevel=2) as archive:
+        if os.environ["CLIENT"] == "true":
+            with tarfile.open("web.tar.gz") as web:
+                for entry in web:
+                    if entry.isfile() and (entry.name.startswith("web-dist/") or entry.name == "policy.caddy"):
+                        archive.addfile(entry, web.extractfile(entry))
+        if os.environ["SERVER"] == "true":
+            paths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "apps/server/package.json",
+                     "apps/server/src", "packages/shared", "packages/languages", "deploy/Dockerfile"]
+            for path in run("git", "ls-files", "--", *paths).splitlines():
+                if ".test." not in path and "/testing/" not in path:
+                    archive.add(path, "server/" + path, recursive=False)
+
+
+def remote(action):
+    sha, target = os.environ["GITHUB_SHA"], os.environ["TARGET"]
+    if not commit(sha) or not re.fullmatch(r"[a-z_][a-z0-9_-]*@[a-zA-Z0-9.-]+", target):
+        raise ValueError("检查 DEPLOY_TARGET，格式为 user@host")
+    with tempfile.TemporaryDirectory() as d:
+        key, hosts = Path(d, "key"), Path(d, "hosts")
+        for f, var in [(key, "DEPLOY_KEY"), (hosts, "KNOWN_HOSTS")]:
+            if not os.environ[var].strip():
+                raise ValueError(f"未设置 {var}")
+            f.write_text(os.environ[var].strip().replace("\r\n", "\n") + "\n")
+            f.chmod(0o600)
+        args = ["ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oIdentitiesOnly=yes",
+                "-oConnectTimeout=15", "-oServerAliveInterval=20", "-oForwardAgent=no",
+                "-oUserKnownHostsFile=" + str(hosts), "-i", str(key), target, action, sha]
+        if action == "prepare":
+            args.extend([digest("release.tgz"), "review" if os.environ["REVIEW"] == "true" else "normal"])
+        with open("release.tgz" if action == "prepare" else os.devnull, "rb") as stdin:
+            response = subprocess.check_output(args, stdin=stdin, timeout=1500)
+        return json.loads(response)
+
+
+def probe(site, result):
+    def get(path):
+        return subprocess.check_output(["curl", "-fsS", "--compressed", "--max-time", "20",
+                                        "-H", "Origin: https://localhost", site + path])
+    for attempt in range(6):
+        try:
+            health, info = json.loads(get("/api/health")), json.loads(get("/api/server"))
+            if not (health.get("ok") and info.get("trusted") and info.get("url") == site
+                    and info.get("app") == "yuibook" and info.get("protocols")):
+                raise ValueError("同步服务配置或 APK 跨域校验失败")
+            if "entry" in result:
+                # 公网代理可能给 HTML 注入统计脚本，只对静态资源做逐字节验证。
+                if result["entry"].encode() not in get("/"):
+                    raise ValueError("入口尚未切换")
+                for path, expected in result["hashes"].items():
+                    if not re.fullmatch(r"/(sw\.js|assets/[\w.-]+\.js)", path):
+                        raise ValueError("意外的资源路径")
+                    if hashlib.sha256(get(path)).hexdigest() != expected:
+                        raise ValueError(f"资源不匹配 {path}")
+            return
+        except (ValueError, subprocess.CalledProcessError):
+            if attempt == 5:
+                raise
+            time.sleep(5)
+
+
+def release_for(tag):
+    # 列表包含有写权限的令牌可见的草稿，不能将网络失败当作“可以创建”。
+    releases = json.loads(run("gh", "api", "--paginate", "--slurp",
+                              f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases?per_page=100'))
+    matches = [r for page in releases for r in page if r["tag_name"] == tag]
+    if len(matches) > 1:
+        raise ValueError("重复的 Release，请人工核对")
+    if not matches:
+        return None
+    release = matches[0]
+    if release["target_commitish"] != os.environ["GITHUB_SHA"]:
+        raise ValueError("同名版本的目标提交不同")
+    if not release["draft"] and api("git/ref/tags/" + tag)["object"]["sha"] != os.environ["GITHUB_SHA"]:
+        raise ValueError("同名标签的目标提交不同")
+    return release
+
+
+def draft():
+    v = os.environ["VERSION"]
+    tag, file = "v" + v, f"YuiBook-{v}.apk"
+    subprocess.run(["sha256sum", "-c", file + ".sha256"], check=True)
+    old = release_for(tag)
+    if not old:
+        subprocess.run(["gh", "release", "create", tag, "--draft", "--target", os.environ["GITHUB_SHA"],
+                        "--title", "YuiBook " + v, "--generate-notes"], check=True)
+        old = release_for(tag)
+    if not old:
+        raise RuntimeError("未找到 Release 草稿")
+    if old["draft"]:
+        subprocess.run(["gh", "release", "upload", tag, file, file + ".sha256", "--clobber"], check=True)
+        old = release_for(tag)
+    assets = {a["name"]: a for a in old["assets"] if a["state"] == "uploaded"}
+    for name in (file, file + ".sha256"):
+        if assets[name].get("digest") != "sha256:" + digest(name):
+            raise ValueError(f"Release 文件校验失败 {name}")
+    return old
+
+
+def publish():
+    if latest("live").get("sha", "") != os.environ["BASE"]:
+        raise RuntimeError("审批期间线上版本已变化，请重新执行快速发布")
+    release = draft() if os.environ["CLIENT"] == "true" else None
+    applied = remote("approved" if os.environ["REVIEW"] == "true" else "apply")
+    try:
+        probe(os.environ["SITE"], applied)
+    except Exception:
+        if not release or release["draft"]:
+            remote("rollback")
+        raise
+    if release and release["draft"]:
+        for _ in range(3):
+            try:
+                api(f'releases/{release["id"]}', {"draft": False, "make_latest": "true"}, "PATCH")
+            except subprocess.CalledProcessError:
+                time.sleep(3)
+            # 结果不确定时禁止盲目回滚或重复创建。
+            state = release_for(release["tag_name"])
+            if not state:
+                raise RuntimeError("无法确认发布结果，请先核对 GitHub")
+            if not state["draft"]:
+                break
+        else:
+            remote("rollback")
+            raise RuntimeError("Release 未公开，已请求回退网页")
+    remember()
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "prepare":
+        status = remote("prepare")
+        emit(review=status["migration"] or os.environ["REVIEW"] == "true")
+        print("隔离预检完成，数据库结构变化：", status["migration"])
+    elif sys.argv[1] == "bundle":
+        bundle()
+    elif sys.argv[1] == "publish":
+        publish()
+    else:
+        raise ValueError(sys.argv[1])

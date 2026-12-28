@@ -1,0 +1,94 @@
+name: 快速检查与发布
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 可选，指定新的客户端版本，例如 1.1.0
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      browser: ${{ steps.route.outputs.browser }}
+      screens: ${{ steps.route.outputs.screens }}
+      servers: ${{ steps.route.outputs.servers }}
+      android: ${{ steps.route.outputs.android }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: route
+        env:
+          BEFORE: ${{ github.event.before }}
+          ENABLED: ${{ vars.YUIBOOK_ENABLED }}
+        run: python3 scripts/ci/plan.py route
+  checks:
+    needs: changes
+    if: needs.changes.outputs.mode == 'checks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: ${{ (needs.changes.outputs.browser == 'true' || needs.changes.outputs.servers == 'true') && 'true' || 'false' }}
+          android: ${{ needs.changes.outputs.android }}
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - run: node --test scripts/check.test.mjs
+      - run: pnpm check
+      - run: python3 scripts/ci/quick.py unit
+        env:
+          BASE: ${{ github.event.before }}
+      - if: needs.changes.outputs.browser == 'true'
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          pnpm test:browser
+          pnpm build
+          python3 scripts/ci/quick.py browser
+      - if: needs.changes.outputs.servers == 'true'
+        run: pnpm e2e --servers
+      - if: needs.changes.outputs.android == 'true'
+        run: |
+          pnpm apk --e2e
+          pnpm test:android
+  screenshots:
+    needs: changes
+    if: needs.changes.outputs.mode == 'checks' && needs.changes.outputs.screens == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: "true"
+      - run: pnpm e2e --project=screen-* --workers=2
+  publish:
+    needs: changes
+    if: needs.changes.outputs.mode == 'release'
+    # 文档和测试专用提交不占用此队列。运行中的发布不可中断。
+    concurrency:
+      group: yuibook-production
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+      deployments: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ inputs.version || '' }}

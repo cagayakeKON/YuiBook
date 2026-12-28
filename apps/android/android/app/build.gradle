@@ -16,8 +16,8 @@ android {
     defaultConfig {
         applicationId "app.yuibook.reader"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 9
-        versionName "1.0.8"
+        versionCode providers.environmentVariable("YUIBOOK_VERSION_CODE").getOrElse("9").toInteger()
+        versionName providers.environmentVariable("YUIBOOK_VERSION_NAME").getOrElse("1.0.8")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
