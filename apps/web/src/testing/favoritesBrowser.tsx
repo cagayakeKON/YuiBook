@@ -8,7 +8,7 @@ import { FavoritesPage } from '../features/favorites/index.ts'
 import { startI18n } from '../i18n/index.ts'
 
 /** 与正式页面共用查询、排序、分组与滚动逻辑。只向当前测试标签页的内存写入。 */
-export async function mountFavorites(mixed = false) {
+export async function mountFavorites(mixed = false, flagged: number[] = []) {
   await startI18n('zh-Hans')
   const root = document.getElementById('root')
   if (!root) throw new Error('root')
@@ -31,6 +31,7 @@ export async function mountFavorites(mixed = false) {
           text,
           kind: mixed && i % 5 === 1 ? 'sentence' : mixed && i % 5 === 2 ? 'grammar' : 'word',
           lang: 'ja',
+          ...(flagged.includes(i) && { review: true }),
           reading: 'みほん',
           tags: [`group-${i % 100}`],
           meaning: '范例'.repeat(1 + (i % 25)),

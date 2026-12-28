@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { type FavoriteView, faceOf } from '../../data/index.ts'
+import { type FavoriteView, faceOf, run, setWordReview } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { lineClamp } from '../../theme/index.ts'
 import { ActionMenu, BookText, type MenuControl, Seal } from '../../ui/index.ts'
@@ -29,7 +29,18 @@ export function RowMenu({ v, control, onOpen, onSelect }: RowMenuProps) {
           </BookText>
         </>
       }
-      groups={[[{ testId: ids.favorites.menuDetails, icon: 'chevronRight', label: t('details'), onSelect: () => onOpen(v) }, edit, tag, copy, toBook], [{ testId: ids.favorites.menuSelect, icon: 'select', label: t('menu.select'), onSelect: () => onSelect(v) }], [remove]]}
+      groups={[
+        [
+          { testId: ids.favorites.menuDetails, icon: 'chevronRight', label: t('details'), onSelect: () => onOpen(v) },
+          v.kind === 'word' ? { testId: ids.favorites.menuReview, icon: 'bookmark', label: t(v.record.review ? 'practice.remove' : 'practice.add'), onSelect: () => run(setWordReview({ id: v.id, review: !v.record.review })) } : null,
+          edit,
+          tag,
+          copy,
+          toBook,
+        ],
+        [{ testId: ids.favorites.menuSelect, icon: 'select', label: t('menu.select'), onSelect: () => onSelect(v) }],
+        [remove],
+      ]}
     />
   )
 }

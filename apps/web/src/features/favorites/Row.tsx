@@ -12,12 +12,18 @@ import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
 import { phoneWordLook, rowLook } from './look.ts'
 import { summaryLine } from './markedLine.ts'
-import { Answer } from './Review.tsx'
+import { Answer, ReviewFlag, useCurtain, useRevealed } from './Review.tsx'
 import { useFavorites } from './store.ts'
 
 /** 一条。都在同一张纸上，条和条之间只有一道细线，不各画各的卡片 */
 const Cell = styled('li')({
   ...holdable,
+  '& > [data-flags]': { paddingInlineEnd: 48 },
+  '& .review-control': { position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)' },
+  '@container favorite (max-width:212px)': {
+    '& > [data-flags] .sound': { right: 42 },
+  },
+
   container: 'favorite / inline-size',
   position: 'relative',
   isolation: 'isolate',
@@ -73,6 +79,8 @@ function WordRow({ v, query, picking, quote, source, display }: Shown & { quote:
   const word = { lemma: v.text, reading: v.reading, pos: v.record.pos, type: v.record.type }
   // 收藏时不知道读音的，用词表里的，和阅读时的卡片一样
   const facts = useWordFacts(v.lang, word)
+  const revealed = useRevealed(v.id)
+  const meaning = display.meaning || revealed
   const said = v.reading || facts.reading || ''
   return (
     <>
@@ -87,10 +95,10 @@ function WordRow({ v, query, picking, quote, source, display }: Shown & { quote:
             <Found text={v.text} query={query} />
           </BookText>
         </span>
-        {(display.meaning || display.tags) && (
+        {(meaning || display.tags) && (
           <span className="meaning">
             {display.tags && <WordTags lang={v.lang} native={v.record.explainLang} word={word} />}
-            {display.meaning && (
+            {meaning && (
               <Answer className="gloss" v={v}>
                 <Flag v={v} />
                 {v.meaning ? <Found text={v.meaning} query={query} /> : <span className="missing">{t('noMeaning')}</span>}
@@ -170,10 +178,14 @@ export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, so
   const hold = useLongPress()
   const picking = picked !== null
   const shown = { v, query, picking, display }
+  const curtain = useCurtain()
+  const flags = !picking && v.kind === 'word' && display.flags !== 'never'
+  const visible = flags && (display.flags === 'always' || curtain || !display.meaning || v.record.review)
   const Content = phone && v.kind === 'word' ? MobileWord : Body
   return (
     <Cell data-card={v.id} data-lazy={lazy || undefined} data-on={current || picked || undefined} {...(!picking && hold((place) => onMenu(v, place)))}>
       <Content
+        data-flags={flags ? '' : undefined}
         as={picking ? 'button' : 'div'}
         data-testid={ids.favorites.item}
         data-id={v.text}
@@ -186,6 +198,11 @@ export const Row = memo(function Row({ v, phone, display, lazy, mixed, quote, so
         aria-current={current || undefined}
         onClick={picking ? (e) => onOpen(v, e) : undefined}
       >
+        {visible && (
+          <span className="review-control">
+            <ReviewFlag v={v} />
+          </span>
+        )}
         {v.kind === 'word' ? <WordRow {...shown} quote={quote} source={source} /> : <PieceRow {...shown} mixed={mixed} />}
         {picking ? (
           <>

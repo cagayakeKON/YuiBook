@@ -109,6 +109,10 @@ export function DisplaySettings({ control, layout, chosen, columns, order, onCol
         </div>
         {!phone && kept && <small>{kept}</small>}
         <div>
+          {t('practice.flags')}
+          <Segmented testId={ids.favorites.reviewDisplay} label={t('practice.flags')} value={display.flags ?? 'auto'} onChange={(flags) => setFavoriteDisplay(layout, { flags })} options={(['auto', 'always', 'never'] as const).map((value) => ({ value, label: t(`practice.${value}`) }))} />
+        </div>
+        <div>
           {t('display.density')}
           <Segmented
             testId={ids.favorites.density}

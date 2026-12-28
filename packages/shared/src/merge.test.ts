@@ -79,6 +79,11 @@ describe('两台设备改了同一条', () => {
     const b = favorite({ ...base, meaning: '晚', updatedAt: 5 })
     expect(merge('favorites', at(base), at(b), at(a)).record?.meaning).toBe('晚')
   })
+  test('复习标记与另一台设备的释义编辑独立合并', () => {
+    const flagged = favorite({ ...base, review: true, updatedAt: 2 })
+    const changed = favorite({ ...base, meaning: '新义', updatedAt: 3 })
+    expect(merge('favorites', at(base), at(flagged), at(changed)).record).toMatchObject({ review: true, meaning: '新义' })
+  })
   test('标签：两边加的都加上，两边去掉的都去掉', () => {
     const was = favorite({ tags: ['一', '二', '三'] })
     const a = favorite({ ...was, tags: ['二', '三', '甲'], updatedAt: 3 })

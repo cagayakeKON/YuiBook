@@ -23,6 +23,7 @@ import { useFavoriteActions } from './actions.ts'
 import { BESIDE, shownColumns } from './columns.ts'
 import { Detail } from './Detail.tsx'
 import { EmptyFavorites } from './EmptyFavorites.tsx'
+import { FocusReview } from './FocusReview.tsx'
 import { Grid } from './Grid.tsx'
 import { Header } from './Header.tsx'
 import { KeepPlace, useKeepOnResize } from './KeepPlace.tsx'
@@ -337,10 +338,11 @@ export function FavoritesPage() {
           }
         />
         <Narrowed filter={filter} />
+        {!picking && <FocusReview shown={shown} all={all} />}
       </div>
       <Body className="body" ref={measure}>
         <Paper ref={paper} inert={full} {...pager.handlers}>
-          <ReviewScope active={reviewing}>
+          <ReviewScope active={concealed && !picking}>
             <PagerTrack data-pager-track="" data-review-tags={reviewing && display.tags ? '' : undefined} style={trackStyle}>
               <Scroller ref={scroller} data-scroller="">
                 <KeepPlace

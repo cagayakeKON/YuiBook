@@ -59,6 +59,7 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
       return commands.removeSource({ id: f.id, key: sourceKey(f), updatedAt: f.updatedAt })
     },
   },
+  'favorite.review': { before: () => [commands.addFavorite(ownFavorite())], call: () => commands.setWordReview({ id: ownFavorite().id, review: true }) },
   'favorite.add': { call: () => commands.addFavorite(ownFavorite()) },
   'favorite.remove': { call: () => commands.removeFavorites({ ids: [firstNoted()] }) },
   'favorite.save': { before: () => [commands.setNote({ favorite: wordOf(), text: '旧笔记' })], call: () => commands.saveFavorite({ favorite: ownFavorite(), note: '新笔记', replaces: wordOf().id }) },
@@ -288,4 +289,19 @@ test('记录改书、笔记和撤销操作，不记内容或频繁的阅读位�
   expect(text).toContain('note.set')
   expect(text).toContain('action.undo')
   expect(text).not.toMatch(/private|yume|progress.set/i)
+})
+
+test('复习标记不改动释义、笔记与顺序，编辑收藏保留标记', () => {
+  const favorite = ownFavorite()
+  const { id } = favorite
+  shelf.run(commands.saveFavorite({ favorite, note: '原笔记' }))
+  const before = shelf.get().records.favorites.get(id)
+  const note = shelf.get().records.notes.get(id)
+  shelf.run(commands.setWordReview({ id, review: true }))
+  expect(shelf.get().records.favorites.get(id)).toEqual({ ...before, review: true, updatedAt: expect.any(Number) })
+  expect(shelf.get().records.notes.get(id)).toEqual(note)
+  shelf.run(commands.saveFavorite({ favorite, note: '新笔记' }))
+  expect(shelf.get().records.favorites.get(id)?.review).toBe(true)
+  shelf.run(commands.setWordReview({ id, review: false }))
+  expect(shelf.get().records.favorites.get(id)?.review).toBe(false)
 })
