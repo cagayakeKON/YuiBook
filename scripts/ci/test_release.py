@@ -51,6 +51,24 @@ class Routing(unittest.TestCase):
         for paths in (None, ["pnpm-lock.yaml"], ["unknown"]):
             self.assertEqual(plan.scope(paths), (True, True, "release"))
 
+    def test_moving_docs_with_header_references_skips_only_the_reference_edits(self):
+        source = "apps/web/src/example.ts"
+        old, new = "document/部署.md", "document/06-测试与部署/部署.md"
+        raw = b"".join(f":100644 100644 {BASE} {HEAD} {status}\0{path}\0".encode()
+                       for status, path in [("D", old), ("A", new), ("M", source), ("M", ".env.example")])
+        ts = f"/** 见 {old} */\nexport const value = 1".encode()
+        env = f"# 见 {old}\nSITE=old".encode()
+        for code, config, expected in [(b"", b"", (False, False, "skip")),
+                                       (b"\nexport const b = 2", b"", (True, False, "release")),
+                                       (b"", b"\nOTHER=1", (True, True, "release"))]:
+            blobs = [raw, ts, ts.replace(old.encode(), new.encode()) + code,
+                     env, env.replace(old.encode(), new.encode()) + config]
+            with patch.object(plan.subprocess, "call", return_value=0), \
+                    patch.object(plan.subprocess, "check_output", side_effect=blobs):
+                self.assertEqual(plan.scope(plan.changes(BASE, HEAD)), expected)
+        literal = f"export const url = '{old}'".encode()
+        self.assertFalse(plan.moved_references_only(source, literal, literal.replace(old.encode(), new.encode()), {old: new}))
+
     def test_approval(self):
         for path in ("apps/server/src/db/index.ts", "apps/server/src/auth/index.ts",
                      "apps/server/src/sync/rows.ts", "packages/shared/src/server.ts", "pnpm-lock.yaml"):

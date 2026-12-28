@@ -69,13 +69,41 @@ def commit(ref):
     return bool(re.fullmatch("[0-9a-f]{40}", ref)) and "0" * 40 != ref
 
 
+def moved_references_only(path, before, after, moves):
+    # 只替换文件开头说明中的旧路径，正文、配置和其余注释必须逐字节相同。
+    pattern = rb"(?:#[^\n]*\n)+" if path == ".env.example" else rb"/\*\*.*?\*/"
+    header = re.match(pattern, before, re.DOTALL)
+    if not header:
+        return False
+    updated = header[0]
+    for old, new in moves.items():
+        updated = updated.replace(old.encode(), new.encode())
+    return updated != header[0] and updated + before[header.end():] == after
+
+
 def changes(base, head):
     if not commit(head):
         raise ValueError("无效提交")
     if not commit(base) or subprocess.call(["git", "cat-file", "-e", base + "^{commit}"], stderr=subprocess.DEVNULL):
         return None
-    data = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", base, head, "--"])
-    return [os.fsdecode(f) for f in data.split(b"\0") if f]
+    data = subprocess.check_output(["git", "diff", "--no-renames", "--raw", "--no-abbrev", "-z", base, head, "--"])
+    fields = data.split(b"\0")
+    entries = {os.fsdecode(p): meta.split() for meta, p in zip(fields[::2], fields[1::2])}
+    # 仅当同名文档在这次比较中确实从旧路径删除、在新路径新增时检查引用。
+    docs = {p: meta[-1] for p, meta in entries.items() if re.fullmatch(r"document/[\w、./-]+\.md", p)}
+    added = {Path(p).name: p for p, status in docs.items() if status == b"A"}
+    moves = {p: added[Path(p).name] for p, status in docs.items() if status == b"D" and Path(p).name in added}
+    if moves:
+        for p, (old_mode, new_mode, old, new, status) in list(entries.items()):
+            if status != b"M" or old_mode != b":100644" or new_mode != b"100644":
+                continue
+            if p == ".env.example" or p.endswith((".ts", ".tsx")):
+                before = subprocess.check_output(["git", "cat-file", "blob", old.decode()])
+                if b"document/" in before:
+                    after = subprocess.check_output(["git", "cat-file", "blob", new.decode()])
+                    if moved_references_only(p, before, after, moves):
+                        del entries[p]
+    return list(entries)
 
 
 def kind(p):
