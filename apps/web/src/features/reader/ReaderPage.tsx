@@ -490,8 +490,8 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             />
             {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
             {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
+            {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
           </div>
-          {bar && <PlayerBar onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />}
           <Leaving time={200} style={{ '--panel': `${layout.panel}px` } as CSSProperties}>
             {side && sentence && (
               <SideAnalysis

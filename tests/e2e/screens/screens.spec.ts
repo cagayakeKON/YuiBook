@@ -571,6 +571,7 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
     },
   },
   reader: { path: '/read/yume', go: (app) => app.reader.openQuietly('c001-0003'), shot: true, fill: true },
+  readerPlayer: { path: '/read/yume', go: (app) => app.reader.showBar() },
   // 点一句不朗读时，解释里的朗读按钮
   readerQuiet: {
     path: '/read/yume',
@@ -891,7 +892,7 @@ for (const [name, screen] of Object.entries(SCREENS))
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       // 纸色只在开书时按应用明暗初始化。切换外观后重新开书，覆盖两套默认纸色。
-      if (colorScheme === 'dark' && screen.path.startsWith('/read/') && screen.shot) await open('')
+      if (colorScheme === 'dark' && screen.path.startsWith('/read/') && (screen.shot || name === 'readerPlayer')) await open('')
       // 按需保存同一场景的多端对照图。测试凭据与邀请链接不进截图。
       const folder = process.env.YUIBOOK_REVIEW
       if (folder) {
@@ -943,6 +944,7 @@ test.describe('英语界面', () => {
     'speechChapter',
     'jobs',
     'reader',
+    'readerPlayer',
     'readerActions',
     'readerWord',
     'readerStructure',

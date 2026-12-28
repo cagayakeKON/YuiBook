@@ -5,14 +5,12 @@ import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecordi
 import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock, playbackRange } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { corner, elevation, heroSurface, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
+import { corner, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
 import { Button, IconButton } from '../../ui/index.ts'
 import { player, setGap, setLoop, setRate, usePlayer } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
 import { Timeline } from './Timeline.tsx'
 
-/** 正文到播放条之前慢慢变淡的一段 */
-const FADE = 20
 const Root = styled('footer')({
   position: 'absolute',
   zIndex: 5,
@@ -24,22 +22,26 @@ const Root = styled('footer')({
   transition: 'opacity .2s',
   'html[data-opening] &:not([data-closed] *)': { viewTransitionName: 'reader-bar' },
   container: 'player / inline-size',
-  // 横屏往下滚：正文到播放条就慢慢变淡，不从它的四边露出半行字
-  '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: `-${FADE * 2}px 0 -20px`, background: `linear-gradient(transparent, ${role('surface')} 60%)` },
-  '&[data-tall]': { bottom: 0, paddingBottom: `calc(8px + ${SAFE_BOTTOM})`, background: role('surface'), '&::before': { content: '""', position: 'absolute', left: 0, right: 0, bottom: '100%', height: FADE, background: `linear-gradient(transparent, ${role('surface')})` } },
-  '&[data-quiet] > div': {
-    backgroundColor: role('surface-container-high'),
-    color: role('on-surface'),
-    '--icon-fg': role('on-surface'),
-    '--text-fg': role('on-surface'),
-    boxShadow: 'none',
-    '& .rail': { '--rest': role('outline-variant'), '& > i[data-at=done]': { background: role('primary') }, '& > i[data-at=here]': { background: role('primary') } },
-  },
+  // 滚动时在播放条上方留 8px 纯纸色。翻页时不盖住页码和翻页按钮。
+  '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: '-40px 0 -20px', background: `linear-gradient(transparent, ${role('surface')} 32px)` },
+  '&[data-tall]': { bottom: 0, paddingBottom: `calc(8px + ${SAFE_BOTTOM})`, background: role('surface') },
   '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
   '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .seek': { display: 'none' }, '& > .lead, & > .controls, & > .options': { gridRow: 1 } } },
 })
 const Bar = styled('div')(({ theme }) => ({
-  ...heroSurface,
+  // 只混合书页提供的颜色。固定纸色时，应用自己的明暗、封面色都不参与。
+  '--player-bg': `light-dark(color-mix(in srgb, ${role('surface')} 64%, ${role('on-primary')}), color-mix(in srgb, ${role('surface')} 92%, ${role('primary')}))`,
+  '--player-edge': `1px solid color-mix(in srgb, ${role('on-surface-variant')} 16%, transparent)`,
+  '--player-shadow': `0 3px 14px -3px color-mix(in srgb, light-dark(${role('on-surface-variant')}, ${role('on-primary')}) 22%, transparent)`,
+  '--text-fg': role('on-surface-variant'),
+  '--tonal-bg': role('primary'),
+  '--tonal-fg': role('on-primary'),
+  backgroundColor: 'var(--player-bg)',
+  color: role('on-surface-variant'),
+  outline: 'var(--player-edge)',
+  outlineOffset: -1,
+  boxShadow: 'var(--player-shadow)',
+  '[data-quiet] > &': { '--player-bg': role('surface'), boxShadow: 'none' },
   pointerEvents: 'auto',
   display: 'flex',
   alignItems: 'center',
@@ -50,11 +52,13 @@ const Bar = styled('div')(({ theme }) => ({
   marginInline: 'auto',
   padding: '0 12px 0 10px',
   borderRadius: corner.player,
-  boxShadow: elevation.bar,
   // 已经为每个控件留足 44px。清掉通用按钮的外扩热区，避免盖住相邻按钮或上方轨道。
   '& button::after': { inset: 0 },
+  '& button': { outlineOffset: -1 },
   '& > .seek': { display: 'contents' },
   '& time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
+  '& .now': { color: role('primary'), fontWeight: 600 },
+  '& .skip': { '--icon-fg': role('on-surface') },
   [theme.containerQueries('player').down(565)]: { '[data-side] > & .total': { display: 'none' } },
   '@media (max-height:560px) and (min-width:600px)': { height: 60 },
   [theme.containerQueries('player').down(456)]: { '[data-side] > &': { gap: 8, '& .now': { display: 'none' } } },
@@ -85,13 +89,22 @@ const Options = styled('div')({
   alignItems: 'center',
   gap: 2,
   flex: 'none',
-  '& > button': { height: 44, minWidth: 44, padding: '0 9px', borderRadius: radius.outer - 6, '&[aria-pressed=true]': { backgroundColor: role('on-hero'), color: role('hero') } },
+  '& > button': { height: 44, minWidth: 44, padding: '0 9px', borderRadius: corner.pill },
+  '& > button:is([aria-pressed=true], [aria-expanded=true]):enabled': { backgroundColor: `light-dark(${role('primary-container')}, color-mix(in srgb, ${role('primary')} 20%, var(--player-bg)))`, color: role('on-primary-container') },
   '& > .rate': { width: 44, padding: 0, fontSize: typeSize.caption, lineHeight: '24px' },
   // 声音是谁的，总是写出来，不只画一个图标
-  '& > .source': { maxWidth: 132, padding: '0 10px', gap: 6, lineHeight: '16px', whiteSpace: 'normal', textAlign: 'left', '& > .MuiButton-startIcon': { margin: 0 } },
+  '& > .source': { '--text-fg': role('primary'), maxWidth: 132, padding: '0 10px', gap: 6, lineHeight: '16px', whiteSpace: 'normal', textAlign: 'left', '& > .MuiButton-startIcon': { margin: 0 } },
   'footer:not([data-full]) > div > &': { '& > .source': { maxWidth: 108, fontSize: typeSize.captionSmall, textWrap: 'balance' }, '& > .wide': { display: 'none' } },
 })
-const PlayButton = styled(IconButton)({ width: 48, height: 48, borderRadius: corner.surface, transition: `border-radius .2s ${motion.ease}`, '&[data-playing]': { borderRadius: corner.field } })
+const PlayButton = styled(IconButton)({
+  width: 48,
+  height: 48,
+  borderRadius: corner.surface,
+  transition: `border-radius .2s ${motion.ease}`,
+  '& > svg:last-child': { width: 26, height: 26 },
+  '&[data-playing]': { borderRadius: corner.field },
+  '&.Mui-focusVisible': { outlineOffset: 2 },
+})
 
 interface PlayerBarProps {
   book: Book
@@ -141,7 +154,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
       data-compact={compact ? '' : undefined}
       data-state={playing ? 'playing' : 'paused'}
       data-side={layout.side ? '' : undefined}
-      data-flow={layout.side && !layout.paged ? '' : undefined}
+      data-flow={layout.paged ? undefined : ''}
       data-full={isBarFull(layout) ? '' : undefined}
       data-tall={layout.side ? undefined : ''}
       onTouchStart={(e) => {
@@ -165,7 +178,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
         )}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
-          <PlayButton testId={ids.sound.toggle} tone="accent" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('player:pause') : t('player:play')} hint={playing ? t('pauseHint') : t('playPage')} data-playing={playing ? '' : undefined} onClick={onToggle} />
+          <PlayButton testId={ids.sound.toggle} tone="tonal" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('player:pause') : t('player:play')} hint={playing ? t('pauseHint') : t('playPage')} data-playing={playing ? '' : undefined} onClick={onToggle} />
           <IconButton className="skip" testId={ids.sound.next} size="medium" icon="next" label={t('player:next')} hint={t('next')} onClick={() => step(1)} />
         </Controls>
         <div className="seek">
