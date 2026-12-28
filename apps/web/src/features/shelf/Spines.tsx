@@ -71,7 +71,7 @@ const SpinePicture = styled('span')(({ theme }) => ({
     whiteSpace: 'nowrap',
     textOverflow: 'ellipsis',
   },
-  '& > strong': { position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', minWidth: 24, padding: '0 4px', borderRadius: 20, background: '#111c', color: '#fff', font: 'bold 14px/24px system-ui', textAlign: 'center' },
+  '& > strong': { position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', minWidth: 24, padding: '0 4px', borderRadius: radius.inner, background: '#111c', color: '#fff', font: `bold ${typeSize.caption}px/24px system-ui`, textAlign: 'center' },
   '&&& > strong + b': { top: 36 },
   // 书脊够宽时横着写。字的大小跟着书脊走，十个字母的词也放得下一行，不从中间断开
   '@container (min-width: 100px)': {
@@ -83,7 +83,7 @@ const SpinePicture = styled('span')(({ theme }) => ({
   '&[data-plain]': { background: role('hero'), color: role('on-hero'), '&::before': { background: 'linear-gradient(90deg,#fff2 0 1px,#0002 2px 4px,transparent 10px)' } },
   [theme.containerQueries('page').up(620)]: { '& > b': { fontSize: typeSize.bodyLarge, lineHeight: '20px' }, '&[data-level] > b': { fontSize: typeSize.body, lineHeight: '19px' } },
   [theme.containerQueries('page').up(940)]: {
-    '& > strong': { top: 14, minWidth: 36, fontSize: 22, lineHeight: '36px' },
+    '& > strong': { top: 14, minWidth: 36, fontSize: typeSize.title, lineHeight: '36px' },
     '&&& > strong + b': { top: 62 },
     '& > b': { inset: '24px 0 52px', fontSize: 'clamp(18px,1.7cqi,26px)', lineHeight: 1.2 },
     '&[data-level] > b': { fontSize: 'clamp(17px,1.5cqi,23px)', lineHeight: 1.2 },

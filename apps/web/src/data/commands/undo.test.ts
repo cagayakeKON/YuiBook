@@ -35,6 +35,13 @@ const uses: Record<string, { before?: () => Call[]; call: () => Call }> = {
   'book.finish': { call: () => commands.finishBook({ bookId: 'yume' }) },
   'book.add': { call: () => commands.addBook({ book: { ...shelf.book('oz').record, id: 'mine', title: '新的书', sample: false } }) },
   'book.update': { call: () => commands.updateBook({ bookId: 'yume', title: '改过的书名', author: '某人', section: '' }) },
+  'book.volumeGuess': {
+    before: () => {
+      shelf.store.write([put('books', { ...shelf.book().record, title: '第七卷', sample: false })])
+      return []
+    },
+    call: () => commands.saveVolumeGuess({ bookId: 'yume', title: '第七卷', value: '7' }),
+  },
   'book.cover': { call: () => commands.setCover({ bookId: 'yume', cover: { kind: 'title', image: '' }, look: { seed: ['#00704a', 98, 87], shape: 'gem' } }) },
   'book.remove': { call: () => commands.removeBook({ bookId: 'yume' }) },
   'book.restoreSamples': { before: () => [commands.removeBook({ bookId: 'yume' }), commands.removeBook({ bookId: 'oz' })], call: () => commands.restoreSamples({}) },

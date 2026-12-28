@@ -130,7 +130,9 @@ describe('名字', () => {
         (await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8')).split('\n').flatMap((line) => {
           // 登录时尚未选择账号的数据空间。兼容会话按服务器分开，读出时另核对所属账号。
           if (f.replaceAll('\\', '/') === 'platform/web/sessionStore.ts' && line.includes("'yuibook-sync-session'")) return []
-          if (!/['"`]yuibook(['"`]|[-.])/.test(line) || line.includes('nameHere(')) return []
+          // 本机录音的 SW 消息类型不作为存储键。仍检查同一行里的其他名称。
+          const keys = line.replace(/(type: |event\.data\?\.type !== )'yuibook-audio'/g, '')
+          if (!/['"`]yuibook(['"`]|[-.])/.test(keys) || line.includes('nameHere(')) return []
           if (browserLocal.some((name) => line.includes(name))) return []
           return [`${f}: ${line.trim()}`]
         }),
