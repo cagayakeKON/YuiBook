@@ -6,6 +6,7 @@ import { run, setSettings, setSpeaker, useCurrentBook, useData, useSettings } fr
 import { catalog } from '../../engine/openrouter/index.ts'
 import { hourCost, speechModel, voicesOf } from '../../engine/speech/index.ts'
 import { ids } from '../../testids.ts'
+import { role, typeSize } from '../../theme/index.ts'
 import { Button, closeToast, createDialogStore, Dialog, FootNote, RadioGroup, RadioOption } from '../../ui/index.ts'
 import { canRedo, player, usePlayer } from './player.ts'
 import { useMannerOf, useSpeechOn, useVoiceLabel } from './speech.ts'
@@ -27,10 +28,11 @@ const Sample = styled('div')({
   alignItems: 'center',
   overflowWrap: 'anywhere',
   '& small': { whiteSpace: 'normal' },
-  '& > div': { textAlign: 'center', fontVariantNumeric: 'tabular-nums' },
-  '& > div > small': { display: 'block', fontSize: '0.8rem' },
+  '& > div': { textAlign: 'center' },
+  // “已保存”贴在按钮下面，不另占一行，按不按过都一样高
+  '& > div > small': { display: 'block', marginTop: -8, fontSize: typeSize.labelSmall, lineHeight: '16px', color: role('on-surface-variant') },
 })
-function Voice({ value, voice, lang, title, price, on }: { value: string; voice: string; lang: { code: string; speech: { trial: string } }; title?: string; price: number | null; on: boolean }) {
+function Voice({ value, voice, lang, title, on }: { value: string; voice: string; lang: { code: string; speech: { trial: string } }; title?: string; on: boolean }) {
   const { t } = useTranslation('player')
   const mannerOf = useMannerOf()
   const labelOf = useVoiceLabel()
@@ -64,7 +66,7 @@ function Voice({ value, voice, lang, title, price, on }: { value: string; voice:
           >
             {t(playing ? 'voices.stop' : 'voices.try')}
           </Button>
-          <small>{cached ? t('voices.saved') : price === null ? t('voices.unknown') : t('voices.cost', { dollars: price })}</small>
+          {cached && <small>{t('voices.saved')}</small>}
         </div>
       )}
     </Sample>
@@ -106,12 +108,12 @@ export function VoiceDialog() {
     dialog.close()
   }
   return (
-    <Dialog testId={ids.player.voiceDialog} open={open} size="form" title={book ? t('voices.bookTitle') : t('voices.title')} description={on ? t('voices.hint') : t('voices.silent')} onClose={close} closeId={ids.player.voiceClose}>
+    <Dialog testId={ids.player.voiceDialog} open={open} size="form" title={book ? t('voices.bookTitle') : t('voices.title')} description={on ? t('voices.hint', { price: price === null ? t('voices.unknown') : t('voices.cost', { dollars: price }) }) : t('voices.silent')} onClose={close} closeId={ids.player.voiceClose}>
       <List>
         <RadioGroup label={t('voices.title')} value={now} onChange={choose}>
-          {book && <Voice on={on} price={price} value={DEFAULT} voice={voice} lang={lang} title={t('voices.default')} />}
+          {book && <Voice on={on} value={DEFAULT} voice={voice} lang={lang} title={t('voices.default')} />}
           {voicesOf(speechModel().voices).map((v) => (
-            <Voice on={on} price={price} key={v} value={v} voice={v} lang={lang} />
+            <Voice on={on} key={v} value={v} voice={v} lang={lang} />
           ))}
         </RadioGroup>
       </List>

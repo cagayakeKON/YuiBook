@@ -280,7 +280,7 @@
       "unchecked": "无法核实或完成删除，请检查网络和本机存储后重试。"
     },
     "local": "访客 · 仅统计本机",
-    "sync": "包括已同步设备和本机。上次同步 {{date, datetime(dateStyle: short; timeStyle: short)}}，本机还有 {{count, number}} 条待同步记录。",
+    "sync": "包括已同步设备和本机。上次同步 {{date, datetime(dateStyle: medium; timeStyle: short)}}，本机还有 {{count, number}} 条待同步记录。",
     "syncPending": "账号尚未完成同步，目前只显示本机已有记录。",
     "offline": "同步暂停，其他设备的用量可能尚未更新。",
     "duration": "时长",

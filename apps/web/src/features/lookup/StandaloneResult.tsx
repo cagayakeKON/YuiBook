@@ -14,7 +14,7 @@ import { termsOf } from '../../i18n/terms.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { copyText } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, ellipsis, radius, role, typeSize, wordColors } from '../../theme/index.ts'
+import { corner, ellipsis, fadeAbove, radius, role, typeSize, wordColors } from '../../theme/index.ts'
 import { ActionMenu, Bone, BookText, Button, Icon, IconButton, Marked, Pressable, Ruby, Seal, SkeletonLines, Strip, Term, TermRow, TextInput, toast, useMenu, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
@@ -909,11 +909,14 @@ export function useStandaloneFollowUp(r: ResultView) {
   return { text, setText, talks, asked, suggestions, ask, canSend, anchorRef }
 }
 
+// 上面的内容滚到这里慢慢变淡，不用一道线把一行字切成两半
 const FollowDock = styled('div')({
-  '@media (max-width:599.95px)': { background: role('paper') },
+  position: 'relative',
+  zIndex: 1,
   flex: 'none',
   background: role('surface'),
-  borderTop: `1px solid color-mix(in srgb, ${role('outline-variant')} 55%, transparent)`,
+  '&::before': fadeAbove(role('surface'), 20),
+  '@media (max-width:599.95px)': { background: role('paper'), '&::before': fadeAbove(role('paper'), 20) },
   padding: '8px 16px 12px',
   '@container lookup-main (min-width: 560px)': { padding: '10px 24px 16px' },
 })

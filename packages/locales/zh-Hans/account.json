@@ -117,7 +117,7 @@
     "linux": "Linux 电脑",
     "other": "其他设备",
     "number": "{{device}} · {{index}}",
-    "activity": "最近活动 {{at, datetime(dateStyle: short; timeStyle: short)}}",
+    "activity": "最近活动 {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "leave": "下线 {{name}}"
   },
   "people": {
@@ -136,7 +136,7 @@
     "all": "已有账号",
     "reset": "重设密码",
     "you": "你",
-    "number": "邀请 {{id}} · 创建于 {{at, datetime(dateStyle: short; timeStyle: medium)}}",
+    "number": "邀请 {{id}} · 创建于 {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "replaced": "重设链接 24 小时内有效。重新生成将使该账号此前的重设链接失效。"
   },
   "problem": {

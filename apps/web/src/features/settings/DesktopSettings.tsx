@@ -6,8 +6,8 @@ import { useSync } from '../../data/sync/index.ts'
 import { deepgram } from '../../engine/deepgram/index.ts'
 import { openrouter } from '../../engine/openrouter/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, elevation, hitArea, role, typeSize, wellColor } from '../../theme/index.ts'
-import { Icon, IconButton, type IconName, Page, Pressable, useBackLayer } from '../../ui/index.ts'
+import { corner, hitArea, raised, role, typeSize, wellColor } from '../../theme/index.ts'
+import { Icon, IconButton, type IconName, Page, Pressable, useBackLayer, useSlide } from '../../ui/index.ts'
 import { UpdatePanel } from '../pwa/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { DesktopAppearance } from './DesktopAppearance.tsx'
@@ -24,7 +24,6 @@ import { WindowsSettings } from './WindowsSettings.tsx'
 
 const Area = styled('div')({
   maxWidth: 1140,
-  paddingInline: 'clamp(0px, 3vw - 26px, 22px)',
   marginInline: 'auto',
   container: 'pane / inline-size',
   '& h2': { fontSize: typeSize.subtitle, fontWeight: 600, lineHeight: '28px' },
@@ -41,21 +40,24 @@ const Head = styled('header')({
 })
 const Categories = styled('nav')({
   display: 'flex',
-  justifyContent: 'space-between',
-  gap: 4,
+  gap: 2,
+  // 第一类的图标和下面的内容对齐。指着时的底色是圆角的一块，不碰到下面的线
+  marginInline: -12,
   marginBottom: 24,
-  borderBottom: '1px solid ' + role('outline-variant'),
+  paddingBottom: 6,
+  position: 'relative',
+  '&::before': { content: '""', position: 'absolute', inset: 'auto 12px 0', height: 1, background: role('outline-variant') },
   '& button': {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     flex: '0 1 auto',
-    minHeight: 50,
+    minHeight: 44,
     minWidth: 44,
     gap: 7,
-    borderRadius: '10px 10px 0 0',
-    padding: '7px 9px',
+    borderRadius: corner.control,
+    padding: '6px 12px',
     fontSize: typeSize.bodySmall,
     fontWeight: 500,
     lineHeight: '21px',
@@ -64,11 +66,14 @@ const Categories = styled('nav')({
     color: role('on-surface-variant'),
   },
   '& button[aria-current]': { color: role('primary'), fontWeight: 600 },
-  '& button[aria-current]::after': { content: '""', position: 'absolute', inset: 'auto 1px -1px', height: 3, borderRadius: corner.joint, background: role('primary') },
+  '& button[aria-current]::after': { content: '""', position: 'absolute', inset: 'auto 12px -6px', height: 3, borderRadius: corner.joint, background: role('primary') },
   '& button[data-alert]::before': { content: '""', position: 'absolute', right: 1, top: 8, width: 7, height: 7, borderRadius: '50%', background: role('error') },
   '& small': { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' },
+  // 放不下时才两头撑开，把宽度用满
+  '@container pane (max-width:960px)': { justifyContent: 'space-between', gap: 0, marginInline: -8, '&::before': { insetInline: 8 }, '& button': { paddingInline: 8 }, '& button[aria-current]::after': { insetInline: 6 } },
   '@container pane (max-width:760px)': {
     '& button': { fontSize: typeSize.caption, paddingInline: 4 },
+    '& button[aria-current]::after': { insetInline: 3 },
     '& svg': { display: 'none' },
   },
   '@container pane (max-width:570px)': {
@@ -84,9 +89,10 @@ const Options = styled('div')({
   padding: 4,
   background: wellColor,
   borderRadius: corner.outer,
+  isolation: 'isolate',
   '& button': { position: 'relative', borderRadius: corner.surfaceLarge, padding: '0 16px', minHeight: 36, fontSize: typeSize.bodySmall, fontWeight: 500, color: role('on-surface-variant'), ...hitArea(4, 0) },
   // 和别处的分段选择一样：选中的是浮起来的白底
-  '& button[aria-pressed=true]': { backgroundColor: `light-dark(${role('paper')}, ${role('surface-container-highest')})`, color: role('on-surface'), boxShadow: elevation.low },
+  '& button[aria-pressed=true]': { color: role('on-surface'), '&::before': raised },
 })
 type Tab = Exclude<Section, 'keys'> | 'stored'
 type Detail = { title: string; body: ReactNode; onBack(): void }
@@ -117,6 +123,8 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
   const sub = tidying && current === 'stored' && !pwaOpen ? undefined : detail
   const scroll = useRef<HTMLElement>(null)
   const back = useRef<HTMLButtonElement>(null)
+  const services = useRef<HTMLDivElement>(null)
+  useSlide(services, section === 'keys')
   const returnTo = useRef<{ top: number; key: string; name: string } | null>(null)
   const tabs: { id: Tab; name: string; icon: IconName; status?: { text: string; bad: boolean } | undefined }[] = [
     { id: 'look', name: t('desktop.look'), icon: 'palette' },
@@ -242,7 +250,7 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
               <Title>
                 <h2>{tabs.find((tab) => tab.id === current)?.name}</h2>
                 {current === 'models' && (
-                  <Options>
+                  <Options ref={services}>
                     <Pressable data-testid={ids.settings.services} data-id="models" aria-pressed={section !== 'keys'} onClick={() => showSection('models')}>
                       {t('desktop.models')}
                     </Pressable>

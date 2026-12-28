@@ -41,14 +41,14 @@ const Search = styled(SearchField)(({ theme }) => ({
   // 看得见的矮一点，上下各多点得到一点
   '&&::after': { content: '""', position: 'absolute', zIndex: -1, inset: '-2px 0' },
   isolation: 'isolate',
-  [theme.breakpoints.down('sm')]: { '&&': { flex: 1, maxWidth: 'none', minHeight: 46, height: 46, fontSize: typeSize.body, paddingInline: 2, gap: 2, '& > button': { width: 44, height: 44, '&::after': { inset: 0 } } } },
+  [theme.breakpoints.down('sm')]: { '&&': { flex: 1, maxWidth: 'none', marginRight: 'var(--inset)', minHeight: 46, height: 46, fontSize: typeSize.body, paddingInline: 2, gap: 2, '& > button': { width: 44, height: 44, '&::after': { inset: 0 } } } },
 }))
 const SearchRow = styled('div')({
   flex: 'none',
   display: 'flex',
   alignItems: 'center',
   gap: 4,
-  padding: '4px 0 2px 6px',
+  padding: '4px 0 2px var(--inset)',
 })
 const Tools = styled('div')(({ theme }) => ({
   flex: 'none',

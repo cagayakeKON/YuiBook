@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, type Paper, type Sentence, setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, corner, ellipsis, fonts, hideScrollbar, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
+import { bookFont, corner, ellipsis, fonts, grip, hideScrollbar, motion, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, sheetMotion, typeSize, wellColor } from '../../theme/index.ts'
 import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles, useSheetDrag } from '../../ui/index.ts'
 import { phoneHeading } from '../settings/index.ts'
 import { SoundOptions, TapRange } from '../sound/index.ts'
@@ -20,6 +20,9 @@ const Root = styled(Floating)({
   borderRadius: 0,
   borderLeft: rule,
   zIndex: 9,
+  // 占住右栏的一整块，和解释一样从右边进出
+  animation: `slide-in .28s ${motion.page}`,
+  '[data-leaving] > &': { animation: `slide-out .18s ${motion.leave} forwards` },
   overflow: 'hidden',
   display: 'flex',
   flexDirection: 'column',
@@ -29,6 +32,7 @@ const Root = styled(Floating)({
   '& .MuiSwitch-root .MuiSwitch-switchBase.Mui-checked input': { left: -24 },
   '&[data-tall]': {
     ...phonePaper(230),
+    ...sheetMotion,
     '--inset': 'clamp(16px, 5vw, 26px)',
     inset: 'auto 0 var(--keyboard,0px)',
     marginInline: 'auto',
@@ -39,7 +43,7 @@ const Root = styled(Floating)({
     borderRadius: `${corner.outer}px ${corner.outer}px 0 0`,
     border: 0,
     '& header': { touchAction: 'none', userSelect: 'none' },
-    '& header::before': { content: '""', position: 'absolute', inset: '8px auto auto calc(50% - 18px)', width: 36, height: 4, borderRadius: 4, background: role('outline-variant') },
+    '& header::before': grip,
   },
 })
 /** 不跟着滚的一块：标题、分类，还有正在调的样子 */
@@ -65,7 +69,7 @@ const Fixed = styled('div')({
       padding: '6px 2px',
       fontSize: typeSize.caption,
       fontWeight: 500,
-      '&.Mui-selected': { color: role('primary'), background: 'none', boxShadow: 'none', fontWeight: 650, '&::before': { content: '""', position: 'absolute', width: 32, height: 3, left: 'calc(50% - 16px)', bottom: 0, borderRadius: corner.tick, background: 'currentColor' } },
+      '&.Mui-selected': { color: role('primary'), background: 'none', boxShadow: 'none', fontWeight: 650, '&::before': { inset: 'auto calc(50% - 16px) 0', height: 3, borderRadius: corner.tick, background: 'currentColor', boxShadow: 'none' } },
     },
   },
 })
@@ -189,12 +193,12 @@ const Diagram = styled('span')({
   width: 22,
   height: 30,
   border: '1.5px solid',
-  borderRadius: 4,
+  borderRadius: corner.joint,
   '&::before': { content: '""', position: 'absolute', inset: 3, background: 'repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px)', opacity: 0.45 },
   '&::after': { content: '""', position: 'absolute', inset: '50% 0 0', background: 'currentColor', borderRadius: '0 0 2px 2px' },
   '&[data-mode=card]::after': { inset: '0 0 0 34%', borderRadius: '2px' },
   '&[data-mode=peek]::after': { inset: '70% 0 0' },
-  '&[data-mode=inline]::after': { inset: '35% 2px 39%', borderRadius: 2 },
+  '&[data-mode=inline]::after': { inset: '35% 2px 39%', borderRadius: corner.tick },
 })
 
 interface PaperProps {

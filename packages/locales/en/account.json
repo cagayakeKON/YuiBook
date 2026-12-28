@@ -126,7 +126,7 @@
     "linux": "Linux computer",
     "other": "Another device",
     "number": "{{device}} · {{index}}",
-    "activity": "Last active {{at, datetime(dateStyle: short; timeStyle: short)}}",
+    "activity": "Last active {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "leave": "Sign out {{name}}"
   },
   "people": {
@@ -145,7 +145,7 @@
     "all": "People with an account",
     "reset": "Reset password",
     "you": "You",
-    "number": "Invite {{id}} · Created {{at, datetime(dateStyle: short; timeStyle: medium)}}",
+    "number": "Invite {{id}} · Created {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "replaced": "Reset links expire in 24 hours. Creating a new one invalidates the previous link for that account."
   },
   "problem": {

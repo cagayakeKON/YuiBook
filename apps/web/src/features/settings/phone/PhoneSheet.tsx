@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ids } from '../../../testids.ts'
-import { corner, elevation, motion, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, typeSize } from '../../../theme/index.ts'
+import { corner, elevation, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, sheetMotion, typeSize } from '../../../theme/index.ts'
 import { Pressable, useIsLeaving, usePopupColors, useSheetDrag, useToastPlace } from '../../../ui/index.ts'
 import { PhoneIcon } from './icons.tsx'
 
@@ -34,11 +34,7 @@ const SheetPanel = styled('div')({
   padding: `8px calc(20px + ${SAFE_RIGHT}) calc(22px + ${SAFE_BOTTOM}) calc(20px + ${SAFE_LEFT})`,
   outline: 'none',
   '@media (max-width: 362px)': { paddingInline: `calc(15px + ${SAFE_LEFT}) calc(15px + ${SAFE_RIGHT})` },
-  // 和别处的底部面板一样，从屏幕下沿滑上来，再滑回去
-  '@keyframes sheet-in': { from: { transform: 'translateY(100%)' } },
-  '@keyframes sheet-out': { to: { transform: 'translateY(100%)' } },
-  animation: `sheet-in .32s ${motion.arrive}`,
-  '[data-leaving] > &': { animation: `sheet-out .18s ${motion.leave} forwards` },
+  ...sheetMotion,
 })
 
 const SheetHead = styled('div')({

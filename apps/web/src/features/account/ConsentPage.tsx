@@ -23,7 +23,7 @@ const Sheet = styled('form')({
   borderRadius: radius.outer,
   background: role('surface-container-low'),
   '--field-ground': role('paper'),
-  '& > h1': { fontSize: typeSize.titleLarge, lineHeight: '32px', fontWeight: 500, textWrap: 'balance', overflowWrap: 'anywhere', marginTop: 20 },
+  '& > h1': { fontSize: typeSize.titleLarge, lineHeight: '32px', fontWeight: 500, textWrap: 'balance', wordBreak: 'keep-all', overflowWrap: 'anywhere', marginTop: 20 },
   '& > p': { fontSize: typeSize.bodySmall, lineHeight: '24px', color: role('on-surface-variant'), textWrap: 'pretty', overflowWrap: 'anywhere', marginTop: 6 },
   '& > p + p, & > [role=alert] + p': { marginTop: 14 },
   '& > button + div': { marginTop: 6 },

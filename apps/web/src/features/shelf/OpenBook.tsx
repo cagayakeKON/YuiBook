@@ -107,6 +107,8 @@ const ReadingActions = styled('div')({
   '& > button': { width: '100%', minWidth: 0, height: 'auto', minHeight: 50, padding: '6px 12px', lineHeight: '20px', whiteSpace: 'normal', wordBreak: 'keep-all' },
   '& > button:last-of-type': { fontSize: typeSize.bodySmall, backgroundColor: `color-mix(in srgb, ${role('primary')} 10%, ${role('paper')})`, color: role('primary') },
   '& .short': { display: 'none', fontVariantNumeric: 'tabular-nums' },
+  // iPad 横放时差几个像素就要折行，边上让一点
+  '@container reading-actions (min-width: 300px) and (max-width: 339px)': { '& > button:last-of-type': { paddingInline: 6, gap: 6 } },
   '@container reading-actions (max-width: 299px)': {
     gap: 10,
     '& > button': { minHeight: 48, paddingInline: 6 },

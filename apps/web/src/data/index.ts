@@ -43,6 +43,7 @@ export { keepLastPicture, lastPictureOf, type PicturePlace } from './lastPicture
 export type { Book, Chapter, ChapterBlock, DictionaryEntry, Library, Place, Recording, Sentence, Timeline } from './library.ts'
 export { timingOf, wordKey, wordText } from './library.ts'
 export * from './queries/bookmarks.ts'
+export * from './queries/example.ts'
 export * from './queries/face.ts'
 export * from './queries/favoriteForm.ts'
 export * from './queries/favorites.ts'

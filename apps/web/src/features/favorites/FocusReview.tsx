@@ -1,12 +1,13 @@
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { language } from '@yuibook/languages'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteView, nameHere, run, setWordReview } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { BookText, Button, FullPageDialog, Icon, IconButton, Marked, Popup, Switch, useMenu } from '../../ui/index.ts'
+import { BookText, Button, FullPageDialog, Icon, IconButton, Leaving, Marked, Popup, Switch, useMenu, useToastPlace } from '../../ui/index.ts'
 import { SpeakWord, useWordFacts } from '../word/index.ts'
 import { markedLine } from './markedLine.ts'
-import { ReviewEntry, ReviewOption, ReviewOptions, Screen, Study } from './reviewLook.ts'
+import { LISTED, ReviewEntry, ReviewOption, ReviewOptions, Screen, Study } from './reviewLook.ts'
 import { type Choice, progress, type Round, roundSchema, startRound } from './round.ts'
 
 const key = nameHere('yuibook.wordReview')
@@ -126,6 +127,13 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
   )
 }
 
+/** 提示放在“再练”“记住了”上面，不盖住它们。左边列着本轮单词时，对齐右边卡片的中间 */
+function ToastRoom() {
+  const listed = useMediaQuery(LISTED)
+  useToastPlace('page-foot', listed ? Math.round(innerWidth / 2 + Math.min(320, Math.max(212, innerWidth * 0.23)) / 2) : undefined)
+  return null
+}
+
 export function FocusReview({ shown, all, showEntry }: { shown: FavoriteView[]; all: FavoriteView[]; showEntry: boolean }) {
   const { t } = useTranslation('favorites')
   const [s, set] = useState(load)
@@ -185,97 +193,100 @@ export function FocusReview({ shown, all, showEntry }: { shown: FavoriteView[]; 
           )}
         </ReviewEntry>
       )}
-      {open && s && (
-        <FullPageDialog testId={ids.favorites.reviewPage} label={t('practice.start')} onClose={close}>
-          <Screen
-            tabIndex={-1}
-            ref={(node) => {
-              if (node && !node.contains(document.activeElement)) node.focus()
-            }}
-            onKeyDown={(e) => {
-              if (!v || !e.currentTarget.contains(e.target as Node) || e.nativeEvent.isComposing || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true],[role=menu]'))) return
-              if (![' ', '1', '2'].includes(e.key)) return
-              e.preventDefault()
-              if (e.repeat) return
-              if (e.key === ' ') reveal(v.id)
-              else answer(e.key === '1' ? 'again' : 'known')
-            }}
-          >
-            <header>
-              <IconButton testId={ids.favorites.reviewClose} icon="back" label={t('practice.close')} onClick={close} />
-              <h1>{t('practice.start')}</h1>
-              {v && (
-                <Button className="skip" testId={ids.favorites.reviewSkip} onClick={() => answer('skip')}>
-                  {t('practice.skip')}
-                </Button>
-              )}
-              <IconButton testId={ids.favorites.reviewUndo} icon="restore" label={t('practice.undo')} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo} />
-              {v && (
-                <Options
-                  s={s}
-                  change={(next) => {
-                    reveal('')
-                    save(next)
-                  }}
-                />
-              )}
-            </header>
-            <article>
-              <aside data-testid={ids.favorites.reviewQueue}>
-                <h2>{t('practice.queue')}</h2>
-                {s.queue.map((key, i) => {
-                  const item = words.get(key)
-                  return (
-                    <div key={key} ref={index === i ? follow : null} aria-current={index === i} data-past={index < 0 || i < index ? '' : undefined}>
-                      <small>{i + 1}</small>
-                      {item ? <BookText lang={item.lang}>{item.text}</BookText> : '—'}
-                      {item && !marked.has(key) && <Icon name="check" size={20} />}
-                    </div>
-                  )
-                })}
-              </aside>
-              <main>
-                <div className="progress">
-                  {t('practice.round', { round: s.round })}
-                  <progress aria-label={t('practice.queue')} value={position} max={s.queue.length} />
-                  <span>
-                    <b>{position}</b> / {s.queue.length}
-                  </span>
-                </div>
-                {v ? (
-                  <>
-                    <Card key={v.id} v={v} s={s} reveal={revealed === v.id} />
-                    <footer>
-                      <Button variant="tonal" size="large" icon="retry" testId={ids.favorites.reviewAgain} onClick={() => answer('again')}>
-                        {t('practice.again')}
-                      </Button>
-                      <Button variant="filled" size="large" icon="check" testId={ids.favorites.reviewKnown} onClick={() => answer('known')}>
-                        {t('practice.known')}
-                      </Button>
-                    </footer>
-                  </>
-                ) : (
-                  <Study data-testid={ids.favorites.reviewSummary} aria-live="polite">
-                    <div className="result">
-                      <Icon name="check" size={70} />
-                      <h2>{t('practice.done')}</h2>
-                      <p>{t('practice.stats', { known, left: left.length })}</p>
-                      {left.length > 0 && (
-                        <Button variant="filled" size="large" icon="retry" testId={ids.favorites.reviewNext} onClick={() => begin(startRound(left, s))}>
-                          {t('practice.next')}
-                        </Button>
-                      )}
-                      <Button variant={left.length ? 'text' : 'filled'} size="large" testId={ids.favorites.reviewDone} onClick={close}>
-                        {t('practice.close')}
-                      </Button>
-                    </div>
-                  </Study>
+      <Leaving>
+        {open && s && (
+          <FullPageDialog testId={ids.favorites.reviewPage} label={t('practice.start')} onClose={close}>
+            <ToastRoom />
+            <Screen
+              tabIndex={-1}
+              ref={(node) => {
+                if (node && !node.contains(document.activeElement)) node.focus()
+              }}
+              onKeyDown={(e) => {
+                if (!v || !e.currentTarget.contains(e.target as Node) || e.nativeEvent.isComposing || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true],[role=menu]'))) return
+                if (![' ', '1', '2'].includes(e.key)) return
+                e.preventDefault()
+                if (e.repeat) return
+                if (e.key === ' ') reveal(v.id)
+                else answer(e.key === '1' ? 'again' : 'known')
+              }}
+            >
+              <header>
+                <IconButton testId={ids.favorites.reviewClose} icon="back" label={t('practice.close')} onClick={close} />
+                <h1>{t('practice.start')}</h1>
+                {v && (
+                  <Button className="skip" testId={ids.favorites.reviewSkip} onClick={() => answer('skip')}>
+                    {t('practice.skip')}
+                  </Button>
                 )}
-              </main>
-            </article>
-          </Screen>
-        </FullPageDialog>
-      )}
+                <IconButton testId={ids.favorites.reviewUndo} icon="restore" label={t('practice.undo')} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo} />
+                {v && (
+                  <Options
+                    s={s}
+                    change={(next) => {
+                      reveal('')
+                      save(next)
+                    }}
+                  />
+                )}
+              </header>
+              <article>
+                <aside data-testid={ids.favorites.reviewQueue}>
+                  <h2>{t('practice.queue')}</h2>
+                  {s.queue.map((key, i) => {
+                    const item = words.get(key)
+                    return (
+                      <div key={key} ref={index === i ? follow : null} aria-current={index === i} data-past={index < 0 || i < index ? '' : undefined}>
+                        <small>{i + 1}</small>
+                        {item ? <BookText lang={item.lang}>{item.text}</BookText> : '—'}
+                        {item && !marked.has(key) && <Icon name="check" size={20} />}
+                      </div>
+                    )
+                  })}
+                </aside>
+                <main>
+                  <div className="progress">
+                    {t('practice.round', { round: s.round })}
+                    <progress aria-label={t('practice.queue')} value={position} max={s.queue.length} />
+                    <span>
+                      <b>{position}</b> / {s.queue.length}
+                    </span>
+                  </div>
+                  {v ? (
+                    <>
+                      <Card key={v.id} v={v} s={s} reveal={revealed === v.id} />
+                      <footer>
+                        <Button variant="tonal" size="large" icon="retry" testId={ids.favorites.reviewAgain} onClick={() => answer('again')}>
+                          {t('practice.again')}
+                        </Button>
+                        <Button variant="filled" size="large" icon="check" testId={ids.favorites.reviewKnown} onClick={() => answer('known')}>
+                          {t('practice.known')}
+                        </Button>
+                      </footer>
+                    </>
+                  ) : (
+                    <Study data-testid={ids.favorites.reviewSummary} aria-live="polite">
+                      <div className="result">
+                        <Icon name="check" size={70} />
+                        <h2>{t('practice.done')}</h2>
+                        <p>{t('practice.stats', { known, left: left.length })}</p>
+                        {left.length > 0 && (
+                          <Button variant="filled" size="large" icon="retry" testId={ids.favorites.reviewNext} onClick={() => begin(startRound(left, s))}>
+                            {t('practice.next')}
+                          </Button>
+                        )}
+                        <Button variant={left.length ? 'text' : 'filled'} size="large" testId={ids.favorites.reviewDone} onClick={close}>
+                          {t('practice.close')}
+                        </Button>
+                      </div>
+                    </Study>
+                  )}
+                </main>
+              </article>
+            </Screen>
+          </FullPageDialog>
+        )}
+      </Leaving>
     </>
   )
 }

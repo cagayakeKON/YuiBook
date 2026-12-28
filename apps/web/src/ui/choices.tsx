@@ -16,7 +16,7 @@ import { Icon } from './Icon.tsx'
 const TileGroup = styled(ToggleButtonGroup)({ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: 0, borderRadius: 0, background: 'none', overflow: 'visible' })
 const Tile = styled(ToggleButton)({
   '&&&': { height: 88, borderRadius: 18, flexDirection: 'column', gap: 4, padding: 0, backgroundColor: role('surface-container'), color: role('on-surface'), boxShadow: 'none' },
-  '&&&.Mui-selected': { boxShadow: `inset 0 0 0 3px ${role('primary')}` },
+  '&&&.Mui-selected': { boxShadow: `inset 0 0 0 3px ${role('primary')}`, '&::before': { display: 'none' } },
   '&&&[data-look]:not(.Mui-selected)': { boxShadow: `inset 0 0 0 1px ${role('outline-variant')}` },
   '& > b': { fontSize: 28, lineHeight: '34px', fontWeight: 600 },
   '@media (max-height:480px)': { '&&&': { height: 72 } },

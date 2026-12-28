@@ -281,6 +281,32 @@ test('长按书打开菜单，松手不会点进去，滚动时不会弹出来',
   await expect(app.shelf.edit.dialog).toBeVisible()
 })
 
+test('手机的菜单面板跟着手指：没拉够弹回原处，拉够了就关', async ({ app, page }, info) => {
+  test.skip(info.project.name !== 'phone', '只有手机的菜单从下沿升起')
+  await app.start()
+  await app.shelf.expand.click()
+  await app.shelf.openMenu('rasho')
+  const sheet = app.shelf.bookSheet
+  await expect(sheet).toBeVisible()
+  const top = async () => Math.round((await box(sheet)).y)
+  const rest = await top()
+  const { x, width } = await box(sheet)
+  const pull = async (far: number) => {
+    await page.mouse.move(x + width / 2, rest + 12)
+    await page.mouse.down()
+    await page.mouse.move(x + width / 2, rest + 12 + far, { steps: 5 })
+    expect(await top()).toBe(rest + far)
+    // 慢慢拉，只看拉了多远
+    await page.waitForTimeout(250)
+    await page.mouse.up()
+  }
+  await pull(50)
+  await expect.poll(top).toBe(rest)
+  await pull(120)
+  await expect(sheet).toBeHidden()
+  await expect(app.shelf.collapse).toBeVisible()
+})
+
 test('长按单词松手后菜单仍可操作，轻点外部关闭', async ({ app, page }) => {
   await app.start('/favorites')
   const word = app.favorites.item('瓜実顔')

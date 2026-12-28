@@ -291,7 +291,7 @@
       "unchecked": "Could not verify or finish deletion. Check your connection and device storage, then retry."
     },
     "local": "Guest · This device only",
-    "sync": "Synced devices and this device. Last synced {{date, datetime(dateStyle: short; timeStyle: short)}}. {{count, number}} local records pending.",
+    "sync": "Synced devices and this device. Last synced {{date, datetime(dateStyle: medium; timeStyle: short)}}. {{count, number}} local records pending.",
     "syncPending": "Initial sync is incomplete. Only records available on this device are shown.",
     "offline": "Sync paused. Usage from other devices may be out of date.",
     "duration": "Duration",

@@ -15,7 +15,7 @@
   "app": {
     "line": "{{used}}, {{saved}} in the last 90 days",
     "now": "Used just now",
-    "at": "Last used {{at, datetime(dateStyle: short; timeStyle: short)}}",
+    "at": "Last used {{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "never": "Not used yet",
     "waiting": "Registered, not connected yet",
     "none": "no remaining additions",
@@ -37,7 +37,7 @@
     "note": "{{by, before}}wrote {{count, number}} notes",
     "tag_one": "Tags on {{count, number}} item changed by {{by, before}}",
     "tag_other": "Tags on {{count, number}} items changed by {{by, before}}",
-    "at": "{{at, datetime(dateStyle: short; timeStyle: medium)}}",
+    "at": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
     "undo": "Undo",
     "undone": "Undone",
     "kept_one": "Undid {{undone, number}} and kept {{count, number}} later edit",

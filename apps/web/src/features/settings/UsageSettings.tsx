@@ -21,7 +21,7 @@ const COLORS: Record<ModelUse, string> = { speech: role('chart-1'), hear: role('
 const Top = styled('div')({
   [onPhone]: {
     gap: 8,
-    '& > .MuiToggleButtonGroup-root': { flex: 'auto', background: `color-mix(in srgb, ${role('primary-container')} 42%, transparent)` },
+    '& > .MuiToggleButtonGroup-root': { flex: 'auto' },
     '& .MuiToggleButton-root.MuiToggleButtonGroup-grouped': { minWidth: 44, paddingInline: 7, fontSize: typeSize.captionSmall },
   },
   display: 'flex',

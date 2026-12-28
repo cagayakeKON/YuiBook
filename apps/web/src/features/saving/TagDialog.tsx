@@ -55,7 +55,7 @@ function Editor({ favorites, hidden = 0, open, onSaved }: { favorites: string[];
       onSubmit={save}
       actions={<SaveActions saveLabel={t('tag.apply', { count: favorites.length })} cancelId={ids.favorites.tagCancel} saveId={ids.favorites.tagSave} onCancel={close} />}
     >
-      <div>
+      <div style={{ paddingTop: only ? 12 : 0 }}>
         <TagChips selected={selected} onChange={(id, on) => setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id)))} />
       </div>
       <FootNote sx={{ mt: 2 }}>{known ? t('tag.hint') : t('tag.hintEmpty')}</FootNote>

@@ -118,7 +118,7 @@ function BookList({ select }: { select(id: string): void }) {
         ))}
       </IndexList>
       {!shown.length && (
-        <p data-testid={ids.app.openFileStatus} role="status">
+        <p data-testid={ids.app.openFileStatus} role="status" style={{ marginTop: 16 }}>
           {books.length ? t('shelf:notFound', { query }) : t('noBook')}
         </p>
       )}

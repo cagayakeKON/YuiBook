@@ -4,7 +4,7 @@ import { IconButton } from './buttons.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 
 const Root = styled(MuiDialog)({
-  '& .MuiDialog-paper': { background: 'none', boxShadow: 'none', borderRadius: 0, margin: 0, padding: 0, width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', overflow: 'auto' },
+  '& .MuiDialog-paper': { background: 'none', boxShadow: 'none', borderRadius: 0, margin: 0, padding: 0, width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', overflow: 'auto', animation: 'arrive .2s' },
   '& .MuiBackdrop-root': { background: '#000d' },
   '& .fit': { minWidth: '100%', minHeight: '100%', display: 'grid', placeItems: 'center', cursor: 'zoom-out', touchAction: 'pinch-zoom pan-x pan-y' },
   '& img': { display: 'block', maxWidth: '100vw', maxHeight: '100dvh', objectFit: 'contain' },

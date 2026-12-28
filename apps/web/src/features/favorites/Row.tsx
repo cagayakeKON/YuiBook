@@ -5,7 +5,7 @@ import { type MouseEvent, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteDisplay, type FavoriteView, favoriteMatch, markText } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, pickedBar, role } from '../../theme/index.ts'
+import { corner, pickedBar, role, stateFade } from '../../theme/index.ts'
 import { BookText, Button, holdable, Icon, Marked, type Point, useLongPress } from '../../ui/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
@@ -56,7 +56,7 @@ const Check = styled('i')({
   marginRight: 0,
   borderRadius: corner.small,
   boxShadow: `inset 0 0 0 2px ${role('outline')}`,
-  transition: 'background-color .15s',
+  transition: `background-color .15s, ${stateFade}`,
   '& > svg': { strokeWidth: 3, opacity: 0 },
   '[aria-pressed=true] > &': { background: role('primary'), color: role('on-primary'), boxShadow: 'none', '& > svg': { opacity: 1 } },
 })

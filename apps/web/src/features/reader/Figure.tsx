@@ -19,22 +19,25 @@ const Root = styled('figure')({
   '--art-height': 'var(--height)',
   '[data-style=heading] + &': { '--art-height': 'max(5em,calc(var(--height) - 1em * var(--line) * 2.5))', breakBefore: 'avoid' },
   '&[data-size=page]': { height: 'var(--art-height)' },
+  // 标题下面的整页图，后面还排得下一行字。图矮一点、贴着上边，注音不会碰到图
+  '--room': 'var(--art-height)',
+  'div:not([data-scroll]) > [data-style=heading] + &[data-size=page]': { '--room': 'calc(var(--art-height) - .8em)', alignItems: 'start' },
   // 占整数行，后面的字才和旁边那一页的行对得齐
   '--fits': 'min(var(--natural-height), calc((var(--width) / var(--columns) - var(--pad) * 2) * var(--ratio)))',
   '&[data-size=small]': { height: 'min(var(--art-height), round(up, calc(var(--fits) + .5em), calc(var(--line) * 1em)))' },
   // 高度里的 em 是正文的字号。按钮自己的字号小，不跟着正文的话，图会比留出的位置高，压住下面的第一行字
   '& > button': { display: 'block', fontSize: 'inherit', maxWidth: '100%', maxHeight: '100%', borderRadius: radius.small, cursor: 'zoom-in' },
-  '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--art-height)', objectFit: 'contain', borderRadius: 'inherit' },
+  '& img': { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: 'var(--room)', objectFit: 'contain', borderRadius: 'inherit' },
   '[data-scroll] > [data-style=heading] + &': { '&&[data-size=page]': { marginTop: '.35em' } },
   // 图的大小也定好，图读进来时就不用再排一次。iPad 的内核里，分栏的正文有一处要重排，整章都要重排
-  '--wide': 'min(var(--natural), calc(var(--width) / var(--columns) - var(--pad) * 2), calc(var(--art-height) / var(--ratio)))',
+  '--wide': 'min(var(--natural), calc(var(--width) / var(--columns) - var(--pad) * 2), calc(var(--room) / var(--ratio)))',
   ':not([data-scroll]) > &[data-known] img': { width: 'var(--wide)', height: 'calc(var(--wide) * var(--ratio))' },
   // 往下滚时也一样，按读进来以后的大小先占好。不然图还没来时高度是 0，翻回只有图的一章会停错地方
   '[data-scroll] > &[data-known] img': { width: 'min(var(--natural), calc(var(--art-height) / var(--ratio)))' },
   '[data-scroll] > &': { '--art-height': '88svh', contain: 'none', '&[data-size=page]': { height: 'auto', margin: '1.2em calc(12px - var(--pad))' }, '&[data-size=small]': { height: 'auto', padding: '.5em 0' } },
 })
 /** 图还没有存好，或者原书里就缺了这张 */
-const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--art-height)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })
+const Blank = styled('span')({ display: 'grid', placeItems: 'center', width: 'min(100%,var(--natural))', aspectRatio: 'var(--shape)', maxHeight: 'var(--room)', borderRadius: radius.small, background: role('surface-container'), color: role('on-surface-variant') })
 
 export function Figure({ bookId, block, image, measuring = false }: { bookId: string; block: string; image: ImageOf; measuring?: boolean }) {
   const { t } = useTranslation(['reader', 'common'])

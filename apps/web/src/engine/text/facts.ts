@@ -5,6 +5,10 @@ import { fallback } from '../../errors.ts'
 /** 每种语言的词表：词的种类和重音。和应用放在一起，压缩过，用到时读一次 */
 export const useWordTables = create<Record<string, WordTable>>(() => ({}))
 const asked = new Map<string, number>()
+/** 读完了，或者读过一次没读成 */
+const settled = new Set<string>()
+/** 词表还在路上：先写出来的种类过一会儿可能要换，重音也还没有 */
+export const wordTableComing = (lang: string): boolean => !!language(lang).facts?.file && !useWordTables.getState()[lang] && !settled.has(lang)
 /** 没有读成的，过一会儿再试。没有词表只是少几个标签，不打扰用户 */
 const AGAIN = 60_000
 
@@ -21,5 +25,6 @@ export async function loadWordTable(lang: string): Promise<void> {
   if (!file || useWordTables.getState()[lang] || Date.now() - (asked.get(lang) ?? Number.NEGATIVE_INFINITY) < AGAIN) return
   asked.set(lang, Date.now())
   const table = await fallback(read(file), null, { area: 'reader', level: 'warning', code: 'words.load' })
+  settled.add(lang)
   if (table) useWordTables.setState({ [lang]: table })
 }

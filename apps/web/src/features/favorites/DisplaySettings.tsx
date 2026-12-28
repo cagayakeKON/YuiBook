@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { type FavoriteColumns, type FavoriteLayout, type FavoriteOrder, favoriteQuoteKey, setFavoriteDisplay, useFavoriteDisplay } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, elevation, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
-import { Button, FullPageDialog, IconButton, type MenuControl, Popup, Segmented, Switch } from '../../ui/index.ts'
+import { Button, FullPageDialog, IconButton, Leaving, type MenuControl, Popup, Segmented, Switch } from '../../ui/index.ts'
 
 const Page = styled('div')({
   ...phonePaper(252),
@@ -23,8 +23,8 @@ const Page = styled('div')({
   '& h2': { display: 'flex', alignItems: 'center', gap: 12, fontSize: typeSize.captionSmall, color: role('primary'), margin: '22px 0 5px', fontWeight: 600, lineHeight: '22px', '&::after': { content: '""', flex: 1, height: 1, background: `color-mix(in srgb,${role('outline-variant')} 54%,transparent)` } },
   '& h2:first-child': { marginTop: 12, marginBottom: 11 },
   '& > section > div': { background: 'transparent', padding: 0, borderRadius: 0, '& > div': { minHeight: 56, flexWrap: 'wrap', gap: 6, paddingBlock: 8, fontSize: typeSize.body } },
-  '& > section .MuiToggleButtonGroup-root': { background: `color-mix(in srgb,${role('on-surface')} 5%,${role('paper')})`, padding: 3 },
-  '& > section .MuiToggleButton-root': { fontSize: typeSize.captionSmall, fontWeight: 500, minHeight: 40, '&[aria-pressed=true]': { color: role('primary'), background: role('paper'), fontWeight: 650, boxShadow: 'none' } },
+  '& > section .MuiToggleButtonGroup-root': { padding: 3 },
+  '& > section .MuiToggleButton-root': { fontSize: typeSize.captionSmall, fontWeight: 500, minHeight: 40, '&[aria-pressed=true]': { fontWeight: 600 } },
 })
 const Block = styled('div')({
   background: role('paper'),
@@ -153,36 +153,39 @@ export function DisplaySettings({ control, layout, chosen, columns, order, onCol
         </Panel>
       </Popup>
     )
-  if (!control.place) return null
   return (
-    <FullPageDialog label={t('display.settingsTitle')} onClose={control.close} testId={ids.favorites.displayPage}>
-      <Page>
-        <header>
-          <IconButton testId={ids.favorites.displayBack} icon="back" label={t('common:action.back')} onClick={control.close} />
-          <h1>{t('display.settingsTitle')}</h1>
-          <Button testId={ids.favorites.displayDone} onClick={control.close}>
-            {t('display.done')}
-          </Button>
-        </header>
-        <section>
-          <h2>{t('order.title')}</h2>
-          <SortBlock>
-            <Segmented<FavoriteOrder>
-              testId={ids.favorites.sort}
-              label={t('order.title')}
-              value={order}
-              onChange={onOrder}
-              options={[
-                { value: 'recent', label: t('order.recent') },
-                { value: 'oldest', label: t('order.oldest') },
-                { value: 'book', label: t('order.book') },
-              ]}
-            />
-          </SortBlock>
-          <h2>{t('display.title')}</h2>
-          {controls}
-        </section>
-      </Page>
-    </FullPageDialog>
+    <Leaving>
+      {control.place && (
+        <FullPageDialog label={t('display.settingsTitle')} onClose={control.close} testId={ids.favorites.displayPage}>
+          <Page>
+            <header>
+              <IconButton testId={ids.favorites.displayBack} icon="back" label={t('common:action.back')} onClick={control.close} />
+              <h1>{t('display.settingsTitle')}</h1>
+              <Button testId={ids.favorites.displayDone} onClick={control.close}>
+                {t('display.done')}
+              </Button>
+            </header>
+            <section>
+              <h2>{t('order.title')}</h2>
+              <SortBlock>
+                <Segmented<FavoriteOrder>
+                  testId={ids.favorites.sort}
+                  label={t('order.title')}
+                  value={order}
+                  onChange={onOrder}
+                  options={[
+                    { value: 'recent', label: t('order.recent') },
+                    { value: 'oldest', label: t('order.oldest') },
+                    { value: 'book', label: t('order.book') },
+                  ]}
+                />
+              </SortBlock>
+              <h2>{t('display.title')}</h2>
+              {controls}
+            </section>
+          </Page>
+        </FullPageDialog>
+      )}
+    </Leaving>
   )
 }

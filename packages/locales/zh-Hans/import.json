@@ -22,10 +22,10 @@
     "guessed": "识别为{{language}}。",
     "unlikely": "内容似乎不是{{language}}，请确认语言选择是否正确。"
   },
-  "stats": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图",
-  "characters": "{{count}} 字",
+  "stats": "{{chapters}} 章，{{characters, number}} 字，{{images}} 张插图",
+  "characters": "{{count, number}} 字",
   "chapter": "第 {{n}} 部分",
-  "statsLost": "{{chapters}} 章，{{characters}} 字，{{images}} 张插图。有部分内容未能读取：{{lostCharacters}} 字，{{ruby}} 处注音，{{lostImages}} 张插图",
+  "statsLost": "{{chapters}} 章，{{characters, number}} 字，{{images}} 张插图。有部分内容未能读取：{{lostCharacters, number}} 字，{{ruby}} 处注音，{{lostImages}} 张插图",
   "reading": "正在读取文件…",
   "starting": "正在分句，请稍候…",
   "existing": {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { Sentence } from '../../data/index.ts'
+import { exampleOf } from '../../data/queries/example.ts'
 import { patternAt } from '../../data/queries/segments.ts'
-import { aroundParticle, citations, clausesOf, exampleOf, glossOf, pairUp, segmentsOf, wholeWords, wordsIn } from './study.ts'
+import { aroundParticle, citations, clausesOf, glossOf, pairUp, segmentsOf, wholeWords, wordsIn } from './study.ts'
 
 describe('单词表怎么排', () => {
   test.each([

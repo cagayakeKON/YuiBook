@@ -1,6 +1,6 @@
 import { gzipSync } from 'fflate'
 import { afterEach, expect, test, vi } from 'vitest'
-import { loadWordTable, useWordTables } from './facts.ts'
+import { loadWordTable, useWordTables, wordTableComing } from './facts.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -15,7 +15,10 @@ test('没有读成的过一会儿再试，读成以后不再读', async () => {
     .mockImplementation(async () => new Response(table))
   vi.stubGlobal('fetch', get)
 
+  expect(wordTableComing('ja')).toBe(true)
   await loadWordTable('ja')
+  // 没有读成也算有了结果，标签不再等它
+  expect(wordTableComing('ja')).toBe(false)
   await loadWordTable('ja')
   expect(get).toHaveBeenCalledTimes(1)
   expect(useWordTables.getState().ja).toBeUndefined()

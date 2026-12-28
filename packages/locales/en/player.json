@@ -49,7 +49,7 @@
   "voices": {
     "title": "Default voice",
     "bookTitle": "Voice for this book",
-    "hint": "Selecting a voice only changes future readings. Tap Preview to hear it. Saved samples play at no extra cost.",
+    "hint": "Selecting a voice only changes future readings. Tap Preview to hear it ({{price}}). Saved samples play at no extra cost.",
     "silent": "Add your OpenRouter key to hear samples.",
     "default": "Follow default",
     "note": "Words always use this voice. Each book can have its own, under Sound. Audio you already have is kept, so switching back costs nothing.",

@@ -14,7 +14,8 @@ import { accountDialog, type Start, serverDialog } from './store.ts'
 import { type Wrong, whyNot } from './words.ts'
 
 type Step = Start | { at: 'join'; code: string } | { at: 'reset'; code: string; email: string } | { at: 'keep'; who: Who; own: Own }
-const Status = styled('p')({ minHeight: 20, marginTop: 12, fontSize: typeSize.caption, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
+// 不管有没有话说都占着一行，说出来时按钮不会往下跳。离上下近一点，空着时才不显得是漏了东西
+const Status = styled('p')({ minHeight: 20, margin: '4px 0 -10px', fontSize: typeSize.caption, lineHeight: '20px', color: role('error'), textWrap: 'pretty' })
 /** 邮箱和密码会交给哪一台 */
 const Target = styled('p')({ marginTop: 8, fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), overflowWrap: 'anywhere', '& > b': { fontWeight: 500, color: role('on-surface') } })
 

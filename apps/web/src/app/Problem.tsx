@@ -25,7 +25,7 @@ export function Problem({ start = false, space = false, jobs = false }: { start?
       icon="warning"
       title={jobs ? t('settings:logs.tasks') : space ? t('settings:logs.account') : start ? t('error.start') : t('settings:logs.render')}
       action={
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
           <Button testId={ids.app.reload} variant="accent" size="large" onClick={() => location.assign('/')}>
             {t('error.reload')}
           </Button>
@@ -33,7 +33,9 @@ export function Problem({ start = false, space = false, jobs = false }: { start?
         </div>
       }
     >
-      {reason()} {t('settings:logs.help')}
+      {reason()}
+      <br />
+      {t('settings:logs.help')}
     </BlankBook>
   )
 }

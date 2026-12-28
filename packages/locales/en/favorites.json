@@ -25,6 +25,7 @@
   },
   "lastTitle": "Remove this favorite?",
   "lastBody": "This is the last source for “{{text}}”. Removing it also deletes your notes, tag assignments and personal edits.",
+  "lastKeep": "Keep",
   "title": "Favorites",
   "unfilter": "Stop filtering by {{name}}",
   "tags": "Tags",

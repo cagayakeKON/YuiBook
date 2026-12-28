@@ -2,12 +2,13 @@ import Drawer from '@mui/material/Drawer'
 import Popover from '@mui/material/Popover'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { type ReactNode, useEffect, useState } from 'react'
-import { elevation, motion, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
+import { elevation, grip, motion, radius, role, SAFE_BOTTOM } from '../theme/index.ts'
 import type { MenuControl } from './Menu.tsx'
 import { useBackLayer } from './useBackLayer.ts'
 import { usePopupColors } from './usePageColors.ts'
+import { useSheetDrag } from './useSheetDrag.ts'
 
-/** 从按钮下面打开的一小块，里面是能反复调的几样。phoneSheet 在手机端使用原生风格底部抽屉沿 Y 轴滑入滑出。 */
+/** 从按钮下面打开的一小块，里面是能反复调的几样。phoneSheet 在手机上从屏幕下沿滑上来，按住没有按钮的地方能拉下去。 */
 export function Popup({
   control,
   testId,
@@ -32,6 +33,7 @@ export function Popup({
   const colors = usePopupColors()
   const open = control.place !== null
   useBackLayer(open, control.close)
+  const drag = useSheetDrag(control.close, 'sheet')
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const [viewHeight, setViewHeight] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 760))
   useEffect(() => {
@@ -69,7 +71,11 @@ export function Popup({
             role: 'dialog',
             'aria-label': label,
             'data-testid': testId,
+            ...drag,
             sx: {
+              // 里面自己会滚的那一块不受影响
+              touchAction: 'none',
+              '&::before': grip,
               inset: 'auto 0 0 0',
               width: '100%',
               maxWidth: '100%',

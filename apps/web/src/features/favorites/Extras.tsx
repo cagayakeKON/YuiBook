@@ -1,7 +1,7 @@
 import { styled } from '@mui/material/styles'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type AnswerRow, cardIn, cardOf, cardPrefix, explainTable, type FavoriteView, needsCard, type ResultView, resolveResult, useData, withCard } from '../../data/index.ts'
+import { type AnswerRow, cardIn, cardOf, cardPrefix, exampleOf, explainTable, type FavoriteView, needsCard, type ResultView, resolveResult, useData, withCard } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { role, typeSize } from '../../theme/index.ts'
 import { BookText } from '../../ui/index.ts'
@@ -60,20 +60,24 @@ export function Extras({ v }: { v: FavoriteView }) {
     <Root data-testid={ids.favorites.detailExtra}>
       <h2>{t(senses.some((s) => s.meaning) ? 'extra.senses' : 'extra.examples')}</h2>
       <ul>
-        {senses.map((s) => (
-          <li key={s.meaning + s.text}>
-            {s.meaning && <b>{s.meaning}</b>}
-            {s.text && s.text !== v.sentence && (
-              <>
-                <BookText as="q" lang={v.lang}>
-                  {s.text}
-                </BookText>
-                {s.translation && <p>{s.translation}</p>}
-                {v.kind === 'word' && <SpeakButton testId={ids.favorites.detailExtraPlay} clip={{ text: s.text, lang: v.lang }} sentence iconSize={18} />}
-              </>
-            )}
-          </li>
-        ))}
+        {senses.map((s) => {
+          // 语法的例句后面常常直接接着译文，和阅读里一样分成两行
+          const { source, translation } = s.translation ? { source: s.text, translation: s.translation } : exampleOf(s.text, v.lang, v.record.explainLang ?? '')
+          return (
+            <li key={s.meaning + s.text}>
+              {s.meaning && <b>{s.meaning}</b>}
+              {s.text && s.text !== v.sentence && (
+                <>
+                  <BookText as="q" lang={v.lang}>
+                    {source}
+                  </BookText>
+                  {translation && <p>{translation}</p>}
+                  {v.kind === 'word' && <SpeakButton testId={ids.favorites.detailExtraPlay} clip={{ text: s.text, lang: v.lang }} sentence iconSize={18} />}
+                </>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </Root>
   )

@@ -11,7 +11,7 @@ import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
 import { syncNativeSystemBars } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
+import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, SHEET_LEAVE, theme, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, Pressable, toast, useBackLayers, usePageColors, useReadingPopups, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { type Explaining, useAutoAsk, useExplain } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
@@ -534,7 +534,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
             />
             {paged && !bottomSheet && !layout.tight && <PageEdges first={atStart} last={atEnd} onTurn={pages.turn} />}
             {!bottomSheet && hasFoot(layout) && <PageFoot page={pages.page} pages={pages.pages} first={atStart} last={atEnd} onTurn={pages.turn} />}
-            <Leaving time={200}>
+            <Leaving time={220}>
               {bar && (
                 <PlayerBar entering={arrived.current} onCollapse={toggleBar} book={book} chapter={book.chapterAt(audioIndex) ?? chapter} layout={layout} at={audioIndex} playing={playing} quiet={sentenceAction === 'explain'} compact={!!keyboard && !side} onToggle={toggle} onPlay={(i) => player.playBook(book.id, i)} />
               )}
@@ -542,7 +542,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
           </div>
           <div style={{ display: 'contents' }} inert={settingsOpen}>
             {sentence && mode === 'card' && <Dismiss data-testid={ids.reader.cardDismiss} aria-label={t('reader:collapse')} onClick={reader.close} onTouchStart={text.onTouchStart} onTouchMove={text.onTouchMove} onTouchEnd={text.onTouchEnd} onTouchCancel={text.onTouchCancel} />}
-            <Leaving time={200} style={{ '--panel': `${layout.panel}px`, ...(layers.analysis ? paperStyle(paper) : {}) } as CSSProperties}>
+            <Leaving time={220} style={{ '--panel': `${layout.panel}px`, ...(layers.analysis ? paperStyle(paper) : {}) } as CSSProperties}>
               {sentence && (
                 <Analysis book={book} s={sentence} auto={auto}>
                   {(ex) =>
@@ -585,7 +585,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
                 />
               )}
             </Leaving>
-            <Leaving>
+            <Leaving time={SHEET_LEAVE}>
               {pop === 'contents' || pop === 'bookmarks' ? (
                 <Contents book={book} chapter={chapter} progress={progress} tall={!side} marking={pop === 'bookmarks'} bookmarks={bookmarks.all.length}>
                   <Bookmarks book={book} all={bookmarks.all} visible={marked} onGo={goTo} onRemove={(m) => bookmarks.remove([m])} />

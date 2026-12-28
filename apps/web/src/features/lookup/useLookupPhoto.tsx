@@ -101,7 +101,7 @@ export function useLookupPhoto(bookId: string | null = null, paste = false) {
         }
       >
         {preview ? (
-          <img alt={t('phone.imageTitle')} src={preview} style={{ display: 'block', width: '100%', maxHeight: '40dvh', objectFit: 'contain', borderRadius: radius.row }} />
+          <img alt={t('phone.imageTitle')} src={preview} style={{ display: 'block', maxWidth: '100%', maxHeight: '40dvh', margin: '4px auto 0', borderRadius: radius.row }} />
         ) : (
           <div role="status" aria-label={t('phone.imagePreparing')}>
             <SkeletonLines widths={[86, 65, 94]} />
