@@ -24,6 +24,7 @@ import { UsageSettings } from '../features/settings/UsageSettings.tsx'
 import { useUsage } from '../features/settings/useUsage.ts'
 import { startI18n } from '../i18n/index.ts'
 import { createAudio } from '../platform/web/audio.ts'
+import { audioResponse } from '../platform/web/swCore.ts'
 import { ids } from '../testids.ts'
 import { closeToast, Toaster, toast } from '../ui/Toast.tsx'
 import { useWidth } from '../ui/useWidth.ts'
@@ -119,8 +120,11 @@ export async function downloadedRecording() {
       const bytes = new Uint8Array(await data.slice(n * PART, (n + 1) * PART).arrayBuffer())
       if ((await partHashOf(bytes)) !== hash) throw new Error('chunk mismatch')
     }
+    // 媒体后端可能先请求全文，再自行跳转。对同一份下载数据明确请求并检查 WAV 文件头。
+    const header = audioResponse(data, 'bytes=0-3')
+    const probe = { status: header.status, range: header.headers.get('content-range'), cache: header.headers.get('cache-control'), bytes: await header.text() }
     await audio.play(url, 451, 1, { category: 'recording' })
-    return { type: data.type, size: data.size, time: Math.floor(audio.time()), streamed }
+    return { type: data.type, size: data.size, time: Math.floor(audio.time()), streamed, probe }
   } finally {
     audio.pause()
     URL.revokeObjectURL(url)

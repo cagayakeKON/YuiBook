@@ -33,17 +33,24 @@ test('分三段下载录音，重开数据库后逐段核对并从第 451 秒播
 test('对象地址被拒绝时先走本机分段，媒体后端仍不支持时才联网', async ({ page, browserName }) => {
   await page.evaluate(() => {
     const play = HTMLMediaElement.prototype.play
+    const attempts: string[] = []
+    Object.assign(window, { attempts })
     HTMLMediaElement.prototype.play = function () {
+      attempts.push(this.src.startsWith('blob:') ? 'blob' : new URL(this.src).pathname)
       if (this.src.startsWith('blob:')) return Promise.reject(new DOMException('test', 'NotSupportedError'))
       return play.call(this)
     }
   })
-  const response = page.waitForResponse((res) => res.url().includes('/__yuibook_audio/') && res.status() === 206 && res.fromServiceWorker())
+  // Chromium 会发出可观察的范围请求。Linux WebKit 的媒体后端不保证向 Playwright 上报该响应。
+  const response = (browserName === 'chromium' || process.platform === 'win32') && page.waitForResponse((res) => res.url().includes('/__yuibook_audio/') && res.status() === 206 && res.fromServiceWorker())
   if (browserName === 'chromium') await page.route('**/test.wav', (route) => route.abort())
-  const result = await run(page, 'downloadedRecording')
-  expect(result).toMatchObject({ time: 451 })
+  const result = (await run(page, 'downloadedRecording')) as Awaited<ReturnType<Cases['downloadedRecording']>>
+  expect(result).toMatchObject({ time: 451, probe: { status: 206, range: 'bytes 0-3/8640044', cache: 'private, no-store', bytes: 'RIFF' } })
+  const attempts = await page.evaluate(() => (window as Window & { attempts?: string[] }).attempts)
+  const local = ['blob', expect.stringMatching(/^\/__yuibook_audio\//)]
+  expect(attempts).toEqual(result.streamed ? [...local, '/test.wav'] : local)
   if (browserName === 'chromium') expect(result).toMatchObject({ streamed: false })
-  expect((await response).headers()['cache-control']).toContain('no-store')
+  if (response) expect((await response).headers()['cache-control']).toContain('no-store')
 })
 
 test('写入重试异步失败后保留对话框，再次成功才关闭', async ({ page }) => {
