@@ -50,8 +50,12 @@ export function useLongPress() {
     from.current = null
   }
   useEffect(() => () => clearTimeout(timer.current), [])
+  // 收藏卡片内还有朗读按钮。只让最近的长按入口响应，保留外层滑动手势。
+  const owns = (e: MouseEvent) => e.target instanceof Element && e.target.closest('[data-long-press]') === e.currentTarget
   return (open: (place: Point) => void) => ({
+    'data-long-press': '',
     onContextMenu: (e: MouseEvent) => {
+      if (!owns(e)) return
       e.preventDefault()
       // 安卓的浏览器长按时自己会说是右键，这时不用再等
       const touching = from.current !== null
@@ -63,7 +67,7 @@ export function useLongPress() {
     onPointerDown: (e: PointerEvent) => {
       stop()
       held.current = false
-      if (e.pointerType === 'mouse') return
+      if (e.pointerType === 'mouse' || !owns(e)) return
       const place = { x: e.clientX, y: e.clientY }
       from.current = place
       timer.current = setTimeout(() => {

@@ -113,6 +113,35 @@ test.describe('收藏里一次只念一条', () => {
     // 要是会接着放下一条，这么久早就响了
     await app.page.waitForTimeout(1200)
   }
+  test('长按收藏里的朗读按钮只打开重新念菜单，关闭后不露出卡片菜单', async ({ app, page }) => {
+    test.slow()
+    await app.start('/favorites')
+    const f = app.favorites
+    const word = f.speak('瓜実顔')
+    await word.tap()
+    await app.speech.ai.click()
+    await done(app, word)
+    await f.hold(word)
+    await expect(app.speech.redo).toBeVisible()
+    await expect(f.menuItem('Copy')).toBeHidden()
+    await page.touchscreen.tap(5, 5)
+    await expect(app.speech.redo).toBeHidden()
+    await expect(f.menuItem('Copy')).toBeHidden()
+
+    await word.click({ button: 'right' })
+    await expect(app.speech.redo).toBeVisible()
+    await expect(f.menuItem('Copy')).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(app.speech.redo).toBeHidden()
+
+    // 没有生成过 AI 朗读的句子，长按既不播放，也不打开卡片菜单。
+    await f.kind('sentence').click()
+    const play = f.items.first().getByTestId(ids.favorites.itemPlay)
+    await f.hold(play)
+    await expect(app.speech.redo).toBeHidden()
+    await expect(f.menuItem('Copy')).toBeHidden()
+    expect(await app.heard()).toHaveLength(1)
+  })
   test('念一个词、念一句原句，念完都自己停，不接着念下一条，也没有播放条', async ({ app }) => {
     await app.start('/favorites')
     const f = app.favorites
