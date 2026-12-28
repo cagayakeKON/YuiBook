@@ -4,7 +4,7 @@ import { cardKey, cardPrefix, sumOf, talkKey } from '../../data/index.ts'
 import { diagnostics } from '../../diagnostics.ts'
 import { fakeText, textOf } from '../../testing/explain.ts'
 import { createAnswerer } from './answers.ts'
-import { align, type CardAsk, readEntry } from './entry.ts'
+import { align, type CardAsk, picturePrompt, readEntry, textPrompt } from './entry.ts'
 
 const KAKERU: CardAsk = { native: 'zh-Hans', lang: 'ja', kind: 'word', text: 'かける', reading: '', sort: 'verb', pos: 'VERB', seen: '眼鏡をかけた。' }
 const card = (more = {}) => JSON.stringify({ reading: 'かける', meaning: '挂；戴', senses: [{ m: '戴', e: '眼鏡をかける。', t: '戴眼镜。' }], note: '搭配很多。', related: [{ t: '付ける', r: 'つける', m: '装上' }], ...more })
@@ -23,6 +23,14 @@ const sentence = JSON.stringify({
   senses: [],
   grammar: [],
   related: [],
+})
+
+test('明确查句子和看图逐句解释时必须有成分，查单词可留空', () => {
+  const input = { text: '雪が降る。', native: 'zh-Hans', around: [] }
+  expect(textPrompt({ ...input, forced: 'sentence' }).format?.schema).toHaveProperty('properties.syntax.minItems', 1)
+  expect(picturePrompt('en').format?.schema).toHaveProperty('properties.lines.items.properties.syntax.minItems', 1)
+  expect(textPrompt({ ...input, text: '雪', forced: 'word' }).format?.schema).not.toHaveProperty('properties.syntax.minItems', 1)
+  expect(textPrompt(input).system).toContain('required for every sentence')
 })
 
 function start() {

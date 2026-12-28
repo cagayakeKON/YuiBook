@@ -92,7 +92,7 @@ test('成分按原文顺序逐字核验，包括重复词与标点，旧缓存�
     expect(syntaxOf(text.repeat(2), list)).toEqual(list)
     expect(syntaxOf(text, list)).toBeUndefined()
     expect(syntaxOf(text, undefined)).toBeUndefined()
-    expect(syntaxOf(text, [{ text, role: 'unknown', target: 3 }])).toBeUndefined()
+    expect(syntaxOf(text, [{ text, role: 'unknown', target: 3 }])).toEqual([{ text, role: 'unknown', target: 0 }])
   }
 })
 

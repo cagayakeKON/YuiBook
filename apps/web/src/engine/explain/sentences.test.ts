@@ -30,6 +30,16 @@ const spent = async () => sumOf(await t.ledger.since('0000'))
 const line = (n: number) => lineOf(`c001-01${n}`, `雨/NOUN が/ADP ${'x'.repeat(n)}/VERB`)
 
 describe('问过的不再请求', () => {
+  test('旧版解析即使没有成分，重开后直接读缓存，既不补查也不改写', async () => {
+    const old = await get(PHONE)
+    if (!old) throw new Error('没有缓存')
+    const saved = { ...old, prompt: 4, syntax: undefined }
+    await t.table.put([saved])
+    t.asked.length = 0
+    expect(await get(PHONE, open())).toEqual(saved)
+    expect(t.asked).toHaveLength(0)
+    expect(await t.table.get(saved.key)).toEqual(saved)
+  })
   test('同文两种切法分别请求，同时重复点同一种只问一次，切回后直接复用', async () => {
     const changed = lineOf(PHONE.id, '電 話 を/ADP かける/VERB 。/PUNCT')
     expect(changed.text).toBe(PHONE.text)

@@ -40,6 +40,17 @@ export function write(asked: Asked): string {
       words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
       phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),
+      // 模拟漏掉句号和一条指向自身的关系，其他标注仍应显示并缓存。
+      ...(!text.includes('Only the words marked') && {
+        syntax:
+          line === '平塚先生が雪を見た。'
+            ? [
+                { text: '平塚先生が', role: say('主语', 'Subject', '主語'), target: 1 },
+                { text: '雪を', role: say('宾语', 'Object', '目的語'), target: 3 },
+                { text: '見た', role: say('谓语', 'Predicate', '述語'), target: 0 },
+              ]
+            : [{ text: line, role: say('陈述', 'Statement', '叙述'), target: 0 }],
+      }),
       structure: say('先说在哪里，再说做什么。', 'The place comes before the action.', '場所の後に動作を述べます。'),
       grammar: [{ title: '〜た', m: say('说的是过去的事', 'Past tense', '過去の出来事') }],
     }))

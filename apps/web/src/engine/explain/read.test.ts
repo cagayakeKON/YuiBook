@@ -8,7 +8,70 @@ const batch: Batch = { lang: 'ja', native: 'zh-Hans', title: '雨の\n本', auth
 const MEANINGS: Record<string, string> = { '電話をかける。': '打', '眼鏡をかけた。': '戴', '鍵をかけて寝る。': '锁' }
 const reply = answerTo(explainPrompt(batch).user, (text) => ({ words: { かける: MEANINGS[text] ?? '', かけ: MEANINGS[text] ?? '' } }))
 
+describe('句子成分', () => {
+  const read = (text: string, syntax: unknown) => readExplained(JSON.stringify({ sentences: [{ id: 1, translation: '译文', syntax }] }), [{ ...PHONE, text }], 'ja')[0]?.explained
+
+  test('少了括号和省略号，保留原文与角色。无效的指向单独清除', () => {
+    const source = '「雪が、雪が降る……。」'
+    const result = read(source, [
+      { text: '雪が', role: '主语', target: 1 },
+      { text: '雪が', role: '主语', target: 3 },
+      { text: '降る...', role: '谓语', target: -5 },
+    ])
+    expect(result?.syntax).toEqual([
+      { text: '「雪が、', role: '主语', target: 0 },
+      { text: '雪が', role: '主语', target: 3 },
+      { text: '降る……。」', role: '谓语', target: 0 },
+    ])
+  })
+  test('英文换行和补充字符按原句定位，保留正确指向', () => {
+    const original = '𠮷,  go!\nGo!'
+    const parts = read(original, [
+      { text: '𠮷', role: '称呼', target: 2 },
+      { text: 'go', role: '谓语', target: 8 },
+      { text: 'Go', role: '谓语', target: '??' },
+    ])?.syntax
+    expect(parts?.map((p) => p.text)).toEqual(['𠮷,  ', 'go!\n', 'Go!'])
+    expect(parts?.map((p) => p.target)).toEqual([2, 0, 0])
+  })
+  test('单列标点和空格合回原句时，修饰编号也跟着调整', () => {
+    const parts = read('Go, go!', [
+      { text: 'Go', role: '重复', target: 4 },
+      { text: '，', role: '标点', target: 0 },
+      { text: ' ', role: '空格', target: 0 },
+      { text: 'go', role: '谓语', target: 2 },
+    ])?.syntax
+    expect(parts).toEqual([
+      { text: 'Go, ', role: '重复', target: 2 },
+      { text: 'go!', role: '谓语', target: 0 },
+    ])
+  })
+  test('不把别的字、漏字、乱序或空标注套到原文上，译文保留', () => {
+    for (const texts of [['雨が', '降る'], ['降る', '雪が'], ['雪', '降る'], ['雪が降るよ'], []]) {
+      const result = read(
+        '雪が降る。',
+        texts.map((text) => ({ text, role: '短语' })),
+      )
+      expect(result?.syntax).toBeUndefined()
+      expect(result?.translation).toBe('译文')
+    }
+  })
+})
+
 describe('送去的内容', () => {
+  test('整句和批量解释都要求非空成分，单独补词不索要成分', () => {
+    for (const lines of [[PHONE], batch.lines]) {
+      const prompt = explainPrompt({ ...batch, lines })
+      const row = 'properties.sentences.items.'
+      expect(prompt.format?.schema).toHaveProperty(`${row}required`, expect.arrayContaining(['syntax']))
+      expect(prompt.format?.schema).toHaveProperty(`${row}properties.syntax.minItems`, 1)
+      expect(prompt.format?.schema).toHaveProperty(`${row}properties.syntax.items.properties.role.minLength`, 1)
+      expect(prompt.system).not.toContain('Return [] if uncertain')
+    }
+    const fill = explainPrompt({ ...batch, lines: [PHONE], only: [new Set([0])] })
+    expect(fill.format?.schema).not.toHaveProperty('properties.sentences.items.properties.syntax')
+    expect(fill.system).not.toContain('- syntax:')
+  })
   test.each(['en', 'ja'])('原文和母语都是 %s 时用简单的话讲清含义，并保留原文人名', (lang) => {
     const input = { ...batch, native: lang, lang }
     expect(explainPrompt(input).system).toContain('simpler, everyday words')

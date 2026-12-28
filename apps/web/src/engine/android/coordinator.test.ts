@@ -287,6 +287,7 @@ describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂�
     expect(flexBody.provider).toEqual({ data_collection: 'deny', require_parameters: true })
     expect(flexBody.response_format?.type).toBe('json_schema')
     expect(flexBody.response_format?.json_schema?.strict).toBe(true)
+    expect(flexBody.response_format.json_schema.schema.properties.sentences.items.properties.syntax.minItems).toBe(1)
 
     const fastBody = JSON.parse(buildOpenRouterChatBody({ model: 'google/gemini-2.5-flash', batch, pace: 'fast' }))
     expect(fastBody.service_tier).toBeUndefined()

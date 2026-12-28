@@ -89,6 +89,19 @@ test('编号里写着要做什么，读得回来', () => {
 })
 
 describe('准备一章', () => {
+  test('整章准备跳过没有成分的旧解释，只查还没有做过的句子', async () => {
+    const id = await fresh([LINES.slice(0, 2)])
+    const before = fakeText()
+    await finish(before, aimAt(id))
+    const [first] = await rowsOf(before, id)
+    if (!first) throw new Error('没有缓存')
+    const old = { ...first, prompt: 4, syntax: undefined }
+    const t = fakeText()
+    await t.table.put([old])
+    await finish(t, aimAt(id))
+    expect(asked(t)).toEqual([[2]])
+    expect(await t.table.get(old.key)).toEqual(old)
+  })
   test('只改译文后重新导入，同文换分词只补受影响的句子，手写译文仍在', async () => {
     const old = '高校生 が/ADP 来た/VERB'
     const changed = '高校 生 が/ADP 来た/VERB'

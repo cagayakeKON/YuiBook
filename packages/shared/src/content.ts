@@ -181,15 +181,42 @@ export const explainWord = z.object({ at: range, meaning: z.string(), note: z.st
 /** AI 说原形错了的词：对的原形、读音、词性。lemma 空着，是说书里这几个字不是一个词 */
 export const wordFix = z.object({ at: range, lemma: z.string(), reading: z.string().optional(), pos: grammarTag.pos })
 export const syntax = z
-  .array(z.object({ text: z.string().min(1), role: z.string().trim().min(1).max(64), detail: z.string().optional(), target: z.number().int().nonnegative().default(0) }))
+  .array(z.object({ text: z.string().min(1), role: z.string().trim().min(1).max(64), detail: z.string().optional(), target: z.number().int().nonnegative().catch(0) }))
   .min(1)
   .max(128)
 export function syntaxOf(text: string, value: unknown) {
   const result = syntax.safeParse(value)
   if (!result.success) return
   const parts = result.data
-  if (parts.map((p) => p.text).join('') !== text || parts.some((p, i) => !p.text.trim() || p.target > parts.length || p.target === i + 1)) return
-  return parts
+  // 修饰关系是辅助信息。编号有误时只取消这一条关系。
+  for (const [i, p] of parts.entries()) {
+    if (p.target > parts.length || p.target === i + 1) p.target = 0
+  }
+  if (parts.every((p) => p.text.trim()) && parts.map((p) => p.text).join('') === text) return parts
+
+  // 模型可能漏掉标点或合并空白。按顺序逐字对照，其余字符必须都相同。
+  // 用原文的 UTF-16 下标切回去，重复短语、换行和补充字符也能正确定位。
+  const content = /[^\p{P}\s]/gu
+  const source = text.matchAll(content)
+  let next = source.next()
+  let start = 0
+  const aligned: typeof parts = []
+  const numbers = new Map<number, number>()
+  for (const [i, p] of parts.entries()) {
+    const letters = p.text.match(content)
+    if (!letters) continue
+    for (const c of letters) {
+      if (next.done || next.value[0] !== c) return
+      next = source.next()
+    }
+    const end = next.done ? text.length : next.value.index
+    aligned.push({ ...p, text: text.slice(start, end) })
+    numbers.set(i + 1, aligned.length)
+    start = end
+  }
+  if (!next.done || !aligned.length) return
+  for (const p of aligned) p.target = numbers.get(p.target) ?? 0
+  return aligned
 }
 export const explainSentence = z.object({
   id: z.string(),

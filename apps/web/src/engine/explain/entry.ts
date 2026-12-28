@@ -2,7 +2,7 @@ import { detectLanguage, language, languages, native } from '@yuibook/languages'
 import { type LookupResult, type PosCode, posCodes, type ResultKind, type ResultPart, syntaxOf } from '@yuibook/shared'
 import { type CardName, hasLetters, type Talk } from '../../data/index.ts'
 import { readPartly } from './json.ts'
-import { choice, DATA_ONLY, explanationRule, listOf, number, oneLine, type Prompt, shape, text } from './prompt.ts'
+import { choice, DATA_ONLY, explanationRule, listOf, oneLine, type Prompt, shape, syntaxRule, syntaxSchema, text } from './prompt.ts'
 import { grammarId, isBad, posIn, wordsIn } from './read.ts'
 
 /** 要一个词条时，已经知道的 */
@@ -28,9 +28,8 @@ export interface TextAsk {
 /** 回答里可以有哪些。排在前面的先写出来 */
 const partsSchema = listOf(shape({ t: text, r: text, l: text, p: choice(posCodes), m: text }))
 const grammarSchema = listOf(shape({ title: text, m: text, detail: text }))
-const syntaxSchema = listOf(shape({ text, role: text, target: number, detail: text }))
-const syntaxNote =
-  'syntax: divide the EXACT sentence into meaningful chunks. Their text, concatenated in order, must reproduce the sentence including spaces and punctuation. role is a short grammatical role, target the 1-based chunk it modifies or 0. Explain this specific chunk in detail. Write role and detail in the requested explanation language.'
+const detailedSyntax = syntaxSchema(true)
+const syntaxNote = `${syntaxRule} Explain each phrase in the detail field in the requested explanation language.`
 const FIELDS = {
   kind: choice(['word', 'phrase', 'sentence']),
   lang: choice(languages.map((l) => l.code)),
@@ -38,8 +37,9 @@ const FIELDS = {
   pos: choice(posCodes),
   reading: text,
   meaning: text,
-  lines: listOf(shape({ t: text, m: text, parts: partsSchema, syntax: syntaxSchema, note: text, grammar: grammarSchema })),
-  syntax: syntaxSchema,
+  lines: listOf(shape({ t: text, m: text, parts: partsSchema, syntax: detailedSyntax, note: text, grammar: grammarSchema })),
+  // 自动分类还可能返回单词或短语，这两类用空数组。
+  syntax: { ...detailedSyntax, minItems: 0 },
   parts: partsSchema,
   note: text,
   senses: listOf(shape({ m: text, u: listOf(choice([...new Set(languages.flatMap((l) => l.explain.uses.codes))])), e: text, t: text })),
@@ -49,7 +49,7 @@ const FIELDS = {
   formation: text,
 }
 type Field = keyof typeof FIELDS
-const format = (name: string, fields: readonly Field[]) => ({ name, schema: shape(Object.fromEntries(fields.map((f) => [f, FIELDS[f]]))) })
+const format = (name: string, fields: readonly Field[], overrides: Partial<Record<Field, object>> = {}) => ({ name, schema: shape(Object.fromEntries(fields.map((f) => [f, overrides[f] ?? FIELDS[f]]))) })
 
 const headFor = (code: string, about: string, lang?: string): string => {
   const mine = native(code)
@@ -95,7 +95,7 @@ export function textPrompt({ text: asked, native: code, around, forced }: TextAs
 
 Explain the text the reader asks about.${around.length ? ' It was picked from a novel: explain what it means there.' : ''}
 - kind: "word" for a single word, "phrase" for an idiom or a few words that make no sentence, "sentence" for a complete thought or clause, even a short one without final punctuation. Judge the intended meaning in context, not length.${forced ? ' The reader explicitly chose "' + forced + '". Use that kind and its fields.' : ''}
-- For sentences only, ${syntaxNote} Otherwise use an empty array.
+- For a sentence, ${syntaxNote} For a word or phrase, always return an empty syntax array.
 - text: the text exactly as given. Only for a single inflected word, its dictionary form.
 - pos: the part of speech of a single word, otherwise X.
 - reading: how a word or phrase is read, ${book.reading}. Empty for a sentence.
@@ -106,7 +106,7 @@ Explain the text the reader asks about.${around.length ? ' It was picked from a 
 - grammar: for a sentence, at most four patterns worth noticing. title is the usual name, m what it does here in one short line, detail how it is used in general in one or two sentences. Empty otherwise.
 - ${RELATED} Empty for a sentence.`
   const user = [`Text: ${oneLine(asked)}`, ...(around.length ? [`Picked from:\n${around.map(oneLine).join('\n')}`] : [])].join('\n\n')
-  return { system, user, format: format('answer', ['kind', 'text', 'pos', 'reading', 'meaning', 'parts', 'syntax', 'note', 'senses', 'grammar', 'related']) }
+  return { system, user, format: format('answer', ['kind', 'text', 'pos', 'reading', 'meaning', 'parts', 'syntax', 'note', 'senses', 'grammar', 'related'], forced === 'sentence' ? { syntax: detailedSyntax } : {}) }
 }
 
 /** 一张图片：先读出里面的字，再解释 */
