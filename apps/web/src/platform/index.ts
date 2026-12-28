@@ -1,5 +1,4 @@
-import { background } from '../errors.ts'
-import { isAndroidNative, saveNativeFile } from './android/bridge.ts'
+import { isAndroidNative, saveAndroidText } from './android/bridge.ts'
 import * as notify from './android/notify.ts'
 import * as openFile from './android/openFile.ts'
 import { nativePlayer } from './android/player.ts'
@@ -43,16 +42,13 @@ export const bindFileOpen = (receive: (file: openFile.IncomingFile) => void): ((
 export const setNotificationLanguage = async (language: string): Promise<void> => void (await (desktop()?.language({ language }) ?? notify.setNotificationLanguage(language)))
 
 /** 平台统一文本保存：Android 原生壳走 MediaStore.Downloads，桌面版问存在哪里，浏览器走 <a download> */
-export function saveText(name: string, text: string): void {
+export async function saveText(name: string, text: string): Promise<string | undefined> {
   const bridge = desktop()
   if (bridge) {
-    void background(() => bridge.fileSave({ name, text }), { area: 'app', code: 'app.download', level: 'error', visible: true })
+    await bridge.fileSave({ name, text })
     return
   }
-  if (isAndroidNative()) {
-    void background(() => saveNativeFile(name, text, 'text/plain;charset=utf-8'), { area: 'app', code: 'app.download', level: 'error', visible: true })
-    return
-  }
+  if (isAndroidNative()) return saveAndroidText(name, text)
   webSaveText(name, text)
 }
 

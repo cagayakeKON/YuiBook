@@ -16,7 +16,7 @@ export interface ListenerHandle {
 
 export interface YuiBookNativePlugin {
   pickLookupImage?(): Promise<{ uri?: string }>
-  saveFile(options: { name: string; content: string; mimeType: string }): Promise<{ saved: boolean; fileName: string; uri: string }>
+  saveFile(options: { name: string; content: string; mimeType: string }): Promise<{ saved: boolean; fileName: string; uri: string; downloaded?: boolean; cancelled?: boolean }>
   setReaderVolume?(options: { session: number; enabled: boolean }): Promise<void>
   addListener?(name: 'readerTurn', listener: (event: { session: number; delta: number }) => void): ListenerHandle | Promise<ListenerHandle>
   getLayoutMetrics?(): Promise<Record<string, unknown>>
@@ -119,6 +119,15 @@ export async function readNativeContent(uri: string, signal?: AbortSignal): Prom
 }
 
 /** 通过安卓原生插件保存文本文件，解决 Android WebView 中 blob 下载静默失败 */
+export async function saveAndroidText(name: string, content: string) {
+  const plugin = nativeBridge()
+  if (!plugin) throw new Error('app.download')
+  const result = await plugin.saveFile({ name, content, mimeType: name.endsWith('.lrc') ? 'application/octet-stream' : 'text/plain' })
+  if (result?.cancelled) return
+  if (!result?.saved) throw new Error('app.download')
+  return result.downloaded ? `Download/${result.fileName}` : result.fileName
+}
+
 export async function saveNativeFile(name: string, content: string, mimeType = 'application/octet-stream'): Promise<boolean> {
   const plugin = nativeBridge()
   if (!plugin) return false

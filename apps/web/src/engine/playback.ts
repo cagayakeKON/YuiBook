@@ -82,7 +82,7 @@ export interface PlaybackOptions {
 export type PlaybackError = 'player.blocked' | 'player.away'
 export interface PlaybackPorts {
   audio: AudioPlayer
-  track(bookId: string): Track | null
+  track(bookId: string, correction?: boolean): Track | null
   options(): PlaybackOptions
   /** 是否允许在阅读画面之外继续或启动整书播放（后台播放策略） */
   allowOutside?: () => boolean
@@ -232,30 +232,31 @@ export function createPlayback(ports: PlaybackPorts) {
     return t.count
   }
 
-  function playBook(bookId: string, at: number, { one = false, continuing = false } = {}) {
-    if (!canPlay(bookId)) return
+  function playBook(bookId: string, at: number, { one = false, continuing = false, correction = false } = {}) {
+    // 书架上的校对属于前台单句试听，不开启整书后台播放。
+    if (!canPlay(bookId) && !(one && correction)) return
     const me = ++turn
     hush()
     starting = true
     restart = continuing ? paused : null
     paused = null
-    const t = ports.track(bookId)
+    const t = ports.track(bookId, correction)
     if (!t?.count) return stop()
     const asked = Math.max(0, Math.min(t.count - 1, at))
     const index = one ? asked : (t.from?.(asked) ?? asked)
     set((s) => ({ ...s, bookId, index, playing: true, one, ...REST, bar: (s.bar && s.bookId === bookId) || !one, clip: null }))
     if (!one) ports.onSentence(bookId, index)
-    begin(t, index, me)
+    begin(t, index, me, correction)
   }
-  function begin(t: Track, index: number, me: number) {
+  function begin(t: Track, index: number, me: number, correction = false) {
     const sound = t.sound?.(index)
-    if (!sound) return sayBook(t, index, me)
+    if (!sound) return correction ? stop() : sayBook(t, index, me)
     const { bookId, one } = get()
     withUrl(sound.url, me, (url) =>
       url
         ? record(url, sound.from, me, sound)
         : fail('recording.missing', () => {
-            if (bookId) playBook(bookId, index, { one })
+            if (bookId) playBook(bookId, index, { one, correction })
           }),
     )
   }
@@ -382,7 +383,7 @@ export function createPlayback(ports: PlaybackPorts) {
         const t = track()
         if (me !== turn || waiting || !t) return
         if (!aside) {
-          const now = piece ?? t.sound?.(index)
+          const now = one ? segment : (piece ?? t.sound?.(index))
           if (now && reached(now.to)) finished(me)
           return
         }

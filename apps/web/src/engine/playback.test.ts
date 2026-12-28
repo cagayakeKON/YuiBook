@@ -909,6 +909,17 @@ describe('真的在出声', () => {
 })
 
 describe('后台播放策略与过时继续回调', () => {
+  test('书架校对可在后台播放关闭时试听，按句结束且不推进阅读进度', async () => {
+    const { player, audio, heard, reach } = setup(recorded, undefined, { allowOutside: () => false })
+    player.playBook('book', 1, { one: true, correction: true })
+    expect(player.getState()).toMatchObject({ playing: true, index: 1, one: true, bar: false })
+    expect(audio.s.at).toBe(recorded.sound?.(1)?.from)
+    await reach(recorded.sound?.(1)?.to ?? 0)
+    expect(player.getState().playing).toBe(false)
+    expect(heard).toEqual([])
+    player.playBook('book', 1)
+    expect(player.getState().playing).toBe(false)
+  })
   test('后台播放关闭时，离开书或切书立即作废停顿继续回调，且书架上不能启动整书播放', () => {
     let background = false
     let online = false

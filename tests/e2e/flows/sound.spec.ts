@@ -86,6 +86,11 @@ test('书架添加录音只打开所选书的对话框，取消、保存、管�
   await app.recording.fix.click()
   await expect(app.reader.correction.line('c001-0003')).toHaveAttribute('aria-current', 'true')
   await checkShelf()
+  expect(await app.heard()).toEqual([])
+  const second = app.reader.correction.line('c001-0002')
+  await second.getByTestId(phone ? ids.sound.lineTry : ids.sound.lineText).click()
+  await expect.poll(() => last(app)).toBe('录音 8.0')
+  await checkShelf()
   await page.goBack()
   await expect(page.getByTestId(ids.sound.correction)).toBeHidden()
   await audio()
@@ -96,7 +101,7 @@ test('书架添加录音只打开所选书的对话框，取消、保存、管�
   await expect(app.reader.sound.replace).toBeVisible()
   await app.recording.cancel.click()
   await checkShelf()
-  expect(await app.heard()).toEqual([])
+  expect(await app.heard()).toEqual(['录音 8.0'])
 })
 
 test.describe('收藏里一次只念一条', () => {

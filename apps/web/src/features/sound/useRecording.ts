@@ -20,6 +20,13 @@ export function useRecording(book: Book) {
       if (result.ok) toast(t('removed'), undoable(result.value))
     },
     copy: () => background(async () => toast((await copyText(await lyrics())) ? t('lrcCopied') : t('common:message.copyFailed')), { area: 'player', level: 'error', code: 'storage.read', message: t('common:message.copyFailed') }),
-    save: () => background(async () => saveText(lrcName(book.title), await lyrics()), { area: 'player', level: 'error', code: 'storage.write', message: t('common:error.storage') }),
+    save: () =>
+      background(
+        async () => {
+          const path = await saveText(lrcName(book.title), await lyrics())
+          if (path) toast(t('lrcSaved', { path }))
+        },
+        { area: 'player', level: 'error', code: 'app.download', message: t('lrcSaveFailed') },
+      ),
   }
 }

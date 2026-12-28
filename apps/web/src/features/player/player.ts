@@ -19,9 +19,9 @@ function activeRecording(): string | undefined {
   return audio ? `${id}/${audio.id}` : undefined
 }
 const urls = createRecordingUrls(activeRecording)
-function recordingUrl(book: Book): Sound['url'] {
+function recordingUrl(book: Book, correction = false): Sound['url'] {
   const audio = book.recording?.audio
-  if (!audio || !usesRecording(book)) return null
+  if (!audio || (!correction && !usesRecording(book))) return null
   const key = `${book.id}/${audio.id}`
   return urls.get(key, () => contentStore.audioUrl({ id: book.id, sample: book.record.sample }, audio.file, urls.localUrl))
 }
@@ -66,10 +66,10 @@ const ahead = createAheadFor((bookId) => isPlaying(bookId) && !player.getState()
 
 export const player = createPlayback({
   audio,
-  track(bookId) {
+  track(bookId, correction = false) {
     const book = getData().library.book(bookId)
     if (!book) return null
-    const url = recordingUrl(book)
+    const url = recordingUrl(book, correction)
     const r = book.recording
     return {
       lang: book.lang.code,
@@ -78,9 +78,9 @@ export const player = createPlayback({
       load: (i) => loadAround(bookId, book.chapterAt(i)?.index ?? 0),
       ...timelineOf(book),
       from: (i) => playableFrom(book, i),
-      ...(r && usesRecording(book)
+      ...(r && (correction || usesRecording(book))
         ? {
-            sound: (i: number): Sound | null => (r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false, fileId: r.audio.id, version: r.audio.file } : null),
+            sound: (i: number): Sound | null => (correction || r.heard[book.chapterAt(i)?.index ?? -1] ? { url, from: r.starts[i] ?? 0, to: r.stops[i] ?? r.duration, timed: r.timed[i] ?? false, fileId: r.audio.id, version: r.audio.file } : null),
           }
         : {}),
     }

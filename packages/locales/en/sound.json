@@ -45,6 +45,8 @@
   "editHint": "Edit, split or merge",
   "partly_one": "{{duration}}, {{count}} of {{total}} sentences timed",
   "partly_other": "{{duration}}, {{count}} of {{total}} sentences timed",
+  "lrcSaved": "Lyrics saved to {{path}}",
+  "lrcSaveFailed": "Could not save the lyrics. Check available storage and try again.",
   "saveLrc": "Save as LRC file",
   "changed": "Recording updated",
   "aside": "The recording is reading words that aren’t in the text, such as those inside a picture",

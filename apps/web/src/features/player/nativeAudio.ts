@@ -286,7 +286,8 @@ export function createPlatformAudio(currentBookId: () => string | null, localRec
         const targetSentenceId = meta?.sentenceId ?? (book && meta?.sentenceIndex !== undefined ? book.ids[meta.sentenceIndex] : undefined)
         const startAt = locateSentence(sentences, from, targetSentenceId, meta?.sentenceIndex)
 
-        if (loadedSource !== sourceKey) {
+        // 校对后句数和文件都不变，原生队列也必须使用新的起止时间。
+        if (loadedSource !== sourceKey || sentences.some((cue, i) => cue.start !== loadedSentences[i]?.start || cue.end !== loadedSentences[i]?.end || cue.id !== loadedSentences[i]?.id)) {
           const loadRes = await nativePlayer.load({
             space: SPACE,
             books: [

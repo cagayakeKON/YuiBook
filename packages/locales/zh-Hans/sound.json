@@ -43,6 +43,8 @@
   "editSentence": "编辑第 {{n}} 句",
   "editHint": "修改文字、拆分或合并",
   "partly": "{{duration}}，{{total}} 句中已有 {{count}} 句对齐时间",
+  "lrcSaved": "歌词已保存到 {{path}}",
+  "lrcSaveFailed": "歌词保存失败，请检查可用空间后重试。",
   "saveLrc": "保存为 LRC 歌词文件",
   "changed": "已更新",
   "aside": "录音正在朗读正文以外的文字（例如插图中的文字）",

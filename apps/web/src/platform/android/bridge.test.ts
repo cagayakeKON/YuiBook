@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { bindAndroidBackButton, bindReaderVolume, type CapacitorRuntime, isAndroidNative, saveNativeFile } from './bridge.ts'
+import { bindAndroidBackButton, bindReaderVolume, type CapacitorRuntime, isAndroidNative, saveAndroidText, saveNativeFile } from './bridge.ts'
 
 function setWindow(cap?: CapacitorRuntime, pathname = '/', layers = 0) {
   const back = vi.fn()
@@ -68,6 +68,13 @@ describe('安卓原生桥接', () => {
       },
     })
 
+    saveFile.mockResolvedValueOnce({ saved: true, downloaded: true, fileName: '雨 (1).lrc' })
+    expect(await saveAndroidText('雨.lrc', '[00:01.00]雨')).toBe('Download/雨 (1).lrc')
+    expect(saveFile).toHaveBeenCalledWith({ name: '雨.lrc', content: '[00:01.00]雨', mimeType: 'application/octet-stream' })
+    saveFile.mockResolvedValueOnce({ saved: false })
+    await expect(saveAndroidText('雨.lrc', '雨')).rejects.toThrow('app.download')
+    saveFile.mockResolvedValueOnce({ cancelled: true })
+    expect(await saveAndroidText('雨.lrc', '雨')).toBeUndefined()
     expect(isAndroidNative()).toBe(true)
     expect(await saveNativeFile('log.json', '{"ok":true}', 'application/json')).toBe(true)
     expect(saveFile).toHaveBeenCalledWith({ name: 'log.json', content: '{"ok":true}', mimeType: 'application/json' })

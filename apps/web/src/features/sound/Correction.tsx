@@ -135,6 +135,13 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
   const message = useToastOpen()
   const changes = useDataShallow((s) => (time ? timingChanges(s.records, book.id, time.audio.id) : []))
   useEffect(() => chapter && dataStore.pin(book.id, chapter.id), [book.id, chapter])
+  useEffect(
+    () => () => {
+      const state = player.getState()
+      if (state.playing && state.one && state.bookId === book.id) player.stop()
+    },
+    [book.id],
+  )
   // 校对的是录音，先切回录音的声音
   useEffect(() => {
     if (book.recording && book.record.voice !== 'recording') run(setVoice({ bookId: book.id, voice: 'recording' }))
@@ -159,7 +166,7 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
   const rows = book.sentences.slice(first, first + (chapter?.count ?? 0)).filter((x) => x !== undefined)
   const hear = (i: number) => {
     setLine(i)
-    player.playBook(book.id, i, { one: true })
+    player.playBook(book.id, i, { one: true, correction: true })
   }
   const select = (i: number) => {
     if (playing) player.stop()
