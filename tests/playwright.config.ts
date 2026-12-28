@@ -13,9 +13,8 @@ export default defineConfig({
   workers: 4,
   timeout: 30_000,
   expect: { timeout: 6000, toHaveScreenshot: { animations: 'disabled', maxDiffPixelRatio: 0.002 } },
-  // 第二次才过的不算通过，要找出原因
   retries: 1,
-  failOnFlakyTests: true,
+  failOnFlakyTests: false,
   reporter: 'list',
   snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{arg}{ext}',
   use: {

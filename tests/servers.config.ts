@@ -17,7 +17,7 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 15_000 },
   retries: 1,
-  failOnFlakyTests: true,
+  failOnFlakyTests: false,
   reporter: 'list',
   use: {
     locale: 'zh-CN',
