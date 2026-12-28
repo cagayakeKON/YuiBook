@@ -15,16 +15,20 @@ const SealRoot = styled('i')({
   color: role('accent'),
   ...shapeMask('inherit'),
   // 书名首字只是装饰，避免与旁边真正的书名连成重复文本。
+  '&&[data-volume] > b': { fontSize: '42cqw', display: 'flex', alignItems: 'center', gap: '1cqw' },
+  '& sub': { font: '600 33cqw/1 system-ui', transform: 'translateY(14%)' },
+  '&&[data-volume="long"] > b': { flexDirection: 'column', alignItems: 'center', fontSize: '37cqw' },
+  '&[data-volume="long"] sub': { fontSize: '27cqw', transform: 'none' },
   '& > b::before': { content: 'attr(data-initial)' },
   // 印记常常放在一行字里，不跟着那一行的粗体走
   '&& > b': { flex: 'none', overflow: 'visible', font: `600 50cqw/1 ${fonts.mincho}`, letterSpacing: 0, color: 'inherit' },
 })
-export function Seal({ face, size = 28, reach = 1, className }: { face: BookFace; size?: number | string; reach?: number; className?: string }) {
+export function Seal({ face, volume, size = 28, reach = 1, className }: { face: BookFace; volume?: string; size?: number | string; reach?: number; className?: string }) {
   // 用户的封面是竖的，裁成这么小一块看不出是哪本，也用书名的第一个字
-  const plain = face.cover !== 'art'
+  const plain = !!volume || face.cover !== 'art'
   return (
-    <SealRoot aria-hidden="true" data-seal={plain ? '' : undefined} className={className} style={{ ...faceStyle(face), width: size, ...(plain ? {} : focusStyle(face, 1.6, reach)) }}>
-      {plain && <b data-initial={initial(face.title)} />}
+    <SealRoot data-volume={volume ? (volume.length > 1 ? 'long' : 'single') : undefined} aria-hidden="true" data-seal={plain ? '' : undefined} className={className} style={{ ...faceStyle(face), width: size, ...(plain ? {} : focusStyle(face, 1.6, reach)) }}>
+      {plain && <b data-initial={initial(face.title)}>{volume && <sub>{volume}</sub>}</b>}
     </SealRoot>
   )
 }

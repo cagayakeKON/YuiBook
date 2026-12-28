@@ -32,8 +32,8 @@ test('最近在读在四项导航下面，和它们对齐；矮的窗口先缩�
     await expect(app.shelf.root).toBeVisible()
     await expect(recent.first()).toHaveAttribute('data-id', id)
     if (id === 'rasho') {
-      await expect(recent.first().locator('img')).toBeVisible()
-      await expect(recent.first().locator('strong')).toHaveText('12')
+      await expect(recent.first().locator('[data-seal]')).toBeVisible()
+      await expect(recent.first().locator('sub')).toHaveText('12')
     }
   }
   await expect(recent).toHaveCount(2)

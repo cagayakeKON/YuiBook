@@ -6,7 +6,7 @@ import { bookVolume, faceOf, percentOf, positionOf, recentBooks, setSettings, us
 import { openImport } from '../features/import/index.ts'
 import { openJobs, useJobsEntry } from '../features/jobs/index.ts'
 import { useSettingsAlert } from '../features/settings/index.ts'
-import { bookActions } from '../features/shelf/index.ts'
+import { BookHint, bookActions } from '../features/shelf/index.ts'
 import { paths, useGo } from '../navigation.ts'
 import { ids } from '../testids.ts'
 import { ellipsis, hideScrollbar, rail, role, stateLayer } from '../theme/index.ts'
@@ -119,16 +119,6 @@ const RecentList = styled('div')(({ theme }) => ({
   overflow: 'hidden auto',
   ...wide(theme, { alignItems: 'stretch', gap: 2, paddingTop: 6 }),
 }))
-const MiniBook = styled('i')({
-  position: 'relative',
-  display: 'grid',
-  placeItems: 'center',
-  flex: 'none',
-  borderRadius: 5,
-  '&[data-current]': { outline: '2px solid ' + role('primary'), outlineOffset: 2 },
-  '& img': { width: 'var(--seal)', height: 'calc(var(--seal) * 1.25)', borderRadius: 5, objectFit: 'cover', boxShadow: '0 1px 3px #0003' },
-  '& strong': { position: 'absolute', bottom: -2, right: -5, background: role('primary'), color: role('on-primary'), border: '1px solid ' + role('surface'), borderRadius: 12, minWidth: 19, padding: '0 3px', font: 'bold 12px/18px system-ui', textAlign: 'center' },
-})
 const RecentItem = styled(ButtonBase)(({ theme }) => ({
   ...holdable,
   flex: 'none',
@@ -136,7 +126,8 @@ const RecentItem = styled(ButtonBase)(({ theme }) => ({
   width: 48,
   minHeight: 48,
   borderRadius: 24,
-  '--seal': '36px',
+  '--seal': '38px',
+  '&[data-current]': { backgroundColor: role('secondary-container') },
   '& > span': { display: 'none', alignItems: 'baseline', gap: 8, flex: 1, textAlign: 'left' },
   '& b': { fontWeight: 600, fontSize: 15, lineHeight: '22px', color: role('on-surface'), flex: 1, ...ellipsis },
   '& small': { ...theme.typography.caption, fontVariantNumeric: 'tabular-nums' },
@@ -239,18 +230,17 @@ export function Rail() {
               const volume = bookVolume(b)
               const label = volumeTitle(b, volume)
               return (
-                <RecentItem key={b.id} data-testid={ids.app.recent} data-id={b.id} title={label} aria-label={`${label} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
-                  <MiniBook aria-hidden="true" data-current={current?.id === b.id ? '' : undefined}>
-                    {face.cover !== 'title' && face.image ? <img src={face.image} alt="" draggable={false} /> : <Seal face={face} size="var(--seal)" />}
-                    {volume && <strong style={{ fontSize: volume.length > 2 ? 10 : 12 }}>{volume}</strong>}
-                  </MiniBook>
-                  <span>
-                    <BookText as="b" lang={b.lang}>
-                      {b.title}
-                    </BookText>{' '}
-                    <small>{percent[i]}%</small>
-                  </span>
-                </RecentItem>
+                <BookHint key={b.id} book={b} placement="right">
+                  <RecentItem data-current={current?.id === b.id ? '' : undefined} data-testid={ids.app.recent} data-id={b.id} aria-label={`${label} ${percent[i]}% ${t('nav.continue')}`} onClick={() => go(paths.read(b.id), { book: b.id })} {...hold(bookActions.at(b.id))}>
+                    <Seal face={face} size="var(--seal)" volume={volume} />
+                    <span>
+                      <BookText as="b" lang={b.lang}>
+                        {b.title}
+                      </BookText>{' '}
+                      <small>{percent[i]}%</small>
+                    </span>
+                  </RecentItem>
+                </BookHint>
               )
             })}
           </RecentList>

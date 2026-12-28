@@ -27,6 +27,16 @@ export function bookVolume(book: Book, title = book.title, override = book.recor
   return !override && cached?.title === title ? cached.value : volumeOf(title, override)
 }
 
+export function spineTitle(title: string, volume: string): string {
+  if (!volume) return title
+  const match = title.trimEnd().match(/\s*[（(【[]?(?:第\s*|\bvol(?:ume)?\.?\s*)?(?:[0-9０-９]+(?:[.．][0-9０-９]+)?\s*[巻卷]?|[一二三四五六七八九十上中下]+[巻卷])[)）】\]]?$/iu)
+  if (!match?.index) return title
+  const suffix = match[0].trim()
+  const value = volumeOf(`Series ${suffix}`)
+  if (value !== volume) return title
+  return title.slice(0, match.index).trimEnd() || title
+}
+
 export function volumeTitle(book: Book, volume: string): string {
   return volume && book.record.volume && !book.title.endsWith(volume) ? `${book.title} · ${volume}` : book.title
 }

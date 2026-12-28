@@ -26,6 +26,7 @@ import {
   sentenceDraft,
   setNote,
   setProgress,
+  spineTitle,
   tagFavorites,
   tapWord,
   updateBook,
@@ -47,6 +48,11 @@ test('卷号识别、手动覆盖和隐藏', () => {
     expect(volumeOf(title)).toBe(volume)
   expect(volumeOf('物語 4', '6.5')).toBe('6.5')
   expect(volumeOf('物語 4', '-')).toBe('')
+  expect(spineTitle('物語 第３巻', '3')).toBe('物語')
+  expect(spineTitle('物語 第十二卷', '12')).toBe('物語')
+  expect(spineTitle('Story Vol. 6.5', '6.5')).toBe('Story')
+  expect(spineTitle('物語 4', '1')).toBe('物語 4')
+  expect(spineTitle('1984', '')).toBe('1984')
 })
 
 let shelf: TestShelf

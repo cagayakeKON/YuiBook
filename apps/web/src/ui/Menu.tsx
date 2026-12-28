@@ -3,9 +3,19 @@ import ListSubheader from '@mui/material/ListSubheader'
 import MuiMenu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import { styled } from '@mui/material/styles'
+import Tooltip from '@mui/material/Tooltip'
+import type { ReactElement } from 'react'
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon.tsx'
 import { useBackLayer } from './useBackLayer.ts'
+
+export function MenuHint({ children, placement, title }: { children: ReactElement; placement: 'left' | 'right'; title: ReactNode }) {
+  return (
+    <Tooltip describeChild disableTouchListener disableInteractive enterDelay={480} enterNextDelay={250} placement={placement} title={title}>
+      {children}
+    </Tooltip>
+  )
+}
 
 export interface Action {
   testId: string
