@@ -990,7 +990,22 @@ test('一次选了很多词，浮层在屏幕里，能一直往下看，原句�
   await expect(note).toBeInViewport({ ratio: 1 })
   expect(await words.count()).toBeGreaterThan(3)
   await expect(more).toBeVisible()
-  for (let n = 0; n < 9 && (await more.isVisible()); n++) await more.click()
+  const list = note.locator('ul').first()
+  for (let n = 0; n < 9 && (await more.isVisible()); n++) {
+    const before = await list.evaluate((el) => el.scrollTop)
+    await more.click()
+    // WebKit 平滑滚动中按钮仍可见，停稳后再决定是否继续，避免点到刚被移除的按钮。
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(before)
+    await list.evaluate(async (el) => {
+      let last = el.scrollTop
+      let stable = 0
+      while (stable < 3) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        stable = el.scrollTop === last ? stable + 1 : 0
+        last = el.scrollTop
+      }
+    })
+  }
   await expect(more).toBeHidden()
   await expect(words.last()).toBeInViewport({ ratio: 0.98 })
   await expect(reader.selection.ask).toBeInViewport({ ratio: 1 })
