@@ -6,7 +6,7 @@ const env = z.object({
   YUIBOOK_URL: z.string().transform((url, ctx) => {
     const parsed = readAddress(url, true)
     if (parsed.origin) return parsed.origin
-    ctx.addIssue({ code: 'custom', message: '服务地址必须是 HTTPS 根地址或本机地址' })
+    ctx.addIssue({ code: 'custom', message: '服务地址必须为不带路径的 HTTPS 网址或本机地址（如 https://example.com）' })
     return z.NEVER
   }),
   /** 给登录签名用的，至少 32 个字符。换掉以后，所有设备都要重新登录 */

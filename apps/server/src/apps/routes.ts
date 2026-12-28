@@ -33,7 +33,7 @@ function denied(error: unknown): never {
 }
 
 /** 哪家的地址变了，看日志就知道要把谁加进 YUIBOOK_APP_SITES */
-const strangers = (addresses: readonly string[]) => console.error(`已拒绝未知应用连接，来源域名：${[...new Set(addresses.map((a) => siteOf(a) ?? '（不是网址）'))].join('、').slice(0, 200)}`)
+const strangers = (addresses: readonly string[]) => console.error(`已拒绝未知应用连接，来源域名：${[...new Set(addresses.map((a) => siteOf(a) ?? '（无效地址）'))].join('、').slice(0, 200)}`)
 /** 同一个请求，换掉几样 */
 const again = (from: Request, { url = from.url, body }: { url?: string; body?: string } = {}): Request => new Request(url, { method: from.method, headers: from.headers, ...(body !== undefined && { body }) })
 
