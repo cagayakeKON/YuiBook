@@ -302,6 +302,9 @@ test('更新时有任务：在途的付费请求收完才走，自己停下的�
   await app.start()
   publish(net, to)
   const now = await ready(first)
+  // 可能在下载时已经推迟，也可能离开更新页回到书架才提示。只处理真实弹出的这一版。
+  const prompt = page.getByTestId(ids.pwa.updateDialog)
+  await page.addLocatorHandler(prompt, () => prompt.getByTestId(ids.pwa.later).click(), { times: 1 })
   await app.start()
   await app.shelf.menu(id, 'Prepare')
   await expect(app.prepare.chapter('c003').getByRole('checkbox')).toBeEnabled()

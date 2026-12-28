@@ -370,7 +370,7 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
         serveVersion = 4
         await reader.reader.openSound()
         await reader.reader.sound.setup.click()
-        await reader.settings.section('look').click()
+        await reader.settings.section('updates').click()
         const inBook = reading.getByTestId(ids.pwa.updatePanel)
         await inBook.getByTestId(ids.pwa.check).click()
         await expect(inBook).toContainText('9.0.4', { timeout: 20000 })

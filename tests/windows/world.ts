@@ -80,7 +80,7 @@ export const test = base.extend<Omit<World, 'net'>, { net: Net }>({
     await use(async ({ data: kept, args = [], sound, offline, installed } = {}) => {
       const data = kept ?? (installed ? '' : mkdtempSync(join(tmpdir(), 'yuibook-windows-')))
       if (!installed) folders.add(data)
-      const own = installed ? [] : ['-r', join(import.meta.dirname, 'loader.cjs'), folder, `--user-data-dir=${data}`]
+      const own = installed ? ['--yuibook-playwright'] : ['-r', join(import.meta.dirname, 'loader.cjs'), folder, `--user-data-dir=${data}`]
       const app = await _electron.launch({
         executablePath: installed?.program ?? program,
         ...(installed && { env: { ...(process.env as Record<string, string>), ...installed.env } }),

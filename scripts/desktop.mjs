@@ -49,7 +49,7 @@ export async function build(options) {
   const dist = join(desktop, 'dist')
   mkdirSync(dist, { recursive: true })
   if (options.web || !existsSync(join(dist, 'web/index.html'))) await vite(join(root, 'apps/web'), ['--mode', 'desktop', '--outDir', join(dist, 'web'), '--emptyOutDir'], env)
-  for (const old of ['main.mjs', 'worker.mjs', 'preload']) rmSync(join(dist, old), { recursive: true, force: true })
+  for (const old of ['main.mjs', 'worker.mjs', 'preload', 'rehearsal.cjs']) rmSync(join(dist, old), { recursive: true, force: true })
   await Promise.all(['main', 'app', 'mini', 'quick'].map((mode) => vite(desktop, ['--mode', mode], env)))
   copyFileSync(join(root, 'apps/web/public/icons/icon-512.png'), join(dist, 'icon.png'))
 }

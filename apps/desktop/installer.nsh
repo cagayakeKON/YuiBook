@@ -84,9 +84,16 @@
   ; 更新后直接重新打开。自带的写法要经过资源管理器，会换成另一套环境，资源管理器没在运行时也打不开。
   ; 用管理员身份运行安装程序时还是交给它，免得应用也带着管理员权限
   ${if} ${isForceRun}
-  ${andIfNot} ${UAC_IsAdmin}
-    Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --updated'
-    !insertmacro quitSuccess
+    StrCpy $R9 "0"
+    !if "${APP_ID}" == "app.yuibook.desktop.test"
+      ; GitHub 的一次性测试机没有交互式资源管理器，必须继承演练专用的用户目录。
+      ReadEnvStr $R9 "YUIBOOK_THROWAWAY_WINDOWS"
+    !endif
+    ${ifNot} ${UAC_IsAdmin}
+    ${orIf} $R9 == "1"
+      Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --updated'
+      !insertmacro quitSuccess
+    ${endIf}
   ${endIf}
 !macroend
 ; 升级时旧的卸载程序也会跑一次，那时留着，新版会照着重写

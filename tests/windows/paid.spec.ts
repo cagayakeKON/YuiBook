@@ -75,16 +75,22 @@ test('付过钱的结果存好了、界面还没有收就强行结束：重开�
 test('请求发出去以后强行结束：不知道算没算钱，重开不自动再发；点了继续才重发，做完的不重做', async ({ open, services }) => {
   const first = await open()
   await preparing(first)
-  services.thinking = 1200
-  await first.app.prepare.start.click()
-  await expect.poll(() => asked(services).length, SOON).toBeGreaterThan(1)
-  services.thinking = 60_000
-  await expect.poll(() => saved(first.data, 'sent') > 0 && services.chats.length > 0, SOON).toBe(true)
-  await first.page.waitForTimeout(1500)
-  await first.kill()
+  // 放行第一批，从第二批起扣住真实收到的请求，直到进程退出，避免固定等待期间请求已经完成。
+  const gate = Promise.withResolvers<void>()
+  let batches = 0
+  services.beforeChatReply = async (request) => {
+    if (sentencesIn(request).length && ++batches > 1) await gate.promise
+  }
+  try {
+    await first.app.prepare.start.click()
+    await expect.poll(() => batches > 1 && saved(first.data, 'sent') > 0, SOON).toBe(true)
+    await first.kill()
+  } finally {
+    services.beforeChatReply = undefined
+    gate.resolve()
+  }
   const before = services.chats.length
 
-  services.thinking = 0
   const again = await open({ data: first.data })
   await again.app.jobs.entry.click()
   const failed = again.app.jobs.row('failed')

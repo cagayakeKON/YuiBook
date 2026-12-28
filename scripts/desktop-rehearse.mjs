@@ -41,6 +41,12 @@ const made = []
 for (const version of [value('from', '0.1.0'), value('to', '0.2.0')]) {
   const options = { ...readOptions([]), channel: 'test', version, feed: FEED, thumbprint, publisher: '', server: '', notes: { 'zh-Hans': `演练用的 ${version}`, en: `Rehearsal build ${version}` } }
   await build(options)
+  // 安装版不会加载命令行的 -r。只在演练包里带上相同的启动握手，正常启动和升级自启都不等待。
+  const dist = join(desktop, 'dist')
+  const main = join(dist, 'main.mjs')
+  const loader = readFileSync(new URL('../tests/windows/loader.cjs', import.meta.url), 'utf8')
+  writeFileSync(join(dist, 'rehearsal.cjs'), "if (process.argv.includes('--yuibook-playwright')) {\n" + loader + '\n}\n')
+  writeFileSync(main, "import './rehearsal.cjs'\n" + readFileSync(main, 'utf8'))
   made.push(await pack(options))
 }
 writeFileSync(join(home, 'rehearsal.json'), `${JSON.stringify({ feed: FEED, thumbprint, versions: made }, null, 2)}\n`)

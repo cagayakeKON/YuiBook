@@ -90,6 +90,8 @@ export class FakeServices {
   readonly said: { input: string; voice: string; model: string }[] = []
   /** 念之前等多久，毫秒 */
   thinking = 0
+  /** 测试可暂扣已收到的请求，直到客户端被关闭。 */
+  beforeChatReply?: (request: Asked) => Promise<void>
   /** 念一个字多少秒。太短会被当成没有念完 */
   pace = 0.12
   /** 问过文本模型什么 */
@@ -141,6 +143,7 @@ export class FakeServices {
     if (pathname === '/api/v1/chat/completions' && key === GOOD.openrouter) {
       const it = json() as Asked
       this.chats.push(it)
+      if (this.beforeChatReply) await this.beforeChatReply(it)
       const id = `gen-chat-${this.chats.length}`
       if (this.thinking) await new Promise((done) => setTimeout(done, this.thinking))
       if (this.poor) return answer(402, { error: { code: 402, message: 'Insufficient credits' } })
