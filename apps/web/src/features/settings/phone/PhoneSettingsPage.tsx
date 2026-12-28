@@ -185,6 +185,7 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
     if (effectiveSection === 'usage') return t('phone.home.usageTitle')
     if (effectiveSection === 'account') return t('phone.home.accountTitle')
     if (effectiveSection === 'diagnostics') return t('common:diagnostics.title')
+    if (effectiveSection === 'updates') return t('section.updates')
     return null
   })()
 
@@ -217,12 +218,8 @@ export function PhoneSettingsPage({ open, onOpenJobs, shortcut = false }: { open
     if (effectiveSection === 'keys') return <KeySettings phone />
     if (effectiveSection === 'account') return <AccountSettings phone />
     if (effectiveSection === 'diagnostics') return <Diagnostics />
-    return (
-      <>
-        <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
-        <UpdatePanel />
-      </>
-    )
+    if (effectiveSection === 'updates') return <UpdatePanel />
+    return <PhoneSettingsHome usage={usage} onOpenSection={openSectionFromHome} onOpenSaved={openSavedFromHome} />
   })()
 
   return (

@@ -186,9 +186,9 @@ export class App extends Base {
     themeColorValue: this.get(ids.settings.themeColorValue),
     close: this.get(ids.settings.close),
     back: this.get(ids.settings.back),
-    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => this.get(ids.settings.section, id),
+    section: (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored' | 'updates') => this.get(ids.settings.section, id),
     /** 打开设置，走到这一类。窄屏设置首页直接列出语言、外观和服务密钥。 */
-    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored') => {
+    go: async (id: 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'stored' | 'updates') => {
       await this.settings.open.click()
       if (id === 'look') {
         const row = this.settings.section('look')

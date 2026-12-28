@@ -51,7 +51,7 @@ const Categories = styled('nav')({
     position: 'relative',
     flex: '0 1 auto',
     minHeight: 50,
-    minWidth: 0,
+    minWidth: 44,
     gap: 7,
     borderRadius: '10px 10px 0 0',
     padding: '7px 9px',
@@ -73,7 +73,7 @@ const Categories = styled('nav')({
   '@container pane (max-width:570px)': {
     gap: 0,
     '& button': { fontSize: typeSize.captionSmall, paddingInline: 3 },
-    '&:lang(en)': { display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr 1fr .95fr 1.27fr' },
+    '&:lang(en)': { display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr 1fr .95fr 1.27fr .9fr' },
   },
 })
 const Title = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 18, '&[data-detail]': { justifyContent: 'start', marginLeft: -10 } })
@@ -124,6 +124,7 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
     { id: 'account', name: t('phone.home.accountTitle'), icon: 'user', status: alert ? { text: alert, bad: true } : undefined },
     { id: 'stored', name: t('desktop.storage'), icon: 'storage' },
     { id: 'diagnostics', name: t('common:diagnostics.title'), icon: 'logs', status: logs },
+    { id: 'updates', name: t('section.updates'), icon: 'retry' },
   ]
   useEffect(() => {
     for (const service of [openrouter, deepgram]) void service.refresh()
@@ -162,12 +163,8 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
     root.scrollTop = 0
   }, [key])
   const pages = {
-    look: (
-      <>
-        <DesktopAppearance />
-        <UpdatePanel />
-      </>
-    ),
+    look: <DesktopAppearance />,
+    updates: <UpdatePanel />,
     models: section === 'keys' ? <KeySettings desktop /> : <ModelSettings desktop />,
     usage: <UsagePage />,
     account: <AccountSettings desktop />,

@@ -61,6 +61,7 @@ async function save(target: string) {
     target,
     current: updates.getState().current,
     path,
+    inUpdates: path === paths.settings && useSettingsView.getState().section === 'updates',
     reader,
     bookId,
     point,
@@ -92,6 +93,7 @@ export function restoreAfterUpdate() {
     storage().removeItem(key)
     if (!saved.target || Date.now() - saved.at > 7 * 86400000 || spaces().now !== SPACE) return
     if (saved.shelf) useShelf.setState(saved.shelf)
+    if (saved.inUpdates && location.pathname === paths.settings) useSettingsView.setState({ open: 'page', section: 'updates' })
     if (saved.reader && location.pathname === saved.path) restoreReaderAfterUpdate(saved.reader)
     const book = getData().library.book(saved.bookId)
     if (saved.point && book && saved.sentence && book.ids[saved.point.index] === saved.sentence && book.recording?.audio.file === saved.recording) player.restorePoint(book.id, saved.point)
@@ -104,6 +106,7 @@ export function UpdateGate() {
   const listening = usePlayer((s) => s.playing)
   const shortcut = useSettingsView((s) => !!s.keyShortcut || (s.section === 'keys' && !!s.open))
   const searching = useShelf((s) => s.searching)
+  const inUpdates = useSettingsView((s) => !!s.open && s.section === 'updates')
   useEffect(() => {
     const capture = (event: Event) => {
       if (event.target instanceof Element) dirty.add(event.target)
@@ -115,5 +118,5 @@ export function UpdateGate() {
       document.removeEventListener('input', capture, true)
     }
   }, [])
-  return <UpdatePrompt eligible={!listening && !shortcut && (pathname === paths.settings || (pathname === paths.shelf && !searching))} />
+  return <UpdatePrompt eligible={!listening && !shortcut && !inUpdates && (pathname === paths.settings || (pathname === paths.shelf && !searching))} />
 }

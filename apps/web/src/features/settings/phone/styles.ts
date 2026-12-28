@@ -119,8 +119,8 @@ export const GroupBody = styled('div')({
 const insetRule = `color-mix(in srgb, ${role('outline-variant')} 60%, transparent)`
 
 export const HomeGroup = styled('section')({
-  // 十行分享标题、四个分组名和底部留白之外的空间。矮屏和大字号允许滚动。
-  '--row-height': `clamp(50px, calc((100dvh - ${SAFE_TOP} - 63px - 4 * 34px - 12px - ${PHONE_TABS_SPACE} - var(--bar-space, 0px)) / 10), 56px)`,
+  // 十一行平分标题、四个分组名和底部留白之外的空间。矮屏和大字号允许滚动。
+  '--row-height': `clamp(48px, calc((100dvh - ${SAFE_TOP} - 63px - 4 * 34px - 12px - ${PHONE_TABS_SPACE} - var(--bar-space, 0px)) / 11), 56px)`,
 })
 
 export const HomeRow = styled(Pressable)({

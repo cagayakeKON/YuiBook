@@ -9,6 +9,7 @@ import { setSettings, useNativeLang, useSettings } from '../../../data/index.ts'
 import { useSync } from '../../../data/sync/index.ts'
 import { deepgram } from '../../../engine/deepgram/index.ts'
 import { keyStatus, openrouter } from '../../../engine/openrouter/index.ts'
+import { updates } from '../../../platform/index.ts'
 import { ids, partOf } from '../../../testids.ts'
 import { corner, role, typeSize, wellColor } from '../../../theme/index.ts'
 import { Leaving, Pressable, useBackLayer } from '../../../ui/index.ts'
@@ -70,6 +71,8 @@ function Row({ icon, label, testId = ids.settings.section, id, value, bad, conne
 
 export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomeProps) {
   const { t } = useTranslation(['settings', 'common'])
+  const version = useStore(updates, (s) => s.current)
+  const available = useStore(updates, (s) => !!s.target)
   const native = useNativeLang()
   const { uiLanguage, theme } = useSettings()
   const { activeColor } = useThemeColorDisplay()
@@ -196,7 +199,7 @@ export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomePro
         <Row icon="logs" id="diagnostics" label={t('common:diagnostics.title')} value={logsStatus.text} bad={logsStatus.bad} onClick={() => onOpenSection('diagnostics')} />
       </HomeGroup>
       <HomeGroup>
-        <GroupLabel>{t('phone.groups.appearance')}</GroupLabel>
+        <GroupLabel>{t('phone.groups.general')}</GroupLabel>
         <Row
           icon="palette"
           testId={ids.settings.colors}
@@ -209,6 +212,7 @@ export function PhoneSettingsHome({ usage, onOpenSection, onOpenSaved }: HomePro
           }
         />
         <Row icon="contrast" testId={ids.settings.displayMode} {...choice('mode')} value={theme === 'system' ? t('followSystem') : t(theme)} />
+        <Row icon="updates" id="updates" label={t('section.updates')} value={available ? t('phone.home.updateAvailable') : version} onClick={() => onOpenSection('updates')} />
       </HomeGroup>
       <Leaving time={180}>{sheet && (sheet.choice === 'colors' || sheet.choice === 'mode') && <HomeSheet choice={sheet.choice} title={titles[sheet.choice]} onClose={close} />}</Leaving>
     </>

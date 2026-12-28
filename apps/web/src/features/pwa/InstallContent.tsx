@@ -7,7 +7,6 @@ import { ids } from '../../testids.ts'
 import { joinedRows, radius, role, typeSize } from '../../theme/index.ts'
 import { Button, FootNote } from '../../ui/index.ts'
 import { accountDialog } from '../account/index.ts'
-import { UpdatePanel } from './UpdatePanel.tsx'
 import { usePwa, usePwaController, useSyncReadiness } from './usePwa.ts'
 
 export interface PwaPanelActions {
@@ -217,7 +216,6 @@ export function PwaSettingsPanel({ onOpenAccount, onOpenCloud, onOpenJobs, defau
         </Row>
       </Card>
 
-      <UpdatePanel />
       {state.updateReady && (
         <QuietBanner role="status" data-testid={ids.pwa.updateNotice}>
           {t('status.updateReady')}

@@ -319,8 +319,13 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
             { timeout: 15_000 },
           )
           .toEqual({ waiting: false, cores: ['yuibook-static-core-e2e-v2'] })
-        await new App(fresh).pwa.fromSettings()
+        const freshApp = new App(fresh)
+        await freshApp.pwa.fromSettings()
         await expect(fresh.getByTestId(ids.pwa.updateNotice)).toHaveCount(0)
+        await expect(fresh.getByTestId(ids.pwa.updatePanel)).toHaveCount(0)
+        await freshApp.settings.back.click()
+        await freshApp.settings.back.click()
+        await freshApp.settings.section('updates').click()
         const reading = await ctx.newPage()
         const reader = new App(reading)
         await reader.start('/')
@@ -330,8 +335,8 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
         serveVersion = 3
         const panel = fresh.getByTestId(ids.pwa.updatePanel)
         await panel.getByTestId(ids.pwa.check).click()
-        await fresh.getByTestId(ids.pwa.updateDialog).getByTestId(ids.pwa.later).click({ timeout: 20000 })
-        await expect(panel).toContainText('9.0.3')
+        await expect(panel).toContainText('9.0.3', { timeout: 20000 })
+        await expect(fresh.getByTestId(ids.pwa.updateDialog)).toHaveCount(0)
         await expect(reading.getByTestId(ids.pwa.updateDialog)).toHaveCount(0)
         await reading.evaluate(() => {
           const editor = document.createElement('textarea')

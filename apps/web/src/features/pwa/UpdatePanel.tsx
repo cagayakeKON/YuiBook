@@ -4,21 +4,53 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { checkUpdates, type UpdateState, updateNow, updates } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { radius, role, typeSize } from '../../theme/index.ts'
-import { Button, Dialog } from '../../ui/index.ts'
+import { corner, role, typeSize } from '../../theme/index.ts'
+import { Button, Dialog, Wordmark } from '../../ui/index.ts'
 
-const Card = styled('section')({
-  marginBlock: '20px 12px',
-  padding: '18px 20px',
-  borderRadius: radius.field,
-  background: role('surface-container-low'),
+const Panel = styled('section')({
+  maxWidth: 560,
+  marginInline: 'auto',
+  fontVariantNumeric: 'tabular-nums',
+  overflowWrap: 'anywhere',
   color: role('on-surface'),
-  '& h3': { margin: '0 0 12px', fontSize: typeSize.body, fontWeight: 600 },
-  '& dl': { margin: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', rowGap: 6 },
-  '& dd': { margin: 0, textAlign: 'end', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
+  '& header': { display: 'grid', justifyItems: 'center', textAlign: 'center', gap: 4, paddingBlock: 'clamp(14px, 5dvh, 48px) 30px' },
+  '& img': { marginBottom: 8 },
+  '& header p': { margin: 0, fontSize: typeSize.caption, color: role('on-surface-variant') },
+  '& dl': { margin: '0 0 10px', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px' },
+  '& dt': { fontWeight: 500, fontSize: typeSize.body },
+  '& dd': { marginLeft: 'auto', fontSize: typeSize.bodySmall, color: role('on-surface-variant') },
 })
-const Detail = styled('div')({ fontSize: typeSize.caption, lineHeight: 1.6, color: role('on-surface-variant'), overflowWrap: 'anywhere', '& p': { marginBlock: '10px 4px' }, '& progress': { display: 'block', width: '100%', accentColor: role('primary') } })
-const Actions = styled('div')({ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 12 })
+const Version = styled('div')({
+  borderTop: '1px solid ' + role('outline-variant'),
+  paddingBlock: 18,
+  display: 'grid',
+  gap: 24,
+  '@container pane (min-width: 481px)': {
+    '&[data-compact]': { gridTemplateColumns: 'minmax(0,1fr) auto', alignItems: 'center' },
+    '&[data-compact] dl': { marginBottom: 4 },
+    '&[data-compact] dd': { marginLeft: 0 },
+  },
+})
+const Detail = styled('div')({
+  display: 'grid',
+  gap: 8,
+  fontSize: typeSize.bodySmall,
+  lineHeight: 1.6,
+  color: role('on-surface-variant'),
+  overflowWrap: 'anywhere',
+  '& p': { margin: 0 },
+  '& .notes': { color: role('on-surface'), whiteSpace: 'pre-line' },
+  '& progress': { display: 'block', width: '100%', height: 6, border: 0, borderRadius: corner.pill, overflow: 'hidden', accentColor: role('primary') },
+  '& progress::-webkit-progress-bar': { background: role('surface-container-highest') },
+  '& progress::-webkit-progress-value': { background: role('primary') },
+})
+const Actions = styled('div')({
+  display: 'flex',
+  gap: 10,
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  '@container pane (max-width: 480px)': { '& button': { width: '100%', minHeight: 48 } },
+})
 const mb = (n: number) => (n / 1048576).toFixed(1)
 const postponeKey = 'yuibook.defer.'
 const deferred = new Map<string, number>()
@@ -46,7 +78,7 @@ function Status({ state: s }: { state: UpdateState }) {
   const note = s.notes?.[i18n.language.startsWith('zh') ? 'zh-Hans' : 'en']
   return (
     <Detail role="status" aria-live="polite" data-state={s.stage}>
-      {s.target && <p>{typeof note === 'string' && note.trim() ? note.slice(0, 500) : t('update.notes')}</p>}
+      {s.target && <p className="notes">{typeof note === 'string' && note.trim() ? note.slice(0, 500) : t('update.notes')}</p>}
       {s.total ? <p>{s.stage === 'downloading' ? t('update.progress', { done: mb(s.bytes ?? 0), total: mb(s.total) }) : t('update.size', { size: mb(s.total) })}</p> : null}
       {s.stage === 'downloading' && s.total ? <progress max={s.total} value={s.bytes ?? 0} aria-label={t('update.downloading')} /> : null}
       <p>{s.stage === 'ready' && !s.total ? t('update.webReady') : t(`update.${s.stage}`)}</p>
@@ -60,7 +92,7 @@ function Choice({ state: s, dialog = false }: { state: UpdateState; dialog?: boo
   const ready = ['ready', 'blocked', 'permission', 'cancelled'].includes(s.stage)
   return (
     <>
-      {(dialog || wifi || ready) && (
+      {dialog && (
         <Button testId={ids.pwa.later} onClick={() => later(s.target ?? '')}>
           {t(wifi ? 'update.wait' : 'update.later')}
         </Button>
@@ -81,23 +113,32 @@ function Choice({ state: s, dialog = false }: { state: UpdateState; dialog?: boo
 export function UpdatePanel() {
   const { t } = useTranslation('pwa')
   const s = useStore(updates)
+  const busy = ['saving', 'installing', 'verifying', 'preparing', 'downloading', 'checking'].includes(s.stage)
   return (
-    <Card data-testid={ids.pwa.updatePanel} aria-label={t('update.title')}>
-      <h3>{t('update.title')}</h3>
-      <dl>
-        <dt>{t('update.currentVersion')}</dt>
-        <dd>{s.current || t('update.unknown')}</dd>
-        <dt>{t('update.latest')}</dt>
-        <dd>{s.latest || t('update.unknown')}</dd>
-      </dl>
-      <Status state={s} />
-      <Actions>
-        <Button variant="tonal" testId={ids.pwa.check} disabled={['saving', 'installing', 'verifying'].includes(s.stage)} busy={s.stage === 'checking'} onClick={() => void checkUpdates()}>
-          {t('update.check')}
-        </Button>
-        <Choice state={s} />
-      </Actions>
-    </Card>
+    <Panel data-testid={ids.pwa.updatePanel} aria-label={t('update.title')} data-update-content="">
+      <header>
+        <img src="/icons/icon-192.png" width={80} height={80} alt="" />
+        <Wordmark />
+        <p>
+          {t('update.currentVersion')} {s.current || t('update.unknown')}
+        </p>
+      </header>
+      <Version data-compact={s.target ? undefined : ''}>
+        <div>
+          <dl>
+            <dt>{t('update.latest')}</dt>
+            <dd>{s.latest || t('update.unknown')}</dd>
+          </dl>
+          <Status state={s} />
+        </div>
+        <Actions>
+          <Button variant={s.target ? 'text' : 'tonal'} icon="retry" testId={ids.pwa.check} disabled={busy} busy={s.stage === 'checking'} onClick={() => void checkUpdates()}>
+            {t('update.check')}
+          </Button>
+          <Choice state={s} />
+        </Actions>
+      </Version>
+    </Panel>
   )
 }
 export function UpdatePrompt({ eligible }: { eligible: boolean }) {

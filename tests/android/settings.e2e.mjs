@@ -78,6 +78,7 @@ try {
     ['account', ids.account.signIn],
     ['stored', id.storedEmpty],
     ['diagnostics', id.logSummary],
+    ['updates', ids.pwa.check],
   ]) {
     await section(key).click()
     await expect(by(target)).toBeInViewport()
@@ -145,7 +146,7 @@ try {
   await expect(by(id.page)).toHaveCount(0)
   await expect(setup).toBeVisible()
   console.log('PASS  查询快捷进入手机服务密钥，系统返回先收键盘，系统返回和页头返回均恢复原查询')
-  console.log('PASS  手机设置六个二级页、语言行内展开、主题色和显示模式面板、系统返回、配色和两家服务的密钥输入')
+  console.log('PASS  手机设置七个二级页、语言行内展开、主题色和显示模式面板、系统返回、配色和两家服务的密钥输入')
 } finally {
   await device.close()
 }

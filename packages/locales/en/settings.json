@@ -24,6 +24,7 @@
     "storageSize": "{{name}} · {{size, megabytes}} MB"
   },
   "section": {
+    "updates": "Updates",
     "look": "Interface",
     "models": "Models",
     "keys": "Keys and costs",
@@ -349,7 +350,7 @@
     "explainHint": "Default for new books, lookups and model trials. Existing books keep their own language under Edit.",
     "groups": {
       "language": "Language",
-      "appearance": "Appearance",
+      "general": "General",
       "ai": "AI services",
       "accountData": "Account & data",
       "library": "Favorites and library",
@@ -360,6 +361,7 @@
       "manageServices": "Manage services"
     },
     "home": {
+      "updateAvailable": "Update available",
       "modelsTitle": "Explanations, narration & alignment",
       "monthCost": "Last 30d · ${{cost, fine}}",
       "usageTitle": "Usage & costs",

@@ -14,6 +14,7 @@ import { keyStatus, openrouter } from '../../engine/openrouter/index.ts'
 import { paths } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { type Pane, PaneDialog, toast } from '../../ui/index.ts'
+import { UpdatePanel } from '../pwa/index.ts'
 import { AccountSettings } from './AccountSettings.tsx'
 import { AppSettings } from './AppSettings.tsx'
 import { CloudSettings } from './CloudSettings.tsx'
@@ -93,7 +94,7 @@ export function SettingsPage({ onOpenJobs }: { onOpenJobs?(): void }) {
   const narrow = useNarrowSettings()
   const detail = useSettingsDetail(onOpenJobs, !narrow)
   const open = useSettingsView((s) => s.open)
-  const resume = useRef(open === 'rail')
+  const resume = useRef(open === 'rail' || open === 'page')
   useLayoutEffect(() => {
     openSettingsPage(resume.current)
     return closeSettings
@@ -181,6 +182,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
       title: t('common:diagnostics.title'),
       summary: [logsStatus],
     },
+    { id: 'updates', icon: 'retry', title: t('section.updates'), summary: [{ text: t('pwa:update.check') }] },
   ]
   const inner = useSettingsDetail(onOpenJobs)
   const pages = {
@@ -190,6 +192,7 @@ function PaneSettingsContent({ open, onClose, onOpenJobs }: { open: boolean; onC
     keys: <KeySettings />,
     usage: <UsageSettings usage={usage} />,
     diagnostics: <Diagnostics />,
+    updates: <UpdatePanel />,
   }
   return (
     <PaneDialog

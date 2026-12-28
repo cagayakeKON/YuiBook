@@ -1,6 +1,7 @@
 import { styled } from '@mui/material/styles'
 
 const PATHS = {
+  updates: 'M20 11a8 8 0 1 0-1.9 6.3M20 5v6h-6',
   link: 'M10 13a4 4 0 0 0 6 .4l4-4a4 4 0 0 0-5.7-5.7L12 6M14 11a4 4 0 0 0-6-.4l-4 4a4 4 0 0 0 5.7 5.7L12 18',
   cloud: 'M7 19a5 5 0 1 1-.4-10 6 6 0 0 1 11.7 1.1A4.5 4.5 0 0 1 17 19H7Z',
   contrast: 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM12 2.5v19M15 4v16M18 5.4v13.2',

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ModelUse } from '../../data/index.ts'
 
-export type Section = 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics'
+export type Section = 'account' | 'look' | 'models' | 'keys' | 'usage' | 'diagnostics' | 'updates'
 /** 名字是专有的，不用翻译 */
 export const NAMES = { openrouter: 'OpenRouter', deepgram: 'Deepgram' } as const
 interface State {

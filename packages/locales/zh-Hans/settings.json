@@ -24,6 +24,7 @@
     "storageSize": "{{name}} · {{size, megabytes}} MB"
   },
   "section": {
+    "updates": "更新",
     "look": "界面",
     "models": "模型",
     "keys": "密钥和费用",
@@ -336,7 +337,7 @@
     "explainHint": "用于新书、独立查询和模型试句。已有书籍保留各自的解释语言，可在书架点击“编辑”修改。",
     "groups": {
       "language": "语言",
-      "appearance": "外观",
+      "general": "通用",
       "ai": "AI 服务",
       "accountData": "账号与数据",
       "library": "收藏与书架",
@@ -347,6 +348,7 @@
       "manageServices": "服务管理"
     },
     "home": {
+      "updateAvailable": "有新版本",
       "modelsTitle": "解释、朗读与对齐",
       "monthCost": "近 30 天 · {{cost, fine}}\u00A0美元",
       "usageTitle": "用量与费用",

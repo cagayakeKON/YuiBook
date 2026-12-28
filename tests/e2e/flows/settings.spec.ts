@@ -3,6 +3,29 @@ import { dreamPreview, readingPreview } from '../../../packages/languages/src/na
 import { GOOD } from '../../fakes/services.ts'
 import { expect, test, text } from '../test.ts'
 
+test('更新独立成页，手机返回原入口，宽屏用键盘切换分类', async ({ app, page }) => {
+  await app.start('/settings')
+  const panel = page.getByTestId(ids.pwa.updatePanel)
+  const updates = app.settings.section('updates')
+  await expect(updates).toContainText(text('settings', 'section.updates'))
+  await expect(panel).toHaveCount(0)
+  await updates.click()
+  await expect(panel).toHaveCount(1)
+  await expect(panel).toContainText(text('pwa', 'update.currentVersion'))
+  await expect(panel).toContainText(text('pwa', 'update.latest'))
+  await expect(panel.getByTestId(ids.pwa.check)).toBeInViewport()
+  if ((page.viewportSize()?.width ?? 0) < 600) {
+    await app.settings.back.click()
+    await expect(updates).toBeFocused()
+    await expect(updates).toBeInViewport()
+  } else {
+    await expect(updates).toHaveAttribute('aria-current', 'true')
+    await updates.press('Home')
+    await expect(app.settings.section('look')).toBeFocused()
+  }
+  await expect(panel).toHaveCount(0)
+})
+
 test('设置在手机底栏第四位，平板从侧栏进入独立设置页', async ({ app, page }) => {
   await app.start()
   await expect(app.settings.open).toHaveCount(1)
@@ -733,7 +756,19 @@ test.describe('手机独立设置新界面', () => {
     await expect(app.settings.section('look')).toHaveCount(0)
     await expect(app.settings.preview).toHaveCount(0)
     await expect(app.settings.theme('system')).toHaveCount(0)
-    const rows = [app.settings.native, app.settings.language, app.settings.section('keys'), app.settings.section('models'), app.settings.section('usage'), app.settings.section('account'), app.settings.section('stored'), app.settings.section('diagnostics'), app.settings.colors, app.settings.displayMode]
+    const rows = [
+      app.settings.native,
+      app.settings.language,
+      app.settings.section('keys'),
+      app.settings.section('models'),
+      app.settings.section('usage'),
+      app.settings.section('account'),
+      app.settings.section('stored'),
+      app.settings.section('diagnostics'),
+      app.settings.colors,
+      app.settings.displayMode,
+      app.settings.section('updates'),
+    ]
     let bottom = 0
     for (const row of rows) {
       await expect(row).toBeInViewport({ ratio: 1 })
