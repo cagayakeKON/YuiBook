@@ -500,8 +500,8 @@ export function useScroll({ track, book, chapter, previous, next, plate, layout,
         auto.current = Date.now()
         gliding.current = null
         clearTimeout(timer.current)
-        root.scrollBy({ top: delta * innerHeight * 0.8, behavior: 'instant' })
-      } else glide(delta * innerHeight * 0.8)
+        root.scrollBy({ top: delta * root.clientHeight * 0.8, behavior: 'instant' })
+      } else glide(delta * root.clientHeight * 0.8)
     },
     show(index) {
       flow.need(index)

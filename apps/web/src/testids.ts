@@ -411,6 +411,7 @@ export const ids = {
     analysisMode: 'reader-analysis-mode-option',
     analysisPaper: 'reader-analysis-paper-switch',
     dialogPaper: 'reader-dialog-paper-switch',
+    hideSystemBars: 'reader-hide-system-bars-switch',
     expandAnalysis: 'reader-expand-analysis-button',
     briefHandle: 'reader-brief-handle',
     cardHandle: 'reader-card-handle',

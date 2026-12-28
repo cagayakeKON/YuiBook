@@ -12,9 +12,10 @@ export function readingArea(root: HTMLElement): Bounds {
   const screen = window.visualViewport
   const top = screen?.offsetTop ?? 0
   const bottom = top + (screen?.height ?? innerHeight)
+  const track = root.matches('[data-reader-track][data-scroll]') ? root.getBoundingClientRect() : null
   return {
-    top: Math.max(top, head?.getBoundingClientRect().bottom ?? top),
-    bottom: Math.min(bottom, bar?.getBoundingClientRect().top ?? bottom),
+    top: Math.max(top, track?.top ?? top, head?.getBoundingClientRect().bottom ?? top),
+    bottom: Math.min(bottom, track?.bottom ?? bottom, bar?.getBoundingClientRect().top ?? bottom),
   }
 }
 

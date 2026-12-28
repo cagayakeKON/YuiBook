@@ -13,7 +13,7 @@ import { desktopTransfer } from './desktop/transfer.ts'
 import { saveText as webSaveText } from './web/files.ts'
 
 export { hasNativeAudioTranscoder, nativeConcatAndCompress, nativeReadAudioBlob, nativeRemuxVbrMp3 } from './android/audio.ts'
-export { bindAndroidBackButton, bindReaderVolume, isAndroidNative, pickNativeLookupImage, saveNativeFile, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
+export { bindAndroidBackButton, bindReaderVolume, isAndroidNative, pickNativeLookupImage, saveNativeFile, setReaderImmersive, syncNativeLayoutMetrics, syncNativeSystemBars } from './android/bridge.ts'
 export { bindTaskNotifications, requestBackgroundNotificationPermission, showNativeNotification } from './android/notify.ts'
 export type { IncomingFile } from './android/openFile.ts'
 export { hasNativePlayer, nativePlayer } from './android/player.ts'

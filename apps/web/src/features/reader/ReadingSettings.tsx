@@ -2,7 +2,8 @@ import { styled } from '@mui/material/styles'
 import type { Language } from '@yuibook/languages'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, type Paper, type Sentence, setSettings, type Turning, useSettings, ZOOM } from '../../data/index.ts'
+import { type Book, type Chapter, chooseReaderImmersive, type Paper, type Sentence, setSettings, type Turning, useReaderImmersive, useSettings, ZOOM } from '../../data/index.ts'
+import { isAndroidNative } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, fonts, hideScrollbar, paperInk, paperStyle, phonePaper, role, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, wellColor } from '../../theme/index.ts'
 import { Button, Floating, Icon, IconButton, RadioGroup, RadioOption, Segmented, Switch, TextInput, Tiles, useSheetDrag } from '../../ui/index.ts'
@@ -274,6 +275,7 @@ export function ReadingSettings({ compact, chapter, fromSound, layers, onLayers,
 function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
   const { t } = useTranslation('reader')
   const { zoom, bookFace, ruby, wideTurning, tallTurning } = useSettings()
+  const immersive = useReaderImmersive()
   const dragging = useRef(false)
   const direction = t(tall ? 'turnTall' : 'turnWide')
   const serif = bookFont(lang)
@@ -363,6 +365,12 @@ function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boole
           ]}
         />
       </Group>
+      {isAndroidNative() && (
+        <Line>
+          {t('hideSystemBars')}
+          <Switch testId={ids.reader.hideSystemBars} label={t('hideSystemBars')} checked={immersive} onChange={chooseReaderImmersive} />
+        </Line>
+      )}
     </>
   )
 }

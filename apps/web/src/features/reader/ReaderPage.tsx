@@ -2,16 +2,16 @@ import { StyledEngineProvider, styled } from '@mui/material/styles'
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { appearance, type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, type Paper, positionOf, readerLayers, readerPaper, type Sentence, setSettings, useData, useSettings } from '../../data/index.ts'
+import { appearance, type Book, bodyOf, type Chapter, cancelNeighborLoads, cloud, dataStore, firstChapter, flushLastPages, getData, lastPictureOf, loadAround, type Paper, positionOf, readerLayers, readerPaper, type Sentence, setSettings, useData, useReaderImmersive, useSettings } from '../../data/index.ts'
 import { follow, useSync } from '../../data/sync/index.ts'
 import { editSentenceDialog } from '../../dialogs.tsx'
 import { canPage, chosenRatio, clampRatio, computeLayout, isSide, PAGE_MIN, PANEL_MIN, sideRatio, UNSET } from '../../engine/layout.ts'
 import { onExit, useQuotes } from '../../engine/quotes.ts'
 import { background } from '../../errors.ts'
 import { leftBook, paths, type ReadTarget, useGo } from '../../navigation.ts'
-import { syncNativeSystemBars } from '../../platform/index.ts'
+import { setReaderImmersive, syncNativeSystemBars } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
-import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, theme, visuallyHidden } from '../../theme/index.ts'
+import { bookFont, fonts, motion, paperInk, paperStyle, role, SAFE_BOTTOM, SAFE_TOP, theme, visuallyHidden } from '../../theme/index.ts'
 import { BlankBook, Button, Leaving, Pressable, toast, useBackLayers, usePageColors, useReadingPopups, useToastLift, useToastOpen, useToastPlace } from '../../ui/index.ts'
 import { type Explaining, useAutoAsk, useExplain } from '../explain/index.ts'
 import { LookupSheet, lookup, ResultPlace } from '../lookup/index.ts'
@@ -68,7 +68,8 @@ const Track = styled('div')({
   transition: `transform .32s ${motion.page}`,
   '&[data-still]': { transition: 'none' },
   '&:focus-visible': { outline: 'none' },
-  '&[data-scroll]': { right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
+  // 安全区留在滚动容器外，书眉收起、按键翻屏后也不能让文字滚进系统栏。
+  '&[data-scroll]': { top: SAFE_TOP, bottom: SAFE_BOTTOM, right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
 })
 
 function Reader({ book, first }: { book: Book; first: Chapter }) {
@@ -77,6 +78,12 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   // 固定纸色保持到下一次开书，跟随主题由页面的颜色变量即时更新。
   const [paper, setPaper] = useState(() => readerPaper.current(appearance(useSettings.getState().theme)))
   const [layers, setLayers] = useState(readerLayers.current)
+  const immersive = useReaderImmersive()
+  useLayoutEffect(() => {
+    if (!immersive) return
+    setReaderImmersive(true)
+    return () => setReaderImmersive(false)
+  }, [immersive])
   const dialogColors = useMemo(() => (layers.dialogs ? paperStyle(paper) : undefined), [layers.dialogs, paper])
   useReadingPopups(dialogColors)
   const choosePaper = (mode: Paper) => {

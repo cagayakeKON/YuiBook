@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { nameHere } from './space.ts'
 
 type Appearance = 'light' | 'dark'
@@ -71,3 +72,20 @@ export function layerPreference(storage: () => Pick<Storage, 'getItem' | 'setIte
 }
 export const readerLayers = layerPreference(() => localStorage)
 export const readerPaper = paperPreference(() => localStorage)
+
+const immersiveKey = nameHere('yuibook.readerImmersive')
+export const useReaderImmersive = create<boolean>(() => {
+  try {
+    return localStorage.getItem(immersiveKey) === '1'
+  } catch {
+    return false
+  }
+})
+export function chooseReaderImmersive(hidden: boolean): void {
+  useReaderImmersive.setState(hidden)
+  try {
+    localStorage.setItem(immersiveKey, hidden ? '1' : '0')
+  } catch {
+    // 存储不可用时本次仍能切换。
+  }
+}

@@ -26,6 +26,7 @@
   "tabSound": "声音与朗读",
   "analysisPaper": "详解面板跟随书页",
   "dialogPaper": "弹窗与菜单跟随书页",
+  "hideSystemBars": "隐藏系统栏",
   "opening": {
     "title": "详解打开方式",
     "split": "上下分栏",

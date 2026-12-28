@@ -21,6 +21,7 @@ export interface YuiBookNativePlugin {
   addListener?(name: 'readerTurn', listener: (event: { session: number; delta: number }) => void): ListenerHandle | Promise<ListenerHandle>
   getLayoutMetrics?(): Promise<Record<string, unknown>>
   setSystemBarStyle?(options: { dark: boolean; background?: string }): Promise<void>
+  setReaderImmersive?(options: { hidden: boolean }): Promise<void>
 }
 
 export interface CapacitorAppPlugin {
@@ -157,6 +158,12 @@ export function bindAndroidBackButton(): () => void {
     disposed = true
     if (handle) void handle.remove()
   }
+}
+
+export function setReaderImmersive(hidden: boolean): void {
+  void nativeBridge()
+    ?.setReaderImmersive?.({ hidden })
+    .catch(() => undefined)
 }
 
 /** 同步安卓状态栏与导航栏图标深浅色，适配应用内手动深浅主题切换 */

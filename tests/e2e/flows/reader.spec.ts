@@ -677,6 +677,64 @@ test.describe('怎么看着舒服', () => {
 })
 
 test.describe('翻页和滚动自己选', () => {
+  test('安卓隐藏系统栏仅在阅读时生效，重开记住本机偏好', async ({ app, page }) => {
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        Capacitor: {
+          getPlatform: () => 'android',
+          Plugins: {
+            YuiBook: {
+              async setReaderImmersive({ hidden }: { hidden: boolean }) {
+                document.documentElement.dataset.barsHidden = String(hidden)
+              },
+            },
+          },
+        },
+      })
+    })
+    const reader = await app.openBook('yume')
+    const toggle = page.getByTestId(ids.reader.hideSystemBars)
+    const root = page.locator('html')
+    await reader.openSettings()
+    await expect(toggle).not.toBeChecked()
+    await toggle.click()
+    await expect(root).toHaveAttribute('data-bars-hidden', 'true')
+    await reader.settings.close.click()
+    await reader.back.click()
+    await expect(root).toHaveAttribute('data-bars-hidden', 'false')
+    await app.openBook('yume')
+    await expect(root).toHaveAttribute('data-bars-hidden', 'true')
+    await reader.openSettings()
+    await expect(toggle).toBeChecked()
+    await toggle.click()
+    await expect(root).toHaveAttribute('data-bars-hidden', 'false')
+  })
+
+  test('按键滚动始终避开状态栏和手势条，按可读高度翻屏', async ({ app, page }) => {
+    await page.setViewportSize({ width: 390, height: 850 })
+    const reader = await app.openBook('yume')
+    if ((await reader.root.getAttribute('data-layout')) !== 'scroll') await reader.turnBy('scroll')
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--safe-top', '38px')
+      document.documentElement.style.setProperty('--safe-bottom', '22px')
+    })
+    const bounds = () =>
+      reader.scroller.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return [box.top, innerHeight - box.bottom, el.clientHeight]
+      })
+    await expect.poll(bounds).toEqual([38, 22, 790])
+    // 直接定位到正文，避开从封面进入第一段时的自动吸附。
+    await reader.sentence('c001-0003').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    const offset = () => reader.scroller.evaluate((el) => el.scrollTop)
+    const start = await offset()
+    await page.keyboard.press('PageDown')
+    await expect.poll(offset).toBeCloseTo(start + 632, 0)
+    await expect.poll(bounds).toEqual([38, 22, 790])
+    await page.keyboard.press('PageUp')
+    await expect.poll(offset).toBeCloseTo(start, 0)
+  })
+
   test('翻页时，浏览器想看后面的字，也不会把整个画面推歪', async ({ app }) => {
     const reader = await app.openBook('yume')
     if ((await reader.root.getAttribute('data-layout')) === 'scroll') await reader.turnBy('pages')

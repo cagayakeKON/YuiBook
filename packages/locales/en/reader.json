@@ -26,6 +26,7 @@
   "tabSound": "Audio",
   "analysisPaper": "Match explanations to the page",
   "dialogPaper": "Match dialogs and menus to the page",
+  "hideSystemBars": "Hide system bars",
   "opening": {
     "title": "Open explanations in",
     "split": "Split view",

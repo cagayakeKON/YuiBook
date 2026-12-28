@@ -167,6 +167,26 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean readerImmersive;
+
+    public void setReaderImmersive(boolean hidden) {
+        readerImmersive = hidden;
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (hidden) {
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && readerImmersive) setReaderImmersive(true);
+    }
+
     public void applySystemBarAppearance(boolean dark, String backgroundHex) {
         explicitDarkBars = backgroundHex != null ? dark : null;
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());

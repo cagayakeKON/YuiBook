@@ -107,6 +107,19 @@ public class YuiBookPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setReaderImmersive(PluginCall call) {
+        boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+        if (getActivity() instanceof MainActivity activity) {
+            activity.runOnUiThread(() -> {
+                activity.setReaderImmersive(hidden);
+                call.resolve();
+            });
+        } else {
+            call.resolve();
+        }
+    }
+
+    @PluginMethod
     public void setSystemBarStyle(PluginCall call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
         String background = call.getString("background");
