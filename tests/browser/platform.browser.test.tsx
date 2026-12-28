@@ -46,11 +46,18 @@ test('对象地址被拒绝时先走本机分段，媒体后端仍不支持时�
   if (browserName === 'chromium') await page.route('**/test.wav', (route) => route.abort())
   const result = (await run(page, 'downloadedRecording')) as Awaited<ReturnType<Cases['downloadedRecording']>>
   expect(result).toMatchObject({ time: 451, probe: { status: 206, range: 'bytes 0-3/8640044', cache: 'private, no-store', bytes: 'RIFF' } })
-  const attempts = await page.evaluate(() => (window as Window & { attempts?: string[] }).attempts)
+  const attempts = await page.evaluate(() => (window as Window & { attempts?: string[] }).attempts ?? [])
   const local = ['blob', expect.stringMatching(/^\/__yuibook_audio\//)]
   expect(attempts).toEqual(result.streamed ? [...local, '/test.wav'] : local)
   if (browserName === 'chromium') expect(result).toMatchObject({ streamed: false })
   if (response) expect((await response).headers()['cache-control']).toContain('no-store')
+  // 即使拿到了临时地址，非媒体请求也不能读出录音或命中静态缓存。
+  const access = await page.evaluate(async (path) => {
+    if (!path) throw new Error('missing local audio URL')
+    const reply = await fetch(path, { headers: { Range: 'bytes=0-3' } })
+    return { status: reply.status, cached: !!(await caches.match(path)) }
+  }, attempts[1])
+  expect(access).toEqual({ status: 404, cached: false })
 })
 
 test('写入重试异步失败后保留对话框，再次成功才关闭', async ({ page }) => {
