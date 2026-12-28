@@ -163,6 +163,9 @@ export function createPlayback(ports: PlaybackPorts) {
       broken(new Error(native.error))
       return
     }
+    // 切换音源、定位时旧队列的暂停回执不能打断刚发出的播放请求。
+    if (starting && !native.playing && !native.waitingGap && !native.buffering && !native.ended) return
+    if (native.playing || native.ended) starting = false
     let mappedIndex = cur.index
     if (native.sentenceId && ports.indexOf) {
       const found = ports.indexOf(cur.bookId, native.sentenceId)
@@ -233,6 +236,7 @@ export function createPlayback(ports: PlaybackPorts) {
     if (!canPlay(bookId)) return
     const me = ++turn
     hush()
+    starting = true
     restart = continuing ? paused : null
     paused = null
     const t = ports.track(bookId)
@@ -341,6 +345,8 @@ export function createPlayback(ports: PlaybackPorts) {
     ports.audio.play(url, from, ports.options().rate, meta).then(
       () => {
         if (me !== turn) return
+        starting = false
+        restart = null
         audible(true)
         // Android 原生 Media3 负责时间线推进、跟读停顿与单句结束，不再启动竞争性的 JS 轮询定时器
         if (!ports.audio.isNativeTimeline) {
@@ -355,10 +361,10 @@ export function createPlayback(ports: PlaybackPorts) {
   }
   function record(url: string, from: number, me: number, sound?: Sound) {
     const point = restart
-    restart = null
     const { index, one } = get()
     const segment = sound ?? piece
     if (point && point.index === index && (point.url === url || point.restored) && segment && point.at >= from && point.at < segment.to) from = point.at
+    else restart = null
     const meta = {
       category: sound ? ('recording' as const) : ('ai' as const),
       fileId: segment?.fileId,
@@ -448,6 +454,9 @@ export function createPlayback(ports: PlaybackPorts) {
     const from = t.starts[index] ?? 0
     const to = sound ? from + sound.to - sound.from : span(t, index).to
     if (!on && paused) return paused.time
+    // 声音就绪前保留暂停位置，不能先退回句首再跳到实际播放位置。
+    if (on && restart?.index === index) return restart.time
+    if (on && starting && !waiting) return from
     if (!on || making || (sound && !onTick && !ports.audio.isNativeTimeline)) return from
     if (waiting) return to
     // 时间轴是按长短估计的，念的时候按念到这一句的几分之几来画
@@ -458,12 +467,14 @@ export function createPlayback(ports: PlaybackPorts) {
 
   type Point = { time: number; url: string | null; at: number; index: number; restored?: boolean }
   let paused: Point | null = null
+  let starting = false
   let restart: Point | null = null
   function remember() {
     const state = get()
     // Media3 直接上报位置，没有网页播放器的 onTick 轮询。
     const started = onTick || (ports.audio.isNativeTimeline && state.sounding)
-    if (state.playing && !state.one && !state.clip) paused = { time: time(), url: started ? playing : null, at: ports.audio.time(), index: state.index }
+    if (state.playing && !state.one && !state.clip) paused = restart ?? { time: time(), url: started ? playing : null, at: ports.audio.time(), index: state.index }
+    starting = false
     restart = null
   }
   function stop() {

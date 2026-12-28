@@ -364,6 +364,28 @@ test.describe('听', () => {
     await reader.sound.next.click()
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')
   })
+  test('播放暂停双向变形时保持按钮和轨道位置', async ({ app, page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const reader = await app.openBook('yume')
+    await reader.showBar()
+    const { toggle, rail, bar } = reader.sound
+    const glyph = toggle.locator('span[aria-hidden=true]').first()
+    const shape = () => glyph.evaluate((el) => getComputedStyle(el, '::before').clipPath)
+    const layout = async () => [await toggle.boundingBox(), await rail.boundingBox()]
+    await expect(glyph).toBeVisible()
+    await toggle.hover()
+    const initial = await layout()
+    const play = await shape()
+    expect(await glyph.evaluate((el) => getComputedStyle(el, '::before').transitionProperty)).toContain('clip-path')
+    await toggle.click()
+    await expect(bar).toHaveAttribute('data-state', 'playing')
+    await expect.poll(shape).not.toBe(play)
+    await expect.poll(layout).toEqual(initial)
+    await toggle.click()
+    await expect(bar).toHaveAttribute('data-state', 'paused')
+    await expect.poll(shape).toBe(play)
+    await expect.poll(layout).toEqual(initial)
+  })
   test('360 宽跳句、倍速和声音入口互不覆盖，时间轴仍能操作', async ({ app, page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     const reader = await app.openBook('yume')

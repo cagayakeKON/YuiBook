@@ -1,11 +1,11 @@
 import { styled } from '@mui/material/styles'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { endOf, faceOf, timelineOf, useBackgroundPlayback, useData, useSettings } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { colorVars, corner, DEFAULT_SEED, elevation, ellipsis, heroSurface, miniPlayer, radius, rail, role, SAFE_BOTTOM, seedForThemeColor, typeSize, wearColors } from '../../theme/index.ts'
-import { BookText, IconButton, Pressable, Seal, useThemeColorPreview } from '../../ui/index.ts'
+import { BookText, IconButton, PlaybackGlyph, Pressable, Seal, useThemeColorPreview } from '../../ui/index.ts'
 import { player, usePlayer } from './player.ts'
 
 const Bar = styled('div')(({ theme }) => ({
@@ -67,7 +67,7 @@ export function MiniPlayer() {
     else for (const k of Object.keys(colorVars(DEFAULT_SEED))) el.style.removeProperty(k)
   }, [seed])
   // 读到哪里的那条线，直接改宽度，不用重画整条
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!book) return
     const timeline = timelineOf(book)
     const draw = () => {
@@ -93,7 +93,7 @@ export function MiniPlayer() {
       </Line>
       <Controls>
         <IconButton className="skip" testId={ids.player.miniPrevious} size="medium" icon="previous" label={t('previous')} onClick={() => player.step(-1)} />
-        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('pause') : t('play')} onClick={player.toggle} sx={playing ? { borderRadius: corner.field } : {}} />
+        <IconButton testId={ids.player.miniToggle} size="medium" tone="accent" busy={making} glyph={<PlaybackGlyph aria-hidden="true" data-playing={playing ? '' : undefined} />} label={playing ? t('pause') : t('play')} onClick={player.toggle} sx={playing ? { borderRadius: corner.field } : {}} />
         <IconButton className="skip" testId={ids.player.miniNext} size="medium" icon="next" label={t('next')} onClick={() => player.step(1)} />
         <IconButton testId={ids.player.miniClose} size="medium" icon="close" label={t('close')} onClick={player.dismiss} />
       </Controls>

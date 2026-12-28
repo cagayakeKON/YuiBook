@@ -382,6 +382,16 @@ describe('有录音', () => {
     await vi.advanceTimersByTimeAsync(1200)
     expect(player.time()).toBeCloseTo(3.4)
     player.resume()
+    expect(player.time()).toBeCloseTo(3.4)
+    if (isNativeTimeline) {
+      audio.sync({ bookId: 'book', sentenceId: null, sentenceIndex: 0, position: 0, playing: false, waitingGap: false, ended: false, pauseReason: 'user' })
+      expect(player.getState().playing).toBe(true)
+    }
+    player.stop()
+    player.resume()
+    expect(player.time()).toBeCloseTo(3.4)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(player.time()).toBeCloseTo(3.4)
     expect(audio.s.at).toBeCloseTo(3.4)
     expect(player.getState().index).toBe(1)
   })

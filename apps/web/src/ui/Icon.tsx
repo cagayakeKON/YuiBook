@@ -113,6 +113,25 @@ const Root = styled('svg', { shouldForwardProp: (p) => p !== 'filled' && p !== '
     { props: { bold: true }, style: { strokeWidth: 2.8 } },
   ],
 })
+// 两个四边形共用固定画布，快速连点时从当前形状平滑反向。
+export const PlaybackGlyph = styled('span')({
+  position: 'relative',
+  display: 'block',
+  width: 24,
+  height: 24,
+  flex: 'none',
+  '&::before, &::after': {
+    content: '""',
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: 'currentColor',
+    '@media (prefers-reduced-motion: no-preference)': { transition: 'clip-path 180ms cubic-bezier(.2,0,0,1)' },
+  },
+  '&::before': { clipPath: 'polygon(29% 19%, 51% 32%, 51% 68%, 29% 81%)' },
+  '&::after': { clipPath: 'polygon(50% 31.4%, 81% 50%, 81% 50%, 50% 68.6%)' },
+  '&[data-playing]::before': { clipPath: 'polygon(27% 21%, 44% 21%, 44% 79%, 27% 79%)' },
+  '&[data-playing]::after': { clipPath: 'polygon(56% 21%, 73% 21%, 73% 79%, 56% 79%)' },
+})
 const SOLID: IconName[] = ['play', 'pause', 'previous', 'next']
 
 export interface IconProps {

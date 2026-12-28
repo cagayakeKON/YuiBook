@@ -1,12 +1,12 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
 import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock, playbackRange } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
 import { corner, motion, radius, rising, role, SAFE_BOTTOM, sinking, stateFade, typeSize } from '../../theme/index.ts'
-import { Button, IconButton, useIsLeaving } from '../../ui/index.ts'
+import { Button, IconButton, PlaybackGlyph, useIsLeaving } from '../../ui/index.ts'
 import { player, setGap, setLoop, setRate, usePlayer } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
 import { Timeline } from './Timeline.tsx'
@@ -104,7 +104,7 @@ const PlayButton = styled(IconButton)({
   height: 48,
   borderRadius: corner.surface,
   transition: `border-radius .2s ${motion.ease}, ${stateFade}`,
-  '& > svg:last-child': { width: 26, height: 26 },
+  '& > span[aria-hidden]': { width: 26, height: 26 },
   '&[data-playing]': { borderRadius: corner.field },
   '&.Mui-focusVisible': { outlineOffset: 2 },
 })
@@ -138,7 +138,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, ente
   const { first, count, start, end } = playbackRange(time, recording ? undefined : chapter)
   const making = usePlayer((s) => s.making && s.playing && s.bookId === book.id)
   const source = recording ? t('recording') : t('ai')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const draw = () => {
       if (now.current) now.current.textContent = clock(Math.max(0, (playing || player.pausedIndex(book.id) === at ? player.time() : (time.starts[at] ?? 0)) - start))
     }
@@ -186,11 +186,20 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, ente
         )}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
-          <PlayButton testId={ids.sound.toggle} tone="tonal" busy={making} icon={playing ? 'pause' : 'play'} label={playing ? t('player:pause') : t('player:play')} hint={playing ? t('pauseHint') : t('playPage')} data-playing={playing ? '' : undefined} onClick={onToggle} />
+          <PlayButton
+            testId={ids.sound.toggle}
+            tone="tonal"
+            busy={making}
+            glyph={<PlaybackGlyph aria-hidden="true" data-playing={playing ? '' : undefined} />}
+            label={playing ? t('player:pause') : t('player:play')}
+            hint={playing ? t('pauseHint') : t('playPage')}
+            data-playing={playing ? '' : undefined}
+            onClick={onToggle}
+          />
           <IconButton className="skip" testId={ids.sound.next} size="medium" icon="next" label={t('player:next')} hint={t('next')} onClick={() => step(1)} />
         </Controls>
         <div className="seek">
-          <time className="now" ref={now} data-testid={ids.sound.time} />
+          <time className="now" style={{ minWidth: `${clock(end - start).length}ch`, textAlign: 'right' }} ref={now} data-testid={ids.sound.time} />
           <Timeline book={book} first={first} count={count} start={start} at={at} playing={playing} onPlay={onPlay} onStep={step} />
           <time className="total" title={t(recording ? 'recordingTotal' : 'chapterTotal')} data-testid={ids.sound.total}>
             {clock(end - start)}

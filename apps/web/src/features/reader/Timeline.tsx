@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles'
-import { memo, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, endOf, timelineOf } from '../../data/index.ts'
 import { barsOf, clock, type playbackRange } from '../../engine/time.ts'
@@ -29,11 +29,10 @@ const Rail = styled('div')({
   // 句段很窄时也给播放位置留一枚清晰的滑块，不占用时间轴的点击宽度。
   '& > i[data-at=here]': {
     position: 'relative',
-    '--cursor': '0%',
+    '--cursor': 'clamp(0%, var(--part, 0%), 100%)',
     background: `linear-gradient(90deg, ${role('primary')} var(--cursor), var(--rest) 0)`,
     '&::after': { content: '""', position: 'absolute', left: 'var(--cursor)', top: '50%', transform: 'translate(-50%,-50%)', width: 5, height: 20, borderRadius: corner.joint, background: role('primary'), boxShadow: '0 0 0 2px var(--player-bg)', pointerEvents: 'none' },
   },
-  '&[data-playing] > i[data-at=here]': { '--cursor': 'clamp(0%, var(--part, 0%), 100%)' },
   '& > i[data-hover]': { height: 14 },
   '& > i[data-hover]:not([data-at])': { background: role('primary') },
   // 句子很多时一段一段挨在一起
@@ -95,13 +94,14 @@ export const Timeline = memo(function Timeline({ book, first, count, start, at, 
   const bars = useMemo(() => barsOf(time, first, count, width), [time, first, count, width])
   const here = bars.findIndex((b) => at >= b.from && at < b.to)
   // 这一句读到哪里了，直接改颜色的分界，不用重画整条
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = rail.current?.children[here] as HTMLElement | undefined
     const bar = bars[here]
-    if (!el || !bar || (!playing && player.pausedIndex(book.id) !== at)) return
+    if (!el || !bar) return
+    const useClock = playing || player.pausedIndex(book.id) === at
     const from = time.starts[bar.from] ?? 0
     const span = endOf(time, bar.to - 1) - from
-    const draw = () => el.style.setProperty('--part', `${Math.max(4, ((player.time() - from) / Math.max(0.01, span)) * 100)}%`)
+    const draw = () => el.style.setProperty('--part', `${Math.max(0, (((useClock ? player.time() : (time.starts[at] ?? from)) - from) / Math.max(0.01, span)) * 100)}%`)
     draw()
     if (!playing) return
     const id = setInterval(draw, 90)
@@ -151,7 +151,6 @@ export const Timeline = memo(function Timeline({ book, first, count, start, at, 
         aria-valuetext={t('common:sentenceNumber', { n: at + 1 })}
         data-testid={ids.sound.rail}
         data-many={bars.length * 7 > width ? '' : undefined}
-        data-playing={playing || player.pausedIndex(book.id) === at ? '' : undefined}
         data-held={held ? '' : undefined}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
