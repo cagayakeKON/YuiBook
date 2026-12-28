@@ -7,11 +7,18 @@ test('桌面 AI 服务开关控制收藏详情自动补充，列表不预取', a
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   const toggle = page.getByTestId(ids.settings.autoWordStudy)
+  // 先像用户一样关设置、回到收藏，再重载核对持久化。直接 goto 会中断刚发出的本机写入。
+  const reopenFavorites = async () => {
+    await app.settings.dismiss()
+    await app.nav.favorites.click()
+    await expect(app.favorites.item('判然')).toBeVisible()
+    await app.start('/favorites')
+  }
   await app.settings.go('models')
   await expect(toggle).toBeChecked()
   await toggle.click()
   await expect(toggle).not.toBeChecked()
-  await app.start('/favorites')
+  await reopenFavorites()
   await app.favorites.open('判然')
   await expect(page.getByTestId(ids.favorites.wordLoad)).toBeVisible()
   expect(services.chats).toHaveLength(0)
@@ -19,7 +26,7 @@ test('桌面 AI 服务开关控制收藏详情自动补充，列表不预取', a
   await app.settings.go('models')
   await toggle.click()
   await expect(toggle).toBeChecked()
-  await app.start('/favorites')
+  await reopenFavorites()
   await expect(app.favorites.item('判然')).toBeVisible()
   expect(services.chats).toHaveLength(0)
   await app.favorites.open('判然')
