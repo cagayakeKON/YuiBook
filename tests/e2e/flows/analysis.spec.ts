@@ -151,12 +151,17 @@ test.describe('点开一句，都从译文和第一个词看起', () => {
     expect(await reader.scrolled()).toBe(top)
   })
 
-  test('连续朗读自己走到下一句时，手机上还停在正看的那一样', async ({ app, page }) => {
+  test('连续朗读自己走到下一句时，手机上还停在正看的那一样', async ({ app, page, services }) => {
     test.skip(isSide(page), '右边一栏没有标签')
+    services.pace = 0.1
+    await app.start()
+    await app.connect('openrouter', GOOD.openrouter)
     const reader = await app.openBook('rasho')
     await reader.tapTo('onward')
     await reader.turnTo('c001-0001')
     await reader.word('c001-0001', 0).click()
+    await app.speech.ai.click()
+    await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0001')
     await reader.tab('grammar').click()
     await expect(reader.analysis).not.toHaveAttribute('data-id', 'c001-0001')
     await expect(reader.tab('grammar')).toHaveAttribute('aria-selected', 'true')

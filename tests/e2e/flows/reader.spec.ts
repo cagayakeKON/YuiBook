@@ -2,6 +2,9 @@ import { ids } from '@yuibook/web/src/testids.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test, text } from '../test.ts'
 
+/** 句尾多占一点宽度，横屏和手机上后面的字都会换行 */
+const NOTED = 'c001-0004'
+
 test.describe('点一句，看解释', () => {
   test('打开示例书，选择朗读且详解后点一次同时解释并朗读', async ({ app }) => {
     await app.start()
@@ -80,6 +83,33 @@ test.describe('点一句，看解释', () => {
   })
   test.describe('开着动画', () => {
     test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+    test('向下拖关详解，退场途中点另一句仍用保存的分栏高度', async ({ app, page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      const reader = await app.openBook('yume')
+      await reader.tapTo('quiet')
+      await reader.word('c001-0001', 0).click()
+      await reader.handle.press('ArrowDown')
+      const saved = await reader.handle.getAttribute('aria-valuenow')
+      if (!saved) throw new Error('没有分栏高度')
+      await reader.handle.hover()
+      await page.mouse.down()
+      await page.mouse.move(195, 800, { steps: 8 })
+      await expect(reader.handle).not.toHaveAttribute('aria-valuenow', saved)
+      // 在退场开始的同一帧点开下一句，避免慢机器等过 200ms 的退场时间。
+      await reader.word('c001-0002', 0).evaluate((word) => {
+        const holder = document.querySelector('[data-analysis-sheet]')?.parentElement
+        if (!holder || !(word instanceof HTMLElement)) throw new Error('找不到详解或原文')
+        const watch = new MutationObserver(() => {
+          if (!holder.hasAttribute('data-leaving')) return
+          watch.disconnect()
+          word.click()
+        })
+        watch.observe(holder, { attributes: true, attributeFilter: ['data-leaving'] })
+      })
+      await page.mouse.up()
+      await expect(reader.analysis).toHaveAttribute('data-id', 'c001-0002')
+      await expect(reader.handle).toHaveAttribute('aria-valuenow', saved)
+    })
     test('打开详解时字体才装好，原句也不被面板盖住', async ({ app, page }) => {
       const reader = await app.openBook('yume')
       await page.evaluate(() => document.fonts.ready)
@@ -236,6 +266,18 @@ test.describe('收藏和笔记', () => {
     await reader.seeDetails('c001-0002', 0)
     await reader.see('note')
     await expect(reader.noteText).toHaveText('这里记一下')
+  })
+  test('写一条笔记，句尾的点不占位置，正文一个词都不动', async ({ app }) => {
+    const reader = await app.openBook('yume')
+    await reader.turnTo(NOTED)
+    const before = await reader.wordPlaces()
+    await reader.openQuietly(NOTED)
+    await reader.menu('Note')
+    await reader.note.fill('这里记一下')
+    await reader.close.click()
+
+    await expect(reader.sentence(NOTED)).toHaveAttribute('data-noted', 'true')
+    await expect.poll(() => reader.wordPlaces()).toEqual(before)
   })
 })
 

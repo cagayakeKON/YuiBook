@@ -2,6 +2,7 @@ import type { CSSObject } from '@mui/material/styles'
 import type { ShapeName } from '@yuibook/shared'
 import { role } from './roles.ts'
 import { shapeVar } from './shapes.ts'
+import { motion } from './tokens.ts'
 
 /** 状态层：指着时盖 8% 的字色，按下时 12% */
 export const stateLayer: CSSObject = {
@@ -74,3 +75,11 @@ export const pickedBar = (ground: string, left = 2): CSSObject => ({ background:
 export const hitArea = (y: number, x = y): CSSObject => ({ '&::after': { content: '""', position: 'absolute', inset: `${-y}px ${-x}px` } })
 /** 只给 iPad 和 iPhone 的内核用的样式。只有它认得这一条 */
 export const onWebKit = '@supports (-webkit-nbsp-mode: space)'
+
+/**
+ * 从下面升起来，关掉时再滑回去（配合 ui/Leaving）。
+ * 用 transition 不用动画：走到一半又点一下，就从停着的地方折回去，不从头来
+ */
+const below = { opacity: 0, translate: '0 60px' }
+export const rising = { transition: `translate .28s ${motion.page}, opacity .08s`, '@starting-style': below }
+export const sinking = { ...below, transition: `translate .2s ${motion.page}, opacity .2s ${motion.page}` }

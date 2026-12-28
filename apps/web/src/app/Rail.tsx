@@ -90,7 +90,9 @@ const Indicator = styled('span')(({ theme }) => ({
   '[aria-current] > &::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, borderRadius: 16, background: role('secondary-container'), animation: 'indicator .32s cubic-bezier(.2,0,0,1)' },
   // 账号或同步有事要用户处理：图标右上角一个小红点
   '[data-alert] > &::after': { content: '""', position: 'absolute', top: 3, right: 'calc(50% - 15px)', width: 8, height: 8, borderRadius: '50%', background: role('error'), boxShadow: `0 0 0 2px ${role('surface')}` },
-  ...wide(theme, { width: 24, backgroundImage: 'none', '&&&::before': { display: 'none' } }),
+  ...wide(theme, { width: 24, backgroundImage: 'none' }),
+  // 展开时整行垫底色，图标后面不再单独垫一块
+  '[data-wide] [aria-current] > &::before': { [theme.breakpoints.up('lg')]: { display: 'none' } },
 }))
 /** 最近在读。窗口不够高时先缩这一段，自己滚，下面的导入一直看得见 */
 const Recent = styled('div')(({ theme }) => ({

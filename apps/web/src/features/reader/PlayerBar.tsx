@@ -1,12 +1,12 @@
 import { styled } from '@mui/material/styles'
-import { type CSSProperties, useEffect, useRef } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, nextRate, timelineOf, useSettings, usesRecording } from '../../data/index.ts'
 import { BAR_MAX, barHasRate, barMargin, isBarFull, type ReaderLayout } from '../../engine/layout.ts'
 import { clock, playbackRange } from '../../engine/time.ts'
 import { ids } from '../../testids.ts'
-import { corner, motion, radius, role, SAFE_BOTTOM, typeSize } from '../../theme/index.ts'
-import { Button, IconButton } from '../../ui/index.ts'
+import { corner, motion, radius, rising, role, SAFE_BOTTOM, sinking, typeSize } from '../../theme/index.ts'
+import { Button, IconButton, useIsLeaving } from '../../ui/index.ts'
 import { player, setGap, setLoop, setRate, usePlayer } from '../player/index.ts'
 import { reader, useReader } from './store.ts'
 import { Timeline } from './Timeline.tsx'
@@ -19,9 +19,12 @@ const Root = styled('footer')({
   bottom: 20,
   padding: '0 var(--margin)',
   pointerEvents: 'none',
-  transition: 'opacity .2s',
+  transition: `opacity .2s, translate .28s ${motion.page}`,
   'html[data-opening] &:not([data-closed] *)': { viewTransitionName: 'reader-bar' },
   container: 'player / inline-size',
+  // 读到一半点开、收起，才有进出的动作，和解释的走法一样。打开书时跟着书一起出现
+  '&[data-entering]': rising,
+  '[data-leaving] > &': { zIndex: 4, ...sinking },
   // 滚动时在播放条上方留 8px 纯纸色。翻页时不盖住页码和翻页按钮。
   '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: '-40px 0 -20px', background: `linear-gradient(transparent, ${role('surface')} 32px)` },
   '&[data-tall]': { bottom: 0, paddingBottom: `calc(8px + ${SAFE_BOTTOM})`, background: role('surface') },
@@ -115,15 +118,19 @@ interface PlayerBarProps {
   at: number
   playing: boolean
   onCollapse(): void
+  /** 不是跟着书一起打开的，是后来才出来的 */
+  entering: boolean
   quiet?: boolean
   compact?: boolean
   onToggle(): void
   onPlay(index: number): void
 }
-export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
+export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, entering, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
   const { t } = useTranslation(['sound', 'player', 'common', 'reader'])
   const { rate, loop, gap } = useSettings()
   const panel = useReader((s) => s.pop === 'sound')
+  const [later] = useState(entering)
+  const leaving = useIsLeaving()
   const now = useRef<HTMLTimeElement>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const time = timelineOf(book)
@@ -149,7 +156,8 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, quie
   return (
     <Root
       data-testid={ids.sound.bar}
-      data-reader-player=""
+      data-reader-player={leaving ? undefined : ''}
+      data-entering={later ? '' : undefined}
       data-quiet={quiet && !playing ? '' : undefined}
       data-compact={compact ? '' : undefined}
       data-state={playing ? 'playing' : 'paused'}

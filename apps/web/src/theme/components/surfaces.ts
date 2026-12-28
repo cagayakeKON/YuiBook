@@ -96,6 +96,8 @@ export const surfaces: Components<Theme> = {
                   overscrollBehavior: 'contain',
                   mask: 'none',
                 },
+                // 这里不变淡，标题下面的空已经够了
+                '& .MuiDialogTitle-root + .MuiDialogContent-root': { paddingTop: 0 },
                 '& .MuiDialogActions-root': {
                   flex: 'none',
                   padding: '10px 20px 16px',
@@ -134,7 +136,8 @@ export const surfaces: Components<Theme> = {
   },
   MuiDialogTitle: { styleOverrides: { root: { fontSize: 24, lineHeight: '32px', fontWeight: 500, padding: '28px 28px 0' } } },
   // 装不下要滚的时候，上下两边慢慢变淡，不把一行字切成两半
-  MuiDialogContent: { styleOverrides: { root: { padding: '8px 28px 16px', scrollbarWidth: 'thin', mask: 'linear-gradient(transparent,#000 8px calc(100% - 16px),transparent)' } } },
+  // MUI 会把标题下面的空去掉，变淡的那一截就压在第一样东西上，所以再写一遍
+  MuiDialogContent: { styleOverrides: { root: { padding: '8px 28px 16px', '.MuiDialogTitle-root + &': { paddingTop: 8 }, scrollbarWidth: 'thin', mask: 'linear-gradient(transparent,#000 8px calc(100% - 16px),transparent)' } } },
   // 保存按钮一直看得见
   MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', gap: 8, padding: '8px 28px 24px' }, spacing: { '& > :not(style) ~ :not(style)': { marginLeft: 0 } } } },
   MuiMenu: {

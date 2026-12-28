@@ -297,6 +297,13 @@ export class Reader extends Base {
     )
   readonly actions = this.get(ids.reader.actions)
   readonly explainAction = this.get(ids.reader.explain)
+  /** 每个词离第一个词多远，只看排版。滚到哪里、翻到第几页都不影响 */
+  wordPlaces() {
+    return this.root.evaluate((e) => {
+      const boxes = [...e.querySelectorAll('[data-run] [data-word]')].map((w) => w.getBoundingClientRect())
+      return boxes.map((b) => `${Math.round(b.left - (boxes[0]?.left ?? 0))},${Math.round(b.top - (boxes[0]?.top ?? 0))}`)
+    })
+  }
   readonly listenAction = this.get(ids.reader.actionListen)
   readonly handle = this.get(ids.reader.sheetHandle)
   readonly nextSentence = this.get(ids.reader.sentenceNext)
