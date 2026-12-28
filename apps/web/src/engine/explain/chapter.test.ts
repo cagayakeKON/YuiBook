@@ -376,6 +376,18 @@ describe('准备一章', () => {
     expect(t.texts()[1]).toContain('missing')
     expect((await rowsOf(t, id)).every((r) => r.words.length === 4)).toBe(true)
   })
+  test('连续漏句只补缺失项，最后拆成单句，只记录失败原句', async () => {
+    diagnostics.open('retry-test')
+    const t = fakeText()
+    const id = await fresh([LINES.slice(5, 9)])
+    t.service.answer = async (ask) => ({ text: answerTo(textOf(ask), (text) => (text.includes('第8日') || (t.asked.length <= 2 && text.includes('第7日')) ? null : {})) })
+    await expect(finish(t, aimAt(id))).rejects.toThrow('explain.bad')
+    expect(asked(t)).toEqual([[6, 7, 8, 9], [7, 8], [7], [8]])
+    expect(await rowsOf(t, id)).toHaveLength(3)
+    expect(diagnostics.export()).toContain('第8日')
+    expect(diagnostics.export()).not.toContain('第7日')
+    diagnostics.open('')
+  })
   test('总是写错的那一句，试三次就不再试，别的照常', async () => {
     const t = fakeText()
     const id = await fresh([LINES.slice(5, 10)])

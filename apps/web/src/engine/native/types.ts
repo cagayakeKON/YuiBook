@@ -24,6 +24,8 @@ export interface SerializableExplainLine {
 }
 
 export interface SerializableExplainItem {
+  single?: { batch: number; line: number }
+  issue?: import('../../diagnostics.ts').ExplanationIssue
   itemId: string
   bookId: string
   lang: string

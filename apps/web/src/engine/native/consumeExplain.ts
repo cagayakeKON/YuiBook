@@ -1,4 +1,5 @@
 import type { ExplainRow, Spent, What } from '../../data/index.ts'
+import { report } from '../../diagnostics.ts'
 import { PROMPT } from '../explain/prompt.ts'
 import { isBad, readExplained } from '../explain/read.ts'
 import { type NativeHandoffRecord, toExplainBatch, usageDedupKey } from './types.ts'
@@ -40,6 +41,11 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
       continue
     }
 
+    if (meta.issue && prevState === 'retryable_failed') {
+      failedItems++
+      retryableItems++
+      continue
+    }
     const res = await deps.readResult(jobId, meta.itemId, deps.space)
     if (!res) {
       if (status === 'cancelled') {
@@ -85,7 +91,9 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
     let parsed: { id?: string; choices?: { message?: { content?: string }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } }
     try {
       parsed = JSON.parse(res.text || '') as typeof parsed
+      if (!parsed) throw new Error('explain.bad')
     } catch {
+      meta.issue = 'invalid-json'
       failedItems++
       retryableItems++
       handoff.itemStates[meta.itemId] = 'retryable_failed'
@@ -95,14 +103,14 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
     }
 
     const choice = parsed.choices?.[0]
-    const content = choice?.message?.content ?? ''
+    const content = typeof choice?.message?.content === 'string' ? choice.message.content : ''
     const finishReason = choice?.finish_reason ?? ''
     const cost = typeof parsed.usage?.cost === 'number' ? parsed.usage.cost : 0
     const inputTokens = typeof parsed.usage?.prompt_tokens === 'number' ? parsed.usage.prompt_tokens : 0
     const outputTokens = typeof parsed.usage?.completion_tokens === 'number' ? parsed.usage.completion_tokens : 0
     const dedupKey = usageDedupKey(deps.space, jobId, handoff.inputDigest, meta.itemId, parsed.id)
 
-    if (finishReason === 'content_filter' && !content.trim()) {
+    if (finishReason === 'content_filter' && !content.trim() && meta.lines.length === 1 && meta.single) {
       const refusedRows: ExplainRow[] = meta.lines.map((line, i) => ({
         key: meta.keys[i] ?? '',
         tokenHash: line.tokenHash,
@@ -129,11 +137,14 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
       handoff.itemStates[meta.itemId] = 'refused'
       handoff.updatedAt = deps.now()
       await deps.saveHandoff(handoff)
+      if (meta.lines[0]) report({ area: 'explain', recovering: true, level: 'error', code: 'explain.bad', operation: meta.single.batch, explanation: { attempt: 3, count: 1, issue: 'filtered', line: meta.single.line, sentence: meta.lines[0].text } })
       newlyConsumed++
       continue
     }
 
     if (!content.trim()) {
+      await deps.addUsage({ use: 'text', model: meta.model, bookId: meta.bookId }, { requests: 1, input: inputTokens, output: outputTokens, cost }, dedupKey)
+      meta.issue = finishReason === 'content_filter' ? 'filtered' : 'empty'
       failedItems++
       retryableItems++
       handoff.itemStates[meta.itemId] = 'retryable_failed'
@@ -166,10 +177,8 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
       })
     }
 
-    if (rows.length > 0) {
-      await deps.putExplains(rows)
-      await deps.addUsage({ use: 'text', model: meta.model, bookId: meta.bookId }, { requests: 1, input: inputTokens, output: outputTokens, cost }, dedupKey)
-    }
+    if (rows.length > 0) await deps.putExplains(rows)
+    await deps.addUsage({ use: 'text', model: meta.model, bookId: meta.bookId }, { requests: 1, input: inputTokens, output: outputTokens, cost }, dedupKey)
 
     // 只有全部预期句子都通过校验落盘，该项才标为 saved；部分漏句仍记为 retryable_failed，不假完成
     if (rows.length === meta.lines.length) {
@@ -178,6 +187,7 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
       handoff.itemStates[meta.itemId] = 'saved'
       newlyConsumed++
     } else {
+      meta.issue = finishReason === 'length' ? 'truncated' : reads.length < meta.lines.length ? 'missing' : 'wrong-language'
       failedItems++
       retryableItems++
       handoff.itemStates[meta.itemId] = 'retryable_failed'

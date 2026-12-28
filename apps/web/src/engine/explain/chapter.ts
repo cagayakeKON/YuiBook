@@ -1,4 +1,5 @@
 import { type Book, type Chapter, cloud, dataStore, type ExplainRow, type ExplainTable, explainKey, explainPrefix, getData, hasLetters, loadAround, positionOf, type Sentence } from '../../data/index.ts'
+import { type ExplanationIssue, report as log } from '../../diagnostics.ts'
 import { handleFailure } from '../../errors.ts'
 import { hasNativeAiQueue, stayAwake } from '../../platform/index.ts'
 import { PER_LETTER, type Price } from '../models.ts'
@@ -14,7 +15,7 @@ import { bare, jobIn, wholeText } from './near.ts'
 /** 一次问几句，同时问几次 */
 const BATCH = 20
 const AT_ONCE = 4
-/** 同一句最多问几次 */
+/** 首轮、仅补缺失项、逐句。 */
 const TRIES = 3
 /** 一批大约多少秒，用来说要多久 */
 const BATCH_SECONDS = 25
@@ -88,6 +89,8 @@ export interface ExplainChapterTools {
 }
 interface Batch {
   list: Sentence[]
+  number?: number
+  attempt?: number
   /** 从里面找被拒绝的那一句，所以不带前后文 */
   narrow?: true
 }
@@ -127,6 +130,19 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   const left = wanted.filter(isLeft)
   const todo: Batch[] = split([...left.filter((s) => s.index >= near), ...left.filter((s) => s.index < near)])
   if (!wanted.length) return null
+  todo.forEach((batch, i) => {
+    batch.number = i + 1
+  })
+  function retryMissing(batch: Batch, missing: Sentence[], issue: ExplanationIssue) {
+    const attempt = batch.attempt ?? 1
+    const single = attempt === TRIES ? missing[0] : undefined
+    log({ area: 'explain', recovering: true, code: 'explain.bad', level: single ? 'error' : 'warning', operation: batch.number ?? 1, explanation: { attempt, issue, count: missing.length, ...(single && { line: single.index + 1, sentence: single.text }) } })
+    if (single) return false
+    const next = { ...batch, attempt: attempt + 1 }
+    if (next.attempt === TRIES) todo.push(...missing.map((s) => ({ ...next, list: [s] })))
+    else todo.push({ ...next, list: missing })
+    return true
+  }
 
   // 排队期间改过的句子留到下次点读或准备，不能把新分词当成本次选中的版本。
   async function prepareBatch(batch: Batch) {
@@ -148,6 +164,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
   // 有后台队列的平台（Android、桌面版），将剩余批次按纯可序列化白名单 DTO 交给它执行，失败时上抛不假完成
   if (hasNativeAiQueue() && todo.length > 0) {
     let phase: 'idle' | 'done' = 'idle'
+    let terminalFailure = false
     const sleep = stayAwake()
     const release = dataStore.pin(bookId, chapter.id)
     keep()
@@ -164,14 +181,18 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         preview?.({ activity: { stage: 'names' } })
         const nativeItems = []
         const explainItems: SerializableExplainItem[] = []
-        for (let i = 0; i < todo.length; i++) {
-          const b = todo[i]
+        const round = todo.splice(0)
+        const sent = new Map<string, Batch>()
+        for (let i = 0; i < round.length; i++) {
+          const b = round[i]
           if (!b?.list.length) continue
           const prepared = await prepareBatch(b)
           if (!prepared) continue
           const { job } = prepared
-          const itemId = `batch_${i}`
+          const itemId = `${b.attempt === TRIES ? 'single' : 'batch'}_${b.attempt ?? 1}_${i}`
+          sent.set(itemId, { ...b, list: prepared.list })
           const serializable = toSerializableExplainItem(itemId, job, job.lines.map(job.keyOf), model, speed)
+          if (b.attempt === TRIES && prepared.list[0]) serializable.single = { batch: b.number ?? i + 1, line: prepared.list[0].index + 1 }
           nativeItems.push(buildNativeExplainRequestItem(serializable))
           explainItems.push(serializable)
         }
@@ -194,7 +215,17 @@ export async function openExplain(id: string, { ask: request, table, names, keep
           manualResume,
           progress: (activity, done, total) => preview?.({ activity: { ...activity, units: { done, total } } }),
         })
-        if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('explain.bad')
+        if (outcome.incomplete && running()) {
+          const stored = new Map((await readPaid(() => table.under(group))).map((row) => [row.key, row.madeAt]))
+          for (const item of outcome.incomplete) {
+            const batch = sent.get(item.itemId)
+            if (!batch || !item.issue) throw new Error('explain.bad')
+            const missing = batch.list.filter((s) => (stored.get(keyOf(s)) ?? -1) < since)
+            if (missing.length && !retryMissing(batch, missing, item.issue)) terminalFailure = true
+          }
+          if (todo.length) return { done: wanted.filter((s) => !isLeft(s) || (stored.get(keyOf(s)) ?? -1) >= since).length, total: wanted.length, cost: 0 }
+        } else if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('explain.bad')
+        if (terminalFailure) throw new Error('explain.bad')
         if (outcome.status === 'paused_user' || outcome.status === 'cancelled') return null
         phase = 'done'
         return null
@@ -202,7 +233,6 @@ export async function openExplain(id: string, { ask: request, table, names, keep
     }
   }
 
-  const tries = new Map<string, number>()
   const mine = new Set<string>()
   /** 单独点过的那一句先做好了，不盖掉 */
   const save = (row: ExplainRow, final?: Map<string, ExplainRow>) =>
@@ -259,6 +289,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
     let writeError: unknown
     const pace = speed
     let cost = 0
+    let issue: ExplanationIssue = 'invalid-response'
     const failed = new Map<number, string>()
     try {
       const got = await makeBatch({ ask, now }, job, pace, {
@@ -302,13 +333,14 @@ export async function openExplain(id: string, { ask: request, table, names, keep
       if (more > 0) tell({ done: more, cost: 0 })
       if (writeError) throw writeError
       made += got.rows.length
+      issue = got.issue
       for (const [index, code] of got.failed) if (!saved.has(index)) failed.set(index, code)
     } catch (error) {
       await Promise.all(saving)
       made += saved.size
       const cause = writeError ?? error
       const code = codeOf(cause)
-      if (code !== 'content') {
+      if (code !== 'content' && code !== 'explain.bad') {
         const missing = list.filter((_, i) => !saved.has(i))
         if (missing.length) todo.unshift({ ...batch, list: missing })
         if (cost) tell({ done: 0, cost })
@@ -319,32 +351,40 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         if (!saved.has(i)) failed.set(i, code)
       })
     }
-    await sort(list, failed, job, batch.narrow)
+    await sort(list, failed, job, batch, issue)
     tell({ done: 0, cost })
   }
   /** 没有做好的：被拒绝的对半分开找，别的再试几次 */
-  async function sort(list: readonly Sentence[], failed: ReadonlyMap<number, string>, job: Parameters<typeof refusedRow>[0], narrow = false) {
+  async function sort(list: readonly Sentence[], failed: ReadonlyMap<number, string>, job: Parameters<typeof refusedRow>[0], batch: Batch, issue: ExplanationIssue) {
+    const narrow = batch.narrow
     const refused = list.filter((_, i) => failed.get(i) === 'content')
     const [only] = refused
     if (refused.length === 1 && only && narrow) {
+      retryMissing({ ...batch, attempt: TRIES }, refused, 'filtered')
       for (const row of refusedRow(job, list.indexOf(only), now())) await save(row)
       reason ||= 'content'
       tell({ done: 1, cost: 0 })
     } else if (refused.length) {
       const half = Math.ceil(refused.length / 2)
       const parts = [refused.slice(0, half), refused.slice(half)].filter((x) => x.length)
-      todo.unshift(...parts.map((x) => ({ list: x, narrow: true as const })))
+      todo.unshift(...parts.map((x) => ({ ...batch, list: x, narrow: true as const })))
     }
     const again: Sentence[] = []
     for (const [i, code] of failed) {
       const s = list[i]
       if (!s || code === 'content') continue
-      const n = (tries.get(s.id) ?? 0) + 1
-      tries.set(s.id, n)
-      if (n < TRIES) again.push(s)
-      else reason = code
+      again.push(s)
     }
-    if (again.length) todo.push({ list: again.sort((a, b) => a.index - b.index) })
+    const code = [...failed.values()].find((c) => c !== 'content')
+    if (
+      again.length &&
+      !retryMissing(
+        batch,
+        again.sort((a, b) => a.index - b.index),
+        issue,
+      )
+    )
+      reason = code ?? 'explain.bad'
   }
 
   const progress = (cost: number): Progress => ({ done: Math.min(done, wanted.length), total: wanted.length, cost })

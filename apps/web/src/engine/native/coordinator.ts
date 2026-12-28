@@ -539,6 +539,7 @@ function pendingStage(): Activity['stage'] {
 }
 
 interface AiOutcome {
+  incomplete?: SerializableExplainItem[]
   done: number
   failed: number
   status: NativeAiOutcomeStatus
@@ -630,6 +631,13 @@ function followBatch({ nativeJobId, inputDigest, total, businessJobId, kind, boo
           }
           if (st.errorReason === 'uncertain') throw new Error('jobs.uncertain')
           const after = await getHandoff(nativeJobId)
+          if (kind === 'explain' && st.status === 'done' && after?.explainItems) {
+            await settleNative(businessJobId)
+            const incomplete = after.explainItems.filter((item) => item.issue)
+            if (incomplete.length && after.explainItems.every((item) => item.issue || after.consumedItems.includes(item.itemId))) {
+              return { done: last, failed: incomplete.length, status: 'failed', incomplete }
+            }
+          }
           const ok = st.status === 'done' && (!after || after.phase === 'settled')
           return { done: last, failed: st.failed ?? 0, status: st.status === 'cancelled' ? 'cancelled' : ok ? 'done' : 'failed', settled: !after || after.phase === 'settled' }
         },

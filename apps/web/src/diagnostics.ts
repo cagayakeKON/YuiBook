@@ -137,7 +137,10 @@ const codes = new Set([
 ])
 type Level = (typeof levels)[number]
 type Area = (typeof areas)[number]
-type Entry = { time: number; area: Area; level: Level; code: string; operation?: number; reason?: string } & Trace
+const explanationReasons = ['invalid-json', 'empty', 'missing', 'wrong-language', 'truncated', 'filtered', 'invalid-response'] as const
+export type ExplanationIssue = (typeof explanationReasons)[number]
+type ExplanationLog = { attempt: number; issue: ExplanationIssue; count: number; sentence?: string; line?: number }
+type Entry = { time: number; area: Area; level: Level; code: string; operation?: number; reason?: string; explanation?: ExplanationLog } & Trace
 export interface Notice {
   code: string
   area: Area
@@ -148,6 +151,7 @@ export interface Notice {
   recovering?: boolean
   retry?: (() => Promise<void>) | undefined
   operation?: number
+  explanation?: ExplanationLog
 }
 type Local = Pick<Storage, 'getItem' | 'setItem'>
 type Viewed = { time: number; count: number }
@@ -157,7 +161,9 @@ export const LOG_LIMIT = 10_000
 function logLine(row: Entry, id: number) {
   const stamp = new Date(row.time)
   const local = new Date(row.time - stamp.getTimezoneOffset() * 60_000).toISOString().slice(0, 23).replace('T', ' ')
-  const details = [row.code, row.operation === undefined ? '' : `#${row.operation}`, row.errorType, row.reason].filter(Boolean).join(' ')
+  const x = row.explanation
+  const context = x && `attempt=${x.attempt} missing=${x.count} ${x.issue}${x.sentence ? ` line=${x.line} ${x.sentence}` : ''}`
+  const details = [row.code, context, row.operation === undefined ? '' : `#${row.operation}`, row.errorType, row.reason].filter(Boolean).join(' ')
   const trace = [row.stack?.join(' ← '), row.componentStack?.join(' ← ')].filter(Boolean).join(' | ')
   return { id, trace, code: row.code, level: row.level, date: local.slice(0, 10), time: local.slice(11), details: `[${row.area}] ${details}` }
 }
@@ -167,7 +173,16 @@ const isError = (entry: Entry) => entry.level === 'error' || entry.level === 'cr
 /** 提示信息和调用栈分开处理，界面传来的额外字段不写入日志。 */
 function clean(row: Entry): Entry {
   const { time, level, area, operation } = row
-  return { time, level: levels.includes(level) ? level : 'error', area: areas.includes(area) ? area : 'app', code: codes.has(row.code) ? row.code : 'unknown', ...(Number.isSafeInteger(operation) ? { operation } : {}) }
+  const x = row.explanation
+  let explanation: ExplanationLog | undefined
+  if (area === 'explain' && row.code === 'explain.bad' && x && [1, 2, 3].includes(x.attempt) && explanationReasons.includes(x.issue) && Number.isSafeInteger(x.count)) {
+    explanation = { attempt: x.attempt, count: x.count, issue: x.issue }
+    if (x.attempt === 3 && x.count === 1 && typeof x.sentence === 'string' && typeof x.line === 'number' && Number.isSafeInteger(x.line)) {
+      explanation.line = x.line
+      explanation.sentence = x.sentence.replace(/\s+/gu, ' ').replace(/https?:\/\/\S+|sk-[\w-]+|Bearer +\S+/gi, '[redacted]')
+    }
+  }
+  return { ...(explanation && { explanation }), time, level: levels.includes(level) ? level : 'error', area: areas.includes(area) ? area : 'app', code: codes.has(row.code) ? row.code : 'unknown', ...(Number.isSafeInteger(operation) ? { operation } : {}) }
 }
 // 只接受程序预定义的原因码。任意错误消息可能带有密钥、网址或书籍原文。
 const transferReasons = new Set(['checksum', 'conflict', 'empty', 'missingFile', 'network', 'other', 'sizeMismatch'])

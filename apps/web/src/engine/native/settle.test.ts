@@ -116,6 +116,15 @@ test('结果还没有收好：任务停在这里说出原因，不去算还差�
 const items = [{ itemId: 'a', service: 'openrouter' as const, operation: 'chat' as const, body: '{}' }]
 const batch = (over = {}) => handoffNativeAiBatch({ businessJobId: JOB.id, kind: 'explain', bookId: 'book', title: '', items, explainItems: [], running: () => true, ...over })
 
+test('原生已完成但回答损坏，明确返回待补的批次，换编号后重新提交', async () => {
+  const native = fakeQueue({ exists: false })
+  vi.mocked(platform.nativeAiQueue.readResult).mockResolvedValue({ ready: true, text: '{' } as never)
+  const result = await batch({ explainItems: [{ itemId: 'a' }] })
+  expect(result).toMatchObject({ status: 'failed', incomplete: [{ itemId: 'a', issue: 'invalid-json' }] })
+  await batch({ items: [{ ...items[0], itemId: 'b' }] })
+  expect(native.enqueue).toHaveBeenCalledTimes(2)
+  expect(native.drop).toHaveBeenCalledOnce()
+})
 test('上一批不知道算没算钱：自动接着做时不发，人点了重试才重新交', async () => {
   const native = fakeQueue({ status: 'failed', errorReason: 'uncertain' })
   await expect(batch()).rejects.toThrow('jobs.uncertain')
