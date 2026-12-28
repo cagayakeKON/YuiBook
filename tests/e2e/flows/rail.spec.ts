@@ -12,6 +12,25 @@ const box = async (it: Locator) => {
   return { ...found, bottom: found.y + found.height }
 }
 
+test('书脊悬停和长按都能查看书名、作者和进度，不切换摊开的书', async ({ app, page }) => {
+  await app.start()
+  const spine = app.shelf.spine('rasho')
+  const summary = async (area: Locator) => {
+    await expect(area.locator('[data-title]')).toBeVisible()
+    await expect(area).toContainText('羅生門')
+    await expect(area).toContainText('芥川龍之介')
+    await expect(area).toContainText(/读到\s*\d+%/)
+    await expect(app.shelf.openBook).toHaveAttribute('data-id', 'yume')
+  }
+  await spine.hover()
+  await summary(page.getByRole('tooltip'))
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('tooltip')).toBeHidden()
+  await app.shelf.hold(spine)
+  await summary(page.getByRole('menu'))
+  await expect(app.shelf.menuItem('Edit')).toBeVisible()
+})
+
 test('最近在读在四项导航下面，和它们对齐；矮的窗口先缩这一段，设置和导入一直点得到', async ({ app, page }) => {
   await app.start()
   const recent = app.rail.getByTestId(ids.app.recent)
