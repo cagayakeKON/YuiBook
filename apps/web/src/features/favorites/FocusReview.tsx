@@ -9,7 +9,6 @@ import { SpeakWord, useWordFacts } from '../word/index.ts'
 import { type Choice, progress, type Round, roundSchema, startRound } from './round.ts'
 
 const key = nameHere('yuibook.wordReview')
-const id = ids.favorites
 function follow(node: HTMLDivElement | null) {
   node?.scrollIntoView({ block: 'nearest' })
 }
@@ -64,18 +63,18 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
     show(false)
   }
   return (
-    <div className="card" tabIndex={-1} ref={card} data-testid={id.reviewCurrent} aria-live="polite">
+    <div className="card" tabIndex={-1} ref={card} data-testid={ids.favorites.reviewCurrent} aria-live="polite">
       <h2>
         <BookText lang={v.lang}>{v.text}</BookText>
       </h2>
-      <SpeakWord testId={id.itemSpeak} lang={v.lang} word={word} iconSize={24} />
+      <SpeakWord testId={ids.favorites.itemSpeak} lang={v.lang} word={word} iconSize={24} />
       {reading && reading !== v.text && (
         <div className="answer">
           {s.reading || said || reveal ? (
             <BookText lang={v.lang}>{reading}</BookText>
           ) : (
             <Button
-              testId={id.reviewReading}
+              testId={ids.favorites.reviewReading}
               onClick={() => {
                 card.current?.focus({ preventScroll: true })
                 say(true)
@@ -91,7 +90,7 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
           v.meaning || t('noMeaning')
         ) : (
           <Button
-            testId={id.reviewMeaning}
+            testId={ids.favorites.reviewMeaning}
             onClick={() => {
               card.current?.focus({ preventScroll: true })
               show(true)
@@ -154,15 +153,15 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', paddingInline: 12 }}>
       {s && left.length > 0 && (
-        <Button testId={id.resumeReview} onClick={() => begin(s)}>
+        <Button testId={ids.favorites.resumeReview} onClick={() => begin(s)}>
           {t('practice.resume')} · {left.length}
         </Button>
       )}
-      <Button testId={id.focusReview} disabled={!scope.length} onClick={() => begin(startRound(scope))}>
+      <Button testId={ids.favorites.focusReview} disabled={!scope.length} onClick={() => begin(startRound(scope))}>
         {t('practice.start')} · {scope.length}
       </Button>
       {open && s && (
-        <FullPageDialog testId={id.reviewPage} label={t('practice.start')} onClose={close}>
+        <FullPageDialog testId={ids.favorites.reviewPage} label={t('practice.start')} onClose={close}>
           <Screen
             tabIndex={-1}
             ref={(node) => {
@@ -178,17 +177,17 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
             }}
           >
             <header>
-              <IconButton testId={id.reviewClose} icon="back" label={t('practice.close')} onClick={close} />
+              <IconButton testId={ids.favorites.reviewClose} icon="back" label={t('practice.close')} onClick={close} />
               <strong>
                 {t('practice.round', { round: s.round })} · {v ? index + 1 : s.queue.length} / {s.queue.length}
               </strong>
-              <Button testId={id.reviewUndo} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo}>
+              <Button testId={ids.favorites.reviewUndo} disabled={!last || !words.has(s.queue[last.at] ?? '')} onClick={undo}>
                 {t('practice.undo')}
               </Button>
             </header>
             <progress style={{ width: '100%', accentColor: role('primary') }} aria-label={t('practice.start')} value={v ? index : s.queue.length} max={s.queue.length} />
             <article>
-              <aside data-testid={id.reviewQueue}>
+              <aside data-testid={ids.favorites.reviewQueue}>
                 {s.queue.map((key, i) => (
                   <div key={key} ref={index === i ? follow : null} aria-current={index === i} style={{ opacity: marked.has(key) ? 1 : 0.55 }}>
                     {i + 1}　{words.get(key)?.text ?? '—'}
@@ -203,7 +202,7 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
                         <span key={k}>
                           {t(`display.${k}`)}{' '}
                           <Switch
-                            testId={k === 'reading' ? id.showReading : id.showMeaning}
+                            testId={k === 'reading' ? ids.favorites.showReading : ids.favorites.showMeaning}
                             label={t(`display.${k}`)}
                             checked={s[k]}
                             onChange={(value) => {
@@ -216,30 +215,30 @@ export function FocusReview({ shown, all }: { shown: FavoriteView[]; all: Favori
                     </section>
                     <Card key={v.id} v={v} s={s} reveal={revealed === v.id} />
                     <section>
-                      <Button testId={id.reviewSkip} onClick={() => answer('skip')}>
+                      <Button testId={ids.favorites.reviewSkip} onClick={() => answer('skip')}>
                         {t('practice.skip')}
                       </Button>
                     </section>
                     <footer>
-                      <Button variant="tonal" testId={id.reviewAgain} onClick={() => answer('again')}>
+                      <Button variant="tonal" testId={ids.favorites.reviewAgain} onClick={() => answer('again')}>
                         {t('practice.again')}
                       </Button>
-                      <Button variant="filled" testId={id.reviewKnown} onClick={() => answer('known')}>
+                      <Button variant="filled" testId={ids.favorites.reviewKnown} onClick={() => answer('known')}>
                         {t('practice.known')}
                       </Button>
                     </footer>
                   </>
                 ) : (
-                  <div data-testid={id.reviewSummary} className="card">
+                  <div data-testid={ids.favorites.reviewSummary} className="card">
                     <h2>{t('practice.done')}</h2>
                     <p>{t('practice.stats', { known, left: left.length })}</p>
                     {left.length > 0 && (
-                      <Button variant="filled" testId={id.reviewNext} onClick={() => begin(startRound(left, s))}>
+                      <Button variant="filled" testId={ids.favorites.reviewNext} onClick={() => begin(startRound(left, s))}>
                         {t('practice.next')}
                       </Button>
                     )}
                     <section>
-                      <Button testId={id.reviewDone} onClick={close}>
+                      <Button testId={ids.favorites.reviewDone} onClick={close}>
                         {t('practice.close')}
                       </Button>
                     </section>
