@@ -3,7 +3,7 @@ import { type BookInCloud, downloadBook, nextNativeDownload, nextNativeUpload, o
 import { background } from '../../errors.ts'
 import { hasNativeTransfer, stayAwake } from '../../platform/index.ts'
 import { cleanCloud, cleanRecordings } from '../align/recording.ts'
-import { handoffNativeTransfer, waitNativeTransfer } from '../android/index.ts'
+import { handoffNativeTransfer, settleNative, waitNativeTransfer } from '../native/index.ts'
 import { queue, type Runner } from '../queue/index.ts'
 
 export const uploadJob = (bookId: string): string => `upload/${bookId}`
@@ -113,6 +113,7 @@ function runnerOf(direction: 'download' | 'upload', bookId: string, transfer: Tr
 }
 /** 没有登录时没有东西可以传，等登录了再说 */
 const opened = async (direction: 'download' | 'upload', bookId: string, open: () => Transfer, running: () => boolean, total: number, done: number, manualResume?: boolean): Promise<Runner> => {
+  await settleNative(direction === 'upload' ? uploadJob(bookId) : downloadJob(bookId))
   try {
     return runnerOf(direction, bookId, open(), running, total, done, manualResume)
   } catch (e) {

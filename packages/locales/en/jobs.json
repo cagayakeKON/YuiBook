@@ -40,6 +40,7 @@
   "failed": {
     "cache": "Saved results are unavailable. The request was stopped to avoid a duplicate charge.",
     "response": "The response was unreadable. Automatic retries stopped. A new request may cost extra.",
+    "uncertain": "A request was sent but no result came back, so it may have been billed. It won’t be sent again automatically. Trying again sends a new request and may cost extra. Everything finished so far is kept.",
     "space": "This device is out of space. Free some up and try again. Everything finished so far is kept.",
     "other": "This didn’t finish. You can try again. Everything finished so far is kept.",
     "nothing": "This book wasn’t found in the recording. It may be a recording of something else. It has stopped, so nothing more will be spent.",
@@ -133,6 +134,7 @@
   "remaining": "Segments left to transcribe {{left}}",
   "thenMatch": "Next, match the transcript to the book on this device",
   "androidNote": "Transfers and AI requests sent to Android can continue with the screen locked. Keep the app open for imports, file preparation and text matching. They resume when you return.",
+  "desktopNote": "Tasks keep running in the system tray after you close the window. Quitting saves progress first, and tasks resume when you reopen the app.",
   "notify": {
     "pause": "Pause",
     "cancel": "Cancel",

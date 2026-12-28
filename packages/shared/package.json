@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./desktop": "./src/desktop.ts",
+    "./desktop-names": "./src/desktopNames.ts",
+    "./server": "./src/server.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

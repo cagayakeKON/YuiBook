@@ -74,5 +74,6 @@
   "work": "Explanations {{explanations}} · Read aloud {{readings}}",
   "send": "Only missing text is sent to OpenRouter.",
   "background": "Pause anytime. Each sentence is ready as it finishes. Work pauses when you lock or close the app and resumes on return.",
-  "backgroundAndroid": "Android can continue submitted AI requests with the screen locked. Results are checked and saved when you return."
+  "backgroundAndroid": "Android can continue submitted AI requests with the screen locked. Results are checked and saved when you return.",
+  "backgroundDesktop": "Preparation continues in the system tray after you close the window. It pauses when you quit and resumes when you reopen the app."
 }

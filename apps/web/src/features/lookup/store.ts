@@ -70,7 +70,7 @@ const push = (): Snapshot[] => {
   const { status, ref, pile } = get()
   return status === 'result' && ref ? [...pile, { ref, localOnly: get().localOnly, from: get().from, scroll: scroller()?.scrollTop ?? 0 }] : pile
 }
-const remember = (ref: ResultRef) => {
+export const remember = (ref: ResultRef): void => {
   const found = resolveResult(getData(), ref)
   if (found?.query) run(rememberLookup({ lang: found.lang, explainLang: nativeOf(found), query: found.query, meaning: found.meaning.slice(0, 40), ref: found.ref, ...(found.ref.type !== 'free' && { snapshot: found }) }))
 }

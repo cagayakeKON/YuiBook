@@ -151,7 +151,8 @@
     "assist": "OpenRouter (optional)",
     "assistDetail": "For ambiguous matches in this task only, send the sentence, adjacent text and related recognized words to {{model}}. No audio. Billed separately by usage. Cost unknown.",
     "progress": "{{detail}} · View tasks",
-    "resumeAndroid": "Keep the app open while it prepares audio segments. Android can continue transcription with the screen locked. Text matching resumes when you return."
+    "resumeAndroid": "Keep the app open while it prepares audio segments. Android can continue transcription with the screen locked. Text matching resumes when you return.",
+    "resumeDesktop": "Alignment continues in the system tray after you close the window. It pauses when you quit and resumes when you reopen the app."
   },
   "ai": "AI voice",
   "aiHint": "Kept on this device, so replaying is free",

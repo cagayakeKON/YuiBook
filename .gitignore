@@ -16,6 +16,9 @@ playwright-report/
 apps/server/.data/
 # 由 pnpm dict 下载
 apps/web/public/dict/
+# Windows 桌面版的安装包和开发用的资料文件夹
+apps/desktop/output/
+apps/desktop/.data/
 # 安卓构建产物与本机配置（签名文件必须单独备份，不进 git）
 apps/android/android/.gradle/
 apps/android/android/.idea/

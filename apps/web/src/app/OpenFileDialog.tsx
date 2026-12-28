@@ -5,19 +5,40 @@ import { clock } from '../engine/time.ts'
 import { handleFailure } from '../errors.ts'
 import { openImport, useImport } from '../features/import/index.ts'
 import { openRecordingFile, useRecordingForm } from '../features/sound/index.ts'
-import { bindFileOpen, type IncomingFile } from '../platform/index.ts'
+import { bindFileOpen, type IncomingFile, isDesktop } from '../platform/index.ts'
 import { ids } from '../testids.ts'
 import { BookText, Dialog, IndexList, IndexRow, Seal, SearchField } from '../ui/index.ts'
 
-/** 从系统打开文件和应用内选文件共用预览、校验及最终确认。 */
+const finish = ({ file }: { file: IncomingFile }) => 'close' in file && file.close?.()
+/**
+ * 从系统打开文件和应用内选文件共用预览、校验及最终确认。
+ * 安卓一次只给一个，后来的换掉前面的；桌面版可以一次选好几个，前一个确认或取消以后才问下一个。
+ */
 export function OpenFileDialog() {
-  const [request, setRequest] = useState<{ id: number; file: IncomingFile } | null>(null)
-  const close = useCallback(() => setRequest(null), [])
+  const [requests, setRequests] = useState<{ id: number; file: IncomingFile }[]>([])
+  const asking = useImport((s) => s.open)
+  const recording = useRecordingForm((s) => s.open)
+  const close = useCallback(
+    () =>
+      setRequests(([done, ...rest]) => {
+        if (done) finish(done)
+        return rest
+      }),
+    [],
+  )
   useEffect(() => {
     let id = 0
-    return bindFileOpen((file) => setRequest({ id: ++id, file }))
+    const off = bindFileOpen((file) => setRequests((all) => (isDesktop() ? [...all, { id: ++id, file }] : [{ id: ++id, file }])))
+    return () => {
+      off()
+      setRequests((all) => {
+        for (const one of all) finish(one)
+        return []
+      })
+    }
   }, [])
-  return request && <OpenRequest key={request.id} file={request.file} close={close} />
+  const [request] = requests
+  return request && !(isDesktop() && (asking || recording)) ? <OpenRequest key={request.id} file={request.file} close={close} /> : null
 }
 
 function OpenRequest({ file, close }: { file: IncomingFile; close(): void }) {

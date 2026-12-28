@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
 import { refreshAccount, signOutDevice, useAccount } from '../../data/account.ts'
-import { hostOf } from '../../data/connection.ts'
+import { hasOwnServer, hostOf } from '../../data/connection.ts'
 import { booksElsewhere, useData } from '../../data/index.ts'
 import { needsSignIn, syncNow, useCloud, useConflicts, useSync } from '../../data/sync/index.ts'
 import { isNetwork } from '../../data/sync/server.ts'
@@ -19,6 +19,7 @@ import { CloudSummary } from './CloudSettings.tsx'
 import { Block, Card, Group, Line, onPhone, PhoneGroup, StatusMark, TapLine } from './parts.tsx'
 import { PhoneIcon } from './phone/icons.tsx'
 import { manage } from './store.ts'
+import { WindowsSync } from './WindowsSettings.tsx'
 
 /** 没有登录：先说现在就能读，再说登录多了什么。登录是主要的，邀请链接在旁边 */
 const Guest = styled('div')({
@@ -83,6 +84,7 @@ export function AccountSettings({ phone = false, desktop = false }: { phone?: bo
           <ServerLine phone={phone} />
         </Card>
         <FootNote sx={{ mt: 2 }}>{t('out.keys')}</FootNote>
+        <WindowsSync />
       </>
     )
   const expired = needsSignIn(trouble)
@@ -160,7 +162,7 @@ export function AccountSettings({ phone = false, desktop = false }: { phone?: bo
 function ServerLine({ phone }: { phone: boolean }) {
   const { t } = useTranslation('account')
   const server = useAccount((s) => s.server)
-  return <TapLine testId={ids.server.open} icon={phone && <PhoneIcon name="globe" />} title={t('server.title')} hint={t(server ? 'server.customAt' : 'server.hereAt', { host: hostOf(server) })} onClick={() => serverDialog.open({})} />
+  return <TapLine testId={ids.server.open} icon={phone && <PhoneIcon name="globe" />} title={t('server.title')} hint={server || hasOwnServer ? t(server ? 'server.customAt' : 'server.hereAt', { host: hostOf(server) }) : t('server.none')} onClick={() => serverDialog.open({})} />
 }
 /** 上次什么时候同步、有没有没交上去的。平时别处都不显示，只有这里看得到 */
 function SyncLine({ expired }: { expired: boolean }) {

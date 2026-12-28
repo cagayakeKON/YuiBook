@@ -160,6 +160,7 @@
       "task_wait": "任务等待执行",
       "task_start": "任务开始执行",
       "jobs_failed": "后台任务处理失败",
+      "jobs_uncertain": "请求可能已计费，结果未确认",
       "sync_transfer": "后台传输未完成",
       "sync_undo": "同步后撤销发生冲突",
       "sync_pending": "有待同步的更改",

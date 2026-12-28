@@ -59,12 +59,34 @@ function collect(program, use) {
   walk(program, new Map(), new Map())
 }
 
+/**
+ * Windows 桌面版的主进程和两扇小窗不用 react-i18next，用到的键另外找。
+ * 主进程里带点的整串就是键，写错的由类型检查拦下；拼出来的（menu.${name}）只算同一个文件里写到过的名字。小窗用的是主进程给的那一段。
+ */
+export function desktopTexts(files) {
+  const used = new Set()
+  for (const [file, text] of files) {
+    const section = /^apps\/web\/src\/panels\/(mini|quick)\.tsx$/.exec(file)?.[1]
+    if (section) for (const [, name] of text.matchAll(/\btext\.(\w+)/g)) used.add(`desktop:${section}.${name}`)
+    if (!file.startsWith('apps/desktop/src/main/')) continue
+    for (const [, key] of text.matchAll(/'((?:menu|tray|notify|quit|files|error)\.\w+)'/g)) used.add(`desktop:${key}?`)
+    for (const [, group] of text.matchAll(/\bt\(`(\w+)\.\$\{/g)) {
+      const names = new Set([...text.matchAll(/'(\w+)'/g)].map((m) => m[1]))
+      for (const name of names) used.add(`desktop:${group}.${name}?`)
+    }
+  }
+  return used
+}
+
 /** 动态部分只匹配一段，不能跨命名空间或把同名子树全部算作已用。 */
 export function checkTranslations(files, keys, native = []) {
   const problems = []
   const available = new Set(keys.map(plural))
-  const used = new Set(native)
-  for (const key of used) if (!available.has(key)) problems.push(`Android 缺少翻译 ${key}`)
+  // 问号结尾的是可能用到的，没有这个键也不算漏
+  const maybe = [...native].filter((key) => key.endsWith('?')).map((key) => key.slice(0, -1))
+  const sure = [...native].filter((key) => !key.endsWith('?'))
+  const used = new Set([...sure, ...maybe])
+  for (const key of sure) if (!available.has(key)) problems.push(`原生代码缺少翻译 ${key}`)
   for (const [file, text] of files) {
     if (!/useTranslation|TFunction/.test(text)) continue
     collect(parseSync(file, text).program, (name) => {

@@ -70,7 +70,10 @@ def select(paths):
     for p in paths:
         if kind(p) == "docs":
             continue
-        lower = p.lower()
+        # 桌面版在单独的 Windows 任务里检查，不带动网页的宽屏流程
+        if kind(p) == "desktop" or p.startswith(("tests/windows/", "tests/desktop.config.")):
+            continue
+        lower = p.lower().replace("platform/desktop/", "platform/")
         desktop |= any(k in lower for k in ("desktop", "scroll", "rail"))
         for pattern, suites, tests in RULES:
             if re.search(pattern, lower):

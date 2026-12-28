@@ -5,7 +5,13 @@ export default defineConfig({
   test: {
     // 词典、文件同步和浏览器回归同时运行时，避免每个逻辑核都启动独立测试进程。
     maxWorkers: Math.min(4, availableParallelism()),
-    include: ['packages/**/*.test.{ts,tsx}', 'apps/web/src/**/*.test.{ts,tsx}', 'apps/server/src/**/*.test.{ts,tsx}', 'tests/sync/**/*.test.{ts,tsx}'],
+    include: [
+      'packages/**/*.test.{ts,tsx}',
+      'apps/web/src/**/*.test.{ts,tsx}',
+      'apps/server/src/**/*.test.{ts,tsx}', // 桌面版的测试要真的 Windows 路径和文件规则，CI 里有单独的 Windows 任务
+      ...(process.platform === 'win32' ? ['apps/desktop/src/**/*.test.ts'] : []),
+      'tests/sync/**/*.test.{ts,tsx}',
+    ],
     exclude: [...configDefaults.exclude, '**/*.browser.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',

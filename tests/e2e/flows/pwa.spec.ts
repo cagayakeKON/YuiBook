@@ -353,6 +353,20 @@ test.describe('PWA 清单、路由隔离与离线冷启动', () => {
         await expect(reader.reader.root).toHaveAttribute('data-id', 'yume')
         await expect(fresh.getByTestId(ids.pwa.updatePanel)).toContainText('9.0.3')
         expect([loads, readerLoads]).toEqual([1, 1])
+        // 宽屏读书时设置是一扇窗。就在这扇窗里点更新，不能把它自己当成没做完的编辑
+        await reading.setViewportSize({ width: 1440, height: 900 })
+        await reading.bringToFront()
+        serveVersion = 4
+        await reader.reader.openSound()
+        await reader.reader.sound.setup.click()
+        await reader.settings.section('look').click()
+        const inBook = reading.getByTestId(ids.pwa.updatePanel)
+        await inBook.getByTestId(ids.pwa.check).click()
+        await expect(inBook).toContainText('9.0.4', { timeout: 20000 })
+        await expect(inBook.locator('[data-state="ready"]')).toBeVisible({ timeout: 20000 })
+        await inBook.getByTestId(ids.pwa.apply).click()
+        await expect.poll(() => readerLoads, { timeout: 25000 }).toBe(2)
+        await expect(reader.reader.root).toHaveAttribute('data-id', 'yume')
         await reading.close()
       } finally {
         await fresh.close()

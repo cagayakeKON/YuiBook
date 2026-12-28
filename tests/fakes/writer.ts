@@ -1,6 +1,7 @@
 /** 收到的一次请求里，用得到的那几样 */
 export interface Asked {
   model: string
+  stream?: boolean
   messages: { role: string; content: string | { type: string; text?: string; image_url?: { url: string } }[] }[]
   response_format?: { json_schema: { name: string } }
   reasoning?: { effort: string }
@@ -124,6 +125,8 @@ export function write(asked: Asked): string {
   return say('是的，平时说话也会用。', 'Yes, people say this in everyday conversation.', 'はい、普段の会話でも使います。')
 }
 /** 边写边传的样子：开头几行在等，内容分成几段，最后是花了多少 */
+/** 没有要求边写边传的，一次给完整的一份，和真的服务一样 */
+export const whole = (text: string, id: string): string => JSON.stringify({ id, choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 900, completion_tokens: 200, cost: 0.004 } })
 export function streamed(text: string, id: string): string {
   const size = Math.max(1, Math.ceil(text.length / 6))
   const parts = Array.from({ length: Math.ceil(text.length / size) }, (_, i) => text.slice(i * size, (i + 1) * size))

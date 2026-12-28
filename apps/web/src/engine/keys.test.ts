@@ -256,7 +256,8 @@ describe('两个服务各自怎么问', () => {
     const asked = answer(401)
     expect(await deepgram.connect('dg-1')).toBe('unknown')
     expect(asked[0]?.url).toContain('mip_opt_out=true')
-    expect(asked[0]?.init.body).toHaveProperty('size', 0)
+    // 空的录音。Electron 读不了空的 Blob，所以写成空字符串，发出去是一样的
+    expect(asked[0]?.init.body).toBe('')
     answer(400, { err_code: 'Bad Request' })
     expect(await deepgram.connect('dg-1234')).toBeNull()
     expect(deepgram.connection.getState()).toMatchObject({ state: 'on', tail: '1234', usage: null })

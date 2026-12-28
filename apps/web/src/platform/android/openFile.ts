@@ -10,7 +10,8 @@ interface FileInfo {
 export interface OpenFilePlugin {
   addListener(event: 'fileOpened', receive: (info: FileInfo) => void): ListenerHandle | Promise<ListenerHandle>
 }
-export type IncomingFile = { error: 'unreadable' | 'tooBig' } | { kind: 'book' | 'audio' | 'lyrics'; name: string; read(signal: AbortSignal): Promise<File> }
+/** close：读完或者不要了，把拿着的文件放开。安卓不用 */
+export type IncomingFile = { error: 'unreadable' | 'tooBig' } | { kind: 'book' | 'audio' | 'lyrics'; name: string; read(signal: AbortSignal): Promise<File>; close?(): void }
 
 const types = { epub: 'application/epub+zip', txt: 'text/plain', m4a: 'audio/mp4', m4b: 'audio/mp4', lrc: 'text/plain' }
 function extension(type: string) {

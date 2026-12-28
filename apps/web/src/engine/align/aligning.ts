@@ -3,9 +3,9 @@ import { type Activity, type Book, cloud, contentStore, dataStore, getData, ledg
 import { outlineOf } from '../../data/library.ts'
 import { fallback } from '../../errors.ts'
 import { hasNativeAiQueue, type NativeAiBatchItem, nativeAiQueue, soundWave, stayAwake } from '../../platform/index.ts'
-import { bookTitleOf, digestStrings, handoffNativeAiBatch, type SerializableAlignItem } from '../android/index.ts'
 import { type Recognized, recognize } from '../deepgram/index.ts'
 import { costOf, modelFor } from '../models.ts'
+import { bookTitleOf, digestStrings, handoffNativeAiBatch, type SerializableAlignItem, settleNativeAi } from '../native/index.ts'
 import { type Answer, decide, type Question } from '../openrouter/decide.ts'
 import { hasKey } from '../openrouter/index.ts'
 import { isShared, type Preview, type Progress, queue, type Runner } from '../queue/index.ts'
@@ -388,7 +388,7 @@ async function openAlign(bookId: string, tools: Tools, running: () => boolean, a
       for (let i = 0; i < pieces.length; i++) if (heard[i] && !heard[i + 1]) await place(i)
     }
 
-    // Android 原生后台队列可用时，逐片切割并以有界分块写入本空间原生暂存文件（绝不整批 Base64 堆内存），
+    // 有后台队列的平台（Android、桌面版），逐片切割并以有界分块写入本空间原生暂存文件（绝不整批 Base64 堆内存），
     // 队列只传受限句柄；若原生阶段失败或暂停则中止，不回落前端 fill() 重复付费。
     if (native) {
       const missingIndices = pieces.map((_, i) => i).filter((i) => !heard[i])
@@ -519,7 +519,10 @@ export function registerAlign(openEar: Tools['openEar'], fake: Partial<Omit<Tool
   queue.register('align', {
     lane: 'paid',
     hopeless: (code) => code === 'storage.unsaved' || code.startsWith('align.') || code.endsWith('.refused'),
-    async open({ bookId, alignAssist, alignAudioId }, running, manualResume, preview) {
+    async open(job, running, manualResume, preview) {
+      await settleNativeAi(job, running, manualResume, preview)
+      if (!running()) return null
+      const { bookId, alignAssist, alignAudioId } = job
       const runner = await orOffline(openAlign(bookId, tools, running, alignAssist === true, alignAudioId, manualResume, preview))
       return runner && { step: () => orOffline(runner.step()), close: runner.close }
     },

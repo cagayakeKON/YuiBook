@@ -50,6 +50,7 @@ function whyFailed(code: string, t: TFunction<'jobs'>): string {
   const [who = '', what = ''] = code.split('.')
   if (code === 'space') return t('failed.space')
   if (code === 'ai.response') return t('failed.response')
+  if (code === 'jobs.uncertain') return t('failed.uncertain')
   if (code === 'storage.cache') return t('failed.cache')
   if (code === 'speech.bad') return t('failed.voice')
   if (code === 'content') return t('failed.content')

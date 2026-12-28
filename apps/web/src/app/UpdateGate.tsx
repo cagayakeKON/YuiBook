@@ -10,10 +10,11 @@ import { flushNotes } from '../features/saving/index.ts'
 import { useSettingsView } from '../features/settings/index.ts'
 import { useShelf } from '../features/shelf/index.ts'
 import { paths } from '../navigation.ts'
-import { isAndroidNative, observeUpdates, updates } from '../platform/index.ts'
+import { desktop, isAndroidNative, isDesktop, observeUpdates, onDesktop, updates } from '../platform/index.ts'
 
 const key = nameHere('yuibook.update.state')
-const storage = () => (isAndroidNative() ? localStorage : sessionStorage)
+// 装在设备上的应用换版本时整个进程都会重开，sessionStorage 留不下来
+const storage = () => (isAndroidNative() || isDesktop() ? localStorage : sessionStorage)
 let saving = 0
 const dirty = new Set<Element>()
 function unsafeEdit() {
@@ -28,7 +29,8 @@ function unsafeEdit() {
   }
   return Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"],[aria-modal="true"]')).some((el) => !el.querySelector('[data-update-content],[data-saved-note],[data-update-hold]'))
 }
-async function save(target: string) {
+/** 停收新的付费请求，把位置、笔记和任务写完。有正在编辑的内容或者等得太久就不算数 */
+async function settle() {
   const serial = ++saving
   const path = location.pathname
   if (unsafeEdit() || useSettingsView.getState().keyShortcut) throw new Error('update.edit')
@@ -56,6 +58,10 @@ async function save(target: string) {
   while (requestsActive() && Date.now() < end && saving === serial) await new Promise((resolve) => setTimeout(resolve, 80))
   await dataStore.confirmed()
   if (requestsActive() || serial !== saving || spaces().now !== SPACE || path !== location.pathname || unsafeEdit()) throw new Error('update.busy')
+  return { path, bookId, book, point, reader }
+}
+async function save(target: string) {
+  const { path, bookId, book, point, reader } = await settle()
   const { order, quote, filter, list, phoneSort, phoneStatus } = useShelf.getState()
   const snapshot = {
     target,
@@ -84,7 +90,8 @@ function release() {
     /* 存储不可用时保留原画面 */
   }
 }
-export function restoreAfterUpdate() {
+/** go 换到上次的画面。安装更新以后应用从书架打开，要先回到那本书，再放回读到的位置 */
+export async function restoreAfterUpdate(go?: (path: string) => Promise<void>) {
   try {
     const raw = storage().getItem(key)
     if (!raw) return
@@ -92,6 +99,7 @@ export function restoreAfterUpdate() {
     storage().removeItem(key)
     if (!saved.target || Date.now() - saved.at > 7 * 86400000 || spaces().now !== SPACE) return
     if (saved.shelf) useShelf.setState(saved.shelf)
+    if (go && isDesktop() && typeof saved.path === 'string' && saved.path !== location.pathname) await go(saved.path)
     if (saved.reader && location.pathname === saved.path) restoreReaderAfterUpdate(saved.reader)
     const book = getData().library.book(saved.bookId)
     if (saved.point && book && saved.sentence && book.ids[saved.point.index] === saved.sentence && book.recording?.audio.file === saved.recording) player.restorePoint(book.id, saved.point)
@@ -110,8 +118,20 @@ export function UpdateGate() {
     }
     document.addEventListener('input', capture, true)
     const off = observeUpdates(save, release)
+    // 退出桌面版和安装更新保存的是同样的东西，只是下次不用回到原来的画面
+    const quit = onDesktop('quit', ({ id }) => {
+      void settle()
+        .then(
+          () => true,
+          () => false,
+        )
+        .then((ok) => desktop()?.quitReady({ id, ok }))
+    })
+    const stay = onDesktop('stay', release)
     return () => {
       off()
+      quit()
+      stay()
       document.removeEventListener('input', capture, true)
     }
   }, [])

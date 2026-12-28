@@ -22,6 +22,7 @@ jobs:
       screens: ${{ steps.route.outputs.screens }}
       servers: ${{ steps.route.outputs.servers }}
       android: ${{ steps.route.outputs.android }}
+      windows: ${{ steps.route.outputs.windows }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -78,6 +79,23 @@ jobs:
         with:
           browsers: "true"
       - run: pnpm e2e --project=screen-* --workers=2
+  # 桌面版单独检查，不挡住网页和 APK 的发布，也不发布任何东西。
+  windows:
+    needs: changes
+    if: needs.changes.outputs.mode != 'skip' && needs.changes.outputs.windows == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm desktop:test --workers=2
+      - run: pnpm desktop:rehearse
+      - run: pnpm desktop:installed
+        env:
+          # 用完就丢的机器，可以真的安装
+          YUIBOOK_THROWAWAY_WINDOWS: "1"
   publish:
     needs: changes
     if: needs.changes.outputs.mode == 'release'

@@ -20,6 +20,7 @@ import { type Section, showSection, showStored, useSettingsView } from './store.
 import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
 import { useUsage } from './useUsage.ts'
+import { WindowsSettings } from './WindowsSettings.tsx'
 
 const Area = styled('div')({
   maxWidth: 1140,
@@ -165,6 +166,7 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
     look: (
       <>
         <DesktopAppearance />
+        <WindowsSettings part="app" />
         <UpdatePanel />
       </>
     ),
@@ -174,6 +176,7 @@ export function DesktopSettings({ detail }: { detail: Detail | undefined }) {
     stored: (
       <>
         <StoredContent desktop />
+        <WindowsSettings part="storage" />
         <PwaLink />
       </>
     ),

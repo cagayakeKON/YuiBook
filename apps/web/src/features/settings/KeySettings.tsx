@@ -10,6 +10,7 @@ import { corner, role, typeSize } from '../../theme/index.ts'
 import { Bar, Button, Field, FootNote, Icon, LinkButton, toast } from '../../ui/index.ts'
 import { Card, Lead, onPhone, rule } from './parts.tsx'
 import { NAMES, useSettingsView } from './store.ts'
+import { WindowsInsecure } from './WindowsSettings.tsx'
 
 const Row = styled('div')({
   [onPhone]: {
@@ -251,6 +252,7 @@ export function KeySettings({ phone = false, desktop = false }: { phone?: boolea
   return (
     <>
       <Lead sx={phone ? { mb: 0 } : undefined}>{t('keys.lead')}</Lead>
+      <WindowsInsecure />
       {desktop ? (
         <KeyGrid>
           <KeyRow id="openrouter" desktop />

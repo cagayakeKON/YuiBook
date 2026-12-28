@@ -387,5 +387,31 @@
       "total": "存储占用",
       "syncNotice": "删除已同步内容时，所有同步设备上的副本都会一起删除。书籍、收藏和笔记会保留。"
     }
+  },
+  "windows": {
+    "title": "Windows 桌面版",
+    "notifications": "任务通知",
+    "notificationsHint": "窗口不在前台时，任务完成或需要处理会发送系统通知。",
+    "quick": "全局快捷查询",
+    "quickHint": "按下快捷键时才读取剪贴板里的文字或图片。先显示预览，点“查询”后才会发送。",
+    "keys": "快捷键",
+    "keysHint": "点击后按下新的组合键，需包含 Ctrl 或 Alt。",
+    "keysListening": "请按组合键…",
+    "keysTaken": "此快捷键已被其他程序占用，请更换。",
+    "mini": "迷你播放器",
+    "miniHint": "置顶显示正在播放的句子，可以暂停和切换句子。",
+    "miniOpen": "打开",
+    "library": "书库和学习记录",
+    "librarySize": "{{size, size}}，保存在当前 Windows 账户中。清除缓存不会影响这部分。",
+    "cache": "缓存",
+    "cacheSize": "{{size, size}}，所在磁盘剩余 {{free, size}}。只包含可以重新下载或生成的文件。",
+    "cacheMove": "更改位置",
+    "cacheReset": "恢复默认位置",
+    "cacheReveal": "打开文件夹",
+    "cacheClear": "清除缓存",
+    "cacheCleared": "已清除缓存",
+    "cacheFailed": "未能完成。请确认没有正在进行的任务，并且该文件夹可以写入。",
+    "insecure": "Windows 暂时无法加密保存密钥和登录状态。YuiBook 不会改用明文保存，请重新登录 Windows 后再打开应用。",
+    "sync": "桌面版的书库与浏览器中的书库相互独立。在浏览器和桌面版登录同一账号，即可同步书籍、学习记录、收藏、朗读和录音。AI 密钥、任务、诊断日志和窗口设置只保存在本机。"
   }
 }

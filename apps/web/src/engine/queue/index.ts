@@ -290,7 +290,7 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
           }
           // 刚好在这时暂停或取消了，就不用再说出错
           if (!going()) return
-          const localFailure = code === 'space' || code === 'storage' || code.startsWith('storage.') || code === 'ai.response'
+          const localFailure = code === 'space' || code === 'storage' || code.startsWith('storage.') || code === 'ai.response' || code === 'jobs.uncertain'
           const pause = kind.lane !== 'local' && !localFailure && !isShared(code) && !kind.hopeless?.(code) ? WAITS[tries++] : undefined
           if (pause === undefined) return change(id, { state: isShared(code) ? 'paused' : 'failed', error: code, activity: get(id)?.activity }, error)
           const previous = get(id)?.activity
@@ -392,6 +392,8 @@ export function createQueue(table: JobTable, name: string, wait: (ms: number) =>
     add(job, at = 'last') {
       record(job.id, 'task.add')
       const old = get(job.id)
+      // 看过“可能已经计费”的提示，又重新确认了费用，就是同意再发
+      if (old?.error === 'jobs.uncertain') manualResumes.add(job.id)
       if (!old || atRest(old)) write(job.id, { cost: 0, ...old, ...job, activity: undefined, state: 'waiting', error: null, order: place(at) })
       const rest = new Promise<void>((done) => waiters.set(job.id, [...(waiters.get(job.id) ?? []), done]))
       pump()

@@ -161,6 +161,7 @@
       "task_wait": "Task waiting",
       "task_start": "Task started",
       "jobs_failed": "Background task failed",
+      "jobs_uncertain": "A request may have been billed without a result",
       "sync_transfer": "Background transfer incomplete",
       "sync_undo": "Undo conflict after sync",
       "sync_pending": "Changes pending sync",

@@ -400,5 +400,31 @@
       "total": "Storage used",
       "syncNotice": "Deleting synced data removes it from every synced device. Books, favorites and notes are kept."
     }
+  },
+  "windows": {
+    "title": "Windows app",
+    "notifications": "Task notifications",
+    "notificationsHint": "Sends a system notification when tasks finish or need attention while the window is in the background.",
+    "quick": "Quick lookup shortcut",
+    "quickHint": "Reads text or a picture from the clipboard only when you press the shortcut. You see a preview first, and nothing is sent until you choose Look up.",
+    "keys": "Shortcut",
+    "keysHint": "Select it, then press a new combination that includes Ctrl or Alt.",
+    "keysListening": "Press the keys…",
+    "keysTaken": "Another program is using this shortcut. Pick a different one.",
+    "mini": "Mini player",
+    "miniHint": "Stays on top with the sentence being played. You can pause or change sentence from it.",
+    "miniOpen": "Open",
+    "library": "Library and study records",
+    "librarySize": "{{size, size}}, kept in your Windows account. Clearing the cache doesn’t touch it.",
+    "cache": "Cache",
+    "cacheSize": "{{size, size}}, with {{free, size}} free on that drive. Holds only files that can be downloaded or made again.",
+    "cacheMove": "Change location",
+    "cacheReset": "Use the default location",
+    "cacheReveal": "Open folder",
+    "cacheClear": "Clear cache",
+    "cacheCleared": "Cache cleared",
+    "cacheFailed": "That didn’t work. Make sure no tasks are running and the folder can be written to.",
+    "insecure": "Windows can’t encrypt keys and sign-ins right now. YuiBook won’t store them unprotected. Sign in to Windows again, then reopen the app.",
+    "sync": "The library in this app is separate from the one in your browser. Sign in to the same account in both to sync books, study records, favorites, speech and recordings. AI keys, tasks, diagnostic logs and window settings stay on this device."
   }
 }

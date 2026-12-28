@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAccount } from '../../data/account.ts'
-import { type CheckTrouble, checkServer, hostOf, isChecked, readServer, type ServerAddress, sampleServer, switchServer } from '../../data/connection.ts'
+import { builtInServer, type CheckTrouble, checkServer, hasOwnServer, hostOf, isChecked, readServer, type ServerAddress, sampleServer, switchServer } from '../../data/connection.ts'
 import { needsSignIn, useSync } from '../../data/sync/index.ts'
 import { isNetwork, type Trouble, troubleOf } from '../../data/sync/server.ts'
 import { handleFailure } from '../../errors.ts'
@@ -55,7 +55,7 @@ function Editor({ open, back }: { open: boolean; back: boolean }) {
   const { here, server, trouble } = useAccount()
   const { waiting } = useSync()
   const [step, setStep] = useState<Step>({ at: 'edit' })
-  const [kind, setKind] = useState<'here' | 'custom'>(server ? 'custom' : 'here')
+  const [kind, setKind] = useState<'here' | 'custom'>(server || !hasOwnServer ? 'custom' : 'here')
   const [text, setText] = useState(server)
   const [said, setSaid] = useState<Said | null>(null)
   const [wrong, setWrong] = useState<Trouble | null>(null)
@@ -69,7 +69,9 @@ function Editor({ open, back }: { open: boolean; back: boolean }) {
   }
   useEffect(() => () => trial.current?.abort(), [])
 
-  const old = hostOf(server)
+  const old = server || hasOwnServer ? hostOf(server) : t('server.none')
+  /** 恢复默认是换成哪一台。桌面版只有打包时写了服务器才有 */
+  const usual = hasOwnServer ? '' : builtInServer
   const checking = said?.state === 'checking'
   const change = (next: () => void) => {
     drop()
@@ -217,7 +219,7 @@ function Editor({ open, back }: { open: boolean; back: boolean }) {
       open={open}
       size="small"
       title={t('server.title')}
-      description={t('server.lead')}
+      description={t(hasOwnServer ? 'server.lead' : 'server.leadApp')}
       onClose={close}
       onSubmit={submit}
       extra={
@@ -235,20 +237,22 @@ function Editor({ open, back }: { open: boolean; back: boolean }) {
       }
     >
       <Now>
-        <p data-testid={ids.server.now} data-id={server || 'here'}>
+        <p data-testid={ids.server.now} data-id={server || (hasOwnServer ? 'here' : 'none')}>
           <small>{t('server.now')}</small>
           {old}
         </p>
-        {server && (
-          <Button testId={ids.server.reset} edge="start" size="small" disabled={checking || moving} onClick={() => change(() => void save(''))}>
+        {(hasOwnServer || usual) && server !== usual && (
+          <Button testId={ids.server.reset} edge="start" size="small" disabled={checking || moving} onClick={() => change(() => void save(usual))}>
             {t('server.reset')}
           </Button>
         )}
       </Now>
-      <RadioGroup label={t('server.title')} value={kind} onChange={(next) => change(() => setKind(next))}>
-        <RadioOption testId={ids.server.choice} value="here" title={t('server.here')} detail={hostOf('')} />
-        <RadioOption testId={ids.server.choice} value="custom" title={t('server.custom')} detail={t('server.customHint')} />
-      </RadioGroup>
+      {hasOwnServer && (
+        <RadioGroup label={t('server.title')} value={kind} onChange={(next) => change(() => setKind(next))}>
+          <RadioOption testId={ids.server.choice} value="here" title={t('server.here')} detail={hostOf('')} />
+          <RadioOption testId={ids.server.choice} value="custom" title={t('server.custom')} detail={t('server.customHint')} />
+        </RadioGroup>
+      )}
       {kind === 'custom' && (
         <Field testId={ids.server.address} label={t('server.address')} inputRef={field} error={bad} type="url" name="server" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={300} autoFocus={!server} placeholder={sampleServer} value={text} onChange={(next) => change(() => setText(next))} />
       )}

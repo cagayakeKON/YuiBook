@@ -23,6 +23,13 @@ export const contentSecurityPolicy = (dev: boolean, apk = false) =>
     "form-action 'none'",
   ].join('; ')
 
+/** 桌面版自带全部文件：不登记 Service Worker，也没有网页清单可装 */
+const desktopPage: Plugin = {
+  name: 'yuibook-desktop',
+  config: () => ({ define: { __YUIBOOK_SW__: 'false' } }),
+  transformIndexHtml: (html) => html.replace(/^\s*<(?:link rel="(?:manifest|apple-touch-icon)"|meta name="(?:apple-)?mobile-web-app-).*\n/gm, ''),
+}
+
 const policy = (dev: boolean): Plugin => ({
   name: 'yuibook-policy',
   transformIndexHtml: () => [
@@ -38,8 +45,8 @@ const policy = (dev: boolean): Plugin => ({
 const service = { target: `http://localhost:${process.env.YUIBOOK_PORT ?? 5182}` }
 const proxy = { '/api': service, '/mcp': service, '/.well-known': service }
 
-export default defineConfig(({ command }) => ({
-  plugins: [react(), policy(command === 'serve'), pwaPlugin(command === 'serve')],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [react(), policy(command === 'serve'), mode === 'desktop' ? desktopPage : pwaPlugin(command === 'serve')],
   server: { port: 5180, strictPort: true, proxy },
   preview: { port: 5181, strictPort: true, proxy },
   // 后台线程里也要能分开读：词典和英语的分词，用到时才取
@@ -50,8 +57,8 @@ export default defineConfig(({ command }) => ({
     target: 'es2024',
     chunkSizeWarningLimit: 900,
     rolldownOptions: {
-      // account.html 是授权的那一页
-      input: ['index.html', 'account.html'],
+      // account.html 是授权的那一页，只在网站上。桌面版另有两扇小窗
+      input: mode === 'desktop' ? ['index.html', 'mini.html', 'quick.html'] : ['index.html', 'account.html'],
       // 示例和图片随页面一起读完，单独打包让应用更新时能继续复用没有改变的内容。
       output: {
         codeSplitting: {

@@ -203,6 +203,21 @@ test('引擎异常 付费缓存读失败直接停止不按网络失败重做', a
   expect(open).toHaveBeenCalledOnce()
   expect(q.jobs.getState().a).toMatchObject({ state: 'failed', error: 'storage.cache' })
 })
+test('不知道有没有计费的，停下来等人看，不自己再试；又确认了一次费用才当作同意重发', async () => {
+  const q = make()
+  const asked: (boolean | undefined)[] = []
+  const open = vi.fn<Kind['open']>(async (_job, _running, manual) => {
+    asked.push(manual)
+    if (asked.length === 1) throw new Error('jobs.uncertain')
+    return null
+  })
+  q.register('align', { lane: 'paid', open })
+  await q.add(align('a'))
+  expect(open).toHaveBeenCalledOnce()
+  expect(q.jobs.getState().a).toMatchObject({ state: 'failed', error: 'jobs.uncertain' })
+  await q.add(align('a'))
+  expect(asked).toEqual([false, true])
+})
 test('引擎异常 清理已完成任务失败只写日志且不恢复旧任务', async () => {
   diagnostics.open('')
   await table.put(job('done', { state: 'done' }))

@@ -44,6 +44,7 @@ import { useThemeColorLabel } from './ThemeColorPicker.tsx'
 import { UsageSettings } from './UsageSettings.tsx'
 import { useSettingsAlert } from './useAttention.ts'
 import { useUsage } from './useUsage.ts'
+import { WindowsSettings } from './WindowsSettings.tsx'
 
 const IDS = { dialog: ids.settings.dialog, pane: ids.settings.section, back: ids.settings.back, close: ids.settings.close }
 
@@ -114,7 +115,17 @@ function useSettingsDetail(onOpenJobs?: () => void, desktop = false) {
       body: <PwaDetails dialog={!desktop} showSteps={pwaOpen === 'guide'} onOpenJobs={onOpenJobs} />,
     }
   if (picking) return { title: t(`models.${picking}.name`), onBack: () => pickModel(null), body: <ModelPicker key={picking} use={picking} desktop={desktop} /> }
-  if (tidying) return { title: t('usage.stored.title'), onBack: () => tidyStored(false), body: <StoredContent /> }
+  if (tidying)
+    return {
+      title: t('usage.stored.title'),
+      onBack: () => tidyStored(false),
+      body: (
+        <>
+          <StoredContent />
+          <WindowsSettings part="storage" />
+        </>
+      ),
+    }
   if (!managing) return undefined
   const title = managing === 'apps' ? t('apps:title') : t(`account:${managing}.title`)
   const pages = { apps: <AppSettings />, cloud: <CloudSettings />, people: <PeopleSettings /> }
