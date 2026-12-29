@@ -84,7 +84,7 @@ export const canPage = (width: number, height: number): boolean => isSide(width,
 /** 播放条放不放得下循环、跟读和声音的名字。放不下的在声音面板里 */
 export const isBarFull = ({ side, tight, pad, width }: Pick<ReaderLayout, 'side' | 'tight' | 'pad' | 'width'>): boolean => width - 2 * barMargin({ side, tight, pad }) >= 760
 /** 倍速与相邻按钮分开，窄栏在声音面板里调。 */
-export const barHasRate = (layout: ReaderLayout) => layout.width - 2 * barMargin(layout) >= (layout.side ? 456 : 362)
+export const barHasRate = (layout: ReaderLayout) => layout.width - 2 * barMargin(layout) >= 288
 /** 播放条最宽到这里，再宽就放在中间 */
 export const BAR_MAX = 1120
 /** 播放条的边距独立于正文行长。 */
@@ -121,7 +121,7 @@ export function computeLayout({ width: W, height: H, open, zoom, ruby, ratio, ..
   const tight = pad < 48
   const top = low ? 56 : side ? Math.max(72, H * 0.115) : 70 + (base - 20) * 3
   // 竖屏的播放条有两行；两边放不下翻页按钮时，按钮和页数在它上面再占一行
-  const full = low ? 74 : side ? Math.max(72, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
+  const full = low ? PLAYER : side ? Math.max(PLAYER, H * 0.12) : tight ? PLAYER + FOOT + 4 : PLAYER + 24
   // 宽屏保留上下对称的页边距，播放条放在下页边距里，显示和收起都不会重新分页。
   const bottom = !side && input.reservePlayer === false ? (tight ? FOOT + 8 : 28) : full
   return {

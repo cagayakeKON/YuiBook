@@ -6,12 +6,12 @@ const at = (width: number, height: number, more: Partial<LayoutInput> = {}) => c
 
 describe('哪种排法', () => {
   test('按播放条实际宽度保留跳句和设置，独立于正文行长', () => {
-    expect([360, 390].map((width) => barHasRate(at(width, 844)))).toEqual([false, true])
+    expect([300, 360, 390].map((width) => barHasRate(at(width, 844)))).toEqual([false, true, true])
     const left = at(2560, 1440, { open: true })
     expect(left.width).toBe(1280)
     expect(barMargin(left)).toBeLessThanOrEqual(64)
     expect(isBarFull(left)).toBe(true)
-    expect(barHasRate(at(1180, 820, { open: true, ratio: 0.7 }))).toBe(false)
+    expect(barHasRate(at(1180, 820, { open: true, ratio: 0.7 }))).toBe(true)
   })
   test('分屏跨过导航断点时正文字号平滑，用户的八档字号优先', () => {
     for (const width of [600, 960]) {

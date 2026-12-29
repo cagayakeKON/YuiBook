@@ -1,4 +1,5 @@
 import { GOOD } from '../../fakes/services.ts'
+import { checkPlayerCenter } from '../playerCenter.ts'
 import { expect, test, text } from '../test.ts'
 
 test('桌面朗读范围统一在点按设置，改范围不会开启自动朗读', async ({ app }) => {
@@ -53,3 +54,5 @@ test('桌面切换朗读范围后，从正文操作栏朗读会在句末停止�
   await expect.poll(async () => (await app.heard()).length).toBeGreaterThan(2)
   await reader.toggleSound()
 })
+
+checkPlayerCenter()

@@ -16,7 +16,7 @@ const Root = styled('footer')({
   zIndex: 5,
   left: 0,
   right: 'var(--panel)',
-  bottom: 20,
+  bottom: 8,
   padding: '0 var(--margin)',
   pointerEvents: 'none',
   transition: `opacity .2s, translate .28s ${motion.page}`,
@@ -28,7 +28,6 @@ const Root = styled('footer')({
   // 滚动时在播放条上方留 8px 纯纸色。翻页时不盖住页码和翻页按钮。
   '&[data-flow]::before': { content: '""', position: 'absolute', zIndex: -1, inset: '-40px 0 -20px', background: `linear-gradient(transparent, ${role('surface')} 32px)` },
   '&[data-tall]': { bottom: 0, paddingBottom: `calc(8px + ${SAFE_BOTTOM})`, background: role('surface') },
-  '@media (max-height:560px) and (min-width:600px)': { bottom: 8 },
   '&&[data-compact]': { bottom: 'var(--keyboard,0px)', paddingBottom: 4, opacity: 1, '& > div': { height: 54, paddingBlock: 2, pointerEvents: 'auto', '& > .seek': { display: 'none' }, '& > .lead, & > .controls, & > .options': { gridRow: 1 } } },
 })
 const Bar = styled('div')(({ theme }) => ({
@@ -46,39 +45,25 @@ const Bar = styled('div')(({ theme }) => ({
   boxShadow: 'var(--player-shadow)',
   '[data-quiet] > &': { '--player-bg': role('surface'), boxShadow: 'none' },
   pointerEvents: 'auto',
-  display: 'flex',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)',
   alignItems: 'center',
-  gap: 14,
-  height: 68,
-  // 很宽的窗口里不拉满：从播放键到声音来源，一眼看得到
   maxWidth: BAR_MAX,
   marginInline: 'auto',
-  padding: '0 12px 0 10px',
-  borderRadius: corner.player,
-  // 已经为每个控件留足 44px。清掉通用按钮的外扩热区，避免盖住相邻按钮或上方轨道。
+  padding: '0 10px 6px',
+  borderRadius: radius.outer,
   '& button::after': { inset: 0 },
   '& button': { outlineOffset: -1 },
-  '& > .seek': { display: 'contents' },
-  '& time': { fontSize: typeSize.caption, fontVariantNumeric: 'tabular-nums' },
+  // 两端时钟共用总时长的宽度，切换分钟、小时不会移动轨道。
+  '& > .seek': { gridArea: '1/1/2/-1', display: 'grid', gridTemplateColumns: 'var(--clock-width) minmax(0,1fr) var(--clock-width)', fontSize: typeSize.caption, alignItems: 'center', gap: 10, height: 44, padding: '0 8px' },
+  '& time': { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   '& .now': { color: role('primary'), fontWeight: 600 },
+  '& .total': { textAlign: 'right' },
   '& .skip': { '--icon-fg': role('on-surface') },
-  [theme.containerQueries('player').down(565)]: { '[data-side] > & .total': { display: 'none' } },
-  '@media (max-height:560px) and (min-width:600px)': { height: 60 },
-  [theme.containerQueries('player').down(456)]: { '[data-side] > &': { gap: 8, '& .now': { display: 'none' } } },
-  // 竖屏：时间轴单独一行
-  '[data-tall] > &': {
-    // 上面一行只有时间轴，两头是时间；收起在下面一行的左边，离时间轴的末尾远，不会点错
-    display: 'grid',
-    gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)',
-    gap: 0,
-    height: 'auto',
-    padding: '0 10px 6px',
-    borderRadius: radius.outer,
-    '& > .seek': { gridArea: '1/1/2/-1', display: 'flex', alignItems: 'center', gap: 10, height: 44, padding: '0 8px', '& > .total': { display: 'block' } },
-    '& > .lead': { gridArea: '2/1' },
-    '& > .controls': { gridArea: '2/2' },
-    '& > .options': { gridArea: '2/3', justifySelf: 'end', maxWidth: '100%', minWidth: 0, '& > .source': { minWidth: 0, paddingInline: 4 } },
-  },
+  '& > .lead': { gridArea: '2/1', justifySelf: 'start' },
+  '& > .controls': { gridArea: '2/2' },
+  '& > .options': { gridArea: '2/3', justifySelf: 'end', maxWidth: '100%', minWidth: 0, '& > .source': { minWidth: 0, paddingInline: 4 } },
+  [theme.containerQueries('player').down(342)]: { '& > .options > .source .MuiButton-startIcon': { display: 'none' } },
 }))
 const Controls = styled('div')({
   display: 'flex',
@@ -178,7 +163,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, ente
       style={{ '--margin': `${barMargin(layout)}px` } as CSSProperties}
     >
       <Bar>
-        {!layout.side && speed && <Options className="lead">{speed}</Options>}
+        {speed && <Options className="lead">{speed}</Options>}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
           <PlayButton
@@ -193,15 +178,14 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, ente
           />
           <IconButton className="skip" testId={ids.sound.next} size="medium" icon="next" label={t('player:next')} hint={t('next')} onClick={() => step(1)} />
         </Controls>
-        <div className="seek">
-          <time className="now" style={{ minWidth: `${clock(end - start).length}ch`, textAlign: 'right' }} ref={now} data-testid={ids.sound.time} />
+        <div className="seek" style={{ '--clock-width': `${clock(end - start).length}ch` } as CSSProperties}>
+          <time className="now" ref={now} data-testid={ids.sound.time} />
           <Timeline book={book} first={first} count={count} start={start} at={at} playing={playing} onPlay={onPlay} onStep={step} />
           <time className="total" title={t(recording ? 'recordingTotal' : 'chapterTotal')} data-testid={ids.sound.total}>
             {clock(end - start)}
           </time>
         </div>
         <Options className="options">
-          {layout.side && speed}
           <IconButton className="wide" testId={ids.sound.loop} icon="loop" iconSize={22} label={t('loop')} hint={t('loopHint')} pressed={loop} onClick={() => setLoop(!loop)} />
           <IconButton className="wide" testId={ids.sound.gap} icon="gap" iconSize={22} label={t('gap')} pressed={gap} onClick={() => setGap(!gap)} />
           <Button className="source" testId={ids.sound.source} icon={recording ? 'audio' : 'speak'} aria-label={`${t('source')} ${source}`} aria-expanded={panel} onClick={() => reader.toggle('sound')}>

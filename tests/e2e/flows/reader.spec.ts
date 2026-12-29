@@ -408,10 +408,10 @@ test.describe('听', () => {
         .toBe(true)
     }
     expect(await sound.rail.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
-    await expect(sound.rate).toBeHidden()
+    await expect(sound.rate).toBeVisible()
     const play = await sound.toggle.boundingBox()
     expect(play && play.x + play.width / 2).toBeCloseTo(180, 0)
-    await expect(sound.bar.locator('.lead')).toHaveCount(0)
+    await expect(sound.bar.locator('.lead button')).toHaveCount(1)
     await sound.toggle.click()
     await sound.next.click()
     await expect(reader.sentence('c001-0002')).toHaveAttribute('data-on', 'true')

@@ -5,6 +5,7 @@ import { GOOD } from '../../fakes/services.ts'
 import { file } from '../../files/rain.ts'
 import { lyrics, partly, recording, wrong } from '../../files/recording.ts'
 import type { App } from '../pages/app.ts'
+import { checkPlayerCenter } from '../playerCenter.ts'
 import { expect, test, text } from '../test.ts'
 
 const last = async (app: App) => (await app.heard()).at(-1)
@@ -470,3 +471,5 @@ test('印在插图里的字：歌词照样能用，播到那里说一声', async
   await reader.listenAction.click()
   await expect.poll(() => last(app)).toBe('录音 8.0')
 })
+
+checkPlayerCenter()
