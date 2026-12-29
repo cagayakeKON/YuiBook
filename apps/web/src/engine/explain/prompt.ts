@@ -2,7 +2,7 @@ import { language, native } from '@yuibook/languages'
 import { isFunctionWord, posCodes, type Word } from '@yuibook/shared'
 
 /** 提示词第几版。改了要求就加一，存着的还能用，只是知道是照哪一版写的 */
-export const PROMPT = 5
+export const PROMPT = 6
 
 /** 要解释的一句 */
 export interface Line {
@@ -105,6 +105,11 @@ ${onlyWords ? '' : `- ${syntaxRule}\n`}- structure: at most two short sentences 
 ${book.notes}`
 }
 
+function numbered(text: string) {
+  let n = 0
+  return text.replace(/\ufffc/g, () => `[[IMG_${++n}]]`)
+}
+
 /** 一句：[3] 原文，下面一行是编了号的词，要解释的带星号，有读音的写在括号里，原形不一样的写在等号后面 */
 function lineOf({ text: whole, words }: Line, n: number, only: ReadonlySet<number> | undefined): string {
   const list = words.flatMap((w, i) => {
@@ -113,7 +118,7 @@ function lineOf({ text: whole, words }: Line, n: number, only: ReadonlySet<numbe
     const star = only ? only.has(i) : mustExplain(whole, w)
     return [`${i + 1}${star ? '*' : ':'}${surface}${w.reading && w.reading !== surface ? `(${w.reading})` : ''}${star && !only && w.lemma !== surface ? `=${w.lemma}` : ''}`]
   })
-  return `[${n}] ${oneLine(whole)}\n${list.join(' ')}`
+  return `[${n}] ${oneLine(numbered(whole))}\n${list.join(' ')}`
 }
 /** 换行会打乱格式 */
 export const oneLine = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, ' ').trim()
@@ -136,7 +141,9 @@ export function explainPrompt(b: Batch): Prompt {
     ...(b.only ? ['Only the words marked with * are missing. Leave translation, fixes, phrases, structure and grammar empty.'] : []),
   ]
   const onlyWords = !!b.only
-  return { system: systemFor(b.lang, b.native, onlyWords), user: user.join('\n\n'), format: { name: 'explanations', schema: sentences(onlyWords) } }
+  const images = b.lines.some((l) => l.text.includes('\ufffc'))
+  const rule = images && !onlyWords ? '\nIn translation keep each [[IMG_n]] inline image marker exactly once at its corresponding position. Numbering restarts per sentence. Do not copy markers from context.' : ''
+  return { system: systemFor(b.lang, b.native, onlyWords) + rule, user: user.join('\n\n').replaceAll('\ufffc', '▧'), format: { name: 'explanations', schema: sentences(onlyWords) } }
 }
 
 const NAMES = shape({ names: listOf(shape({ n: number, translation: text })) })
@@ -146,7 +153,7 @@ export function namesPrompt({ lang, native: code, title, author, names }: Pick<B
   const rule = lang === code ? 'Keep the original spelling of each proper name.' : `Use the established form in a published ${mine.name} translation if known.`
   return {
     system: `You prepare the list of names for a ${mine.name} translation of a novel in ${language(lang).explain.name}. For every numbered name, give only its form in ${mine.name}. ${rule} If it is not a name of a person, place or thing, give an empty string. ${DATA_ONLY}`,
-    user: [`Book: ${oneLine(title)}${author ? ` — ${oneLine(author)}` : ''}`, ...names.map((n, i) => [`[${i + 1}] ${n.text}${n.reading ? ` (${n.reading})` : ''}`, ...n.examples.map((e) => `  ${oneLine(e)}`)].join('\n'))].join('\n\n'),
+    user: [`Book: ${oneLine(title)}${author ? ` — ${oneLine(author)}` : ''}`, ...names.map((n, i) => [`[${i + 1}] ${n.text}${n.reading ? ` (${n.reading})` : ''}`, ...n.examples.map((e) => `  ${oneLine(e)}`)].join('\n'))].join('\n\n').replaceAll('\ufffc', '▧'),
     format: { name: 'names', schema: NAMES },
   }
 }

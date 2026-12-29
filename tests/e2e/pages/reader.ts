@@ -24,6 +24,7 @@ export class Reader extends Base {
   readonly text = this.get(ids.reader.text).last()
   readonly plate = this.get(ids.reader.plate).last()
   readonly plateTitle = this.get(ids.reader.plateTitle).last()
+  readonly chapterPull = this.get(ids.reader.chapterPull)
   readonly scroller = this.get(ids.reader.scroller).last()
   readonly folio = this.get(ids.reader.folio)
   readonly previousPage = this.get(ids.reader.previousPage)
@@ -642,9 +643,7 @@ export class Reader extends Base {
     if (await this.bookmarks.tab.isVisible()) await this.bookmarks.tab.click()
   }
   readonly preparing = this.get(ids.reader.preparing)
-  readonly nextChapter = this.get(ids.reader.nextChapter)
-  readonly previousChapter = this.get(ids.reader.previousChapter)
-  readonly picture = { open: this.get(ids.reader.pictureOpen), dialog: this.get(ids.reader.pictureDialog), close: this.get(ids.reader.pictureClose) }
+  readonly picture = { inline: this.get(ids.reader.inlinePicture), open: this.get(ids.reader.pictureOpen), dialog: this.get(ids.reader.pictureDialog), zoom: this.get(ids.reader.pictureZoom), close: this.get(ids.reader.pictureClose) }
   /** 从目录去某一章 */
   async goTo(chapter: string) {
     await this.showHeader()

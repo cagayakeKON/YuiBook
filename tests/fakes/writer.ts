@@ -37,7 +37,7 @@ export function write(asked: Asked, omitGloss = ''): string {
   if (kind === 'explanations') {
     const sentences = [...explained(text).matchAll(/^\[(\d+)\] (.*)\n(.*)$/gm)].map(([, n, line = '', list = '']) => ({
       id: Number(n),
-      translation: say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
+      translation: line.includes('[[IMG_') ? say(`「${line}」的译文。`, `Translation of “${line}”.`, `「${line}」の説明です。`) : say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
       words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].filter(([, , word]) => word !== omitGloss).map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
       phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),

@@ -243,7 +243,7 @@ export function SideAnalysis({ entering, book, ex, turn, word, phrase, span, onL
       <Grip ratio={ratio} onResize={onResize} onResized={onResized} />
       <Bar book={book} s={s} onStep={onStep} onListenOnce={onListenOnce} />
       <Folio key={`lead ${fresh}`}>
-        <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} font={proseFont(book.record.explainLang)} onWrite={onEdit} extra={extra} />
+        <Translation bookId={book.id} ex={ex} lang={book.lang} Quote={Quote} Text={Text} font={proseFont(book.record.explainLang)} onWrite={onEdit} extra={extra} />
       </Folio>
       <Flow key={fresh} data-study="">
         {step >= WORDS && <Study all={step >= ALL} book={book} ex={ex} word={word} phrase={phrase} span={span} />}

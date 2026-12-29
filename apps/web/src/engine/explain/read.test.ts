@@ -8,6 +8,27 @@ const batch: Batch = { lang: 'ja', native: 'zh-Hans', title: '雨の\n本', auth
 const MEANINGS: Record<string, string> = { '電話をかける。': '打', '眼鏡をかけた。': '戴', '鍵をかけて寝る。': '锁' }
 const reply = answerTo(explainPrompt(batch).user, (text) => ({ words: { かける: MEANINGS[text] ?? '', かけ: MEANINGS[text] ?? '' } }))
 
+test('行内图片按句编号，译文按原图序号还原，不改变分词偏移', () => {
+  const line = lineOf('a', 'Ｙ \ufffc ＩＢＡ \ufffc')
+  const one = lineOf('b', 'Ｙ \ufffc ＩＢＡ')
+  const { user } = explainPrompt({ ...batch, lines: [line, one], before: [one.text], after: [one.text] })
+  expect(user).not.toContain('\ufffc')
+  expect(user).toContain('Ｙ[[IMG_1]]ＩＢＡ[[IMG_2]]')
+  expect(user).toContain('[2] Ｙ[[IMG_1]]ＩＢＡ')
+  const result = readExplained(
+    JSON.stringify({
+      sentences: [
+        { id: 1, translation: '[[IMG_2]]和[[IMG_1]][[IMG_1]][[IMG_9]]', words: [{ n: 3, m: '词' }] },
+        { id: 2, translation: 'Ｙ[[IMG_1]]ＩＢＡ' },
+      ],
+    }),
+    [line, one],
+    'ja',
+  )
+  expect(result[0]?.explained).toMatchObject({ translation: '▧[2]和▧[1]', words: [{ at: [2, 5], meaning: '词' }] })
+  expect(result[1]?.explained.translation).toBe('Ｙ▧ＩＢＡ')
+})
+
 describe('句子成分', () => {
   const read = (text: string, syntax: unknown) => readExplained(JSON.stringify({ sentences: [{ id: 1, translation: '译文', syntax }] }), [{ ...PHONE, text }], 'ja')[0]?.explained
 

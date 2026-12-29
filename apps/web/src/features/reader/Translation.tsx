@@ -6,6 +6,7 @@ import { ids } from '../../testids.ts'
 import { role } from '../../theme/index.ts'
 import { Button, Reserved } from '../../ui/index.ts'
 import { Asking, type Explaining, Spoken, type Trouble, TroubleButtons } from '../explain/index.ts'
+import { InlineImage } from './Figure.tsx'
 import { size } from './look.ts'
 import { clausesOf } from './study.ts'
 import { useFontsVersion } from './useViewport.ts'
@@ -64,6 +65,7 @@ function useLines(text: string, box: RefObject<HTMLElement | null>, line: RefObj
 }
 
 interface TranslationProps {
+  bookId: string
   ex: Explaining
   lang: Language
   /** 译文外面的一层，和字的样子。两种排法各有各的 */
@@ -76,12 +78,13 @@ interface TranslationProps {
   extra?: ReactNode
 }
 /** 译文的位置：正在查时写“正在查”，没有做成时写原因。位置事先留好，写出来以后下面不跳 */
-export function Translation({ ex, lang, Quote, Text, font, onWrite, extra }: TranslationProps) {
+export function Translation({ bookId, ex, lang, Quote, Text, font, onWrite, extra }: TranslationProps) {
   const { t } = useTranslation(['explain', 'reader'])
   const { s, asking, slow, trouble, gaps, retry } = ex
   const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
   const box = useRef<HTMLElement>(null)
   const line = useRef<HTMLElement>(null)
+  const images = useMemo(() => s.marks.filter((m) => m.type === 'image').sort((a, b) => a.at[0] - b.at[0]), [s.marks])
   const clauses = useMemo(() => clausesOf(s.translation), [s.translation])
   useLines(s.translation, box, line)
   if (ex.offer)
@@ -112,7 +115,16 @@ export function Translation({ ex, lang, Quote, Text, font, onWrite, extra }: Tra
               <span ref={line} style={font ? { fontFamily: font } : undefined}>
                 {clauses.map((c, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
-                  <Clause key={i}>{c}</Clause>
+                  <Clause key={i}>
+                    {images.length
+                      ? c.split(/(▧(?:\[\d+\])?)/).map((part, j) => {
+                          if (j % 2 === 0) return part
+                          const file = images[part === '▧' ? 0 : Number(part.slice(2, -1)) - 1]?.value
+                          // biome-ignore lint/suspicious/noArrayIndexKey: 译文片段按位置排列
+                          return file ? <InlineImage key={j} bookId={bookId} file={file} /> : part
+                        })
+                      : c}
+                  </Clause>
                 ))}
               </span>
             </Reserved>

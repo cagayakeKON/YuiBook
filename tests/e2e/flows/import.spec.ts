@@ -140,7 +140,7 @@ async function importBook(app: App, book = file()) {
 }
 
 test.describe('导入 EPUB', () => {
-  test('先看到书名、语言和章节；导入后从目录换章，插图能放大', async ({ app }) => {
+  test('先看到书名、语言和章节；导入后从目录换章，插图能放大', async ({ app, page, browserName }) => {
     await app.start()
     await app.openImport.click()
     await app.importing.file.setInputFiles(file())
@@ -162,6 +162,30 @@ test.describe('导入 EPUB', () => {
     await reader.picture.open.scrollIntoViewIfNeeded()
     await reader.picture.open.click()
     await expect(reader.picture.dialog).toBeVisible()
+    const preview = reader.picture.dialog.getByRole('img')
+    const width = await preview.evaluate((el) => el.getBoundingClientRect().width)
+    await reader.picture.zoom.click()
+    await expect.poll(() => preview.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(width * 1.9)
+    await reader.picture.zoom.click()
+    await expect.poll(() => preview.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(width)
+    if (browserName === 'chromium') {
+      const session = await page.context().newCDPSession(page)
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', gap: number) =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: gap
+            ? [
+                { x: 195 - gap, y: 410, id: 1 },
+                { x: 195 + gap, y: 410, id: 2 },
+              ]
+            : [],
+        })
+      await touch('touchStart', 35)
+      await touch('touchMove', 90)
+      await touch('touchEnd', 0)
+      await session.detach()
+      await expect.poll(() => preview.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(width * 1.8)
+    }
     await reader.picture.close.click()
     await expect(reader.picture.dialog).toBeHidden()
 
@@ -197,22 +221,87 @@ test.describe('导入 EPUB', () => {
     await expect(reader.analysis).toHaveAttribute('data-id', id)
 
     if ((await reader.root.getAttribute('data-layout')) === 'scroll') {
-      for (const [by, end] of [
-        [500, reader.nextChapter],
-        [-500, reader.previousChapter],
-      ] as const)
+      for (const by of [500, -500])
         await expect
-          .poll(async () => {
-            await reader.scroller.evaluate((el, y) => el.scrollBy(0, y), by)
-            return end.isVisible()
-          })
+          .poll(async () =>
+            reader.scroller.evaluate((el, y) => {
+              el.scrollBy(0, y)
+              return y < 0 ? el.scrollTop <= 1 : el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+            }, by),
+          )
           .toBe(true)
+      await expect(reader.text).toHaveAttribute('data-id', 'c003')
       await reader.page.keyboard.press('Escape')
     } else await reader.close.click()
 
     await expect(reader.analysis).toBeHidden()
     await expect(reader.folio).toHaveText(page ?? '')
     await expect(reader.sentence(id)).toBeInViewport()
+  })
+  test('滚动边界短拉回弹，松手跨章，滚轮和按键分别处理', async ({ app, page }) => {
+    const reader = await importBook(app)
+    await reader.turnBy('scroll')
+    await reader.goTo('c003')
+    const hint = reader.chapterPull
+    const edge = async (bottom: boolean) =>
+      expect
+        .poll(() =>
+          reader.scroller.evaluate((el, end) => {
+            el.scrollTop = end ? el.scrollHeight : 0
+            return end ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 1
+          }, bottom),
+        )
+        .toBe(true)
+    const touch = async (type: string, y: number) =>
+      reader.scroller.evaluate(
+        (el, { type, y }) => {
+          const e = new Event(type, { bubbles: true })
+          const point = { clientX: 100, clientY: y }
+          Object.assign(e, { touches: type === 'touchend' ? [] : [point], changedTouches: [point] })
+          el.dispatchEvent(e)
+        },
+        { type, y },
+      )
+    // 从正文中间滚到底部，属于同一串滚轮事件的尾段不能触发切章。
+    await reader.scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight / 2
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 }))
+      el.scrollTop = el.scrollHeight
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 }))
+    })
+    await expect(hint).toBeHidden()
+    await edge(true)
+    await touch('touchstart', 300)
+    await touch('touchmove', 265)
+    await expect(hint).toBeVisible()
+    await expect(hint).toHaveAttribute('data-edge', 'next')
+    await touch('touchend', 265)
+    await expect(hint).toBeHidden()
+    await expect(reader.text).toHaveAttribute('data-id', 'c003')
+    await touch('touchstart', 300)
+    await touch('touchmove', 200)
+    await expect(hint).toHaveAttribute('data-ready', '')
+    await touch('touchend', 200)
+    await expect(reader.text).toHaveAttribute('data-id', 'c004')
+    await edge(true)
+    await touch('touchstart', 300)
+    await touch('touchmove', 200)
+    await expect(hint).toBeHidden()
+    await touch('touchend', 200)
+    await expect(reader.text).toHaveAttribute('data-id', 'c004')
+    await edge(false)
+    await touch('touchstart', 200)
+    await touch('touchmove', 300)
+    await expect(hint).toHaveAttribute('data-edge', 'previous')
+    await touch('touchend', 300)
+    await expect(reader.text).toHaveAttribute('data-id', 'c003')
+    await expect.poll(() => reader.scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
+    await reader.scroller.dispatchEvent('wheel', { deltaY: 120 })
+    await expect(reader.text).toHaveAttribute('data-id', 'c004')
+    await edge(false)
+    await page.keyboard.press('PageUp')
+    await expect(reader.text).toHaveAttribute('data-id', 'c003')
+    await expect(hint).toBeHidden()
   })
   test('往回翻到上一章停在它的最后一页，再往后翻是下一章的开头', async ({ app, page }) => {
     const reader = await importBook(app)

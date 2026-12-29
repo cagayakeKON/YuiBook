@@ -20,6 +20,7 @@ import { PrepareLink } from '../prepare/index.ts'
 import { Correction, SoundPanel, useCorrectionRequest } from '../sound/index.ts'
 import { Bookmarks } from './Bookmarks.tsx'
 import { BriefAnalysis } from './BriefAnalysis.tsx'
+import { ChapterPull } from './ChapterPull.tsx'
 import { Contents, Preparing } from './Contents.tsx'
 import { sentenceOf, wordOf } from './dom.ts'
 import { FindInBook } from './FindInBook.tsx'
@@ -69,7 +70,7 @@ const Track = styled('div')({
   '&[data-still]': { transition: 'none' },
   '&:focus-visible': { outline: 'none' },
   // 安全区留在滚动容器外，书眉收起、按键翻屏后也不能让文字滚进系统栏。
-  '&[data-scroll]': { top: SAFE_TOP, bottom: SAFE_BOTTOM, right: 'var(--panel)', overflow: 'hidden auto', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
+  '&[data-scroll]': { top: SAFE_TOP, bottom: SAFE_BOTTOM, right: 'var(--panel)', overflow: 'hidden auto', overscrollBehaviorY: 'none', overflowAnchor: 'none', scrollbarWidth: 'none', transition: 'none' },
 })
 
 function Reader({ book, first }: { book: Book; first: Chapter }) {
@@ -471,7 +472,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
     ...(bookFace === 'sans' ? { '--reading-font': fonts.gothic } : {}),
     fontFamily: bookFont(book.lang),
   } as CSSProperties
-  const shared = { book, chapter, previous, next, plate, ruby, on, highlight, action: book.indexOf(actions?.id), actionTip: sentenceAction === 'actions' }
+  const shared = { book, chapter, plate, ruby, on, highlight, action: book.indexOf(actions?.id), actionTip: sentenceAction === 'actions' }
   const whole = <PrepareLink book={book} chapter={chapter} />
   const chosen = { word: open?.word ?? null, phrase: open?.phrase ?? null, span: open?.span, turn }
   const marks = markedWords(sentence, open)
@@ -508,6 +509,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
               <Flow {...shared} {...(withPlate && reserveTip ? { tip } : {})} runs={flow.runs} from={flow.from} to={flow.to} extra={flow.extra} measure={flow.measure} apart={flow.apart} tops={flow.tops} paged={paged} open={openIndex} word={marks?.[0] ?? null} until={marks?.[1] ?? null} />
             </StyledEngineProvider>
           </Track>
+          {!paged && <ChapterPull track={track} chapter={chapter.id} previous={flow.from === 0 ? previous : undefined} next={flow.to >= flow.runs.length ? next : undefined} blocked={!chapter.blocks || isOpen || !!pop || !!selection || !!actions || !!correcting || !!lookingUp} />}
         </PageFrame>
         <div style={uiFont}>
           <Announce role="status" lang={book.lang.code}>

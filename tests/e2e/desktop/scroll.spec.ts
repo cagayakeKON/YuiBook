@@ -1,3 +1,4 @@
+import { drawing, filler, makeEpub } from '@yuibook/importer/testing'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
 import { file, pairedBooks, resumeBook } from '../../files/rain.ts'
@@ -7,6 +8,32 @@ import { expect, test } from '../test.ts'
 
 /** 电脑上用鼠标滚轮读 1,500 句的长章。这里真的是鼠标和宽屏，不是拉宽了的平板（2026-12-26） */
 test.beforeEach(() => test.slow())
+test('行内插图能点击预览、滚轮放大和还原', async ({ app, page, services }) => {
+  const epub = makeEpub({ title: '雨の本', author: '某人', nav: [['雪の朝', 'p1.xhtml']], images: { 'letter.svg': drawing(48, 48, '#a64') }, pages: [`<h2>雪の朝</h2><p>この本はＹ<img src="letter.svg"/>ＩＢＡです。</p>${filler(40)}`] })
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file(epub))
+  await app.importing.submit.click()
+  const picture = app.reader.picture
+  await picture.inline.first().click()
+  const img = picture.dialog.getByRole('img')
+  await expect(img).toBeVisible()
+  await img.hover()
+  const width = await img.evaluate((el) => el.getBoundingClientRect().width)
+  await page.mouse.wheel(0, -300)
+  await expect.poll(() => img.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(width * 1.5)
+  await img.click()
+  await expect.poll(() => img.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(width)
+  await page.keyboard.press('Escape')
+  await expect(picture.dialog).toBeHidden()
+  await app.reader.word('c001-0002', 0).click()
+  await app.reader.explainAction.click()
+  await expect(app.reader.translation).toContainText('的译文。')
+  await expect(app.reader.translation.locator(picture.inline)).toBeVisible()
+  await expect(app.reader.translation).not.toContainText('IMG_')
+  expect(askedIn(services).flat().join('')).toContain('[[IMG_1]]')
+})
 const WIDE = { width: 1920, height: 960 }
 const NARROW = { width: 1440, height: 900 }
 

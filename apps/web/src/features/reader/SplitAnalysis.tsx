@@ -265,7 +265,7 @@ export function SplitAnalysis({ book, card, ex, turn, word, phrase, span, height
         )}
         <Pane data-typing={typing || undefined}>
           <Lead key={`lead ${fresh}`}>
-            <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
+            <Translation bookId={book.id} ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
           </Lead>
           <Study key={fresh} book={book} ex={ex} word={word} phrase={phrase} span={span} />
           {!typing && <SplitSteps book={book} s={ex.s} onStep={onStep} />}

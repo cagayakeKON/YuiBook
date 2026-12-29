@@ -5,11 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, type ChapterBlock, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, typeSize, wordColors } from '../../theme/index.ts'
-import { Annotated, BookText, Button } from '../../ui/index.ts'
+import { Annotated, BookText } from '../../ui/index.ts'
 import { slotsOf } from './buffer.ts'
 import { Figure, InlineImage } from './Figure.tsx'
 import type { Range, Run } from './runs.ts'
-import { reader } from './store.ts'
 
 /**
  * 正文。这里的字是普通的 span，不用 MUI 部件：一本书有几千个词，
@@ -48,7 +47,6 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& > [data-run] > hr, & > [data-measure-run] > hr': { border: 0, margin: 'calc(var(--line) * .5em) 0', textAlign: 'center', color: role('on-surface-variant'), '&::after': { content: '"＊　＊　＊"', fontSize: '.8em', lineHeight: 'calc(var(--line) / .8)' } },
   '& em': { fontStyle: 'normal', textEmphasis: 'filled sesame', textEmphasisPosition: 'over right' },
   '&:not([data-justify]) em': { fontStyle: 'italic', textEmphasis: 'none' },
-  '& > .turn': { display: 'flex', justifyContent: 'center', fontFamily: fonts.ui, padding: '2.4em 0 0', '&[data-start]': { justifyContent: 'start', padding: '1.2em 0 .35em', '--text-fg': role('on-surface-variant') } },
   '& > [data-run] > [data-style=heading]:has(+ figure), & > [data-measure-run] > [data-style=heading]:has(+ figure)': { marginBottom: '.25em', textWrap: 'balance' },
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
@@ -204,8 +202,6 @@ interface FlowProps {
   book: Book
   /** 一次只画一章 */
   chapter: Chapter
-  previous: Chapter | undefined
-  next: Chapter | undefined
   /** 最前面放着扉页 */
   plate: boolean
   /** 一页一页翻，不是往下滚 */
@@ -294,8 +290,7 @@ const Part = memo(function Part({ bookId, lang, run, runIndex, blocks, paged, ru
 /** 不在这一份里的，都当作没有，这一份就不用重画 */
 const within = (run: Run, sentence: number): number => (sentence >= run.first && sentence <= run.last ? sentence : -1)
 
-export const Flow = memo(function Flow({ book, chapter, previous, next, plate, paged, runs, from, to, extra, measure, apart = false, tops = NO_TOPS, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
-  const { t } = useTranslation('reader')
+export const Flow = memo(function Flow({ book, chapter, plate, paged, runs, from, to, extra, measure, apart = false, tops = NO_TOPS, ruby, on, open, word, until, action, actionTip, highlight, tip }: FlowProps) {
   const saved = useDataShallow((s) => savedWords(s, book.lang.code))
   const noted = useDataShallow((s) => notedSentences(s, book))
   const { blocks } = chapter
@@ -339,13 +334,6 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
   }
   return (
     <Root key={chapter.id} lang={book.lang} data-testid={ids.reader.text} data-id={chapter.id} data-justify={book.lang.justify ? '' : undefined} data-ruby={ruby ? 'on' : 'off'} data-scroll={paged ? undefined : ''}>
-      {!paged && (from === 0 || tops.length > 0) && previous && !plate && (
-        <div className="turn" data-start="">
-          <Button testId={ids.reader.previousChapter} variant="text" icon="chevronLeft" onClick={() => reader.turnTo(previous.id, 'end')}>
-            {t('previousChapter')}
-          </Button>
-        </div>
-      )}
       {slots.map(({ run, gap }) => (
         // 每一份认自己的编号：前面收走、补上几份时，画着的不重画
         <Fragment key={runs[run]?.key}>
@@ -355,13 +343,6 @@ export const Flow = memo(function Flow({ book, chapter, previous, next, plate, p
       ))}
       {measureIndices.map((idx) => renderPart(idx, true))}
       {tail > 0 && <div className="spacer" style={{ height: tail }} aria-hidden="true" />}
-      {!paged && next && blocks && to >= runs.length && (
-        <div className="turn">
-          <Button testId={ids.reader.nextChapter} variant="tonal" size="large" iconEnd="chevronRight" onClick={() => reader.turnTo(next.id, 'start')}>
-            {t('nextChapter')}
-          </Button>
-        </div>
-      )}
     </Root>
   )
 })

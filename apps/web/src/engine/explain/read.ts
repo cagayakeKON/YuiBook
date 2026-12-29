@@ -16,6 +16,23 @@ export interface Read {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const recordsIn = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isRecord) : [])
+function translationOf(source: string, value: unknown) {
+  const text = wordsIn(value)
+  if (!source.includes('\ufffc')) return text
+  const count = source.split('\ufffc').length - 1
+  const seen = new Set<number>()
+  // 纯文本出口显示图示，多图保留序号，允许翻译调整语序。
+  return text
+    .replace(/\[\[IMG_([^\]]*)\]\]|\ufffc/g, (_, id) => {
+      const n = Number(id)
+      if (!Number.isInteger(n) || n < 1 || n > count || seen.has(n)) return ''
+      seen.add(n)
+      return count === 1 ? '▧' : `▧[${n}]`
+    })
+    .replace(/\[\[IMG_[^\]]*\]?$/, '')
+    .trim()
+}
+
 export const wordsIn = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
 export const grammarId = (lang: string, title: string): string => `${lang}:${title.replace(/\s+/g, ' ').trim()}`
@@ -71,7 +88,7 @@ export function readExplained(text: string, lines: readonly Line[], lang: string
       {
         index,
         explained: {
-          translation: wordsIn(it.translation),
+          translation: translationOf(line.text, it.translation),
           words,
           phrases,
           structure: wordsIn(it.structure),

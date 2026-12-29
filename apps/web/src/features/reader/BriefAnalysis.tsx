@@ -111,7 +111,7 @@ export function BriefAnalysis({ book, ex, inline, track, onFallback, onEdit, onL
           <SplitBar book={book} s={ex.s} onListenOnce={onListenOnce} />
         </Grip>
         <Lead>
-          <Translation ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
+          <Translation bookId={book.id} ex={ex} lang={book.lang} Quote={Quote} Text={Text} onWrite={onEdit} extra={extra} />
         </Lead>
         <footer>
           <Button testId={ids.reader.expandAnalysis} iconEnd="chevronRight" onClick={() => reader.expand(true)}>
