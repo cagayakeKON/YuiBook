@@ -2,11 +2,10 @@
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { ids } from '../../apps/web/src/testids.ts'
-import { adb, adbHost, coldStart, ensureSerial, rootDir } from './helper.mjs'
+import { adb, adbHost, coldStart, ensureSerial, finishPicking, pkg, resumed, rootDir, tapSystem } from './helper.mjs'
 
 ensureSerial()
 const photo = '/sdcard/Pictures/YuiBookE2eLookup.jpg'
-const tree = '/data/local/tmp/yuibook-lookup-picker.xml'
 const id = ids.lookup
 const { device, page, by } = await coldStart({ clearData: true })
 
@@ -16,15 +15,7 @@ function scan() {
 
 async function choose() {
   await by(id.image).click()
-  await expect
-    .poll(
-      () =>
-        adb('dumpsys', 'activity', 'activities')
-          .split('\n')
-          .find((line) => line.includes('ResumedActivity')),
-      { timeout: 12000 },
-    )
-    .toMatch(/photopicker/i)
+  await expect.poll(resumed, { timeout: 12000 }).toMatch(/photopicker/i)
 }
 
 try {
@@ -36,28 +27,11 @@ try {
   await expect(by(id.home)).not.toContainText('名残')
   await choose()
   adb('input', 'keyevent', 'KEYCODE_BACK')
-  await expect
-    .poll(() =>
-      adb('dumpsys', 'activity', 'activities')
-        .split('\n')
-        .find((line) => line.includes('ResumedActivity')),
-    )
-    .toContain('app.yuibook.reader.e2e')
+  await expect.poll(resumed).toContain(pkg)
   await expect(by(id.imagePreview)).toHaveCount(0)
   await choose()
-  adb('uiautomator', 'dump', tree)
-  const xml = adb('cat', tree)
-  const cell = xml.match(/(?:resource-id="[^"]*:id\/icon_thumbnail"|content-desc="Photo taken[^"]*")[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  if (!cell) throw Error(`未找到照片缩略图 ${[...new Set(xml.match(/:id\/\w+/g))].join(',')}`)
-  const tap = (match) => {
-    const [x1, y1, x2, y2] = match.slice(1).map(Number)
-    adb('input', 'tap', String(Math.floor((x1 + x2) / 2)), String(Math.floor((y1 + y2) / 2)))
-  }
-  tap(cell)
-  // Android 16 的选择器在单选后也可能要求再点一次“完成”。
-  adb('uiautomator', 'dump', tree)
-  const done = adb('cat', tree).match(/text="(?:Done|完成|确定|Add|添加)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  if (done) tap(done)
+  await tapSystem(/resource-id="[^"]*:id\/icon_thumbnail"|content-desc="Photo taken[^"]*"/, { message: '选图界面里应有刚放进去的照片' })
+  await finishPicking()
   await expect(by(id.imageConfirm)).toBeEnabled({ timeout: 12000 })
   await expect
     .poll(() =>
@@ -95,7 +69,7 @@ try {
   await expect(by(id.history)).toHaveCount(1)
   console.log('Android 查询系统选图、取消、预览、真实软键盘与逐层返回通过')
 } finally {
-  adb('rm', '-f', tree, photo)
+  adb('rm', '-f', photo)
   scan()
   await device.close()
 }

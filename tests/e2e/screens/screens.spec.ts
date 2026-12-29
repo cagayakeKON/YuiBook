@@ -22,9 +22,15 @@ async function openRain(app: App) {
 
 /** 打开配录音的窗口。给了歌词就把录音和歌词都选上 */
 async function addRecording(app: App, words?: ReturnType<typeof lyrics>) {
+  const { sound } = app.reader
   await app.reader.openSound()
-  // 第二次来时已经配上了，就换一份
-  await app.reader.sound.replace.or(app.reader.sound.upload).click()
+  // 快捷面板只能上传。第二次来时已经配上了，就照用户的走法去“声音与朗读”里换一份
+  await expect(sound.upload.or(sound.voice('recording'))).toBeVisible()
+  if (await sound.upload.isVisible()) await sound.upload.click()
+  else {
+    await sound.settings.click()
+    await sound.replace.click()
+  }
   if (!words) return
   await app.recording.sound.setInputFiles(recording())
   await app.recording.lyrics.setInputFiles(words)
@@ -823,7 +829,16 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   addFavorite: { path: '/favorites', go: (app) => app.favorites.add.click() },
   tags: { path: '/favorites', go: (app) => app.favorites.menu('Tags') },
   lookup: { path: '/lookup', shot: true, fill: true },
-  lookupWord: { path: '/lookup', go: (app) => app.lookup.ask('瓜実顔'), shot: true, fill: true },
+  lookupWord: {
+    path: '/lookup',
+    go: async (app) => {
+      await app.lookup.ask('瓜実顔')
+      // 重音等词表到了才有。没到就截图，标签里会少一截
+      await expect(app.lookup.tags).toContainText('0·4')
+    },
+    shot: true,
+    fill: true,
+  },
   lookupPhrase: { path: '/lookup', go: (app) => app.lookup.openPreset('phrase') },
   lookupSentence: { path: '/lookup', go: (app) => app.lookup.openPreset('sentence') },
   lookupImage: { path: '/lookup', go: (app) => app.lookup.openPreset('image') },
@@ -887,6 +902,14 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
   },
 }
 
+/**
+ * 中文译文用设备上有的宋体，见 theme/tokens.ts 的 proseFont。装没装思源宋体，行高差一两个像素，右栏整块错开。
+ * 截图时一律用 Windows 自带的宋体，和 GitHub 的 Windows 机器一样，基准图才不随电脑变。
+ */
+const sameProseFont = () => {
+  document.fonts.add(new FontFace('Source Han Serif SC', 'local("SimSun")', { weight: '100 900' }))
+}
+
 /** 首页默认收起的选择面板也要独立检查；色板由 settingsLook 覆盖。 */
 async function settingsSheets(app: App, mode: 'light' | 'dark' | 'pseudo' | 'en') {
   if (!(await app.settings.phone.isVisible())) return
@@ -911,6 +934,7 @@ for (const [name, screen] of Object.entries(SCREENS))
   test(name, async ({ app, page }, info) => {
     // 要去服务器上做链接、注册，再重新打开几次
     if (name.startsWith('account')) test.slow()
+    if (screen.shot && info.project.use.browserName === 'chromium') await page.addInitScript(sameProseFont)
     const open = async (query: string) => {
       await app.start(screen.path + query)
       await screen.go?.(app)

@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { expect } from '@playwright/test'
-import { adb, adbHost, coldStart, ensureSerial, readSampleMp3Buffer } from './helper.mjs'
+import { adb, adbHost, coldStart, ensureSerial, playedPast, readSampleMp3Buffer } from './helper.mjs'
 
 const PORT = 18443
 const SERVER_URL = `http://127.0.0.1:${PORT}`
@@ -165,12 +165,10 @@ async function main() {
           },
           { url: SERVER_URL },
         )
-        await new Promise((r) => setTimeout(r, 1500))
-        const streamState = await page.evaluate(() => window.Capacitor.Plugins.YuiBookPlayer.getState())
+        const position = await playedPast(page, 0.2, '云端录音应边下边放，位置往前走')
         await page.evaluate(() => window.Capacitor.Plugins.YuiBookPlayer.pause())
         expect(mock.getStats().listenAuthOk).toBe(true)
-        expect(streamState.position).toBeGreaterThan(0.2)
-        console.log(`PASS  云端边下边听携带 Origin + x-yuibook-session 鉴权播放成功 (${streamState.position.toFixed(2)}s)`)
+        console.log(`PASS  云端边下边听携带 Origin + x-yuibook-session 鉴权播放成功 (${position.toFixed(2)}s)`)
 
         // 2. 发起后台分片下载 + 后台分片上传
         await page.evaluate(

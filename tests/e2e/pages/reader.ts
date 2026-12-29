@@ -695,6 +695,8 @@ export class Reader extends Base {
     save: this.get(ids.sound.save),
     remove: this.get(ids.sound.remove),
     correct: this.get(ids.sound.correct),
+    /** 快捷面板里去“声音与朗读”的入口 */
+    settings: this.get(ids.sound.settings),
   }
   /** 从声音面板打开别的窗口时，面板会先收起来，要看结果就再打开 */
   async showBar() {

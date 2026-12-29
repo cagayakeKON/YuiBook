@@ -1,23 +1,24 @@
 import { BOOKS, EVIL, JUMPING, PLAIN, SILENT, STRICT, SYNC } from '../../fakes/hosts.ts'
 import { expect, fill, openServer, SOON, signIn, test } from './world.ts'
 
+const HERE = new URL(BOOKS).host
 const AWAY = new URL(SYNC).host
 
 test('填错的当场说明，不联网；用不了的说得出原因；没有试成的不能保存，一直用原来的', async ({ app, net }) => {
   await net.start(STRICT)
   await openServer(app)
   await expect(app.server.now).toHaveAttribute('data-id', 'here')
-  await expect(app.server.now).toContainText('books.yui.test')
+  await expect(app.server.now).toContainText(HERE)
   await expect(app.server.reset).toHaveCount(0)
   for (const [address, state] of [
     ['', 'empty'],
-    ['http://sync.yui.test', 'scheme'],
-    ['ftp://sync.yui.test', 'scheme'],
+    [`http://${AWAY}`, 'scheme'],
+    [`ftp://${AWAY}`, 'scheme'],
     [`${SYNC}/api`, 'more'],
     [`${SYNC}?token=1`, 'more'],
     [`${SYNC}#code`, 'more'],
-    ['https://me:secret@sync.yui.test', 'more'],
-    ['https://*.yui.test', 'host'],
+    [`https://me:secret@${AWAY}`, 'more'],
+    [SYNC.replace('sync', '*'), 'host'],
   ] as const) {
     await fill(app, address)
     await expect(app.server.status, address).toHaveAttribute('data-state', 'idle')
@@ -52,10 +53,10 @@ test('填错的当场说明，不联网；用不了的说得出原因；没有�
   }
   await expect(app.server.now).toHaveAttribute('data-id', 'here')
   await app.server.cancel.click()
-  await expect(app.server.open).toContainText('books.yui.test')
+  await expect(app.server.open).toContainText(HERE)
   await app.reopen()
   await app.settings.go('account')
-  await expect(app.server.open).toContainText('books.yui.test')
+  await expect(app.server.open).toContainText(HERE)
 })
 
 test('一直没有回应的会停下来；改了地址，还没回来的就不算；取消以后什么都没有变', async ({ app, net }) => {
@@ -77,7 +78,7 @@ test('一直没有回应的会停下来；改了地址，还没回来的就不�
   await expect(app.server.status).toHaveAttribute('data-state', 'checking')
   await app.server.cancel.click()
   await expect(app.server.dialog).toBeHidden()
-  await expect(app.server.open).toContainText('books.yui.test')
+  await expect(app.server.open).toContainText(HERE)
 })
 
 test('只用键盘也能换；登录的地方看得到会发给谁；写法不同的同一个地址当作默认；退出、重开以后还记得', async ({ app, net }) => {
@@ -100,10 +101,10 @@ test('只用键盘也能换；登录的地方看得到会发给谁；写法不�
 
   await openServer(app)
   await expect(app.server.now).toHaveAttribute('data-id', SYNC)
-  await app.server.address.fill('https://books.yui.test:443/')
+  await app.server.address.fill(`${BOOKS}:443/`)
   await app.server.address.press('Enter')
   await expect(app.server.dialog).toBeHidden(SOON)
-  await expect(app.server.open).toContainText('books.yui.test')
+  await expect(app.server.open).toContainText(HERE)
   expect(net.to(SYNC, '/api/auth/sign-in').flatMap((s) => (s.method === 'POST' ? [s.status] : []))).toEqual([200])
   expect(net.to(BOOKS, '/api/auth/sign-in')).toEqual([])
 })

@@ -27,6 +27,8 @@ export class Lookup extends Base {
   readonly imageFile = this.file(ids.lookup.file)
   readonly result = this.get(ids.lookup.result)
   readonly meaning = this.get(ids.lookup.meaning)
+  /** 词性和重音。重音要等词表下载好才有 */
+  readonly tags = this.result.getByTestId(ids.word.tags)
   readonly error = this.get(ids.lookup.error)
   readonly retry = this.get(ids.lookup.retry)
   readonly write = this.get(ids.lookup.write)

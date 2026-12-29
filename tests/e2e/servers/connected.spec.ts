@@ -125,7 +125,7 @@ test('在 B 上，设备、录音、断网时的阅读都和平时一样；缓�
   const kept = await other.page.evaluate(() => JSON.stringify({ ...localStorage }))
   expect(kept).toContain(SYNC)
   expect(kept).not.toMatch(/password|token/i)
-  expect(net.to(SYNC, '/api/sync/push').some((s) => s.body.includes('sync.yui.test'))).toBe(false)
+  expect(net.to(SYNC, '/api/sync/push').some((s) => s.body.includes(new URL(SYNC).host))).toBe(false)
 })
 
 /** 记下应用开的播放器，看它从哪里放、有没有真的往前走 */

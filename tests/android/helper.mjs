@@ -52,7 +52,9 @@ export async function coldStart(options = { clearData: false }) {
 
 /** 也可连接由系统通知启动的应用，避免测试再发一次启动 Intent。 */
 export async function attachApp() {
-  const devices = await _android.devices({ omitDriverInstall: true })
+  // adb 自己认 ANDROID_ADB_SERVER_PORT，Playwright 不认。传过去，两边才连到同一个 adb
+  const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || undefined
+  const devices = await _android.devices({ omitDriverInstall: true, port })
   const device = devices.find((item) => item.serial() === serial)
   // 同时连着其他设备时，释放本次枚举产生的多余连接，否则测试完成后 Node 仍在等 ADB。
   await Promise.all(devices.filter((item) => item !== device).map((item) => item.close()))
@@ -68,6 +70,79 @@ export async function attachApp() {
     await device.close()
     throw e
   }
+}
+
+const layout = '/data/local/tmp/yuibook-e2e-layout.xml'
+/** 系统界面当前的控件，一个一项。界面在动时 uiautomator 会读不出来，当作还没有 */
+function systemNodes() {
+  try {
+    return adb(`rm -f ${layout}; uiautomator dump ${layout} >/dev/null 2>&1; cat ${layout} 2>/dev/null; rm -f ${layout}`).split('<node ').slice(1)
+  } catch {
+    return []
+  }
+}
+/** 控件的中心点，没有就是 undefined。match 是对单个控件的正则，或者从全部控件里挑一个的函数 */
+export function systemSpot(match) {
+  const nodes = systemNodes()
+  const node = typeof match === 'function' ? match(nodes) : nodes.find((node) => match.test(node))
+  const box = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+  if (!box) return
+  const [left, top, right, bottom] = box.slice(1).map(Number)
+  return [left + right, top + bottom].map((sum) => String(Math.floor(sum / 2)))
+}
+/**
+ * 点系统界面（通知栏、选图）里的控件。它比应用慢，还有展开的动画：
+ * 一直读到控件出现，并且连着两次在同一个位置才点。只读一次会读到空的，或者点偏
+ */
+export async function tapSystem(match, { timeout = 35000, message = `系统界面里找不到 ${match}`, before } = {}) {
+  let spot
+  await expect
+    .poll(
+      () => {
+        before?.()
+        const last = spot?.join()
+        spot = systemSpot(match)
+        return spot !== undefined && spot.join() === last
+      },
+      { timeout, message },
+    )
+    .toBe(true)
+  adb('input', 'tap', ...spot)
+}
+
+/** 正在前台的界面，写着包名 */
+export const resumed = () =>
+  adb('dumpsys', 'activity', 'activities')
+    .split('\n')
+    .find((line) => line.includes('ResumedActivity')) ?? ''
+/** 在系统选图里点了照片以后。有的样式直接返回，有的还要点一次“完成”，同一台模拟器也会变。点到回应用为止 */
+export const finishPicking = () =>
+  expect
+    .poll(
+      () => {
+        if (resumed().includes(pkg)) return true
+        const done = systemSpot(/text="(?:Done|完成|确定|Add|添加)"/)
+        if (done) adb('input', 'tap', ...done)
+        return false
+      },
+      { timeout: 20000, message: '选好照片后应回到应用' },
+    )
+    .toBe(true)
+
+export const playerState = (page) => page.evaluate(() => window.Capacitor.Plugins.YuiBookPlayer.getState())
+/** 等声音真的往前走，返回放到的位置。慢的模拟器出声晚，不按固定的时间去查 */
+export async function playedPast(page, seconds, message) {
+  let position = 0
+  await expect
+    .poll(
+      async () => {
+        position = (await playerState(page)).position
+        return position
+      },
+      { timeout: 15000, message },
+    )
+    .toBeGreaterThan(seconds)
+  return position
 }
 
 export function makeWavBase64(durationSec = 1.0, sampleRate = 24000, freqHz = 440) {

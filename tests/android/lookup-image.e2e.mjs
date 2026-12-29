@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { ids } from '../../apps/web/src/testids.ts'
-import { adb, adbHost, coldStart, ensureSerial, pkg, rootDir } from './helper.mjs'
+import { adb, adbHost, coldStart, ensureSerial, finishPicking, pkg, rootDir } from './helper.mjs'
 
 const fixture = 'YuiBook-E2E-' + Date.now() + '.webp'
 const path = '/sdcard/Pictures/' + fixture
@@ -84,6 +84,7 @@ async function main() {
         .toBe(true)
       if (!point || !onlyFixture() || !/PhotoPicker|photopicker/.test(focus())) throw new Error('未找到本轮测试图片')
       adb('input', 'tap', ...point.map(String))
+      await finishPicking()
       await expect(preview).toBeVisible({ timeout: 20000 })
       await expect(by(ids.lookup.imageConfirm)).toBeEnabled()
       await expect(by(ids.lookup.history)).toHaveCount(0)

@@ -96,4 +96,6 @@ GitHub 的“最新 Release”始终是客户端 Release，安卓靠它找 APK�
 
 失败时创建或更新 GitHub Issue，附上版本、失败环节、脱敏原因、源码位置和运行链接。可用的失败截图保留 7 天。不会将原始日志复制到公开 Issue，不回退线上版本，也不阻止后续修复。
 
+安卓任务失败时另存设备日志 `failure-android-*`，保留 7 天。2026-12-29 起模拟器用四核和 4 GB 内存，默认的两核跑软件画图时系统界面会反复无响应。软件画图还会让模拟器自己退出，处理办法见[测试规范](测试规范.md#模拟器自己退出)。
+
 维护规则后从仓库根目录执行 `python -X utf8 -m unittest discover -s scripts/ci -p "test_*.py"`、`pnpm check` 和 `actionlint`。更多本机测试入口见[测试规范](测试规范.md)。

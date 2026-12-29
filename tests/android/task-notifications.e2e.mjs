@@ -2,30 +2,22 @@
 import { createServer } from 'node:http'
 import { expect } from '@playwright/test'
 import { ids } from '../../apps/web/src/testids.ts'
-import { adb, adbReverse, attachApp, coldStart, ensureSerial, mainActivity, pkg } from './helper.mjs'
+import { adb, adbReverse, attachApp, coldStart, ensureSerial, mainActivity, pkg, tapSystem } from './helper.mjs'
 
 ensureSerial()
 const home = () => adb('input', 'keyevent', 'KEYCODE_HOME')
-async function tapNotification(title) {
-  let bounds
-  await expect
-    .poll(
-      () => {
-        adb('cmd', 'statusbar', 'expand-notifications')
-        const node = adb('uiautomator dump /data/local/tmp/yuibook-notification.xml && cat /data/local/tmp/yuibook-notification.xml')
-          .split('<node ')
-          .find((part) => part.includes(`text="${title}"`))
-        bounds = node
-          ?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-          ?.slice(1)
-          .map(Number)
-        return bounds
-      },
-      { timeout: 35000, message: `找不到系统通知 ${title}` },
-    )
-    .toBeDefined()
-  const [left, top, right, bottom] = bounds
-  adb('input', 'tap', String(Math.floor((left + right) / 2)), String(Math.floor((top + bottom) / 2)))
+/**
+ * 点写着 name 的那条通知的标题。任务名可能在最上面的小标题行，通知展开时点那一行只会收起，不会打开；
+ * 排在最前的通知会自动展开，所以不能直接点任务名
+ */
+const titleOf = (name) => (nodes) => {
+  const at = nodes.findIndex((node) => node.includes(`text="${name}"`))
+  if (at < 0) return
+  const row = nodes.slice(0, at + 1).findLastIndex((node) => node.includes('expandableNotificationRow'))
+  return nodes.slice(row).find((node) => node.includes('resource-id="android:id/title"'))
+}
+async function tapNotification(name) {
+  await tapSystem(titleOf(name), { message: `找不到系统通知 ${name}`, before: () => adb('cmd', 'statusbar', 'expand-notifications') })
   // 等系统收起通知栏，再做下一次点击或返回，避免手势被通知栏消费。
   await expect.poll(() => adb('dumpsys window | grep mCurrentFocus'), { timeout: 30000 }).toContain(pkg)
 }
@@ -101,7 +93,6 @@ try {
   }
 } finally {
   adb('cmd', 'statusbar', 'collapse')
-  adb('rm', '-f', '/data/local/tmp/yuibook-notification.xml')
   await session?.device.close()
   adb('am', 'force-stop', pkg)
 }

@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ids } from '@yuibook/web/src/testids.ts'
+import { EVIL } from '../fakes/hosts.ts'
 import { rain } from '../files/rain.ts'
 import { lyrics } from '../files/recording.ts'
 import { expect, SOON, test } from './world.ts'
@@ -89,7 +90,7 @@ test('不见了的、空的、坏的和太大的文件都说得出原因，书�
   await expect(app.importing.submit).toBeDisabled()
   await app.importing.cancel.click()
   await expect(app.importing.dialog).toBeHidden()
-  await device.again(put('程序.exe', 'MZ'), 'https://evil.other.test/book.epub', '\\\\?\\C:\\Windows\\win.ini', '--yuibook=evil')
+  await device.again(put('程序.exe', 'MZ'), `${EVIL}/book.epub`, '\\\\?\\C:\\Windows\\win.ini', '--yuibook=evil')
   await device.page.waitForTimeout(500)
   await expect(app.importing.dialog).toBeHidden()
   await expect(app.get(ids.app.openFile)).toBeHidden()

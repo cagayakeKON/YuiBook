@@ -2,6 +2,7 @@ package app.yuibook.reader.player
 
 import android.content.ComponentName
 import android.net.Uri
+import android.os.Looper
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
@@ -63,7 +64,8 @@ class PlayerPlugin : Plugin() {
             return
         }
         val token = SessionToken(context, ComponentName(context, YuiBookPlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        // 插件方法跑在 Capacitor 自己的线程上，界面销毁跑在主线程。控制器只认创建时指定的线程，不写明就会在销毁时崩溃
+        val future = MediaController.Builder(context, token).setApplicationLooper(Looper.getMainLooper()).buildAsync()
         controllerFuture = future
         future.addListener(
             {
