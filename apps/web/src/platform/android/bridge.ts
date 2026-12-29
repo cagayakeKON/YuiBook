@@ -17,8 +17,9 @@ export interface ListenerHandle {
 export interface YuiBookNativePlugin {
   pickLookupImage?(): Promise<{ uri?: string }>
   saveFile(options: { name: string; content: string; mimeType: string }): Promise<{ saved: boolean; fileName: string; uri: string; downloaded?: boolean; cancelled?: boolean }>
+  readerTurnHandled?(options: { session: number; ticket: number }): Promise<void>
   setReaderVolume?(options: { session: number; enabled: boolean }): Promise<void>
-  addListener?(name: 'readerTurn', listener: (event: { session: number; delta: number }) => void): ListenerHandle | Promise<ListenerHandle>
+  addListener?(name: 'readerTurn', listener: (event: { session: number; delta: number; ticket: number }) => void): ListenerHandle | Promise<ListenerHandle>
   getLayoutMetrics?(): Promise<Record<string, unknown>>
   setSystemBarStyle?(options: { dark: boolean; background?: string }): Promise<void>
   setReaderImmersive?(options: { hidden: boolean }): Promise<void>
@@ -71,7 +72,9 @@ export function bindReaderVolume(session: number, turn: (delta: number) => void)
   const remove = (h: ListenerHandle) => void Promise.resolve(h.remove()).catch(() => undefined)
   void Promise.resolve(
     plugin.addListener('readerTurn', (event) => {
-      if (active && enabled && event.session === session && Math.abs(event.delta) === 1) turn(event.delta)
+      if (!active || !enabled || event.session !== session || Math.abs(event.delta) !== 1) return
+      turn(event.delta)
+      void plugin.readerTurnHandled?.({ session, ticket: event.ticket }).catch(() => undefined)
     }),
   )
     .then((handle) => {

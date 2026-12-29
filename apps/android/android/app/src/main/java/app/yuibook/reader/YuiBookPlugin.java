@@ -85,10 +85,21 @@ public class YuiBookPlugin extends Plugin {
         });
     }
 
-    void turnPage(long session, int delta) {
+    @PluginMethod
+    public void readerTurnHandled(PluginCall call) {
+        if (getActivity() instanceof MainActivity activity) {
+            long session = call.getLong("session", 0L);
+            long ticket = call.getLong("ticket", 0L);
+            activity.runOnUiThread(() -> activity.turnHandled(session, ticket));
+        }
+        call.resolve();
+    }
+
+    void turnPage(long session, int delta, long ticket) {
         JSObject data = new JSObject();
         data.put("session", session);
         data.put("delta", delta);
+        data.put("ticket", ticket);
         notifyListeners("readerTurn", data);
     }
 

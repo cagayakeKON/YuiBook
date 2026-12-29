@@ -19,7 +19,8 @@ afterEach(() => {
 describe('安卓原生桥接', () => {
   test('仅转发当前会话的音量键，卸载时解除接管', async () => {
     const state = vi.fn().mockResolvedValue(undefined)
-    let emit: (event: { session: number; delta: number }) => void = () => undefined
+    const handled = vi.fn().mockResolvedValue(undefined)
+    let emit: (event: { session: number; delta: number; ticket: number }) => void = () => undefined
     const remove = vi.fn()
     setWindow({
       getPlatform: () => 'android',
@@ -27,6 +28,7 @@ describe('安卓原生桥接', () => {
         YuiBook: {
           saveFile: vi.fn(),
           setReaderVolume: state,
+          readerTurnHandled: handled,
           addListener: (_, listener) => {
             emit = listener
             return { remove }
@@ -38,11 +40,12 @@ describe('安卓原生桥接', () => {
     const binding = bindReaderVolume(71, turn)
     binding?.update(true)
     await Promise.resolve()
-    emit({ session: 70, delta: 1 })
-    emit({ session: 71, delta: -1 })
+    emit({ ticket: 8, session: 70, delta: 1 })
+    emit({ ticket: 8, session: 71, delta: -1 })
     binding?.update(false)
-    emit({ session: 71, delta: 1 })
+    emit({ ticket: 8, session: 71, delta: 1 })
     binding?.dispose()
+    expect(handled).toHaveBeenCalledExactlyOnceWith({ session: 71, ticket: 8 })
     expect(turn.mock.calls).toEqual([[-1]])
     expect(state).toHaveBeenCalledWith({ session: 71, enabled: true })
     expect(state).toHaveBeenLastCalledWith({ session: 71, enabled: false })

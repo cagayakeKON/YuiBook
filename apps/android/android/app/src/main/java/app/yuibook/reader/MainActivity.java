@@ -6,6 +6,9 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -50,14 +53,45 @@ public class MainActivity extends BridgeActivity {
     private YuiBookPlugin readerPlugin;
     private long readerSession;
 
+    private final Handler volumeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable repeatTurn = this::repeatTurn;
+
+    private boolean canTurn() {
+        int width = getResources().getConfiguration().smallestScreenWidthDp;
+        return readerPlugin != null && width > 0 && width < 600 && hasWindowFocus() &&
+            !lastImeVisible && !YuiBookPlaybackService.ownsVolume();
+    }
+
+    private void stopTurns() {
+        volumeHandler.removeCallbacks(repeatTurn);
+        volumeKeys.stop();
+    }
+
+    void turnHandled(long session, long ticket) {
+        if (session != readerSession) return;
+        long delay = volumeKeys.acknowledge(ticket, SystemClock.uptimeMillis());
+        if (delay >= 0) volumeHandler.postDelayed(repeatTurn, delay);
+    }
+
+    private void repeatTurn() {
+        int delta = volumeKeys.direction();
+        if (delta == 0 || !canTurn()) {
+            stopTurns();
+            return;
+        }
+        readerPlugin.turnPage(readerSession, delta, volumeKeys.advance(SystemClock.uptimeMillis()));
+    }
+
     void setReaderVolume(long session, boolean enabled, YuiBookPlugin plugin) {
         if (!enabled && readerSession != session) return;
+        if (!enabled || readerSession != session) stopTurns();
         readerSession = session;
         readerPlugin = enabled ? plugin : null;
     }
 
     @Override
     public void onPause() {
+        stopTurns();
         readerPlugin = null;
         super.onPause();
     }
@@ -67,14 +101,19 @@ public class MainActivity extends BridgeActivity {
         boolean minus = event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN;
         if (!minus && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP) return super.dispatchKeyEvent(event);
         if (event.getAction() == KeyEvent.ACTION_UP) {
-            if (volumeKeys.up(minus)) return true;
+            if (volumeKeys.up(minus)) {
+                if (volumeKeys.direction() == 0) volumeHandler.removeCallbacks(repeatTurn);
+                return true;
+            }
         } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            int width = getResources().getConfiguration().smallestScreenWidthDp;
-            boolean enabled = readerPlugin != null && width > 0 && width < 600 && hasWindowFocus() &&
-                !lastImeVisible && !event.isCanceled() && !YuiBookPlaybackService.ownsVolume();
+            boolean enabled = !event.isCanceled() && canTurn();
+            if (!enabled) stopTurns();
             int delta = volumeKeys.down(minus, event.getRepeatCount() > 0, enabled);
             if (delta != ReaderVolumeKeys.SYSTEM) {
-                if (delta != 0 && readerPlugin != null) readerPlugin.turnPage(readerSession, delta);
+                if (delta != 0 && readerPlugin != null) {
+                    stopTurns();
+                    readerPlugin.turnPage(readerSession, delta, volumeKeys.start(delta, SystemClock.uptimeMillis()));
+                }
                 return true;
             }
         }
@@ -187,6 +226,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) stopTurns();
         if (hasFocus && readerImmersive) setReaderImmersive(true);
     }
 
