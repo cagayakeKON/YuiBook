@@ -188,8 +188,7 @@ test('默认播放条随播放出现，暂停后自动收起，常驻模式可�
   await r.settings.bar('always').click()
   await r.settings.close.click()
   await expect(r.sound.bar).toHaveAttribute('data-state', 'paused')
-  if (await r.barCollapse.isVisible()) await r.barCollapse.click()
-  else await r.barToggle.click()
+  await r.barToggle.click()
   await expect(r.sound.bar).toBeHidden()
 })
 

@@ -437,7 +437,6 @@ export const ids = {
     barMode: 'reader-bar-mode-option',
     quickPause: 'reader-quick-pause',
     barToggle: 'reader-bar-toggle',
-    barCollapse: 'reader-bar-collapse',
     sheetHandle: 'reader-sheet-handle',
     sentencePrevious: 'reader-sentence-previous',
     sentenceNext: 'reader-sentence-next',

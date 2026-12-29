@@ -309,7 +309,6 @@ export class Reader extends Base {
   readonly nextSentence = this.get(ids.reader.sentenceNext)
   readonly previousSentence = this.get(ids.reader.sentencePrevious)
   readonly barToggle = this.get(ids.reader.barToggle)
-  readonly barCollapse = this.get(ids.reader.barCollapse)
   readonly quickPause = this.get(ids.reader.quickPause)
   async seeDetails(sentence: string, n = 0) {
     await this.word(sentence, n).click()

@@ -69,7 +69,7 @@ const Bar = styled('div')(({ theme }) => ({
   '[data-tall] > &': {
     // 上面一行只有时间轴，两头是时间；收起在下面一行的左边，离时间轴的末尾远，不会点错
     display: 'grid',
-    gridTemplateColumns: 'minmax(max-content,1fr) auto minmax(max-content,1fr)',
+    gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)',
     gap: 0,
     height: 'auto',
     padding: '0 10px 6px',
@@ -77,7 +77,7 @@ const Bar = styled('div')(({ theme }) => ({
     '& > .seek': { gridArea: '1/1/2/-1', display: 'flex', alignItems: 'center', gap: 10, height: 44, padding: '0 8px', '& > .total': { display: 'block' } },
     '& > .lead': { gridArea: '2/1' },
     '& > .controls': { gridArea: '2/2' },
-    '& > .options': { gridArea: '2/3', justifySelf: 'end' },
+    '& > .options': { gridArea: '2/3', justifySelf: 'end', maxWidth: '100%', minWidth: 0, '& > .source': { minWidth: 0, paddingInline: 4 } },
   },
 }))
 const Controls = styled('div')({
@@ -126,7 +126,7 @@ interface PlayerBarProps {
   onPlay(index: number): void
 }
 export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, entering, quiet, compact, onToggle, onPlay }: PlayerBarProps) {
-  const { t } = useTranslation(['sound', 'player', 'common', 'reader'])
+  const { t } = useTranslation(['sound', 'player', 'common'])
   const { rate, loop, gap } = useSettings()
   const panel = useReader((s) => s.pop === 'sound')
   const [later] = useState(entering)
@@ -178,12 +178,7 @@ export function PlayerBar({ book, chapter, layout, at, playing, onCollapse, ente
       style={{ '--margin': `${barMargin(layout)}px` } as CSSProperties}
     >
       <Bar>
-        {!layout.side && (
-          <Options className="lead">
-            {!compact && <IconButton testId={ids.reader.barCollapse} icon="chevronDown" label={t('reader:bar.collapse')} size="medium" onClick={onCollapse} />}
-            {speed}
-          </Options>
-        )}
+        {!layout.side && speed && <Options className="lead">{speed}</Options>}
         <Controls className="controls">
           <IconButton className="skip" testId={ids.sound.previous} size="medium" icon="previous" label={t('player:previous')} hint={t('previous')} onClick={() => step(-1)} />
           <PlayButton
