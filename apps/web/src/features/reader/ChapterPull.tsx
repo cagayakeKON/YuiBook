@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../data/index.ts'
 import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
-import { fonts, role, SAFE_BOTTOM, SAFE_TOP } from '../../theme/index.ts'
+import { fonts, radius, role, SAFE_BOTTOM, SAFE_TOP } from '../../theme/index.ts'
+import { size } from './look.ts'
 import { reader } from './store.ts'
 
 const DISTANCE = 72
@@ -25,7 +26,7 @@ const Hint = styled('div')({
   '&[data-show]': { opacity: 1, visibility: 'visible', transform: 'translateY(var(--offset))', transition: 'none' },
   '@media (prefers-reduced-motion: no-preference)': { transition: 'transform 200ms ease-out, opacity 160ms, visibility 200ms' },
   '@media (prefers-reduced-motion: reduce)': { transform: 'none', '&[data-show]': { transform: 'none' } },
-  '& > div': { display: 'none', alignItems: 'center', gap: 10, maxWidth: '85%', padding: '10px 16px', borderRadius: 24, background: role('surface'), color: role('primary'), fontFamily: fonts.ui, fontSize: 14, boxShadow: '0 2px 14px #0002' },
+  '& > div': { display: 'none', alignItems: 'center', gap: 10, maxWidth: '85%', padding: '10px 16px', borderRadius: radius.outer, background: role('surface'), color: role('primary'), fontFamily: fonts.ui, fontSize: size(14), boxShadow: '0 2px 14px #0002' },
   '&[data-edge="next"] .next, &[data-edge="previous"] .previous': { display: 'flex' },
   '& b': { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: role('on-surface') },
   '& span': { flex: 'none' },
