@@ -10,6 +10,33 @@ import { adb, coldStart, ensureSerial, mainActivity, pkg } from './helper.mjs'
 const serviceRunning = () => adb('dumpsys', 'activity', 'services', pkg).includes('YuiBookPlaybackService')
 const mediaSessionActive = () => adb('dumpsys', 'media_session').includes(pkg)
 
+// 保持真实按下状态，不用连续短按代替。只旁听桥接事件，回执完全由应用发送。
+function hold(key, ms) {
+  adb('input', 'keyevent', '--duration', String(ms), key)
+}
+
+async function heldTurns(page, delta, ms) {
+  const probe = await page.evaluateHandle(async () => {
+    const events = []
+    const listener = await window.Capacitor.Plugins.YuiBook.addListener('readerTurn', (event) => {
+      events.push({ delta: event.delta, time: performance.now() })
+    })
+    return { events, listener }
+  })
+  try {
+    hold(delta > 0 ? 'KEYCODE_VOLUME_DOWN' : 'KEYCODE_VOLUME_UP', ms)
+    const events = await probe.evaluate((p) => p.events)
+    expect(events.length).toBeGreaterThan(1)
+    expect(events.every((e) => e.delta === delta)).toBe(true)
+    await page.waitForTimeout(450)
+    expect(await probe.evaluate((p) => p.events.length)).toBe(events.length)
+    return events.map((e) => e.time - events[0].time)
+  } finally {
+    await probe.evaluate((p) => p.listener.remove())
+    await probe.dispose()
+  }
+}
+
 async function volumeFlow() {
   const { device, page, by } = await coldStart({ clearData: true })
   const volume = () => Number(adb('cmd', 'media_session', 'volume', '--stream', '3', '--get').match(/volume is (\d+)/)?.[1])
@@ -27,7 +54,7 @@ async function volumeFlow() {
     const height = await page.evaluate(() => innerHeight)
     await page.waitForTimeout(500)
     const start = await top()
-    // 长按命令返回时平滑滚动可能已结束，直接记录第一次滚动事件的位置。
+    // 短按只翻一页，并核对第一次滚动就已到位。
     const scroll = await track.evaluateHandle((el) => {
       const seen = { first: null }
       el.addEventListener(
@@ -39,7 +66,7 @@ async function volumeFlow() {
       )
       return seen
     })
-    adb('input', 'keyevent', '--longpress', 'KEYCODE_VOLUME_DOWN')
+    down()
     await expect.poll(top).toBeGreaterThan(start + height * 0.7)
     await expect.poll(() => scroll.evaluate((seen) => seen.first)).toBeGreaterThan(start + height * 0.7)
     expect(await top()).toBeLessThan(start + height * 0.9)
@@ -47,13 +74,18 @@ async function volumeFlow() {
     up()
     await expect.poll(top).toBeLessThan(start + 5)
     expect(volume()).toBe(original)
-    console.log('PASS  竖屏音量减长按只前进一次，音量加退回，系统音量保持不变')
+    console.log('PASS  竖屏音量键短按只翻一页，系统音量保持不变')
+    await heldTurns(page, 1, 800)
+    expect(await top()).toBeGreaterThan(start + height * 1.4)
+    await heldTurns(page, -1, 950)
+    await expect.poll(top).toBeLessThan(start + 5)
+    expect(volume()).toBe(original)
+    console.log('PASS  竖屏长按双向连翻，松开即停')
     await by(ids.reader.barToggle).click()
     await pause()
     await expect(reader).toHaveAttribute('data-playback', 'playing')
     await expect.poll(() => page.evaluate(async () => (await window.Capacitor.Plugins.YuiBookPlayer.getState()).playing), { timeout: 15000 }).toBe(true)
-    if (original > 0) down()
-    else up()
+    hold(original > 0 ? 'KEYCODE_VOLUME_DOWN' : 'KEYCODE_VOLUME_UP', 800)
     await expect.poll(volume).not.toBe(original)
     await pause()
     await expect(reader).toHaveAttribute('data-playback', 'paused')
@@ -104,6 +136,23 @@ async function volumeFlow() {
     expect(await transitions.jsonValue()).not.toContain('transform')
     expect(volume()).toBe(after)
     console.log('PASS  横屏分页前进和后退')
+    const times = await heldTurns(page, 1, 3200)
+    expect(times[1]).toBeGreaterThan(250)
+    const medianGap = (from, to) => {
+      const gaps = times
+        .slice(1)
+        .flatMap((t, i) => (times[i] >= from && times[i] < to ? [t - times[i]] : []))
+        .sort((a, b) => a - b)
+      expect(gaps.length).toBeGreaterThanOrEqual(2)
+      return gaps[Math.floor(gaps.length / 2)]
+    }
+    const slow = medianGap(250, 1000)
+    const medium = medianGap(1000, 2000)
+    const fast = medianGap(2000, 3100)
+    console.log('长按翻页间隔（毫秒）', { slow, medium, fast })
+    expect(slow).toBeGreaterThan(medium)
+    expect(medium).toBeGreaterThan(fast)
+    expect(volume()).toBe(after)
   } finally {
     adb('wm', 'user-rotation', 'free')
     if (Number.isFinite(original)) adb('cmd', 'media_session', 'volume', '--stream', '3', '--set', String(original))

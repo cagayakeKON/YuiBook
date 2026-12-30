@@ -8,7 +8,9 @@ import { fonts, radius, role, SAFE_BOTTOM, SAFE_TOP } from '../../theme/index.ts
 import { size } from './look.ts'
 import { reader } from './store.ts'
 
-const DISTANCE = 72
+const TOUCH_HINT = 32
+const TOUCH_DISTANCE = 140
+const WHEEL_DISTANCE = 72
 const REST = 180
 const Hint = styled('div')({
   position: 'absolute',
@@ -63,18 +65,21 @@ export function ChapterPull({ track, chapter, previous, next, blocked }: Props) 
     const draw = (dy: number) => {
       distance = dy
       const amount = Math.abs(dy)
+      const threshold = wheel ? WHEEL_DISTANCE : TOUCH_DISTANCE
+      const progress = Math.min(1, amount / threshold)
       el.dataset.edge = dy < 0 ? 'previous' : 'next'
       el.toggleAttribute('data-wheel', wheel)
-      el.toggleAttribute('data-ready', amount >= DISTANCE)
-      el.style.setProperty('--progress', `${Math.min(100, (100 * amount) / DISTANCE)}%`)
-      el.style.setProperty('--offset', `${Math.sign(dy) * Math.max(-8, 24 - amount / 3)}px`)
-      el.toggleAttribute('data-show', amount >= 12)
+      el.toggleAttribute('data-ready', amount >= threshold)
+      el.style.setProperty('--progress', `${100 * progress}%`)
+      el.style.setProperty('--offset', `${Math.sign(dy) * 24 * (1 - progress)}px`)
+      el.toggleAttribute('data-show', amount >= (wheel ? 12 : TOUCH_HINT))
     }
     const finish = () => {
       const dir = distance
+      const threshold = wheel ? WHEEL_DISTANCE : TOUCH_DISTANCE
       const target = dir < 0 ? before : after
       reset()
-      if (turned || Math.abs(dir) < DISTANCE || !target || target === chapter || !edge(dir) || getSelection()?.isCollapsed === false) return
+      if (turned || Math.abs(dir) < threshold || !target || target === chapter || !edge(dir) || getSelection()?.isCollapsed === false) return
       turned = true
       reader.turnTo(target, dir < 0 ? 'end' : 'start')
     }
@@ -93,8 +98,13 @@ export function ChapterPull({ track, chapter, previous, next, blocked }: Props) 
       if (Math.abs(origin.x - p.clientX) > Math.abs(dy) || !edge(dy)) return reset()
       draw(dy)
     }
-    const end = () => {
-      if (origin) finish()
+    const end = (e: TouchEvent) => {
+      if (!origin) return
+      // 最后一小段回拉可能没有单独的 touchmove，以松手位置为准。
+      const p = e.changedTouches[0]
+      if (!p || Math.sign(origin.y - p.clientY) !== Math.sign(distance)) return reset()
+      distance = origin.y - p.clientY
+      finish()
     }
     // 一串滚轮事件必须从边界开始，滚到边界的惯性尾段不计。切章后沿用时间戳。
     const roll = (e: WheelEvent) => {

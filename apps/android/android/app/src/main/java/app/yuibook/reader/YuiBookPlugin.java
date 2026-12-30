@@ -89,7 +89,8 @@ public class YuiBookPlugin extends Plugin {
     public void readerTurnHandled(PluginCall call) {
         if (getActivity() instanceof MainActivity activity) {
             long session = call.getLong("session", 0L);
-            long ticket = call.getLong("ticket", 0L);
+            // Android JSON stores small tickets as Integer, which PluginCall.getLong ignores.
+            long ticket = call.getData().optLong("ticket", -1L);
             activity.runOnUiThread(() -> activity.turnHandled(session, ticket));
         }
         call.resolve();
