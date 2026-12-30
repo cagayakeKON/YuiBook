@@ -51,7 +51,10 @@ export interface MarkedText {
 }
 const Mark = styled('mark')({ background: 'none', color: 'inherit' })
 /** 一段文字，标出其中几处。怎么标由外面的样式决定（选中 mark） */
-export function Marked({ parts }: { parts: MarkedText[] }) {
-  // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
-  return parts.map((p, i) => (p.mark ? <Mark key={i}>{p.text}</Mark> : p.text))
+export function Marked({ parts, render }: { parts: MarkedText[]; render?: (part: MarkedText, index: number) => ReactNode }) {
+  return parts.map((p, i) => {
+    const content = render ? render(p, i) : p.text
+    // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
+    return p.mark ? <Mark key={i}>{content}</Mark> : content
+  })
 }

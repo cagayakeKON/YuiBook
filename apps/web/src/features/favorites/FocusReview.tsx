@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type FavoriteView, nameHere, run, setWordReview } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { BookText, Button, FullPageDialog, Icon, IconButton, Leaving, Marked, Popup, Switch, useMenu, useToastPlace } from '../../ui/index.ts'
+import { BookText, Button, FullPageDialog, Icon, IconButton, Leaving, Popup, Switch, useMenu, useToastPlace } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { SpeakWord, useWordFacts } from '../word/index.ts'
 import { markedLine } from './markedLine.ts'
 import { LISTED, ReviewEntry, ReviewOption, ReviewOptions, Screen, Study } from './reviewLook.ts'
@@ -95,7 +96,7 @@ function Card({ v, s, reveal }: { v: FavoriteView; s: Round; reveal: boolean }) 
           <figure>
             <blockquote>
               <BookText lang={v.lang}>
-                <Marked parts={markedLine(v)} />
+                <InlineText place={v.place} parts={markedLine(v)} />
               </BookText>
             </blockquote>
             {v.bookTitle && (

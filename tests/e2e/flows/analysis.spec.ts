@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
+import { file, inlineBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test, text } from '../test.ts'
@@ -495,4 +496,24 @@ test.describe('右边一栏', () => {
     expect(await reader.analysis.evaluate((panel) => [...panel.querySelectorAll('*')].filter((e) => e.matches('img, picture, canvas, video') || getComputedStyle(e).backgroundImage.includes('url(')).length)).toBe(0)
     await expect(reader.columns(1)).toHaveText(text('reader', 'study.one'))
   })
+})
+
+test('句子结构和译文还原原书行内图片', async ({ app, services }) => {
+  await app.start()
+  await app.connect('openrouter', GOOD.openrouter)
+  await app.openImport.click()
+  await app.importing.file.setInputFiles(file(inlineBook()))
+  await app.importing.submit.click()
+  const r = app.reader
+  await expect(r.root).toHaveAttribute('data-state', 'ready')
+  await r.tapTo('quiet')
+  await r.word('c001-0002', 0).click()
+  await expect(r.translation.locator(r.picture.glyph)).toBeVisible()
+  await r.see('structure')
+  await expect(r.structureSource.locator(r.picture.glyph)).toBeVisible()
+  await expect(r.structureSource).not.toContainText('\ufffc')
+  const part = r.structurePart('この本はＹ\ufffcＩＢＡです。')
+  await part.click()
+  await expect(part).toHaveAttribute('aria-pressed', 'true')
+  expect(services.chats.flatMap(sentencesIn).filter((s) => s.includes('[[IMG_1]]'))).toHaveLength(1)
 })

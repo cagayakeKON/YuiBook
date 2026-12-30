@@ -5,8 +5,9 @@ import { allFavorites, around, type Book, brief, favoriteTarget, markText, useDa
 import { shouldFocus } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Floating, Icon, IconButton, Marked, Pressable, SearchField } from '../../ui/index.ts'
+import { BookText, Button, Floating, Icon, IconButton, Pressable, SearchField } from '../../ui/index.ts'
 import { Incomplete, useFound } from '../finding/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { findPage } from './findLimit.ts'
@@ -105,11 +106,11 @@ export function FindInBook({ book, tall, query, onQuery, onGo }: { book: Book; t
                 <small>{s.index + 1}</small>
                 <span>
                   <BookText as="b" lang={book.lang}>
-                    <Marked parts={around(markText(s.text, q), book.lang.space)} />
+                    <InlineText place={{ book, index: s.index }} parts={around(markText(s.text, q), book.lang.space)} />
                   </BookText>
                   {s.translation && (
                     <i>
-                      <Marked parts={around(markText(s.translation, q), '')} />
+                      <InlineText place={{ book, index: s.index }} translated parts={around(markText(s.translation, q), '')} />
                     </i>
                   )}
                 </span>
@@ -127,7 +128,7 @@ export function FindInBook({ book, tall, query, onQuery, onGo }: { book: Book; t
                     <small>{f.place.index + 1}</small>
                     <span>
                       <BookText as="b" lang={book.lang}>
-                        {f.text}
+                        <InlineText place={f.place} text={f.text} />
                       </BookText>
                       <i>{f.kind === 'word' ? brief(f.meaning) : f.meaning}</i>
                       {f.note && (

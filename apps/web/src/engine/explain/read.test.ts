@@ -32,6 +32,14 @@ test('行内图片按句编号，译文按原图序号还原，不改变分词�
 describe('句子成分', () => {
   const read = (text: string, syntax: unknown) => readExplained(JSON.stringify({ sentences: [{ id: 1, translation: '译文', syntax }] }), [{ ...PHONE, text }], 'ja')[0]?.explained
 
+  test('结构里的行内图还原为原文偏移，编号乱序或缺失时放弃分块', () => {
+    const text = '雨の\ufffcと\ufffc。'
+    const part = (text: string) => ({ text, role: '名词', target: 0 })
+    expect(read(text, [part('雨の'), part('[[IMG_1]]と[[IMG_2]]。')])?.syntax).toEqual([part('雨の'), part('\ufffcと\ufffc。')])
+    expect(read(text, [part('雨の[[IMG_2]]と[[IMG_1]]。')])?.syntax).toBeUndefined()
+    expect(read(text, [part('雨の[[IMG_1]]と。')])?.syntax).toBeUndefined()
+  })
+
   test('少了括号和省略号，保留原文与角色。无效的指向单独清除', () => {
     const source = '「雪が、雪が降る……。」'
     const result = read(source, [

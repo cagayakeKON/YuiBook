@@ -8,6 +8,7 @@ import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, role, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, typeSize, visuallyHidden, wordColors } from '../../theme/index.ts'
 import { ActionMenu, BookText, IconButton, Marked, Pressable, Term, useMenu } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { FollowUps, SourceImage, StudyPanel } from '../lookup/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
@@ -138,7 +139,7 @@ export function Heading({ v, phoneStudy = false, query = false }: { v: FavoriteV
       )}
       <div className="word">
         <BookText as="h2" lang={lang} data-testid={query ? ids.lookup.query : ids.favorites.detailText} data-kind={v.kind} data-long={lang.width(v.text) > 9 || (query && !lang.space && Array.from(v.text).length >= 6) ? '' : undefined}>
-          {v.text}
+          <InlineText place={v.place} text={v.text} />
         </BookText>
         {isWord && !query && <ReviewFlag v={v} detail />}
         {isWord && <SpeakWord testId={query ? ids.lookup.speak : ids.favorites.detailSpeak} lang={v.lang} word={word} iconSize={phoneStudy ? 23 : 20} />}
@@ -250,7 +251,7 @@ export function Detail({ v: initial, phone, list, at, total, full, onClose, onSt
         {phone && pinned && (
           <Pressable className="pinned" data-testid={ids.favorites.detailTop} aria-label={t('study.top', { text: v.text })} onClick={() => body.current?.scrollTo({ top: 0 })}>
             <BookText as="span" lang={v.lang}>
-              {v.text}
+              <InlineText place={v.place} text={v.text} />
             </BookText>
           </Pressable>
         )}

@@ -7,6 +7,7 @@ import { type FavoriteDisplay, type FavoriteView, favoriteMatch, markText } from
 import { ids } from '../../testids.ts'
 import { corner, pickedBar, role, stateFade } from '../../theme/index.ts'
 import { BookText, Button, holdable, Icon, Marked, type Point, useLongPress } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { SpeakWord, useWordFacts, WordTags } from '../word/index.ts'
 import { clipFor } from './actions.ts'
@@ -115,7 +116,7 @@ function WordRow({ v, query, picking, quote, source, display }: Shown & { quote:
         <span className="origin">
           {quote && v.sentence && (
             <BookText className="context" lang={v.lang}>
-              <Marked parts={summaryLine(v)} />
+              <InlineText place={v.place} parts={summaryLine(v)} />
             </BookText>
           )}
           {source && v.bookTitle && (
@@ -141,12 +142,12 @@ function PieceRow({ v, query, picking, mixed, display }: Shown & { mixed: boolea
       <span className="main">
         <BookText className="text" lang={v.lang}>
           {mixed && <i>{t(v.kind === 'grammar' ? 'edit.grammar' : 'edit.sentence')}</i>}
-          <Found text={v.text} query={query} />
+          <InlineText place={v.place} parts={markText(v.text, query)} />
         </BookText>
         {display.meaning && (
           <Answer className="translation" v={v}>
             <Flag v={v} />
-            {v.meaning ? <Found text={v.meaning} query={query} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
+            {v.meaning ? <InlineText place={v.place} translated parts={markText(v.meaning, query)} /> : t(v.kind === 'sentence' ? 'noTranslation' : 'noMeaning')}
           </Answer>
         )}
       </span>

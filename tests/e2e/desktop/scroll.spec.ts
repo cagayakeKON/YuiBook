@@ -1,7 +1,6 @@
-import { drawing, filler, makeEpub } from '@yuibook/importer/testing'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import { sentencesIn } from '../../fakes/writer.ts'
-import { file, pairedBooks, resumeBook } from '../../files/rain.ts'
+import { file, inlineBook, pairedBooks, resumeBook } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import type { Reader } from '../pages/reader.ts'
 import { expect, test } from '../test.ts'
@@ -9,7 +8,7 @@ import { expect, test } from '../test.ts'
 /** 电脑上用鼠标滚轮读 1,500 句的长章。这里真的是鼠标和宽屏，不是拉宽了的平板（2026-12-26） */
 test.beforeEach(() => test.slow())
 test('行内插图能点击预览、滚轮放大和还原', async ({ app, page, services }) => {
-  const epub = makeEpub({ title: '雨の本', author: '某人', nav: [['雪の朝', 'p1.xhtml']], images: { 'letter.svg': drawing(48, 48, '#a64') }, pages: [`<h2>雪の朝</h2><p>この本はＹ<img src="letter.svg"/>ＩＢＡです。</p>${filler(40)}`] })
+  const epub = inlineBook()
   await app.start()
   await app.connect('openrouter', GOOD.openrouter)
   await app.openImport.click()
@@ -32,6 +31,10 @@ test('行内插图能点击预览、滚轮放大和还原', async ({ app, page, 
   await expect(app.reader.translation).toContainText('的译文。')
   await expect(app.reader.translation.locator(picture.inline)).toBeVisible()
   await expect(app.reader.translation).not.toContainText('IMG_')
+  await app.reader.see('structure')
+  await expect(app.reader.structureSource).toContainText('この本はＹ')
+  await expect(app.reader.structureSource).not.toContainText('\ufffc')
+  await expect(app.reader.structureSource.locator(picture.glyph)).toBeVisible()
   expect(askedIn(services).flat().join('')).toContain('[[IMG_1]]')
 })
 const WIDE = { width: 1920, height: 960 }

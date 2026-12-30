@@ -18,6 +18,7 @@ import { corner, ellipsis, fadeAbove, radius, role, typeSize, wordColors } from 
 import { ActionMenu, Bone, BookText, Button, Icon, IconButton, Marked, Pressable, Ruby, Seal, SkeletonLines, Strip, Term, TermRow, TextInput, toast, useMenu, withUndo } from '../../ui/index.ts'
 import { Asking, TroubleButtons, troubleOf, useSlow } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { clipOf, playClip, SpeakButton } from '../player/index.ts'
 import { NoteAndTags, SaveButton, useIsSaved, useToggleSaved } from '../saving/index.ts'
 import { SpeakWord, useWordFacts, WordSpot, WordTags } from '../word/index.ts'
@@ -319,9 +320,13 @@ function WordAnswerCard({ whole, writing, sharedSource }: { whole: Whole; writin
           </div>
           {varied && firstOcc.meaning && <p className="sense-here">{firstOcc.meaning}</p>}
           <BookText as="p" className="quote" lang={firstOcc.place.book.lang}>
-            <Marked parts={firstOcc.line} />
+            <InlineText place={firstOcc.place} parts={firstOcc.line} />
           </BookText>
-          {firstOcc.place.book.record.explainLang === native && firstSentence.translation && <p className="tr">{firstSentence.translation}</p>}
+          {firstOcc.place.book.record.explainLang === native && firstSentence.translation && (
+            <p className="tr">
+              <InlineText place={firstOcc.place} translated text={firstSentence.translation} />
+            </p>
+          )}
         </MatchedSource>
       )}
     </Sheet>
@@ -589,9 +594,13 @@ function MoreSources({ r }: { r: ResultView }) {
           return (
             <MoreSourceItem key={id} data-testid={ids.lookup.place} data-id={id}>
               <BookText as="p" className="quote" lang={book.lang}>
-                <Marked parts={line} />
+                <InlineText place={{ book, index }} parts={line} />
               </BookText>
-              {book.record.explainLang === nativeOf(r) && s.translation && <p className="tr">{s.translation}</p>}
+              {book.record.explainLang === nativeOf(r) && s.translation && (
+                <p className="tr">
+                  <InlineText place={{ book, index }} translated text={s.translation} />
+                </p>
+              )}
               <Strip look="places" lengths={stripLengths(book)} at={-1} marks={new Set([index])} />
               <div className="foot">
                 <Seal face={faceOf(book)} size={24} />
@@ -704,15 +713,17 @@ function StandaloneSurroundings({ r }: { r: ResultView }) {
           <BookText as="p" lang={book.lang} style={{ fontSize: typeSize.subtitle, lineHeight: 1.85 }}>
             {near(index - 2, index).map((s) => (
               <span key={s.id} style={{ color: role('on-surface-variant') }}>
-                {s.text}
+                <InlineText place={{ book, index: s.index }} text={s.text} />
                 {space}
               </span>
             ))}
-            <span>{r.query}</span>
+            <span>
+              <InlineText place={place} text={r.query} />
+            </span>
             {space}
             {near(index + 1, index + 3).map((s) => (
               <span key={s.id} style={{ color: role('on-surface-variant') }}>
-                {s.text}
+                <InlineText place={{ book, index: s.index }} text={s.text} />
                 {space}
               </span>
             ))}

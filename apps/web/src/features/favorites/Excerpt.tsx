@@ -5,7 +5,8 @@ import { type FavoriteView, faceOf, favoriteTarget } from '../../data/index.ts'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize, visuallyHidden } from '../../theme/index.ts'
-import { BookText, Button, faceStyle, Icon, Marked, Pressable } from '../../ui/index.ts'
+import { BookText, Button, faceStyle, Icon, Pressable } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { clipFor } from './actions.ts'
 import { Landscape } from './Landscape.tsx'
@@ -149,14 +150,17 @@ export function Excerpt({ v, phoneStudy = false, onForm }: { v: FavoriteView; ph
             part.mark ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: 原句里同一词可能出现多次
               <Pressable data-testid={ids.favorites.detailForm} key={i} aria-haspopup="dialog" aria-label={t('study.form', { text: part.text })} onClick={onForm}>
-                <mark>{part.text}</mark>
+                <mark>
+                  <InlineText place={v.place} text={part.text} />
+                </mark>
               </Pressable>
             ) : (
-              part.text
+              // biome-ignore lint/suspicious/noArrayIndexKey: 同一原句内的固定片段
+              <InlineText key={i} place={v.place} text={part.text} />
             ),
           )
         ) : (
-          <Marked parts={markedLine(v)} />
+          <InlineText place={v.place} parts={markedLine(v)} />
         )}
       </BookText>
       {phoneStudy && translation ? (
@@ -167,11 +171,11 @@ export function Excerpt({ v, phoneStudy = false, onForm }: { v: FavoriteView; ph
               {t('study.reveal')}
             </>
           ) : (
-            translation
+            <InlineText place={v.place} translated text={translation} />
           )}
         </Pressable>
       ) : (
-        <p>{translation || t('noTranslation')}</p>
+        <p>{translation ? <InlineText place={v.place} translated text={translation} /> : t('noTranslation')}</p>
       )}
       {!phoneStudy && v.place && s && (
         <>

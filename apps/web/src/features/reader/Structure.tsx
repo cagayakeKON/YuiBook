@@ -6,6 +6,7 @@ import { ids } from '../../testids.ts'
 import { corner, role, wordColors } from '../../theme/index.ts'
 import { BookText, Pressable, SkeletonLines } from '../../ui/index.ts'
 import type { Explaining } from '../explain/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { PICKED, size } from './look.ts'
 import { partSpans } from './partSpans.ts'
 import { type Opened, reader } from './store.ts'
@@ -22,7 +23,7 @@ function Citing({ text, s, book }: { text: string; s: Sentence; book: Book }) {
         {wordsWithin(s, c.at).map((w, n) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
           <span key={n} data-class={w.word ? wordClass(w.word) : undefined}>
-            {w.text}
+            <InlineText source={{ bookId: book.id, sentence: s }} text={w.text} />
           </span>
         ))}
       </Quoted>
@@ -60,16 +61,20 @@ export function Structure({ book, ex, span }: { book: Book; ex: Explaining; span
   const active = parts?.find((p) => span?.[0] === p.at[0] && span[1] === p.at[1])
   return (
     <>
-      <Parts>
+      <Parts data-testid={ids.reader.structureSource}>
         {parts ? (
           parts.map((p, i) => (
             <Part key={p.at[0]} data-testid={ids.reader.structurePart} data-id={p.text} data-target={active?.target === i + 1 || undefined} aria-pressed={active === p} onClick={() => reader.locate(active === p ? null : p.at, 'structure')}>
-              <BookText lang={book.lang}>{s.text.slice(...p.at)}</BookText>
+              <BookText lang={book.lang}>
+                <InlineText source={{ bookId: book.id, sentence: s }} text={s.text.slice(...p.at)} from={p.at[0]} />
+              </BookText>
               <small>{p.role}</small>
             </Part>
           ))
         ) : (
-          <BookText lang={book.lang}>{s.text}</BookText>
+          <BookText lang={book.lang}>
+            <InlineText source={{ bookId: book.id, sentence: s }} text={s.text} zoom />
+          </BookText>
         )}
       </Parts>
       {s.structure ? (

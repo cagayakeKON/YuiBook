@@ -6,7 +6,7 @@ import { ids } from '../../testids.ts'
 import { role } from '../../theme/index.ts'
 import { Button, Reserved } from '../../ui/index.ts'
 import { Asking, type Explaining, Spoken, type Trouble, TroubleButtons } from '../explain/index.ts'
-import { InlineImage } from './Figure.tsx'
+import { InlineText } from '../inline/index.ts'
 import { size } from './look.ts'
 import { clausesOf } from './study.ts'
 import { useFontsVersion } from './useViewport.ts'
@@ -84,7 +84,6 @@ export function Translation({ bookId, ex, lang, Quote, Text, font, onWrite, extr
   const [start] = useState({ asking, had: !!s.translation, letters: asking ? Math.ceil(lang.width(s.text) * ROOM) : 0 })
   const box = useRef<HTMLElement>(null)
   const line = useRef<HTMLElement>(null)
-  const images = useMemo(() => s.marks.filter((m) => m.type === 'image').sort((a, b) => a.at[0] - b.at[0]), [s.marks])
   const clauses = useMemo(() => clausesOf(s.translation), [s.translation])
   useLines(s.translation, box, line)
   if (ex.offer)
@@ -116,14 +115,7 @@ export function Translation({ bookId, ex, lang, Quote, Text, font, onWrite, extr
                 {clauses.map((c, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
                   <Clause key={i}>
-                    {images.length
-                      ? c.split(/(▧(?:\[\d+\])?)/).map((part, j) => {
-                          if (j % 2 === 0) return part
-                          const file = images[part === '▧' ? 0 : Number(part.slice(2, -1)) - 1]?.value
-                          // biome-ignore lint/suspicious/noArrayIndexKey: 译文片段按位置排列
-                          return file ? <InlineImage key={j} bookId={bookId} file={file} /> : part
-                        })
-                      : c}
+                    <InlineText source={{ bookId, sentence: s }} text={c} translated zoom />
                   </Clause>
                 ))}
               </span>

@@ -9,6 +9,7 @@ import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, heroSurface, hideScrollbar, joinedRows, motion, radius, role, typeSize, wellColor } from '../../theme/index.ts'
 import { BookText, Button, Icon, IconButton, Pressable, Seal, Strip, toast, useToastOpen, useToastPlace } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { player, usePlayer } from '../player/index.ts'
 import { useRecording } from './useRecording.ts'
 
@@ -270,9 +271,13 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
             <Icon name="chevronDown" size={18} />
           </summary>
           <BookText as="p" lang={book.lang}>
-            {s.text}
+            <InlineText place={{ book, index: s.index }} text={s.text} />
           </BookText>
-          {s.translation && <p style={{ color: role('on-surface-variant'), marginBlock: 10 }}>{s.translation}</p>}
+          {s.translation && (
+            <p style={{ color: role('on-surface-variant'), marginBlock: 10 }}>
+              <InlineText place={{ book, index: s.index }} text={s.translation} translated />
+            </p>
+          )}
         </Info>
       )}
       <Body data-toast={message ? '' : undefined}>
@@ -285,9 +290,13 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
           </div>
           <div className="text">
             <BookText as="p" lang={book.lang}>
-              {s.text}
+              <InlineText place={{ book, index: s.index }} text={s.text} />
             </BookText>
-            {s.translation && <p>{s.translation}</p>}
+            {s.translation && (
+              <p>
+                <InlineText place={{ book, index: s.index }} text={s.translation} translated />
+              </p>
+            )}
           </div>
           <Strip className="strip" lengths={stripLengths(book)} at={now} />
           <div className="actions">
@@ -302,7 +311,7 @@ export function Correction({ book, at, onClose, backLabel }: { book: Book; at: n
             <Row key={x.id} data-testid={ids.sound.line} data-id={x.id} aria-current={x.index === now}>
               {stepper(x.index)}
               <BookText as={Text} className="text" lang={book.lang} data-testid={ids.sound.lineText} data-id={x.id} onClick={() => hear(x.index)}>
-                {x.text}
+                <InlineText place={{ book, index: x.index }} text={x.text} />
               </BookText>
               <span className="edit">
                 {!wide && <IconButton testId={ids.sound.lineTry} size="medium" icon={playing && index === x.index ? 'pause' : 'play'} iconSize={20} label={t('tryLine', { n: x.index + 1 })} onClick={() => (playing && index === x.index ? player.stop() : hear(x.index))} />}

@@ -7,7 +7,8 @@ import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, heroSurface, radius, role, seedForThemeColor, typeSize } from '../../theme/index.ts'
-import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Marked, Pressable, Seal, Section, SectionHead, useThemeColorPreview } from '../../ui/index.ts'
+import { BookText, Button, faceStyle, IconButton, IndexList, IndexRow, Pressable, Seal, Section, SectionHead, useThemeColorPreview } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { useOpenResult } from '../lookup/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
 import { setShelf, useShelf } from './store.ts'
@@ -118,7 +119,7 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
         </Top>
         <Quote data-testid={ids.shelf.quoteText} style={{ display: 'block', width: '100%', padding: '8px 0' }} onClick={() => (place ? go(paths.read(place.book.id), { state: { sentenceId: place.book.sentences[place.index]?.id } }) : open({ type: 'favorite', id: v.id }))}>
           <BookText as="q" lang={lang}>
-            <Marked parts={v.line} />
+            <InlineText place={v.place} parts={v.line} />
           </BookText>
           <small>
             {v.record.sample && t('sample') + ' · '}
@@ -126,7 +127,11 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
             {v.meaning}
           </small>
         </Quote>
-        {translated && v.translation && <p>{v.translation}</p>}
+        {translated && v.translation && (
+          <p>
+            <InlineText place={v.place} translated text={v.translation} />
+          </p>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
           {translate}
           <Button iconEnd="chevronRight" testId={ids.shelf.quoteDetails} onClick={() => open({ type: 'favorite', id: v.id })}>
@@ -150,10 +155,14 @@ function QuoteCard({ list, phone }: { list: FavoriteView[]; phone: boolean }) {
       </Top>
       <Quote data-testid={ids.shelf.quoteText} style={{ '--len': Math.max(2, lang.width(v.sentence)).toFixed(1) } as CSSProperties} onClick={() => open({ type: 'favorite', id: v.id })}>
         <BookText as="q" lang={lang} data-loose={lang.justify ? undefined : ''}>
-          <Marked parts={v.line} />
+          <InlineText place={v.place} parts={v.line} />
         </BookText>
       </Quote>
-      {translated && v.translation && <p>{v.translation}</p>}
+      {translated && v.translation && (
+        <p>
+          <InlineText place={v.place} translated text={v.translation} />
+        </p>
+      )}
       <Bottom>
         <p>
           {v.kind !== 'sentence' && (

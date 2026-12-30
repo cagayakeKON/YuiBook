@@ -3,6 +3,7 @@ import { type FavoriteView, faceOf, run, setWordReview } from '../../data/index.
 import { ids } from '../../testids.ts'
 import { lineClamp } from '../../theme/index.ts'
 import { ActionMenu, BookText, type MenuControl, Seal } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { useRowActions } from './useRowActions.ts'
 
 interface RowMenuProps {
@@ -25,7 +26,7 @@ export function RowMenu({ v, control, onOpen, onSelect }: RowMenuProps) {
         <>
           {v.book && <Seal face={faceOf(v.book)} size={28} />}
           <BookText lang={v.lang} style={lineClamp(2) as object}>
-            {v.text}
+            <InlineText place={v.place} text={v.text} />
           </BookText>
         </>
       }

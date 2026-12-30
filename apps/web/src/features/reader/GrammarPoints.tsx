@@ -6,6 +6,7 @@ import { ids } from '../../testids.ts'
 import { corner, role } from '../../theme/index.ts'
 import { BookText, Pressable } from '../../ui/index.ts'
 import type { Explaining } from '../explain/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { RULE, size } from './look.ts'
 import { placeOf } from './parts.tsx'
@@ -76,14 +77,16 @@ function Item({ book, s, point, span, side }: { book: Book; s: Sentence; point: 
       </Name>
       {here && text && (
         <Here data-testid={ids.reader.grammarHere} data-id={text} data-on={on || undefined} aria-pressed={on} aria-label={t('study.showInBook', { text })} onClick={() => reader.locate(on ? null : here, 'grammar')}>
-          <BookText lang={lang}>{text}</BookText>
+          <BookText lang={lang}>
+            <InlineText source={{ bookId: book.id, sentence: s }} text={text} from={here[0]} />
+          </BookText>
         </Here>
       )}
       {point.detail && <p>{point.detail}</p>}
       {example && (
         <Example>
           <BookText as="q" lang={lang}>
-            {example.source}
+            <InlineText source={{ bookId: book.id, sentence: s }} text={example.source} />
           </BookText>
           {example.translation && <p>{example.translation}</p>}
         </Example>

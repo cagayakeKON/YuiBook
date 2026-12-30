@@ -232,3 +232,5 @@ export function edgeReaderBook(): Uint8Array {
 
 /** 交给选文件的输入框 */
 export const file = (bytes: Uint8Array = rain(), name = 'rain.epub') => ({ name, mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) })
+
+export const inlineBook = () => makeEpub({ title: '雨の本', author: '某人', nav: [['雪の朝', 'p1.xhtml']], images: { 'letter.svg': drawing(48, 48, '#a64') }, pages: [`<h2>雪の朝</h2><p>この本はＹ<img src="letter.svg"/>ＩＢＡです。</p>${filler(40)}`] })

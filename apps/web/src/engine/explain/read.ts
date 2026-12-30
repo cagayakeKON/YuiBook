@@ -16,6 +16,21 @@ export interface Read {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const recordsIn = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isRecord) : [])
+// 结构按原文顺序对齐。错误编号交给 syntaxOf 拒绝，界面仍可显示完整原句。
+function readSyntax(text: string, value: unknown) {
+  if (!text.includes('\ufffc') || !Array.isArray(value)) return syntaxOf(text, value)
+  let n = 0
+  const parts = value.map((p) =>
+    isRecord(p) && typeof p.text === 'string'
+      ? {
+          ...p,
+          text: p.text.replace(/\[\[IMG_(\d+)\]\]/g, (token, id) => (id === String(++n) ? '\ufffc' : token)),
+        }
+      : p,
+  )
+  return syntaxOf(text, parts)
+}
+
 function translationOf(source: string, value: unknown) {
   const text = wordsIn(value)
   if (!source.includes('\ufffc')) return text
@@ -92,7 +107,7 @@ export function readExplained(text: string, lines: readonly Line[], lang: string
           words,
           phrases,
           structure: wordsIn(it.structure),
-          ...(it.syntax ? { syntax: syntaxOf(line.text, it.syntax) } : {}),
+          ...(it.syntax ? { syntax: readSyntax(line.text, it.syntax) } : {}),
           grammar: grammar.filter((g, i) => grammar.findIndex((x) => x.id === g.id) === i),
           ...(fixes.length && { fixes: fixes.filter((f, i) => fixes.findIndex((x) => x.at === f.at) === i) }),
         },

@@ -9,6 +9,7 @@ import { corner, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Icon, IconButton, IndexList, IndexRow, Marked, type MarkedText, Pressable, Seal, SkeletonLines, Strip, Term, TermRow } from '../../ui/index.ts'
 import { Asking, TroubleButtons } from '../explain/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { clipOf, playClip } from '../player/index.ts'
 import { SaveButton } from '../saving/index.ts'
 import { Part, Sheet } from './Cards.tsx'
@@ -53,15 +54,15 @@ function InContext({ book, index, line, around }: { book: Book; index: number; l
     <BookText as="q" lang={book.lang} data-loose={book.lang.justify ? undefined : ''}>
       {near(index - around, index).map((s) => (
         <span key={s.id}>
-          {s.text}
+          <InlineText place={{ book, index: s.index }} text={s.text} />
           {space}
         </span>
       ))}
-      <Marked parts={line} />
+      <InlineText place={{ book, index }} parts={line} />
       {space}
       {near(index + 1, index + 1 + around).map((s) => (
         <span key={s.id}>
-          {s.text}
+          <InlineText place={{ book, index: s.index }} text={s.text} />
           {space}
         </span>
       ))}
@@ -92,7 +93,11 @@ export function Sources({ r }: { r: ResultView }) {
             <Entry key={id} data-testid={ids.lookup.place} data-id={id}>
               {meaning && varied && <h3>{meaning}</h3>}
               <InContext book={book} index={index} line={line} around={r.ref.type === 'favorite' ? 0 : 1} />
-              {book.record.explainLang === nativeOf(r) && s.translation && <p>{s.translation}</p>}
+              {book.record.explainLang === nativeOf(r) && s.translation && (
+                <p>
+                  <InlineText place={{ book, index }} translated text={s.translation} />
+                </p>
+              )}
               <Where look="places" lengths={stripLengths(book)} at={-1} marks={new Set([index])} />
               <Place>
                 <Seal face={faceOf(book)} />

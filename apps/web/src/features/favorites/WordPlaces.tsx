@@ -5,8 +5,9 @@ import { encounterView, type FavoriteView, loadChapters, useData, wordEncounters
 import { background } from '../../errors.ts'
 import { ids } from '../../testids.ts'
 import { corner, role, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Icon, IconButton, Marked, Popup, Pressable, useMenu } from '../../ui/index.ts'
+import { BookText, Button, Icon, IconButton, Popup, Pressable, useMenu } from '../../ui/index.ts'
 import { Incomplete, useFarPlaces } from '../finding/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { SpeakButton } from '../player/index.ts'
 import { clipFor } from './actions.ts'
 import { RULE } from './look.ts'
@@ -97,9 +98,13 @@ export function WordPlaces({ v, view }: { v: FavoriteView; view: ReturnType<type
             {current && <Icon name="check" size={18} />}
           </small>
           <BookText as="q" lang={x.lang}>
-            <Marked parts={markedLine(x)} />
+            <InlineText place={x.place} parts={markedLine(x)} />
           </BookText>
-          {x.translation && <span className="translation">{x.translation}</span>}
+          {x.translation && (
+            <span className="translation">
+              <InlineText place={x.place} translated text={x.translation} />
+            </span>
+          )}
         </Pressable>
         <div>
           <span>{key === null ? t('study.original') : x.meaning}</span>

@@ -7,6 +7,7 @@ import { ids } from '../../testids.ts'
 import { bookFont, corner, ellipsis, radius, role, shapeMask, typeSize } from '../../theme/index.ts'
 import { artStyle, BookText, Button, Cover, faceStyle, holdable, Pressable, Strip, titleLength, titleStyle, uprightDigits, useLongPress, useMenu } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { bookActions } from './actions.ts'
 import { ImportState } from './ImportState.tsx'
 import { PreviewMeaning } from './PhoneBook.tsx'
@@ -186,7 +187,7 @@ export function OpenBook({ book, previous }: { book: Book; previous: Book | unde
             <span key={p.key} data-flush={p.flush || (!lang.justify && p.key === 0) ? '' : undefined}>
               {p.parts.map((s) => (
                 <span key={s.index} data-when={s.when}>
-                  {s.text}
+                  <InlineText place={{ book, index: s.index }} text={s.text} />
                 </span>
               ))}
             </span>

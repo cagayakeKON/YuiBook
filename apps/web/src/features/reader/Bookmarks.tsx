@@ -5,6 +5,7 @@ import { useChapterTitle } from '../../i18n/chapter.ts'
 import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Icon, IconButton, Pressable } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 
 const Item = styled('li')({ display: 'flex', alignItems: 'center', gap: 2 })
 const Row = styled(Pressable)({
@@ -41,7 +42,7 @@ export function Bookmarks({ book, all, visible, onGo, onRemove }: { book: Book; 
           <Item key={m.ids[0]}>
             <Row data-testid={ids.reader.bookmarkItem} data-id={id} aria-current={visible.includes(m) || undefined} onClick={() => onGo(m.index)}>
               <BookText as="b" lang={book.lang}>
-                {m.text}
+                <InlineText place={{ book, index: m.index }} text={m.text} />
               </BookText>
               <small>
                 {visible.includes(m) && <strong>{t('bookmark.here')}</strong>}

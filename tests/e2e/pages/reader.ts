@@ -379,6 +379,7 @@ export class Reader extends Base {
   }
   /** 右边一栏里词语排几栏 */
   columns = (n: 1 | 2) => this.get(ids.reader.wordColumns, String(n))
+  readonly structureSource = this.get(ids.reader.structureSource)
   readonly structure = this.get(ids.reader.structure)
   /** 句子结构里说到的一段，用原文找 */
   structurePart = (text: string) => this.get(ids.reader.structurePart, text)
@@ -643,7 +644,7 @@ export class Reader extends Base {
     if (await this.bookmarks.tab.isVisible()) await this.bookmarks.tab.click()
   }
   readonly preparing = this.get(ids.reader.preparing)
-  readonly picture = { inline: this.get(ids.reader.inlinePicture), open: this.get(ids.reader.pictureOpen), dialog: this.get(ids.reader.pictureDialog), zoom: this.get(ids.reader.pictureZoom), close: this.get(ids.reader.pictureClose) }
+  readonly picture = { glyph: this.get(ids.reader.inlineGlyph), inline: this.get(ids.reader.inlinePicture), open: this.get(ids.reader.pictureOpen), dialog: this.get(ids.reader.pictureDialog), zoom: this.get(ids.reader.pictureZoom), close: this.get(ids.reader.pictureClose) }
   /** 从目录去某一章 */
   async goTo(chapter: string) {
     await this.showHeader()

@@ -8,10 +8,11 @@ import { paths, useGo } from '../../navigation.ts'
 import { prefersReducedMotion } from '../../platform/index.ts'
 import { ids } from '../../testids.ts'
 import { elevation, lineClamp, radius, role, SAFE_TOP, seedForThemeColor, typeSize } from '../../theme/index.ts'
-import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Marked, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useBackLayer, useLongPress, useThemeColorPreview, useWidth } from '../../ui/index.ts'
+import { BookText, Button, Cover, FootNote, faceStyle, holdable, Icon, IconButton, IndexList, IndexRow, Nothing, Pick, Pressable, Seal, SearchField, Section, SectionHead, Segmented, Strip, toast, useBackLayer, useLongPress, useThemeColorPreview, useWidth } from '../../ui/index.ts'
 import { CloudBadge, CloudText } from '../cloud/index.ts'
 import { Incomplete, useFound } from '../finding/index.ts'
 import { openImport } from '../import/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { useAsk } from '../lookup/index.ts'
 import { bookActions } from './actions.ts'
 import { shelfColumns } from './columns.ts'
@@ -279,10 +280,10 @@ export function Library({ phone = false }: { phone?: boolean }) {
                     <IndexRow look="found" data-testid={ids.shelf.foundItem} data-id={`${book.id}/${s.id}`} onClick={() => go(paths.read(book.id), { state: { sentenceId: s.id, source: 'search' } })}>
                       <Seal face={faceOf(book)} size={32} />
                       <BookText as="b" lang={book.lang}>
-                        <Marked parts={around(markText(s.text, query), book.lang.space)} />
+                        <InlineText place={{ book, index: s.index }} parts={around(markText(s.text, query), book.lang.space)} />
                       </BookText>
                       <span>
-                        <Marked parts={markText(s.translation, query)} />
+                        <InlineText place={{ book, index: s.index }} translated parts={markText(s.translation, query)} />
                       </span>
                       <small>
                         <span>{[book.title, book.chapterAt(index)?.title || book.section].filter(Boolean).join(' · ')}</span>

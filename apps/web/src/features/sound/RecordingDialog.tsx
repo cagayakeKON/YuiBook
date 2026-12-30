@@ -12,6 +12,7 @@ import { isReading } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
 import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, closeToast, Dialog, FullPageDialog, Icon, IconButton, type IconName, toast } from '../../ui/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { isPlaying, player } from '../player/index.ts'
 import { openSettings } from '../settings/index.ts'
 import { canOfferAlignment, hasServiceKey, openAlign } from './AlignDialog.tsx'
@@ -262,7 +263,12 @@ function Form({ book }: { book: Book }) {
         {first !== undefined && step === 'idle' && !failed && (
           <>
             <p>
-              {t('form.firstMissing', { n: first + 1 })} {example && <BookText lang={book.lang}>{example.text}</BookText>}
+              {t('form.firstMissing', { n: first + 1 })}{' '}
+              {example && (
+                <BookText lang={book.lang}>
+                  <InlineText place={{ book, index: example.index }} text={example.text} />
+                </BookText>
+              )}
             </p>
             <Button testId={ids.sound.fixMissing} variant="tonal" disabled={!ready || !example} onClick={() => void submit(true)} sx={{ mt: 3, minHeight: 44, height: 'auto', whiteSpace: 'normal' }}>
               {t('form.fix', { n: first + 1 })}

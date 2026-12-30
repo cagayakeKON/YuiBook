@@ -5,6 +5,7 @@ import type { ChapterBlock } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { radius, role } from '../../theme/index.ts'
 import { Icon, PictureDialog, Pressable } from '../../ui/index.ts'
+import { InlineLetter } from '../inline/index.ts'
 import { ratioOf, useBookImage } from './images.ts'
 
 type ImageOf = Extract<ChapterBlock, { type: 'image' }>
@@ -65,32 +66,8 @@ export function Figure({ bookId, block, image, measuring = false }: { bookId: st
   )
 }
 
-const InlineButton = styled('button')({ display: 'inline', margin: 0, padding: 0, border: 0, background: 'none', font: 'inherit', cursor: 'zoom-in', verticalAlign: 'baseline' })
-const Letter = styled('img')({ display: 'inline-block', height: '1em', width: 'auto', verticalAlign: '-.12em' })
-/** 夹在字里的小图，多半是字库里没有的字 */
 export function InlineImage({ bookId, file }: { bookId: string; file: string }) {
   const url = useBookImage(bookId, file)
-  const ratio = url && ratioOf(url)
-  const { t } = useTranslation(['reader', 'common'])
-  const [large, setLarge] = useState(false)
-  return url ? (
-    <>
-      <InlineButton
-        type="button"
-        data-testid={ids.reader.inlinePicture}
-        data-id={file}
-        aria-label={t('openPicture')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          setLarge(true)
-        }}
-      >
-        <Letter src={url} alt="" style={ratio ? { width: `${ratio}em` } : undefined} />
-      </InlineButton>
-      {large && <PictureDialog testId={ids.reader.pictureDialog} closeId={ids.reader.pictureClose} closeLabel={t('common:action.close')} open={large} src={url} alt={t('openPicture')} onClose={() => setLarge(false)} />}
-    </>
-  ) : (
-    '〓'
-  )
+  const ratio = url ? ratioOf(url) : undefined
+  return <InlineLetter url={url} file={file} ratio={ratio} />
 }

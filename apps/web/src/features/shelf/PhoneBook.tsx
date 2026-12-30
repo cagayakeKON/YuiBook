@@ -5,6 +5,7 @@ import { ids } from '../../testids.ts'
 import { corner, ellipsis, lineClamp, role, typeSize } from '../../theme/index.ts'
 import { BookText, Button, Icon, IconButton, Popup, Pressable, Strip, useMenu } from '../../ui/index.ts'
 import { CloudText } from '../cloud/index.ts'
+import { InlineText } from '../inline/index.ts'
 import { bookActions } from './actions.ts'
 import { Carousel } from './Carousel.tsx'
 import { ImportState } from './ImportState.tsx'
@@ -111,7 +112,7 @@ export function PhoneBook({ books, book }: { books: Book[]; book: Book }) {
         <CloudText book={book} />
         <Passage data-testid={ids.shelf.text} onClick={sheet.open} aria-haspopup="dialog" disabled={!sentence} title={t('original')}>
           <BookText data-when="here" lang={book.lang}>
-            {sentence?.text}
+            {sentence && <InlineText place={{ book, index: sentence.index }} text={sentence.text} />}
           </BookText>
         </Passage>
         <PreviewMeaning phone book={book} at={at} open={open} chapter={chapter} sheet={sheet} />
@@ -148,7 +149,7 @@ export function PreviewMeaning({ book, at, open, chapter, sheet, phone }: { book
         )}
         {sentence && (
           <Pressable className="translation" data-testid={ids.shelf.translation} aria-haspopup={meaning && !show ? undefined : 'dialog'} onClick={meaning && !show ? () => setShelf({ translation: true }) : sheet.open}>
-            <span>{meaning ? (show ? meaning : t('showTranslation')) : t('original')}</span>
+            <span>{meaning ? show ? <InlineText place={{ book, index: sentence.index }} text={meaning} translated /> : t('showTranslation') : t('original')}</span>
             {(!meaning || show) && <Icon name="chevronRight" size={16} />}
           </Pressable>
         )}
@@ -162,8 +163,8 @@ export function PreviewMeaning({ book, at, open, chapter, sheet, phone }: { book
           {!phone && <IconButton testId={ids.shelf.excerptClose} label={t('common:action.close')} icon="close" onClick={sheet.close} />}
         </SheetHead>
         <SheetText data-testid={ids.shelf.excerptText}>
-          <BookText lang={book.lang}>{sentence?.text}</BookText>
-          {meaning && show && <p>{meaning}</p>}
+          <BookText lang={book.lang}>{sentence && <InlineText place={{ book, index: sentence.index }} text={sentence.text} />}</BookText>
+          {meaning && show && <p>{sentence && <InlineText place={{ book, index: sentence.index }} text={meaning} translated />}</p>}
         </SheetText>
         <Button
           testId={ids.shelf.excerptRead}
