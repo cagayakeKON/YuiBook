@@ -35,7 +35,7 @@ const actions = new Set([
   'action.undo',
 ])
 /** 跨线程只接受这些固定码，写入和读回诊断记录时使用同一份名单。 */
-export const workerCodes = ['format', 'broken', 'drm', 'pictures', 'tooBig', 'empty', 'import.dictionary', 'import.parse', 'speech.rate', 'align.sound', 'align.format', 'align.nothing', 'offline', 'space', 'worker.closed', 'worker.failed'] as const
+export const workerCodes = ['format', 'broken', 'drm', 'locked', 'scan', 'pictures', 'tooBig', 'empty', 'import.dictionary', 'import.parse', 'speech.rate', 'align.sound', 'align.format', 'align.nothing', 'offline', 'space', 'worker.closed', 'worker.failed'] as const
 const codes = new Set([
   ...actions,
   ...workerCodes,

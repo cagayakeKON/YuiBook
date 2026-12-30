@@ -55,6 +55,7 @@
   WriteRegStr HKCU "${YUI_ROOT}\${APP_ID}\Capabilities" "ApplicationName" "${PRODUCT_NAME}"
   WriteRegStr HKCU "${YUI_ROOT}\${APP_ID}\Capabilities" "ApplicationIcon" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
   !insertmacro yuiAddType ".epub" "book"
+  !insertmacro yuiAddType ".pdf" "book"
   !insertmacro yuiAddType ".txt" "book"
   !insertmacro yuiAddType ".mp3" "sound"
   !insertmacro yuiAddType ".m4a" "sound"
@@ -67,6 +68,7 @@
 !macro yuiUnregister
   DeleteRegValue HKCU "${YUI_ROOT}\RegisteredApplications" "${PRODUCT_NAME}"
   !insertmacro yuiDropType ".epub" "book"
+  !insertmacro yuiDropType ".pdf" "book"
   !insertmacro yuiDropType ".txt" "book"
   !insertmacro yuiDropType ".mp3" "sound"
   !insertmacro yuiDropType ".m4a" "sound"

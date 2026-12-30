@@ -5,11 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./src/testing/make.ts"
+    "./pdf": "./src/pdf/index.ts",
+    "./cmaps.zip": "./src/pdf/cmaps.zip",
+    "./testing": "./src/testing/make.ts",
+    "./testing/pdf": "./src/testing/pdf.ts"
   },
   "dependencies": {
     "domhandler": "^6.0.1",
     "fflate": "^0.8.4",
-    "htmlparser2": "^12.0.0"
+    "htmlparser2": "^12.0.0",
+    "pdfjs-dist": "6.5.438"
   }
 }

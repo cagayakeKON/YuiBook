@@ -55,6 +55,13 @@ export class App extends Base {
     again: this.get(ids.import.importAgain),
     paste: this.get(ids.import.clearFile),
     retryFile: this.get(ids.import.retryFile),
+    progress: this.get(ids.import.progress),
+    pdfNote: this.get(ids.import.pdfNote),
+    pdfNotice: this.get(ids.import.pdfNotice),
+    pdfOptions: this.get(ids.import.pdfOptions),
+    pdfDirection: (value: 'auto' | 'horizontal' | 'vertical') => this.get(ids.import.pdfDirection, value),
+    pdfMargins: this.get(ids.import.pdfMargins),
+    pdfReflow: this.get(ids.import.pdfReflow),
   }
   readonly pwa = {
     fromSettings: async () => {

@@ -34,7 +34,8 @@ export const textSentence = z.object({
 })
 /** 一章从上到下有什么。文字只写第几段，内容在 sentences 里 */
 export const textBlock = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), paragraph: z.number().int(), style: z.enum(['body', 'heading', 'quote', 'verse']) }),
+  /** page：PDF 里从第几页开始，从 1 数。别的格式没有 */
+  z.object({ type: z.literal('text'), paragraph: z.number().int(), style: z.enum(['body', 'heading', 'quote', 'verse']), page: z.number().int().positive().optional() }),
   z.object({ type: z.literal('image'), file: z.string(), size: z.enum(['page', 'small']), width: z.number(), height: z.number(), alt: z.string() }),
   z.object({ type: z.literal('break') }),
 ])
@@ -71,7 +72,7 @@ export function parseTextPackFast(raw: unknown): TextPack {
       const b = obj.blocks[i] as Record<string, unknown> | null
       if (!b || typeof b !== 'object') return textPack.parse(raw)
       if (b.type === 'text') {
-        if (typeof b.paragraph !== 'number' || !Number.isInteger(b.paragraph) || typeof b.style !== 'string' || !TEXT_STYLE_SET.has(b.style)) return textPack.parse(raw)
+        if (typeof b.paragraph !== 'number' || !Number.isInteger(b.paragraph) || typeof b.style !== 'string' || !TEXT_STYLE_SET.has(b.style) || (b.page !== undefined && !(isNonNegInt(b.page) && b.page > 0))) return textPack.parse(raw)
       } else if (b.type === 'image') {
         if (typeof b.file !== 'string' || typeof b.size !== 'string' || !IMAGE_SIZE_SET.has(b.size) || typeof b.width !== 'number' || !Number.isFinite(b.width) || typeof b.height !== 'number' || !Number.isFinite(b.height) || typeof b.alt !== 'string') return textPack.parse(raw)
       } else if (b.type !== 'break') {
@@ -113,6 +114,7 @@ export function parseOutlineFast(raw: unknown): Outline {
   const obj = raw as Record<string, unknown>
   if (typeof obj.version !== 'number' || !Number.isFinite(obj.version) || typeof obj.parser !== 'number' || !Number.isFinite(obj.parser) || !Array.isArray(obj.chapters)) return outline.parse(raw)
   if (obj.pictures !== undefined && typeof obj.pictures !== 'boolean') return outline.parse(raw)
+  if (obj.pdf !== undefined && !pdfOptions.safeParse(obj.pdf).success) return outline.parse(raw)
   let needsDefaults = obj.pictures === undefined
   for (let i = 0; i < obj.chapters.length; i++) {
     const c = obj.chapters[i] as Record<string, unknown> | null
@@ -158,6 +160,8 @@ export const outlineChapter = z.object({
   /** 分词做完了，正文已经存好 */
   done: z.boolean(),
 })
+/** PDF 是按哪些选项排的。direction：往哪边读；margins：去掉页眉、页脚和页码；reflow：把一行一行的字接回一段 */
+export const pdfOptions = z.object({ direction: z.enum(['auto', 'horizontal', 'vertical']), margins: z.boolean(), reflow: z.boolean() })
 export const outline = z.object({
   version: z.number(),
   /** 用第几版规则读出来的 */
@@ -165,6 +169,8 @@ export const outline = z.object({
   chapters: z.array(outlineChapter),
   /** 插图也都存好了。到这一步导入才算做完 */
   pictures: z.boolean().default(false),
+  /** 只有 PDF 有。中断后重新读原文件，要按同样的选项，句子才对得上 */
+  pdf: pdfOptions.optional(),
 })
 /** 找东西用的：每句的文字，每个词在第几句出现过 */
 export const findPack = z.object({ version: z.number(), chapter: z.string(), texts: z.array(z.string()), words: z.record(z.string(), z.array(z.number())) })

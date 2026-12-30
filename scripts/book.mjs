@@ -1,19 +1,30 @@
 /**
  * pnpm book "<书的路径>"：在本机读一本真的书，只打印数字和标题，用来核对。
- * 书和它的文字不放进仓库。
+ * 书和它的文字不放进仓库。PDF 可以再加选项：--horizontal、--vertical、--keep-margins、--keep-lines。
  */
 import { readFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
-import { ImportProblem, readBook } from '../packages/importer/src/index.ts'
+import { formatOf, ImportProblem, PDF_DEFAULTS, readBook } from '../packages/importer/src/index.ts'
 
-const path = process.argv[2]
+const [path, ...flags] = process.argv.slice(2)
 if (!path) {
-  console.error('用法：pnpm book "<EPUB 或 TXT 的路径>"')
+  console.error('用法：pnpm book "<EPUB、TXT 或 PDF 的路径>"')
   process.exit(1)
 }
 const from = performance.now()
+async function readPages(bytes) {
+  const { arrange, readPdf } = await import('../packages/importer/src/pdf/index.ts')
+  const maps = async () => new Uint8Array(readFileSync(new URL('../packages/importer/src/pdf/cmaps.zip', import.meta.url)))
+  const { source } = await readPdf(bytes, { maps })
+  const direction = ['horizontal', 'vertical'].find((d) => flags.includes(`--${d}`)) ?? PDF_DEFAULTS.direction
+  const { book, report } = arrange(source, { direction, margins: !flags.includes('--keep-margins'), reflow: !flags.includes('--keep-lines') })
+  console.log(`${report.pages} 页，${report.direction === 'vertical' ? '竖排' : '横排'}，去掉 ${report.removed} 处页眉页脚`)
+  for (const [name, pages] of Object.entries({ 没有字的页: report.blank, 像乱码的页: report.garbled, 打不开的页: report.failed })) if (pages.length) console.log(`${name}：${pages.join('、')}`)
+  return book
+}
 try {
-  const book = readBook(new Uint8Array(readFileSync(path)))
+  const bytes = new Uint8Array(readFileSync(path))
+  const book = formatOf(bytes) === 'pdf' ? await readPages(bytes) : readBook(bytes)
   const count = (blocks, type) => blocks.filter((b) => b.type === type).length
   console.log(`${book.title} / ${book.authors.join('、')} / ${book.language ?? '没写语言'} / 封面 ${book.cover ?? '没有'}`)
   console.log(`用 ${Math.round(performance.now() - from)} 毫秒，章节来自 ${book.outline}`)

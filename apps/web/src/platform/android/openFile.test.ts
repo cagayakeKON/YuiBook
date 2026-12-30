@@ -9,6 +9,8 @@ afterEach(() => vi.unstubAllGlobals())
 test.each([
   ['雨.EPUB', 'application/octet-stream', 'book', '雨.EPUB'],
   ['Rain.txt', 'text/plain', 'book', 'Rain.txt'],
+  ['雨の駅.PDF', 'application/octet-stream', 'book', '雨の駅.PDF'],
+  ['Rain', 'application/pdf', 'book', 'Rain.pdf'],
   ['雨.第一章.M4B', 'audio/mp4', 'audio', '雨.第一章.M4B'],
   ['Rain.m4a', 'application/octet-stream', 'audio', 'Rain.m4a'],
   ['primary:Download/雨.LRC', 'text/plain', 'lyrics', '雨.LRC'],
@@ -20,11 +22,11 @@ test.each([
 })
 
 test('没有读权限、非内容地址、非目标文件和超大书籍不会开始读取，录音另算', () => {
-  for (const info of [{}, { uri: 'file:///private/data.txt', name: 'data.txt' }, { uri, name: 'file.pdf', type: 'text/plain' }, { uri, name: '13' }]) {
+  for (const info of [{}, { uri: 'file:///private/data.txt', name: 'data.txt' }, { uri, name: 'file.docx', type: 'text/plain' }, { uri, name: '13' }]) {
     expect(incomingFile(info)).toEqual({ error: 'unreadable' })
   }
   const size = 201 * 1024 * 1024
-  expect(incomingFile({ uri, name: 'big.epub', size })).toEqual({ error: 'tooBig' })
+  for (const name of ['big.epub', 'big.pdf']) expect(incomingFile({ uri, name, size })).toEqual({ error: 'tooBig' })
   expect(incomingFile({ uri, name: 'big.m4b', size })).toMatchObject({ kind: 'audio' })
 })
 

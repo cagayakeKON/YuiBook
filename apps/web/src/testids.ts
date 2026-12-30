@@ -928,6 +928,13 @@ export const ids = {
     importAgain: 'import-again-button',
     clearFile: 'import-clear-file',
     retryFile: 'import-retry-file',
+    progress: 'import-page-progress',
+    pdfNotice: 'import-pdf-notice',
+    pdfNote: 'import-pdf-note',
+    pdfOptions: 'import-pdf-options',
+    pdfDirection: 'import-pdf-direction-option',
+    pdfMargins: 'import-pdf-margins-switch',
+    pdfReflow: 'import-pdf-reflow-switch',
   },
   pwa: {
     updatePanel: 'pwa-update-panel',

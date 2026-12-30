@@ -1,28 +1,31 @@
-import { LIMITS } from '@yuibook/importer'
+import { LIMITS, PDF_DEFAULTS, type PdfOptions } from '@yuibook/importer'
 import { afterEach, expect, test, vi } from 'vitest'
 import { diagnostics } from '../../diagnostics.ts'
-import { chooseFile, closeImport, confirmImport, openImport, pasteText, retryFile, setImport, useImport } from './store.ts'
+import { arrangePdf, chooseFile, closeImport, confirmImport, openImport, pasteText, retryFile, setImport, useImport } from './store.ts'
 
 const mock = vi.hoisted(() => ({
   shortOf: vi.fn(async (_: number) => 0),
   open: vi.fn(async () => ({ title: '', author: '', characters: 3 })),
+  arrange: vi.fn(),
   close: vi.fn(),
   imported: vi.fn(),
   lang: 'ja',
+  here: new Map<string, unknown>(),
   books: new Map<string, { lang: string; explainLang: string; removedAt: number | null }>(),
 }))
 vi.mock('../../platform/index.ts', () => ({ shortOf: mock.shortOf }))
 vi.mock('../../engine/queue/index.ts', () => ({ queue: {} }))
-vi.mock('../../data/index.ts', () => ({ nativeLang: () => mock.lang, getData: () => ({ records: { books: mock.books }, content: new Map() }) }))
+vi.mock('../../data/index.ts', () => ({ nativeLang: () => mock.lang, getData: () => ({ records: { books: mock.books }, content: mock.here }) }))
 vi.mock('../../theme/index.ts', () => ({ seedFromPixels: () => 0 }))
 vi.mock('../../data/look.ts', () => ({ STOCK_LOOKS: { pick: () => ({ seed: 0, shape: 'book' }) } }))
 vi.mock('../../engine/text/index.ts', async (original) => ({
   ...(await original<typeof import('../../engine/text/index.ts')>()),
-  openDesk: () => ({ open: mock.open, cover: async () => null, close: mock.close }),
+  openDesk: () => ({ open: mock.open, arrange: mock.arrange, cover: async () => null, close: mock.close }),
   importBook: mock.imported,
 }))
 afterEach(() => {
   mock.books.clear()
+  mock.here.clear()
   mock.lang = 'ja'
   pasteText()
   vi.resetAllMocks()
@@ -243,4 +246,91 @@ test('离线缺少后台组件或日语词典时保留已选文件与粘贴草�
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+const pdfPreview = (options: PdfOptions, characters = 3) => ({ title: 'Rain', author: 'Someone', characters, pdf: { pages: 2, options } })
+/** 打开一个 PDF。后台线程收到什么选项，预览就写什么 */
+async function choosePdf() {
+  const reply = async (...args: unknown[]) => pdfPreview(args[1] as PdfOptions)
+  mock.open.mockImplementation(reply)
+  await chooseFile(new File(['%PDF-1.7'], 'rain.pdf'))
+}
+test('PDF 换选项只重排，不重读，填好的书名、作者和语言不变，确认时带上选项', async () => {
+  await choosePdf()
+  setImport({ title: '雨', author: '作者', picked: 'ja' })
+  mock.arrange.mockImplementation(async (options: PdfOptions) => pdfPreview(options, 5))
+  const arranging = arrangePdf({ direction: 'vertical' })
+  expect(useImport.getState()).toMatchObject({ step: 'arranging', pdf: { direction: 'vertical' }, preview: { characters: 3 } })
+  expect(await confirmImport(choice)).toBeNull()
+  await arranging
+  expect(useImport.getState()).toMatchObject({ step: 'idle', title: '雨', author: '作者', picked: 'ja', preview: { characters: 5 } })
+  const { file } = useImport.getState()
+  expect(await confirmImport(choice)).toBe(`${file?.id}-v`)
+  expect(mock.open).toHaveBeenCalledOnce()
+  expect(mock.imported).toHaveBeenCalledWith(expect.objectContaining({ pdf: { ...PDF_DEFAULTS, direction: 'vertical' } }), expect.anything())
+  expect(useImport.getState().pdf).toEqual(PDF_DEFAULTS)
+})
+test('连着换选项，只留最后一次的结果；没排完就关掉，选项和看得到的预览一致', async () => {
+  await choosePdf()
+  const slow = Promise.withResolvers<ReturnType<typeof pdfPreview>>()
+  mock.arrange.mockReturnValueOnce(slow.promise)
+  const first = arrangePdf({ direction: 'vertical' })
+  mock.arrange.mockImplementationOnce(async (options: PdfOptions) => pdfPreview(options, 9))
+  await arrangePdf({ margins: false })
+  slow.resolve(pdfPreview({ ...PDF_DEFAULTS, direction: 'vertical' }, 7))
+  await first
+  const latest = { ...PDF_DEFAULTS, direction: 'vertical', margins: false } as const
+  expect(useImport.getState()).toMatchObject({ step: 'idle', pdf: latest, preview: { characters: 9 } })
+  mock.arrange.mockReturnValueOnce(new Promise(() => undefined))
+  void arrangePdf({ reflow: false })
+  closeImport()
+  expect(useImport.getState()).toMatchObject({ step: 'idle', pdf: latest, preview: { characters: 9 } })
+})
+test('重排失败时留着原来的预览和选项，再换一次会重新打开文件', async () => {
+  await choosePdf()
+  mock.arrange.mockRejectedValueOnce(new Error('worker.failed'))
+  await arrangePdf({ reflow: false })
+  expect(useImport.getState()).toMatchObject({ step: 'idle', pdf: PDF_DEFAULTS, preview: { characters: 3 }, message: { code: 'worker' } })
+  expect(mock.close).toHaveBeenCalledOnce()
+  // 线程关了，确认和重排都按选好的选项从头读
+  await arrangePdf({ reflow: false })
+  expect(mock.open).toHaveBeenLastCalledWith(expect.any(Uint8Array), { ...PDF_DEFAULTS, reflow: false }, expect.any(Function))
+  expect(useImport.getState()).toMatchObject({ message: null, preview: { pdf: { options: { reflow: false } } } })
+})
+test('同一个 PDF 换过选项也认得是同一本；还是要再导入时另外编号', async () => {
+  await choosePdf()
+  const id = useImport.getState().file?.id ?? ''
+  mock.books.set(`${id}-v`, { lang: 'en', explainLang: 'en', removedAt: null })
+  mock.here.set(`${id}-v`, {})
+  expect(await confirmImport(choice)).toBeNull()
+  expect(useImport.getState().existing).toBe(`${id}-v`)
+  expect(await confirmImport({ ...choice, again: true })).toBe(id)
+})
+test('PDF 的进度写在页面上，读完就收起来；取消以后迟到的不算', async () => {
+  const slow = Promise.withResolvers<ReturnType<typeof pdfPreview>>()
+  const started = Promise.withResolvers<(now: { done: number; total: number } | null) => void>()
+  const reply = (...args: unknown[]) => {
+    started.resolve(args[2] as (now: { done: number; total: number } | null) => void)
+    return slow.promise
+  }
+  mock.open.mockImplementationOnce(reply)
+  const task = chooseFile(new File(['%PDF-1.7'], 'rain.pdf'))
+  const report = await started.promise
+  report({ done: 1, total: 2 })
+  expect(useImport.getState().progress).toEqual({ done: 1, total: 2 })
+  closeImport()
+  report({ done: 2, total: 2 })
+  slow.resolve(pdfPreview(PDF_DEFAULTS))
+  await task
+  expect(useImport.getState()).toMatchObject({ progress: null, preview: null })
+  await choosePdf()
+  expect(useImport.getState()).toMatchObject({ progress: null, step: 'idle', preview: { pdf: { pages: 2 } } })
+})
+test.each([
+  ['locked', 'locked'],
+  ['scan', 'scan'],
+])('PDF 遇到 %s 说清原因，留下文件名，不提供重试', async (error, code) => {
+  mock.open.mockRejectedValueOnce(new Error(error))
+  await chooseFile(new File(['%PDF-1.7'], 'rain.pdf'))
+  expect(useImport.getState()).toMatchObject({ file: null, failedName: 'rain.pdf', message: { code } })
 })

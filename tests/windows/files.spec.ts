@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { EVIL } from '../fakes/hosts.ts'
+import { novel } from '../files/pdf.ts'
 import { rain } from '../files/rain.ts'
 import { lyrics } from '../files/recording.ts'
 import { expect, SOON, test } from './world.ts'
@@ -36,6 +37,22 @@ test('从资源管理器双击：第一次启动就打开预览；开着时再�
   await expect(app.importing.title).toHaveValue(one === 'Second Story' ? '-- dash first' : 'Second Story')
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready')
+  expect(net.seen).toEqual([])
+})
+
+test('断网时双击竖排 PDF：读得出文字、封面和章节，换过方向再导入，接着能读', async ({ open, net }, info) => {
+  const put = shelf(info.outputPath('文件'))
+  const { app } = await open({ offline: true, args: [put('雨の駅 – 竖排 (1).pdf', novel())] })
+  await expect(app.importing.title).toHaveValue('雨の駅', SOON)
+  await expect(app.importing.opening).toContainText('平塚先生が雪を見た。')
+  await expect(app.importing.chapters).toContainText('第二章　夜')
+  await expect(app.importing.dialog.locator('img')).toHaveAttribute('src', /^(?:blob|data):/)
+  await app.importing.pdfOptions.click()
+  await app.importing.pdfDirection('vertical').click()
+  await expect(app.importing.submit).toBeEnabled()
+  await app.importing.submit.click()
+  await expect(app.reader.root).toHaveAttribute('data-state', 'ready', SOON)
+  expect(await app.reader.plain('c001-0002')).toBe('平塚先生が雪を見た。')
   expect(net.seen).toEqual([])
 })
 

@@ -121,7 +121,7 @@ test('整个文件写好才换掉旧的，读坏了的当作没有', () => {
 
 test('启动参数：只认本机文件，网址、设备路径、数据流和别的开关都不算；Unicode、空格、横线开头照收', () => {
   const cwd = 'C:\\書庫 2'
-  expect(readLaunch(['C:\\a b\\雨の本.epub', '--inspect', '--yuibook=jobs', '--', '-- dash.txt'], cwd)).toEqual({ files: ['C:\\a b\\雨の本.epub', 'C:\\書庫 2\\-- dash.txt'], go: 'jobs' })
+  expect(readLaunch(['C:\\a b\\雨の本.epub', 'C:\\a b\\雨の駅.PDF', '--inspect', '--yuibook=jobs', '--', '-- dash.txt'], cwd)).toEqual({ files: ['C:\\a b\\雨の本.epub', 'C:\\a b\\雨の駅.PDF', 'C:\\書庫 2\\-- dash.txt'], go: 'jobs' })
   expect(readLaunch(['--yuibook=evil', 'C:\\a.exe', 'https://evil.test/a.epub', '-x.txt'], cwd)).toEqual({ files: [], go: null })
   for (const bad of ['\\\\?\\C:\\a.txt', '\\\\.\\pipe\\a.txt', 'C:\\a.txt:stream.txt', '//server/a.txt', 'a\u0000.txt', '', `C:\\${'a'.repeat(33_000)}.txt`]) expect(localPath(bad, cwd), bad.slice(0, 20)).toBeNull()
   expect(localPath('\\\\nas\\books\\a.epub', cwd)).toBe('\\\\nas\\books\\a.epub')

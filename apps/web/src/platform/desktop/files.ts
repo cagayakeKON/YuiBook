@@ -4,7 +4,7 @@ import { DESKTOP_CHUNK } from '@yuibook/shared/desktop-names'
 import type { IncomingFile } from '../android/openFile.ts'
 import { desktop, onDesktop } from './bridge.ts'
 
-const types: Record<string, string> = { epub: 'application/epub+zip', txt: 'text/plain', mp3: 'audio/mpeg', m4a: 'audio/mp4', m4b: 'audio/mp4', lrc: 'text/plain' }
+const types: Record<string, string> = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain', mp3: 'audio/mpeg', m4a: 'audio/mp4', m4b: 'audio/mp4', lrc: 'text/plain' }
 
 /** 资源管理器双击、拖进来和从“打开”里选的，都是主进程给的记号，读的时候一段一段要 */
 export function desktopFile(file: DesktopFile): IncomingFile {

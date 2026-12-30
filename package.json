@@ -30,7 +30,8 @@
     "align": "node scripts/align.mjs",
     "dict": "node scripts/dict.mjs",
     "words": "node scripts/words.mjs",
-    "words:en": "node scripts/words-en.mjs"
+    "words:en": "node scripts/words-en.mjs",
+    "cmaps": "node scripts/cmaps.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

@@ -1,5 +1,5 @@
-export { formatOf } from '@yuibook/importer'
-export type { Desk, Preview } from './desk.ts'
+export { formatOf, PDF_DEFAULTS, type PdfOptions, samePdfOptions } from '@yuibook/importer'
+export type { Desk, Preview, Progress } from './desk.ts'
 export { loadWordTable } from './facts.ts'
 export * from './guess.ts'
 export * from './importing.ts'

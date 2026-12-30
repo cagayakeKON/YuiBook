@@ -183,6 +183,8 @@
       "import_parse": "Book processing failed",
       "format": "Unsupported file format",
       "drm": "Copy-protected book",
+      "locked": "Password-protected PDF",
+      "scan": "No usable text in the PDF",
       "pictures": "Image-only book",
       "tooBig": "File too large",
       "empty": "No text in book",

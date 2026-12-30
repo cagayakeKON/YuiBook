@@ -5,6 +5,6 @@ import type { Desk } from './desk.ts'
 export const openDesk = () =>
   connect<Desk>(
     () => new Worker(new URL('../../workers/book.ts', import.meta.url), { type: 'module' }),
-    ['open', 'cover', 'plan', 'chapter', 'images', 'image'],
+    ['open', 'arrange', 'cover', 'plan', 'chapter', 'images', 'image'],
     (name, [bytes]) => (name === 'open' && bytes instanceof Uint8Array && bytes.buffer instanceof ArrayBuffer && bytes.byteLength === bytes.buffer.byteLength ? [bytes.buffer] : []),
   )

@@ -1,4 +1,4 @@
-import { LIMITS } from '@yuibook/importer'
+import { LIMITS, PDF_DEFAULTS, type PdfOptions } from '@yuibook/importer'
 import { type BookCover, type BookLook, bookRecord, explainVersion, fingerprint, type Outline } from '@yuibook/shared'
 import { addBook, type BookContent, contentStore, dataStore, finder, getData, type Job, nativeLang, refreshEditedTokens, removeBook, run, type Undo } from '../../data/index.ts'
 import { fitImage, shortOf } from '../../platform/index.ts'
@@ -17,6 +17,15 @@ const progressOf = (outline: Outline) => ({ done: outline.chapters.filter((c) =>
 
 /** 同一个文件在两台设备上导入，编号一样 */
 export const bookIdOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => `b${await fingerprint(bytes)}`
+/**
+ * 同一个 PDF 换了选项，分出来的句子就不一样。编号里写上选项，删掉以后换个选项再导入，
+ * 原来的收藏和进度不会错接到别的句子上。没有改过选项的，编号和别的格式一样。
+ */
+export function pdfIdOf(id: string, options: PdfOptions | undefined): string {
+  const { direction, margins, reflow } = options ?? PDF_DEFAULTS
+  const changed = `${direction === 'auto' ? '' : direction.charAt(0)}${margins ? '' : 'm'}${reflow ? '' : 'l'}`
+  return changed ? `${id}-${changed}` : id
+}
 /** 再导入一本同样的，编号后面加序号 */
 export function freeId(id: string): string {
   const { books } = getData().records
@@ -57,11 +66,11 @@ async function reopen(bookId: string, lang: string, open: OpenDesk): Promise<Ret
   if (!source || !outline) return null
   const desk = open()
   try {
-    await desk.open(new Uint8Array(await source.arrayBuffer()))
+    const { pdf } = await desk.open(new Uint8Array(await source.arrayBuffer()), outline.pdf)
     const chapters = await desk.plan(lang)
     // 应用更新过、分章的办法变了，做了一半的不能接在一起
     const same = outline.parser === PARSER && chapters.length === outline.chapters.length && chapters.every((c, i) => c.seconds.length === outline.chapters[i]?.seconds.length)
-    if (!same) updateContent(bookId, (old) => ({ ...old, outline: { version: 1, parser: PARSER, chapters, pictures: false }, text: [], explain: [] }))
+    if (!same) updateContent(bookId, (old) => ({ ...old, outline: { version: 1, parser: PARSER, chapters, pictures: false, ...(pdf && { pdf: pdf.options }) }, text: [], explain: [] }))
     return desk
   } catch (error) {
     desk.close()
@@ -209,11 +218,13 @@ export interface ImportInput {
   explainLang?: string
   cover: BookCover
   look: Pick<BookLook, 'seed' | 'shape'>
+  /** 预览 PDF 时用的选项 */
+  pdf?: PdfOptions
 }
 /** 书马上出现在书架上，第一章做好就能读，其余的在后台接着做。desk 里已经打开了这本书，做完由这里关掉 */
 export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>): Promise<{ undo: Undo; finished: Promise<void> }> {
   const { id, lang, signal, explainLang = nativeLang() } = input
-  const outline: Outline = { version: 1, parser: PARSER, chapters: await desk.plan(lang), pictures: false }
+  const outline: Outline = { version: 1, parser: PARSER, chapters: await desk.plan(lang), pictures: false, ...(input.pdf && { pdf: input.pdf }) }
   signal?.throwIfAborted()
   if (!outline.chapters.some((c) => c.seconds.length)) throw new Error('empty')
   const book = bookRecord.parse({

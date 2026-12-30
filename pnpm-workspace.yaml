@@ -21,3 +21,6 @@ minimumReleaseAgeExclude:
   - '@biomejs/cli-win32-x64@2.6.12'
   - '@vitejs/plugin-react@6.4.0'
   - zustand@5.1.1
+overrides:
+  # pdfjs-dist 只在 Node 里画图时才用到它。应用在后台线程里用 OffscreenCanvas，不需要这个原生模块
+  pdfjs-dist>@napi-rs/canvas: '-'

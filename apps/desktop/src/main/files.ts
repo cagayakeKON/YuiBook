@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { basename, extname, win32 } from 'node:path'
 import { DESKTOP_CHUNK, type DesktopFile } from './shared.ts'
 
-const KINDS = { '.epub': 'book', '.txt': 'book', '.mp3': 'audio', '.m4a': 'audio', '.m4b': 'audio', '.lrc': 'lyrics' } as const
+const KINDS = { '.epub': 'book', '.pdf': 'book', '.txt': 'book', '.mp3': 'audio', '.m4a': 'audio', '.m4b': 'audio', '.lrc': 'lyrics' } as const
 export const EXTENSIONS = Object.keys(KINDS).map((k) => k.slice(1))
 const kindOf = (path: string): 'book' | 'audio' | 'lyrics' | null => KINDS[extname(path).toLowerCase() as keyof typeof KINDS] ?? null
 

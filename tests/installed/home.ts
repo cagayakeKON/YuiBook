@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 const output = fileURLToPath(new URL('../../apps/desktop/output', import.meta.url))
 const APP = { id: 'app.yuibook.desktop.test', name: 'YuiBook Test', folder: 'yuibook-test' }
-export const TYPES = ['.epub', '.txt', '.mp3', '.m4a', '.m4b', '.lrc']
+export const TYPES = ['.epub', '.pdf', '.txt', '.mp3', '.m4a', '.m4b', '.lrc']
 
 /** scripts/desktop-rehearse.mjs 做好的一个版本 */
 export interface Built {

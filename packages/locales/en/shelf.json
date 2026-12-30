@@ -66,10 +66,10 @@
   "fromLookup": "Look up",
   "fromOwn": "Added by you",
   "emptyTitle": "The shelf is empty",
-  "emptyText": "Choose an EPUB or TXT file or paste some text to start reading. Japanese and English both work.",
+  "emptyText": "Choose an EPUB, PDF or TXT file or paste some text to start reading. Japanese and English both work.",
   "emptyRestore_one": "Put back {{count}} sample book",
   "emptyRestore_other": "Put back {{count}} sample books",
-  "dropHere": "Drop an EPUB or TXT file here",
+  "dropHere": "Drop an EPUB, PDF or TXT file here",
   "menu": {
     "open": "Open",
     "edit": "Edit",

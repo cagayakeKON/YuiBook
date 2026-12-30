@@ -48,7 +48,8 @@ function readLine(line: string): { text: string; marks: Mark[]; heading: boolean
 }
 
 const TITLE = /^(?:第[〇一二三四五六七八九十百千\d０-９]+[章話部編篇回幕節巻夜](?:[\s\u3000].*)?|プロローグ|エピローグ|序章|終章|幕間|あとがき|(?:chapter|part|book|act|letter)\s+(?:[\divxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.{0,60}|prologue|epilogue)$/i
-const BREAK = /^[\s\u3000]*(?:[×✕＊*◇◆☆★○●※§~]|-{3,})(?:[\s\u3000]*[×✕＊*◇◆☆★○●※§~-])*[\s\u3000]*$/
+/** 单独一行的符号，用来分隔场景 */
+export const BREAK = /^[\s\u3000]*(?:[×✕＊*◇◆☆★○●※§~]|-{3,})(?:[\s\u3000]*[×✕＊*◇◆☆★○●※§~-])*[\s\u3000]*$/
 
 /** Gutenberg 的说明和许可不是正文 */
 const trimGutenberg = (text: string) => {

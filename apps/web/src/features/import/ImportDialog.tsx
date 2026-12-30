@@ -10,6 +10,7 @@ import { ids } from '../../testids.ts'
 import { bookFont, ellipsis, lineClamp, radius, role, typeSize } from '../../theme/index.ts'
 import { type BookFace, BookText, Button, ChoiceRow, Cover, closeToast, Dialog, Field, FieldRow, Icon, NativePick, Segmented } from '../../ui/index.ts'
 import { SafariImportGuide, usePwa, usePwaController } from '../pwa/index.ts'
+import { PageProgress, PdfOptionsFold, PdfWarnings } from './PdfDetails.tsx'
 import { chooseFile, closeImport, confirmImport, type Message, pasteText, retryFile, setImport, useImport } from './store.ts'
 
 const Status = styled('p')({
@@ -34,8 +35,8 @@ const Chapters = styled('div')({
     gap: 12,
     fontSize: typeSize.bodySmall,
     lineHeight: '30px',
-    '& > span': { flex: 1, ...ellipsis },
-    '& > small': { flex: 'none', fontSize: typeSize.caption, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
+    '& > span': { flex: 1, ...ellipsis, minWidth: '3em' },
+    '& > small': { flex: '0 1 auto', ...ellipsis, fontSize: typeSize.caption, color: role('on-surface-variant'), fontVariantNumeric: 'tabular-nums' },
   },
   '& li:not([data-kind=body])': { color: role('on-surface-variant') },
 })
@@ -76,7 +77,7 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
   const go = useGo()
   const pwaState = usePwa()
   const pwaController = usePwaController()
-  const { open, step, file, failedName, pasting, preview, cover, title, author, text, picked, explainLang, message, existing } = useImport()
+  const { open, step, progress, file, failedName, pasting, preview, cover, title, author, text, pdf, picked, explainLang, message, existing } = useImport()
   const picker = useRef<HTMLInputElement>(null)
   const pickTrigger = useRef<HTMLButtonElement>(null)
   const pasteField = useRef<HTMLElement>(null)
@@ -134,7 +135,15 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
     return t(`problem.${m.code}`)
   }
   const languageName = (code: string) => t(`common:language.${code as keyof typeof import('@yuibook/locales').resources['zh-Hans']['common']['language']}`)
-  const lost = preview ? Object.values(preview.lost).some((n) => n > 0) : false
+  const stats = () => {
+    if (!preview) return body.trim() && t('characters', { count: body.replace(/\s/g, '').length })
+    const { characters, images, lost } = preview
+    const values = { chapters: preview.chapters.length, characters, images, lostCharacters: lost.characters, ruby: lost.ruby, lostImages: lost.images }
+    const missing = Object.values(lost).some((n) => n > 0)
+    // PDF 不读插图，说有几页比说“0 张插图”有用
+    if (preview.pdf) return t(missing ? 'pdf.statsLost' : 'pdf.stats', { ...values, pages: preview.pdf.pages })
+    return t(missing ? 'statsLost' : 'stats', values)
+  }
   const languageHint = () => {
     if (message?.code === 'language') return say(message)
     const hasText = preview || body.trim()
@@ -149,7 +158,7 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
       ref={picker}
       hidden
       type="file"
-      accept=".epub,.txt,application/epub+zip,text/plain"
+      accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"
       data-testid={ids.import.file}
       onChange={(e) => {
         const chosen = e.target.files?.[0]
@@ -245,30 +254,18 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
           area="clamp(92px,23dvh,210px)"
         />
       )}
-      {preview && file?.plain && <Status>{t('readAsText')}</Status>}
+      {preview && file?.plain && <Status>{t('readAsText', { extension: file.plain })}</Status>}
       <Status
         role="status"
         data-testid={ids.import.status}
         data-state={wrong ? 'error' : step === 'idle' ? 'ready' : 'loading'}
         data-look={wrong ? 'error' : undefined}
       >
-        {wrong
-          ? wrong
-          : step !== 'idle'
-            ? dots && t(step === 'reading' ? 'reading' : 'starting')
-            : preview
-              ? lost
-                ? t('statsLost', {
-                    chapters: preview.chapters.length,
-                    characters: preview.characters,
-                    images: preview.images,
-                    lostCharacters: preview.lost.characters,
-                    ruby: preview.lost.ruby,
-                    lostImages: preview.lost.images,
-                  })
-                : t('stats', { chapters: preview.chapters.length, characters: preview.characters, images: preview.images })
-              : body.trim() && t('characters', { count: body.replace(/\s/g, '').length })}
+        {wrong ? wrong : step !== 'idle' ? dots && t(step === 'reading' ? 'reading' : step === 'arranging' ? 'arranging' : 'starting') : stats()}
       </Status>
+      {dots && progress && <PageProgress {...progress} />}
+      {preview?.pdf && <PdfWarnings report={preview.pdf} />}
+      {preview?.pdf && <PdfOptionsFold value={pdf} />}
 
       {preview && (
         <>

@@ -27,10 +27,7 @@ const Root = styled(Floating)({
   overflow: 'hidden',
   display: 'flex',
   flexDirection: 'column',
-  // 通用开关的透明输入框会随滑块平移。此处固定在 52 × 44 的开关区域内，避免撑宽窄屏面板。
   '& [data-look=theme]': { backgroundColor: 'var(--app-paper) !important', color: 'var(--app-ink) !important' },
-  '& .MuiSwitch-root .MuiSwitch-switchBase input': { left: -8, width: 52 },
-  '& .MuiSwitch-root .MuiSwitch-switchBase.Mui-checked input': { left: -24 },
   '&[data-tall]': {
     ...phonePaper(230),
     ...sheetMotion,

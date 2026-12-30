@@ -1,5 +1,6 @@
 import { contentSecurityPolicy } from '@yuibook/web/vite.config.ts'
 import { goOn, interruptRetry, stuck } from '../../fakes/worker.ts'
+import { english, novel, pdfFile } from '../../files/pdf.ts'
 import { file } from '../../files/rain.ts'
 import type { App } from '../pages/app.ts'
 import { expect, test, text } from '../test.ts'
@@ -10,6 +11,8 @@ test.describe('正式版 CSP 下导入', () => {
     ['日语 EPUB', file(), 'c002-0002', '平塚先生が雪を見た。'],
     ['日语 TXT', { name: '雨.txt', mimeType: 'text/plain', buffer: Buffer.from('雨が降っている。') }, 'c001-0001', '雨が降っている。'],
     ['英语 TXT', { name: 'Rain.txt', mimeType: 'text/plain', buffer: Buffer.from('It is raining.') }, 'c001-0001', 'It is raining.'],
+    ['日语竖排 PDF', pdfFile(novel()), 'c001-0002', '平塚先生が雪を見た。'],
+    ['英语 PDF', pdfFile(english()), 'c001-0002', 'The old man by the window had an extraordinary hat, which he held on his knees as though it were a sleeping cat.'],
   ] as const) {
     test(name, async ({ app, context, baseURL }) => {
       // 仅有页面的 meta 限制不到 Worker 内部。和部署时一样，给线程脚本本身也发响应头。
@@ -411,7 +414,7 @@ test('按文件内容读取，损坏保留文件名，可换成同名纯文本',
   await expect(f.dialog).toContainText('fault.epub')
   await expect(f.submit).toBeDisabled()
   await f.file.setInputFiles({ name: 'test.epub', mimeType: 'application/epub+zip', buffer: Buffer.from('2026') })
-  await expect(f.dialog).toContainText(text('import', 'readAsText'))
+  await expect(f.dialog).toContainText(text('import', 'readAsText', { extension: '.epub' }))
   await expect(f.submit).toBeDisabled()
   await expect(f.dialog).toContainText(text('import', 'problem.language'))
   await f.language('en').click()

@@ -6,8 +6,10 @@ interface Ask {
   id: number
   name: string
   args: unknown[]
+  /** 最后一个参数是报进度的函数。函数送不过去，由后台线程那边补上一个 */
+  progress?: boolean
 }
-type Reply = { id: number; ok: unknown } | { id: number; error: string }
+type Reply = { id: number; ok: unknown } | { id: number; error: string } | { id: number; progress: unknown }
 
 /** 线程两边只传应用认得的错误码，绝不透传底层错误里的原文。 */
 const KNOWN = new Set<string>(workerCodes)
@@ -30,7 +32,8 @@ export function serve<T extends Tools<T>>(tools: T, fallback: 'worker.failed' | 
     try {
       if (!Object.hasOwn(tools, data.name)) throw new Error('worker.failed')
       const run = tools[data.name as keyof T] as unknown as (...args: unknown[]) => Promise<unknown>
-      result = await run(...data.args)
+      const report = (progress: unknown) => postMessage({ id, progress } satisfies Reply)
+      result = await run(...data.args, ...(data.progress ? [report] : []))
     } catch (error) {
       postMessage({ id, error: codeOf(error, fallback) } satisfies Reply)
       return
@@ -51,7 +54,7 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
   } catch {
     throw failure('worker.failed')
   }
-  const waiting = new Map<number, { done(value: unknown): void; fail(error: Error): void }>()
+  const waiting = new Map<number, { done(value: unknown): void; fail(error: Error): void; report?: (progress: unknown) => void }>()
   let last = 0
   let closed = false
   const finish = (code?: string) => {
@@ -69,9 +72,10 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
   }
   const lost = () => finish('worker.failed')
   const receive = ({ data }: MessageEvent<Reply>) => {
-    if (!data || typeof data !== 'object' || !Number.isSafeInteger(data.id) || (!('ok' in data) && !('error' in data))) return lost()
+    if (!data || typeof data !== 'object' || !Number.isSafeInteger(data.id) || (!('ok' in data) && !('error' in data) && !('progress' in data))) return lost()
     const w = waiting.get(data.id)
     if (!w) return
+    if ('progress' in data) return w.report?.(data.progress)
     if ('error' in data) {
       const code = codeOf(data.error)
       if (code === 'worker.closed') return finish(code)
@@ -84,14 +88,17 @@ export function connect<T extends Tools<T>>(source: Worker | (() => Worker), nam
   worker.addEventListener('messageerror', lost)
   const ask =
     (name: string) =>
-    (...args: unknown[]) =>
+    (...all: unknown[]) =>
       new Promise((done, fail) => {
         // 关闭原因已在 finish 统一交给所有等待者，迟到的调用不再逐个记错。
         if (closed) return fail(new Error('worker.closed'))
         const id = ++last
-        waiting.set(id, { done, fail })
+        const tail = all.at(-1)
+        const report = typeof tail === 'function' ? (tail as (progress: unknown) => void) : undefined
+        const args = report ? all.slice(0, -1) : all
+        waiting.set(id, { done, fail, ...(report && { report }) })
         try {
-          worker.postMessage({ id, name, args } satisfies Ask, transfer?.(name, args) ?? [])
+          worker.postMessage({ id, name, args, ...(report && { progress: true }) } satisfies Ask, transfer?.(name, args) ?? [])
         } catch {
           lost()
         }

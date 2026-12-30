@@ -1,6 +1,7 @@
 import { join as pathOf } from 'node:path'
 import { serverLink, someone } from '../../fakes/links.ts'
 import { FakeServices, GOOD } from '../../fakes/services.ts'
+import { pdfFile, troubled } from '../../files/pdf.ts'
 import { file } from '../../files/rain.ts'
 import { large, type lyrics, partly, recording, spoken, wrong } from '../../files/recording.ts'
 import { another, join, signIn } from '../accounts.ts'
@@ -289,6 +290,19 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.openImport.click()
       await app.importing.file.setInputFiles(file())
       await expect(app.importing.chapters).toBeVisible()
+    },
+  },
+  importPdf: {
+    path: '/',
+    go: async (app) => {
+      await app.openImport.click()
+      await app.importing.file.setInputFiles(pdfFile(troubled()))
+      await expect(app.importing.pdfNotice).toBeVisible()
+      await app.importing.pdfOptions.click()
+      // 展开到一半就去点开关，整段不能被带着横着滚
+      await app.importing.pdfReflow.focus()
+      await app.importing.pdfReflow.scrollIntoViewIfNeeded()
+      expect(await app.importing.dialog.evaluate((el) => [...el.querySelectorAll('.MuiAccordion-root *')].filter((e) => e.scrollLeft !== 0).length)).toBe(0)
     },
   },
   contents: { path: '/', go: (app) => openRain(app).then(() => app.reader.contents.open.click()) },
@@ -973,6 +987,7 @@ test.describe('英语界面', () => {
     'shelfEmpty',
     'import',
     'importFile',
+    'importPdf',
     'importPaste',
     'editBook',
     'lookupSheetHome',

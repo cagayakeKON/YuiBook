@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { ids } from '../../apps/web/src/testids.ts'
+import { novel } from '../files/pdf.ts'
 import { rain } from '../files/rain.ts'
 import { lyrics } from '../files/recording.ts'
 import { adb, adbHost, coldStart, ensureSerial, mainActivity, pkg } from './helper.mjs'
@@ -38,14 +39,15 @@ let session
 try {
   const txt = await put('txt', 'text/plain', 'It was raining outside. She stood beside the window and watched the river.')
   const epub = await put('epub', 'application/epub+zip', rain())
+  const pdf = await put('pdf', 'application/pdf', novel())
   const sound = join(work, 'sample.m4a')
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '55', '-c:a', 'aac', sound])
   const m4a = await put('m4a', 'audio/x-m4a', readFileSync(sound))
   const m4b = await put('m4b', 'audio/mp4', readFileSync(sound))
   const lrc = await put('lrc', 'text/plain', lyrics().buffer)
   const resolves = (name) => adb('cmd', 'package', 'query-activities', '--brief', ...view(`content://files/Download/${name}`, 'application/octet-stream'))
-  for (const ext of ['epub', 'txt', 'm4a', 'm4b', 'lrc']) expect(resolves(`sample.${ext}`)).toContain(mainActivity)
-  expect(resolves('sample.pdf')).not.toContain(mainActivity)
+  for (const ext of ['epub', 'pdf', 'txt', 'm4a', 'm4b', 'lrc']) expect(resolves(`sample.${ext}`)).toContain(mainActivity)
+  expect(resolves('sample.docx')).not.toContain(mainActivity)
   if (Number(adb('getprop', 'ro.build.version.sdk')) >= 31) expect(resolves('sample.1.M4B')).toContain(mainActivity)
   session = await coldStart({ clearData: true, view: txt })
   const { by, page } = session
@@ -60,6 +62,13 @@ try {
   await by(ids.import.cancel).click()
   await expect(by(ids.import.dialog)).toBeHidden()
   console.log('PASS  冷启动 TXT、后台打开 EPUB 均显示原有预览，取消后不导入')
+  adb('input', 'keyevent', 'KEYCODE_HOME')
+  open(pdf)
+  await expect(by(ids.import.title)).toHaveValue('雨の駅', { timeout: 15000 })
+  await expect(by(ids.import.opening)).toContainText('平塚先生が雪を見た。')
+  await by(ids.import.cancel).click()
+  await expect(by(ids.import.dialog)).toBeHidden()
+  console.log('PASS  后台打开竖排 PDF，WebView 里读得出文字和编码')
 
   const book = page.locator(`[data-testid="${ids.app.bookItem}"][data-id="rasho"]`)
   const choose = async (file) => {

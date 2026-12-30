@@ -151,9 +151,11 @@ export const buttons: Components<Theme> = {
           '&:hover': { backgroundColor: 'transparent' },
           '& .MuiSwitch-thumb': { width: 24, height: 24, margin: -4 },
           '& + .MuiSwitch-track': { opacity: 1, backgroundColor: role('primary'), boxShadow: 'none' },
+          '& .MuiSwitch-input': { left: -24 },
         },
       },
-      input: { left: -10, width: 72, height: 44, top: -14 },
+      // 看不见的输入框正好盖住 52 × 44 的开关，跟着滑块平移时退回来。伸到外面的话，外层会被聚焦带着横着滚
+      input: { left: -8, width: 52, height: 44, top: -14 },
       thumb: { width: 16, height: 16, boxShadow: 'none', transition: `width .25s ${motion.ease}, height .25s ${motion.ease}, margin .25s ${motion.ease}` },
       track: { height: 32, borderRadius: 16, opacity: 1, backgroundColor: role('surface-container-highest'), boxShadow: `inset 0 0 0 2px ${role('outline')}`, transition: 'background-color .2s, box-shadow .2s' },
     },

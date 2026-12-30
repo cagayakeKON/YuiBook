@@ -182,6 +182,8 @@
       "import_parse": "书籍解析失败",
       "format": "文件格式不支持",
       "drm": "书籍受版权保护",
+      "locked": "PDF 有密码",
+      "scan": "PDF 中没有可用的文字",
       "pictures": "书中只有图片",
       "tooBig": "文件过大",
       "empty": "书中没有正文",

@@ -62,9 +62,9 @@
   "fromLookup": "来自查询",
   "fromOwn": "手动添加",
   "emptyTitle": "书架空了",
-  "emptyText": "选择 EPUB 或 TXT 文件，或直接粘贴正文即可开始阅读，支持日语和英语。",
+  "emptyText": "选择 EPUB、PDF 或 TXT 文件，或直接粘贴正文即可开始阅读，支持日语和英语。",
   "emptyRestore": "恢复 {{count}} 本示例书",
-  "dropHere": "将 EPUB 或 TXT 文件拖放到此处",
+  "dropHere": "将 EPUB、PDF 或 TXT 文件拖放到此处",
   "menu": {
     "open": "打开",
     "edit": "编辑",

@@ -39,7 +39,7 @@ test('主动关闭不记故障，收到线程关闭回信则拒绝其余请求�
 test('导入线程的已知异常可以在诊断中区分，仍不接受任意消息', async () => {
   diagnostics.open('')
   const { handle, port } = setup()
-  const codes = ['import.dictionary', 'import.parse', 'format', 'drm', 'pictures', 'tooBig', 'empty', 'broken']
+  const codes = ['import.dictionary', 'import.parse', 'format', 'drm', 'locked', 'scan', 'pictures', 'tooBig', 'empty', 'broken']
   for (const [index, code] of [...codes, 'import.private'].entries()) {
     const pending = handle.read()
     port.reply({ id: index + 1, error: code })
@@ -73,6 +73,47 @@ test('只把一次性打开书稿的字节交给后台，避免整本复制', as
   port.reply({ id: 1, ok: {} })
   await opened
   desk.close()
+})
+
+test('报进度的函数留在页面这边，只告诉线程要报；迟到的进度不影响别的请求', async () => {
+  const port = new Channel()
+  vi.stubGlobal('Worker', function mockWorker() {
+    return port
+  })
+  const desk = openDesk()
+  const seen = vi.fn()
+  const bytes = new Uint8Array([1, 2, 3])
+  const options = { direction: 'auto', margins: true, reflow: true } as const
+  const opened = desk.open(bytes, options, seen)
+  expect(port.postMessage).toHaveBeenCalledWith({ id: 1, name: 'open', args: [bytes, options], progress: true }, [bytes.buffer])
+  port.reply({ id: 1, progress: { done: 1, total: 2 } })
+  port.reply({ id: 1, progress: { done: 2, total: 2 } })
+  port.reply({ id: 1, ok: {} })
+  await opened
+  port.reply({ id: 1, progress: { done: 3, total: 2 } })
+  expect(seen.mock.calls).toEqual([[{ done: 1, total: 2 }], [{ done: 2, total: 2 }]])
+  expect(desk.closed).toBe(false)
+  desk.close()
+})
+test('线程那边把进度发回来，没有要进度的请求不多给参数', async () => {
+  const scope = new EventTarget()
+  const sent: unknown[] = []
+  vi.stubGlobal('addEventListener', scope.addEventListener.bind(scope))
+  vi.stubGlobal('postMessage', (data: unknown) => sent.push(data))
+  const read = vi.fn(async (_name: string, report?: (n: number) => void) => {
+    report?.(1)
+    return 'ok'
+  })
+  serve({ read }, 'import.parse')
+  scope.dispatchEvent(new MessageEvent('message', { data: { id: 1, name: 'read', args: ['a'], progress: true } }))
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent).toEqual([
+    { id: 1, progress: 1 },
+    { id: 1, ok: 'ok' },
+  ])
+  scope.dispatchEvent(new MessageEvent('message', { data: { id: 2, name: 'read', args: ['a'] } }))
+  await vi.waitFor(() => expect(sent).toHaveLength(3))
+  expect(read).toHaveBeenLastCalledWith('a')
 })
 
 test('关闭会拒绝所有未完成的请求，重复关闭和关闭后再请求都不会再碰线程', async () => {

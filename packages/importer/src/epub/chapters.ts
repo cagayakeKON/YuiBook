@@ -6,7 +6,7 @@ export interface Leaf extends Page {
   path: string
   linear: boolean
 }
-interface Cut {
+export interface Cut {
   page: number
   block: number
   title: string
@@ -15,7 +15,7 @@ interface Cut {
 type Outline = Manuscript['outline']
 
 export const flat = (text: string): string => text.replace(/[\s\u3000]/g, '')
-const lengthOf = (blocks: Block[]): number => blocks.reduce((n, b) => n + (b.type === 'text' ? flat(b.text).length : 0), 0)
+export const lengthOf = (blocks: Block[]): number => blocks.reduce((n, b) => n + (b.type === 'text' ? flat(b.text).length : 0), 0)
 
 const NUMBER = '[〇一二三四五六七八九十百千\\d０-９]+'
 /** 看起来像章节的名字 */
@@ -29,7 +29,7 @@ const EXTRA =
 const EXTRA_TYPE = /\b(?:cover|titlepage|halftitlepage|toc|landmarks|loi|lot|copyright-page|colophon|imprint|imprimatur|dedication|index|endnotes|footnotes|rearnotes)\b/
 
 /** 没有标题标签的书，标题只是一行短的字 */
-const looksLikeTitle = (b: Block | undefined): boolean => b?.type === 'text' && b.text.length <= 40 && !/[。！？!?」』…]$/.test(b.text.replace(/\.$/, '')) && CHAPTER.test(b.text)
+export const looksLikeTitle = (b: Block | undefined): boolean => b?.type === 'text' && b.text.length <= 40 && !/[。！？!?」』…]$/.test(b.text.replace(/\.$/, '')) && CHAPTER.test(b.text)
 
 /** 目录里的一条指到第几页的第几块。指到别处的不要 */
 function locate(entries: TocEntry[], leaves: Leaf[]): Cut[] {
@@ -42,12 +42,12 @@ function locate(entries: TocEntry[], leaves: Leaf[]): Cut[] {
   })
 }
 
-interface Section extends Cut {
+export interface Section extends Cut {
   blocks: Block[]
   types: string
 }
 /** 从一条到下一条之前，中间的页全部接起来 */
-function slice(cuts: Cut[], leaves: Leaf[]): Section[] {
+export function slice(cuts: Cut[], leaves: Pick<Leaf, 'blocks' | 'linear' | 'types'>[]): Section[] {
   const sorted = cuts.map((c, i) => ({ ...c, i })).sort((a, b) => a.page - b.page || a.block - b.block || a.i - b.i)
   const starts: Cut[] = []
   for (const c of sorted) {
@@ -96,7 +96,7 @@ function join(blocks: Block[], next: Block[]): void {
 }
 
 /** 目录可不可靠：至少分成两份，而且没有哪一份占了几乎整本书 */
-function reliable(sections: Section[]): boolean {
+export function reliable(sections: Section[]): boolean {
   const sizes = sections.map((s) => lengthOf(s.blocks))
   const total = sizes.reduce((a, b) => a + b, 0)
   return sections.filter((s) => s.blocks.length).length >= 2 && (total < 20_000 || Math.max(...sizes) < total * 0.9)
@@ -146,7 +146,7 @@ export function assemble(leaves: Leaf[], toc: { nav: TocEntry[]; ncx: TocEntry[]
 }
 
 /** “第一部”自己占一页时，并进后面的第一章 */
-function mergeParts(sections: Section[]): Section[] {
+export function mergeParts(sections: Section[]): Section[] {
   const out: Section[] = []
   for (const s of sections) {
     const last = out.at(-1)
@@ -157,7 +157,7 @@ function mergeParts(sections: Section[]): Section[] {
 }
 
 /** 够长的正文之前是前附页；版权页、作者介绍、广告是后附页。后记算正文 */
-function classify(sections: Section[]): Chapter[] {
+export function classify(sections: Section[]): Chapter[] {
   const extra = sections.map((s) => EXTRA.test(s.title.trim()) || (!CHAPTER.test(s.title.trim()) && EXTRA_TYPE.test(s.types)))
   const real = sections.map((s, i) => !extra[i] && (lengthOf(s.blocks) >= 300 || CHAPTER.test(s.title.trim())))
   const first = real.indexOf(true)
@@ -170,7 +170,7 @@ function classify(sections: Section[]): Chapter[] {
 }
 
 /** 认出章的标题，去掉开头、结尾和标题后面多余的分隔 */
-function finish(chapter: Chapter): Chapter {
+export function finish(chapter: Chapter): Chapter {
   const blocks = chapter.blocks.map((b) => ({ ...b }))
   const title = flat(chapter.title)
   const heading = blocks.slice(0, 6).find((b): b is TextBlock => b.type === 'text' && flat(b.text).length > 0 && (title.endsWith(flat(b.text)) || flat(b.text) === title))

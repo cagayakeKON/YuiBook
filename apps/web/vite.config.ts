@@ -52,7 +52,7 @@ export default defineConfig(({ command, mode }) => ({
   // 后台线程里也要能分开读：词典和英语的分词，用到时才取
   worker: { format: 'es' },
   // 开发时：后台线程里的库先准备好，免得第一次导入时整页重新打开。lindera 要按原来的位置找它的 wasm，不能搬
-  optimizeDeps: { include: ['fflate', '@yuibook/importer > htmlparser2', '@yuibook/languages > compromise'], exclude: ['lindera-wasm'] },
+  optimizeDeps: { include: ['fflate', '@yuibook/importer > htmlparser2', '@yuibook/importer > pdfjs-dist/legacy/build/pdf.mjs', '@yuibook/importer > pdfjs-dist/legacy/build/pdf.worker.mjs', '@yuibook/languages > compromise'], exclude: ['lindera-wasm'] },
   build: {
     target: 'es2024',
     chunkSizeWarningLimit: 900,

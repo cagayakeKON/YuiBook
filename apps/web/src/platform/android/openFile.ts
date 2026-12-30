@@ -13,9 +13,10 @@ export interface OpenFilePlugin {
 /** close：读完或者不要了，把拿着的文件放开。安卓不用 */
 export type IncomingFile = { error: 'unreadable' | 'tooBig' } | { kind: 'book' | 'audio' | 'lyrics'; name: string; read(signal: AbortSignal): Promise<File>; close?(): void }
 
-const types = { epub: 'application/epub+zip', txt: 'text/plain', m4a: 'audio/mp4', m4b: 'audio/mp4', lrc: 'text/plain' }
+const types = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain', m4a: 'audio/mp4', m4b: 'audio/mp4', lrc: 'text/plain' }
 function extension(type: string) {
   if (/^application\/(x-)?epub(\+zip)?$/.test(type)) return 'epub'
+  if (/^application\/(x-)?pdf$/.test(type)) return 'pdf'
   if (/^(text|application)\/(x-)?lrc$/.test(type)) return 'lrc'
   if (/^audio\/(x-)?m4b$/.test(type)) return 'm4b'
   if (/^audio\/(mp4|(x-)?m4a)$/.test(type)) return 'm4a'
@@ -29,8 +30,8 @@ export function incomingFile({ uri, name, type, size }: FileInfo): IncomingFile 
   const base = name?.split(/[/\\]/).pop()?.trim() || 'YuiBook'
   const suffix = /\.([^.]+)$/.exec(base)?.[1]?.toLowerCase()
   const ext = suffix ?? extension(type?.split(';')[0]?.toLowerCase() ?? '')
-  if (ext !== 'epub' && ext !== 'txt' && ext !== 'm4a' && ext !== 'm4b' && ext !== 'lrc') return { error: 'unreadable' }
-  const kind = ext === 'epub' || ext === 'txt' ? 'book' : ext === 'lrc' ? 'lyrics' : 'audio'
+  if (ext !== 'epub' && ext !== 'pdf' && ext !== 'txt' && ext !== 'm4a' && ext !== 'm4b' && ext !== 'lrc') return { error: 'unreadable' }
+  const kind = ext === 'epub' || ext === 'pdf' || ext === 'txt' ? 'book' : ext === 'lrc' ? 'lyrics' : 'audio'
   if (kind === 'book' && size !== undefined && size > LIMITS.file) return { error: 'tooBig' }
   const fileName = suffix ? base : `${base}.${ext}`
   return {

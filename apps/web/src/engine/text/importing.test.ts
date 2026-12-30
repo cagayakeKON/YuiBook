@@ -1,5 +1,9 @@
 import 'fake-indexeddb/auto'
+import { readFile } from 'node:fs/promises'
+import { PDF_DEFAULTS, type PdfOptions } from '@yuibook/importer'
+import { arrange, readPdf } from '@yuibook/importer/pdf'
 import { filler, makeEpub } from '@yuibook/importer/testing'
+import { makePdf, typeset } from '@yuibook/importer/testing/pdf'
 import { testDictionary } from '@yuibook/languages/testing'
 import { explainKey, explainVersion, tokenHashOf } from '@yuibook/shared'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
@@ -9,7 +13,7 @@ import { readSample } from '../../testing/shelf.ts'
 import { queue } from '../queue/index.ts'
 import { createDesk, type Desk } from './desk.ts'
 import { guess, likenessOf } from './guess.ts'
-import { bookIdOf, freeId, importBook, importJob, nextChapter, registerImport, resumeImports } from './importing.ts'
+import { bookIdOf, freeId, importBook, importJob, nextChapter, pdfIdOf, registerImport, resumeImports } from './importing.ts'
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -23,7 +27,11 @@ beforeAll(async () => {
 const jobOf = (id: string) => queue.jobs.getState()[importJob(id)]
 /** 接着做的时候，重新打开的那一个 */
 let reopened = () => newDesk()
-const newDesk = (): Desk & { close(): void } => ({ ...createDesk(async () => testDictionary()), close: () => undefined })
+const pdfReader = async () => {
+  const maps = async () => new Uint8Array(await readFile(new URL('../../../../../packages/importer/src/pdf/cmaps.zip', import.meta.url)))
+  return { arrange, read: (bytes: Uint8Array<ArrayBuffer>, progress?: (now: { done: number; total: number }) => void) => readPdf(bytes, { maps, progress: (done, total) => progress?.({ done, total }) }) }
+}
+const newDesk = (): Desk & { close(): void } => ({ ...createDesk(async () => testDictionary(), pdfReader), close: () => undefined })
 const epub = (seed = '') =>
   makeEpub({
     title: '雨の本',
@@ -36,10 +44,13 @@ const epub = (seed = '') =>
     images: { 'a.svg': new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"/>') },
     pages: [`${filler(30)}<p>　${seed}<ruby>雪<rt>ゆき</rt></ruby>が降った。</p>`, `${filler(30)}<div><img src="a.svg"/></div>`, `${filler(30)}<p>　猫が一匹いた。</p>`],
   })
-async function start(bytes: Uint8Array<ArrayBuffer>, desk = newDesk(), id?: string) {
-  const preview = await desk.open(bytes)
-  const bookId = id ?? (await bookIdOf(bytes))
-  const { undo, finished } = await importBook({ id: bookId, file: new Blob([bytes]), title: preview.title, author: preview.author, lang: 'ja', cover: { kind: 'title', image: '' }, look: { seed: ['#5a55a8', 36, 73], shape: 'flower' } }, desk)
+async function start(bytes: Uint8Array<ArrayBuffer>, desk = newDesk(), id?: string, options?: PdfOptions) {
+  // 打开以后字节就交出去了，指纹和原文件先留好
+  const base = await bookIdOf(bytes)
+  const file = new Blob([bytes])
+  const preview = await desk.open(bytes, options)
+  const bookId = id ?? pdfIdOf(base, preview.pdf?.options)
+  const { undo, finished } = await importBook({ id: bookId, file, title: preview.title, author: preview.author, lang: 'ja', cover: { kind: 'title', image: '' }, look: { seed: ['#5a55a8', 36, 73], shape: 'flower' }, ...(preview.pdf && { pdf: preview.pdf.options }) }, desk)
   return { id: bookId, undo, finished, preview }
 }
 test('引擎异常 预览交接后读取图片列表失败也会释放导入线程', async () => {
@@ -222,6 +233,72 @@ describe('导入一本书', () => {
     const { id, finished } = await start(bytes)
     await finished
     expect(freeId(id)).toBe(`${id}-2`)
+  })
+})
+
+describe('PDF', () => {
+  const paragraphs = Array.from({ length: 30 }, (_, i) => `\u3000${i + 1}番目の駅で、女は静かに雨を見ていた。猫が一匹いて、灯りの消えた町を歩いていた。`)
+  const pdf = (seed: string) => makePdf({ title: '雨の本', author: '某人', pages: typeset({ paragraphs: [`\u3000${seed}が降った。`, ...paragraphs], vertical: true, header: '雨の駅', footer: '{n}' }) })
+  const sentences = (id: string) => book(id).sentences.map((s) => s?.text)
+
+  test('报进度，和别的格式走同一条路：分句、分词、找得到，每段记着页码', async () => {
+    const desk = newDesk()
+    const seen: { done: number; total: number }[] = []
+    const preview = await desk.open(pdf('雪'), undefined, (now) => void seen.push(now))
+    expect(preview).toMatchObject({ title: '雨の本', author: '某人', language: 'ja', images: 0, lost: { characters: 0, ruby: 0 }, pdf: { direction: 'vertical', options: PDF_DEFAULTS } })
+    expect(seen.map((s) => s.done)).toEqual(Array.from({ length: (preview.pdf?.pages ?? 0) + 1 }, (_, i) => i))
+    const { id, finished } = await start(pdf('雪'))
+    await finished
+    expect(jobOf(id)).toBeUndefined()
+    await loadChapters(id, ['c001'])
+    expect(sentences(id).slice(0, 3)).toEqual(['雪が降った。', '1番目の駅で、女は静かに雨を見ていた。', '猫が一匹いて、灯りの消えた町を歩いていた。'])
+    expect(book(id).sentences[2]?.words.map((w) => w.lemma)).toContain('猫')
+    const [text] = getData().content.get(id)?.text ?? []
+    const pages = text?.blocks?.flatMap((b) => (b.type === 'text' ? [b.page] : [])) ?? []
+    expect(pages[0]).toBe(1)
+    expect(pages.at(-1)).toBe(preview.pdf?.pages)
+    expect(getData().content.get(id)?.outline).toMatchObject({ pictures: true, pdf: PDF_DEFAULTS })
+  })
+  test('换选项不用重读文件；选好以后不再重排', async () => {
+    const desk = newDesk()
+    const { pdf: before, characters } = await desk.open(pdf('霧'))
+    expect(before?.removed).toBeGreaterThan(0)
+    const kept = await desk.arrange({ ...PDF_DEFAULTS, margins: false })
+    expect(kept.pdf).toMatchObject({ removed: 0, options: { margins: false } })
+    expect(kept.characters).toBeGreaterThan(characters)
+    expect((await desk.arrange(PDF_DEFAULTS)).characters).toBe(characters)
+    await desk.plan('ja')
+    await expect(desk.arrange(PDF_DEFAULTS)).rejects.toThrow('import.closed')
+    await desk.open(epub('换成 EPUB'))
+    await expect(desk.arrange(PDF_DEFAULTS)).rejects.toThrow('import.closed')
+  })
+  test('做到一半断了，按原来的选项重读原文件，句子编号不变', async () => {
+    const options: PdfOptions = { direction: 'vertical', margins: false, reflow: false }
+    const desk = newDesk()
+    Object.defineProperty(desk, 'closed', { value: true })
+    const again = newDesk()
+    const open = vi.spyOn(again, 'open')
+    reopened = () => again
+    try {
+      const { id, finished, preview } = await start(pdf('風'), desk, undefined, options)
+      expect(id).toMatch(/^b\w+-vml$/)
+      await finished
+      expect(jobOf(id)).toBeUndefined()
+      expect(open).toHaveBeenCalledWith(expect.anything(), options)
+      const outline = getData().content.get(id)?.outline
+      expect(outline).toMatchObject({ pdf: options, pictures: true })
+      expect(outline?.chapters.map((c) => c.title)).toEqual(preview.chapters.map((c) => c.title))
+      await loadChapters(id, ['c001'])
+      expect(sentences(id).join('')).toContain('雨の駅')
+    } finally {
+      reopened = () => newDesk()
+    }
+  })
+  test('选项写进编号：没改过的不写，每一种都不一样', () => {
+    const all = (['auto', 'horizontal', 'vertical'] as const).flatMap((direction) => [true, false].flatMap((margins) => [true, false].map((reflow) => pdfIdOf('b1', { direction, margins, reflow }))))
+    expect(all[0]).toBe('b1')
+    expect(pdfIdOf('b1', undefined)).toBe('b1')
+    expect(new Set(all).size).toBe(12)
   })
 })
 

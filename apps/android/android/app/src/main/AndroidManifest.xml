@@ -30,6 +30,8 @@
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/epub" />
                 <data android:mimeType="application/x-epub+zip" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/x-pdf" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="audio/mp4" />
                 <data android:mimeType="audio/m4a" />
@@ -51,22 +53,26 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="video/mp4" />
                 <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\.pdf" />
                 <data android:pathPattern=".*\\.txt" />
                 <data android:pathPattern=".*\\.m4a" />
                 <data android:pathPattern=".*\\.m4b" />
                 <data android:pathPattern=".*\\.lrc" />
                 <data android:pathPattern=".*\\.EPUB" />
+                <data android:pathPattern=".*\\.PDF" />
                 <data android:pathPattern=".*\\.TXT" />
                 <data android:pathPattern=".*\\.M4A" />
                 <data android:pathPattern=".*\\.M4B" />
                 <data android:pathPattern=".*\\.LRC" />
                 <!-- Android 12 起按结尾匹配，兼容目录或书名中有多个点。 -->
                 <data android:pathSuffix=".epub" tools:targetApi="31" />
+                <data android:pathSuffix=".pdf" tools:targetApi="31" />
                 <data android:pathSuffix=".txt" tools:targetApi="31" />
                 <data android:pathSuffix=".m4a" tools:targetApi="31" />
                 <data android:pathSuffix=".m4b" tools:targetApi="31" />
                 <data android:pathSuffix=".lrc" tools:targetApi="31" />
                 <data android:pathSuffix=".EPUB" tools:targetApi="31" />
+                <data android:pathSuffix=".PDF" tools:targetApi="31" />
                 <data android:pathSuffix=".TXT" tools:targetApi="31" />
                 <data android:pathSuffix=".M4A" tools:targetApi="31" />
                 <data android:pathSuffix=".M4B" tools:targetApi="31" />

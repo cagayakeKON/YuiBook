@@ -20,7 +20,7 @@ test('装在当前用户自己的文件夹里，只加进“打开方式”；�
     expect(after.version).toBe(from.versionName)
     expect(after.defaults, '不改默认程序').toEqual(before.defaults)
     expect(after.own).toHaveLength(5)
-    for (const type of TYPES) expect(after.openWith[type]?.toSorted()).toEqual([...(before.openWith[type] ?? []), `app.yuibook.desktop.test.${['.epub', '.txt'].includes(type) ? 'book' : 'sound'}`].toSorted())
+    for (const type of TYPES) expect(after.openWith[type]?.toSorted()).toEqual([...(before.openWith[type] ?? []), `app.yuibook.desktop.test.${['.epub', '.pdf', '.txt'].includes(type) ? 'book' : 'sound'}`].toSorted())
 
     // 资源管理器就是这样带着文件启动的。名字里有空格、假名和横线
     const file = join(home.root, '-灯台 と 猫.txt')

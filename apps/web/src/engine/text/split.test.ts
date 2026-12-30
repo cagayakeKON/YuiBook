@@ -98,6 +98,13 @@ describe('太长的章切开', () => {
     expect(draftChapters([chapter(lines(80))], ja, 80)).toHaveLength(1)
   })
 })
+test('PDF 的页码跟着段落，没有页码的不写', () => {
+  const [a] = draftChapters([chapter([text('雨。雪。', { page: 3 }), text('風。')])], ja)
+  expect(a?.blocks).toEqual([
+    { type: 'text', paragraph: 1, style: 'body', page: 3 },
+    { type: 'text', paragraph: 2, style: 'body' },
+  ])
+})
 test('一章正文合格式', () => {
   const [a] = draftChapters([chapter([text('雨。')])], ja)
   expect(textPack.parse({ version: 1, chapter: a?.id, title: a?.title, kind: a?.kind, blocks: a?.blocks, sentences: a?.sentences.map((s) => ({ ...s, words: [], tokenHash: tokenHashOf([]) })) }).sentences).toHaveLength(1)

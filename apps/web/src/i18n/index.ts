@@ -55,6 +55,17 @@ export async function startI18n(setting: string | null): Promise<void> {
       .replace(/([\w.])(\p{Script=Han})/gu, '$1 $2')
       .replace(/(\p{Script=Han})([\w.])/gu, '$1 $2'),
   )
+  // 哪几页，收页码。连着的写成一段，太多时只写前面几处
+  i18next.services.formatter?.add('pages', (v: number[], lang) => {
+    const groups: [number, number][] = []
+    for (const n of v) {
+      const last = groups.at(-1)
+      if (last?.[1] === n - 1) last[1] = n
+      else groups.push([n, n])
+    }
+    const list = groups.slice(0, 5).map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`))
+    return groups.length > 5 ? `${list.join(lang?.startsWith('zh') ? '、' : ', ')}…` : new Intl.ListFormat(lang, { type: 'conjunction' }).format(list).replace(/(\d)(\p{Script=Han})(\d)/gu, '$1 $2 $3')
+  })
   // 后面接着汉字的名字，拉丁字母或右括号结尾的空一格
   i18next.services.formatter?.add('before', (v, lang) => (lang?.startsWith('zh') ? String(v).replace(/[\w.)]$/, '$& ') : v))
   // 夹在汉字中间的名字，拉丁字母或括号开头/结尾的在对应侧空一格

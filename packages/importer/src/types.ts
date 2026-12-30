@@ -17,6 +17,8 @@ export interface TextBlock {
   marks: Mark[]
   /** 原书在段首空了一格 */
   indented: boolean
+  /** PDF 里从第几页开始，从 1 数 */
+  page?: number
 }
 export interface ImageBlock {
   type: 'image'
@@ -50,7 +52,7 @@ export interface Tally {
   read: number
 }
 export interface Manuscript {
-  format: 'epub' | 'txt'
+  format: 'epub' | 'txt' | 'pdf'
   title: string
   authors: string[]
   /** 文件里写的，可能没有或写错 */
@@ -60,11 +62,12 @@ export interface Manuscript {
   chapters: Chapter[]
   images: BookImage[]
   /** 章节是怎么找到的 */
-  outline: 'nav' | 'ncx' | 'printed' | 'headings' | 'titles' | 'files'
+  outline: 'nav' | 'ncx' | 'printed' | 'headings' | 'titles' | 'files' | 'bookmarks' | 'pages'
   tally: { characters: Tally; ruby: Tally; images: Tally }
 }
 
-export type ProblemCode = 'format' | 'broken' | 'drm' | 'pictures' | 'tooBig' | 'empty'
+/** locked：要密码才能打开。scan：PDF 里没有能用的文字，多半是扫描件 */
+export type ProblemCode = 'format' | 'broken' | 'drm' | 'pictures' | 'tooBig' | 'empty' | 'locked' | 'scan'
 /** 不能导入的原因。画面按 code 找对应的文字 */
 export class ImportProblem extends Error {
   readonly code: ProblemCode

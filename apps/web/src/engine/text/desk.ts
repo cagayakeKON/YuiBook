@@ -1,4 +1,5 @@
-import { type BookImage, type Manuscript, OBJECT, readBook, type Tally } from '@yuibook/importer'
+import { type BookImage, formatOf, ImportProblem, type Manuscript, OBJECT, PDF_DEFAULTS, type PdfOptions, type PdfReport, type PdfSource, readBook, type Tally } from '@yuibook/importer'
+import type { arrange, PdfCover } from '@yuibook/importer/pdf'
 import { type Language, language } from '@yuibook/languages'
 import { type Analyzer, analyzer, type Dictionary } from '@yuibook/languages/analyze'
 import { type ChapterKind, type FindPack, type OutlineChapter, type TextPack, tokenHashOf } from '@yuibook/shared'
@@ -24,6 +25,15 @@ export interface Preview {
   hasCover: boolean
   /** 有没有丢东西：原文件里的数量和读出来的不一样 */
   lost: { characters: number; ruby: number; images: number }
+  /** 只有 PDF 有：用的选项，和要请用户看一眼的地方 */
+  pdf?: PdfReport
+}
+/** PDF 读到第几页 */
+export type Progress = (now: { done: number; total: number }) => void
+/** 读 PDF 的那一份代码。用到时才载入，见 workers/pdf.ts */
+export interface PdfReader {
+  read(bytes: Uint8Array<ArrayBuffer>, progress?: Progress): Promise<{ source: PdfSource; cover: PdfCover | null }>
+  arrange: typeof arrange
 }
 export interface Picture {
   file: string
@@ -34,7 +44,10 @@ export interface Picture {
 }
 /** 一本书摊开在桌上，一章一章做。放在后台线程里，测试时直接用 */
 export interface Desk {
-  open(bytes: Uint8Array<ArrayBuffer>): Promise<Preview>
+  /** bytes 交出去就不能再用。options 和 progress 只有 PDF 用得到 */
+  open(bytes: Uint8Array<ArrayBuffer>, options?: PdfOptions, progress?: Progress): Promise<Preview>
+  /** 换一套选项重新排，不用再读一遍文件。只有 PDF 能用，要在 plan 以前 */
+  arrange(options: PdfOptions): Promise<Preview>
   cover(): Promise<Picture | null>
   /** 分好句，看一遍全书的人名。做完就知道每章有几句 */
   plan(lang: string): Promise<OutlineChapter[]>
@@ -53,8 +66,12 @@ function likeness(book: Manuscript): Record<string, number> {
   return likenessOf((body.length ? body : book.chapters).map(textOf).join('\n'))
 }
 
-export function createDesk(dictionary: () => Promise<Dictionary>): Desk {
+const noPdf = (): never => {
+  throw new ImportProblem('format')
+}
+export function createDesk(dictionary: () => Promise<Dictionary>, pdf: () => Promise<PdfReader> = noPdf): Desk {
   let book: Manuscript | null = null
+  let pages: { source: PdfSource; reader: PdfReader; cover: PdfCover | null } | null = null
   let drafts: Draft[] = []
   let words: Analyzer | null = null
   let lang: Language | null = null
@@ -63,34 +80,50 @@ export function createDesk(dictionary: () => Promise<Dictionary>): Desk {
     return book
   }
   const take = (image: BookImage | undefined): Picture | null => (image ? { file: image.file, type: image.type, width: image.width, height: image.height, bytes: image.read() } : null)
+  /** 选好的书换成这一本，从头开始 */
+  const show = (next: Manuscript): Preview => {
+    book = next
+    drafts = []
+    words = null
+    const scores = likeness(next)
+    const first = next.chapters.find((c) => c.kind === 'body') ?? next.chapters[0]
+    return {
+      title: next.title,
+      author: next.authors.join('、'),
+      language: guess(scores),
+      likeness: scores,
+      chapters: next.chapters.map((c) => ({ title: c.title, kind: c.kind, characters: lettersIn(textOf(c)) })),
+      opening: (first?.blocks ?? []).flatMap((b) => (b.type === 'text' && b.style !== 'heading' ? [b.text.replaceAll(OBJECT, '')] : [])).slice(0, 4),
+      characters: next.chapters.reduce((n, c) => n + lettersIn(textOf(c)), 0),
+      images: next.images.length,
+      hasCover: next.cover !== null || !!pages?.cover,
+      lost: { characters: missing(next.tally.characters), ruby: missing(next.tally.ruby), images: missing(next.tally.images) },
+    }
+  }
+  const arranged = (options: PdfOptions): Preview => {
+    if (!pages) throw new Error('import.closed')
+    const { book: next, report } = pages.reader.arrange(pages.source, options)
+    return { ...show(next), pdf: report }
+  }
   return {
-    async open(bytes) {
-      book = readBook(bytes)
-      drafts = []
-      words = null
-      const scores = likeness(book)
-      const first = book.chapters.find((c) => c.kind === 'body') ?? book.chapters[0]
-      return {
-        title: book.title,
-        author: book.authors.join('、'),
-        language: guess(scores),
-        likeness: scores,
-        chapters: book.chapters.map((c) => ({ title: c.title, kind: c.kind, characters: lettersIn(textOf(c)) })),
-        opening: (first?.blocks ?? []).flatMap((b) => (b.type === 'text' && b.style !== 'heading' ? [b.text.replaceAll(OBJECT, '')] : [])).slice(0, 4),
-        characters: book.chapters.reduce((n, c) => n + lettersIn(textOf(c)), 0),
-        images: book.images.length,
-        hasCover: book.cover !== null,
-        lost: { characters: missing(book.tally.characters), ruby: missing(book.tally.ruby), images: missing(book.tally.images) },
-      }
+    async open(bytes, options = PDF_DEFAULTS, progress) {
+      pages = null
+      if (formatOf(bytes) !== 'pdf') return show(readBook(bytes))
+      const reader = await pdf()
+      pages = { ...(await reader.read(bytes, progress)), reader }
+      return arranged(options)
     },
+    arrange: async (options) => arranged(options),
     async cover() {
       const { cover, images } = opened()
-      return take(images.find((i) => i.file === cover))
+      return pages?.cover ? { file: '', ...pages.cover } : take(images.find((i) => i.file === cover))
     },
     async plan(code) {
       const l = language(code)
       lang = l
       drafts = draftChapters(opened().chapters, l)
+      // 选好了就不再重排，位置占的内存先还回去
+      pages = null
       words = await analyzer(code, dictionary)
       words.learn(drafts.flatMap((d) => d.sentences.map(lineOf)))
       return drafts.map((d) => ({

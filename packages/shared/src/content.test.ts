@@ -85,6 +85,28 @@ describe('parseTextPackFast 与 Zod textPack.parse 语义一致', () => {
   })
 })
 
+describe('PDF 多出来的字段', () => {
+  const pageOf = (page: unknown) => ({ ...validPack, blocks: [{ type: 'text', paragraph: 0, style: 'body', page }] })
+  const pdfOf = (pdf: unknown) => ({ ...validOutline, pdf })
+  test('页码和选项都留得住，没有的不补', () => {
+    const pack = pageOf(3)
+    expect(parseTextPackFast(pack)).toEqual(textPack.parse(pack))
+    expect(parseTextPackFast(pack).blocks?.[0]).toMatchObject({ page: 3 })
+    const saved = pdfOf({ direction: 'vertical', margins: false, reflow: true })
+    expect(parseOutlineFast(saved)).toEqual(outline.parse(saved))
+    expect(parseOutlineFast(saved).pdf).toEqual({ direction: 'vertical', margins: false, reflow: true })
+    expect(parseOutlineFast(validOutline)).not.toHaveProperty('pdf')
+  })
+  test.each([0, -1, 1.5, '3', null])('页码写成 %s 不收', (page) => {
+    expect(() => parseTextPackFast(pageOf(page))).toThrow()
+    expect(() => textPack.parse(pageOf(page))).toThrow()
+  })
+  test.each([null, 'vertical', {}, { direction: 'up', margins: true, reflow: true }, { direction: 'auto', margins: 1, reflow: true }])('选项写成 %j 不收', (pdf) => {
+    expect(() => parseOutlineFast(pdfOf(pdf))).toThrow()
+    expect(() => outline.parse(pdfOf(pdf))).toThrow()
+  })
+})
+
 describe('parseOutlineFast 与 Zod outline.parse 语义一致', () => {
   test('完整大纲与缺省 ruby / pictures 字段结果一致', () => {
     expect(parseOutlineFast(validOutline)).toEqual(outline.parse(validOutline))

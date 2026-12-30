@@ -45,7 +45,7 @@ function readBlock(b: Block, lang: Language): Paragraph[] {
     const parts = b.style === 'heading' ? [text] : lang.sentences(line)
     return [
       {
-        block: { type: 'text', paragraph: 0, style: b.style },
+        block: { type: 'text', paragraph: 0, style: b.style, ...(b.page && { page: b.page }) },
         sentences: parts.map((part) => {
           from = line.indexOf(part, from)
           const place = start + from
