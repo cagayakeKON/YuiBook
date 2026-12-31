@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { EVIL } from '../fakes/hosts.ts'
-import { novel } from '../files/pdf.ts'
+import { illustrated } from '../files/pdf.ts'
 import { rain } from '../files/rain.ts'
 import { lyrics } from '../files/recording.ts'
 import { expect, SOON, test } from './world.ts'
@@ -40,9 +40,9 @@ test('从资源管理器双击：第一次启动就打开预览；开着时再�
   expect(net.seen).toEqual([])
 })
 
-test('断网时双击竖排 PDF：读得出文字、封面和章节，换过方向再导入，接着能读', async ({ open, net }, info) => {
+test('断网时双击竖排 PDF：读得出文字、封面、插图和章节，换过方向再导入，接着能读', async ({ open, net }, info) => {
   const put = shelf(info.outputPath('文件'))
-  const { app } = await open({ offline: true, args: [put('雨の駅 – 竖排 (1).pdf', novel())] })
+  const { app } = await open({ offline: true, args: [put('雨の駅 – 竖排 (1).pdf', illustrated('雨の駅'))] })
   await expect(app.importing.title).toHaveValue('雨の駅', SOON)
   await expect(app.importing.opening).toContainText('平塚先生が雪を見た。')
   await expect(app.importing.chapters).toContainText('第二章　夜')
@@ -52,7 +52,14 @@ test('断网时双击竖排 PDF：读得出文字、封面和章节，换过方�
   await expect(app.importing.submit).toBeEnabled()
   await app.importing.submit.click()
   await expect(app.reader.root).toHaveAttribute('data-state', 'ready', SOON)
-  expect(await app.reader.plain('c001-0002')).toBe('平塚先生が雪を見た。')
+  expect(await app.reader.plain('c002-0002')).toBe('平塚先生が雪を見た。')
+  // 第四章的图要用随包带着的解码器，断网也画得出来
+  await app.reader.goTo('c005')
+  await expect(app.reader.picture.open).toHaveCount(1, SOON)
+  await app.reader.picture.open.scrollIntoViewIfNeeded()
+  await app.reader.picture.open.click()
+  await expect(app.reader.picture.dialog.getByRole('img')).toHaveJSProperty('naturalWidth', 150)
+  await app.reader.picture.close.click()
   expect(net.seen).toEqual([])
 })
 

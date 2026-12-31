@@ -1,4 +1,4 @@
-/** 读成书稿。EPUB 和 TXT 先变成同一种格式，后面的步骤不关心原来是什么文件 */
+/** 读成书稿。EPUB、PDF 和 TXT 先变成同一种格式，后面的步骤不关心原来是什么文件 */
 
 /** 从第几个字符到第几个字符（不含） */
 export type Range = [number, number]
@@ -43,8 +43,8 @@ export interface BookImage {
   type: string
   width: number
   height: number
-  /** 用到时才解开 */
-  read(): Uint8Array<ArrayBuffer>
+  /** 用到时才解开。PDF 的插图要现画，得等一下，画不出来是 null */
+  read(): Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer> | null>
 }
 /** 原文件里看得见的，和读出来的，数量应该一样 */
 export interface Tally {

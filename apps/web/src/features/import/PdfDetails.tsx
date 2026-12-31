@@ -22,28 +22,32 @@ export function PageProgress({ done, total }: { done: number; total: number }) {
 
 const Lines = styled('span')({ '& > span': { display: 'block' }, '& > span + span': { marginTop: 4 } })
 const Note = styled('p')({ margin: '4px 0 0', fontSize: typeSize.caption, lineHeight: '20px', color: role('on-surface-variant'), textWrap: 'pretty' })
-/** 只有几页没有字的书很平常，说一句就行。缺得多、像乱码、打不开的，要请用户看一眼 */
+/** 有几页空白、几页整页的插图很平常，不用提醒，空白的说一句就行。缺得多、像乱码、打不开的，要请用户看一眼 */
 export function PdfWarnings({ report }: { report: Report }) {
   const { t } = useTranslation('import')
-  const { blank, failed, garbled, mixed } = report
-  const scanned = blank.length >= Math.max(3, report.pages * 0.1)
+  const { blank, failed, garbled, mixed, pictured, sparse } = report
+  const many = (pages: number[]) => pages.length >= Math.max(3, report.pages * 0.1)
   const lines = [
     ['failed', failed],
     ['garbled', garbled],
-    ['blank', scanned ? blank : []],
+    ['blank', many(blank) ? blank : []],
+    ['pictured', many(pictured) ? pictured : []],
     ['mixed', mixed],
   ] as const
   return (
     <>
       <Note data-testid={ids.import.pdfNote}>
         <Lines>
-          <span>{t('pdf.textOnly')}</span>
-          {!scanned && blank.length > 0 && <span>{t('pdf.blank', { pages: blank })}</span>}
+          <span>{t('pdf.contents')}</span>
+          {!many(blank) && blank.length > 0 && <span>{t('pdf.blank', { pages: blank })}</span>}
         </Lines>
       </Note>
-      {lines.some(([, pages]) => pages.length) && (
+      {(sparse || lines.some(([, pages]) => pages.length)) && (
         <Notice testId={ids.import.pdfNotice} title={t('pdf.check')}>
-          <Lines>{lines.map(([code, pages]) => pages.length > 0 && <span key={code}>{t(`pdf.${code}`, { pages })}</span>)}</Lines>
+          <Lines>
+            {sparse && <span>{t('pdf.sparse')}</span>}
+            {lines.map(([code, pages]) => pages.length > 0 && <span key={code}>{t(`pdf.${code}`, { pages })}</span>)}
+          </Lines>
         </Notice>
       )}
     </>

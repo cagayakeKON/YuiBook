@@ -41,17 +41,21 @@ const EMPTY = { step: 'idle', progress: null, file: null, failedName: '', pastin
 export const useImport = create<ImportState>(() => ({ open: false, ...EMPTY }))
 export const setImport = (change: Partial<Pick<ImportState, 'title' | 'author' | 'text' | 'picked' | 'explainLang' | 'message'>>): void => useImport.setState(change)
 
-let desk: ReturnType<typeof openDesk> | null = null
+type Opened = ReturnType<typeof openDesk>
+/** 现在这本书用的后台线程。换掉、关掉都只在这几个函数里，迟到的结果动不了别人的 */
+let desk: Opened | null = null
 let turn = new AbortController()
-const closeDesk = () => {
-  desk?.close()
-  desk = null
+/** 关掉自己开的那一个。这时桌上已经换成别的书，就不动它 */
+const closeDesk = (own: Opened | null | undefined) => {
+  own?.close()
+  if (desk === own) desk = null
 }
+const ready = (): Opened | null => (desk && !desk.closed ? desk : null)
 /** 换书、取消时同时作废读文件、预览和确认，旧回调不能关掉新线程。 */
 function reset() {
   turn.abort()
   turn = new AbortController()
-  closeDesk()
+  closeDesk(desk)
 }
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 const writeCause = (error: unknown) => (error instanceof Error && error.message === 'storage.write' ? (error.cause ?? error) : error)
@@ -70,21 +74,30 @@ function failed(message: Message, cause?: unknown) {
   const code = message.code === 'quota' || message.code === 'space' ? 'storage.space' : message.code === 'storage' ? 'storage.write' : 'import.failed'
   handleFailure(writeCause(cause), { area: 'import', code, level: 'error', visible: useImport.getState().open })
 }
-/** 打开选好的文件。换书、取消以后迟到的进度不再理会 */
-async function openFile(bytes: Uint8Array<ArrayBuffer>, options: PdfOptions, signal: AbortSignal): Promise<Preview> {
+/** 打开选好的文件。已经换书、取消的不再开线程，迟到的进度也不理会。打不开时关掉自己开的 */
+async function openFile(bytes: Uint8Array<ArrayBuffer>, options: PdfOptions, signal: AbortSignal): Promise<{ own: Opened; preview: Preview }> {
+  signal.throwIfAborted()
   const show = (progress: Parameters<Progress>[0] | null) => {
     if (!signal.aborted) useImport.setState({ progress })
   }
-  desk = openDesk()
-  const preview = await desk.open(bytes, options, show)
-  show(null)
-  return preview
+  closeDesk(desk)
+  const own = openDesk()
+  desk = own
+  try {
+    const preview = await own.open(bytes, options, show)
+    show(null)
+    return { own, preview }
+  } catch (error) {
+    closeDesk(own)
+    throw error
+  }
 }
 export async function chooseFile(file: File, explainLang = nativeLang()): Promise<void> {
   report({ area: 'import', code: 'import.start', level: 'info' })
   reset()
   const { signal } = turn
   useImport.setState({ ...EMPTY, open: true, explainLang, step: 'reading', file: { name: file.name, blob: file } })
+  let mine: Opened | undefined
   try {
     const short = await spaceShort(file)
     if (signal.aborted) return
@@ -100,9 +113,10 @@ export async function chooseFile(file: File, explainLang = nativeLang()): Promis
     const plain = formatOf(bytes) === 'txt' ? /\.(?:epub|pdf)$/i.exec(file.name)?.[0].toLowerCase() : undefined
     const id = await bookIdOf(bytes)
     if (signal.aborted) return
-    const preview = await openFile(bytes, PDF_DEFAULTS, signal)
+    const { own, preview } = await openFile(bytes, PDF_DEFAULTS, signal)
+    mine = own
     if (signal.aborted) return
-    const picture = await desk?.cover()
+    const picture = await own.cover()
     if (signal.aborted) return
     // 打不开的封面就当没有，用书名做一个
     const cover = picture ? await fallback(() => coverImage(new Blob([picture.bytes], { type: picture.type })), null, { area: 'import', code: 'reader.image', level: 'warning' }) : null
@@ -110,7 +124,7 @@ export async function chooseFile(file: File, explainLang = nativeLang()): Promis
     useImport.setState({ step: 'idle', file: { name: file.name, blob: file, id, plain }, preview, cover, title: preview.title || file.name.replace(/\.[^.]*$/, ''), author: preview.author })
   } catch (error) {
     if (signal.aborted) return
-    closeDesk()
+    closeDesk(mine)
     const message = problemOf(error)
     failed(message, error)
     if (PROBLEMS.some((code) => code === message.code)) useImport.setState({ ...EMPTY, failedName: file.name, message })
@@ -127,19 +141,36 @@ export async function retryFile(): Promise<void> {
 /** 换一个 PDF 选项，马上重新排给人看。填好的书名、作者和语言不变 */
 export async function arrangePdf(change: Partial<PdfOptions>): Promise<void> {
   const { file, preview, pdf, step } = useImport.getState()
-  if (!file || !preview?.pdf || step === 'reading' || step === 'starting') return
-  const options = { ...pdf, ...change }
+  if (!file || !preview?.pdf || step === 'starting') return
+  let options = { ...pdf, ...change }
+  // 正在从头重读：记下最新的选项，读完按它排，不再开一个线程
+  if (step === 'reading') return useImport.setState({ pdf: options })
   const { signal } = turn
   const latest = () => !signal.aborted && useImport.getState().pdf === options
+  let own = ready()
   // 上次确认失败后后台线程已经关了，要从头读一遍
-  const again = !desk || desk.closed
+  const again = !own
   useImport.setState({ step: again ? 'reading' : 'arranging', pdf: options, message: null, existing: null })
   try {
-    const next = desk && !again ? await desk.arrange(options) : await file.blob.arrayBuffer().then((data) => openFile(new Uint8Array(data), options, signal))
+    let next: Preview
+    if (own) next = await own.arrange(options)
+    else {
+      const bytes = new Uint8Array(await file.blob.arrayBuffer())
+      if (signal.aborted) return
+      options = useImport.getState().pdf
+      const opened = await openFile(bytes, options, signal)
+      ;({ own, preview: next } = opened)
+      // 重读的时候又换了选项
+      while (!signal.aborted && !latest()) {
+        options = useImport.getState().pdf
+        next = await opened.own.arrange(options)
+      }
+    }
     if (latest()) useImport.setState({ step: 'idle', preview: next })
   } catch (error) {
-    if (!latest()) return
-    closeDesk()
+    // 只重排的，后面还有一次在等，由它来说。从头重读的只有这一次
+    if (signal.aborted || (!again && !latest())) return
+    closeDesk(own)
     const message = problemOf(error)
     failed(message, error)
     // 预览还是上一次的，选项也退回去
@@ -168,9 +199,10 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
   if (step !== 'idle') return null
   const chosen = explainLang ?? nativeLang()
   const { signal } = turn
+  let own = ready()
   const fail = (message: Message, cause?: unknown) => {
     if (signal.aborted) return null
-    closeDesk()
+    closeDesk(own)
     if (message.code !== 'language' && message.code !== 'noText') failed(message, cause)
     useImport.setState({ step: 'idle', progress: null, message })
     return null
@@ -184,7 +216,7 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     const source = file?.blob ?? new Blob([text], { type: 'text/plain' })
     let preview = draft
     let base = file?.id
-    if (!base || !desk || desk.closed || !preview) {
+    if (!base || !own || own.closed || !preview) {
       const short = await spaceShort(source)
       if (signal.aborted) return null
       if (short > 0) return fail({ code: 'space', size: Math.ceil(short / 1e6) })
@@ -192,10 +224,9 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
       if (signal.aborted) return null
       base ??= await bookIdOf(bytes)
       if (signal.aborted) return null
-      preview = await openFile(bytes, pdf, signal)
+      ;({ own, preview } = await openFile(bytes, pdf, signal))
       if (signal.aborted) return null
     }
-    if (!desk) return null
     const { content, records } = getData()
     const options = preview.pdf?.options
     const same = pdfIdOf(base, options)
@@ -204,7 +235,7 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     // 同一个 PDF 换过选项的，编号不一样，也是同一本书
     const existing = options ? [same, ...records.books.keys()].find((id) => (id === base || id.startsWith(`${base}-`)) && here(id)) : here(same) ? same : undefined
     if (existing && !again) {
-      if (!file) closeDesk()
+      if (!file) closeDesk(own)
       useImport.setState({ step: 'idle', existing })
       return null
     }
@@ -217,11 +248,11 @@ export async function confirmImport({ lang, title, again }: { lang: string | nul
     const { seed, shape } = STOCK_LOOKS.pick(title)
     await importBook(
       { id, file: source, signal, title, author: author.trim(), lang, explainLang: id === same && old ? old.explainLang : chosen, cover: cover ? { kind: 'image', image: cover.image } : { kind: 'title', image: '' }, look: { seed: cover ? seedFromPixels(cover.pixels) : seed, shape }, ...(options && { pdf: options }) },
-      desk,
+      own,
     )
     if (signal.aborted) return null
     // 书已经交给后台，由它关掉
-    desk = null
+    if (desk === own) desk = null
     useImport.setState({ open: false, ...EMPTY })
     report({ area: 'import', code: 'import.done', level: 'info' })
     return id

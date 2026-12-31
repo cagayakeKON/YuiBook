@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./pdf": "./src/pdf/index.ts",
     "./cmaps.zip": "./src/pdf/cmaps.zip",
+    "./decoders.zip": "./src/pdf/decoders.zip",
     "./testing": "./src/testing/make.ts",
     "./testing/pdf": "./src/testing/pdf.ts"
   },

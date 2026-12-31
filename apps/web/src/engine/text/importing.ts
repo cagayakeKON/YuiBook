@@ -255,8 +255,10 @@ export async function importBook(input: ImportInput, desk: ReturnType<OpenDesk>)
   return { undo, finished: queue.add({ id: importJob(id), kind: 'import', bookId: id, ...progressOf(outline) }, 'first') }
 }
 
+/** 从 PDF 里画出来的一张插图大约多大。原文件里的图压得更紧，不能照文件大小算 */
+const DRAWN = 400_000
 /** 存得下吗？原文件、图片和正文加起来大约是文件的两倍 */
 export const spaceShort = (file: Blob, preview?: Preview): Promise<number> => {
   if (file.size > LIMITS.file) throw new Error('tooBig')
-  return shortOf(file.size * 2 + (preview?.characters ?? 0) * 45)
+  return shortOf(file.size * 2 + (preview?.characters ?? 0) * 45 + (preview?.pdf ? preview.images * DRAWN : 0))
 }

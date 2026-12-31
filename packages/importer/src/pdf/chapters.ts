@@ -15,10 +15,15 @@ function bookmarkCuts(bookmarks: Bookmark[], blocks: Block[], places: Place[]): 
   if (labels > bookmarks.length / 2) return []
   // 只有一条在最外面时，那是书名，下一层才是章
   const top = [1, 2, 3].find((depth) => bookmarks.filter((b) => b.depth <= depth).length >= 2) ?? 1
+  /** 每一页从第几块开始。块按页排好了，空的页算到后面有东西的那一页 */
+  const starts: number[] = []
+  places.forEach((p, i) => {
+    while (starts.length <= p.page) starts.push(i)
+  })
   return bookmarks.flatMap(({ title, depth, page, y }) => {
     if (depth > top + 1) return []
-    const start = places.findIndex((p) => p.page >= page)
-    if (start < 0) return []
+    const start = starts[page]
+    if (start === undefined) return []
     const name = flat(title)
     let at = start
     // 目录写的位置常差一两行，这一页里有同样的字就认那一行

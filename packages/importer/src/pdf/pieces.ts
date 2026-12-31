@@ -37,6 +37,8 @@ const INVISIBLE = /[\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]|[\ufe00-\ufe0
 /** 日语和英语的书里不会成片出现的文字。多了就是对应关系错了 */
 const FOREIGN = /[\u0180-\u02ff\u0400-\u1fff\ua000-\uabff\uac00-\ud7ff\ufb50-\ufdff\ufe70-\ufefc]/g
 
+/** 最后一个字。不把整段拆开 */
+export const lastOf = (text: string): string => [...text.slice(-2)].at(-1) ?? ''
 export const flat = (text: string): string => text.replace(/[\s\u3000]/g, '')
 /** spaces：书名和目录是人写的，空格都留着 */
 export function clean(raw: string, spaces = false): { text: string; unknown: number; foreign: number } {
@@ -55,10 +57,31 @@ export function clean(raw: string, spaces = false): { text: string; unknown: num
 
 /** 字的上边到基线，占字号的多少 */
 const ASCENT = 0.88
+const single = (p: Piece) => p.text.length <= 2 && [...p.text].length === 1
 const quarter = (m: Matrix): number | null => {
   const angle = (Math.atan2(m[1] ?? 0, m[0] ?? 0) * 180) / Math.PI
   const n = Math.round(angle / 90)
   return Math.abs(angle - n * 90) <= 4 ? (n + 4) % 4 : null
+}
+
+/** 把放歪的一页转正。turned 是字顺时针转了几个 90 度 */
+export const uprightOf = (turned: number, w: number, h: number): Matrix | null => [null, [0, -1, 1, 0, 0, w], [-1, 0, 0, -1, w, h], [0, 1, -1, 0, h, 0]][turned] ?? null
+
+const centerX = (p: Piece) => p.x + p.w / 2
+/**
+ * 竖排的书有的一个字一个字画。紧挨着往下画的接成一截，长书能省下九成多的内存，排起来也快。
+ * 只接连着画的全角字，隔开的、大小不同的不接。
+ */
+function stack(last: Piece | undefined, next: Piece): boolean {
+  const { size, text } = next
+  if (!last || last.size !== size || !isWide(text) || !single(next) || !(last.flow === 'down' || (single(last) && isWide(last.text)))) return false
+  if (Math.abs(centerX(last) - centerX(next)) > size * 0.1 || Math.abs(next.y - last.y - last.h) > size * 0.15) return false
+  last.x = centerX(last) - size / 2
+  last.w = size
+  last.h = next.y + next.h - last.y
+  last.text += text
+  last.flow = 'down'
+  return true
 }
 
 /** 一页里的字换成从左上角量的方块。整页横过来放的先转正 */
@@ -79,8 +102,8 @@ export function readPieces(items: readonly RawItem[], view: { width: number; hei
       )
     : 0
   const { width: w, height: h } = view
-  const upright = [null, [0, -1, 1, 0, 0, w], [-1, 0, 0, -1, w, h], [0, 1, -1, 0, h, 0]][turned]
-  const page: PdfPage = { width: turned % 2 ? h : w, height: turned % 2 ? w : h, pieces: [], tilted: [], unknown: 0, foreign: 0, letters: 0 }
+  const upright = uprightOf(turned, w, h)
+  const page: PdfPage = { ...(turned && { turned }), width: turned % 2 ? h : w, height: turned % 2 ? w : h, pieces: [], tilted: [], unknown: 0, foreign: 0, letters: 0 }
   for (const { text, unknown, foreign, item, m: raw } of list) {
     page.unknown += unknown
     page.foreign += foreign
@@ -94,7 +117,10 @@ export function readPieces(items: readonly RawItem[], view: { width: number; hei
     // 竖排字体的位置是这个字的上边正中
     else if (item.vertical) page.pieces.push({ text, x: x - size / 2, y, w: size, h: item.height, size, flow: 'down' })
     else if (turn === 1) page.pieces.push({ text, x: x - size * (1 - ASCENT), y, w: size, h: item.width, size, flow: 'down' })
-    else page.pieces.push({ text, x, y: y - size * ASCENT, w: item.width, h: size, size, flow: 'across' })
+    else {
+      const piece: Piece = { text, x, y: y - size * ASCENT, w: item.width, h: size, size, flow: 'across' }
+      if (!stack(page.pieces.at(-1), piece)) page.pieces.push(piece)
+    }
   }
   return page
 }
@@ -112,7 +138,6 @@ export function spread(text: string, from: number, length: number): { char: stri
   })
 }
 
-const single = (p: Piece) => [...p.text].length === 1
 const CJK = new RegExp(`[${WIDE}]`, 'gu')
 /** 这一页的字是往右排还是往下排。正的是竖排，负的是横排，绝对值是有几个字能作证 */
 export function directionOf(page: PdfPage): number {

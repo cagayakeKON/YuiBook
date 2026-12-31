@@ -82,9 +82,14 @@ export function dropMargins(sheets: Sheet[]): { places: number; letters: number 
   const least = pages <= 3 ? Math.max(2, pages) : 3
   const drop = new Set<Edge>()
   const pagesOf = (list: Edge[]) => new Set(list.map((e) => e.sheet.page)).size
-  const groupBy = (list: Edge[], key: (e: Edge) => string) => {
-    const groups = new Map<string, Edge[]>()
-    for (const e of list) groups.set(key(e), [...(groups.get(key(e)) ?? []), e])
+  const groupBy = <T>(list: T[], key: (it: T) => string): T[][] => {
+    const groups = new Map<string, T[]>()
+    for (const it of list) {
+      const name = key(it)
+      const group = groups.get(name)
+      if (group) group.push(it)
+      else groups.set(name, [it])
+    }
     return [...groups.values()]
   }
 
@@ -93,14 +98,11 @@ export function dropMargins(sheets: Sheet[]): { places: number; letters: number 
     return number ? [{ e, ...number }] : []
   })
   // 一页 PDF 里摆着左右两页书时，一次加二
-  for (const step of [1, 2]) {
-    const offsets = new Map<string, Edge[]>()
-    for (const { e, kind, value } of numbered) {
-      const key = `${kind}${value - step * e.sheet.page}`
-      offsets.set(key, [...(offsets.get(key) ?? []), e])
+  for (const step of [1, 2])
+    for (const list of groupBy(numbered, ({ e, kind, value }) => `${kind}${value - step * e.sheet.page}`)) {
+      const found = list.map(({ e }) => e)
+      if (pagesOf(found) >= least) for (const e of found) drop.add(e)
     }
-    for (const list of offsets.values()) if (pagesOf(list) >= least) for (const e of list) drop.add(e)
-  }
 
   const words = edges.filter((e) => !drop.has(e) && !pageNumber(e.text) && keyOf(e.text) && flat(e.text).length <= 120 && e.size < e.sheet.body * 1.15)
   for (const list of groupBy(words, (e) => `${e.edge}${keyOf(e.text)}`)) {

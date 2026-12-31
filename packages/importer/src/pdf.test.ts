@@ -1,14 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { formatOf, type Manuscript, PDF_DEFAULTS, type PdfOptions, type PdfReport, readBook } from './index.ts'
-import { arrange, MapsMissing, readPdf } from './pdf/index.ts'
+import { arrange, PartMissing, readPdf } from './pdf/index.ts'
 import { pageNumber } from './pdf/margins.ts'
+import { common } from './pdf/paragraphs.ts'
 import { clean } from './pdf/pieces.ts'
-import { packMaps } from './testing/maps.ts'
+import type { PdfPage } from './pdf/types.ts'
+import { packDecoders, packMaps } from './testing/maps.ts'
 import { type FakePdf, type FakePdfPage, type FakeText, justify, makePdf, PAPER, typeset } from './testing/pdf.ts'
 
-const maps = async () => new Uint8Array(readFileSync(new URL('./pdf/cmaps.zip', import.meta.url)))
-const load = async (pdf: FakePdf) => (await readPdf(makePdf(pdf), { maps })).source
+const part = (name: string) => async () => new Uint8Array(readFileSync(new URL(`./pdf/${name}.zip`, import.meta.url)))
+const tools = { maps: part('cmaps'), decoders: part('decoders') }
+const load = async (pdf: FakePdf) => (await readPdf(makePdf(pdf), tools)).source
 async function read(pdf: FakePdf | FakePdfPage[], options: Partial<PdfOptions> = {}): Promise<{ book: Manuscript; report: PdfReport }> {
   return arrange(await load(Array.isArray(pdf) ? { pages: pdf } : pdf), { ...PDF_DEFAULTS, ...options })
 }
@@ -19,6 +22,7 @@ const whole = ({ tally }: Manuscript) => {
   expect(tally.characters.read).toBe(tally.characters.source)
   expect(tally.ruby.read).toBe(tally.ruby.source)
 }
+type Rect = [number, number, number, number]
 const lines = (list: string[], more: Partial<FakeText> = {}, x = 60, y = 70, pitch = 14): FakeText[] => list.map((text, i) => ({ text, x, y: y + i * pitch, ...more }))
 
 const RAIN = '雨は朝から降り続いていた。駅までの道は思ったより長く、靴の底に水がしみてきた。'
@@ -273,6 +277,37 @@ describe('章节', () => {
   })
 })
 
+describe('长书', () => {
+  const page = (rows: string[]): PdfPage => ({ width: 420, height: 595, tilted: [], unknown: 0, foreign: 0, letters: rows.join('').length, pieces: rows.map((text, n) => ({ text, x: 370 - n * 20, y: 60, w: 12, h: text.length * 12, size: 12, flow: 'down' })) })
+  it('整本只有一段，换六次选项也很快。越接越慢的话，这里会超时', () => {
+    const source = { pages: Array.from({ length: 100 }, () => page(Array.from({ length: 16 }, () => '雨は朝から降り続いていた駅までの道は思ったより長く靴の底に水がしみてきた'))), title: '', authors: [], language: null, bookmarks: [] }
+    for (const reflow of [true, false, true, true, false, true]) {
+      const { book } = arrange(source, { ...PDF_DEFAULTS, reflow })
+      expect(texts(book)).toHaveLength(reflow ? 1 : 1600)
+    }
+  })
+  it('每一行到哪里都不一样时，找共同的边也不用两两比较', () => {
+    // 十万行，两两比较要几十秒
+    let n = 7
+    const roll = () => {
+      n = (n * 1103515245 + 12345) & 0x7fffffff
+      return n / 0x7fffffff
+    }
+    const values = Array.from({ length: 100_000 }, (_, i) => (i % 5 ? 170 + roll() * 130 : 350))
+    expect(common(values, 1, 'to')).toBeCloseTo(350)
+  })
+  it('一个字一个字画的竖排接成一列，排出来和整列画的一样', async () => {
+    const pages = typeset({ paragraphs: story(6), vertical: true })
+    const single = pages.map(({ texts: list }) => ({ texts: list.flatMap((t) => (t.font === 'down' ? [...t.text].map((text, i) => ({ ...t, text, x: t.x - 5, y: t.y + i * 10, font: 'mapped' as const })) : [t])) }))
+    const source = await load({ pages: single })
+    expect(source.pages[0]?.pieces.length).toBeLessThan(40)
+    const { book, report } = arrange(source, PDF_DEFAULTS)
+    expect(report.direction).toBe('vertical')
+    expect(texts(book)).toEqual(plain(story(6)))
+    whole(book)
+  })
+})
+
 describe('文字的写法', () => {
   it('部首和竖排专用的标点换回平常的字，看不见的去掉', () => {
     expect(clean('⼀⽇⾬⻑⼾⻘︒﹁')).toEqual({ text: '一日雨長戸青。「', unknown: 0, foreign: 0 })
@@ -281,48 +316,53 @@ describe('文字的写法', () => {
     expect(clean('a\u200bb\ue000\ufffd')).toEqual({ text: 'ab', unknown: 2, foreign: 0 })
   })
   it('没有内嵌对应关系的日语要用编码表，只拿一次', async () => {
-    const get = vi.fn(maps)
-    const across = await readPdf(makePdf({ pages: typeset({ paragraphs: story(6), font: 'across' }) }), { maps: get })
+    const get = vi.fn(tools.maps)
+    const across = await readPdf(makePdf({ pages: typeset({ paragraphs: story(6), font: 'across' }) }), { ...tools, maps: get })
     expect(texts(arrange(across.source, PDF_DEFAULTS).book)).toEqual(plain(story(6)))
     expect(get).toHaveBeenCalledTimes(1)
-    await readPdf(makePdf({ pages: typeset({ paragraphs: story(6) }) }), { maps: get })
+    await readPdf(makePdf({ pages: typeset({ paragraphs: story(6) }) }), { ...tools, maps: get })
     expect(get).toHaveBeenCalledTimes(1)
   })
   it('拿不到编码表时说清楚，不把读不出的字悄悄丢掉', async () => {
     const offline = async () => {
       throw new TypeError('Failed to fetch')
     }
-    await expect(readPdf(makePdf({ pages: typeset({ paragraphs: story(6), font: 'across' }) }), { maps: offline })).rejects.toBeInstanceOf(MapsMissing)
+    await expect(readPdf(makePdf({ pages: typeset({ paragraphs: story(6), font: 'across' }) }), { ...tools, maps: offline })).rejects.toBeInstanceOf(PartMissing)
+  })
+  it('图片解码器的包和装着的 pdf.js 是同一个版本，带着版权说明', async () => {
+    const folder = new URL('../node_modules/pdfjs-dist/wasm/', import.meta.url)
+    const packed = packDecoders(readdirSync(folder).map((name) => [name, readFileSync(new URL(name, folder))]))
+    expect(Buffer.compare(packed, await tools.decoders())).toBe(0)
   })
   it('编码表的包和装着的 pdf.js 是同一个版本。不一样时运行 pnpm cmaps', async () => {
     const folder = new URL('../node_modules/pdfjs-dist/cmaps/', import.meta.url)
     const packed = packMaps(readdirSync(folder).map((name) => [name, readFileSync(new URL(name, folder))]))
-    expect(Buffer.compare(packed, await maps())).toBe(0)
+    expect(Buffer.compare(packed, await tools.maps())).toBe(0)
   })
 })
 
 describe('读不了的文件', () => {
   const good = typeset({ paragraphs: story(6) })
-  const code = (pdf: FakePdf) => readPdf(makePdf(pdf), { maps }).catch((e: { code: string }) => e.code)
+  const code = (pdf: FakePdf) => readPdf(makePdf(pdf), tools).catch((e: { code: string }) => e.code)
   it('要密码、不许复制、扫描件', async () => {
     expect(await code({ pages: good, password: 'rain' })).toBe('locked')
     expect(await code({ pages: good, noCopy: true })).toBe('drm')
-    const scan = Array.from({ length: 4 }, (_, i) => ({ texts: [{ text: String(i + 1), x: 200, y: 560 }], picture: [0, 0, 420, 595] as [number, number, number, number] }))
+    const scan = Array.from({ length: 4 }, (_, i) => ({ texts: [{ text: String(i + 1), x: 200, y: 560 }], pictures: [{ at: [0, 0, 420, 595] as Rect }] }))
     expect(await code({ pages: scan })).toBe('scan')
   })
   it('截断的能救就救，坏透了说文件坏了', async () => {
     const bytes = makePdf({ pages: good })
     // 少了最后的索引，pdf.js 会重新找一遍
-    const { source } = await readPdf(bytes.slice(0, bytes.length - 60), { maps })
+    const { source } = await readPdf(bytes.slice(0, bytes.length - 60), tools)
     expect(texts(arrange(source, PDF_DEFAULTS).book)).toEqual(plain(story(6)))
-    await expect(readPdf(bytes.slice(0, 40), { maps })).rejects.toMatchObject({ code: 'broken' })
-    await expect(readPdf(new TextEncoder().encode('%PDF-1.7\nnothing here'), { maps })).rejects.toMatchObject({ code: 'broken' })
+    await expect(readPdf(bytes.slice(0, 40), tools)).rejects.toMatchObject({ code: 'broken' })
+    await expect(readPdf(new TextEncoder().encode('%PDF-1.7\nnothing here'), tools)).rejects.toMatchObject({ code: 'broken' })
   })
   it('太大、页数太多', async () => {
     const bytes = makePdf({ pages: good })
     const limits = { file: 10_000_000, unpacked: 1, count: good.length - 1 }
-    await expect(readPdf(bytes.slice(), { maps, limits })).rejects.toMatchObject({ code: 'tooBig' })
-    await expect(readPdf(bytes.slice(), { maps, limits: { ...limits, file: 100 } })).rejects.toMatchObject({ code: 'tooBig' })
+    await expect(readPdf(bytes.slice(), { ...tools, limits })).rejects.toMatchObject({ code: 'tooBig' })
+    await expect(readPdf(bytes.slice(), { ...tools, limits: { ...limits, file: 100 } })).rejects.toMatchObject({ code: 'tooBig' })
   })
   it('坏了一页、空了一页、有一页是乱码：别的照常读，报告是哪几页', async () => {
     const bare = typeset({ paragraphs: story(2), font: 'bare' }).slice(0, 1)
@@ -332,7 +372,7 @@ describe('读不了的文件', () => {
   })
   it('一页一页报进度', async () => {
     const seen: [number, number][] = []
-    await readPdf(makePdf({ pages: good }), { maps, progress: (...now) => void seen.push(now) })
+    await readPdf(makePdf({ pages: good }), { ...tools, progress: (...now) => void seen.push(now) })
     expect(seen).toEqual(Array.from({ length: good.length + 1 }, (_, i) => [i, good.length]))
   })
 })

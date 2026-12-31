@@ -7,7 +7,7 @@ import { guess, likenessOf } from './guess.ts'
 import { type Draft, draftChapters } from './split.ts'
 
 /** 读取规则的版本。改了会影响分章分句的地方就加一 */
-export const PARSER = 2
+export const PARSER = 3
 
 /** 选好文件马上看到的样子 */
 export interface Preview {
@@ -79,7 +79,10 @@ export function createDesk(dictionary: () => Promise<Dictionary>, pdf: () => Pro
     if (!book) throw new Error('import.closed')
     return book
   }
-  const take = (image: BookImage | undefined): Picture | null => (image ? { file: image.file, type: image.type, width: image.width, height: image.height, bytes: image.read() } : null)
+  const take = async (image: BookImage | undefined): Promise<Picture | null> => {
+    const bytes = await image?.read()
+    return image && bytes ? { file: image.file, type: image.type, width: image.width, height: image.height, bytes } : null
+  }
   /** 选好的书换成这一本，从头开始 */
   const show = (next: Manuscript): Preview => {
     book = next

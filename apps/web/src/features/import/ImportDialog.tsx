@@ -140,7 +140,7 @@ export function ImportDialog({ onOpenAccount, onOpenCloud, onOpenJobs }: ImportD
     const { characters, images, lost } = preview
     const values = { chapters: preview.chapters.length, characters, images, lostCharacters: lost.characters, ruby: lost.ruby, lostImages: lost.images }
     const missing = Object.values(lost).some((n) => n > 0)
-    // PDF 不读插图，说有几页比说“0 张插图”有用
+    // PDF 多说一句有几页，好和手上的文件对一对
     if (preview.pdf) return t(missing ? 'pdf.statsLost' : 'pdf.stats', { ...values, pages: preview.pdf.pages })
     return t(missing ? 'statsLost' : 'stats', values)
   }

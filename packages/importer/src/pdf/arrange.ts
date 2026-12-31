@@ -1,28 +1,43 @@
 import { lengthOf } from '../epub/chapters.ts'
-import { ImportProblem, type Manuscript } from '../types.ts'
+import { type BookImage, ImportProblem, type Manuscript } from '../types.ts'
 import { chaptersOf } from './chapters.ts'
-import { columnsOf, gutterOf, type Sheet, sheetOf, spent } from './layout.ts'
+import { columnsOf, ownGutter, sheetOf, spent } from './layout.ts'
 import { dropMargins } from './margins.ts'
 import { paragraphsOf } from './paragraphs.ts'
 import { directionOf, flat } from './pieces.ts'
-import type { PdfOptions, PdfReport, PdfSource } from './types.ts'
+import type { PdfOptions, PdfPage, PdfPicture, PdfReport, PdfSource } from './types.ts'
 
 /** 很多页都在同一个地方分栏。只剩一两行的最后一页也照着分 */
-function commonGutter(sheets: Sheet[]): number | null {
-  const found = sheets.flatMap((s) => {
-    const at = gutterOf(
-      s.rows.map((row) => ({ row, runs: row.runs })),
-      s.body,
-    )
-    return at === null ? [] : [{ at, body: s.body }]
-  })
-  let best: number[] = []
-  for (const { at, body } of found) {
-    const near = found.filter((o) => Math.abs(o.at - at) <= body).map((o) => o.at)
-    if (near.length > best.length) best = near
+function commonGutter(found: { at: number; body: number }[], pages: number): number | null {
+  const sorted = Float64Array.from(found, (f) => f.at).sort()
+  /** 排好序的位置里，有几个比 limit 小（或者一样大） */
+  const below = (limit: number, same: boolean) => {
+    let [low, high] = [0, sorted.length]
+    while (low < high) {
+      const half = (low + high) >> 1
+      const v = sorted[half] ?? 0
+      if (v < limit || (same && v === limit)) low = half + 1
+      else high = half
+    }
+    return low
   }
-  return best.length >= 3 && best.length >= sheets.length * 0.3 ? best.reduce((a, b) => a + b, 0) / best.length : null
+  let best: { at: number; body: number } | undefined
+  let most = 0
+  for (const f of found) {
+    const count = below(f.at + f.body, true) - below(f.at - f.body, false)
+    if (count > most) [best, most] = [f, count]
+  }
+  if (!best || most < 3 || most < pages * 0.3) return null
+  const { at, body } = best
+  const near = found.filter((o) => Math.abs(o.at - at) <= body)
+  return near.reduce((sum, o) => sum + o.at, 0) / near.length
 }
+
+/** 这一页不少字认不出来，或者对应关系像是错的 */
+const garbled = (p: PdfPage) => p.letters >= 10 && p.unknown + p.foreign > p.letters * 0.2
+
+/** 单独写在外面：图要等很久才画，不能连带把全书的位置也留在内存里 */
+const imageOf = (draw: NonNullable<PdfSource['draw']>, picture: PdfPicture, page: number): BookImage => ({ file: picture.file, type: 'image/jpeg', width: picture.width, height: picture.height, read: () => draw(picture, page) })
 
 /** 斜着印的同一句话出现在好几页上，是水印 */
 function watermarks(source: PdfSource): { places: number; letters: number } {
@@ -50,12 +65,30 @@ export function arrange(source: PdfSource, options: PdfOptions): { book: Manuscr
     removed.places += places
     removed.letters += letters
   }
-  const gutters = new Map([true, false].map((vertical) => [vertical, commonGutter(sheets.filter((s) => s.vertical === vertical))]))
-  const columns = sheets.flatMap((s) => columnsOf(s, gutters.get(s.vertical) ?? null, used))
-  const { blocks, places } = paragraphsOf(columns, options.reflow, used)
+  const own = sheets.map(ownGutter)
+  const gutters = new Map(
+    [true, false].map((vertical) => {
+      const same = sheets.flatMap((s, i) => (s.vertical === vertical ? [{ at: own[i] ?? null, body: s.body }] : []))
+      return [
+        vertical,
+        commonGutter(
+          same.filter((s): s is { at: number; body: number } => s.at !== null),
+          same.length,
+        ),
+      ]
+    }),
+  )
+  const columns = sheets.flatMap((s, i) => columnsOf(s, own[i] ?? null, gutters.get(s.vertical) ?? null, used))
+  const torn = new Set(pages.flatMap((p, i) => (garbled(p) ? [i] : [])))
+  const { blocks, places } = paragraphsOf(columns, options.reflow, used, torn)
   if (!blocks.some((b) => b.type === 'text')) throw new ImportProblem('empty')
+  const { draw } = source
+  // 设备画不了图时，留一个空位，后面的字不会接错
+  if (!draw) for (const b of blocks) if (b.type === 'image') b.file = ''
   const { chapters, outline } = chaptersOf(blocks, places, source.bookmarks)
   const letters = pages.reduce((n, p) => n + p.letters, 0) - used.ruby.letters
+  const shown = pages.flatMap((p, page) => (p.pictures ?? []).map((picture) => ({ picture, page })))
+  const images = shown.flatMap(({ picture, page }): BookImage[] => (picture.file && draw ? [imageOf(draw, picture, page)] : []))
   const book: Manuscript = {
     format: 'pdf',
     title: source.title,
@@ -63,11 +96,11 @@ export function arrange(source: PdfSource, options: PdfOptions): { book: Manuscr
     language: source.language,
     cover: null,
     chapters,
-    images: [],
+    images,
     outline,
-    tally: { characters: { source: letters, read: lengthOf(chapters.flatMap((c) => c.blocks)) + removed.letters + used.letters }, ruby: { source: used.ruby.source, read: used.ruby.read }, images: { source: 0, read: 0 } },
+    tally: { characters: { source: letters, read: lengthOf(chapters.flatMap((c) => c.blocks)) + removed.letters + used.letters }, ruby: { source: used.ruby.source, read: used.ruby.read }, images: { source: shown.length, read: images.length } },
   }
-  const list = (test: (p: PdfSource['pages'][number]) => boolean) => pages.flatMap((p, i) => (test(p) ? [i + 1] : []))
+  const list = (test: (p: PdfPage) => boolean) => pages.flatMap((p, i) => (test(p) ? [i + 1] : []))
   const turned = sheets.flatMap((s) => (s.vertical === most ? [] : [s.page + 1]))
   const report: PdfReport = {
     pages: pages.length,
@@ -76,8 +109,10 @@ export function arrange(source: PdfSource, options: PdfOptions): { book: Manuscr
     removed: removed.places,
     // 竖排书的版权页、目录常是横排，只有几页不用提醒
     mixed: turned.length >= Math.max(3, pages.length * 0.1) ? turned : [],
-    blank: list((p) => !p.failed && p.letters === 0),
-    garbled: list((p) => p.letters >= 10 && p.unknown + p.foreign > p.letters * 0.2),
+    sparse: pages.length >= 3 && pages.reduce((n, p) => n + p.letters, 0) < pages.length * 10,
+    blank: list((p) => !p.failed && p.letters === 0 && !p.pictures?.length),
+    pictured: list((p) => p.letters === 0 && !!p.pictures?.some((it) => it.whole)),
+    garbled: list(garbled),
     failed: list((p) => p.failed === true),
   }
   return { book, report }

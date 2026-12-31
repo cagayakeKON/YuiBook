@@ -18,11 +18,31 @@ export interface FakeText {
   turn?: number
   /** 字和字之间多空一点，英语两端对齐时用 */
   wordSpace?: number
+  /** 写成看不见的字。扫描件识别出来的文字就是这样垫着的 */
+  hidden?: boolean
+}
+type Rect = [x: number, y: number, width: number, height: number]
+export interface FakePicture {
+  /** 画在哪里：[左, 上, 宽, 高] */
+  at: Rect
+  /** 名字一样的是文件里的同一张图。不写就每张都不同 */
+  name?: string
+  /** 多少像素。上半是红的，下半是蓝的 */
+  pixels?: [number, number]
+  /** jpx、fax 是要用解码器的格式；bad 是解不开的 */
+  kind?: 'jpx' | 'fax' | 'bad'
+  /** 只露出这一块 */
+  clip?: Rect
+  /** 放在一层套着的画里 */
+  nested?: boolean
+  /** 盖在字的上面 */
+  over?: boolean
 }
 export interface FakePdfPage {
   texts: FakeText[]
-  /** 铺一张图：[左, 上, 宽, 高] */
-  picture?: [number, number, number, number]
+  pictures?: FakePicture[]
+  /** 用线条画一幅画，不是图片 */
+  sketch?: Rect
   /** 页面自己写着要转多少度才看 */
   rotate?: 0 | 90 | 180 | 270
   /** 内容写坏，这一页打不开 */
@@ -51,6 +71,13 @@ const CURLY: Record<string, number> = { '‘': 0x91, '’': 0x92, '“': 0x93, '
 /** 没有对应关系时，只看得到字形的号码，和文字没有关系 */
 const glyphs = (text: string) => Array.from(text, (c) => String.fromCharCode(0x400 + (c.charCodeAt(0) % 0x1800))).join('')
 const encode = (text: string, font: Font) => (font === 'latin' ? hex([...text].map((c) => CURLY[c] ?? c.charCodeAt(0))) : utf16(font === 'bare' ? glyphs(text) : text))
+
+/** 48×64 的样图，上半红、下半蓝。用 Pillow 做的，这里没有现成的办法编码 */
+const JPX =
+  'AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAQAAAADAAAwcHAAAAAAAPY29scgEAAAAAABAAAAFCanAyY/9P/1EALwAAAAAAMAAAAEAAAAAAAAAAAAAAADAAAABAAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAAUEBAAB/1wAE0BASEhQSEhQSEhQSEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS4y/5AACgAAAAAAuwAB/5PPtBQDtZtgf8+0FAiM5FB/z7QYBm5wEJR/o+0EAAB/yTuAo+0FAAmoAHF/o+0HAA8h/hlMSneAo+0HAAxx9hlMUZ+j7QsAA4K1+nkp4bHI5F+Ao+0LAADSrfp5KeGxx9uro+0PAFIqTkfhsxz+kAZdb1N8EYCj7REAUuavo/DZjn9IAy63qb4I/3+j7Q0Atzgqj2zzX6gGEhL/f4Cj7Q0AtyKqT2zzX6gGEhL/f//Z'
+/** 同样大小的传真格式：上半黑，下半白 */
+const FAX = '/////yagyf/////////4AIAI'
+const decode64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
 
 /** 每个字对应自己的编号：pdf.js 认字只看这张表 */
 const TO_UNICODE = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange 1 beginbfrange <0000> <ffff> <0000> endbfrange endcmap end end'
@@ -87,9 +114,10 @@ function lock(password: string, id: Uint8Array, copy: boolean): string {
 export function makePdf({ title, author, pages, paper: [width, height] = PAPER, bookmarks = [], password, noCopy }: FakePdf): Uint8Array<ArrayBuffer> {
   const objects: (string | Uint8Array)[] = []
   const add = (body: string | Uint8Array) => objects.push(body)
-  const stream = (data: Uint8Array | string, dictionary = '') => {
-    const packed = zlibSync(typeof data === 'string' ? strToU8(data) : data)
-    const [head, tail] = [strToU8(`<< /Length ${packed.length} /Filter /FlateDecode ${dictionary}>>\nstream\n`), strToU8('\nendstream')]
+  const stream = (data: Uint8Array | string, dictionary = '', filter = 'FlateDecode') => {
+    const plain = typeof data === 'string' ? strToU8(data) : data
+    const packed = filter === 'FlateDecode' ? zlibSync(plain) : plain
+    const [head, tail] = [strToU8(`<< /Length ${packed.length} /Filter /${filter} ${dictionary}>>\nstream\n`), strToU8('\nendstream')]
     const out = new Uint8Array(head.length + packed.length + tail.length)
     out.set(head)
     out.set(packed, head.length)
@@ -110,23 +138,65 @@ export function makePdf({ title, author, pages, paper: [width, height] = PAPER, 
     mapped: composite('Identity-H', own, `/ToUnicode ${stream(TO_UNICODE)} 0 R `),
     bare: composite('Identity-H', own),
   }
-  // 左上深、右下浅的六个色块
-  const image = stream(
-    Uint8Array.from({ length: 18 }, (_, i) => 60 + i * 9),
-    '/Type /XObject /Subtype /Image /Width 2 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 ',
-  )
-  const resources = `<< /Font << ${Object.entries(fonts)
+  const known = new Map<string, number>()
+  const imageOf = ({ name, pixels: [w, h] = [48, 64], kind }: FakePicture): number => {
+    const old = name === undefined ? undefined : known.get(name)
+    if (old) return old
+    const size = (a: number, b: number) => `/Type /XObject /Subtype /Image /Width ${a} /Height ${b} `
+    const rgb = '/ColorSpace /DeviceRGB /BitsPerComponent 8 '
+    const made =
+      kind === 'jpx'
+        ? stream(decode64(JPX), size(48, 64) + rgb, 'JPXDecode')
+        : kind === 'fax'
+          ? stream(decode64(FAX), `${size(48, 64)}/ColorSpace /DeviceGray /BitsPerComponent 1 /DecodeParms << /K -1 /Columns 48 /Rows 64 >> `, 'CCITTFaxDecode')
+          : kind === 'bad'
+            ? stream(new Uint8Array(20), size(w, h) + rgb, 'JPXDecode')
+            : stream(
+                Uint8Array.from({ length: w * h * 3 }, (_, i) => (i % 3 === (i < Math.floor(h / 2) * w * 3 ? 0 : 2) ? 220 : 30)),
+                size(w, h) + rgb,
+              )
+    if (name !== undefined) known.set(name, made)
+    return made
+  }
+  const fontList = `/Font << ${Object.entries(fonts)
     .map(([name, n]) => `/${name} ${n} 0 R`)
-    .join(' ')} >> /XObject << /Picture ${image} 0 R >> >>`
-  const numbers = pages.map(({ texts, picture, rotate = 0, broken }) => {
-    const draw = texts.map(({ text, x, y, size = 10, font = /^[\u0020-\u024f\u2000-\u206f]*$/.test(text) ? 'latin' : 'mapped', turn = 0, wordSpace = 0 }) => {
+    .join(' ')} >>`
+  const numbers = pages.map(({ texts, pictures = [], sketch, rotate = 0, broken }) => {
+    const forms: [string, number][] = []
+    const place = ([x, y, w, h]: Rect) => `${w} 0 0 ${h} ${x} ${height - y - h} cm`
+    const shown = pictures.map((p, i) => {
+      const image = imageOf(p)
+      const clip = p.clip ? `${p.clip[0]} ${height - p.clip[1] - p.clip[3]} ${p.clip[2]} ${p.clip[3]} re W n ` : ''
+      if (!p.nested) {
+        forms.push([`Picture${i}`, image])
+        return { over: p.over, draw: `q ${clip}${place(p.at)} /Picture${i} Do Q` }
+      }
+      // 里面缩小一半、挪开一点画，外面再放回来
+      const form = stream(`q ${place(p.at)} /Inside Do Q`, `/Type /XObject /Subtype /Form /BBox [0 0 ${width} ${height}] /Matrix [0.5 0 0 0.5 10 20] /Resources << /XObject << /Inside ${image} 0 R >> >> `)
+      forms.push([`Picture${i}`, form])
+      return { over: p.over, draw: `q ${clip}2 0 0 2 -20 -40 cm /Picture${i} Do Q` }
+    })
+    const draw = texts.map(({ text, x, y, size = 10, font = /^[\u0020-\u024f\u2000-\u206f]*$/.test(text) ? 'latin' : 'mapped', turn = 0, wordSpace = 0, hidden }) => {
       const angle = (-turn * Math.PI) / 180
       const [cos, sin] = [Math.cos(angle), Math.sin(angle)].map((n) => n.toFixed(5))
       const down = font === 'down' ? 0 : size * 0.88
       const matrix = `${cos} ${sin} ${-Number(sin)} ${cos} ${x + down * Number(sin)} ${height - y - down * Number(cos)}`
-      return `BT /${font} ${size} Tf ${wordSpace} Tw ${matrix} Tm <${encode(text, font)}> Tj ET`
+      return `BT /${font} ${size} Tf ${wordSpace} Tw ${hidden ? 3 : 0} Tr ${matrix} Tm <${encode(text, font)}> Tj ET`
     })
-    if (picture) draw.unshift(`q ${picture[2]} 0 0 ${picture[3]} ${picture[0]} ${height - picture[1] - picture[3]} cm /Picture Do Q`)
+    draw.unshift(...shown.flatMap((s) => (s.over ? [] : [s.draw])))
+    draw.push(...shown.flatMap((s) => (s.over ? [s.draw] : [])))
+    if (sketch) {
+      // 绕着圈画一百多条线
+      const [x, y, w, h] = sketch
+      const points = Array.from({ length: 160 }, (_, i) => [x + w * (0.5 + 0.5 * Math.cos(i * 2.4)), height - y - h * (0.5 + 0.5 * Math.sin(i * 2.4))].map((n) => n.toFixed(2)).join(' '))
+      draw.push(
+        `${points[0]} m ${points
+          .slice(1)
+          .map((p) => `${p} l`)
+          .join(' ')} S`,
+      )
+    }
+    const resources = `<< ${fontList} /XObject << ${forms.map(([name, n]) => `/${name} ${n} 0 R`).join(' ')} >> >>`
     const content = broken ? '999 0 R' : `${stream(draw.join('\n'))} 0 R`
     return add(broken ? '<< /Type /Pages /Kids 7 /Count 1 >>' : `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Rotate ${rotate} /Resources ${resources} /Contents ${content} >>`)
   })

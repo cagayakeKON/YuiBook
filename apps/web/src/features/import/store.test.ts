@@ -8,6 +8,8 @@ const mock = vi.hoisted(() => ({
   open: vi.fn(async () => ({ title: '', author: '', characters: 3 })),
   arrange: vi.fn(),
   close: vi.fn(),
+  /** 开一个后台线程。没有另外安排时，大家共用上面几个替身 */
+  desk: vi.fn(),
   imported: vi.fn(),
   lang: 'ja',
   here: new Map<string, unknown>(),
@@ -20,7 +22,7 @@ vi.mock('../../theme/index.ts', () => ({ seedFromPixels: () => 0 }))
 vi.mock('../../data/look.ts', () => ({ STOCK_LOOKS: { pick: () => ({ seed: 0, shape: 'book' }) } }))
 vi.mock('../../engine/text/index.ts', async (original) => ({
   ...(await original<typeof import('../../engine/text/index.ts')>()),
-  openDesk: () => ({ open: mock.open, arrange: mock.arrange, cover: async () => null, close: mock.close }),
+  openDesk: () => mock.desk() ?? { open: mock.open, arrange: mock.arrange, cover: async () => null, close: mock.close },
   importBook: mock.imported,
 }))
 afterEach(() => {
@@ -296,6 +298,142 @@ test('重排失败时留着原来的预览和选项，再换一次会重新打�
   await arrangePdf({ reflow: false })
   expect(mock.open).toHaveBeenLastCalledWith(expect.any(Uint8Array), { ...PDF_DEFAULTS, reflow: false }, expect.any(Function))
   expect(useImport.getState()).toMatchObject({ message: null, preview: { pdf: { options: { reflow: false } } } })
+})
+/** 每个后台线程单独记着开没开、关没关。arrange 和 open 照选项写预览 */
+function trackDesks() {
+  const desks: { name: string; closed: boolean }[] = []
+  const reply = async (...args: unknown[]) => pdfPreview(args[1] as PdfOptions, new TextDecoder().decode(args[0] as Uint8Array).length)
+  mock.open.mockImplementation(reply)
+  mock.desk.mockImplementation(() => {
+    const own = {
+      name: `${desks.length}`,
+      closed: false,
+      open: mock.open,
+      arrange: mock.arrange,
+      cover: async () => null,
+      close: () => {
+        own.closed = true
+      },
+    }
+    desks.push(own)
+    return own
+  })
+  return desks
+}
+/** 读这个文件要等到放行 */
+function slowFile(name: string, text = '%PDF-1.7') {
+  const file = new File([text], name)
+  const gate = Promise.withResolvers<void>()
+  const asked = Promise.withResolvers<void>()
+  const hold = () =>
+    vi.spyOn(file, 'arrayBuffer').mockImplementationOnce(async () => {
+      asked.resolve()
+      await gate.promise
+      return new TextEncoder().encode(text).buffer
+    })
+  return { file, hold, asked: asked.promise, gate }
+}
+/** 预览好了，线程却已经关了，换选项要从头读 */
+async function strand(file: File) {
+  await chooseFile(file)
+  mock.imported.mockRejectedValueOnce(new Error('worker.closed'))
+  await confirmImport(choice)
+}
+test('重读原文件时换了书：旧的不再开线程，也不关掉新书的线程', async () => {
+  const desks = trackDesks()
+  const old = slowFile('old.pdf')
+  await strand(old.file)
+  expect(desks).toMatchObject([{ closed: true }])
+  old.hold()
+  const arranging = arrangePdf({ direction: 'vertical' })
+  await old.asked
+  await chooseFile(new File(['%PDF-1.7 new'], 'new.pdf'))
+  const preview = useImport.getState().preview
+  old.gate.resolve()
+  await arranging
+  expect(desks).toMatchObject([{ closed: true }, { closed: false }])
+  expect(useImport.getState()).toMatchObject({ step: 'idle', title: 'Rain', file: { name: 'new.pdf' }, pdf: PDF_DEFAULTS, message: null })
+  expect(useImport.getState().preview).toBe(preview)
+  // 新书照常放得上书架，用的是它自己的线程
+  expect(await confirmImport(choice)).toMatch(/^b/)
+  expect(mock.imported.mock.lastCall?.[1]).toBe(desks[1])
+})
+test('重读原文件时取消：不再开线程，再打开可以接着换选项', async () => {
+  const desks = trackDesks()
+  const slow = slowFile('rain.pdf')
+  await strand(slow.file)
+  slow.hold()
+  const arranging = arrangePdf({ direction: 'vertical' })
+  await slow.asked
+  closeImport()
+  slow.gate.resolve()
+  await arranging
+  expect(desks).toHaveLength(1)
+  expect(useImport.getState()).toMatchObject({ open: false, step: 'idle', pdf: PDF_DEFAULTS, message: null })
+  openImport()
+  await arrangePdf({ direction: 'vertical' })
+  expect(desks).toMatchObject([{ closed: true }, { closed: false }])
+  expect(useImport.getState()).toMatchObject({ step: 'idle', preview: { pdf: { options: { direction: 'vertical' } } } })
+})
+test('重读时连着换选项，只开一个线程，最后按最新的排', async () => {
+  const desks = trackDesks()
+  const slow = slowFile('rain.pdf')
+  await strand(slow.file)
+  slow.hold()
+  mock.arrange.mockImplementation(async (options: PdfOptions) => pdfPreview(options, 9))
+  const opening = Promise.withResolvers<void>()
+  const opened = Promise.withResolvers<void>()
+  mock.open.mockImplementationOnce(async (...args: unknown[]) => {
+    opened.resolve()
+    await opening.promise
+    return pdfPreview(args[1] as PdfOptions)
+  })
+  const first = arrangePdf({ direction: 'vertical' })
+  await slow.asked
+  // 文件还没读出来时换的，直接按新的打开
+  await arrangePdf({ margins: false })
+  slow.gate.resolve()
+  await opened.promise
+  expect(mock.open).toHaveBeenLastCalledWith(expect.any(Uint8Array), { direction: 'vertical', margins: false, reflow: true }, expect.any(Function))
+  // 已经在读了才换的，读完再排一次
+  await arrangePdf({ reflow: false })
+  opening.resolve()
+  await first
+  const latest = { direction: 'vertical', margins: false, reflow: false }
+  expect(desks).toMatchObject([{ closed: true }, { closed: false }])
+  expect(mock.arrange).toHaveBeenCalledOnce()
+  expect(useImport.getState()).toMatchObject({ step: 'idle', pdf: latest, preview: { characters: 9, pdf: { options: latest } } })
+})
+test('重读失败时关掉自己开的线程，说清原因，再试一次能好', async () => {
+  const desks = trackDesks()
+  await strand(new File(['%PDF-1.7'], 'rain.pdf'))
+  mock.open.mockRejectedValueOnce(new Error('worker.failed'))
+  await arrangePdf({ reflow: false })
+  expect(desks).toMatchObject([{ closed: true }, { closed: true }])
+  expect(useImport.getState()).toMatchObject({ step: 'idle', pdf: PDF_DEFAULTS, message: { code: 'worker' } })
+  await arrangePdf({ reflow: false })
+  expect(desks).toMatchObject([{ closed: true }, { closed: true }, { closed: false }])
+  expect(useImport.getState()).toMatchObject({ step: 'idle', message: null, preview: { pdf: { options: { reflow: false } } } })
+})
+test('上一本迟到的失败不关掉、不改动这一本', async () => {
+  const desks = trackDesks()
+  await chooseFile(new File(['%PDF-1.7'], 'old.pdf'))
+  const slow = Promise.withResolvers<never>()
+  mock.arrange.mockReturnValueOnce(slow.promise)
+  const arranging = arrangePdf({ direction: 'vertical' })
+  await chooseFile(new File(['%PDF-1.7 new'], 'new.pdf'))
+  slow.reject(new Error('worker.closed'))
+  await arranging
+  expect(desks).toMatchObject([{ closed: true }, { closed: false }])
+  expect(useImport.getState()).toMatchObject({ step: 'idle', file: { name: 'new.pdf' }, message: null })
+})
+test('飞快地连选好几个文件，只留最后一个，前面开的线程都关掉', async () => {
+  const desks = trackDesks()
+  await Promise.all(['a.pdf', 'b.pdf', 'c.pdf'].map((name) => chooseFile(new File(['%PDF-1.7'], name))))
+  expect(desks.filter((d) => !d.closed)).toHaveLength(1)
+  expect(useImport.getState()).toMatchObject({ step: 'idle', file: { name: 'c.pdf' } })
+  closeImport()
+  expect(desks.every((d) => d.closed)).toBe(true)
 })
 test('同一个 PDF 换过选项也认得是同一本；还是要再导入时另外编号', async () => {
   await choosePdf()

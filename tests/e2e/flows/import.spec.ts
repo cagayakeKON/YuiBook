@@ -11,7 +11,7 @@ test.describe('正式版 CSP 下导入', () => {
     ['日语 EPUB', file(), 'c002-0002', '平塚先生が雪を見た。'],
     ['日语 TXT', { name: '雨.txt', mimeType: 'text/plain', buffer: Buffer.from('雨が降っている。') }, 'c001-0001', '雨が降っている。'],
     ['英语 TXT', { name: 'Rain.txt', mimeType: 'text/plain', buffer: Buffer.from('It is raining.') }, 'c001-0001', 'It is raining.'],
-    ['日语竖排 PDF', pdfFile(novel()), 'c001-0002', '平塚先生が雪を見た。'],
+    ['日语竖排 PDF', pdfFile(novel()), 'c002-0002', '平塚先生が雪を見た。'],
     ['英语 PDF', pdfFile(english()), 'c001-0002', 'The old man by the window had an extraordinary hat, which he held on his knees as though it were a sleeping cat.'],
   ] as const) {
     test(name, async ({ app, context, baseURL }) => {

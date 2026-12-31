@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { ids } from '../../apps/web/src/testids.ts'
-import { novel } from '../files/pdf.ts'
+import { novel, plates } from '../files/pdf.ts'
 import { rain } from '../files/rain.ts'
 import { lyrics } from '../files/recording.ts'
 import { adb, adbHost, coldStart, ensureSerial, mainActivity, pkg } from './helper.mjs'
@@ -15,8 +15,8 @@ const work = mkdtempSync(join(tmpdir(), 'yuibook-open-'))
 const prefix = `YuiBookOpen${Date.now()}`
 const files = []
 const view = (uri, type) => ['-a', 'android.intent.action.VIEW', '--grant-read-uri-permission', '-d', uri, '-t', type, '-p', pkg]
-async function put(extension, type, bytes) {
-  const name = `${prefix}.${extension}`
+async function put(extension, type, bytes, more = '') {
+  const name = `${prefix}${more}.${extension}`
   const path = `/sdcard/Download/${name}`
   const local = join(work, name)
   writeFileSync(local, bytes)
@@ -40,6 +40,7 @@ try {
   const txt = await put('txt', 'text/plain', 'It was raining outside. She stood beside the window and watched the river.')
   const epub = await put('epub', 'application/epub+zip', rain())
   const pdf = await put('pdf', 'application/pdf', novel())
+  const album = await put('pdf', 'application/pdf', plates('絵の駅'), 'Plates')
   const sound = join(work, 'sample.m4a')
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '55', '-c:a', 'aac', sound])
   const m4a = await put('m4a', 'audio/x-m4a', readFileSync(sound))
@@ -108,6 +109,30 @@ try {
   await by(ids.app.openFileClose).click()
   await expect(by(ids.import.dialog)).toBeHidden()
   console.log('PASS  打不开的文件有提示，不新增书籍')
+
+  adb('input', 'keyevent', 'KEYCODE_HOME')
+  open(album)
+  await expect(by(ids.import.title)).toHaveValue('絵の駅', { timeout: 15000 })
+  await expect(by(ids.import.submit)).toBeEnabled()
+  await by(ids.import.submit).click()
+  const picture = page.locator(`[data-testid="${ids.reader.pictureOpen}"] img`).first()
+  await expect(picture).toBeAttached({ timeout: 20000 })
+  // 上半红、下半蓝：画出来没有歪，也没有带上旁边的字
+  const seen = await picture.evaluate(async (el) => {
+    await el.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = el.naturalWidth
+    canvas.height = el.naturalHeight
+    const c = canvas.getContext('2d')
+    c.drawImage(el, 0, 0)
+    const at = (y) => {
+      const [r, , b] = c.getImageData(el.naturalWidth >> 1, y, 1, 1).data
+      return r > 150 && b < 100 ? 'red' : b > 150 && r < 100 ? 'blue' : `${r},${b}`
+    }
+    return [at(4), at(el.naturalHeight - 5)]
+  })
+  expect(seen).toEqual(['red', 'blue'])
+  console.log('PASS  PDF 的插图在 WebView 里画得出来，存好后显示在正文里')
 } finally {
   await session?.device.close()
   for (const path of files) {

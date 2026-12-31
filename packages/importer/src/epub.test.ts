@@ -291,11 +291,11 @@ describe('插图', () => {
   test('大图和文字写在同一段里，拆开放', () => {
     expect(shapeOf(one('<p><img src="big.png"/>雨。</p><p>風。<img src="big.png"/></p>', { images }))).toEqual(['[page i001.png]', '雨。', '風。', '[page i001.png]'])
   })
-  test('包在 SVG 里的图取出来，画在页面里的 SVG 存成图片', () => {
+  test('包在 SVG 里的图取出来，画在页面里的 SVG 存成图片', async () => {
     const m = one('<svg viewBox="0 0 10 10"><image xlink:href="big.png"/></svg><p>雨。</p><svg viewBox="0 0 400 500"><path d="M0 0"/></svg>', { images })
 
     expect(shapeOf(m)).toEqual(['[page i001.png]', '雨。', '[page i002.svg]'])
-    expect(new TextDecoder().decode(m.images[1]?.read())).toContain('xmlns="http://www.w3.org/2000/svg"')
+    expect(new TextDecoder().decode((await m.images[1]?.read()) ?? undefined)).toContain('xmlns="http://www.w3.org/2000/svg"')
   })
   test('找不到的图留一个空位，正文照常', () => {
     expect(shapeOf(one('<p>雨。</p><img src="gone.png"/><p>風。</p>'))).toEqual(['雨。', '[small ]', '風。'])

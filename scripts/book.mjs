@@ -14,12 +14,14 @@ if (!path) {
 const from = performance.now()
 async function readPages(bytes) {
   const { arrange, readPdf } = await import('../packages/importer/src/pdf/index.ts')
-  const maps = async () => new Uint8Array(readFileSync(new URL('../packages/importer/src/pdf/cmaps.zip', import.meta.url)))
-  const { source } = await readPdf(bytes, { maps })
+  const part = (name) => async () => new Uint8Array(readFileSync(new URL(`../packages/importer/src/pdf/${name}.zip`, import.meta.url)))
+  const { source } = await readPdf(bytes, { maps: part('cmaps'), decoders: part('decoders') })
   const direction = ['horizontal', 'vertical'].find((d) => flags.includes(`--${d}`)) ?? PDF_DEFAULTS.direction
   const { book, report } = arrange(source, { direction, margins: !flags.includes('--keep-margins'), reflow: !flags.includes('--keep-lines') })
   console.log(`${report.pages} 页，${report.direction === 'vertical' ? '竖排' : '横排'}，去掉 ${report.removed} 处页眉页脚`)
-  for (const [name, pages] of Object.entries({ 没有字的页: report.blank, 像乱码的页: report.garbled, 打不开的页: report.failed })) if (pages.length) console.log(`${name}：${pages.join('、')}`)
+  const pictures = source.pages.flatMap((p, n) => (p.pictures ?? []).map((it) => `${n + 1} 页 ${it.width}×${it.height}${it.whole ? ' 整页' : ''}${it.labels ? ' 带小字' : ''}${it.file ? '' : ' 解不开'}`))
+  if (pictures.length) console.log(`插图 ${pictures.length} 张：${pictures.join('；')}`)
+  for (const [name, pages] of Object.entries({ 没有字的页: report.blank, 只有图的页: report.pictured, 像乱码的页: report.garbled, 打不开的页: report.failed })) if (pages.length) console.log(`${name}：${pages.join('、')}`)
   return book
 }
 try {

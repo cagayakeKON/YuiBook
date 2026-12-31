@@ -21,6 +21,22 @@ export interface Piece {
   /** 一个接一个往右画，还是往下画 */
   flow: 'across' | 'down'
 }
+/** 一张插图。位置和字一样，从这一页的左上角量起 */
+export interface PdfPicture {
+  x: number
+  y: number
+  w: number
+  h: number
+  /** 图片的编号。空的是解不开，正文里留一个空位 */
+  file: string
+  /** 画出来有多少像素 */
+  width: number
+  height: number
+  /** 占了差不多一整页 */
+  whole: boolean
+  /** 图里印着小字，例如地图上的地名。画的时候一起画上，不再放进正文 */
+  labels: boolean
+}
 export interface PdfPage {
   width: number
   height: number
@@ -35,6 +51,10 @@ export interface PdfPage {
   letters: number
   /** 这一页打不开 */
   failed?: boolean
+  /** 顺时针转几个 90 度才是正的。没有字的页看不出来，照原样 */
+  turned?: number
+  /** 按读的顺序还没有排。没有图就不写 */
+  pictures?: PdfPicture[]
 }
 /** 文件自带的目录里的一条 */
 export interface Bookmark {
@@ -52,6 +72,8 @@ export interface PdfSource {
   authors: string[]
   language: string | null
   bookmarks: Bookmark[]
+  /** 把一张插图画出来，画不出来是 null。用到时才画，文件要一直开着。没有插图就没有 */
+  draw?(picture: PdfPicture, page: number): Promise<Uint8Array<ArrayBuffer> | null>
 }
 
 /** 读得怎么样，预览时告诉用户 */
@@ -62,9 +84,12 @@ export interface PdfReport {
   direction: 'horizontal' | 'vertical'
   /** 去掉了几处页眉、页脚和页码 */
   removed: number
-  /** 从 1 开始数的页码。mixed：不少页的方向和其他页不一样；blank：没有文字；garbled：文字像乱码；failed：打不开 */
+  /** 文字很少，可能大部分是扫描的图 */
+  sparse: boolean
+  /** 从 1 开始数的页码。mixed：不少页的方向和其他页不一样；blank：什么都没有；pictured：只有图；garbled：文字像乱码；failed：打不开 */
   mixed: number[]
   blank: number[]
+  pictured: number[]
   garbled: number[]
   failed: number[]
 }

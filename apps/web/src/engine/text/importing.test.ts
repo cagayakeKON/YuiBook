@@ -28,8 +28,8 @@ const jobOf = (id: string) => queue.jobs.getState()[importJob(id)]
 /** 接着做的时候，重新打开的那一个 */
 let reopened = () => newDesk()
 const pdfReader = async () => {
-  const maps = async () => new Uint8Array(await readFile(new URL('../../../../../packages/importer/src/pdf/cmaps.zip', import.meta.url)))
-  return { arrange, read: (bytes: Uint8Array<ArrayBuffer>, progress?: (now: { done: number; total: number }) => void) => readPdf(bytes, { maps, progress: (done, total) => progress?.({ done, total }) }) }
+  const part = (name: string) => async () => new Uint8Array(await readFile(new URL(`../../../../../packages/importer/src/pdf/${name}.zip`, import.meta.url)))
+  return { arrange, read: (bytes: Uint8Array<ArrayBuffer>, progress?: (now: { done: number; total: number }) => void) => readPdf(bytes, { maps: part('cmaps'), decoders: part('decoders'), progress: (done, total) => progress?.({ done, total }) }) }
 }
 const newDesk = (): Desk & { close(): void } => ({ ...createDesk(async () => testDictionary(), pdfReader), close: () => undefined })
 const epub = (seed = '') =>
@@ -293,6 +293,99 @@ describe('PDF', () => {
     } finally {
       reopened = () => newDesk()
     }
+  })
+  /** 两张插图的书。画图的那一步换成替身：这里没有画布，画出来的样子在浏览器里测 */
+  const pictured = (seed: string) =>
+    makePdf({ title: '雨の本', pages: [...typeset({ paragraphs: [`\u3000${seed}が降った。`, ...paragraphs], vertical: true }), ...[1, 2].map(() => ({ texts: [], pictures: [{ at: [0, 0, 420, 595] as [number, number, number, number] }] })), ...typeset({ paragraphs: ['\u3000猫が一匹いた。'], vertical: true })] })
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  const drawing = (draw: (file: string) => Promise<Uint8Array<ArrayBuffer> | null>) => {
+    const reader = async () => {
+      const real = await pdfReader()
+      return {
+        ...real,
+        async read(...args: Parameters<typeof real.read>) {
+          const { source } = await real.read(...args)
+          return { source: { ...source, draw: ({ file }: { file: string }) => draw(file) }, cover: null }
+        },
+      }
+    }
+    return { ...createDesk(async () => testDictionary(), reader), close: vi.fn() }
+  }
+  const saved = (id: string, file: string) => contentStore.has(`books/${id}/assets/${file}`)
+
+  test('插图和 EPUB 的存在同一个地方，正文里按顺序放着，一张一张画', async () => {
+    let busy = 0
+    const draw = vi.fn(async () => {
+      expect(++busy).toBe(1)
+      await Promise.resolve()
+      busy--
+      return JPEG
+    })
+    const { id, finished, preview } = await start(pictured('絵'), drawing(draw))
+    expect(preview).toMatchObject({ images: 2, lost: { images: 0 } })
+    // 预览时不画，用到时才画
+    await finished
+    expect(jobOf(id)).toBeUndefined()
+    const [outline] = [getData().content.get(id)?.outline]
+    expect(outline).toMatchObject({ pictures: true })
+    const files = draw.mock.calls.map((c) => (c as unknown[])[0] as string)
+    expect(files).toHaveLength(2)
+    for (const file of files) expect(await saved(id, file)).toBe(true)
+    await loadChapters(id, outline?.chapters.map((c) => c.id) ?? [])
+    const blocks =
+      getData()
+        .content.get(id)
+        ?.text.flatMap((t) => t.blocks ?? []) ?? []
+    expect(blocks.flatMap((b) => (b.type === 'image' ? [`${b.file} ${b.size}`] : []))).toEqual(files.map((f) => `${f} page`))
+  })
+  test('画到一半断了，重来只画没存好的；拿不到解码器时停下来等，不算书坏了', async () => {
+    const first = vi.fn(async (file: string) => {
+      if (file.startsWith('p0001')) return JPEG
+      if (first.mock.calls.length > 1) throw new Error('worker.failed')
+      return JPEG
+    })
+    const again = vi.fn(async (_: string) => JPEG)
+    reopened = () => drawing(again)
+    try {
+      const { id, finished } = await start(pictured('夜'), drawing(first))
+      await finished
+      expect(jobOf(id)?.state).toBe('failed')
+      const [done, left] = first.mock.calls.map(([file]) => file) as [string, string]
+      expect(await saved(id, done)).toBe(true)
+      expect(await saved(id, left)).toBe(false)
+      queue.resume(importJob(id))
+      await vi.waitFor(() => expect(jobOf(id)).toBeUndefined())
+      expect(again.mock.calls).toEqual([[left]])
+      expect(await saved(id, left)).toBe(true)
+    } finally {
+      reopened = () => newDesk()
+    }
+  })
+  test('有一张画不出来，留一个空位，整本书照样导入', async () => {
+    let n = 0
+    const { id, finished } = await start(
+      pictured('雲'),
+      drawing(async () => (n++ ? JPEG : null)),
+    )
+    await finished
+    expect(jobOf(id)).toBeUndefined()
+    expect(getData().content.get(id)?.outline).toMatchObject({ pictures: true })
+  })
+  test('画图的时候取消，后面的不再画，线程关掉', async () => {
+    const hold = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const draw = vi.fn(async () => {
+      started.resolve()
+      await hold.promise
+      return JPEG
+    })
+    const desk = drawing(draw)
+    const { id } = await start(pictured('雷'), desk)
+    await started.promise
+    run(removeBook({ bookId: id }))
+    hold.resolve()
+    await vi.waitFor(() => expect(desk.close).toHaveBeenCalled())
+    expect(draw).toHaveBeenCalledOnce()
   })
   test('选项写进编号：没改过的不写，每一种都不一样', () => {
     const all = (['auto', 'horizontal', 'vertical'] as const).flatMap((direction) => [true, false].flatMap((margins) => [true, false].map((reflow) => pdfIdOf('b1', { direction, margins, reflow }))))

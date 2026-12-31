@@ -303,6 +303,8 @@ const SCREENS: Record<string, { path: string; go?: (app: App) => Promise<unknown
       await app.importing.pdfReflow.focus()
       await app.importing.pdfReflow.scrollIntoViewIfNeeded()
       expect(await app.importing.dialog.evaluate((el) => [...el.querySelectorAll('.MuiAccordion-root *')].filter((e) => e.scrollLeft !== 0).length)).toBe(0)
+      // 底下的按钮盖住半个下拉框时，工具会把露出来的那一半当成它的大小，所以滚到正中间再看
+      await app.importing.explanation.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     },
   },
   contents: { path: '/', go: (app) => openRain(app).then(() => app.reader.contents.open.click()) },

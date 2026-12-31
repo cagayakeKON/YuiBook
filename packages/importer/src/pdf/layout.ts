@@ -1,6 +1,6 @@
 import type { Mark } from '../types.ts'
-import { flat, isWide, spread } from './pieces.ts'
-import type { PdfPage, Piece } from './types.ts'
+import { flat, isWide, lastOf, spread } from './pieces.ts'
+import type { PdfPage, PdfPicture, Piece } from './types.ts'
 
 /**
  * 横排和竖排用同一套尺子：from、to 顺着字走的方向量，top、bottom 顺着换行的方向量。
@@ -31,12 +31,17 @@ export interface Aside {
   h: number
   size: number
 }
+/** 一张图，用和字一样的尺子量 */
+interface Shown extends Omit<Run, 'text' | 'size'> {
+  picture: PdfPicture
+}
 export interface Sheet {
   /** 第几页，从 0 开始 */
   page: number
   vertical: boolean
   rows: Row[]
   asides: Aside[]
+  pictures: Shown[]
   /** 正文多大的字 */
   body: number
   /** 纸有多高、多宽，照页面量 */
@@ -51,8 +56,11 @@ export interface Line extends Omit<Run, 'text'> {
   vertical: boolean
   /** 离这一页的上边多远，找目录指的位置用 */
   y: number
-  /** 只能自己是一段：夹在边上的字 */
+  /** 只能自己是一段：夹在边上的字、图下面的说明 */
   alone?: boolean
+  /** 这一行其实是一张图，没有字。over：有几行正文印在图上，图排在它们后面 */
+  picture?: PdfPicture
+  over?: boolean
 }
 /** 一栏。side 是这一页的第几栏，用来和别的页同一栏比对左右边 */
 export interface Column {
@@ -69,6 +77,9 @@ export const spent = (): Spent => ({ letters: 0, ruby: { source: 0, read: 0, let
 
 const middle = (r: Pick<Run, 'top' | 'bottom'>) => (r.top + r.bottom) / 2
 const center = (r: Pick<Run, 'from' | 'to'>) => (r.from + r.to) / 2
+/** 一页上的字可能有几万截，不能一次全摊开给 Math.min */
+const lowest = <T>(list: readonly T[], of: (it: T) => number): number => list.reduce((n, it) => Math.min(n, of(it)), Number.POSITIVE_INFINITY)
+const highest = <T>(list: readonly T[], of: (it: T) => number): number => list.reduce((n, it) => Math.max(n, of(it)), Number.NEGATIVE_INFINITY)
 export const median = (list: readonly number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0
 
 /** 最多的字用的是多大的字号 */
@@ -103,7 +114,7 @@ function tallOf(pieces: Piece[]): { top: number; bottom: number } | null {
       if (close(column[n - 1]) || close(column[n + 1])) found.push(p)
     })
   }
-  return found.length ? { top: Math.min(...found.map((p) => p.y)), bottom: Math.max(...found.map((p) => p.y + p.h)) } : null
+  return found.length ? { top: lowest(found, (p) => p.y), bottom: highest(found, (p) => p.y + p.h) } : null
 }
 
 function runsOf(page: PdfPage, vertical: boolean, forced: boolean): { runs: Run[]; asides: Aside[] } {
@@ -165,10 +176,20 @@ function rowsOf(all: Run[], body: number, used: Spent): Row[] {
     for (const r of beside) r.from = cap.from
   }
 
+  // 小字只和高度差不多的几行比，不从头找一遍
+  const step = body * 2
+  const bands = new Map<number, Row[]>()
+  for (const row of rows)
+    for (let n = Math.floor((row.top - row.size) / step); n <= Math.floor(row.bottom / step); n++) {
+      const band = bands.get(n)
+      if (band) band.push(row)
+      else bands.set(n, [row])
+    }
+  const around = (r: Run) => bands.get(Math.floor(middle(r) / step)) ?? []
   const small: Run[] = []
   for (const r of letters) {
     if (r.size >= body * 0.75) continue
-    const row = rows.find((o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) >= (r.bottom - r.top) * 0.5 && r.from < o.to + o.size * 2 && r.to > o.from - o.size * 2)
+    const row = around(r).find((o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) >= (r.bottom - r.top) * 0.5 && r.from < o.to + o.size * 2 && r.to > o.from - o.size * 2)
     if (!row) small.push(r)
     else if (REFERENCE.test(r.text) && r.bottom <= row.bottom - row.size * 0.2 && !row.runs.some((o) => /\d$/.test(o.text) && Math.abs(o.to - r.from) < row.size * 0.2)) used.letters += flat(r.text).length
     else row.runs.push(r)
@@ -176,7 +197,9 @@ function rowsOf(all: Run[], body: number, used: Spent): Row[] {
   const loose: Run[] = []
   for (const r of small) {
     const near = (o: Row) => o.top - r.bottom
-    const base = rows.filter((o) => o.size >= r.size * 1.5 && near(o) > -o.size * 0.4 && near(o) < o.size * 0.45 && center(r) < o.to + o.size && center(r) > o.from - o.size).sort((a, b) => Math.abs(near(a)) - Math.abs(near(b)))[0]
+    const base = around(r)
+      .filter((o) => o.size >= r.size * 1.5 && near(o) > -o.size * 0.4 && near(o) < o.size * 0.45 && center(r) < o.to + o.size && center(r) > o.from - o.size)
+      .sort((a, b) => Math.abs(near(a)) - Math.abs(near(b)))[0]
     if (base && DOTS.test(r.text)) base.dots.push(r)
     else if (base && KANA.test(r.text)) base.ruby.push(r)
     else loose.push(r)
@@ -191,8 +214,11 @@ function rowsOf(all: Run[], body: number, used: Spent): Row[] {
       if (twin) used.letters += flat(r.text).length
       return !twin
     })
-    row.from = Math.min(row.from, ...row.runs.map((r) => r.from))
-    row.to = Math.max(...row.runs.map((r) => r.to))
+    row.from = Math.min(
+      row.from,
+      lowest(row.runs, (r) => r.from),
+    )
+    row.to = highest(row.runs, (r) => r.to)
     row.size = bodySize(row.runs)
   }
   return rows.sort((a, b) => middle(a) - middle(b))
@@ -210,7 +236,11 @@ export function sheetOf(page: PdfPage, index: number, vertical: boolean, forced:
       last.w = a.x + a.w - last.x
     } else joined.push({ ...a })
   }
-  return { page: index, vertical, rows: rowsOf(runs, body, used), asides: joined, body, height: page.height, width: page.width }
+  const pictures = (page.pictures ?? []).map((picture): Shown => {
+    const { x, y, w, h } = picture
+    return vertical ? { picture, from: y, to: y + h, top: page.width - x - w, bottom: page.width - x } : { picture, from: x, to: x + w, top: y, bottom: y + h }
+  })
+  return { page: index, vertical, rows: rowsOf(runs, body, used), asides: joined, pictures, body, height: page.height, width: page.width }
 }
 export const textOfRow = (row: Row): string => row.runs.map((r) => r.text).join(' ')
 
@@ -236,7 +266,7 @@ function stripsOf(row: Row, runs: Run[], gap: number): Strip[] {
 }
 type Part = Pick<Strip, 'row' | 'runs'>
 const side = (list: Strip[]) => {
-  const [from, to] = [Math.min(...list.map((s) => s.from)), Math.max(...list.map((s) => s.to))]
+  const [from, to] = [lowest(list, (s) => s.from), highest(list, (s) => s.to)]
   return { from, to, width: to - from }
 }
 /** 中间有没有一条从上到下的空白。known 是别的页都有的那一条，这一页的另一栏只有一两行也认 */
@@ -259,59 +289,119 @@ export function gutterOf(parts: Part[], body: number, known: number | null = nul
     return Math.min(a.width, b.width) >= whole.width * 0.2 && full(left, a.width) && full(right, b.width)
   }
   if (known !== null) return check(known) ? known : null
+  // 从左到右走一遍，记住每一处空白上面压着几截字
   const edges = [...new Set(strips.flatMap((s) => [s.from, s.to]))].sort((a, b) => a - b)
+  const opens = Float64Array.from(strips, (s) => s.from).sort()
+  const ends = Float64Array.from(strips, (s) => s.to).sort()
+  let [opened, ended] = [0, 0]
   const spaces = edges
     .slice(1)
     .map((to, i) => {
       const from = edges[i] ?? to
       const at = (from + to) / 2
-      return { at, width: to - from, over: strips.filter((s) => s.from < at && s.to > at).length }
+      while ((opens[opened] ?? at) < at) opened++
+      while ((ends[ended] ?? Number.POSITIVE_INFINITY) <= at) ended++
+      return { at, width: to - from, over: opened - ended }
     })
     .filter((s) => s.over <= parts.length / 2 && s.at > whole.from + whole.width * 0.2 && s.at < whole.to - whole.width * 0.2)
     .sort((a, b) => a.over - b.over || b.width - a.width)
   return spaces.slice(0, 6).find((s) => check(s.at))?.at ?? null
 }
 
-/** 按读的顺序排好这一页的每一栏。横跨两栏的行把上下分开，各读各的 */
-export function columnsOf(sheet: Sheet, known: number | null, used: Spent): Column[] {
+/** 一行字，或者已经排好的一张图、一句图注 */
+interface Item extends Part {
+  line?: Line
+}
+/** 图注和图隔着不到三行，左右也对得上 */
+const captions = (a: Aside, { x, y, w, h }: PdfPicture) => a.x + a.w / 2 > x && a.x + a.w / 2 < x + w && (Math.abs(a.y - y - h) < a.size * 3 || Math.abs(y - a.y - a.h) < a.size * 3)
+
+/** 图插到一行一行的字中间：排在下一行的前面。有正文印在图上的，排在那几行的后面 */
+function mixed(sheet: Sheet, rows: Item[]): Item[] {
+  if (!sheet.pictures.length) return rows
+  const { body, page, vertical } = sheet
+  const inside = (row: Row, p: Shown) => middle(row) > p.top && middle(row) < p.bottom && center(row) > p.from && center(row) < p.to
+  // 几张图并排时，按字走的方向一张一张来
+  const order = [...sheet.pictures].sort((a, b) => Math.round((a.top - b.top) / (body * 2)) || a.from - b.from)
+  const slots = new Map<number, Item[]>()
+  for (const p of order) {
+    const { picture, from, to, top, bottom } = p
+    const over = rows.findLastIndex(({ row }) => inside(row, p))
+    const next = rows.findIndex(({ row }) => middle(row) > top)
+    const at = over >= 0 ? over + 1 : next < 0 ? rows.length : next
+    const base = { text: '', marks: [], page, vertical, size: body }
+    const row: Row = { from, to, top, bottom, size: body, runs: [], ruby: [], dots: [] }
+    const lines: Line[] = [{ ...base, from, to, top, bottom, y: picture.y, picture, ...(over >= 0 && { over: true }) }]
+    // 竖排书的图注常常横着印
+    for (const a of sheet.asides.filter((it) => captions(it, picture))) lines.push(asideOf(a, sheet))
+    sheet.asides = sheet.asides.filter((it) => !captions(it, picture))
+    slots.set(at, [...(slots.get(at) ?? []), ...lines.map((line) => ({ row, runs: [], line }))])
+  }
+  return [...rows.flatMap((r, i) => [...(slots.get(i) ?? []), r]), ...(slots.get(rows.length) ?? [])]
+}
+const asideOf = (a: Aside, { page, vertical }: Sheet): Line => ({ text: a.text, marks: [], from: 0, to: 0, top: 0, bottom: a.size, size: a.size, page, vertical, y: a.y, alone: true })
+const partsOf = (sheet: Sheet): Item[] => sheet.rows.map((row) => ({ row, runs: row.runs }))
+/** 这一页自己看得出来的分栏 */
+export const ownGutter = (sheet: Sheet): number | null => gutterOf(partsOf(sheet), sheet.body)
+
+/**
+ * 按读的顺序排好这一页的每一栏。横跨两栏的行和图把上下分开，各读各的。
+ * own 是这一页自己的分栏，known 是别的页都有的那一条。
+ */
+export function columnsOf(sheet: Sheet, own: number | null, known: number | null, used: Spent): Column[] {
   const { body } = sheet
   const columns: Column[] = []
-  const read = (parts: Part[], name: string, at: number | null) => {
+  const lines = (list: Item[]) => list.map((p) => p.line ?? lineOf(p, sheet, used))
+  const read = (parts: Item[], name: string, at: number | null) => {
     if (!parts.length) return
     if (at === null) {
-      columns.push({ side: name, lines: parts.map((p) => lineOf(p, sheet, used)) })
+      columns.push({ side: name, lines: lines(parts) })
       return
     }
-    let [left, right]: [Part[], Part[]] = [[], []]
-    const next = (list: Part[], child: string) => read(list, child, name.length < 2 ? gutterOf(list, body) : null)
+    let [left, right]: [Item[], Item[]] = [[], []]
+    const next = (list: Item[], child: string) =>
+      read(
+        list,
+        child,
+        name.length < 2
+          ? gutterOf(
+              list.filter((p) => !p.line),
+              body,
+            )
+          : null,
+      )
     const flush = () => {
       next(left, `${name}1`)
       next(right, `${name}2`)
       ;[left, right] = [[], []]
     }
-    let wide: Part[] = []
+    let wide: Item[] = []
     const flushWide = () => {
-      if (wide.length) columns.push({ side: `${name}0`, lines: wide.map((p) => lineOf(p, sheet, used)) })
+      if (wide.length) columns.push({ side: `${name}0`, lines: lines(wide) })
       wide = []
     }
     for (const p of parts) {
-      const strips = stripsOf(p.row, p.runs, body * 0.9)
-      if (strips.some((s) => s.from < at && s.to > at)) {
+      const { row, line } = p
+      const crossed = line ? row.from < at - body && row.to > at + body : stripsOf(row, p.runs, body * 0.9).some((s) => s.from < at && s.to > at)
+      if (crossed) {
         flush()
         wide.push(p)
         continue
       }
       flushWide()
+      if (line) {
+        ;(center(row) <= at ? left : right).push(p)
+        continue
+      }
       const [a, b] = [p.runs.filter((r) => r.to <= at), p.runs.filter((r) => r.to > at)]
-      if (a.length) left.push({ row: p.row, runs: a })
-      if (b.length) right.push({ row: p.row, runs: b })
+      if (a.length) left.push({ row, runs: a })
+      if (b.length) right.push({ row, runs: b })
     }
     flush()
     flushWide()
   }
-  const all = sheet.rows.map((row) => ({ row, runs: row.runs }))
-  read(all, '', gutterOf(all, body) ?? (known === null ? null : gutterOf(all, body, known)))
-  const asides = sheet.asides.map((a) => ({ text: a.text, marks: [], from: 0, to: 0, top: 0, bottom: a.size, size: a.size, page: sheet.page, vertical: sheet.vertical, y: a.y, alone: true }))
+  const rows = partsOf(sheet)
+  read(mixed(sheet, rows), '', own ?? (known === null ? null : gutterOf(rows, body, known)))
+  const asides = sheet.asides.map((a) => asideOf(a, sheet))
   // 印在上半页的先读，其余的放到这一页最后
   const [before, after] = [asides.filter((a) => a.y < sheet.height / 2), asides.filter((a) => a.y >= sheet.height / 2)]
   return [...(before.length ? [{ side: 'a', lines: before }] : []), ...columns, ...(after.length ? [{ side: 'z', lines: after }] : [])]
@@ -321,9 +411,9 @@ export function columnsOf(sheet: Sheet, known: number | null, used: Spent): Colu
 
 /** 两截字中间要不要空：中文、日文的字之间只有空出大半格才算，外语看有没有一个空格的宽度 */
 function spaceBetween(before: string, after: string, gap: number, size: number): string {
-  const wide = isWide(after) && isWide([...before].at(-1) ?? '')
+  const wide = isWide(after) && isWide(lastOf(before))
   if (wide) return gap >= size * 0.75 ? '\u3000' : ''
-  const mixed = isWide(after) || isWide([...before].at(-1) ?? '')
+  const mixed = isWide(after) || isWide(lastOf(before))
   return gap >= size * (mixed ? 0.4 : 0.12) ? ' ' : ''
 }
 
@@ -348,8 +438,8 @@ function lineOf({ row, runs }: Part, sheet: Sheet, used: Spent): Line {
     }
     end = r.to
   }
-  const from = runs[0] === row.runs[0] ? row.from : Math.min(...runs.map((r) => r.from))
-  const to = Math.max(...runs.map((r) => r.to))
+  const from = runs[0] === row.runs[0] ? row.from : lowest(runs, (r) => r.from)
+  const to = highest(runs, (r) => r.to)
   const mine = (r: Run) => center(r) > from - row.size && center(r) < to + row.size
   const marks = [...rubyOf(row.ruby.filter(mine), cells, row.size, used), ...dotsOf(row.dots.filter(mine), cells, used)]
   marks.sort((a, b) => a.at[0] - b.at[0])
