@@ -1,6 +1,6 @@
 # Windows 桌面版
 
-2026-12-28 写成第一版，适用于 Windows 11 x64。代码在 [apps/desktop](../../apps/desktop/)，网页一侧的入口是 [platform/desktop](../../apps/web/src/platform/desktop/)。正式版还没有签名、没有发布。本页分开写做法、已实现的行为、自动检查和还没验的部分。
+2026-12-28 写成第一版，适用于 Windows 11 x64。代码在 [apps/desktop](../../apps/desktop/)，网页一侧的入口是 [platform/desktop](../../apps/web/src/platform/desktop/)。2027-01-01 接好自签名和自动发布，还没有发布过。本页分开写做法、已实现的行为、自动检查和还没验的部分。
 
 | 想做什么 | 看哪里 |
 | --- | --- |
@@ -9,7 +9,7 @@
 | 弄清楚哪些内容会同步 | [书库和浏览器的关系](#书库和浏览器的关系) |
 | 改后台任务、退出或托盘 | [任务、退出和更新](#任务退出和更新) |
 | 改安装程序或更新 | [安装包](#安装包)、[更新](#更新) |
-| 以后正式发布 | [正式签名和发布](#正式签名和发布) |
+| 改签名、证书或发布 | [正式签名和发布](#正式签名和发布) |
 | 查哪些验过、哪些没有 | [验证记录](#验证记录2026-12-28) |
 
 ## 命令
@@ -111,7 +111,7 @@
 
 1. 更新说明是单独的 `windows-update.json`，写明身份、版本、文件名、大小和 SHA-256。找不到这个文件时显示“已是最新版本”。
 2. 只接受更高的版本和写死格式的文件名。下载中断后从断开的地方继续，结束后核对大小和哈希。
-3. 核对 Windows 的签名。正式版要求签名有效，并且发布者和打包时写的完全一致。测试版只认演练证书的指纹。
+3. 核对 Windows 的签名，只认打包时写进去的那张证书。正式版是 `release.crt`，测试版是演练时现做的。
 4. 安装前再核对一次文件。正在编辑、写入失败、等待超时或换了账号时不安装，并解除暂停。
 5. 安装后自动打开，回到原来的书和句子，声音停在原处，等用户自己点播放。
 
@@ -119,11 +119,44 @@
 
 ## 正式签名和发布
 
-工作流是 [windows.yml](../../.github/workflows/windows.yml)，2026-12-28 写好，**没有运行过**。只能手动启动，只认 `main`，变量 `YUIBOOK_WINDOWS_ENABLED` 不是 `true` 时什么都不做。设置方法见 [GitHub 自动发布](GitHub自动发布.md#windows-安装包2026-12-28)。
+2027-01-01 定下：先用自签名证书，以后再换成 Windows 信任的证书。没有选的几种和原因见[换成正式证书](#换成正式证书)。
 
-- 先跑桌面测试和安装测试，再在受保护的环境里签名，核对签名、时间戳和发布者，最后把安装包留在这次运行里。
-- 勾选 `attach` 时，把安装包放进同一版本、已经公开的客户端 Release。那个 Release 必须已有 APK、校验文件和 `update.json`。脚本不新建 Release，不改哪一个是最新的，不覆盖已有文件，`windows-update.json` 最后上传。
-- 只改桌面版不会触发网页、APK 或服务器的发布。
+### 自签名证书
+
+- 公开的一半是 [release.crt](../../apps/desktop/release.crt)，名字 `YuiBook`，到 2047-01-01 为止，指纹 `857C4EF8BFC861D053F53174008C981DFA3B322A`。打包时把这个指纹写进正式版，更新只认它。
+- 私钥和口令在作者电脑的 `~/.yuibook/windows`，由 [windows-signing.ps1](../../deploy/host/windows-signing.ps1) 生成，另存一份在 GitHub 环境 `yuibook-windows-sign`。口令文件只有生成它的 Windows 用户打得开，要另外备份。
+- **发布过以后不能换这张证书，也不能弄丢。** 装好的应用会拒绝别的证书签的更新，用户只能自己重新下载安装。
+- **用户会看到什么。** Windows 不认识这张证书。从浏览器下载后第一次安装，SmartScreen 显示“未知发布者”，要点“更多信息”再点“仍要运行”。开着“智能应用控制”的 Windows 11 会直接拦下，没有放行的按钮。装好以后在应用里更新不经过浏览器，不再出现 SmartScreen。
+- **改过的安装包装不上。** 2027-01-01 用小程序试过：内容改了，Windows 报 `HashMismatch`；再把签名里记的摘要一起改掉，报 `NotSigned`。两种都读得出我们的证书，所以应用除了比指纹，还只接受 `Valid`、`UnknownError` 和 `NotTrusted`。
+
+### 怎么发布
+
+工作流是 [windows.yml](../../.github/workflows/windows.yml)，变量 `YUIBOOK_WINDOWS_ENABLED` 不是 `true` 时什么都不做。设置方法见 [GitHub 自动发布](GitHub自动发布.md#windows-安装包)。
+
+- 每次公开客户端 Release 以后，`quick.yml` 自动调用它：先跑桌面测试和安装测试，再在受保护的环境里签名，核对签名、证书和更新说明，最后把安装包、校验文件和 `windows-update.json` 放进同一个 Release。
+- Windows 没做成不影响已经发布的网页和 APK。在那次运行里选 **Re-run failed jobs** 补上。
+- 只改桌面版的推送不会自动发布，跟着下一次客户端发布走。急着发时手动运行“快速检查与发布”并填写版本，网页沿用上一次的，APK 只换版本号（2027-01-01）。
+- 脚本不新建 Release，不改哪一个是最新的，不覆盖已有文件，`windows-update.json` 最后上传。
+
+### 换成正式证书
+
+2027-01-01 查过的几种：
+
+| 证书 | 条件 |
+| --- | --- |
+| [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) | 个人只收美国和加拿大，公司另收欧盟、英国、日本、韩国、新加坡等地。审核 1 到 30 个工作日。打包脚本已支持 `YUIBOOK_AZURE_SIGNING`，没有用真账号试过 |
+| [Certum 云证书](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | 开源版 49 欧元。没有官方的 CI 接口，要另外写登录 |
+| [SignPath Foundation](https://signpath.org/terms) | 免费。仓库要有 OSI 认可的许可证，不能含专有部件，每次发布手动批准，发布者显示为 SignPath Foundation |
+
+换的时候多发一个中间版本：仍然用自签名证书签，但打包时加 `--publisher=新证书上的名字`，这一版两种都认。下一版再改用新证书。跳过中间版本的用户要自己重新下载。换完以后同时改 `windows.yml` 和 [windows.py](../../scripts/ci/windows.py) 里核对证书的地方。
+
+## 签名的验证记录（2027-01-01）
+
+环境是 Windows 11 专业版 26300 x64，基线提交 `0c58ef8`，改动没有提交。
+
+- 用 `release.crt` 的私钥在本机做了一个正式包 0.0.2，没有发布。用应用自己的核对代码检查，原样的认，改掉一个字节的不认。`windows.yml` 里核对签名的那段脚本在本机对它运行通过。
+- `pnpm desktop:rehearse` 重新做了两个测试版，`pnpm desktop:installed` 6 条全过，用了 7 分钟。桌面版单元测试 60 条、`start.spec.ts` 1 条、发布脚本测试 28 条和 `pnpm check` 通过。其余的 Electron 流程这次没有跑。
+- 没有装过正式包本身，没有从 GitHub 下载安装，也没有看过 SmartScreen 的提示。
 
 ## 验证记录（2026-12-28）
 
@@ -200,8 +233,8 @@
 | 真的拔掉显示器、睡眠后恢复、改变缩放 | 同上。只用保存的窗口位置和模拟的事件验过 |
 | 一台干净的 Windows、其他用户账户、有杀毒软件拦截的环境 | 这次是进程一级的隔离，见上文 |
 | 真的磁盘写满 | 只用模拟的写入错误验过 |
-| 正式签名、时间戳、发布者核对、SmartScreen | 没有正式证书，也不许使用 |
-| `windows.yml`，以及 `quick.yml`、`full.yml` 里的 Windows 任务 | 没有推送，GitHub 上没有运行过。本机没有 `actionlint`，只核对过 YAML 能读 |
+| Windows 信任的证书、SmartScreen 和智能应用控制的提示 | 2027-01-01 起用自签名，真的下载安装还没有试 |
+| `windows.yml` 的签名和上传 | 2027-01-01 改过，GitHub 上没有运行过。`quick.yml`、`full.yml` 里的 Windows 检查 2026-12-29 起在 GitHub 上通过。本机没有 `actionlint`，只核对过 YAML 能读 |
 | 真的 OpenRouter、Deepgram 和生产同步服务器 | 全部用替身和本机服务器 |
 
 ### 5. 基线里原来就没过的

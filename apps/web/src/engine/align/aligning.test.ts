@@ -37,7 +37,7 @@ let decide: (q: Question) => Promise<Answer>
 let hasKey = true
 const RATE = 100
 const tools: Partial<Omit<Tools, 'openEar'>> = {
-  openSound: async () => ({ cut: async (from, to) => ({ sound: new Blob([`${from} ${to}`]), at: from }) }),
+  openSound: async () => ({ cut: async (from, to) => ({ sound: new Blob([`${from} ${to}`]), at: from, next: to }) }),
   wave: async (sound) => {
     const [from = 0, to = 0] = (await sound.text()).split(' ').map(Number)
     const inside = spoken.words.filter((w) => w.to > from && w.from < to).map((w) => ({ ...w, from: Math.max(0, w.from - from), to: w.to - from }))

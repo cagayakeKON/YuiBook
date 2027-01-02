@@ -245,12 +245,14 @@ def release():
         raise ValueError("已发布提交不在当前历史中，请先核对发布记录")
     if paths is not None and subprocess.call(["git", "merge-base", "--is-ancestor", base, head]):
         raise ValueError("旧任务或已分叉的历史，禁止覆盖线上版本")
-    client, server, mode = scope(paths)
-    if mode != "release":
+    override = os.getenv("VERSION", "").strip()
+    client, server, _ = scope(paths)
+    # Windows 安装包只能跟着一次客户端发布走。只改了桌面版时不自动发，手动填写版本才发。
+    client = client or bool(override) and any(kind(p) == "desktop" for p in paths)
+    if not client and not server:
         summary("相较于线上版本没有产品变动，跳过发布。")
         emit(active=False)
         return
-    override = os.getenv("VERSION", "").strip()
     trailer = run("git", "log", "-1", "--format=%(trailers:key=Release-Version,valueonly)", head)
     version, code = last.get("version", "1.0.8"), last.get("code", 9)
     if client:

@@ -1,7 +1,9 @@
 """Windows 安装包的核对和存放。和 APK、网页的发布分开：这里从不新建 Release，也不改哪一个是最新的。"""
+import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +12,12 @@ from deliver import digest, release_for, wait_for_release
 
 APP = "app.yuibook.desktop"
 FEED = "windows-update.json"
+CERTIFICATE = Path(__file__).resolve().parents[2] / "apps/desktop/release.crt"
+
+
+def thumbprint():
+    """装好的应用只认这张证书签的更新，见 deploy/host/windows-signing.ps1。"""
+    return hashlib.sha1(ssl.PEM_cert_to_DER_cert(CERTIFICATE.read_text())).hexdigest().upper()
 
 
 def check(folder, version):
@@ -19,8 +27,8 @@ def check(folder, version):
     feed = json.loads((folder / FEED).read_text(encoding="utf-8"))
     name = f"YuiBook-Setup-{version}.exe"
     installer = folder / name
-    if about["channel"] != "release" or not about["signed"] or not about["publisher"] or about["thumbprint"]:
-        raise ValueError("只收正式签名的正式版")
+    if about["channel"] != "release" or not about["signed"] or about["thumbprint"] != thumbprint():
+        raise ValueError("只收用 release.crt 签名的正式版")
     if about["dirty"] or about["commit"] != os.environ["GITHUB_SHA"]:
         raise ValueError("安装包不是从这次提交做的")
     expected = dict(schemaVersion=1, appId=APP, versionName=version, installer=name,

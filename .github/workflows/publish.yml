@@ -14,6 +14,10 @@ on:
         required: true
       DEPLOY_KNOWN_HOSTS:
         required: true
+    outputs:
+      client_version:
+        description: 这次公开的客户端版本。只更新了服务，或者没有发布，就是空的
+        value: ${{ jobs.plan.outputs.client == 'true' && jobs.plan.outputs.version || '' }}
 
 permissions:
   contents: read

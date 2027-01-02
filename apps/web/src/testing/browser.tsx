@@ -13,6 +13,7 @@ import { createCloudTable } from '../data/sync/cloudTable.ts'
 import { createFileSync } from '../data/sync/files.ts'
 import { useCloud } from '../data/sync/index.ts'
 import { diagnostics, report } from '../diagnostics.ts'
+import { openSound } from '../engine/align/cut/index.ts'
 import { queue } from '../engine/queue/index.ts'
 import { connect } from '../engine/worker.ts'
 import { useBookImage } from '../features/reader/images.ts'
@@ -126,6 +127,96 @@ export async function downloadedRecording() {
     await audio.play(url, 451, 1, { category: 'recording' })
     return { type: data.type, size: data.size, time: Math.floor(audio.time()), streamed, probe }
   } finally {
+    audio.pause()
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** 备好录音，再听三次。每次记下试了几个地址 */
+export async function replayedRecording() {
+  const sw = navigator.serviceWorker
+  await sw.register('/test-sw.js')
+  await sw.ready
+  if (!sw.controller) await new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true }))
+  const data = new Blob([await (await fetch('/test.wav')).arrayBuffer()], { type: 'audio/wav' })
+  const url = URL.createObjectURL(data)
+  const Native = window.Audio
+  let media: HTMLAudioElement | undefined
+  let tried = 0
+  window.Audio = class extends Native {
+    constructor() {
+      super()
+      media = this
+    }
+    override play() {
+      tried++
+      return super.play()
+    }
+  }
+  const audio = createAudio(
+    () => data,
+    async () => '/test.wav',
+  )
+  try {
+    audio.prepare?.(url)
+    const deadline = performance.now() + 15000
+    while (!media?.readyState && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+    const plays: { tried: number; at: number; ms: number }[] = []
+    for (const from of [451, 451, 100]) {
+      tried = 0
+      const asked = performance.now()
+      await audio.play(url, from, 1, { category: 'recording' })
+      plays.push({ tried, at: Math.floor(audio.time()), ms: Math.round(performance.now() - asked) })
+      audio.pause()
+    }
+    return plays
+  } finally {
+    window.Audio = Native
+    audio.pause()
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** 整份录音放不了，从本机切小段放。从一段的末尾放到下一段，记下每次看到的时间 */
+export async function piecedRecording() {
+  const data = wavOf(new Float32Array(1500 * 3000), 3000)
+  const url = URL.createObjectURL(data)
+  const Native = window.Audio
+  window.Audio = class extends Native {
+    override play() {
+      return this.src === url ? Promise.reject(new DOMException('test', 'NotSupportedError')) : super.play()
+    }
+  }
+  let streamed = false
+  const audio = createAudio(
+    () => data,
+    async () => {
+      streamed = true
+      return null
+    },
+    openSound,
+  )
+  const play = async (from: number) => {
+    const asked = performance.now()
+    await audio.play(url, from, 1, { category: 'recording' })
+    return Math.round(performance.now() - asked)
+  }
+  try {
+    const first = await play(600)
+    const near = await play(1198.5)
+    const seen: { time: number; at: number }[] = []
+    const until = performance.now() + 15000
+    while (audio.time() < 1201.5 && performance.now() < until) {
+      seen.push({ time: audio.time(), at: performance.now() })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    const steps = seen.slice(1).map((s, i) => s.time - (seen[i]?.time ?? 0))
+    const gap = Math.round((seen.at(-1)?.at ?? 0) - (seen[0]?.at ?? 0) - ((seen.at(-1)?.time ?? 0) - (seen[0]?.time ?? 0)) * 1000)
+    const end = await play(1499.5)
+    while (!audio.ended() && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 20))
+    return { streamed, back: Math.min(...steps), reached: audio.time(), ended: audio.ended(), ms: { first, near, end, gap } }
+  } finally {
+    window.Audio = Native
     audio.pause()
     URL.revokeObjectURL(url)
   }

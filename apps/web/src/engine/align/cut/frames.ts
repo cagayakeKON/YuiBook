@@ -91,8 +91,8 @@ export async function openFrames(file: Blob, from: number, header: Header, type:
   return {
     async cut(start, end) {
       const first = marks[Math.max(0, markAt(start) - 1)] as { time: number; at: number }
-      const until = marks[markAt(end)]?.at ?? at
-      return { sound: new Blob([await file.slice(first.at, until).arrayBuffer()], { type }), at: first.time }
+      const until = marks[markAt(end)]
+      return { sound: new Blob([await file.slice(first.at, until?.at ?? at).arrayBuffer()], { type }), at: first.time, next: until?.time ?? null }
     },
   }
 }

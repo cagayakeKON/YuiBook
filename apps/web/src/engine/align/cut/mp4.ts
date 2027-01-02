@@ -130,7 +130,7 @@ export async function openMp4(file: Blob): Promise<Cutter> {
         }
       }
       const lengths = sizes.map((_, i) => spans[lastUpTo(firsts, first + i)]?.each ?? 1024)
-      return { sound: new Blob([smallFile({ scale, format, sizes, lengths }), data], { type: 'audio/mp4' }), at: timeOf(first) }
+      return { sound: new Blob([smallFile({ scale, format, sizes, lengths }), data], { type: 'audio/mp4' }), at: timeOf(first), next: last < count - 1 ? timeOf(last + 1) : null }
     },
   }
 }

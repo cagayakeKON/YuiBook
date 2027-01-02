@@ -123,3 +123,19 @@ jobs:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+  # 客户端 Release 公开以后再做 Windows 安装包，放进同一个 Release。没做成不影响已经发布的网页和 APK，
+  # 在这次运行里选 Re-run failed jobs 就能补上。
+  windows-release:
+    needs: publish
+    if: >-
+      always() && !cancelled() && needs.publish.result == 'success' &&
+      needs.publish.outputs.client_version != '' && vars.YUIBOOK_WINDOWS_ENABLED == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.publish.outputs.client_version }}
+      attach: true
+    secrets:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}

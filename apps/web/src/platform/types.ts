@@ -29,6 +29,8 @@ export interface AudioPlayer {
    * 已经放过声音的不用再占。
    */
   hold(): void
+  /** 打开书时先把录音备到第 from 秒，不出声。点播放时就不用等 */
+  prepare?(url: string, from?: number): void
   play(url: string, from: number, rate: number, meta?: AudioPlayMeta): Promise<void>
   resume(): void
   pause(): void

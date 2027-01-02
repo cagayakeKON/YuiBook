@@ -4,7 +4,7 @@ import { attempt, fallback } from '../../errors.ts'
 import { type ExplainRow, explainPrefix } from '../explains/row.ts'
 import { readLater } from '../notices.ts'
 import { cloud } from './cloud.ts'
-import { asBlob, Files, saveBlob } from './files.ts'
+import { asBlob, Files, saveBlob, soundTypeIn } from './files.ts'
 
 export { CONTENT_DB } from './files.ts'
 export { sampleCover } from './sampleCovers.ts'
@@ -198,7 +198,9 @@ export function createContentStore(name: string, readSample: (path: string) => P
         // 没有下载的，边下边听
         if (!found) return cloud.listen(path)
         const session = cloud
-        return localUrl(found, async () => (session === cloud ? session.listen(path, found.size) : null))
+        // Safari 按写明的格式放，不自己认。从“文件”里选的 M4B 常常没有写，或者写的是它不认识的。
+        const type = (await fallback(soundTypeIn(found), null, readLater)) ?? (found.type.startsWith('audio/') ? found.type : 'audio/mpeg')
+        return localUrl(type === found.type ? found : found.slice(0, found.size, type), async () => (session === cloud ? session.listen(path, found.size) : null))
       }
       return book.sample ? `${SAMPLES}/${book.id}/${file}` : null
     },

@@ -5,10 +5,10 @@
  * 证书和密码放在 apps/desktop/output/rehearsal，不装进 Windows 的证书库，也不进仓库。应用只认这一张的指纹，正式版不认。
  */
 import { execFileSync } from 'node:child_process'
-import { randomBytes, X509Certificate } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { build, desktop, readOptions } from './desktop.mjs'
+import { build, desktop, readOptions, thumbprintOf } from './desktop.mjs'
 import { pack } from './desktop-package.mjs'
 
 export const FEED = 'https://updates.yui.test/windows-update.json'
@@ -30,7 +30,7 @@ function certificate() {
   run('pkcs12', '-export', '-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1', '-inkey', at('key.pem'), '-in', at('cert.pem'), '-passout', `pass:${password}`, '-out', at('sign.pfx'))
   rmSync(at('key.pem'))
   writeFileSync(at('sign.txt'), password)
-  return { pfx: at('sign.pfx'), password, thumbprint: new X509Certificate(readFileSync(at('cert.pem'))).fingerprint.replaceAll(':', '') }
+  return { pfx: at('sign.pfx'), password, thumbprint: thumbprintOf(at('cert.pem')) }
 }
 
 const argv = process.argv.slice(2)

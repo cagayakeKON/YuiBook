@@ -2,9 +2,10 @@
  * 把打包好的桌面版做成 NSIS 安装包，由 desktop.mjs package 调用。产物在 apps/desktop/output/<包>-<版本>：
  *   安装包、SHA256SUMS.txt、build.json（版本、签名、哈希、来自哪次提交），签过名的还有 windows-update.json。
  *
- * 签名：正式版只在受保护的 CI 里做。用 Azure 的签名服务（YUIBOOK_AZURE_SIGNING 写 端点|账户|证书配置，登录信息用 AZURE_*），
- * 或者证书文件（WIN_CSC_LINK 和 WIN_CSC_KEY_PASSWORD）。都没有就不做；
- * 测试版可以用演练时现做的证书（YUIBOOK_WINDOWS_PFX、YUIBOOK_WINDOWS_PFX_PASSWORD），没有就在文件名里写明 unsigned。
+ * 签名用的证书文件和密码写在 YUIBOOK_WINDOWS_PFX、YUIBOOK_WINDOWS_PFX_PASSWORD：
+ *   正式版是 release.crt 那一张自签证书，由 deploy/host/windows-signing.ps1 生成，私钥只在作者的电脑和受保护的 CI 里。没有就不做。
+ *   以后改用 Azure 的签名服务时，YUIBOOK_AZURE_SIGNING 写 端点|账户|证书配置，登录信息用 AZURE_*，还要写明 --publisher=。
+ *   测试版是演练时现做的，没有就在文件名里写明 unsigned。
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -22,17 +23,15 @@ export const APPS = {
 const hashOf = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 export function signingFrom({ channel, publisher }, env = process.env) {
-  if (channel === 'release') {
-    if (!publisher) throw new Error('正式版要写明发布者：--publisher=')
-    if (env.YUIBOOK_AZURE_SIGNING) {
-      const [endpoint, codeSigningAccountName, certificateProfileName] = env.YUIBOOK_AZURE_SIGNING.split('|')
-      if (!endpoint || !codeSigningAccountName || !certificateProfileName) throw new Error('YUIBOOK_AZURE_SIGNING 要写成 端点|账户|证书配置')
-      return { azure: { publisherName: publisher, endpoint, codeSigningAccountName, certificateProfileName } }
-    }
-    if (!env.WIN_CSC_LINK) throw new Error('正式版要用正式的证书签名，证书只在受保护的 CI 里。本机请用 --channel=test')
-    return { file: env.WIN_CSC_LINK, password: env.WIN_CSC_KEY_PASSWORD ?? '' }
+  if (channel === 'release' && env.YUIBOOK_AZURE_SIGNING) {
+    if (!publisher) throw new Error('用 Azure 签名要写明发布者：--publisher=')
+    const [endpoint, codeSigningAccountName, certificateProfileName] = env.YUIBOOK_AZURE_SIGNING.split('|')
+    if (!endpoint || !codeSigningAccountName || !certificateProfileName) throw new Error('YUIBOOK_AZURE_SIGNING 要写成 端点|账户|证书配置')
+    return { azure: { publisherName: publisher, endpoint, codeSigningAccountName, certificateProfileName } }
   }
-  return env.YUIBOOK_WINDOWS_PFX ? { file: env.YUIBOOK_WINDOWS_PFX, password: env.YUIBOOK_WINDOWS_PFX_PASSWORD ?? '' } : null
+  if (env.YUIBOOK_WINDOWS_PFX) return { file: env.YUIBOOK_WINDOWS_PFX, password: env.YUIBOOK_WINDOWS_PFX_PASSWORD ?? '' }
+  if (channel === 'release') throw new Error('正式版要用正式的证书签名，证书只在受保护的 CI 里。本机请用 --channel=test')
+  return null
 }
 export function configOf({ channel, version }, signing, output) {
   const app = APPS[channel]
@@ -118,7 +117,7 @@ export async function pack(options) {
     asarSha256: hashOf(join(output, 'win-unpacked/resources/app.asar')),
     signed: signing !== null,
     publisher: options.publisher,
-    thumbprint: channel === 'release' ? '' : options.thumbprint,
+    thumbprint: options.thumbprint,
     electron,
     commit: git('rev-parse', 'HEAD'),
     dirty: git('status', '--porcelain') !== '',

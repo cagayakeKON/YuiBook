@@ -27,6 +27,11 @@ export function asBlob({ data, type = '' }: Partial<StoredFile> = {}): Blob | nu
   if (data instanceof Blob) return data
   return data instanceof ArrayBuffer ? new Blob([data], { type }) : null
 }
+/** 看开头几个字节认录音的格式。认不出来是 null */
+export async function soundTypeIn(blob: Blob): Promise<string | null> {
+  const head = new TextDecoder('latin1').decode(await blob.slice(0, 12).arrayBuffer())
+  return head.slice(4, 8) === 'ftyp' ? 'audio/mp4' : head.startsWith('RIFF') ? 'audio/wav' : head.startsWith('OggS') ? 'audio/ogg' : head.startsWith('fLaC') ? 'audio/flac' : null
+}
 /** 下载了一半的大文件。都齐了再接成一个 */
 export interface Piece {
   id: string

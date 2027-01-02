@@ -131,3 +131,20 @@ test('示例包缺失时能读正文并标记解释失败，单独换语言会�
   await expect(files.loadExplanations({ ...book, sample: false }, ['c001'])).resolves.toEqual({ explainLang: 'en', explain: [], rows: { c001: [] } })
   await expect(createContentStore(crypto.randomUUID()).examples('missing')).rejects.toThrow('content.missing')
 })
+
+test.each([
+  ['没有写格式', '', 'ftypM4B ', 'audio/mp4'],
+  ['写的是通用格式', 'application/octet-stream', 'ftypM4B ', 'audio/mp4'],
+  ['写的是别名', 'audio/x-m4b', 'ftypM4A ', 'audio/mp4'],
+  ['开头认不出来，留着原来写的', 'audio/aac', 'unknown!', 'audio/aac'],
+  ['开头认不出来，也没有写', '', 'unknown!', 'audio/mpeg'],
+])('早先存下的录音%s，播放前按内容补上，内容不变', async (_, type, mark, want) => {
+  const files = createContentStore(crypto.randomUUID())
+  const sound = new Blob([new Uint8Array([0, 0, 0, 28]), mark, 'sound'], { type })
+  await files.putFile('books/a/audio/user-1', sound)
+  const given = vi.fn((_data: Blob) => 'blob:a')
+  expect(await files.audioUrl({ id: 'a', sample: false }, 'audio/user-1', given)).toBe('blob:a')
+  const data = given.mock.calls[0]?.[0] as Blob
+  expect(data.type).toBe(want)
+  expect(new Uint8Array(await data.arrayBuffer())).toEqual(new Uint8Array(await sound.arrayBuffer()))
+})

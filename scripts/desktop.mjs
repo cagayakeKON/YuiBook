@@ -8,16 +8,19 @@
  *   pnpm desktop:package  打包并做成 NSIS 安装包，产物和哈希在 apps/desktop/output。不写 --channel 就是测试版
  *
  * 可用的选项：--channel=dev|test|release、--version-name=1.2.3、--server=https://...、--no-web（沿用上次的网页产物）、
- * --feed=更新说明的地址、--publisher=正式版只认的发布者、--thumbprint=测试版只认的证书指纹。
+ * --feed=更新说明的地址、--publisher=更新时认的发布者、--thumbprint=更新时认的证书指纹。正式版的指纹固定取自 apps/desktop/release.crt。
  */
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { X509Certificate } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const desktop = join(root, 'apps/desktop')
 const CHANNELS = ['dev', 'test', 'release']
+/** Windows 显示的那种证书指纹 */
+export const thumbprintOf = (path) => new X509Certificate(readFileSync(path)).fingerprint.replaceAll(':', '')
 
 export function readOptions(argv) {
   const value = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -26,7 +29,8 @@ export function readOptions(argv) {
   if (!CHANNELS.includes(channel)) throw new Error(`没有这种包：${channel}`)
   if (!/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)) throw new Error(`版本号要写成 1.2.3：${version}`)
   const pick = (name, env) => value(name) ?? process.env[env] ?? ''
-  return { channel, version, server: pick('server', 'VITE_YUIBOOK_SERVER'), feed: pick('feed', 'YUIBOOK_DESKTOP_FEED'), publisher: pick('publisher', 'YUIBOOK_DESKTOP_PUBLISHER'), thumbprint: pick('thumbprint', 'YUIBOOK_DESKTOP_THUMBPRINT'), web: !argv.includes('--no-web') }
+  const thumbprint = channel === 'release' ? thumbprintOf(join(desktop, 'release.crt')) : pick('thumbprint', 'YUIBOOK_DESKTOP_THUMBPRINT')
+  return { channel, version, server: pick('server', 'VITE_YUIBOOK_SERVER'), feed: pick('feed', 'YUIBOOK_DESKTOP_FEED'), publisher: pick('publisher', 'YUIBOOK_DESKTOP_PUBLISHER'), thumbprint, web: !argv.includes('--no-web') }
 }
 /** shell 只给 pnpm 用，参数都是这个文件里写死的 */
 export const run = (command, args, { cwd = root, env = {}, shell = false } = {}) =>

@@ -59,6 +59,10 @@ class Routing(unittest.TestCase):
         self.assertFalse(plan.sensitive(shell))
         self.assertTrue(all(plan.windows([p]) for p in shell))
         self.assertEqual(self.release(shell), {"active": False})
+        # 手动填写版本时跟着客户端一起发，网页沿用上一次核验过的，不动服务器
+        manual = self.release(shell, version="1.1.0")
+        self.assertEqual((manual["client"], manual["server"], manual["version"], manual["web_run"]), (True, False, "1.1.0", "4123"))
+        self.assertEqual(self.release(["tests/windows/start.spec.ts", "document/部署.md"], version="1.1.0"), {"active": False})
         # 桥接的约定只影响两端的客户端，服务器不用它
         self.assertEqual(plan.scope(["packages/shared/src/desktop.ts"]), (True, False, "release"))
         self.assertFalse(plan.sensitive(["packages/shared/src/desktop.ts"]))
@@ -183,8 +187,8 @@ snapshots:
             with self.assertRaises(ValueError):
                 plan.bump("1.0.8", 9, value)
 
-    def release(self, files, last=LAST, ancestor=True, tag=""):
-        with patch.dict(os.environ, {"SITE": "https://test.invalid", "GITHUB_SHA": HEAD, "VERSION": ""}), \
+    def release(self, files, last=LAST, ancestor=True, tag="", version=""):
+        with patch.dict(os.environ, {"SITE": "https://test.invalid", "GITHUB_SHA": HEAD, "VERSION": version}), \
                 patch.object(plan, "changes", return_value=files) as changes, \
                 patch.object(plan, "latest", return_value=last), patch.object(plan, "emit") as emit, \
                 patch.object(plan.subprocess, "call", return_value=not ancestor), \
@@ -379,7 +383,7 @@ class Windows(unittest.TestCase):
         name = "YuiBook-Setup-1.0.11.exe"
         (self.work / name).write_bytes(b"signed installer")
         sha = hashlib.sha256(b"signed installer").hexdigest()
-        self.about = dict(channel="release", signed=True, publisher="YuiBook", thumbprint="", dirty=False, commit=HEAD)
+        self.about = dict(channel="release", signed=True, publisher="", thumbprint=windows.thumbprint(), dirty=False, commit=HEAD)
         self.feed = dict(schemaVersion=1, appId="app.yuibook.desktop", versionName="1.0.11", installer=name, sizeBytes=16, sha256=sha, notes={})
         self.write()
         env = patch.dict(os.environ, {"GITHUB_SHA": HEAD})
@@ -394,8 +398,8 @@ class Windows(unittest.TestCase):
     def test_only_signed_release_from_this_commit(self):
         self.assertEqual([f.name for f in windows.check(self.work, "1.0.11")],
                          ["YuiBook-Setup-1.0.11.exe", "YuiBook-Setup-1.0.11.exe.sha256", "windows-update.json"])
-        for target, change in ((self.about, dict(channel="test")), (self.about, dict(signed=False)), (self.about, dict(publisher="")),
-                               (self.about, dict(thumbprint="AB")), (self.about, dict(dirty=True)), (self.about, dict(commit=BASE)),
+        for target, change in ((self.about, dict(channel="test")), (self.about, dict(signed=False)), (self.about, dict(thumbprint="")),
+                               (self.about, dict(thumbprint="AB" * 20)), (self.about, dict(dirty=True)), (self.about, dict(commit=BASE)),
                                (self.feed, dict(sha256="0" * 64)), (self.feed, dict(sizeBytes=1)), (self.feed, dict(versionName="1.0.12")),
                                (self.feed, dict(extra=1))):
             kept = dict(target)

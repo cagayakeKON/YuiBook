@@ -60,6 +60,24 @@ test('对象地址被拒绝时先走本机分段，媒体后端仍不支持时�
   expect(access).toEqual({ status: 404, cached: false })
 })
 
+test('打开书时备好录音，之后每次播放只用走得通的那个地址', async ({ page, browserName }) => {
+  const plays = (await run(page, 'replayedRecording')) as Awaited<ReturnType<Cases['replayedRecording']>>
+  expect(
+    plays.map(({ tried, at }) => ({ tried, at })),
+    `${browserName} ${plays.map((p) => `${p.ms}ms`).join(' ')}`,
+  ).toEqual([451, 451, 100].map((at) => ({ tried: 1, at })))
+  test.info().annotations.push({ type: '点下去到出声', description: plays.map((p) => `${p.ms}ms`).join(' ') })
+})
+
+test('整份录音放不了时，从本机切小段放，接到下一段时间不倒退', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Windows 和 Linux 的 WebKit 用的不是苹果的播放器，不能代表 iPad')
+  const result = (await run(page, 'piecedRecording')) as Awaited<ReturnType<Cases['piecedRecording']>>
+  expect(result, JSON.stringify(result.ms)).toMatchObject({ streamed: false, ended: true })
+  expect(result.back).toBeGreaterThanOrEqual(-0.05)
+  expect(result.reached).toBeCloseTo(1500, 0)
+  test.info().annotations.push({ type: '毫秒', description: JSON.stringify(result.ms) })
+})
+
 test('写入重试异步失败后保留对话框，再次成功才关闭', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', (error) => errors.push(error))

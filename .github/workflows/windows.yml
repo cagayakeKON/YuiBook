@@ -1,7 +1,20 @@
 name: Windows 正式安装包
-# 只能手动运行。做好、签好、核对过的安装包先留在这次运行的产物里；
-# 勾选 attach 才放进同一版本、已经公开的客户端 Release。从不新建 Release，也不改哪一个是最新的。
+# quick.yml 每次公开客户端 Release 以后调用，把安装包放进同一个 Release。
+# 也能手动运行：不勾选 attach 就只做好、签好、核对，留在这次运行的产物里。从不新建 Release，也不改哪一个是最新的。
 on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      attach:
+        required: true
+        type: boolean
+    secrets:
+      WINDOWS_CERTIFICATE_BASE64:
+        required: true
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -22,6 +35,10 @@ concurrency:
 jobs:
   check:
     if: github.ref == 'refs/heads/main' && vars.YUIBOOK_WINDOWS_ENABLED == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [electron, installer]
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -29,9 +46,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm desktop:test
-      - run: pnpm desktop:rehearse
-      - run: pnpm desktop:installed
+      - if: matrix.suite == 'electron'
+        run: pnpm desktop:test
+      - if: matrix.suite == 'installer'
+        run: pnpm desktop:rehearse
+      - if: matrix.suite == 'installer'
+        run: pnpm desktop:installed
         env:
           YUIBOOK_THROWAWAY_WINDOWS: "1"
 
@@ -50,27 +70,30 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
-          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
           VITE_YUIBOOK_SERVER: ${{ vars.YUIBOOK_URL }}
           YUIBOOK_DESKTOP_FEED: https://github.com/${{ github.repository }}/releases/latest/download/windows-update.json
-          YUIBOOK_AZURE_SIGNING: ${{ vars.WINDOWS_AZURE_SIGNING }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          WIN_CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: pnpm desktop:package --channel=release "--version-name=$VERSION" "--publisher=$PUBLISHER"
-      - name: 核对签名、发布者和更新说明
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          YUIBOOK_WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${CERTIFICATE:?missing certificate}" "${YUIBOOK_WINDOWS_PFX_PASSWORD:?missing password}"
+          export YUIBOOK_WINDOWS_PFX="$(cygpath -m "$RUNNER_TEMP")/release.p12"
+          trap 'rm -f "$YUIBOOK_WINDOWS_PFX"' EXIT
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$YUIBOOK_WINDOWS_PFX"
+          unset CERTIFICATE
+          pnpm desktop:package --channel=release "--version-name=$VERSION"
+      - name: 核对签名、证书和更新说明
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
-          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
         run: |
+          $known = [Security.Cryptography.X509Certificates.X509Certificate2]::new("$PWD/apps/desktop/release.crt").Thumbprint
           $at = "apps/desktop/output/release-$env:VERSION"
           foreach ($file in "$at/YuiBook-Setup-$env:VERSION.exe", "$at/win-unpacked/YuiBook.exe") {
             $signature = Get-AuthenticodeSignature -LiteralPath $file
-            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw "$file 的签名无效或没有时间戳" }
-            if ($signature.SignerCertificate.GetNameInfo('SimpleName', $false) -cne $env:PUBLISHER) { throw "$file 的发布者不对" }
+            # 自签的证书系统不信任，报 UnknownError。内容或签名不对时报的是另外几种
+            if ($signature.Status -notin 'Valid', 'UnknownError') { throw "$file 的签名无效：$($signature.Status)" }
+            if ($signature.SignerCertificate.Thumbprint -cne $known) { throw "$file 不是用 release.crt 签的" }
           }
           python -X utf8 scripts/ci/windows.py check $at
           if ($LASTEXITCODE) { throw '更新说明不对' }

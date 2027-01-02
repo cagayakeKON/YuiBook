@@ -175,6 +175,7 @@
       "search_failed": "Search incomplete",
       "reader_open": "Opened a book",
       "playback_failed": "Playback failed",
+      "playback_slow": "Playback was slow to start",
       "lookup_failed": "Lookup failed",
       "import_failed": "Import failed",
       "import_start": "Import started",

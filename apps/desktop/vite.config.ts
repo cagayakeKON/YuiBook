@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   const preload = mode !== 'main'
   const { YUIBOOK_CHANNEL: channel = 'dev', YUIBOOK_VERSION_NAME: version = '0.0.0', YUIBOOK_DESKTOP_FEED: feed = '', YUIBOOK_DESKTOP_PUBLISHER: publisher = '', YUIBOOK_DESKTOP_THUMBPRINT: thumbprint = '' } = process.env
   return {
-    define: { __CHANNEL__: JSON.stringify(channel), __VERSION__: JSON.stringify(version), __FEED__: JSON.stringify(feed), __PUBLISHER__: JSON.stringify(publisher), __THUMBPRINT__: JSON.stringify(channel === 'release' ? '' : thumbprint) },
+    define: { __CHANNEL__: JSON.stringify(channel), __VERSION__: JSON.stringify(version), __FEED__: JSON.stringify(feed), __PUBLISHER__: JSON.stringify(publisher), __THUMBPRINT__: JSON.stringify(thumbprint) },
     publicDir: false,
     resolve: { conditions: ['node'] },
     build: {

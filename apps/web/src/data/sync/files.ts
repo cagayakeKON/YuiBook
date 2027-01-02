@@ -1,5 +1,5 @@
 import { bookOf, type CloudFile, FILES_COUNT, type FileSave, type FileSaved, type FilesDropped, type FilesPulled, PART, partHashOf, same } from '@yuibook/shared'
-import { asBlob, type Files, type StoredFile, saveBlob } from '../content/files.ts'
+import { asBlob, type Files, type StoredFile, saveBlob, soundTypeIn } from '../content/files.ts'
 import { type Unsent, unsentId, unsentOf } from '../unsent.ts'
 import type { CloudTable, Held } from './cloudTable.ts'
 import { ServerTrouble, troubleOf, withRestart } from './server.ts'
@@ -50,8 +50,7 @@ async function typeOf(path: string, blob: Blob, name: string | undefined): Promi
   if (path.split('/')[2] !== 'audio' || blob.type.startsWith('audio/')) return blob.type
   const byName = AUDIO[name?.split('.').at(-1)?.toLowerCase() ?? '']
   if (byName) return byName
-  const head = new TextDecoder('latin1').decode(await blob.slice(0, 12).arrayBuffer())
-  return head.slice(4, 8) === 'ftyp' ? 'audio/mp4' : head.startsWith('RIFF') ? 'audio/wav' : head.startsWith('OggS') ? 'audio/ogg' : head.startsWith('fLaC') ? 'audio/flac' : 'audio/mpeg'
+  return (await soundTypeIn(blob)) ?? 'audio/mpeg'
 }
 
 /** 书的文件和声音：先传小的，大的一段一段传，断了接着没有的那一段 */

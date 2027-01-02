@@ -58,7 +58,7 @@ ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.dock
 | 仅 `document/`、说明文件、原型 | 只判断文件，跳过安装、测试、构建、发布和版本递增。不会中断已有发布 |
 | 仅测试、工作流、CI 脚本 | 运行检查，匹配相关测试或基准图，不发布 |
 | 网页、导入器、界面翻译、Android | 同一提交准备网页与签名 APK。仅原生改动时优先复用已核验网页，产物过期则重建 |
-| 仅 `apps/desktop`、桌面版脚本和测试 | 在 Windows 上打开 Electron、安装和升级测试包。不构建网页和 APK，不发布，不动服务器（2026-12-28） |
+| 仅 `apps/desktop`、桌面版脚本和测试 | 在 Windows 上打开 Electron、安装和升级测试包。不构建网页和 APK，不发布，不动服务器（2026-12-28）。手动运行并填写 `version` 时跟着客户端一起发（2027-01-01） |
 | 仅同步服务 | 验证新旧客户端、隔离演练、备份、更新服务。保留客户端版本 |
 | 共享依赖、未知范围或首次发布 | 扩大验证范围，同时准备客户端和服务 |
 
@@ -71,18 +71,30 @@ ssh "root@$ServerAddress" 'docker inspect -f "{{ index .Config.Labels \"com.dock
 
 2026-12-28，首次发布 1.0.9 时，创建草稿后立刻查询列表曾查不到新条目。现在创建草稿或上传附件后立即核对，若结果尚未可见，依次等待 1、2、4、8 秒再读取。不重复创建或上传。提交、标签或 Release 编号冲突时停止，所有附件的 SHA-256 均核对成功后才切换服务器。
 
-## Windows 安装包（2026-12-28）
+## Windows 安装包
 
-快速检查把 Electron 操作和安装升级分配到两台独立的 Windows 运行器。每台内部串行，任一组失败仍会跑完另一组，两组都要通过。
+快速检查把 Electron 操作和安装升级分配到两台独立的 Windows 运行器。每台内部串行，任一组失败仍会跑完另一组，两组都要通过。这一步只检查，不挡住网页和 APK 的发布。`full.yml` 每晚另跑一次（2026-12-28）。
 
-`windows.yml` 已写好，没有运行过，也没有配置任何凭据。`quick.yml` 的 Windows 任务只检查，不挡住网页和 APK 的发布。`full.yml` 每晚另跑一次。以后要正式发布时：
+2027-01-01，正式安装包接进自动发布。客户端 Release 公开后，`quick.yml` 的 `windows-release` 调用 `windows.yml`，测试、签名、核对，再把三个文件放进同一个 Release。证书、用户看到的提示和以后怎么换见 [Windows 桌面版](Windows桌面版.md#正式签名和发布)。首次设置：
 
-1. 新建环境 `yuibook-windows-sign`，只允许 `main`，建议加审批人。用 Azure 签名时放 `AZURE_TENANT_ID`、`AZURE_CLIENT_ID`、`AZURE_CLIENT_SECRET`，用证书文件时放 `WINDOWS_CERTIFICATE_BASE64`、`WINDOWS_CERTIFICATE_PASSWORD`。
-2. 仓库变量填 `WINDOWS_PUBLISHER`，内容与证书上的名字完全一致。第一版发出后，换名字会让已安装的版本拒绝更新。用 Azure 时再填 `WINDOWS_AZURE_SIGNING`，格式是 `端点|账户|证书配置`。
-3. 把 `YUIBOOK_WINDOWS_ENABLED` 设为 `true`，在 Actions 手动运行。先不勾选 `attach`，下载安装包在另一台 Windows 上试装。
-4. 确认后再勾选 `attach`。它把安装包、校验文件和 `windows-update.json` 加进同一版本已经公开的客户端 Release。
+1. 确认 `apps/desktop/release.crt` 已在 `main` 上，`~/.yuibook/windows` 已另外备份。
+2. 在仓库根目录用保存证书的 Windows 用户运行下面的命令。它建好只允许 `main` 的环境 `yuibook-windows-sign`，写入 `WINDOWS_CERTIFICATE_BASE64` 和 `WINDOWS_CERTIFICATE_PASSWORD`。
 
-GitHub 的“最新 Release”始终是客户端 Release，安卓靠它找 APK、校验文件和 `update.json`。禁止单独发布只有 Windows 的 Release。最新的 Release 没有 `windows-update.json` 时，桌面版显示“已是最新版本”。
+   ```powershell
+   pwsh -File deploy/host/windows-signing.ps1 -Step Secrets
+   ```
+
+3. 打开开关。关掉时设成 `false`，网页和 APK 照常发布。
+
+   ```powershell
+   gh variable set YUIBOOK_WINDOWS_ENABLED --repo cagayakeKON/YuiBook --body true
+   ```
+
+4. 下一次客户端发布就会带上 Windows 安装包。想先看一遍，在 Actions 手动运行“Windows 正式安装包”，填任意版本，不勾选 `attach`，下载产物试装。
+
+- 两个 Secret 在 `quick.yml` 和 `windows.yml` 里按名称传递，改名时两处一起改。
+- 没做成时在那次运行里选 **Re-run failed jobs**。已经放上去的文件不会被换掉，内容不同就停下。
+- GitHub 的“最新 Release”始终是客户端 Release，安卓靠它找 APK、校验文件和 `update.json`。禁止单独发布只有 Windows 的 Release。最新的 Release 还没有 `windows-update.json` 时，桌面版显示“已是最新版本”。
 
 ## 后端和故障处理
 

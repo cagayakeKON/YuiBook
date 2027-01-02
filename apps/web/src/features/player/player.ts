@@ -1,10 +1,10 @@
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, run, setProgress, setSettings, timelineOf, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
+import { type Book, bodyOf, contentStore, dataStore, getData, loadAround, openBook, playableFrom, positionOf, run, setProgress, setSettings, timelineOf, useBackgroundPlayback, useSettings, usesRecording } from '../../data/index.ts'
 import { useCloud } from '../../data/sync/index.ts'
 import { type Clip, createPlayback, type PlaybackError, type PlaybackState, type Sound } from '../../engine/playback.ts'
 import { aloud, createAheadFor, pinAudio, sounds, wantedOf } from '../../engine/speech/index.ts'
-import { fallback } from '../../errors.ts'
+import { background, fallback } from '../../errors.ts'
 import { bindMediaSession, deviceKind } from '../../platform/index.ts'
 import { createPlatformAudio, syncNativePlaybackOptions, syncPendingNativeProgress } from './nativeAudio.ts'
 import { createRecordingUrls } from './recordings.ts'
@@ -30,8 +30,16 @@ useCloud.subscribe(({ books }, old) => {
   if (books === old.books) return
   urls.refresh()
 })
-/** 打开书时叫一次，点播放时就不用等 */
-export const prepareAudio = (book: Book): void => void recordingUrl(book)
+/** 打开书时叫一次，备到读到的那一句，点播放时就不用等 */
+export const prepareAudio = (book: Book): void =>
+  void background(
+    async () => {
+      const url = await recordingUrl(book)
+      const { playing, making, clip } = player.getState()
+      if (url && !playing && !making && !clip) audio.prepare?.(url, book.recording?.starts[Math.max(0, positionOf(getData(), book))])
+    },
+    { area: 'player', code: 'storage.read', level: 'warning', recovering: true },
+  )
 
 const errors = new Set<(code: PlaybackError, cause?: unknown) => void>()
 export const onPlaybackError = (listener: (code: PlaybackError, cause?: unknown) => void): (() => void) => {

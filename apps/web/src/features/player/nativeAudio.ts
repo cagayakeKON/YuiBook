@@ -1,4 +1,5 @@
 import { type Book, dataStore, getData, run, SPACE, setProgress, soundTable, useSettings } from '../../data/index.ts'
+import { openSound } from '../../engine/align/cut/index.ts'
 import { sentencePrefix } from '../../engine/speech/index.ts'
 import { type AudioPlayer, type AudioPlayMeta, createAudio, deviceKind, hasNativePlayer, type NativePlaybackSyncState, nativePlayer } from '../../platform/index.ts'
 
@@ -91,7 +92,7 @@ export function decidePendingProgressMerge(pending: { bookId: string; sentenceId
  * 在普通浏览器与 iPad 下回退为标准 <audio>。
  */
 export function createPlatformAudio(currentBookId: () => string | null, localRecording: (url: string) => Blob | undefined, online?: (url: string) => Promise<string | null>): AudioPlayer {
-  if (!hasNativePlayer()) return createAudio(localRecording, online)
+  if (!hasNativePlayer()) return createAudio(localRecording, online, openSound)
 
   let position = 0
   let ended = false

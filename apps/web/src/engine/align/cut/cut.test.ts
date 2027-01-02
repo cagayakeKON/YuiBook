@@ -148,3 +148,25 @@ test('引擎异常 探测音频时读取失败不能误报格式不支持', asyn
   }
   await expect(checkSound(file)).rejects.toBe(error)
 })
+
+describe('后面从第几秒接着切', () => {
+  test('M4B 接上的第一块就是下一块，到头了是 null', async () => {
+    const cutter = await openSound(mp4())
+    const one = await cutter.cut(0, 20)
+    expect(one.next).toBe(21)
+    const two = await cutter.cut(one.next as number, 1000)
+    expect((await blocksIn(two.sound)).slice(0, 2)).toEqual([21, 99])
+    expect(two.next).toBeNull()
+  })
+  test('WAV 也一样', async () => {
+    const cutter = await openSound(wavOf(new Float32Array(80000)))
+    expect((await cutter.cut(0, 4)).next).toBe(4)
+    expect((await cutter.cut(4, 10)).next).toBeNull()
+  })
+  test('MP3 也一样', async () => {
+    const cutter = await openSound(new Blob(Array.from({ length: 800 }, (_, i) => frame(i))))
+    const one = await cutter.cut(0, 5)
+    expect((await cutter.cut(one.next as number, 9)).at).toBe(one.next)
+    expect((await cutter.cut(5, 1000)).next).toBeNull()
+  })
+})

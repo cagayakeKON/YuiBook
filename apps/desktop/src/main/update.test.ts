@@ -184,7 +184,24 @@ test('没有 Windows 清单的发布当作没有新版；没有配置发布者�
   vi.useRealTimers()
 })
 
-test('正式版只认系统确认过、名字完全一样的发布者', () => {
+test('自签的只认写进来的那一张证书，内容或签名被改过的不认', () => {
+  const by = { publisher: '', pinned: PINNED }
+  const signature = { status: 'UnknownError', thumbprint: PINNED, subject: 'CN=YuiBook' }
+  expect(trusted(signature, by)).toBe(true)
+  // 用户自己把证书加进了信任的名单
+  expect(trusted({ ...signature, status: 'Valid' }, by)).toBe(true)
+  // 换掉内容以后 Windows 报的两种，证书照样读得出来
+  for (const status of ['HashMismatch', 'NotSigned']) expect(trusted({ ...signature, status }, by)).toBe(false)
+  // 同名的另一张证书，系统信任也不行
+  expect(trusted({ ...signature, status: 'Valid', thumbprint: 'CD'.repeat(20) }, by)).toBe(false)
+  // 换证书的那一版：旧的和新的都认
+  const both = { publisher: 'YuiBook, Inc.', pinned: PINNED }
+  expect(trusted(signature, both)).toBe(true)
+  expect(trusted({ status: 'Valid', thumbprint: 'CD'.repeat(20), subject: 'CN="YuiBook, Inc.", C=JP' }, both)).toBe(true)
+  expect(trusted({ status: 'UnknownError', thumbprint: 'CD'.repeat(20), subject: 'CN="YuiBook, Inc.", C=JP' }, both)).toBe(false)
+})
+
+test('系统信任的证书只认确认过、名字完全一样的发布者', () => {
   const by = { publisher: 'YuiBook, Inc.', pinned: '' }
   const signature = { status: 'Valid', thumbprint: PINNED, subject: 'CN="YuiBook, Inc.", O=YuiBook, C=JP' }
   expect(trusted(signature, by)).toBe(true)
@@ -192,7 +209,6 @@ test('正式版只认系统确认过、名字完全一样的发布者', () => {
   expect(trusted({ ...signature, status: 'UnknownError' }, by)).toBe(false)
   expect(trusted({ ...signature, subject: 'CN=Evil, O="CN=YuiBook, Inc."' }, by)).toBe(false)
   expect(trusted(signature, { publisher: '', pinned: '' })).toBe(false)
-  expect(trusted({ ...signature, status: 'HashMismatch' }, { publisher: '', pinned: PINNED })).toBe(false)
   expect(compare('1.10.0', '1.9.9')).toBeGreaterThan(0)
   expect(windowsRelease.safeParse({ ...source().release, extra: 1 }).success).toBe(false)
 })

@@ -34,7 +34,7 @@ export async function openWav(file: Blob): Promise<Cutter> {
       new Uint8Array(top.buffer).set(new Uint8Array(head), 20)
       name(20 + head.byteLength, 'data')
       top.setUint32(24 + head.byteLength, b - a, true)
-      return { sound: new Blob([top.buffer, await file.slice(a, b).arrayBuffer()], { type: 'audio/wav' }), at: (a - from) / block / rate }
+      return { sound: new Blob([top.buffer, await file.slice(a, b).arrayBuffer()], { type: 'audio/wav' }), at: (a - from) / block / rate, next: b < to ? (b - from) / block / rate : null }
     },
   }
 }

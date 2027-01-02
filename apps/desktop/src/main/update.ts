@@ -28,9 +28,13 @@ export interface Signature {
   thumbprint: string
   subject: string
 }
-/** 正式版：系统确认有效，而且是我们自己的发布者。测试版：只认演练时用的那一张证书 */
+/**
+ * 两种签名算我们自己的，满足一种就行，以后换证书时中间那一版两种都认：
+ * 自签的，证书就是打包时写进来的那一张；或者系统信任的证书，而且发布者的名字完全一样。
+ * 自签的系统不信任，报 UnknownError。内容或签名被改过时报的是 HashMismatch 或 NotSigned，证书照样读得出来，所以不能只比指纹。
+ */
 export function trusted({ status, thumbprint, subject }: Signature, { publisher, pinned }: { publisher: string; pinned: string }): boolean {
-  if (pinned) return ['Valid', 'UnknownError', 'NotTrusted'].includes(status) && thumbprint.toLowerCase() === pinned.toLowerCase()
+  if (pinned && ['Valid', 'UnknownError', 'NotTrusted'].includes(status) && thumbprint.toLowerCase() === pinned.toLowerCase()) return true
   const name = /(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))/.exec(subject)
   return publisher !== '' && status === 'Valid' && (name?.[1] ?? name?.[2]?.trim()) === publisher
 }
