@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { explainKey, explainPrefix, getData } from '../../data/index.ts'
+import { explainKey, explainPrefix, getData, setSettings } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import * as platform from '../../platform/index.ts'
 import { shelve } from '../../testing/book.ts'
@@ -23,6 +23,7 @@ beforeAll(async () => {
 })
 
 test('后台队列里整批被退回：换成不带重新切词的格式再排一次，只排没做成的；还是不行才算失败', async () => {
+  setSettings({ recut: true })
   vi.spyOn(platform, 'hasNativeAiQueue').mockReturnValue(true)
   const t = fakeText()
   registerExplain({ ask: t.ask, table: t.table, now: t.now, names: { of: async () => [], prepare: async () => 0 }, keep: () => undefined, stayAwake: () => () => undefined })
@@ -36,6 +37,7 @@ test('后台队列里整批被退回：换成不带重新切词的格式再排�
   }
   handoff.mockImplementation(async ({ bookId, items }: { bookId: string; items: { itemId: string; body?: string }[] }) => {
     sent.push(items)
+    if (bookId === 'native-plain') return { done: 0, failed: 1, status: 'failed', settled: true }
     if (sent.length === 1) {
       simplify('strict/model')
       return { done: 0, failed: 1, status: 'failed', settled: true }
@@ -50,6 +52,11 @@ test('后台队列里整批被退回：换成不带重新切词的格式再排�
     await startExplain(aim, { left: 2, total: 2 })
     return queue.jobs.getState()[explainJob(aim)]
   }
+  // 没有打开“AI 自动修正分词”：本来就不带，被退回也不用再排
+  setSettings({ recut: false })
+  expect((await start('native-plain'))?.state).toBe('failed')
+  expect(sent.splice(0).map((items) => items.map((it) => it.body?.includes('recuts')))).toEqual([[false]])
+  setSettings({ recut: true })
   const job = await start('native-good')
   expect(job?.state).not.toBe('failed')
   expect(sent.map((items) => items.map((it) => it.body?.includes('recuts')))).toEqual([[true], [false]])

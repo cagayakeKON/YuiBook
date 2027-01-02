@@ -1,4 +1,4 @@
-import { type Book, explainKey, type Sentence } from '../../data/index.ts'
+import { type Book, explainKey, type Sentence, useSettings } from '../../data/index.ts'
 import type { Job } from './make.ts'
 import type { Line, Name } from './prompt.ts'
 
@@ -26,6 +26,7 @@ export function jobIn(book: Book, list: readonly Sentence[], names: readonly Nam
     after: texts(last + 1, last + 1 + AFTER),
     names,
     lines: list.map(lineIn),
+    recut: useSettings.getState().recut,
     keyOf: (l) => explainKey(book.id, native, l),
   }
 }

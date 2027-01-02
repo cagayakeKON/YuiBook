@@ -40,6 +40,8 @@ export interface SerializableExplainItem {
   keys: string[]
   model: string
   pace: 'flex' | 'fast'
+  /** 有没有要它重新切词 */
+  recut?: boolean
 }
 
 export interface SerializableSpeechItem {
@@ -105,7 +107,7 @@ function cloneName(n: Name): { text: string; translation: string } {
  * 从运行时 Job/Batch 按白名单构造严格可写入 IndexedDB 的纯数据对象，
  * 剔除 jobIn() 返回的 keyOf 函数，提前固化 keys 数组，杜绝 DataCloneError。
  */
-export function toSerializableExplainItem(itemId: string, job: Pick<Batch, 'lang' | 'native' | 'title' | 'author' | 'before' | 'after' | 'names' | 'lines'> & { bookId: string }, keys: readonly string[], model: string, pace: 'flex' | 'fast'): SerializableExplainItem {
+export function toSerializableExplainItem(itemId: string, job: Pick<Batch, 'lang' | 'native' | 'title' | 'author' | 'before' | 'after' | 'names' | 'lines' | 'recut'> & { bookId: string }, keys: readonly string[], model: string, pace: 'flex' | 'fast'): SerializableExplainItem {
   return {
     itemId: String(itemId),
     bookId: String(job.bookId),
@@ -120,6 +122,7 @@ export function toSerializableExplainItem(itemId: string, job: Pick<Batch, 'lang
     keys: keys.map(String),
     model: String(model),
     pace,
+    ...(job.recut && { recut: true }),
   }
 }
 
@@ -134,6 +137,7 @@ export function toExplainBatch(meta: SerializableExplainItem): Batch {
     after: meta.after,
     names: meta.names,
     lines: meta.lines as unknown as Line[],
+    ...(meta.recut && { recut: true }),
   }
 }
 

@@ -3,7 +3,7 @@ import { language } from '@yuibook/languages'
 import { favoriteId, tokenHashOf } from '@yuibook/shared'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { shelve } from '../testing/book.ts'
-import { addFavorite, type ExplainRow, editSentence, explainKey, explainTable, favoritePlace, getData, loadChapters, mergeSentence, run, type Sentence, showExplains, updateBook, wordDraft, wordText } from './index.ts'
+import { addFavorite, type ExplainRow, editSentence, explainKey, explainTable, favoritePlace, getData, loadChapters, mergeSentence, run, type Sentence, setSettings, showExplains, updateBook, wordDraft, wordText } from './index.ts'
 import { tokenize } from './text.ts'
 
 /** 分词把 くち、きかない 切成了 くちき、か、ない */
@@ -20,6 +20,7 @@ const RECUT: NonNullable<ExplainRow['recuts']> = [
 let n = 0
 let id = ''
 beforeEach(async () => {
+  setSettings({ recut: true })
   id = `recut${++n}`
   await shelve(id, [LINES])
   await loadChapters(id, ['c001'])
@@ -73,6 +74,12 @@ const speak = async (explainLang: 'zh-Hans' | 'en') => {
 const edit = (index: number, change: (text: string) => object, translations: string[] = [at(index).translation]) => {
   const s = at(index)
   return run(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations, structure: s.structure, words: s.words.map((w) => ({ ...w, ...change(wordText(s, w)) })) }))
+}
+
+/** 只看这一本：别的测试的书里，用户改过的新切法已经算真的词 */
+const shelf = () => {
+  const { library } = getData()
+  return { ...library, find: (lang: string, text: string) => ({ lang, lemma: text, places: library.find(lang, text)?.places.filter((p) => p.book.id === id) ?? [] }) }
 }
 
 describe('AI 重新切过的词', () => {
@@ -134,11 +141,6 @@ describe('AI 重新切过的词', () => {
     expect(cutOf(1)).toEqual(['雨', 'が', '降る', 'く', 'ち', 'が', 'ない'])
     expect(at(1).tokenHash).toBe(tokenHashOf(at(1).cut ?? []))
   })
-  /** 只看这一本：别的测试的书里，用户改过的新切法已经算真的词 */
-  const shelf = () => {
-    const { library } = getData()
-    return { ...library, find: (lang: string, text: string) => ({ lang, lemma: text, places: library.find(lang, text)?.places.filter((p) => p.book.id === id) ?? [] }) }
-  }
   test('改写别的句子时，不借用 AI 切出来的词', async () => {
     await explain(0, RECUT)
     const [found] = tokenize('きかない', { ...language('ja'), words: () => [[0, 4]] }, shelf())
@@ -200,5 +202,64 @@ describe('AI 重新切过的词', () => {
     expect(at(0).cut?.map((w) => w.meaning)).toEqual(['', '我写的', '', ''])
     await explain(0)
     expect(at(0).cut?.map((w) => w.meaning)).toEqual(['', '我写的', '', ''])
+  })
+})
+
+describe('阅读设置里的开关', () => {
+  const ORIGINAL = ['もう', 'くちき', 'か', 'ない']
+  const NEW = ['もう', 'くち', 'きかない']
+  test('关着时照原来的切法，存着的不丢；打开马上换，不用重新解释', async () => {
+    setSettings({ recut: false })
+    await explain(0, RECUT)
+    await explain(1)
+    expect(cutOf(0)).toEqual(ORIGINAL)
+    expect(at(0)).toMatchObject({ explained: 'yes', translation: '第0句' })
+    expect(word(0, 'くちき').meaning).toBe('意思')
+    const places = () => shelf().find('ja', '利く').places
+    expect(places()).toEqual([])
+    const other = at(1)
+    setSettings({ recut: true })
+    expect(cutOf(0)).toEqual(NEW)
+    expect(places()).toHaveLength(1)
+    // 没有重新切过的句子还是原来那一份，画面不用重画
+    expect(at(1)).toBe(other)
+    setSettings({ recut: false })
+    expect(cutOf(0)).toEqual(ORIGINAL)
+    expect(at(1)).toBe(other)
+  })
+  test('关掉以后，原来那几个词没有意思的，说还缺词', async () => {
+    await explain(0, RECUT, { words: [{ at: [0, 2], meaning: '已经' }] })
+    expect(at(0).explained).toBe('yes')
+    setSettings({ recut: false })
+    expect(at(0).explained).toBe('part')
+  })
+  test('关着时改译文、合并两句，都不弄丢存着的切法', async () => {
+    await explain(0, RECUT)
+    await explain(1)
+    setSettings({ recut: false })
+    edit(0, () => ({}), ['我的译文'])
+    expect(cutOf(0)).toEqual(ORIGINAL)
+    run(mergeSentence({ bookId: id, sentenceId: at(0).id }))
+    expect(cutOf(0)).toEqual([...ORIGINAL, '雨', 'が', '降る'])
+    expect(word(0, 'くちき').meaning).toBe('意思')
+    setSettings({ recut: true })
+    expect(cutOf(0)).toEqual([...NEW, '雨', 'が', '降る'])
+  })
+  test('开着时合并过的，关掉以后缺的意思补得上', async () => {
+    await explain(0, RECUT)
+    await explain(1)
+    run(mergeSentence({ bookId: id, sentenceId: at(0).id }))
+    expect(at(0).explained).toBe('yes')
+    setSettings({ recut: false })
+    expect(cutOf(0)).toEqual([...ORIGINAL, '雨', 'が', '降る'])
+    expect(word(0, 'くちき').meaning).toBe('')
+    expect(at(0).explained).toBe('part')
+  })
+  test('自己改过的新切法是用户写的，关掉也留着', async () => {
+    await explain(0, RECUT)
+    edit(0, (text) => (text === 'きかない' ? { meaning: '不搭理' } : {}))
+    setSettings({ recut: false })
+    expect(cutOf(0)).toEqual(NEW)
+    expect(word(0, 'きかない').meaning).toBe('不搭理')
   })
 })

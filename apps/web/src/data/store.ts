@@ -23,6 +23,7 @@ export type DataStore = ReturnType<typeof createDataStore>
 export function createDataStore() {
   const build = createLibraryBuilder()
   const store = createStore<DataState>(() => ({ records: emptyRecords(), content: new Map(), library: indexLibrary([]) }))
+  let recut = false
   let db: Database | null = null
   let queue: Promise<void> = Promise.resolve()
   /** 正在存盘的记录。存完之前，数据库传回来的可能是旧值，先记着，存完再去看 */
@@ -82,7 +83,7 @@ export function createDataStore() {
     const content = new Map(old)
     for (const [id, value] of entries) content.set(id, currentLanguage(records.books.get(id), value))
     if (active) shrink(content, active.bookId, active.chapters)
-    store.setState({ content, library: build(records, content) })
+    store.setState({ content, library: build(records, content, recut) })
   }
   function reload(book: BookRecord, original: BookContent): BookContent {
     const { id, explainLang } = book
@@ -152,7 +153,7 @@ export function createDataStore() {
         changed.set(id, current)
       }
     }
-    store.setState({ records: updated, content: changed ?? content, library: build(updated, changed ?? content) })
+    store.setState({ records: updated, content: changed ?? content, library: build(updated, changed ?? content, recut) })
   }
 
   return {
@@ -171,7 +172,7 @@ export function createDataStore() {
         else take([w])
       })
       const records = await database.load()
-      store.setState({ records, library: build(records, store.getState().content) })
+      store.setState({ records, library: build(records, store.getState().content, recut) })
       const again = late
       late = null
       await refresh(database, again)
@@ -222,6 +223,13 @@ export function createDataStore() {
       return () => void pins.delete(pin)
     },
     setContent,
+    /** 用不用 AI 重新切的词。存着的不动，只换显示的词 */
+    setRecut(on: boolean) {
+      if (on === recut) return
+      recut = on
+      const { records, content } = store.getState()
+      store.setState({ library: build(records, content, recut) })
+    },
     /** 已在读取时等同一份，读取失败时只重试本机，不发起 AI 查询。 */
     async retryExplanations(bookId: string): Promise<void> {
       const { records, content } = store.getState()

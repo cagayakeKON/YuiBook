@@ -34,6 +34,8 @@ export interface Settings {
   bookFace: 'serif' | 'sans'
   /** 汉字上面显示注音。显示就全部标：原书印了的照原书，没印的用词典的 */
   ruby: boolean
+  /** 解释时让 AI 把切错的词重新切好。关着就不问，存着的新切法也不用 */
+  recut: boolean
   /** 横着拿和竖着拿各记各的 */
   wideTurning: Turning
   tallTurning: Turning
@@ -102,6 +104,7 @@ const checks: { [K in keyof Settings]: z.ZodType<Settings[K]> } = {
   zoom: z.number().int().min(ZOOM.min).max(ZOOM.max),
   bookFace: z.enum(['serif', 'sans']),
   ruby: z.boolean(),
+  recut: z.boolean(),
   wideTurning: turning,
   tallTurning: turning,
   panelRatio: z.number().min(0).max(1),
@@ -145,7 +148,7 @@ export const placeOf = (key: string, screen: Screen): string => (BY_SCREEN.inclu
 export function mergePersistedSettings(persisted: unknown, current: Settings): Settings {
   const saved = persisted && typeof persisted === 'object' ? (persisted as Partial<Settings>) : {}
   const next = { ...current, ...saved }
-  if (typeof next.autoWordStudy !== 'boolean') next.autoWordStudy = current.autoWordStudy
+  for (const key of ['autoWordStudy', 'recut'] as const) if (typeof next[key] !== 'boolean') next[key] = current[key]
   if (!checks.analysisMode.safeParse(next.analysisMode).success) next.analysisMode = current.analysisMode
   const background = checks.phoneBackground.safeParse(next.phoneBackground)
   return { ...next, phoneBackground: background.success ? background.data : current.phoneBackground, themeColor: normalizeThemeColor(next.themeColor) }
@@ -163,6 +166,8 @@ export const useSettings = create<Settings>()(
       zoom: 0,
       bookFace: 'serif',
       ruby: true,
+      // 2027-01-02 用户试过，说效果不好，默认不用
+      recut: false,
       wideTurning: 'pages',
       tallTurning: 'scroll',
       panelRatio: 0.5,

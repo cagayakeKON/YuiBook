@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { contentStore, editSentence, explainTable, getData, loadAround, resolveResult, run, showExplains, talkKey, useSettings } from '../../data/index.ts'
+import { contentStore, editSentence, explainTable, getData, loadAround, resolveResult, run, setSettings, showExplains, talkKey, useSettings } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { answerTo } from '../../testing/explain.ts'
@@ -37,6 +37,8 @@ import {
 } from './index.ts'
 
 const requests: string[] = []
+/** 每次请求要不要重新切词 */
+const recuts: boolean[] = []
 let status = 200
 const entry = { kind: 'word', pos: 'NOUN', text: '雨', reading: 'あめ', meaning: '雨水', senses: [{ m: '雨水', e: '雨が降る。', t: '下雨。' }], note: '名词。', grammar: [], related: [], parts: [] }
 const image = { lang: 'ja', text: '本日休業', meaning: '今日停业', lines: [{ t: '本日休業', m: '今日停业', box: [] }], note: '告示。', parts: [], grammar: [] }
@@ -47,6 +49,7 @@ const fetchLocal = async (url: string, init: RequestInit = {}) => {
   const body = JSON.parse(String(init.body))
   const text = body.messages[1].content.at(-1).text
   requests.push(text)
+  recuts.push(JSON.stringify(body).includes('recuts'))
   if (status !== 200) return new Response('', { status })
   const format = body.response_format?.json_schema.name
   const content = text.includes('Explain:\n') ? answerTo(text) : !format ? '很常用。' : JSON.stringify(format === 'picture' ? image : entry)
@@ -77,7 +80,7 @@ beforeAll(async () => {
 beforeEach(() => {
   requests.length = 0
   status = 200
-  useSettings.setState({ models: {}, nativeLang: 'zh-Hans' })
+  useSettings.setState({ models: {}, nativeLang: 'zh-Hans', recut: false })
   catalog.text.setState({ state: 'ready', models: [] })
   openrouter.connection.setState({ state: 'on', usage: null, tail: 'test' })
 })
@@ -243,6 +246,7 @@ test('请求发出后改了原形，迟到的结果不影响新版本，下一�
 })
 
 test('改了新切的词以后还缺词：只补缺的那几个，不整句重问，也不丢自己写的', async () => {
+  setSettings({ recut: true })
   const id = `inline${++serial}`
   await shelve(id, [['あいつ/NOUN と/PART くちき/ADJ//くちい か/PART ない/ADJ 。/PUNCT']])
   await loadAround(id, 0)
@@ -274,6 +278,71 @@ test('改了新切的词以后还缺词：只补缺的那几个，不整句重�
   expect(now().s.explained).toBe('yes')
   expect(now().s.words.map((w) => w.meaning)).toEqual(['ja的「あいつ」', '', '嘴', '搭理', ''])
   expect(now().s.translation).toBe('译文')
+})
+
+test('重新切词照阅读设置来：默认不问，打开以后才问；已经解释好的不自动重问', async () => {
+  const { book, sentence } = await loaded()
+  recuts.length = 0
+  openSentence(book, sentence(0), true)
+  await vi.waitFor(() => expect(getData().library.book(book.id)?.sentences[0]?.explained).toBe('yes'))
+  expect(recuts).toEqual([false])
+  setSettings({ recut: true })
+  const now = getData().library.book(book.id) ?? book
+  openSentence(now, now.sentences[0] ?? sentence(0), true)
+  expect(recuts).toEqual([false])
+  openSentence(now, now.sentences[1] ?? sentence(1), true)
+  await vi.waitFor(() => expect(recuts).toEqual([false, true]))
+  await vi.waitFor(() => expect(getData().library.book(book.id)?.sentences[1]?.explained).toBe('yes'))
+})
+
+test('关掉以后，切错的那一段缺的意思补得上，存着的新切法还在', async () => {
+  const id = `inline${++serial}`
+  await shelve(id, [['もう/ADV くちき/ADJ//くちい か/PART ない/ADJ 。/PUNCT']])
+  await loadAround(id, 0)
+  const now = () => {
+    const book = getData().library.book(id)
+    const s = book?.sentences[0]
+    if (!book || !s) throw new Error('没有句子')
+    return { book, s }
+  }
+  const first = now()
+  const cut = {
+    at: [2, 8] as [number, number],
+    words: [
+      { at: [2, 4] as [number, number], lemma: '口', pos: 'NOUN' as const, meaning: '嘴' },
+      { at: [4, 8] as [number, number], lemma: '利く', pos: 'VERB' as const, meaning: '说话' },
+    ],
+  }
+  await explainTable.put([
+    {
+      key: keyFor(first.book, first.s),
+      bookId: id,
+      native: 'zh-Hans',
+      sentenceId: first.s.id,
+      text: first.s.text,
+      tokenHash: first.s.tokenHash,
+      translation: '译文',
+      structure: '',
+      words: [{ at: [0, 2], meaning: '已经' }],
+      phrases: [],
+      grammar: [],
+      recuts: [cut],
+      model: 'm',
+      prompt: 7,
+      flex: false,
+      cost: 0,
+      madeAt: 1,
+    },
+  ])
+  showExplains()
+  expect(now().s).toMatchObject({ explained: 'part', words: [{}, { meaning: '' }, {}, { meaning: '' }, {}] })
+  await completeSentence(now().book, now().s)
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toContain('2*くちき 3:か 4*ない')
+  expect(now().s.words.map((w) => w.meaning)).toEqual(['已经', 'ja的「くちき」', '', 'ja的「ない」', ''])
+  expect(now().s.explained).toBe('yes')
+  setSettings({ recut: true })
+  expect(now().s.words.map((w) => w.meaning)).toEqual(['已经', '嘴', '说话', ''])
 })
 
 test('失败后反复点同一句不会反复发送，收起后允许用户重试', async () => {

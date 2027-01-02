@@ -428,6 +428,7 @@ export const ids = {
     face: 'reader-face-option',
     paper: 'reader-paper-option',
     ruby: 'reader-ruby-switch',
+    recut: 'reader-recut-switch',
     turning: 'reader-turning-option',
     sentenceAction: 'reader-sentence-action-option',
     actions: 'reader-sentence-actions',

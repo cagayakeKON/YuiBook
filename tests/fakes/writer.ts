@@ -55,7 +55,8 @@ export function write(asked: Asked, omitGloss = ''): string {
       translation: line.includes('[[IMG_') ? say(`「${line}」的译文。`, `Translation of “${line}”.`, `「${line}」の説明です。`) : say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
       words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].filter(([, , word]) => word !== omitGloss).map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
-      ...(!text.includes('Only the words marked') && { recuts: recutsIn(list, gloss) }),
+      // 要求里提了才写，没有打开“AI 自动修正分词”的不写
+      ...(system.includes('- recuts:') && { recuts: recutsIn(list, gloss) }),
       phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),
       // 模拟漏掉句号和一条指向自身的关系，其他标注仍应显示并缓存。
       ...(!text.includes('Only the words marked') && {

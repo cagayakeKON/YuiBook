@@ -94,6 +94,10 @@
   "white": "White",
   "night": "Night",
   "ruby": "Show readings",
+  "recut": {
+    "label": "Fix word boundaries with AI",
+    "hint": "While explaining a sentence, AI corrects words that were split in the wrong place. This changes the words you tap and save. Sentences already explained must be explained again."
+  },
   "turnTall": "Pages in portrait",
   "turnWide": "Pages in landscape",
   "search": {

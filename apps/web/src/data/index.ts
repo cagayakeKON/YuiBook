@@ -62,6 +62,9 @@ export * from './usage/report.ts'
 export { setWordColumns, useWordColumns, type WordColumns } from './wordColumns.ts'
 
 export const dataStore = createDataStore()
+// 这一项决定一句里有哪些词，所以不是画面自己看，而是由资料库换
+dataStore.setRecut(useSettings.getState().recut)
+useSettings.subscribe((s) => dataStore.setRecut(s.recut))
 export const contentStore = createContentStore(CONTENT_DB)
 export const finder = createFinder(contentStore)
 export const jobTable = createJobTable(nameHere('yuibook-jobs'))

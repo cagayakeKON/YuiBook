@@ -74,7 +74,8 @@ export const optionalWords = (...args: Parameters<typeof fillWords>): Promise<Ex
 export async function fillWords({ ask }: Pick<Making, 'ask'>, job: Job, rows: readonly ExplainRow[], pace: Pace): Promise<ExplainRow[]> {
   const wanted = rows.flatMap((row) => {
     const line = job.lines.find((l) => job.keyOf(l) === row.key)
-    const missing = line ? missingWords(line, row) : []
+    // 没有用上的新切法不算数：显示的是原来的词，要补的也是它们
+    const missing = line ? missingWords(line, job.recut ? row : { ...row, recuts: [] }) : []
     return line && missing.length ? [{ row, line, missing }] : []
   })
   if (!wanted.length) return []

@@ -207,7 +207,7 @@ export const mergeSentence = defineCommand({
       const left = pieceFor(mineA, native)
       const right = pieceFor(mineB, native)
       // 只把这次能看到的 AI 解释接过来。其他语言只能用自己写的或以前合句时留下的。
-      const previous = (p: Piece) => carried(p.joined ? fill(p, p.joined) : p)
+      const previous = (p: Piece) => carried(p.joined ? fill(p, p.joined, undefined, c.library.recut) : p)
       const had = native === active ? carried(a) : previous(left)
       const next = native === active ? carried(b) : previous(right)
       const wrote = !!(left.translation || right.translation)
@@ -346,7 +346,7 @@ export const rewriteBook = defineCommand({
     return [...writes.values()]
   },
 })
-const rebuild = (c: PlanContext, records: PlanContext['records']) => createLibraryBuilder()(records, c.content)
+const rebuild = (c: PlanContext, records: PlanContext['records']) => createLibraryBuilder()(records, c.content, c.library.recut)
 
 export const setTiming = defineCommand({
   name: 'timing.set',

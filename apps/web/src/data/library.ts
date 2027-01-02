@@ -100,6 +100,8 @@ export interface DictionaryEntry {
 }
 export interface Library {
   books: Book[]
+  /** 这一份里的词用没用 AI 重新切的 */
+  recut: boolean
   book(id: string | null | undefined): Book | undefined
   words: Pick<ReadonlyMap<string, DictionaryEntry>, 'get' | 'has'>
   /** 文中的写法 → 词条 */
@@ -155,9 +157,11 @@ interface Explains {
   native: string
   pack: ExplainPack | undefined
   rows: readonly ExplainRow[] | undefined
+  /** 用不用 AI 重新切的词 */
+  recut: boolean
 }
 /** 把用户的修改和解释叠到一章的原文上 */
-function buildChapter(lang: Language, info: OutlineChapter, index: number, from: number, text: TextPack | undefined, { native, pack, rows }: Explains, edits: EditRecord[], before: Made | undefined): BuiltChapter {
+function buildChapter(lang: Language, info: OutlineChapter, index: number, from: number, text: TextPack | undefined, { native, pack, rows, recut }: Explains, edits: EditRecord[], before: Made | undefined): BuiltChapter {
   const byFirst = new Map(edits.map((e) => [e.sentenceId, e]))
   const covered = new Set(edits.flatMap((e) => e.covers.filter((c) => c !== e.sentenceId)))
   const aliases: [string, string][] = []
@@ -192,9 +196,10 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
       const manual = 'translation' in p ? pieceFor(p, native) : undefined
       const sample = unchanged && packed.get(p.id)
       const by = row ?? manual?.joined ?? (sample && sample.sourceVersion === explainVersion(p) ? sample : undefined)
-      const deps = [native, p, by, unchanged, place.index, index, place.opens, s.id, until]
+      // 没有重新切过的句子，开关怎么拨都是同一份
+      const deps = [native, p, by, unchanged, place.index, index, place.opens, s.id, until, recut && !!by?.recuts?.length]
       const old = before?.get(p.id)
-      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by, unchanged), ...place, marks: unchanged?.marks ?? [] }
+      const sentence = old && same(old.deps, deps) ? old.sentence : { ...explainedPiece(manual ?? plainPiece(p), by, unchanged, recut), ...place, marks: unchanged?.marks ?? [] }
       made.set(p.id, { deps, sentence })
       last = s.paragraph
       slots.push({ id: p.id, group: s.id, until, seconds: edit ? lang.seconds(p.text) : s.seconds, sentence })
@@ -214,12 +219,13 @@ function buildChapter(lang: Language, info: OutlineChapter, index: number, from:
   const explainVersions = versions ?? info.explainVersions
   return { chapter: { index, id: info.id, title: info.title, kind: info.kind, from, count: slots.length, images: info.images, characters: info.characters, done: info.done, blocks: text ? blocks : null, ...(!text && explainVersions && { explainVersions }) }, slots, aliases, made }
 }
-function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explained | undefined, source: TextSentence | undefined): Filled & Pick<Sentence, 'explained'> {
+function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explained | undefined, source: TextSentence | undefined, recut: boolean): Filled & Pick<Sentence, 'explained'> {
   if (!by) return { ...piece, explained: howExplained(piece, null) }
   const refused = 'refused' in by && by.refused
-  const full = refused ? piece : fill(piece, by, source)
-  // 跟着书来的都算有了，没有解释的词不用再问。改过切法带过来的，原来缺的还缺
-  return { ...full, explained: 'madeAt' in by || ('part' in by && by.part) ? howExplained(full, refused ? 'refused' : 'done') : 'yes' }
+  const full = refused ? piece : fill(piece, by, source, recut)
+  // 跟着书来的都算有了，没有解释的词不用再问。改过切法带过来的，原来缺的还缺；带过来时用的是新切法、现在不用了的，原来的词可能没有意思
+  const gaps = 'madeAt' in by || ('part' in by && by.part) || (!recut && !!by.recuts?.length)
+  return { ...full, explained: gaps ? howExplained(full, refused ? 'refused' : 'done') : 'yes' }
 }
 
 function estimateOf(slots: Slot[]): Timeline {
@@ -313,7 +319,7 @@ function recordingOf(record: BookRecord, content: BookContent, slots: Slot[], ch
 }
 
 type Cache = Map<string, { deps: unknown[]; built: BuiltChapter }>
-function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[], adjusted: ReadonlyMap<string, number>, cache: Cache): Book {
+function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[], adjusted: ReadonlyMap<string, number>, cache: Cache, recut: boolean): Book {
   const lang = language(record.lang)
   const texts = new Map(content.text.map((p) => [p.chapter, p]))
   const native = record.explainLang
@@ -323,9 +329,9 @@ function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[]
   // 没有目录文件的，正文一换就要重新算；有的话，只有那一章变了才重新做
   outlineOf(content, lang).forEach((info, index) => {
     const text = texts.get(info.id)
-    const explains: Explains = { native, pack: packs.get(info.id), rows: content.rows?.[info.id] }
+    const explains: Explains = { native, pack: packs.get(info.id), rows: content.rows?.[info.id], recut }
     const mine = edits.filter((e) => chapterOf(e.sentenceId) === info.id)
-    const deps = [record.lang, native, content.outline ? info : text, index, from, text, explains.pack, explains.rows, ...mine]
+    const deps = [record.lang, native, content.outline ? info : text, index, from, text, explains.pack, explains.rows, recut, ...mine]
     const key = `${record.id}/${info.id}`
     const old = cache.get(key)
     const made = old && same(old.deps, deps) ? old.built : buildChapter(lang, info, index, from, text, explains, mine, old?.built.made)
@@ -360,25 +366,25 @@ function buildBook(record: BookRecord, content: BookContent, edits: EditRecord[]
 
 const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-/** 由数据算出书架。没有变过的书沿用上次的结果，画面就不用重画 */
+/** 由数据算出书架。没有变过的书沿用上次的结果，画面就不用重画。recut 是用不用 AI 重新切的词 */
 export function createLibraryBuilder() {
   const cache = new Map<string, { deps: unknown[]; book: Book }>()
   const chapters: Cache = new Map()
   let last: Library | null = null
-  return (records: Records, content: ReadonlyMap<string, BookContent>): Library => {
+  return (records: Records, content: ReadonlyMap<string, BookContent>, recut: boolean): Library => {
     const books: Book[] = []
     for (const record of records.books.values()) {
       const c = content.get(record.id)
       if (record.removedAt !== null || !c) continue
       const edits = [...records.edits.values()].filter((e) => e.bookId === record.id)
       const times = [...records.timing_edits.values()].filter((t) => t.bookId === record.id && t.audioId === record.audio?.id)
-      const deps = [record, c, ...edits, ...times]
+      const deps = [record, c, recut, ...edits, ...times]
       const old = cache.get(record.id)
       if (old && same(old.deps, deps)) {
         books.push(old.book)
         continue
       }
-      const book = buildBook(record, c, edits, new Map(times.map((t) => [t.sentenceId, t.start])), chapters)
+      const book = buildBook(record, c, edits, new Map(times.map((t) => [t.sentenceId, t.start])), chapters, recut)
       cache.set(record.id, { deps, book })
       books.push(book)
     }
@@ -386,8 +392,8 @@ export function createLibraryBuilder() {
     for (const id of cache.keys()) if (!live.has(id)) cache.delete(id)
     for (const key of chapters.keys()) if (!live.has(key.slice(0, key.indexOf('/')))) chapters.delete(key)
     books.sort((a, b) => a.record.addedAt - b.record.addedAt)
-    if (last && same(last.books, books)) return last
-    last = indexLibrary(books)
+    if (last?.recut === recut && same(last.books, books)) return last
+    last = indexLibrary(books, recut)
     return last
   }
 }
@@ -424,7 +430,7 @@ function indexWords(books: Book[]): Index {
   }
   return { words, forms, grammar }
 }
-export function indexLibrary(books: Book[]): Library {
+export function indexLibrary(books: Book[], recut = false): Library {
   // 做一章解释时，书一会儿变一次，用到时才重新算。一种语言一份：看英语的收藏，不用把刚读过的日语长篇数一遍
   const made = new Map<string, Index>()
   const langs = [...new Set(books.map((b) => b.lang.code))]
@@ -438,6 +444,7 @@ export function indexLibrary(books: Book[]): Library {
   const word = (key: string) => index(key.slice(0, key.indexOf(':')))?.words.get(key)
   return {
     books,
+    recut,
     book: (id) => (id ? byId.get(id) : undefined),
     words: { get: word, has: (key) => word(key) !== undefined },
     grammar: {

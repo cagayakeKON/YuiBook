@@ -483,6 +483,7 @@ export class Reader extends Base {
     face: (v: 'serif' | 'sans') => this.get(ids.reader.face, v),
     paper: (v: 'light' | 'dark' | 'theme' | 'white') => this.get(ids.reader.paper, v),
     ruby: this.get(ids.reader.ruby),
+    recut: this.get(ids.reader.recut),
     turning: (v: 'pages' | 'scroll') => this.get(ids.reader.turning, v),
     mode: (v: 'split' | 'peek' | 'card' | 'inline') => this.get(ids.reader.analysisMode, v),
     tab: (v: 'look' | 'color' | 'tap' | 'audio') => this.get(ids.reader.settingsTab, v),

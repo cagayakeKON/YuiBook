@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { explainKey, explainTable, getData, loadChapters, run, showExplains, updateBook } from '../../data/index.ts'
+import { explainKey, explainTable, getData, loadChapters, run, setSettings, showExplains, updateBook } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { readSample } from '../../testing/shelf.ts'
@@ -15,6 +15,7 @@ beforeAll(async () => {
 })
 
 test('数据一变，点中的词当下就换成现在的第几个，赶在画面重画和重新定位以前', async () => {
+  setSettings({ recut: true })
   await shelve('watch', [['もう/ADV くちき/ADJ//くちい か/PART ない/ADJ']])
   await loadChapters('watch', ['c001'])
   const s = getData().library.book('watch')?.sentences[0]
@@ -58,5 +59,9 @@ test('数据一变，点中的词当下就换成现在的第几个，赶在画�
   const before = useReader.getState()
   run(updateBook({ bookId: 'watch', title: '别的名字' }))
   expect(useReader.getState()).toBe(before)
+  // 在阅读设置里关掉，也跟着换回去：「きかない」开头的那个字在「くちき」里
+  setSettings({ recut: false })
+  expect(getData().library.book('watch')?.sentences[0]?.words).toHaveLength(4)
+  expect(useReader.getState()).toMatchObject({ open: { word: 1 }, anchor: { word: 1 } })
   stop()
 })

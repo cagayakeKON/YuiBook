@@ -103,6 +103,7 @@ const Body = styled('div')({
 const Group = styled('section')({
   '& > h3': { display: 'flex', alignItems: 'center', gap: 8, padding: '0 4px 6px', fontSize: typeSize.caption, lineHeight: '20px', fontWeight: 500, color: role('on-surface-variant') },
   minWidth: 0,
+  '& > small': { display: 'block', padding: '6px 4px 0', fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
   '& > .MuiToggleButtonGroup-root:not([data-tiles])': { display: 'flex', overflow: 'visible', '& > .MuiToggleButton-root': { flex: '1 1 auto', whiteSpace: 'normal', lineHeight: '18px', height: 'auto', minHeight: 40, padding: '2px 5px' } },
   [phone]: {
     '& > h3': { ...phoneHeading, padding: '0 0 8px' },
@@ -127,7 +128,6 @@ const Group = styled('section')({
   },
   // 样子和名字并排，几组设置一屏看得完
   '& > [data-tiles] > button.MuiToggleButton-root': { height: 50, flexDirection: 'row', gap: 10, borderRadius: corner.panel, '& > b': { fontSize: typeSize.title, lineHeight: '30px' }, '& > svg': { width: 24, height: 24 } },
-  '& > small': { display: 'block', padding: '6px 4px 0', fontSize: typeSize.captionSmall, lineHeight: '18px', color: role('on-surface-variant') },
 })
 /** 轻点以后做什么：整行都能点，只有前面的圆圈表示选的是哪个。说明只写选中的那一个 */
 const Choices = styled('div')({
@@ -272,10 +272,10 @@ export function ReadingSettings({ compact, chapter, fromSound, layers, onLayers,
   )
 }
 
-/** 字号、字体、注音、翻页、外观 */
+/** 字号、字体、注音、翻页、分词 */
 function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boolean; size: number; px: number; onPreview(zoom: number | null): void }) {
   const { t } = useTranslation('reader')
-  const { zoom, bookFace, ruby, wideTurning, tallTurning } = useSettings()
+  const { zoom, bookFace, ruby, recut, wideTurning, tallTurning } = useSettings()
   const immersive = useReaderImmersive()
   const dragging = useRef(false)
   const direction = t(tall ? 'turnTall' : 'turnWide')
@@ -365,6 +365,13 @@ function Look({ lang, tall, size, px, onPreview }: { lang: Language; tall: boole
             { value: 'scroll', sample: <Icon name="scroll" size={24} />, label: t('scroll') },
           ]}
         />
+      </Group>
+      <Group>
+        <Line>
+          {t('recut.label')}
+          <Switch testId={ids.reader.recut} label={t('recut.label')} checked={recut} onChange={(on) => setSettings({ recut: on })} />
+        </Line>
+        <small>{t('recut.hint')}</small>
       </Group>
       {isAndroidNative() && (
         <Line>

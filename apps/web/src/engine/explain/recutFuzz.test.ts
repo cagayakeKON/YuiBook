@@ -81,8 +81,16 @@ test('随机的句子、切法、用户改动和模型回答：怎么凑都不�
     const read = readExplained(answer(d, line), [line], 'ja')[0]
     if (!read) throw new Error(`第 ${seed} 回没有读出来`)
     const by = read.explained
-    const now: Filled = fill(piece, by, source)
+    const now: Filled = fill(piece, by, source, true)
     const at = `第 ${seed} 回`
+    // 没有打开“AI 自动修正分词”：切法和原来一样，缺的词照原来的补得齐
+    const off = fill(piece, by, source)
+    expect(off.words.map(key), at).toEqual(line.words.map(key))
+    expect([recutIn(off), off.recuts], at).toEqual([false, by.recuts])
+    const gone = missingWords(line, { ...by, recuts: [] })
+    if (howExplained(off, 'done') === 'part') expect(gone.length, `${at} 关着时缺词却没有可补的`).toBeGreaterThan(0)
+    const whole = { ...by, words: [...by.words, ...gone.map((i) => ({ at: (line.words[i] as Word).at, meaning: '补' }))] }
+    expect(howExplained(fill(piece, whole, source), 'done'), `${at} 关着时补完还缺`).toBe('yes')
     // 接起来就是原文，不重叠，不越界
     expect(
       pieces(now)
@@ -131,7 +139,7 @@ test('随机的句子、切法、用户改动和模型回答：怎么凑都不�
     const state = howExplained(now, 'done')
     if (state === 'part') expect(missing.length, `${at} 缺词却没有可补的`).toBeGreaterThan(0)
     const filled = { ...by, words: [...by.words, ...missing.map((i) => ({ at: (line.words[i] as Word).at, meaning: '补' }))] }
-    expect(howExplained(fill(piece, filled, source), 'done'), `${at} 补完还缺`).toBe('yes')
+    expect(howExplained(fill(piece, filled, source, true), 'done'), `${at} 补完还缺`).toBe('yes')
     // 补词的请求里，要补的词都标了星号
     if (missing.length) expect(explainPrompt({ lang: 'ja', native: 'zh-Hans', title: '', author: '', before: [], after: [], names: [], lines: [line], only: [new Set(missing)] }).user.match(/\d+\*/g), at).toHaveLength(missing.length)
   }

@@ -156,8 +156,8 @@ function recutWords(words: Word[], recuts: readonly Recut[], mine: (w: Word) => 
 }
 /** 现在显示的词，是不是和分词原来的切法不一样 */
 export const recutIn = ({ words, cut, recuts }: Pick<Filled, 'words' | 'cut' | 'recuts'>): boolean => !!recuts?.length && !!cut && (cut.length !== words.length || cut.some((w, i) => w.at.join() !== words[i]?.at.join()))
-/** 把解释填进空着的地方。用户自己写的不动。source 是书里原来的那一句，用来看哪些词用户改过 */
-export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'words'>): Filled {
+/** 把解释填进空着的地方。用户自己写的不动。source 是书里原来的那一句，用来看哪些词用户改过。recut 是用不用 AI 重新切的词，不用的也留着，打开设置就能用 */
+export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'words'>, recut = false): Filled {
   const at = new Map(by.words.map((w) => [w.at.join(), w]))
   const before = new Map(source?.words.map((w) => [w.at.join(), w]))
   const mine = (w: Word) => {
@@ -180,7 +180,7 @@ export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'w
     syntax: piece.syntax ?? by.syntax,
     grammar: piece.grammar.length ? piece.grammar : by.grammar,
     phrases: piece.phrases?.length ? piece.phrases : by.phrases,
-    words: recutWords(piece.words, by.recuts ?? [], mine).map((old) => {
+    words: recutWords(piece.words, (recut && by.recuts) || [], mine).map((old) => {
       const w = right(old)
       const found = w.meaning ? undefined : at.get(w.at.join())
       return found ? { ...w, meaning: found.meaning, note: w.note || (found.note ?? '') } : w

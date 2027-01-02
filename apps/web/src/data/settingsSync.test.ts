@@ -49,6 +49,15 @@ test('手机上的字号不影响 iPad；摊开哪一本不在眼前换', () => 
   arrive('all', { openBookId: 'oz' })
   expect(useSettings.getState()).toMatchObject({ zoom: 2, openBookId: null })
 })
+test('在别的设备上打开 AI 自动修正分词，这边的资料库也马上跟着换；没有换过的不记', () => {
+  expect(recordOf('all')).not.toHaveProperty('recut')
+  expect(getData().library.recut).toBe(false)
+  arrive('all', { recut: true })
+  expect([useSettings.getState().recut, getData().library.recut]).toEqual([true, true])
+  setSettings({ recut: false })
+  expect(recordOf('all')).toMatchObject({ recut: false })
+  expect(getData().library.recut).toBe(false)
+})
 test('旧设置默认点搜索结果直接解释，切换到仅定位会同步，朗读方式独立', () => {
   expect(useSettings.getState().searchResult).toBe('explain')
   setSettings({ searchResult: 'locate' })

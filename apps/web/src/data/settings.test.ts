@@ -19,6 +19,16 @@ test('自动补充例句默认开启，旧设置沿用默认值，关闭后各�
   for (const screen of ['computer', 'phone', 'ipad'] as const) expect(placeOf('autoWordStudy', screen)).toBe('all')
 })
 
+test('AI 修正分词默认关闭，旧设置和损坏值也是关闭，打开后各屏幕共用', () => {
+  const initial = useSettings.getInitialState()
+  expect(initial.recut).toBe(false)
+  for (const saved of [{}, { recut: 'true' }, { recut: null }]) expect(mergePersistedSettings(saved, initial).recut).toBe(false)
+  expect(mergePersistedSettings({ recut: true }, initial).recut).toBe(true)
+  expect(readSettings({ recut: true })).toEqual({ recut: true })
+  expect(readSettings({ recut: 'true' })).toEqual({})
+  for (const screen of ['computer', 'phone', 'ipad'] as const) expect(placeOf('recut', screen)).toBe('all')
+})
+
 test('Android 和 iPhone 共用手机背景偏好，与 iPad、电脑分开，主题色仍通用', () => {
   for (const device of ['android', 'iphone', 'ipad', 'windows'] as const) {
     const screen = screenOf(device)

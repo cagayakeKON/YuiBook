@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test'
 import { ids } from '@yuibook/web/src/testids.ts'
 import { type FakeServices, GOOD } from '../../fakes/services.ts'
 import type { App } from '../pages/app.ts'
+import type { Reader } from '../pages/reader.ts'
 import { expect, test } from '../test.ts'
 
 /** 「女は長い髪を枕に敷いて、輪郭の柔らかな瓜実顔をその中に横たえている。」里的一个词 */
@@ -197,6 +198,49 @@ test('分词认错的词，解释做好以后换成对的原形；关掉再打�
   expect(services.chats).toHaveLength(asked)
 })
 
+/** 阅读设置里的“AI 自动修正分词”。默认关着 */
+async function fixCuts(reader: Reader, on: boolean) {
+  await reader.openSettings()
+  await expect(reader.settings.recut).toBeChecked({ checked: !on })
+  await reader.settings.recut.click()
+  await expect(reader.settings.recut).toBeChecked({ checked: on })
+  await reader.settings.close.click()
+  await expect(reader.settings.panel).toBeHidden()
+}
+
+test('默认不修正切错的词，请求里也不问；在阅读设置里打开，重新解释后才换，关掉马上换回来', async ({ app, services }) => {
+  const text = 'あいつとはもうくちきかない。'
+  const id = 'c001-0001'
+  await paste({ app, services }, text, 'ja')
+  const { reader } = app
+  const words = reader.sentence(id).getByTestId(ids.reader.word)
+  const cut = () => words.allTextContents()
+  const [before, after] = [
+    ['くちき', 'か', 'ない'],
+    ['くち', 'きかない'],
+  ].map((list) => expect.arrayContaining(list))
+  const asksCuts = () => services.chats.map((it) => JSON.stringify(it).includes('recuts'))
+  await words.filter({ hasText: /^ない$/ }).click()
+  await expect(reader.translation).toContainText('的译文。')
+  expect(await cut()).toEqual(before)
+  expect(asksCuts()).toEqual([false])
+  await reader.close.click()
+  // 只打开开关，不会自己再花钱问一次
+  await fixCuts(reader, true)
+  expect(await cut()).toEqual(before)
+  await words.filter({ hasText: /^ない$/ }).click()
+  await reader.menu('Explain')
+  await expect.poll(cut).toEqual(after)
+  expect(asksCuts()).toEqual([false, true])
+  await reader.close.click()
+  await fixCuts(reader, false)
+  await expect.poll(cut).toEqual(before)
+  expect(await reader.plain(id)).toBe(text)
+  await app.reopen()
+  await expect.poll(cut).toEqual(before)
+  expect(asksCuts()).toEqual([false, true])
+})
+
 test('分词切错了地方的，解释做好以后重新切好；点中的词跟着换，关掉再打开也是对的', async ({ app, services }) => {
   const text = 'あいつとはもうくちきかない。'
   const id = 'c001-0001'
@@ -204,6 +248,7 @@ test('分词切错了地方的，解释做好以后重新切好；点中的词�
   const { reader } = app
   const cut = () => reader.sentence(id).getByTestId(ids.reader.word).allTextContents()
   await expect.poll(cut).toEqual(expect.arrayContaining(['くちき', 'か', 'ない']))
+  await fixCuts(reader, true)
   await reader.openTapSettings()
   await reader.settings.action('word').click()
   await reader.settings.close.click()
@@ -232,6 +277,7 @@ test('分词切错了地方的，解释做好以后重新切好；点中的词�
 test('重新切词以后词的序号变了，仍是同一个词：缺的意思只补一次，不多花钱', async ({ app, services }) => {
   await paste({ app, services }, 'もうくちきかないと雪が言う。', 'ja')
   const { reader } = app
+  await fixCuts(reader, true)
   await reader.openTapSettings()
   await reader.settings.action('word').click()
   await reader.settings.close.click()
@@ -252,6 +298,7 @@ test('一句跨两页，点了后一页最后的词：解释回来重新切过�
   const filler = Array.from({ length: 260 }, (_, n) => `${['雪', '雨', '風', '花'][n % 4]}が降り、`).join('')
   await paste({ app, services }, `${filler}もうくちきかない。`, 'ja')
   const { reader } = app
+  await fixCuts(reader, true)
   const words = reader.sentence('c001-0001').getByTestId(ids.reader.word)
   /** 点中的那个词现在在不在眼前 */
   const shown = (text: RegExp) =>

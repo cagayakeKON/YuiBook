@@ -31,6 +31,8 @@ export interface Batch {
   lines: readonly Line[]
   /** 每一句只补哪几个词。没有就是整句都要 */
   only?: readonly ReadonlySet<number>[]
+  /** 切错的词要不要重新切。照阅读设置里的“AI 自动修正分词” */
+  recut?: boolean
 }
 /** 问什么：要求、内容、回答的格式 */
 export interface Prompt {
@@ -155,7 +157,7 @@ export function explainPrompt(b: Batch): Prompt {
   const images = b.lines.some((l) => l.text.includes('\ufffc'))
   const rule = images && !onlyWords ? '\nIn translation keep each [[IMG_n]] inline image marker exactly once at its corresponding position. Numbering restarts per sentence. Do not copy markers from context.' : ''
   const make = (recuts: boolean): Prompt => ({ system: systemFor(b.lang, b.native, onlyWords, recuts) + rule, user: user.join('\n\n').replaceAll('\ufffc', '▧'), format: { name: 'explanations', schema: sentences(onlyWords, recuts) } })
-  return onlyWords ? make(false) : { ...make(true), simpler: make(false) }
+  return b.recut && !onlyWords ? { ...make(true), simpler: make(false) } : make(false)
 }
 
 const NAMES = shape({ names: listOf(shape({ n: number, translation: text })) })

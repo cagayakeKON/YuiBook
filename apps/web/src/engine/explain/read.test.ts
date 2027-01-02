@@ -298,10 +298,10 @@ describe('AI 说切错了地方的', () => {
     expect(missingWords(mine, none)).toContain(3)
   })
   test('提示词写明这种语言怎么算一个词；只补词义时不问', () => {
-    const whole = explainPrompt({ ...batch, lines: [KUCHI] })
+    const whole = explainPrompt({ ...batch, lines: [KUCHI], recut: true })
     expect(whole.system).toContain('- recuts:')
     expect(whole.system).toContain('行かない')
-    const some = explainPrompt({ ...batch, lines: [KUCHI], only: [new Set([0])] })
+    const some = explainPrompt({ ...batch, lines: [KUCHI], recut: true, only: [new Set([0])] })
     expect(some.system).not.toContain('- recuts:')
     expect(some.format?.schema).not.toHaveProperty('properties.sentences.items.properties.recuts')
   })
