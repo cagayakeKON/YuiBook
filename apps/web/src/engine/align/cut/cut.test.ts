@@ -170,3 +170,33 @@ describe('后面从第几秒接着切', () => {
     expect((await cutter.cut(5, 1000)).next).toBeNull()
   })
 })
+
+describe('切出来直接播放的 M4B', () => {
+  /** 剪辑表里写的：从声音的第几个采样开始播，一共播多少 */
+  const editIn = async (b: Blob) => {
+    const all = await bytes(b)
+    const at = new TextDecoder('latin1').decode(all).indexOf('elst')
+    if (at < 0) return null
+    const v = new DataView(all.buffer, at + 4)
+    return { count: v.getUint32(4), length: v.getUint32(8), skip: v.getInt32(12), rate: v.getUint32(16) }
+  }
+  test('写明开头跳过 2112 个采样，时间也跟着算。不写的话苹果的播放器会自己丢掉这些，每句都少一点开头', async () => {
+    const { sound, at, next } = await (await openSound(mp4())).cut(10, 20, true)
+    expect((await blocksIn(sound)).slice(0, 2)).toEqual([10, 20])
+    expect(await editIn(sound)).toEqual({ count: 1, length: 11_000 - 2112, skip: 2112, rate: 0x10000 })
+    expect(at).toBeCloseTo(12.112)
+    expect(next).toBe(21)
+    // 别的程序照剪辑表读，时间也对得上
+    expect((await (await openSound(sound)).cut(5, 6)).at).toBeCloseTo(4.888)
+  })
+  test.each([0, 500])('从录音的最开头切，照原来写的跳过 %i 个，不多丢', async (edit) => {
+    const { sound, at } = await (await openSound(mp4({ edit }))).cut(0, 20, true)
+    expect(at).toBeCloseTo(0)
+    expect(await editIn(sound)).toMatchObject({ count: 1, skip: edit })
+  })
+  test('给识别用的不写，时间照旧', async () => {
+    const { sound, at } = await (await openSound(mp4())).cut(10, 20)
+    expect(at).toBe(10)
+    expect(await editIn(sound)).toBeNull()
+  })
+})

@@ -273,6 +273,23 @@ describe('有录音', () => {
     expect(audio.s.at).toBe(2)
     expect(player.getState()).toMatchObject({ playing: true, index: 1 })
   })
+  test.each([1, 1.5, 2])('%s 倍速时，一句放到结尾准时停，不会多放到下一句', async (rate) => {
+    const { player, audio, options } = setup()
+    options.rate = rate
+    player.playBook('book', 0, { one: true })
+    await vi.advanceTimersByTimeAsync(0)
+    // 播放器自己往前走，比查看的间隔走得细
+    const began = Date.now()
+    audio.s.at = 0.013
+    const moving = setInterval(() => {
+      if (audio.s.playing) audio.s.at = 0.013 + ((Date.now() - began) / 1000) * rate
+    }, 1)
+    await vi.advanceTimersByTimeAsync(3000)
+    clearInterval(moving)
+    expect(audio.s.playing).toBe(false)
+    expect(audio.s.at).toBeGreaterThanOrEqual(2 - 0.03)
+    expect(audio.s.at).toBeLessThan(2 - 0.02)
+  })
   test('跟读时，读完一句停一停，再读下一句', async () => {
     const { player, audio, options, reach } = setup()
     options.gap = true

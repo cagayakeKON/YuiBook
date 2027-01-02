@@ -1,7 +1,7 @@
-/** 从录音里切出一小段。由 engine 的切分代码实现 */
+/** 从录音里切出一小段。由 engine 的切分代码实现，playing 是切出来直接播放的 */
 interface Cutter {
   /** at 是切出来的第一个音在录音的第几秒。next 是后面从第几秒接着，null 是到头了 */
-  cut(from: number, to: number): Promise<{ sound: Blob; at: number; next: number | null }>
+  cut(from: number, to: number, playing?: boolean): Promise<{ sound: Blob; at: number; next: number | null }>
 }
 export type OpenSound = (file: Blob) => Promise<Cutter>
 /** 一个可以交给播放器的地址。at 是它的开头在录音的第几秒 */
@@ -24,7 +24,7 @@ export function createPieces(file: Blob, open: OpenSound) {
   let closed = false
   async function make(from: number): Promise<Place> {
     cutter ??= open(file)
-    const { sound, at, next } = await (await cutter).cut(Math.max(0, from - BACK), from + AHEAD)
+    const { sound, at, next } = await (await cutter).cut(Math.max(0, from - BACK), from + AHEAD, true)
     const piece = { source: URL.createObjectURL(sound), at, next }
     if (closed) URL.revokeObjectURL(piece.source)
     else ready.push(piece)

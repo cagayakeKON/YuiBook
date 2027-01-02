@@ -4,7 +4,7 @@ import { type ComponentProps, Fragment, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Book, type Chapter, type ChapterBlock, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, fonts, onWebKit, role, typeSize, wordColors } from '../../theme/index.ts'
+import { corner, fonts, onWebKit, role, typeSize, underline, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText } from '../../ui/index.ts'
 import { slotsOf } from './buffer.ts'
 import { Figure, InlineImage } from './Figure.tsx'
@@ -70,14 +70,14 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   '& [data-word]': {
     cursor: 'pointer',
     '&[data-tapped]': { background: role('primary-container'), color: role('on-primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -2px ${role('primary')}`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' },
-    '&[data-saved]': { textDecoration: `underline dotted 1.5px ${role('primary')}`, textUnderlineOffset: '.32em' },
+    '&[data-saved]': { ...underline('dotted', 1.5, role('primary')), textUnderlineOffset: '.32em' },
     '@media (hover: hover)': { '&:hover': { color: role('primary') } },
   },
   // 解析开着的那一句，词按词性上色
   '& [data-open] [data-word]': {
     color: 'var(--word, inherit)',
     ...wordColors(),
-    '&[data-on]': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -3px ${role('primary')}`, textDecoration: 'none' },
+    '&[data-on]': { background: role('primary-container'), borderRadius: corner.joint, boxShadow: `inset 0 -3px ${role('primary')}`, textDecorationLine: 'none' },
     '&[data-saved]:not([data-on])': { textDecorationColor: role('outline-variant') },
   },
   // 选中的是连着的几个词，中间的空格和标点也标上，不断开

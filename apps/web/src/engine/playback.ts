@@ -121,6 +121,8 @@ export function createPlayback(ports: PlaybackPorts) {
   let context = 0
   let ticker: ReturnType<typeof setInterval> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** 这一句快放完了，到点再看一次 */
+  let soon: ReturnType<typeof setTimeout> | undefined
   let onTick: (() => void) | null = null
   /** 播放器里现在是哪个文件 */
   let playing: string | null = null
@@ -208,12 +210,14 @@ export function createPlayback(ports: PlaybackPorts) {
     audible(false)
     clearInterval(ticker)
     clearTimeout(timer)
+    clearTimeout(soon)
     onTick = null
     piece = null
     ports.audio.pause()
   }
   function watch(f: () => void) {
     clearInterval(ticker)
+    clearTimeout(soon)
     onTick = f
     ticker = setInterval(f, TICK)
   }
@@ -338,7 +342,17 @@ export function createPlayback(ports: PlaybackPorts) {
     if (url === null || typeof url === 'string') then(url)
     else whenReady(url, me, then)
   }
-  const reached = (at: number) => ports.audio.ended() || ports.audio.time() >= at - END_MARGIN
+  function reached(at: number): boolean {
+    if (ports.audio.ended()) return true
+    const left = ((at - END_MARGIN - ports.audio.time()) * 1000) / ports.options().rate
+    if (left <= 0) return true
+    // 每隔 TICK 看一次会停晚，倍速时更明显，下一句的头就漏出来了。最后这一点按剩下的时间定好。
+    if (left < TICK) {
+      clearTimeout(soon)
+      soon = setTimeout(() => onTick?.(), Math.ceil(left))
+    }
+    return false
+  }
   function playFrom(url: string, from: number, me: number, onTime: () => void, meta?: Parameters<AudioPlayer['play']>[3]) {
     playing = url
     const bookId = meta?.isClip ? get().clip?.bookId : get().bookId

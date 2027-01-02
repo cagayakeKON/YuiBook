@@ -5,7 +5,7 @@ import { type Book, brief, faceOf, getData, pieces, positionOf, useData, wordDra
 import { editFavoriteDialog } from '../../dialogs.tsx'
 import { paths, useGo } from '../../navigation.ts'
 import { ids } from '../../testids.ts'
-import { ellipsis, radius, role, typeSize } from '../../theme/index.ts'
+import { ellipsis, radius, role, typeSize, underline } from '../../theme/index.ts'
 import { BookText, Button, EmptyLayout, EmptyWords, Pressable, Seal } from '../../ui/index.ts'
 import { useToggleSaved } from '../saving/index.ts'
 import { favorites } from './store.ts'
@@ -37,7 +37,7 @@ const Choice = styled(Pressable)({
   color: 'inherit',
   padding: '0 .06em',
   borderRadius: radius.small,
-  textDecoration: `underline dotted 2px ${role('primary')}`,
+  ...underline('dotted', 2, role('primary')),
   textUnderlineOffset: '.24em',
   '@media (hover: hover)': { '&:hover': { color: role('primary') } },
 })

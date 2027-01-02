@@ -345,7 +345,7 @@ it('整份录音放不了时，断着网也能从本机切一小段来放，时�
   const { player, play, loads, cut, online, media } = inPieces()
   await play(1000)
   expect(loads).toEqual(['blob:a', WORKER, 'blob:piece1'])
-  expect(cut).toHaveBeenCalledExactlyOnceWith(880, 1600)
+  expect(cut).toHaveBeenCalledExactlyOnceWith(880, 1600, true)
   expect(media).toMatchObject({ currentTime: 120, playbackRate: 1.25, paused: false })
   expect(player.time()).toBe(1000)
   // 附近的句子都在这一段里，不用重新切
@@ -412,7 +412,7 @@ it('跳到很远的地方就重新切，旧的那段放掉', async () => {
   const { player, play, cut, revoked } = inPieces()
   await play(1000)
   await play(30)
-  expect(cut).toHaveBeenLastCalledWith(0, 630)
+  expect(cut).toHaveBeenLastCalledWith(0, 630, true)
   expect(player.time()).toBe(30)
   expect(revoked).toHaveBeenCalledWith('blob:piece1')
 })

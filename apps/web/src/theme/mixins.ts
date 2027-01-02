@@ -85,6 +85,8 @@ export const wordColors = (selector = '&'): CSSObject => Object.fromEntries((['n
 export const pickedBar = (ground: string, left = 2): CSSObject => ({ background: `linear-gradient(${role('primary')} 0 0) ${left}px 50%/3px calc(100% - 26px) no-repeat, ${ground}` })
 /** 点击范围比看得见的大，手指按得准。并排挨着的只往上下放大，写 x = 0 */
 export const hitArea = (y: number, x = y): CSSObject => ({ '&::after': { content: '""', position: 'absolute', inset: `${-y}px ${-x}px` } })
+/** 下划线。一定要分开写：Safari 26.2 以前不认写在 text-decoration 一行里的虚线、粗细和颜色，会把整行丢掉 */
+export const underline = (style: 'solid' | 'dotted', thickness: number, color = 'currentColor') => ({ textDecorationLine: 'underline', textDecorationStyle: style, textDecorationThickness: `${thickness}px`, textDecorationColor: color }) as const
 /** 只给 iPad 和 iPhone 的内核用的样式。只有它认得这一条 */
 export const onWebKit = '@supports (-webkit-nbsp-mode: space)'
 

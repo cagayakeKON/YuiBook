@@ -28,6 +28,9 @@ const need = (box: Box | undefined): Box => {
   return box
 }
 
+/** 苹果的播放器看不到写明的，就当作开头有这么多采样是压缩时补的，自己丢掉（Apple TN2258） */
+const PRIMING = 2112
+
 /** 目录可能在开头，也可能在最后。只读每一块的开头，直到找到它 */
 async function directory(file: Blob): Promise<DataView> {
   for (let at = 0; at + 8 <= file.size; ) {
@@ -101,7 +104,7 @@ export async function openMp4(file: Blob): Promise<Cutter> {
   }
 
   return {
-    async cut(from, to) {
+    async cut(from, to, playing = false) {
       const [first, last] = [blockAt(from), blockAt(to)]
       /** 挨着的一起读，隔得远的分开读 */
       const runs: { at: number; to: number; sizes: { at: number; size: number }[] }[] = []
@@ -130,7 +133,16 @@ export async function openMp4(file: Blob): Promise<Cutter> {
         }
       }
       const lengths = sizes.map((_, i) => spans[lastUpTo(firsts, first + i)]?.each ?? 1024)
-      return { sound: new Blob([smallFile({ scale, format, sizes, lengths }), data], { type: 'audio/mp4' }), at: timeOf(first), next: last < count - 1 ? timeOf(last + 1) : null }
+      // 写明的和它会猜的一样多，看不看得懂剪辑表的播放器都从同一处开始。最开头的照原文件写的来，不多丢。
+      const skip = !playing
+        ? undefined
+        : first
+          ? Math.min(
+              PRIMING,
+              lengths.reduce((sum, n) => sum + n, 0),
+            )
+          : Math.max(0, Math.round(-shift * scale))
+      return { sound: new Blob([smallFile({ scale, format, sizes, lengths, skip }), data], { type: 'audio/mp4' }), at: timeOf(first) + (skip ?? 0) / scale, next: last < count - 1 ? timeOf(last + 1) : null }
     },
   }
 }
@@ -155,8 +167,10 @@ function box(name: string, ...parts: Uint8Array<ArrayBuffer>[]): Uint8Array<Arra
 /** 不缩放、不旋转 */
 const MATRIX = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000]
 /** 只有一条声音的 MP4 开头，后面直接接上声音 */
-function smallFile({ scale, format, sizes, lengths }: { scale: number; format: Uint8Array<ArrayBuffer>; sizes: number[]; lengths: number[] }): Uint8Array<ArrayBuffer> {
+function smallFile({ scale, format, sizes, lengths, skip }: { scale: number; format: Uint8Array<ArrayBuffer>; sizes: number[]; lengths: number[]; skip?: number | undefined }): Uint8Array<ArrayBuffer> {
   const total = lengths.reduce((sum, n) => sum + n, 0)
+  const heard = total - (skip ?? 0)
+  const edit = skip === undefined ? [] : [box('edts', box('elst', u32(0, 1, heard, skip, 0x10000)))]
   /** 一样长的连着的几块写成一项 */
   const stts: number[] = []
   for (const each of lengths) {
@@ -166,8 +180,8 @@ function smallFile({ scale, format, sizes, lengths }: { scale: number; format: U
   const build = (at: number) => {
     const table = box('stbl', box('stsd', format), box('stts', u32(0, stts.length / 2, ...stts)), box('stsc', u32(0, 1, 1, sizes.length, 1)), box('stsz', u32(0, 0, sizes.length), u32(...sizes)), box('stco', u32(0, 1, at)))
     const media = box('mdia', box('mdhd', u32(0, 0, 0, scale, total, 0x55c40000)), box('hdlr', u32(0, 0), letters('soun'), u32(0, 0, 0), new Uint8Array(1)), box('minf', box('smhd', u32(0, 0)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), table))
-    const track = box('trak', box('tkhd', u32(7, 0, 0, 1, 0, total, 0, 0, 0, 0x01000000, ...MATRIX, 0, 0)), media)
-    const movie = box('moov', box('mvhd', u32(0, 0, 0, scale, total, 0x10000, 0x01000000, 0, 0, ...MATRIX, 0, 0, 0, 0, 0, 0, 2)), track)
+    const track = box('trak', box('tkhd', u32(7, 0, 0, 1, 0, heard, 0, 0, 0, 0x01000000, ...MATRIX, 0, 0)), ...edit, media)
+    const movie = box('moov', box('mvhd', u32(0, 0, 0, scale, heard, 0x10000, 0x01000000, 0, 0, ...MATRIX, 0, 0, 0, 0, 0, 0, 2)), track)
     const start = box('ftyp', letters('M4A '), u32(0), letters('M4A isomiso2'))
     const out = new Uint8Array(start.length + movie.length + 8)
     out.set(start)

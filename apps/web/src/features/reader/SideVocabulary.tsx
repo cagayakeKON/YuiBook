@@ -3,7 +3,7 @@ import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setWordColumns, useWordColumns, type WordColumns } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
-import { corner, role } from '../../theme/index.ts'
+import { corner, role, underline } from '../../theme/index.ts'
 import { Icon, Pressable } from '../../ui/index.ts'
 import { cell, hovered, PICKED, RULE, size } from './look.ts'
 import { type CellParts, Cells, type useEntries, type VocabularyProps } from './words.tsx'
@@ -50,7 +50,7 @@ const Line = styled('li')(cell, hovered, {
   '& > .sound': { top: 'calc(50% - max(38px,var(--key)) / 2)', right: 0 },
   '& > .acts': { top: 'calc(50% - max(38px,var(--key)) / 2)', right: 'var(--key)' },
   '& .kept': { top: 'calc(50% - 9px)', right: 'calc(var(--key) * 1.5 - 9px)' },
-  '&[data-on] .lemma': { textDecoration: `underline 1.5px`, textUnderlineOffset: 4 },
+  '&[data-on] .lemma': { ...underline('solid', 1.5), textUnderlineOffset: 4 },
   '& .meaning': { display: 'block', fontSize: size(14.5), lineHeight: 1.48 },
   '& .fine': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', marginTop: 2, '&:empty': { display: 'none' } },
   // 音标写在下面的语言，标签跟在意思后面，变形写在下一行
@@ -73,7 +73,7 @@ const Cell = styled('li')(cell, hovered, {
   '& .head [data-tinted]': { marginBottom: 3 },
   '&[data-below] .head': { alignItems: 'flex-start', alignContent: 'flex-start', '& [data-tinted]': { marginTop: 2 } },
   '& .name': { minWidth: 0, maxWidth: '100%' },
-  '&[data-on] .lemma': { textDecoration: 'underline 1.5px', textUnderlineOffset: 4 },
+  '&[data-on] .lemma': { ...underline('solid', 1.5), textUnderlineOffset: 4 },
   '& .meaning': { overflowWrap: 'anywhere', lineHeight: 1.47 },
   // 意思和书里的写法各起一行；最后空出两个按钮的宽，写到右下角之前就换行，选中时按钮不压住字
   '& .gloss': { display: 'block', '& .form::before': { content: '"\\A"', whiteSpace: 'pre' }, '& > .meaning:empty + .form::before': { content: 'none' }, '&::after': { content: '""', display: 'inline-block', width: 'calc(var(--key) * 2 - 12px)', height: 1 } },

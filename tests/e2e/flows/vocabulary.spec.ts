@@ -78,6 +78,7 @@ test('书签在格子里存、在格子里取消；放开以后，收藏过的�
   await save.click()
   await expect(save).toHaveAttribute('aria-pressed', 'true')
   await expect(reader.word(LINE, 2)).toHaveAttribute('data-saved', 'true')
+  await expect(reader.word(LINE, 2)).toHaveCSS('text-decoration-thickness', '1.5px')
   await reader.tapCell(cell)
   await expect(save).toHaveCount(0)
   await expect(cell.locator('.kept')).toBeVisible()

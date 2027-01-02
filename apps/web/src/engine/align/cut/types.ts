@@ -1,7 +1,10 @@
 /** 一个录音文件。切的时候只搬动里面现成的小块，不解码也不重新压缩，所以不用把整个文件读进内存 */
 export interface Cutter {
-  /** 切出第 from 秒到第 to 秒。at 是切出来的第一个音真正在录音的第几秒。next 是后面从第几秒接着切，null 是到头了 */
-  cut(from: number, to: number): Promise<{ sound: Blob; at: number; next: number | null }>
+  /**
+   * 切出第 from 秒到第 to 秒。at 是切出来的第一个音真正在录音的第几秒。next 是后面从第几秒接着切，null 是到头了。
+   * playing 是切出来直接交给播放器的，要写明开头跳过多少
+   */
+  cut(from: number, to: number, playing?: boolean): Promise<{ sound: Blob; at: number; next: number | null }>
 }
 /** 读文件的一小段 */
 export async function read(file: Blob, from: number, to: number): Promise<DataView<ArrayBuffer>> {
