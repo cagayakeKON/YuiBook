@@ -180,6 +180,23 @@ describe('切出来直接播放的 M4B', () => {
     const v = new DataView(all.buffer, at + 4)
     return { count: v.getUint32(4), length: v.getUint32(8), skip: v.getInt32(12), rate: v.getUint32(16) }
   }
+  /** 补白标记：管哪几块声音，解码时要往前多读几块 */
+  const rollIn = async (b: Blob) => {
+    const all = await bytes(b)
+    const text = new TextDecoder('latin1').decode(all)
+    const [group, map] = [text.indexOf('sgpd'), text.indexOf('sbgp')]
+    if (group < 0 || map < 0) return null
+    const [g, m] = [new DataView(all.buffer, group - 4), new DataView(all.buffer, map - 4)]
+    const kind = (v: DataView) => String.fromCharCode(...[12, 13, 14, 15].map((i) => v.getUint8(i)))
+    return { kinds: [kind(g), kind(m)], version: g.getUint8(8), length: g.getUint32(16), groups: g.getUint32(20), distance: g.getInt16(24), sizes: [g.getUint32(0), m.getUint32(0)], runs: m.getUint32(16), blocks: m.getUint32(20), uses: m.getUint32(24) }
+  }
+  test.each([
+    ['中间', 10, 20, 11],
+    ['最开头', 0, 20, 21],
+  ])('从%s切的都带上补白标记。只写剪辑表不带它，iOS 18 又自己多丢 2112 个，每句少 48 毫秒', async (_, from, to, blocks) => {
+    const { sound } = await (await openSound(mp4())).cut(from, to, true)
+    expect(await rollIn(sound)).toEqual({ kinds: ['roll', 'roll'], version: 1, length: 2, groups: 1, distance: -1, sizes: [26, 28], runs: 1, blocks, uses: 1 })
+  })
   test('写明开头跳过 2112 个采样，时间也跟着算。不写的话苹果的播放器会自己丢掉这些，每句都少一点开头', async () => {
     const { sound, at, next } = await (await openSound(mp4())).cut(10, 20, true)
     expect((await blocksIn(sound)).slice(0, 2)).toEqual([10, 20])
@@ -189,7 +206,7 @@ describe('切出来直接播放的 M4B', () => {
     // 别的程序照剪辑表读，时间也对得上
     expect((await (await openSound(sound)).cut(5, 6)).at).toBeCloseTo(4.888)
   })
-  test.each([0, 500])('从录音的最开头切，照原来写的跳过 %i 个，不多丢', async (edit) => {
+  test.each([0, 500, 1000])('从录音的最开头切，照原来写的跳过 %i 个，不多丢', async (edit) => {
     const { sound, at } = await (await openSound(mp4({ edit }))).cut(0, 20, true)
     expect(at).toBeCloseTo(0)
     expect(await editIn(sound)).toMatchObject({ count: 1, skip: edit })
@@ -198,5 +215,6 @@ describe('切出来直接播放的 M4B', () => {
     const { sound, at } = await (await openSound(mp4())).cut(10, 20)
     expect(at).toBe(10)
     expect(await editIn(sound)).toBeNull()
+    expect(await rollIn(sound)).toBeNull()
   })
 })

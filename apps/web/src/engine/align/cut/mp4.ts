@@ -30,6 +30,8 @@ const need = (box: Box | undefined): Box => {
 
 /** 苹果的播放器看不到写明的，就当作开头有这么多采样是压缩时补的，自己丢掉（Apple TN2258） */
 const PRIMING = 2112
+/** 补白标记。光写剪辑表不够：没有它，苹果跳过写明的以后，又自己丢掉 2112 个（iOS 18 真机量过） */
+const rollFor = (count: number) => [box('sgpd', u32(1 << 24), letters('roll'), u32(2, 1), Uint8Array.of(0xff, 0xff)), box('sbgp', u32(0), letters('roll'), u32(1, count, 1))]
 
 /** 目录可能在开头，也可能在最后。只读每一块的开头，直到找到它 */
 async function directory(file: Blob): Promise<DataView> {
@@ -105,7 +107,8 @@ export async function openMp4(file: Blob): Promise<Cutter> {
 
   return {
     async cut(from, to, playing = false) {
-      const [first, last] = [blockAt(from), blockAt(to)]
+      // 直接播放的从头切时，补白那几块也要带上，不然会从后面一点开始
+      const [first, last] = [playing && from <= 0 ? 0 : blockAt(from), blockAt(to)]
       /** 挨着的一起读，隔得远的分开读 */
       const runs: { at: number; to: number; sizes: { at: number; size: number }[] }[] = []
       for (let g = lastUpTo(firstOf, first); g < groups && (firstOf[g] as number) <= last; g++) {
@@ -133,7 +136,7 @@ export async function openMp4(file: Blob): Promise<Cutter> {
         }
       }
       const lengths = sizes.map((_, i) => spans[lastUpTo(firsts, first + i)]?.each ?? 1024)
-      // 写明的和它会猜的一样多，看不看得懂剪辑表的播放器都从同一处开始。最开头的照原文件写的来，不多丢。
+      // 写明的和它会猜的一样多，看不看得懂的播放器都从同一处开始。最开头的照原文件写的来，不多丢。
       const skip = !playing
         ? undefined
         : first
@@ -171,6 +174,7 @@ function smallFile({ scale, format, sizes, lengths, skip }: { scale: number; for
   const total = lengths.reduce((sum, n) => sum + n, 0)
   const heard = total - (skip ?? 0)
   const edit = skip === undefined ? [] : [box('edts', box('elst', u32(0, 1, heard, skip, 0x10000)))]
+  const roll = skip === undefined ? [] : rollFor(sizes.length)
   /** 一样长的连着的几块写成一项 */
   const stts: number[] = []
   for (const each of lengths) {
@@ -178,7 +182,7 @@ function smallFile({ scale, format, sizes, lengths, skip }: { scale: number; for
     else stts.push(1, each)
   }
   const build = (at: number) => {
-    const table = box('stbl', box('stsd', format), box('stts', u32(0, stts.length / 2, ...stts)), box('stsc', u32(0, 1, 1, sizes.length, 1)), box('stsz', u32(0, 0, sizes.length), u32(...sizes)), box('stco', u32(0, 1, at)))
+    const table = box('stbl', box('stsd', format), box('stts', u32(0, stts.length / 2, ...stts)), box('stsc', u32(0, 1, 1, sizes.length, 1)), box('stsz', u32(0, 0, sizes.length), u32(...sizes)), box('stco', u32(0, 1, at)), ...roll)
     const media = box('mdia', box('mdhd', u32(0, 0, 0, scale, total, 0x55c40000)), box('hdlr', u32(0, 0), letters('soun'), u32(0, 0, 0), new Uint8Array(1)), box('minf', box('smhd', u32(0, 0)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), table))
     const track = box('trak', box('tkhd', u32(7, 0, 0, 1, 0, heard, 0, 0, 0, 0x01000000, ...MATRIX, 0, 0)), ...edit, media)
     const movie = box('moov', box('mvhd', u32(0, 0, 0, scale, heard, 0x10000, 0x01000000, 0, 0, ...MATRIX, 0, 0, 0, 0, 0, 0, 2)), track)

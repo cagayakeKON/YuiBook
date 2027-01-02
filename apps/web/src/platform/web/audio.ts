@@ -1,6 +1,7 @@
 import { report } from '../../diagnostics.ts'
 import { attempt, background, fallback, handleFailure } from '../../errors.ts'
 import type { AudioPlayer } from '../types.ts'
+import { deviceKind } from './device.ts'
 import { createPieces, type OpenSound, type Place } from './pieces.ts'
 
 const optional = { area: 'player', code: 'app.capability', level: 'warning', recovering: true } as const
@@ -27,6 +28,13 @@ interface Route {
   /** 试过放不了的 */
   refused: Set<(typeof WAYS)[number]>
 }
+/**
+ * 苹果设备在已经载入的声音里跳过去，或者停下再接着放，正好 1 倍速时开头少 120 到 270 毫秒（iOS 18 真机量过）。
+ * 重新载入的不少，倍速差一点点的也不少。
+ */
+const clips = () => ['ipad', 'iphone'].includes(deviceKind())
+/** 不能重新载入的，1 倍速改用这个 */
+const NEARLY_ONE = 1.001
 const unsupported = (error: unknown) => error instanceof DOMException && error.name === 'NotSupportedError'
 
 /** 全应用只有一个播放器，不会两个声音叠在一起 */
@@ -67,12 +75,17 @@ export function createAudio(local?: (url: string) => Blob | undefined, online?: 
   })
   /** 放到录音的第几秒 */
   const time = () => aim ?? now.at + el.currentTime
+  /** 在这台设备上，重新载入很快。边下边听的要再等一次网络 */
+  const near = (place: Place) => place.source.startsWith('blob:') || place.source === route?.path
+  /** 这次要不要重新载入。锁屏时换文件可能接不上，照旧直接跳 */
+  const afresh = (place: Place) => near(place) && clips() && !globalThis.document?.hidden
+  const pace = () => (speed === 1 && clips() && !near(now) ? NEARLY_ONE : speed)
   /** 换成这个地址。已经是它、也没有出错的，留着读好的部分 */
-  function point(place: Place) {
+  function point(place: Place, again = false) {
     now = place
     ahead = undefined
     const { href, origin, protocol } = new URL(place.source, location.href)
-    if (el.src !== href || el.error) {
+    if (again || el.src !== href || el.error) {
       const away = /^https?:$/.test(protocol) && origin !== location.origin ? 'use-credentials' : null
       if (el.crossOrigin !== away) el.crossOrigin = away
       el.src = place.source
@@ -96,8 +109,8 @@ export function createAudio(local?: (url: string) => Blob | undefined, online?: 
     if (Math.abs(el.currentTime - at) > SAME) el.currentTime = at
   }
   async function start(place: Place, from: number) {
-    point(place)
-    el.playbackRate = speed
+    point(place, afresh(place))
+    el.playbackRate = pace()
     aim = from
     land()
     const mine = turn
@@ -106,7 +119,14 @@ export function createAudio(local?: (url: string) => Blob | undefined, online?: 
     aim = null
     // 有的浏览器刚读进来时定位不算数，出声以后再看一次。
     if (Math.abs(time() - from) > 0.5) el.currentTime = Math.max(0, from - now.at)
-    el.playbackRate = speed
+    el.playbackRate = pace()
+  }
+  /** 不是新点的，接着放 */
+  function carry(go: () => Promise<void>) {
+    const mine = ++turn
+    void attempt(go, { area: 'player', code: 'playback.failed', level: 'error', visible: true }).then((result) => {
+      if (!result.ok && mine === turn && !el.error) notify(result.error)
+    })
   }
   /** 声音要等一会儿才有的，先放一段无声的占住播放器 */
   function quiet() {
@@ -279,11 +299,9 @@ export function createAudio(local?: (url: string) => Blob | undefined, online?: 
         void cross()
         return
       }
+      if (afresh(now)) return carry(() => start(now, time()))
       land()
-      const mine = ++turn
-      void attempt(() => el.play(), { area: 'player', code: 'playback.failed', level: 'error', visible: true }).then((result) => {
-        if (!result.ok && mine === turn && !el.error) notify(result.error)
-      })
+      carry(() => el.play())
     },
     pause() {
       turn++
@@ -295,11 +313,13 @@ export function createAudio(local?: (url: string) => Blob | undefined, online?: 
     seek(at) {
       aim = at
       // 正在换下一段的，换好了再去
-      if (phase !== 'crossing') land()
+      if (phase === 'crossing') return
+      if (phase === 'idle' && !el.paused && afresh(now)) carry(() => start(now, at))
+      else land()
     },
     setRate(rate) {
       speed = rate
-      el.playbackRate = rate
+      el.playbackRate = pace()
     },
     time,
     ended: () => el.ended && typeof now.next !== 'number',
