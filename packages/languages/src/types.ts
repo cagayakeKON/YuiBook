@@ -50,6 +50,10 @@ export interface Language {
     notes: string
     /** 读音怎么写，英语写 */
     reading: string
+    /** 哪些字算一个词，英语写。AI 重新切词时照这个切，和分词的切法才一致 */
+    cutting: string
+    /** 紧跟在动词、形容词后面的这几个字，是不是它的词尾，不算另一个词。before 是再前面那一截。助动词不用问 */
+    attached?(text: string, before: string): boolean
     /** 选模型时拿来试的一句 */
     trial: string
     /** 译文里混着一整段没有翻译的原文 */

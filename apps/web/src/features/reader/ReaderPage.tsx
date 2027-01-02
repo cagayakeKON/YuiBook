@@ -42,7 +42,7 @@ import { useBookmarks, useMarked } from './useBookmarks.ts'
 import { useElsewhere } from './useElsewhere.ts'
 import { useKeepFocus } from './useKeepFocus.ts'
 import { type Position, usePages } from './usePages.ts'
-import { useEnded, useFollow, useProgress, useReadingInput } from './useReading.ts'
+import { useEnded, useFollow, useProgress, useReadingInput, useRecut } from './useReading.ts'
 import { useRuns } from './useRuns.ts'
 import { useScroll } from './useScroll.ts'
 import { useFontsVersion, useKeyboardInset, useViewport } from './useViewport.ts'
@@ -277,6 +277,7 @@ function Reader({ book, first }: { book: Book; first: Chapter }) {
   // 不盖住下面那一行翻页的按钮
   useToastLift(!bottomSheet && hasFoot(layout))
   useProgress(book)
+  useRecut(book.id)
   const { on, aside, reading } = useFollow(book, side, position, playing)
   // 正在读印在插图里的字这类原文没有的内容：没有句子可以标，说一声
   useEffect(() => {

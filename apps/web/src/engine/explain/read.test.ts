@@ -184,6 +184,129 @@ describe('AI 说原形错了的', () => {
   })
 })
 
+describe('AI 说切错了地方的', () => {
+  const KUCHI = lineOf('c001-0013', 'もう/ADV くちき/ADJ//くちい か/PART ない/ADJ 。/PUNCT')
+  const piece = (t: string, l: string, k: string, p: string, m: string, spoken = false) => ({ t, r: t, l, k, p, m, spoken })
+  const GOOD = [piece('くち', '口', 'くち', 'NOUN', '嘴'), piece('きかない', '利く', 'きく', 'VERB', '说话')]
+  const read = (words: object[], { from = 2, to = 4, line = KUCHI }: { from?: number; to?: number; line?: typeof KUCHI } = {}) =>
+    readExplained(
+      answerTo(explainPrompt({ ...batch, lines: [line] }).user, () => ({ recuts: [{ from, to, words }] as never })),
+      [line],
+      'ja',
+    )[0]?.explained
+  const good = [
+    {
+      at: [2, 8],
+      words: [
+        { at: [2, 4], lemma: '口', lemmaReading: 'くち', pos: 'NOUN', meaning: '嘴' },
+        { at: [4, 8], lemma: '利く', lemmaReading: 'きく', pos: 'VERB', meaning: '说话' },
+      ],
+    },
+  ]
+  test('照新的切法收下，原来的词不用再补查意思', () => {
+    const found = read(GOOD)
+    expect(found?.recuts).toEqual(good)
+    expect(found && missingWords(KUCHI, { ...found, words: found.words.filter((w) => w.at[0] === 0) })).toEqual([])
+  })
+  test('只留真的变了的一段，前后切得一样的不算', () => {
+    expect(read([piece('もう', 'もう', '', 'ADV', '已经'), ...GOOD], { from: 1 })?.recuts).toEqual(good)
+    expect(read([piece('くちき', 'くちい', '', 'ADJ', '饱'), piece('か', 'か', '', 'PART', ''), piece('ない', 'ない', '', 'ADJ', '没有')])?.recuts).toBeUndefined()
+  })
+  test.each([
+    ['少了字', [GOOD[0]]],
+    ['多了字', [...GOOD, piece('よ', 'よ', '', 'PART', '')]],
+    ['改了字', [piece('口', '口', 'くち', 'NOUN', '嘴'), GOOD[1]]],
+    ['带着标点', [GOOD[0], piece('きかない。', '利く', 'きく', 'VERB', '说话')]],
+    ['实词没有意思', [GOOD[0], piece('きかない', '利く', 'きく', 'VERB', '')]],
+    ['没有写词', []],
+  ])('%s的，整段都不信', (_, words) => {
+    expect(read(words as object[])?.recuts).toBeUndefined()
+  })
+  test('编号对不上、切断书上印的注音、动到用户改过的词，都不信', () => {
+    expect(read(GOOD, { from: 4, to: 2 })?.recuts).toBeUndefined()
+    expect(read(GOOD, { from: 2, to: 99 })?.recuts).toBeUndefined()
+    expect(read(GOOD, { line: { ...KUCHI, ruby: [[3, 5]] } })?.recuts).toBeUndefined()
+    expect(read(GOOD, { line: { ...KUCHI, ruby: [[2, 4]] } })?.recuts).toEqual(good)
+    expect(read(GOOD, { line: { ...KUCHI, words: KUCHI.words.map((w, i) => (i === 1 ? { ...w, overrides: { reading: true as const } } : w)) } })?.recuts).toBeUndefined()
+  })
+  test('原形对不上的写书里的样子、不写词性；说明是口误的才收；助词可以没有意思', () => {
+    const line = lineOf('c001-0014', '高校生 はらいたい/VERB//はらう')
+    const cut = (spoken: boolean) => read([piece('は', 'は', '', 'ADP', ''), piece('らいたい', 'だいたい', 'だいたい', 'ADV', '大概', spoken)], { from: 2, to: 2, line })?.recuts?.[0]?.words
+    expect(cut(true)).toEqual([
+      { at: [3, 4], lemma: 'は', pos: 'ADP', meaning: '' },
+      { at: [4, 8], lemma: 'だいたい', pos: 'ADV', meaning: '大概' },
+    ])
+    expect(cut(false)?.[1]).toEqual({ at: [4, 8], lemma: 'らいたい', pos: 'X', meaning: '大概' })
+  })
+  test('夹在中间、位置没变的词：不算重切，意思收下，认错的原形照认错的规则改', () => {
+    const line = lineOf('c001-0015', 'くちき/ADJ//くちい か/PART ない/ADJ 辛い/ADJ/からい にゃ/VERB//にゅう あ/PART')
+    const found = read([...GOOD, piece('辛い', '辛い', 'つらい', 'ADJ', '难受'), piece('にゃあ', 'にゃあ', '', 'INTJ', '喵')], { from: 1, to: 6, line })
+    expect(found?.recuts?.map((r) => r.at)).toEqual([
+      [0, 6],
+      [8, 11],
+    ])
+    expect(found?.words.filter((w) => w.at[0] === 6)).toEqual([{ at: [6, 8], meaning: 'ja的「辛い」' }])
+    expect(found?.fixes).toEqual([{ at: [6, 8], lemma: '辛い', reading: 'つらい', pos: 'ADJ' }])
+    // 平时那一栏没有写的，用重切里写的
+    const quiet = readExplained(
+      answerTo(explainPrompt({ ...batch, lines: [line] }).user, () => ({ words: { 辛い: '' }, recuts: [{ from: 1, to: 4, words: [...GOOD, piece('辛い', '辛い', 'からい', 'ADJ', '辣')] }] as never })),
+      [line],
+      'ja',
+    )[0]?.explained
+    expect(quiet?.words.filter((w) => w.at[0] === 6)).toEqual([{ at: [6, 8], meaning: '辣' }])
+    expect(quiet?.fixes).toBeUndefined()
+  })
+  test('同一个词只是写法不同，不当成认错了', () => {
+    const line = lineOf('c001-0016', 'くち/NOUN くちき/ADJ//くちい か/PART ない/ADJ')
+    const found = read([piece('くち', '口', 'くち', 'NOUN', '嘴'), ...GOOD], { from: 1, to: 4, line })
+    expect(found?.recuts?.map((r) => r.at)).toEqual([[2, 8]])
+    expect(found?.fixes).toBeUndefined()
+  })
+  test('用户改过的词、印着的注音只挡住自己那一小段', () => {
+    const line = lineOf('c001-0017', 'くちき/ADJ//くちい か/PART ない/ADJ 雨/NOUN にゃ/VERB//にゅう あ/PART')
+    const words = [...GOOD, piece('雨', '雨', 'あめ', 'NOUN', '雨'), piece('にゃあ', 'にゃあ', '', 'INTJ', '喵')]
+    const mine = { ...line, words: line.words.map((w, i) => (i === 0 ? { ...w, overrides: { lemma: true as const } } : w)) }
+    expect(read(words, { from: 1, to: 6, line: mine })?.recuts?.map((r) => r.at)).toEqual([[7, 10]])
+    expect(read(words, { from: 1, to: 6, line: { ...line, ruby: [[1, 3]] } })?.recuts?.map((r) => r.at)).toEqual([[7, 10]])
+    // 原来就从注音中间切开的，不怪新的切法
+    expect(read(words, { from: 1, to: 6, line: { ...line, ruby: [[5, 7]] } })?.recuts?.map((r) => r.at)).toEqual([
+      [0, 6],
+      [7, 10],
+    ])
+  })
+  test.each([
+    ['行かない', [piece('行か', '行く', 'いく', 'VERB', '去'), piece('ない', 'ない', '', 'AUX', '')]],
+    ['食べて', [piece('食べ', '食べる', 'たべる', 'VERB', '吃'), piece('て', 'て', '', 'PART', '')]],
+    ['降っている', [piece('降っ', '降る', 'ふる', 'VERB', '下'), piece('て', 'て', '', 'PART', ''), piece('いる', 'いる', '', 'VERB', '正在')]],
+    ['寒かった', [piece('寒かっ', '寒い', 'さむい', 'ADJ', '冷'), piece('た', 'た', '', 'AUX', '')]],
+  ])('本来切对的「%s」，只是把词尾拆下来的，不收', (text, words) => {
+    const line = lineOf('c001-0018', `${text}/${text === '寒かった' ? 'ADJ' : 'VERB'}`)
+    expect(read(words, { from: 1, to: 1, line })?.recuts).toBeUndefined()
+  })
+  test('动词后面粘着的是别的词，拆得开', () => {
+    const line = lineOf('c001-0019', 'とおいてっちゃう/VERB//とおい')
+    expect(read([piece('と', 'と', '', 'PART', ''), piece('おいてっちゃう', '置いてく', 'おいてく', 'VERB', '丢下')], { from: 1, to: 1, line })?.recuts).toHaveLength(1)
+    const noun = lineOf('c001-0020', 'いくよ/VERB//いくよ')
+    expect(read([piece('いく', '行く', 'いく', 'VERB', '去'), piece('よ', 'よ', '', 'PART', '')], { from: 1, to: 1, line: noun })?.recuts).toHaveLength(1)
+  })
+  test('用户写过意思的词挡住了重切，里面缺的词照样要补', () => {
+    const found = read(GOOD)
+    if (!found) throw new Error('没有读出来')
+    const none = { ...found, words: found.words.filter((w) => w.at[0] === 0) }
+    const mine = { ...KUCHI, words: KUCHI.words.map((w, i) => (i === 1 ? { ...w, meaning: '我写的' } : w)) }
+    expect(missingWords(KUCHI, none)).toEqual([])
+    expect(missingWords(mine, none)).toContain(3)
+  })
+  test('提示词写明这种语言怎么算一个词；只补词义时不问', () => {
+    const whole = explainPrompt({ ...batch, lines: [KUCHI] })
+    expect(whole.system).toContain('- recuts:')
+    expect(whole.system).toContain('行かない')
+    const some = explainPrompt({ ...batch, lines: [KUCHI], only: [new Set([0])] })
+    expect(some.system).not.toContain('- recuts:')
+    expect(some.format?.schema).not.toHaveProperty('properties.sentences.items.properties.recuts')
+  })
+})
+
 describe('读回答', () => {
   test('编号换成位置，同一个词在三句里是三个意思', () => {
     const found = readExplained(reply, lines, 'ja')

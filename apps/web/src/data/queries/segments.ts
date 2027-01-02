@@ -37,6 +37,32 @@ export function tailFrom(texts: string[]): number {
   return n
 }
 
+/**
+ * 重新切过词的一句，段末哪几个字连着走：[从, 到)，照原来的切法算，最后一行才不会重新换行。
+ * 原来怎么连见 tailFrom；末尾不到三个字时，前一个词最后两个字另外连着。
+ */
+export function heldIn(s: Line & { marks: readonly TextMark[] }, look: { show: boolean; lang: Language }): [number, number][] {
+  const all = pieces(s)
+  const cut = tailFrom(all.map((p) => p.text))
+  const from = all.slice(0, cut).reduce((n, p) => n + p.text.length, 0)
+  const held: [number, number][] = from < s.text.length ? [[from, s.text.length]] : []
+  const before = all[cut - 1]
+  const end = before?.word && s.text.length - from < 3 ? printed(before.text, from - before.text.length, s.marks, { show: look.show, reading: look.lang.readingAbove ? before.word.reading : undefined, lang: look.lang }).at(-1) : undefined
+  return end && !end.image && !end.em && !end.ruby && end.text.length > 2 ? [[from - 2, from], ...held] : held
+}
+/** 几截连着的东西，夹在同一段 held 里面的放在一起 */
+export function heldGroups<T extends { from: number; to: number }>(list: readonly T[], held: readonly (readonly [number, number])[]): { held: boolean; items: T[] }[] {
+  const groups: { held: boolean; items: T[] }[] = []
+  for (const it of list) {
+    const last = groups.at(-1)
+    if (last && held.some(([a, b]) => a < it.from && it.from < b)) {
+      last.items.push(it)
+      last.held = true
+    } else groups.push({ held: held.some(([a, b]) => a <= it.from && it.to <= b), items: [it] })
+  }
+  return groups
+}
+
 /** 逐词对照的一格。word 是 null 的，是没有解释的字，例如英语的 the、it，单独放，不算进旁边那个词里 */
 export interface GlossCell {
   word: Word | null

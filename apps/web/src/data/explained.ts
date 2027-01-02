@@ -1,4 +1,4 @@
-import { type Explained, isFunctionWord, type Piece, type TextSentence, type TextWord, updatePieceTokens, type Word, type WordFix } from '@yuibook/shared'
+import { type Explained, isFunctionWord, type Piece, type Recut, type TextSentence, type TextWord, updatePieceTokens, type Word, type WordFix } from '@yuibook/shared'
 
 /**
  * 一句解释得怎样了：
@@ -15,14 +15,14 @@ export const phraseOf = (s: Pick<Piece, 'phrases'>, w: Pick<Word, 'at'>) => s.ph
 export const unexplainedWords = (s: Pick<Piece, 'text' | 'words' | 'phrases'>): Word[] => s.words.filter((w) => !w.meaning && !isFunctionWord(w) && hasLetters(s.text.slice(...w.at)) && !phraseOf(s, w))
 
 /** 新旧边界交错时，只有包含手改读音、原形等的那组词沿用原来的切法。 */
-function boundaries(old: Word[], fresh: TextWord[]): TextWord[] {
+export function boundaries<T extends TextWord>(old: Word[], fresh: T[]): (T | Word)[] {
   if (!old.some((w) => w.overrides)) return fresh
   const ranges = new Set(fresh.map((w) => w.at.join()))
-  const fixed = new Set<TextWord>(old.filter((w) => w.overrides && !ranges.has(w.at.join())))
+  const fixed = new Set<T | Word>(old.filter((w) => w.overrides && !ranges.has(w.at.join())))
   if (!fixed.size) return fresh
-  const previous = new Set<TextWord>(old)
+  const previous = new Set<T | Word>(old)
   const all = [...old, ...fresh].sort((a, b) => a.at[0] - b.at[0])
-  const words: TextWord[] = []
+  const words: (T | Word)[] = []
   for (let i = 0; i < all.length; ) {
     const start = i
     let end = all[i]?.at[1] ?? 0
@@ -124,7 +124,9 @@ export function editLanguages(sources: Piece[], active: string, make: (native: s
 export interface Filled extends Piece {
   /** AI 指出认错的词 */
   fixes?: WordFix[]
-  /** 分词原来的结果。AI 换过原形时才有，重新解释时送去的是它 */
+  /** AI 重新切过的几段 */
+  recuts?: Recut[]
+  /** 填进解释以前的词：分词原来的结果，只带着用户自己写的。有解释的才有，重新解释时送去的是它 */
   cut?: Word[]
 }
 /**
@@ -140,6 +142,20 @@ function corrected(w: Word, text: string, { lemma, reading, pos }: WordFix): Wor
   if (lemma === w.lemma) return { ...w, ...said }
   return { ...rest, lemma, pos, ...said }
 }
+/** 切错了的一段换成 AI 切的。位置没变的词照旧。换掉的词里有用户写过的，或者和现在的词对不齐，整段都不换 */
+function recutWords(words: Word[], recuts: readonly Recut[], mine: (w: Word) => boolean): Word[] {
+  return recuts.reduce((list, { at, words: cut }) => {
+    const touched = list.filter((w) => w.at[0] < at[1] && w.at[1] > at[0])
+    const [first, last] = [touched[0], touched.at(-1)]
+    const ranges = new Set(cut.map((w) => w.at.join()))
+    if (!first || first.at[0] !== at[0] || last?.at[1] !== at[1] || touched.some((w) => !ranges.has(w.at.join()) && (mine(w) || w.meaning || w.note))) return list
+    const old = new Map(touched.map((w) => [w.at.join(), w]))
+    const n = list.indexOf(first)
+    return [...list.slice(0, n), ...cut.map((w): Word => old.get(w.at.join()) ?? { ...w, note: '' }), ...list.slice(n + touched.length)]
+  }, words)
+}
+/** 现在显示的词，是不是和分词原来的切法不一样 */
+export const recutIn = ({ words, cut, recuts }: Pick<Filled, 'words' | 'cut' | 'recuts'>): boolean => !!recuts?.length && !!cut && (cut.length !== words.length || cut.some((w, i) => w.at.join() !== words[i]?.at.join()))
 /** 把解释填进空着的地方。用户自己写的不动。source 是书里原来的那一句，用来看哪些词用户改过 */
 export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'words'>): Filled {
   const at = new Map(by.words.map((w) => [w.at.join(), w]))
@@ -155,14 +171,16 @@ export function fill(piece: Piece, by: Explained, source?: Pick<TextSentence, 'w
     return fix && !mine(w) ? corrected(w, piece.text, fix) : w
   }
   return {
-    ...(by.fixes?.length && { fixes: by.fixes, cut: piece.words }),
+    cut: piece.words,
+    ...(by.fixes?.length && { fixes: by.fixes }),
+    ...(by.recuts?.length && { recuts: by.recuts }),
     ...piece,
     translation: piece.translation || by.translation,
     structure: piece.structure || by.structure,
     syntax: piece.syntax ?? by.syntax,
     grammar: piece.grammar.length ? piece.grammar : by.grammar,
     phrases: piece.phrases?.length ? piece.phrases : by.phrases,
-    words: piece.words.map((old) => {
+    words: recutWords(piece.words, by.recuts ?? [], mine).map((old) => {
       const w = right(old)
       const found = w.meaning ? undefined : at.get(w.at.join())
       return found ? { ...w, meaning: found.meaning, note: w.note || (found.note ?? '') } : w
@@ -178,5 +196,5 @@ export function howExplained(piece: Piece, asked: 'done' | 'refused' | null): Ho
   return asked && piece.translation ? 'part' : 'no'
 }
 /** 把现在看到的解释整个带走，不管是谁写的。没有译文的不算 */
-export const carried = ({ translation, structure, syntax, words, phrases = [], grammar, fixes }: Filled): Explained | undefined =>
-  translation ? { translation, structure, ...(syntax && { syntax }), phrases, grammar, ...(fixes && { fixes }), words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined
+export const carried = ({ translation, structure, syntax, words, phrases = [], grammar, fixes, recuts }: Filled): Explained | undefined =>
+  translation ? { translation, structure, ...(syntax && { syntax }), phrases, grammar, ...(fixes && { fixes }), ...(recuts && { recuts }), words: words.flatMap(({ at, meaning, note }) => (meaning ? [{ at, meaning, ...(note ? { note } : {}) }] : [])) } : undefined

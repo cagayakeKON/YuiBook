@@ -37,3 +37,7 @@ test('阅读器会话确认在真实浏览器环境下严格隔离跨书与过�
     afterStaleConfirm: { bookId: 'book-b', confirmed: false },
   })
 })
+
+test('AI 重新切过词的一句，每一行仍断在原来的地方', async ({ page }) => {
+  expect(await run(page, 'recutLines')).toEqual({ different: [], wrapped: true, split: true })
+})

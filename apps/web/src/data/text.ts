@@ -6,10 +6,13 @@ import type { Library } from './library.ts'
 export function tokenize(text: string, lang: Language, library: Library): Word[] {
   return lang.words(text).map(([from, to]) => {
     const surface = text.slice(from, to)
-    const place = library.find(lang.code, surface)?.places[0]
-    // 改写正文时借用别句的原始分词，不能把已显示的 AI 纠正写进新句。
-    const raw = place?.book.sentences[place.index]?.cut
-    const known = raw?.find((word) => word.at[0] === place?.word.at[0]) ?? place?.word
+    // 改写正文时借用别句的原始分词，不能把已显示的 AI 纠正写进新句。AI 重新切出来的没有原始分词，看下一处。
+    let known: Word | undefined
+    for (const { book, index, word } of library.find(lang.code, surface)?.places ?? []) {
+      const raw = book.sentences[index]?.cut
+      known = raw ? raw.find((w) => w.at.join() === word.at.join()) : word
+      if (known) break
+    }
     const plain: Word = { at: [from, to], lemma: surface, pos: 'X', meaning: '', note: '' }
     if (!known || known.pos === 'PART' || known.pos === 'AUX') return plain
     const { at: _at, meaning: _meaning, note: _note, overrides: _overrides, reading, ...rest } = known

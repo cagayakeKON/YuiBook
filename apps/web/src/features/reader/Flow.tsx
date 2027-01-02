@@ -2,7 +2,7 @@ import { styled } from '@mui/material/styles'
 import { wordClass } from '@yuibook/shared'
 import { type ComponentProps, Fragment, memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Book, type Chapter, type ChapterBlock, notedSentences, type Printed, pieces, printed, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
+import { type Book, type Chapter, type ChapterBlock, heldGroups, heldIn, notedSentences, type Printed, pieces, printed, recutIn, type Sentence, savedWords, tailFrom, useDataShallow, wordSaved } from '../../data/index.ts'
 import { ids } from '../../testids.ts'
 import { corner, fonts, onWebKit, role, typeSize, underline, wordColors } from '../../theme/index.ts'
 import { Annotated, BookText } from '../../ui/index.ts'
@@ -51,6 +51,9 @@ const Root = styled((props: Omit<ComponentProps<typeof BookText>, 'as'>) => <Boo
   // 注音放在行距里。WebKit 会为它把这一行撑高，而且不看行高，只认边距；下边也要收，否则注音离上一行比离自己的字还近
   '& rt': { fontSize: '.42em', marginTop: '-.8em', [onWebKit]: { marginBottom: '-.6em' } },
   '& .tail': { whiteSpace: 'nowrap' },
+  '& .loose': { whiteSpace: 'normal' },
+  // 连着走的几个字从一个词的后半截连到下一个词。Chromium 会在两个词中间换行，用一个看不见、不占宽度的连字符拦住
+  '& .onward::after': { content: '"\\2060"' },
   '& [data-sentence], & [data-measure-sentence]': {
     borderRadius: corner.book,
     transition: 'background .2s',
@@ -110,9 +113,11 @@ interface SentenceProps {
   /** 仅用于离屏分栏测算：不挂 testid/sentence/word 属性，排除重复查询与辅助技术 */
   measuring?: boolean
 }
-/** 一截字照书上印的样子画：注音、强调、字里的小图。glued：最后两个字连着走 */
-function Text({ bookId, lang, s, at, text, reading, ruby, glued = false }: { bookId: string; lang: Book['lang']; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean; glued?: boolean }) {
+type Held = readonly (readonly [number, number])[]
+/** 一截字照书上印的样子画：注音、强调、字里的小图。glued：最后两个字连着走。held：只有这几段字连着走 */
+function Text({ bookId, lang, s, at, text, reading, ruby, glued = false, held }: { bookId: string; lang: Book['lang']; s: Sentence; at: number; text: string; reading?: string | undefined; ruby: boolean; glued?: boolean; held?: Held | undefined }) {
   const list = printed(text, at, s.marks, { show: ruby, reading: lang.readingAbove ? reading : undefined, lang })
+  if (held) return <HeldText bookId={bookId} list={list} at={at} held={held} />
   return list.map((p, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: 固定顺序的几截字
     <Bit key={i} bookId={bookId} p={p} glued={glued && i === list.length - 1} />
@@ -130,6 +135,29 @@ function Bit({ bookId, p, glued }: { bookId: string; p: Printed; glued: boolean 
   const inner = p.em ? <em>{plain}</em> : plain
   return p.ruby ? <Annotated ruby={p.ruby}>{inner}</Annotated> : inner
 }
+/** 一个词里只有几个字连着走：从那里切开。有注音、强调、图的不切 */
+function HeldText({ bookId, list, at, held }: { bookId: string; list: readonly Printed[]; at: number; held: Held }) {
+  let from = at
+  const bits = list.flatMap((p) => {
+    const start = from
+    const end = start + p.text.length
+    from = end
+    const cuts = p.image || p.em || p.ruby ? [] : held.flat().filter((n) => n > start && n < end)
+    return [...new Set([...cuts, end])].sort((a, b) => a - b).map((to, i, all) => ({ from: all[i - 1] ?? start, to, p: { ...p, text: p.text.slice((all[i - 1] ?? start) - start, to - start) } }))
+  })
+  return heldGroups(bits, held).map(({ held: together, items }) => {
+    const inner = items.map((b) => <Bit key={b.from} bookId={bookId} p={b.p} glued={false} />)
+    const key = items[0]?.from
+    const end = items.at(-1)?.to ?? 0
+    return together ? (
+      <span key={key} className={held.some(([a, b]) => a < end && end < b) ? 'tail onward' : 'tail'}>
+        {inner}
+      </span>
+    ) : (
+      <Fragment key={key}>{inner}</Fragment>
+    )
+  })
+}
 /** 阅读设置里看样子的一句：和正文一样的字和注音，点不了 */
 export function Sample({ book, s, ruby }: { book: Book; s: Sentence; ruby: boolean }) {
   let at = 0
@@ -140,24 +168,34 @@ export function Sample({ book, s, ruby }: { book: Book; s: Sentence; ruby: boole
     return <Text key={i} bookId={book.id} lang={book.lang} s={s} at={from} text={p.text} reading={p.word?.reading} ruby={ruby} />
   })
 }
-const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, located, word, until, noted, saved, last, measuring }: SentenceProps) {
+export const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, open, located, word, until, noted, saved, last, measuring }: SentenceProps) {
   let at = 0
   const all = pieces(s)
   const texts = all.map((p) => p.text)
+  // 重新切过词的，段末还照原来的切法连着走
+  const held = last && lang.justify && s.cut && recutIn(s) ? heldIn({ ...s, words: s.cut }, { show: ruby, lang }) : undefined
   const cut = last && lang.justify ? tailFrom(texts) : all.length
   // 最后一个词太长，不能整个连着走，就只连它最后两个字
-  const glued = last && lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
+  const glued = !held && last && lang.justify && texts.slice(cut).join('').length < 3 ? cut - 1 : -1
   /** 前面最近的一个词是第几个 */
   let before = -1
-  const parts = all.map((p, i) => {
+  const places = all.map((p) => {
     const from = at
+    at += p.text.length
+    return { from, to: at }
+  })
+  const parts = all.map((p, i) => {
+    const { from, to } = places[i] as { from: number; to: number }
     const n = p.n ?? -1
     const dot = (noted && !measuring && i === all.length - 1) || undefined
-    at += p.text.length
+    /** 有一部分连着走，另一部分可以换行 */
+    const split = held?.some(([a, b]) => a < to && b > from) && !held.some(([a, b]) => a <= from && to <= b) ? held : undefined
+    const loose = split && 'loose'
     if (p.word) before = n
     return p.word ? (
       <span
         key={p.n}
+        className={loose}
         data-testid={measuring ? undefined : ids.reader.word}
         data-id={measuring ? undefined : p.n}
         data-word={measuring ? undefined : p.n}
@@ -166,15 +204,35 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
         data-on={measuring ? undefined : (open && word !== null && n >= word && n <= (until ?? word)) || undefined}
         data-dot={dot}
       >
-        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} />
+        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} reading={p.word.reading} ruby={ruby} glued={i === glued} held={split} />
       </span>
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: 标点没有别的编号，顺序也不会变
-      <span key={`gap-${i}`} data-between={measuring ? undefined : (open && word !== null && until !== null && before >= word && before < until) || undefined} data-dot={dot}>
-        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} ruby={ruby} />
+      <span key={`gap-${i}`} className={loose} data-between={measuring ? undefined : (open && word !== null && until !== null && before >= word && before < until) || undefined} data-dot={dot}>
+        <Text bookId={bookId} lang={lang} s={s} at={from} text={p.text} ruby={ruby} held={split} />
       </span>
     )
   })
+  const line = held ? (
+    heldGroups(
+      places.map((place, i) => ({ ...place, part: parts[i] })),
+      held,
+    ).map(({ held, items }) => {
+      const inner = items.map((it) => it.part)
+      return held ? (
+        <span key={`tail-${items[0]?.from}`} className="tail">
+          {inner}
+        </span>
+      ) : (
+        inner
+      )
+    })
+  ) : (
+    <>
+      {parts.slice(0, cut)}
+      {cut < all.length && <span className="tail">{parts.slice(cut)}</span>}
+    </>
+  )
   return (
     <>
       <span
@@ -187,8 +245,7 @@ const SentenceText = memo(function SentenceText({ bookId, lang, s, ruby, on, ope
         data-open={measuring ? undefined : open || undefined}
         data-noted={noted || undefined}
       >
-        {parts.slice(0, cut)}
-        {cut < all.length && <span className="tail">{parts.slice(cut)}</span>}
+        {line}
       </span>
       {lang.space}
     </>

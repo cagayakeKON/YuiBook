@@ -1,4 +1,5 @@
-import { PART, partHashOf } from '@yuibook/shared'
+import { language } from '@yuibook/languages'
+import { PART, partHashOf, type Word } from '@yuibook/shared'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter } from 'react-router'
@@ -8,7 +9,7 @@ import { Problem, reportRenderError } from '../app/Problem.tsx'
 import { Providers } from '../app/Providers.tsx'
 import { Files } from '../data/content/files.ts'
 import { createContentStore } from '../data/content/index.ts'
-import { cleanup, contentStore, explainTable, flushLastPages, keepLastPage, lastPageOf, ledger, soundTable } from '../data/index.ts'
+import { cleanup, contentStore, explainTable, flushLastPages, keepLastPage, lastPageOf, ledger, type Sentence, soundTable } from '../data/index.ts'
 import { createCloudTable } from '../data/sync/cloudTable.ts'
 import { createFileSync } from '../data/sync/files.ts'
 import { useCloud } from '../data/sync/index.ts'
@@ -16,6 +17,7 @@ import { diagnostics, report } from '../diagnostics.ts'
 import { openSound } from '../engine/align/cut/index.ts'
 import { queue } from '../engine/queue/index.ts'
 import { connect } from '../engine/worker.ts'
+import { SentenceText } from '../features/reader/Flow.tsx'
 import { useBookImage } from '../features/reader/images.ts'
 import { reader, useReader } from '../features/reader/store.ts'
 import { CloudSettings } from '../features/settings/CloudSettings.tsx'
@@ -503,4 +505,94 @@ export function readerSessionIsolation() {
   reader.confirm('book-a', aSession)
   const afterStaleConfirm = { bookId: useReader.getState().bookId, confirmed: useReader.getState().confirmed }
   return { confirmedA, afterStaleConfirm }
+}
+
+/**
+ * 段末几个字：重新切过词以后，每一行断在哪里要和原来一样。
+ * 随机的句子、切法、注音和宽度，画两份来比：一份照原来的切法，一份是解释回来以后的。
+ */
+export async function recutLines() {
+  const lang = language('ja')
+  let seed = 7
+  const under = (max: number) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff
+    return (seed >> 8) % max
+  }
+  const cutUp = (from: number, to: number) => {
+    const out: [number, number][] = []
+    for (let at = from; at < to; at = out.at(-1)?.[1] ?? to) out.push([at, Math.min(to, at + 1 + under(5))])
+    return out
+  }
+  const LETTERS = [...'くちきかないもうあいつとてではがをにおいってちゃよ雪口利気']
+  const wordOf = (at: [number, number]): Word => ({ at, lemma: '', pos: 'NOUN', meaning: '', note: '' })
+  const pairs = Array.from({ length: 60 }, (_, n) => {
+    const size = 6 + under(20)
+    const body = Array.from({ length: size }, () => LETTERS[under(LETTERS.length)]).join('')
+    const text = body + ['。', '……', '', '」'][under(4)]
+    const cut = cutUp(0, size).map(wordOf)
+    // 从中间某个词起，到后面某个词止，换一种切法
+    const first = Math.max(0, cut.length - 1 - under(4))
+    const last = Math.min(cut.length - 1, first + under(4))
+    const span: [number, number] = [cut[first]?.at[0] ?? 0, cut[last]?.at[1] ?? size]
+    const words = [...cut.slice(0, first), ...cutUp(...span).map(wordOf), ...cut.slice(last + 1)]
+    const at = under(size - 2)
+    const marks = under(3) ? [] : [{ at: [at, at + 2] as [number, number], type: 'ruby' as const, value: 'よみ' }]
+    const same = { id: `c001-${n}`, index: n, text, marks, translation: '', structure: '', grammar: [], tokenHash: '' }
+    return [
+      { ...same, words: cut },
+      { ...same, words, cut, recuts: [{ at: span, words: [] }] },
+    ] as unknown as [Sentence, Sentence]
+  })
+  const SAVED: ReadonlySet<string> = new Set()
+  const shown = (s: Sentence, measuring: boolean) => <SentenceText bookId="b" lang={lang} s={s} ruby on={false} open={false} located={false} word={null} until={null} noted={false} saved={SAVED} last measuring={measuring} />
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const style = { font: '20px/34px serif', textAlign: 'justify', lineBreak: 'strict', textIndent: '1em', margin: 0 } as const
+  const widths = [64, 83, 101, 127, 149, 166, 188, 211, 240, 300]
+  root.render(
+    <Providers>
+      <style>{'.tail{white-space:nowrap}.loose{white-space:normal}.onward::after{content:"\\2060"}rt{font-size:.42em}'}</style>
+      {pairs.map((pair, n) =>
+        pair.map((s, k) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 固定的两份
+          <p key={`${n}-${k}`} data-pair={n} style={style}>
+            {shown(s, n % 2 === 1)}
+          </p>
+        )),
+      )}
+    </Providers>,
+  )
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  /** 每一行的最后一个字后面加一道斜线 */
+  const linesOf = (p: Element) => {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, (n) => (n.parentElement?.closest('rt, rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT))
+    const range = document.createRange()
+    let out = ''
+    let line: number | null = null
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (let i = 0; i < (node.textContent ?? '').length; i++) {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        const { bottom } = range.getBoundingClientRect()
+        if (line !== null && bottom - line > 12) out += '/'
+        line = bottom
+        out += node.textContent?.[i]
+      }
+    return out
+  }
+  const different: string[] = []
+  let wrapped = 0
+  for (const width of widths) {
+    host.style.width = `${width}px`
+    for (let n = 0; n < pairs.length; n++) {
+      const [before = '', after = ''] = [...host.querySelectorAll(`[data-pair="${n}"]`)].map(linesOf)
+      if (before.includes('/')) wrapped++
+      if (before !== after) different.push(`${width}: ${before} → ${after}`)
+    }
+  }
+  const split = host.querySelectorAll('.loose').length
+  root.unmount()
+  host.remove()
+  return { different, wrapped: wrapped > 300, split: split > 5 }
 }

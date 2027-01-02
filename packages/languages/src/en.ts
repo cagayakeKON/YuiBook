@@ -38,6 +38,7 @@ export const en: Language = {
     name: 'English',
     notes: 'Take phrasal verbs and fixed expressions (give up, by and large) as phrases. Titles of grammar points use the usual form learners know, such as used to do, no sooner … than.',
     reading: 'in General American IPA, without slashes',
+    cutting: 'a word is what stands between spaces or punctuation; a contraction such as don’t is one word',
     trial: 'She had half a mind to walk out, but her manners got the better of her.',
     // 人名留着原文不要紧，连着六个词才算
     leaks: (translation) => /(?:[A-Za-z]+['’]?[A-Za-z]*[\s,;]+){5,}[A-Za-z]+/.test(translation.replace(/[「『“"][^」』”"]*[」』”"]/g, '')),

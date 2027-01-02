@@ -1,7 +1,7 @@
 import { detectLanguage } from '@yuibook/languages'
 import type { LookupResult } from '@yuibook/shared'
 import { fingerprint, hasSource, sourceKey } from '@yuibook/shared'
-import { askKey, type Book, cardOf, cleanablePictures, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, fillFavorites, getData, imageKey, ledger, nativeLang, nativeOf, type Place, type ResultView, run, type Sentence, showExplains, useSettings } from '../../data/index.ts'
+import { askKey, type Book, cardOf, carried, cleanablePictures, cloud, contentStore, dataStore, explainKey, explainPrefix, explainTable, fillFavorites, getData, imageKey, ledger, nativeLang, nativeOf, type Place, type ResultView, run, type Sentence, showExplains, useSettings } from '../../data/index.ts'
 import { fallback } from '../../errors.ts'
 import { keepStorage } from '../../platform/index.ts'
 import { MODELS, modelFor } from '../models.ts'
@@ -13,6 +13,7 @@ import { createAsk, type TextModel } from './ask.ts'
 import { costPerLetter, registerExplain } from './chapter.ts'
 import { createNames } from './names.ts'
 import { jobIn, wholeText } from './near.ts'
+import { PROMPT } from './prompt.ts'
 import { createExplainer, type Prepare } from './sentences.ts'
 import { createTrier } from './trial.ts'
 
@@ -118,10 +119,12 @@ export const closeSentence = (key: string): void => explainer.forgive((_, k) => 
 export const retrySentence = (book: Book, s: Sentence): void => void askFor(book, s)
 /** 重新解释。没做成就抛出原因，还看旧的 */
 export const redoSentence = (book: Book, s: Sentence): Promise<() => Promise<void>> => explainer.redo(keyFor(book, s), prepareFor(book, s))
-/** 补查缺的词 */
+/** 补查缺的词。改过切法带过来的解释没有自己的一行，照现在看到的写一行再补 */
 export async function completeSentence(book: Book, s: Sentence): Promise<void> {
   const key = keyFor(book, s)
-  await explainer.complete(key, prepareFor(book, s), await explainTable.get(key))
+  const own = carried(s)
+  const row = (await explainTable.get(key)) ?? (own && { ...own, key, bookId: book.id, native: book.record.explainLang, sentenceId: s.id, text: s.text, tokenHash: s.tokenHash, model: '', prompt: PROMPT, flex: false, cost: 0, madeAt: Date.now() })
+  await explainer.complete(key, prepareFor(book, s), row)
 }
 /** 这本书里有解释的句子有哪些。没有读进来的章也数得清 */
 export const watchExplained = (bookId: string, native: string, listener: (keys: ReadonlySet<string>) => void): (() => void) => {

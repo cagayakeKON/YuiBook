@@ -29,6 +29,7 @@ interface Item {
   structure?: string
   grammar?: { title: string; m: string }[]
   fixes?: { n: number; why: string; l: string; r: string; p: string }[]
+  recuts?: { from: number; to: number; words: { t: string; r: string; l: string; k: string; p: string; m: string; spoken: boolean }[] }[]
 }
 /** 照请求里的句子写一份回答：每个带星号的词都有意思。change 可以改掉其中几句 */
 export function answerTo(user: string, change: (text: string, n: number) => Item | null = () => ({})): string {
@@ -37,7 +38,7 @@ export function answerTo(user: string, change: (text: string, n: number) => Item
     const mine = change(text, Number(n))
     if (!mine) return []
     const words = [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].map(([, i, word = '']) => ({ n: Number(i), m: mine.words?.[word] ?? `${language('ja').code}的「${word}」` }))
-    return [{ id: Number(n), translation: mine.translation ?? `第${n}句的译文`, words: words.filter((w) => w.m), fixes: mine.fixes ?? [], phrases: mine.phrases ?? [], structure: mine.structure ?? '', grammar: mine.grammar ?? [] }]
+    return [{ id: Number(n), translation: mine.translation ?? `第${n}句的译文`, words: words.filter((w) => w.m), fixes: mine.fixes ?? [], recuts: mine.recuts ?? [], phrases: mine.phrases ?? [], structure: mine.structure ?? '', grammar: mine.grammar ?? [] }]
   })
   return JSON.stringify({ sentences })
 }

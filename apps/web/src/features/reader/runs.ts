@@ -1,4 +1,4 @@
-import type { ChapterBlock } from '../../data/index.ts'
+import { type ChapterBlock, recutIn } from '../../data/index.ts'
 import type { ReaderLayout } from '../../engine/layout.ts'
 
 /**
@@ -148,6 +148,7 @@ export function grown({ from, to }: Range, total: number, turn: number, toward =
   return back ? { from: from - 1, to } : { from, to: Math.min(total, to + 1) }
 }
 
+const HAN = /[\p{Script=Han}々〆ヶ]/u
 /** 正文与插图布局指纹（32位 FNV-1a）：同长度改字、注音改动或同块数图片尺寸变化均会改变指纹 */
 export function contentHash(blocks: readonly ChapterBlock[]): string {
   let h = 0x811c9dc5
@@ -179,6 +180,13 @@ export function contentHash(blocks: readonly ChapterBlock[]): string {
           mixStr(m.type)
           if (m.value) mixStr(m.value)
         }
+        // AI 重新切过、带着新读音的汉字：注音变了，排版也会变。只有假名的不变
+        if (recutIn(s))
+          for (const { at, reading } of s.words) {
+            if (!reading || !HAN.test(s.text.slice(...at)) || s.cut?.some((w) => w.reading === reading && w.at.join() === at.join())) continue
+            mix(at[0])
+            mixStr(reading)
+          }
       }
     } else if (b.type === 'image') {
       mix(2)

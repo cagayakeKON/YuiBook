@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { contentStore, editSentence, explainTable, getData, loadAround, resolveResult, run, talkKey, useSettings } from '../../data/index.ts'
+import { contentStore, editSentence, explainTable, getData, loadAround, resolveResult, run, showExplains, talkKey, useSettings } from '../../data/index.ts'
 import { startData } from '../../data/start.ts'
 import { shelve } from '../../testing/book.ts'
 import { answerTo } from '../../testing/explain.ts'
@@ -240,6 +240,40 @@ test('请求发出后改了原形，迟到的结果不影响新版本，下一�
     wait.resolve()
     vi.stubGlobal('fetch', fetchLocal)
   }
+})
+
+test('改了新切的词以后还缺词：只补缺的那几个，不整句重问，也不丢自己写的', async () => {
+  const id = `inline${++serial}`
+  await shelve(id, [['あいつ/NOUN と/PART くちき/ADJ//くちい か/PART ない/ADJ 。/PUNCT']])
+  await loadAround(id, 0)
+  const now = () => {
+    const book = getData().library.book(id)
+    const s = book?.sentences[0]
+    if (!book || !s) throw new Error('没有句子')
+    return { book, s }
+  }
+  const cut = {
+    at: [4, 9] as [number, number],
+    words: [
+      { at: [4, 6] as [number, number], lemma: '口', pos: 'NOUN' as const, meaning: '嘴' },
+      { at: [6, 10] as [number, number], lemma: '利く', pos: 'VERB' as const, meaning: '说话' },
+    ],
+  }
+  cut.at = [4, 10]
+  const first = now()
+  await explainTable.put([{ key: keyFor(first.book, first.s), bookId: id, native: 'zh-Hans', sentenceId: first.s.id, text: first.s.text, tokenHash: first.s.tokenHash, translation: '译文', structure: '', words: [], phrases: [], grammar: [], recuts: [cut], model: 'm', prompt: 7, flex: false, cost: 0, madeAt: 1 }])
+  showExplains()
+  expect(now().s).toMatchObject({ explained: 'part', words: [{}, {}, { lemma: '口' }, { lemma: '利く' }, {}] })
+  const { s } = now()
+  run(editSentence({ bookId: id, sentenceId: s.id, texts: [s.text], translations: [s.translation], structure: '', words: s.words.map((w) => (w.lemma === '利く' ? { ...w, meaning: '搭理' } : w)) }))
+  const edited = now()
+  expect(edited.s.explained).toBe('part')
+  await completeSentence(edited.book, edited.s)
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toContain('Only the words marked with *')
+  expect(now().s.explained).toBe('yes')
+  expect(now().s.words.map((w) => w.meaning)).toEqual(['ja的「あいつ」', '', '嘴', '搭理', ''])
+  expect(now().s.translation).toBe('译文')
 })
 
 test('失败后反复点同一句不会反复发送，收起后允许用户重试', async () => {

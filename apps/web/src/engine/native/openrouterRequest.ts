@@ -1,6 +1,7 @@
 import { language } from '@yuibook/languages'
 import type { NativeAiBatchItem } from '../../platform/index.ts'
 import { type Batch, explainPrompt } from '../explain/prompt.ts'
+import { promptFor } from '../explain/simpler.ts'
 import { MODELS } from '../models.ts'
 import { digestStrings, type SerializableExplainItem, toExplainBatch } from './types.ts'
 
@@ -12,7 +13,7 @@ import { digestStrings, type SerializableExplainItem, toExplainBatch } from './t
  * - 原生批次走非流式完整 JSON 落盘（`stream: false`）
  */
 export function buildOpenRouterChatBody(params: { model: string; batch: Batch; pace: 'flex' | 'fast'; effort?: string | null; most?: number | null }): string {
-  const prompt = explainPrompt(params.batch)
+  const prompt = promptFor(params.model, explainPrompt(params.batch))
   const known = MODELS.text.suggested.find((m) => m.id === params.model)
   const effort = params.effort !== undefined ? params.effort : known ? 'low' : null
   const most = params.most ?? null

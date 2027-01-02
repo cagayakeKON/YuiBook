@@ -108,6 +108,14 @@ test('窗口、字号、字体、注音、资料空间或正文内容变了，�
   const withRuby: ChapterBlock[] = [{ key: 'text-0', type: 'text', style: 'body', sentences: [{ index: 0, text: '雨', marks: [{ at: [0, 1], type: 'ruby', value: 'あめ' }], words: [] } as unknown as Sentence] }]
   const diffRuby: ChapterBlock[] = [{ key: 'text-0', type: 'text', style: 'body', sentences: [{ index: 0, text: '雨', marks: [{ at: [0, 1], type: 'ruby', value: 'う' }], words: [] } as unknown as Sentence] }]
   expect(contentHash(withRuby)).not.toBe(contentHash(diffRuby))
+  // 解释回来重新切过词：只有假名的不变；汉字上的注音变了，contentHash 才变
+  const recut = (text: string, reading?: string): ChapterBlock[] => {
+    const cut = [{ at: [0, 1] }, { at: [1, 2] }]
+    const s = { index: 0, text, marks: [], ...(reading === undefined ? { words: cut } : { words: [{ at: [0, 2], reading }], cut, recuts: [{ at: [0, 2], words: [] }] }) }
+    return [{ key: 'text-0', type: 'text', style: 'body', sentences: [s as unknown as Sentence] }]
+  }
+  expect(contentHash(recut('くち', 'くち'))).toBe(contentHash(recut('くち')))
+  expect(contentHash(recut('雪乃', 'ゆきの'))).not.toBe(contentHash(recut('雪乃')))
 
   const others = [
     lookOf(computeLayout({ width: 820, height: 1180, open: false, paged: true, zoom: 0, ruby: true, ratio: 0.4 }), 'serif/true', runs, { space: 'guest', content: baseSig }),

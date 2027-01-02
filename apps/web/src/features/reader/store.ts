@@ -1,7 +1,8 @@
 import { chapterOf } from '@yuibook/shared'
 import { create } from 'zustand'
-import type { PicturePlace } from '../../data/index.ts'
+import { dataStore, type PicturePlace } from '../../data/index.ts'
 import type { Box } from './placing.ts'
+import { type Cuts, movedIn } from './recut.ts'
 
 export interface Pointed {
   x: number
@@ -115,6 +116,31 @@ export const anchorWord = (s: Pick<ReaderState, 'open' | 'anchor'>): number | nu
   return s.anchor?.id === s.open.id ? s.anchor.word : null
 }
 
+/**
+ * 轻点的是一个词，字也跟着换。选中的一段字不变，换成碰到的那几个词。
+ * 句子按编号找：前面的句子可能刚被别的设备合并、拆开。那一句没有了，就不再选中。
+ */
+function reselect(selection: Selection, old: Cuts, now: Cuts, moved: ReturnType<typeof movedIn>): Selection | null {
+  let text = selection.text
+  const words = selection.words.flatMap(({ sentence, n }) => {
+    const before = old[sentence]
+    const index = before ? now.findIndex((s) => s?.id === before.id) : -1
+    const after = now[index]
+    if (!before || !after) return before && now[sentence] ? [] : [{ sentence, n }]
+    const [from, to] = before.words[n]?.at ?? []
+    if (before.words === after.words || before.text !== after.text || from === undefined || to === undefined) return [{ sentence: index, n }]
+    if (!selection.tapped) return after.words.flatMap((w, i) => (w.at[0] < to && w.at[1] > from ? [{ sentence: index, n: i }] : []))
+    const at = moved(before.id, n)
+    const word = at === null ? undefined : after.words[at]
+    if (at === null || !word) return []
+    text = after.text.slice(...word.at)
+    return [{ sentence: index, n: at }]
+  })
+  if (!words.length && selection.words.length) return null
+  const list = words.filter((w, i) => words.findIndex((x) => x.sentence === w.sentence && x.n === w.n) === i)
+  return text === selection.text && JSON.stringify(list) === JSON.stringify(selection.words) ? selection : { ...selection, words: list, text }
+}
+
 const QUIET = { pop: null, selection: null, actions: null } as const
 export const reader = {
   /** 打开一本书。picture 是上次停在哪张图：先回到图那里，at 是图旁边的那一句，图在另一章时没有 */
@@ -163,6 +189,18 @@ export const reader = {
   show: (pop: Pop) => set({ ...QUIET, pop }),
   toggle: (pop: Pop) => set((s) => ({ ...QUIET, pop: s.pop === pop ? null : pop })),
   select: (selection: Selection) => set({ ...QUIET, selection }),
+  /** 一句里的词重新切过了。记着的都是第几个词，换成现在的第几个 */
+  recut: (old: Cuts, now: Cuts) =>
+    set((s) => {
+      const moved = movedIn(old, now)
+      const spot = <T extends Spot>(it: T | null): T | null => {
+        const word = it && it.word !== null ? moved(it.id, it.word) : null
+        return it && word !== it.word ? { ...it, word } : it
+      }
+      const [open, anchor, actions] = [spot(s.open), spot(s.anchor), spot(s.actions)]
+      const selection = s.selection && reselect(s.selection, old, now, moved)
+      return open === s.open && anchor === s.anchor && actions === s.actions && selection === s.selection ? s : { open, anchor, actions, selection }
+    }),
   note: () => set((s) => ({ noting: s.noting + 1, expanded: true, part: 'note' })),
   /** 笔记写完了 */
   noted: () => get().noting > 0 && set({ noting: 0 }),
@@ -170,3 +208,14 @@ export const reader = {
   lookUp: (lookingUp: boolean) => set((s) => ({ ...QUIET, pop: s.pop === 'find' ? 'find' : null, lookingUp })),
   menu: (menu: ReaderState['menu']) => set({ menu, actions: null }),
 }
+
+/**
+ * 解释回来、词重新切过以后，点中的还是原来那个地方。
+ * 数据一变就换，赶在重画以前：画的时候还是旧的第几个，就会闪一下别的词，翻页也会退回这一句开头那一页。
+ */
+export const watchRecut = (bookId: string): (() => void) =>
+  dataStore.subscribe(({ library }, { library: old }) => {
+    if (library === old) return
+    const [before, now] = [old.book(bookId), library.book(bookId)]
+    if (before && now && before !== now) reader.recut(before.sentences, now.sentences)
+  })

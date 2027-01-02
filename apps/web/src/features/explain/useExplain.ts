@@ -74,7 +74,12 @@ export function useExplain(book: Book, s: Sentence, how: 'read' | 'look' | 'stil
   const wanted = explained === 'no' && connected !== false && !failed && how !== 'still' && how !== 'paused'
   const part = now?.part
   const slow = useSlow(busy ? now.since : null)
-  const full = useMemo(() => (part && explained !== 'yes' ? { ...s, ...fill(s, part) } : s), [s, part, explained])
+  const full = useMemo(() => {
+    if (!part || explained === 'yes') return s
+    // 重新切的词等整句存好了再换，和正文一起换。先换了，正文里点中的第几个词就对不上
+    const { recuts: _, ...rest } = part
+    return { ...s, ...fill(s, rest) }
+  }, [s, part, explained])
   const again = busy && explained !== 'yes'
   const retry = useCallback(() => {
     if (book.explanationState) return void dataStore.retryExplanations(book.id)

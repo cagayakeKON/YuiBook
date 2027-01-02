@@ -143,8 +143,8 @@ export function favoritePlace(library: Library, f: FavoriteRecord): Place | null
   if (f.kind === 'sentence' && current && savedText && current.text !== savedText) return null
   // 词组按写着的字找
   const fits = (s: Sentence | undefined) => !!s && (f.kind === 'sentence' || (f.kind === 'word' ? s.words.some((w) => matchesWord(f, w)) || (f.type === 'phrase' && s.text.includes(f.text)) : s.grammar.some((g) => g.title === f.text)))
-  // 那一章还没有读进来：编号还在，位置就对
-  if (!book.sentences[index] || fits(book.sentences[index]) || (book.record.explainLang !== (f.explainLang ?? NATIVE) && book.sentences[index]?.text === f.sentence?.text)) return { book, index }
+  // 那一章还没有读进来：编号还在，位置就对。重新解释以后词可能切得不一样，原文一字不差就还是这一句
+  if (!current || fits(current) || (f.kind === 'word' && !!savedText && current.text === savedText) || (book.record.explainLang !== (f.explainLang ?? NATIVE) && book.sentences[index]?.text === f.sentence?.text)) return { book, index }
   const group = book.sentences[index]?.group
   const near = book.sentences.find((s) => s?.group === group && fits(s))
   if (near) return { book, index: near.index }

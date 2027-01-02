@@ -1,8 +1,11 @@
 import type { Ledger } from '../../data/index.ts'
+import { handleFailure } from '../../errors.ts'
 import { type Price, tokensOf } from '../models.ts'
-import type { Chat, Pace, Part, Told } from '../openrouter/chat.ts'
+import type { Chat, Pace, Told } from '../openrouter/chat.ts'
 import { saveLocally } from '../save.ts'
+import { codeOf } from '../send.ts'
 import type { Prompt } from './prompt.ts'
+import { promptFor, simplify } from './simpler.ts'
 
 /** 现在用的文本模型。列表还没有取到时，只知道编号 */
 export interface TextModel {
@@ -43,13 +46,23 @@ const THINKING = 6_000
 /** 问一次，花了多少都记下来，不管回答能不能用 */
 export const createAsk =
   ({ chat, ledger, model: modelNow, onGuess }: AskTools): Ask =>
-  async (prompt, { pace, bookId, about, images = [], running, limit, onRetry }, onText) => {
+  async (whole, { pace, bookId, about, images = [], running, limit, onRetry }, onText) => {
     const model = await modelNow()
     if (images.length && !model.sees) throw new Error('explain.blind')
-    const user: Part[] = [...images.map((image) => ({ image })), { text: prompt.user }]
     const most = limit ?? (model.capped ? THINKING + Math.ceil(about * 3) : null)
     if (running && !running()) throw new Error('stopped')
-    const told = await chat({ model: model.id, system: prompt.system, user, format: prompt.format, effort: model.least, most, pace, running, onRetry, ...(limit && { once: true }) }, onText)
+    const send = (it: Prompt) => chat({ model: model.id, system: it.system, user: [...images.map((image) => ({ image })), { text: it.user }], format: it.format, effort: model.least, most, pace, running, onRetry, ...(limit && { once: true }) }, onText)
+    let prompt = promptFor(model.id, whole)
+    const told = await send(prompt).catch(async (error: unknown) => {
+      const { simpler } = prompt
+      if (!simpler || codeOf(error) !== 'openrouter.refused') throw error
+      // 多半是不收这个格式。换简单的那一份再问一次，问成了才算
+      prompt = simpler
+      const again = await send(simpler)
+      simplify(model.id)
+      handleFailure(error, { area: 'explain', code: 'ai.optional', level: 'warning', recovering: true })
+      return again
+    })
     const input = tokensOf(prompt.system + prompt.user)
     const output = tokensOf(told.text)
     const half = pace === 'flex' && model.flex ? 0.5 : 1

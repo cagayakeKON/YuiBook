@@ -197,6 +197,80 @@ test('分词认错的词，解释做好以后换成对的原形；关掉再打�
   expect(services.chats).toHaveLength(asked)
 })
 
+test('分词切错了地方的，解释做好以后重新切好；点中的词跟着换，关掉再打开也是对的', async ({ app, services }) => {
+  const text = 'あいつとはもうくちきかない。'
+  const id = 'c001-0001'
+  await paste({ app, services }, text, 'ja')
+  const { reader } = app
+  const cut = () => reader.sentence(id).getByTestId(ids.reader.word).allTextContents()
+  await expect.poll(cut).toEqual(expect.arrayContaining(['くちき', 'か', 'ない']))
+  await reader.openTapSettings()
+  await reader.settings.action('word').click()
+  await reader.settings.close.click()
+  // 还没有解释时点的是「ない」，重新切好以后，那里是「きかない」
+  services.thinking = 600
+  await reader
+    .sentence(id)
+    .getByTestId(ids.reader.word)
+    .filter({ hasText: /^ない$/ })
+    .click()
+  await expect(reader.selection.note).toBeVisible()
+  await expect(reader.selection.words).toContainText('利く的意思')
+  await expect.poll(cut).toEqual(expect.arrayContaining(['くち', 'きかない']))
+  await expect(reader.sentence(id).locator('[data-tapped]')).toHaveText('きかない')
+  expect(await reader.plain(id)).toBe(text)
+  // 收藏的是新切出来的词，正文里也标上
+  await reader.selection.note.getByTestId(ids.reader.save).click()
+  await expect(reader.sentence(id).getByTestId(ids.reader.word).filter({ hasText: 'きかない' })).toHaveAttribute('data-saved', 'true')
+  const asked = services.chats.length
+  await app.reopen()
+  await expect.poll(cut).toEqual(expect.arrayContaining(['くち', 'きかない']))
+  expect(await reader.plain(id)).toBe(text)
+  expect(services.chats).toHaveLength(asked)
+})
+
+test('重新切词以后词的序号变了，仍是同一个词：缺的意思只补一次，不多花钱', async ({ app, services }) => {
+  await paste({ app, services }, 'もうくちきかないと雪が言う。', 'ja')
+  const { reader } = app
+  await reader.openTapSettings()
+  await reader.settings.action('word').click()
+  await reader.settings.close.click()
+  services.omitGloss = '雪'
+  services.thinking = 400
+  const words = reader.sentence('c001-0001').getByTestId(ids.reader.word)
+  await words.filter({ hasText: '雪' }).click()
+  await expect(reader.selection.note).toBeVisible()
+  const fills = () => services.chats.filter((it) => JSON.stringify(it).includes('Only the words marked')).length
+  await expect(words.filter({ hasText: 'きかない' })).toBeVisible()
+  await expect.poll(fills).toBe(1)
+  // 多问的那一次在收到以后马上就发，等它两个来回
+  await app.page.waitForTimeout(1200)
+  expect(fills()).toBe(1)
+})
+
+test('一句跨两页，点了后一页最后的词：解释回来重新切过，还停在这一页', async ({ app, services }) => {
+  const filler = Array.from({ length: 260 }, (_, n) => `${['雪', '雨', '風', '花'][n % 4]}が降り、`).join('')
+  await paste({ app, services }, `${filler}もうくちきかない。`, 'ja')
+  const { reader } = app
+  const words = reader.sentence('c001-0001').getByTestId(ids.reader.word)
+  /** 点中的那个词现在在不在眼前 */
+  const shown = (text: RegExp) =>
+    words.filter({ hasText: text }).evaluate((e) => {
+      const r = e.getClientRects()[0]
+      return !!r && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
+    })
+  for (let i = 0; i < 15 && !(await shown(/^ない$/)); i++) await reader.flip('ArrowRight')
+  expect(await shown(/^ない$/)).toBe(true)
+  services.thinking = 900
+  await words.filter({ hasText: /^ない$/ }).click()
+  await expect.poll(() => shown(/^ない$/)).toBe(true)
+  await expect(words.filter({ hasText: 'きかない' })).toHaveCount(1)
+  // 翻回去的动画也走完
+  await app.page.waitForTimeout(700)
+  expect(await shown(/きかない/)).toBe(true)
+  expect(await reader.onPage()).not.toContain('c001-0001/0')
+})
+
 test('动词的每种意思写明自动词还是他动词', async ({ app, services }) => {
   await paste({ app, services }, '母が手紙を書く。', 'ja')
   // 注音夹在字中间，所以只找漢字

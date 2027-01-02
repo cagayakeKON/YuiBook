@@ -9,7 +9,7 @@ import { player, prepareAudio, setLoop, usePlayer } from '../player/index.ts'
 import { wordOf } from './dom.ts'
 import { withRuby } from './placing.ts'
 import { completeWord, type Held, heldAt, readSelection } from './SelectionNote.tsx'
-import { type ReaderState, reader, useReader } from './store.ts'
+import { type ReaderState, reader, useReader, watchRecut } from './store.ts'
 import type { Drag, Position } from './usePages.ts'
 
 const SAVE_PAUSE = 300
@@ -168,6 +168,9 @@ export function useFollow(book: Book, side: boolean, position: Position, playing
   }, [following, index, book, side])
   return { on: (playing || player.pausedIndex(book.id) >= 0) && !aside ? index : -1, aside: playing && aside, reading: index }
 }
+
+/** 词重新切过以后，点中的还是原来那个地方 */
+export const useRecut = (bookId: string): void => useLayoutEffect(() => watchRecut(bookId), [bookId])
 
 interface Input {
   track: RefObject<HTMLElement | null>

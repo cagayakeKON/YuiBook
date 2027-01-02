@@ -2,6 +2,7 @@ import type { ExplainRow, Spent, What } from '../../data/index.ts'
 import { report } from '../../diagnostics.ts'
 import { PROMPT } from '../explain/prompt.ts'
 import { isBad, readExplained } from '../explain/read.ts'
+import { simplify } from '../explain/simpler.ts'
 import { type NativeHandoffRecord, toExplainBatch, usageDedupKey } from './types.ts'
 
 export interface ExplainConsumeDeps {
@@ -64,6 +65,8 @@ export async function consumeExplainItems(jobId: string, status: string, handoff
         const errObj = JSON.parse(res.error || '{}') as { httpStatus?: number }
         if (typeof errObj.httpStatus === 'number' && errObj.httpStatus >= 400 && errObj.httpStatus < 500 && errObj.httpStatus !== 408 && errObj.httpStatus !== 429) {
           permanent = true
+          // 不收这个请求，多半是格式。以后用简单的那一份，这一批由 chapter.ts 再排一次
+          if ([400, 404, 422].includes(errObj.httpStatus)) simplify(meta.model)
         }
       } catch {
         // 非 JSON 错误按可重试处理

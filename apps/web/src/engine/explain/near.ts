@@ -6,8 +6,11 @@ import type { Line, Name } from './prompt.ts'
 const BEFORE = 10
 const AFTER = 2
 
-/** 送去的是分词原来的结果。AI 换过原形的，重新解释时才会再指出来 */
-export const lineIn = ({ id, text, tokenHash, words, cut }: Sentence): Line => ({ id, text, tokenHash, words: cut ?? words })
+/** 送去的是分词原来的结果，只带着用户自己写的。AI 换过原形、重新切过的，重新解释时才会再指出来 */
+export const lineIn = ({ id, text, tokenHash, words, cut, marks }: Sentence): Line => {
+  const ruby = marks.flatMap((m) => (m.type === 'ruby' ? [m.at] : []))
+  return { id, text, tokenHash, words: cut ?? words, ...(ruby.length && { ruby }) }
+}
 /** 问这几句时要带上的：前后几句、人名、存在哪里。几句要按书里的顺序 */
 export function jobIn(book: Book, list: readonly Sentence[], names: readonly Name[]): Job {
   const [first, last] = [list[0]?.index ?? 0, list.at(-1)?.index ?? 0]

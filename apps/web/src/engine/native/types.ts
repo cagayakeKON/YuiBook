@@ -21,6 +21,7 @@ export interface SerializableExplainLine {
   text: string
   tokenHash: string
   words: SerializableWord[]
+  ruby?: [number, number][]
 }
 
 export interface SerializableExplainItem {
@@ -92,6 +93,7 @@ function cloneLine(line: Line): SerializableExplainLine {
     text: String(line.text),
     tokenHash: line.tokenHash,
     words: line.words.map(cloneWord),
+    ...(line.ruby && { ruby: line.ruby.map(([a, b]): [number, number] => [Number(a), Number(b)]) }),
   }
 }
 

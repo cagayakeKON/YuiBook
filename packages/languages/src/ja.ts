@@ -75,6 +75,9 @@ export const ja: Language = {
     name: 'Japanese',
     notes: 'When the subject is left out, say in "structure" who it is, if the context tells. For a verb or adjective, explain the word itself, not its ending. Titles of grammar points use the usual form learners know, such as 〜ている, 〜てしまう, 〜わけではない.',
     reading: 'in hiragana',
+    cutting: 'a verb or adjective together with its endings and auxiliaries is one word (行かない, 食べちゃった, 降っている); particles, and だ or です after a noun, are words of their own',
+    // 和分词一样：食べ｜て、降って｜いる 都算在动词里；から、ので、よ 另算
+    attached: (text, before) => /^(?:て|で|ちゃ|じゃ|ば|ながら)$/.test(text) || (/[てで]$/.test(before) && /^(?:い|お|し?ま|み|[きく]|ゆ|もら|あ[りるげ]|ほし)\p{Script=Hiragana}*$/u.test(text)),
     trial: 'そんなつもりで言ったわけではないのに、彼女は口をきいてくれなくなった。',
     // 引号里的可能是故意留着的原文。人名留着片假名不要紧，连着一整段才算
     leaks(translation) {

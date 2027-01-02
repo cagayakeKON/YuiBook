@@ -18,6 +18,21 @@ export const WRONG: Record<string, { why: string; l: string; r: string; p: strin
   ゅか: { why: 'none', l: '', r: '', p: 'X' },
 }
 
+/** 假装这几个词从中间切错了：cut 是分词的切法，words 是对的切法 */
+const MISCUT = {
+  cut: ['くちき', 'か', 'ない'],
+  words: [
+    { t: 'くち', r: 'くち', l: '口', k: 'くち', p: 'NOUN', spoken: false },
+    { t: 'きかない', r: 'きかない', l: '利く', k: 'きく', p: 'VERB', spoken: false },
+  ],
+}
+function recutsIn(list: string, gloss: (name: string) => string) {
+  const all = [...list.matchAll(/(\d+)[*:]([^\s(=]+)/g)].map(([, n, word]) => ({ n: Number(n), word }))
+  const i = all.findIndex((_, at) => MISCUT.cut.every((word, k) => all[at + k]?.word === word))
+  const [first, last] = [all[i], all[i + MISCUT.cut.length - 1]]
+  return first && last ? [{ from: first.n, to: last.n, words: MISCUT.words.map((w) => ({ ...w, m: gloss(w.l) })) }] : []
+}
+
 /** 句子里有「腹を立てる」时，当作一个词组 */
 const phrasesIn = (list: string): { from: number; to: number }[] => {
   const n = (word: string) => Number(list.match(new RegExp(`(\\d+)\\*${word}`))?.[1] ?? Number.NaN)
@@ -40,6 +55,7 @@ export function write(asked: Asked, omitGloss = ''): string {
       translation: line.includes('[[IMG_') ? say(`「${line}」的译文。`, `Translation of “${line}”.`, `「${line}」の説明です。`) : say(`「${line.slice(0, 6)}」的译文。`, `Translation of “${line.slice(0, 6)}”.`, `「${line.slice(0, 6)}」の説明です。`),
       words: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].filter(([, , word]) => word !== omitGloss).map(([, i, word = '']) => ({ n: Number(i), m: gloss(word) })),
       fixes: [...list.matchAll(/(\d+)\*([^\s(=]+)/g)].flatMap(([, i, word = '']) => (WRONG[word] ? [{ n: Number(i), ...WRONG[word] }] : [])),
+      ...(!text.includes('Only the words marked') && { recuts: recutsIn(list, gloss) }),
       phrases: phrasesIn(list).map((p) => ({ ...p, m: say('生气', 'to get angry', '怒る') })),
       // 模拟漏掉句号和一条指向自身的关系，其他标注仍应显示并缓存。
       ...(!text.includes('Only the words marked') && {

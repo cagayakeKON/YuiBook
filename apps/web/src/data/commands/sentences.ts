@@ -1,7 +1,7 @@
 import { editId, type Piece, piece, textSentence, timingEditId, tokenHashOf, type Word } from '@yuibook/shared'
 import { z } from 'zod'
 import type { Write } from '../db/index.ts'
-import { carried, currentPiece, editLanguages, fill, pieceFor } from '../explained.ts'
+import { boundaries, carried, currentPiece, editLanguages, fill, pieceFor } from '../explained.ts'
 import { type Book, createLibraryBuilder, plainPiece, type Sentence } from '../library.ts'
 import { emptyPiece, readPlainText, retokenize, tokenize } from '../text.ts'
 import { defineCommand, drop, type PlanContext, put } from './core.ts'
@@ -114,6 +114,13 @@ export const editSentence = defineCommand({
     // 编辑框打开期间也可能换过正文。没有主动改切法时，仅在当前词位上应用手改。
     const unchangedCut = x.words.length === seen.words.length && x.words.every((w, i) => w.at.join() === seen.words[i]?.at.join())
     const entered = new Map(x.words.map((w) => [w.at.join(), w]))
+    // 改了 AI 重新切出来的词：那一段改用新的切法存下来，别的词照旧。
+    const stays = new Set(stored.words.map((w) => w.at.join()))
+    const fields = ['lemma', 'pos', 'reading', 'lemmaReading', 'meaning', 'note'] as const
+    const recut = (w: Word) => !stays.has(w.at.join()) && fields.some((field) => shown.get(w.at.join())?.[field] !== w[field])
+    const adopted = unchangedCut && x.words.some(recut) ? x.words.map((w): Word => (recut(w) ? { ...w, overrides: { ...w.overrides, at: true } } : w)) : undefined
+    // 现在显示的解释是哪种语言的，就只能存到哪种语言下面。编辑时别的设备可能换过语言
+    const showing = active === book.record.explainLang ? carried(old) : undefined
     const same = x.texts.length === 1 && x.texts[0] === old.text
     const split = !same && x.texts.join('') === old.text
     let offset = 0
@@ -124,7 +131,7 @@ export const editSentence = defineCommand({
         const own = pieceFor(stored, native)
         const editing = native === active
         const mine = new Map(own.words.map((w) => [w.at.join(), w]))
-        const words = (unchangedCut ? own.words : x.words).map((item) => {
+        const words = (adopted ? boundaries(adopted, own.words) : unchangedCut ? own.words : x.words).map((item): Word => {
           const w = entered.get(item.at.join())
           if (!w) return item
           const kept = mine.get(w.at.join())
@@ -151,7 +158,15 @@ export const editSentence = defineCommand({
         })
         const translations = editing && changed ? x.translations : [own.translation]
         const structure = editing && x.structure !== seen.structure ? x.structure : own.structure
-        const { joined, phrases, ...rest } = own
+        const { phrases: wrote, ...rest } = own
+        // 切法是各种语言共用的。写给原来那个词的意思和注释，按原文范围留作词组。
+        const now = new Set(words.map((w) => w.at.join()))
+        const left = adopted ? own.words.flatMap(({ at, meaning, note }) => (!now.has(at.join()) && (meaning || note) ? [{ at, meaning, ...(note && { note }) }] : [])) : []
+        const phrases = left.length ? [...(wrote ?? []), ...left] : wrote
+        // 切法变了，按指纹存的解释就对不上了，所以一起带走，不用再花钱问一次。已经照着存下的那几段不用再带。
+        const kept = editing && same && adopted ? showing : undefined
+        const recuts = kept?.recuts?.filter((r) => !r.words.every((w) => now.has(w.at.join())))
+        const joined = kept ? { ...kept, recuts: recuts?.length ? recuts : undefined, tokenHash: tokenHashOf(words), ...(old.explained === 'part' && { part: true as const }) } : own.joined
         // 完整切开的词可以直接平移，包括拆成三行以上时的中间几行。
         const intact = split && !words.some(({ at: [a, b] }) => (a < from && b > from) || (a < offset && b > offset))
         const inPart = <T extends { at: [number, number] }>(list: T[]) => list.filter((w) => w.at[0] >= from && w.at[1] <= offset).map((w) => ({ ...w, at: [w.at[0] - from, w.at[1] - from] as [number, number] }))
@@ -216,6 +231,7 @@ export const mergeSentence = defineCommand({
               phrases: [...had.phrases, ...moved(next.phrases)],
               grammar: [...had.grammar, ...next.grammar.filter((g) => !had.grammar.some((h) => h.id === g.id))],
               ...((had.fixes || next.fixes) && { fixes: [...(had.fixes ?? []), ...moved(next.fixes ?? [])] }),
+              ...((had.recuts || next.recuts) && { recuts: [...(had.recuts ?? []), ...moved(next.recuts ?? []).map((r) => ({ ...r, words: moved(r.words) }))] }),
             },
           }),
       }

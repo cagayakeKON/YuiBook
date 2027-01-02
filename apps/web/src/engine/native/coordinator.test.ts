@@ -75,7 +75,7 @@ test('冷启动同步通知栏的暂停、已返回段数和取消，旧录音�
 describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂等测试', () => {
   test('P0-1: jobIn 包含 keyOf 函数，经白名单转纯对象写真实 IndexedDB 后关闭重开不报 DataCloneError', async () => {
     const words = [{ at: [0, 3] as [number, number], lemma: 'こんな', pos: 'DET' as const }]
-    const fakeSentence = { id: 'c001-0001', index: 0, text: 'こんな夢を見た。', words, tokenHash: tokenHashOf(words), explained: 'no' } as unknown as Parameters<typeof jobIn>[1][number]
+    const fakeSentence = { id: 'c001-0001', index: 0, text: 'こんな夢を見た。', words, marks: [{ at: [3, 4], type: 'ruby', value: 'ゆめ' }], tokenHash: tokenHashOf(words), explained: 'no' } as unknown as Parameters<typeof jobIn>[1][number]
     const fakeBook = {
       id: 'book-yume',
       title: '夢十夜',
@@ -89,6 +89,7 @@ describe('P0-1/P0-3/P1-3/P1-5/P1-6 Android 原生协调器真实持久化与幂�
     expect(typeof runtimeJob.keyOf).toBe('function')
 
     const item = toSerializableExplainItem('batch_0', runtimeJob, [runtimeJob.keyOf(fakeSentence)], 'google/gemini-2.5-flash', 'flex')
+    expect(item.lines[0]?.ruby).toEqual([[3, 4]])
     const rec: NativeHandoffRecord = {
       schemaVersion: HANDOFF_SCHEMA_VERSION,
       nativeJobId: 'explain_idb_roundtrip',

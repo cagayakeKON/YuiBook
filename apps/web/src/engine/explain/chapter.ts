@@ -11,6 +11,7 @@ import type { Ask } from './ask.ts'
 import { makeBatch, optionalWords, refusedRow } from './make.ts'
 import type { Names } from './names.ts'
 import { bare, jobIn, wholeText } from './near.ts'
+import { isSimplified } from './simpler.ts'
 
 /** 一次问几句，同时问几次 */
 const BATCH = 20
@@ -178,6 +179,7 @@ export async function openExplain(id: string, { ask: request, table, names, keep
         const book = bookNow(bookId)
         if (!book || book.record.explainLang !== native) return null
         const model = currentExplainModelId()
+        const simplified = isSimplified(model)
         preview?.({ activity: { stage: 'names' } })
         const nativeItems = []
         const explainItems: SerializableExplainItem[] = []
@@ -215,14 +217,18 @@ export async function openExplain(id: string, { ask: request, table, names, keep
           manualResume,
           progress: (activity, done, total) => preview?.({ activity: { ...activity, units: { done, total } } }),
         })
-        if (outcome.incomplete && running()) {
+        // 对方不收带重新切词的格式：这一次才知道的，没做成的换简单的格式再排一次
+        const refused = outcome.status === 'failed' && !simplified && isSimplified(model)
+        if ((outcome.incomplete || refused) && running()) {
           const stored = new Map((await readPaid(() => table.under(group))).map((row) => [row.key, row.madeAt]))
-          for (const item of outcome.incomplete) {
+          const missingIn = (batch: Batch) => batch.list.filter((s) => (stored.get(keyOf(s)) ?? -1) < since)
+          for (const item of outcome.incomplete ?? []) {
             const batch = sent.get(item.itemId)
             if (!batch || !item.issue) throw new Error('explain.bad')
-            const missing = batch.list.filter((s) => (stored.get(keyOf(s)) ?? -1) < since)
+            const missing = missingIn(batch)
             if (missing.length && !retryMissing(batch, missing, item.issue)) terminalFailure = true
           }
+          if (!outcome.incomplete) todo.push(...[...sent.values()].map((batch) => ({ ...batch, list: missingIn(batch) })).filter((batch) => batch.list.length))
           if (todo.length) return { done: wanted.filter((s) => !isLeft(s) || (stored.get(keyOf(s)) ?? -1) >= since).length, total: wanted.length, cost: 0 }
         } else if (outcome.status === 'failed' || outcome.status === 'lost') throw new Error('explain.bad')
         if (terminalFailure) throw new Error('explain.bad')

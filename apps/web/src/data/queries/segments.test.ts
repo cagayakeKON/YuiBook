@@ -1,7 +1,7 @@
 import { language } from '@yuibook/languages'
 import type { TextMark, Word } from '@yuibook/shared'
 import { describe, expect, test } from 'vitest'
-import { around, brief, cutting, glosses, markText, markWord, pieces, plain, printed, tailFrom } from './segments.ts'
+import { around, brief, cutting, glosses, heldGroups, heldIn, markText, markWord, pieces, plain, printed, tailFrom } from './segments.ts'
 
 const word = (at: [number, number], lemma = ''): Word => ({ at, lemma, pos: 'NOUN', meaning: '', note: '' })
 /** 「女は、髪。」 */
@@ -40,6 +40,63 @@ test('一段最后几个字连着走，不单独留一两个字在一行', () =>
   expect(tailFrom(['の', 'コンピューター', 'だ', '。'])).toBe(2)
   expect(tailFrom(['。'])).toBe(0)
   expect(tailFrom([])).toBe(0)
+})
+test('重新切过词的一句，段末连着走的还是原来那几个字', () => {
+  const ja = language('ja')
+  const held = (text: string, cut: [number, number][], marks: TextMark[] = []) => heldIn({ text, words: cut.map((at) => word(at)), marks }, { show: true, lang: ja })
+  const KUCHI: [number, number][] = [
+    [0, 2],
+    [2, 5],
+    [5, 6],
+    [6, 8],
+  ]
+  expect(held('もうくちきかない。', KUCHI)).toEqual([[6, 9]])
+  // 最后一个词太长：只连它最后两个字。上面有注音的不切
+  expect(
+    held('彼は死んでしまいました。', [
+      [0, 1],
+      [1, 2],
+      [2, 11],
+    ]),
+  ).toEqual([
+    [9, 11],
+    [11, 12],
+  ])
+  expect(
+    held(
+      'それは雪景色。',
+      [
+        [0, 3],
+        [3, 6],
+      ],
+      [{ at: [3, 6], type: 'ruby', value: 'ゆきげしき' }],
+    ),
+  ).toEqual([[3, 7]])
+  const at = (from: number, to: number) => ({ from, to })
+  const groups = (list: { from: number; to: number }[], ranges: [number, number][]) => heldGroups(list, ranges).map((g) => [g.held, g.items.map((i) => i.from)])
+  expect(groups([at(0, 2), at(2, 4), at(4, 8), at(8, 9)], [[6, 9]])).toEqual([
+    [false, [0]],
+    [false, [2]],
+    [true, [4, 8]],
+  ])
+  expect(groups([at(0, 2), at(2, 6), at(6, 8), at(8, 9)], [[6, 9]])).toEqual([
+    [false, [0]],
+    [false, [2]],
+    [true, [6, 8]],
+  ])
+  expect(
+    groups(
+      [at(0, 9), at(9, 11), at(11, 12)],
+      [
+        [9, 11],
+        [11, 12],
+      ],
+    ),
+  ).toEqual([
+    [false, [0]],
+    [true, [9]],
+    [true, [11]],
+  ])
 })
 
 describe('标出要突出的部分', () => {

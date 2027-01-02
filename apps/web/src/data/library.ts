@@ -218,8 +218,8 @@ function explainedPiece({ joined: _, ...piece }: Piece, by: ExplainRow | Explain
   if (!by) return { ...piece, explained: howExplained(piece, null) }
   const refused = 'refused' in by && by.refused
   const full = refused ? piece : fill(piece, by, source)
-  // 跟着书来的都算有了，没有解释的词不用再问
-  return { ...full, explained: 'madeAt' in by ? howExplained(full, refused ? 'refused' : 'done') : 'yes' }
+  // 跟着书来的都算有了，没有解释的词不用再问。改过切法带过来的，原来缺的还缺
+  return { ...full, explained: 'madeAt' in by || ('part' in by && by.part) ? howExplained(full, refused ? 'refused' : 'done') : 'yes' }
 }
 
 function estimateOf(slots: Slot[]): Timeline {
